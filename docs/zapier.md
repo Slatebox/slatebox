@@ -30,7 +30,8 @@ What Zapier may ask for: `slates:read`, `slates:write`, `projects:read`, `recipe
 `recipes:write` (nothing it calls changes a project, so never `projects:write`). What it may call:
 `account.get`, `slates.list`, `slates.get`,
 `slates.importMermaid`, `slates.applyOperations`, `comments.list`, `comments.add`, `agentTasks.list`,
-`agentTasks.create`, `presentations.create`, `projects.list`, `recipes.mine`, `recipes.list`, `recipes.runs`,
+`agentTasks.create`, `presentations.create` (and `presentations.createForSlate`, the route
+`POST /slates/{shareId}/presentation` the Create Presentation step calls), `projects.list`, `recipes.mine`, `recipes.list`, `recipes.runs`,
 `recipes.hooks.add`, `recipes.hooks.remove`. It never deletes a slate, shares one or changes settings.
 Notes it adds with an edit plan are an agent's suggestions, as every agent's are, until someone on the
 slate keeps them or lets Zapier edit that slate directly from its pointer.

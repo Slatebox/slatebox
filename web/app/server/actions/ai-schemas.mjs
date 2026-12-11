@@ -6,7 +6,7 @@ import { USE_SURFACES } from '../ai-control/catalogue.mjs'
 const ref = {
   type: ['string', 'null'],
   maxLength: 48,
-  description: 'me:<name> or team:<name> for a connection, builtin for this server\'s model (Admin → AI control), null to clear.',
+  description: 'me:<name> or team:<name> for a connection, builtin for this server\'s model (set by its administrator), null to clear.',
 }
 
 // One property per surface of the catalogue (ai-control/catalogue.mjs): default, the features and

@@ -3,7 +3,7 @@
 // The global `slatebox` inside an exec script. Every method takes one object.
 
 declare namespace slatebox.account {
-  /** Account. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. A verified teacher or staff member has everything in Slatebox Pro at no cost (educator.active): their links carry no pay or top-up, and past the month's amount only their own key works. education is null on a self-hosted instance, and educator.available is false there. */
+  /** Account. Your name, address and whether it is verified, team and claims, agent drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. A verified teacher or staff member has everything in Slatebox Pro at no cost (educator.active): their links carry no pay or top-up, and past the month's amount only their own key works. education is null on a self-hosted instance, and educator.available is false there. */
   function get(input: Record<string, unknown>): Promise<{
     id: string;
     name: string;
@@ -213,7 +213,7 @@ declare namespace slatebox.ai.bindings {
 }
 
 declare namespace slatebox.ai {
-  /** Test AI. Tests your own or your team's saved connection (name) or one not yet saved (connection): whether Slatebox can reach it, whether it accepts the key, which models it lists, whether the model answers and whether it calls tools (which conversation, drafts and presentations need). Saves nothing. A saved key is only sent to the address it was saved for. A token needs ai:admin as well for level team. The server's keys are tested with ai.keys.test. On Slatebox Cloud an address must be public https; on a self-hosted Slatebox a model on the host is at host.docker.internal, not localhost. @scope ai:settings @openWorld @idempotent */
+  /** Test a model connection. Tests your own or your team's saved connection (name) or one not yet saved (connection): whether Slatebox can reach it, whether it accepts the key, which models it lists, whether the model answers and whether it calls tools (which conversation, drafts and presentations need). Saves nothing. A saved key is only sent to the address it was saved for. A token needs ai:admin as well for level team. The server's keys are tested with ai.keys.test. On Slatebox Cloud an address must be public https; on a self-hosted Slatebox a model on the host is at host.docker.internal, not localhost. @scope ai:settings @openWorld @idempotent */
   function check(input: {
     /** me (yours) or team (team admins). */
     level?: "me" | "team";
@@ -307,7 +307,7 @@ declare namespace slatebox.ai.control {
 }
 
 declare namespace slatebox.ai {
-  /** AI settings. The AI connections you, your team and this server have (never their keys), which one each feature uses (chat, generation, presentation, vision, images, shape, and the default), and which connection serves each feature for you now (effective), with what it cannot do. ownProviders false means this server uses only the AI its operator set up. @scope ai:settings */
+  /** Model settings. The model connections you, your team and this server have (never their keys), which one each feature uses (chat, generation, presentation, vision, images, shape, and the default), and which connection serves each feature for you now (effective), with what it cannot do. ownProviders false means this server uses only the models its operator set up. @scope ai:settings */
   function get(input: Record<string, unknown>): Promise<{
     features: Array<Record<string, unknown>>;
     /** Every feature and part a choice may name, with the one it follows while unset. */
@@ -605,7 +605,7 @@ declare namespace slatebox.ai.providers {
 }
 
 declare namespace slatebox.ai {
-  /** Set AI. Your own or your team's AI: adds or changes connections (a cloud provider with its key, or any OpenAI-compatible endpoint with its address, optional key and model), removes some, and chooses which connection each feature uses. level me changes yours, team your team's (team admins); level server only turns own AI on or off for everyone (ownProviders, administrators). A choice names me:<name>, team:<name>, or builtin for this server's model (set in Admin → AI control). Keys are stored encrypted and never returned. Returns the settings as ai.get does. A token needs ai:admin as well for level team or server. Own AI is optional, on Slatebox Cloud and self-hosted alike. On Slatebox Cloud requests it serves spend no Slatebox credits, and an address must be public https. @scope ai:settings @destructive @confirm @idempotent */
+  /** Set models. Your own or your team's model connections: adds or changes connections (a cloud provider with its key, or any OpenAI-compatible endpoint with its address, optional key and model), removes some, and chooses which connection each feature uses. level me changes yours, team your team's (team admins); level server only turns own models on or off for everyone (ownProviders, administrators). A choice names me:<name>, team:<name>, or builtin for this server's model (set by its administrator). Keys are stored encrypted and never returned. Returns the settings as ai.get does. A token needs ai:admin as well for level team or server. Your own models are optional, on Slatebox Cloud and self-hosted alike. On Slatebox Cloud requests it serves spend no Slatebox credits, and an address must be public https. @scope ai:settings @destructive @confirm @idempotent */
   function update(input: {
     /** me (yours), team (team admins) or server (administrators). */
     level: "me" | "team" | "server";
@@ -636,69 +636,69 @@ declare namespace slatebox.ai {
     remove?: string[];
     /** Which connection each feature uses. An unset feature follows the one it belongs to (workshop follows chat), and default serves every feature not named. */
     use?: {
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       default?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       chat?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "chat.route"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       generation?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "generation.notes"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       presentation?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       walkthrough?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       vision?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "vision.diagram"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "vision.roster"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       images?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       infographic?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "infographic.critique"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "images.accent"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       shape?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       workshop?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "workshop.draft"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       canvas?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "agent.slatebox"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       library?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       connectors?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "projects.organize"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       learn?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       recipes?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       interview?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "personal.suggest"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "profile.sources"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "profile.import"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "start.interview"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       voice?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "voice.chat"?: string | null;
-      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear. (at most 48 characters) */
       "voice.interview"?: string | null;
     };
     ownProviders?: "on" | "off";
@@ -8384,7 +8384,7 @@ declare namespace slatebox.library.review {
 }
 
 declare namespace slatebox.library.review {
-  /** Refine by chat. For administrators: ask for a change to an item in review in plain words ("rename it to Weekly retro", "put it in Meetings", "Write a clearer one-line summary", "What should I check?"). Preview answers the proposal (metadata from and to, rule lines for a component's board, things to check) and its previewId; save with that previewId keeps exactly it, on the item and on the review copy. Simple renames, categories and summaries are read without AI. @scope library:review @modes save|preview */
+  /** Refine by chat. For administrators: ask for a change to an item in review in plain words ("rename it to Weekly retro", "put it in Meetings", "Write a clearer one-line summary", "What should I check?"). Preview answers the proposal (metadata from and to, rule lines for a component's board, things to check) and its previewId; save with that previewId keeps exactly it, on the item and on the review copy. Simple renames, categories and summaries are read without a model. @scope library:review @modes save|preview */
   function refine(input: {
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
     itemId: string;
@@ -8392,7 +8392,7 @@ declare namespace slatebox.library.review {
     message: string;
     /** Review your own submission. Allowed only on a server with one administrator; the thread records it. */
     selfReview?: boolean;
-    /** Save: the previewId a preview answered. Keeps exactly that proposal (no second AI answer). (at most 64 characters) */
+    /** Save: the previewId a preview answered. Keeps exactly that proposal (no second model answer). (at most 64 characters) */
     previewId?: string;
     /** (at most 6 items) */
     history?: Array<{
@@ -9314,16 +9314,22 @@ declare namespace slatebox.presentations.coach {
 }
 
 declare namespace slatebox.presentations {
-  /** Present. Create a presentation of a slate with the planner the Present button uses: the AI (feature presentation, counted like other AI use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Needs edit access to the slate. Each call plans a new version; mode "preview" plans and returns the steps and saves nothing. Returns the presentation id, its steps and a link that opens the slate and plays it. @scope slates:write @modes save|preview @openWorld */
+  /** Present. Make a presentation from a slate, a topic or an outline, with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode "preview" plans and returns the steps and saves nothing. Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points: they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it. @scope slates:write @modes save|preview @openWorld */
   function create(input: {
-    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
-    shareId: string;
+    /** The slate to present (you need edit access). Or leave it out and give topic or outline. (1–80 characters) */
+    shareId?: string;
+    /** Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points). (1–4000 characters) */
+    topic?: string;
+    /** Instead of shareId: the points, one per line, indented (or # headings) for detail, each kept as written. Drawn as a mind map on a new private slate of yours, then presented. (1–4000 characters) */
+    outline?: string;
     /** The style to play it in. Left out, the Slatebox agent chooses. */
     style?: "voyage" | "stage" | "editorial" | "neon" | "sketch" | "blueprint" | "journey" | "calm";
     /** Your own colors, with a style: the first three lead, the background stays the style's. (3–6 items) */
     palette?: string[];
     /** What the presentation should focus on or bring out, in plain words. (1–4000 characters) */
     brief?: string;
+    /** With topic or outline: make the new slate in this project or folder (you need to be an editor of it). (1–64 characters) */
+    projectId?: string;
     /** preview returns what would change and saves nothing. (default "save") */
     mode?: "save" | "preview";
   }): Promise<({
@@ -9392,7 +9398,17 @@ declare namespace slatebox.presentations {
     } | null;
     /** Opens the slate and plays this presentation (null in a preview). */
     link: string | null;
-    /** True when Slatebox grouped the notes itself because the AI could not plan the slate; reason says why. */
+    /** The slate presented: the one named, or the new slate drawn from the topic or outline (null in a preview of one). */
+    shareId?: string | null;
+    /** The slate presented, in Slatebox (null in a preview of a new one). */
+    url?: string | null;
+    /** With a topic or an outline: what was drawn on the new slate before it was presented. */
+    drawn?: {
+      notes: number;
+      lines: number;
+      [key: string]: unknown;
+    };
+    /** True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why. */
     automatic: boolean;
     reason?: string;
     [key: string]: unknown;
@@ -9586,7 +9602,7 @@ declare namespace slatebox.presentations.notes {
 }
 
 declare namespace slatebox.presentations {
-  /** Restyle. Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No AI is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. @scope slates:write @idempotent */
+  /** Restyle. Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No model is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. @scope slates:write @idempotent */
   function setStyle(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -11591,7 +11607,7 @@ declare namespace slatebox.shapes {
 }
 
 declare namespace slatebox.shapes {
-  /** Draw shapes. Draw 1 to 4 outlines for notes from a description ("a rocket", "a speech bubble with the tail on the left"), using the AI feature shape (counted like other AI use). Each candidate is one checked SVG path: shapes.apply takes its candidateId (good for 30 days), and an applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. The same description again returns the same candidates at no cost unless fresh is true. At most 20 drawings per person per hour. @scope slates:write @modes save|preview @openWorld */
+  /** Draw shapes. Draw 1 to 4 outlines for notes from a description ("a rocket", "a speech bubble with the tail on the left"), using the Slatebox agent's shape feature (counted like other agent use). Each candidate is one checked SVG path: shapes.apply takes its candidateId (good for 30 days), and an applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. The same description again returns the same candidates at no cost unless fresh is true. At most 20 drawings per person per hour. @scope slates:write @modes save|preview @openWorld */
   function generate(input: {
     /** The shape, in plain words. (1–200 characters) */
     describe: string;
@@ -11695,7 +11711,7 @@ declare namespace slatebox.shapes {
 }
 
 declare namespace slatebox.shapes {
-  /** Icons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind "picture" and src, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches. @scope slates:read @openWorld */
+  /** Icons. Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind "picture" and src, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as agent use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches. @scope slates:read @openWorld */
   function searchIcons(input: {
     /** Words for the icon, such as songbird. (1–100 characters) */
     q: string;
@@ -12472,7 +12488,7 @@ declare namespace slatebox.suggestions {
 }
 
 declare namespace slatebox.team {
-  /** Export team. For a team admin: a one-time address (15 minutes) to download everything the team owns as one archive, in the open team export format: slates with their boards and smart components, recent versions and events, comments, presentations, files, people and roles, published-link settings, AI connections (never keys) and the names and scopes of API tokens (never secrets). A POST to downloadUrl downloads it; a passphrase (form or JSON field "passphrase", the Slatebox-Export-Passphrase-Base64 header as base64url of its UTF-8 bytes, or the Slatebox-Export-Passphrase header when it is plain ASCII; at least 12 characters, not starting or ending with a space) encrypts the archive. The archive is signed and checked; teamImports.start imports it on any Slatebox server. @scope team:export @confirm */
+  /** Export team. For a team admin: a one-time address (15 minutes) to download everything the team owns as one archive, in the open team export format: slates with their boards and smart components, recent versions and events, comments, presentations, files, people and roles, published-link settings, model connections (never keys) and the names and scopes of API tokens (never secrets). A POST to downloadUrl downloads it; a passphrase (form or JSON field "passphrase", the Slatebox-Export-Passphrase-Base64 header as base64url of its UTF-8 bytes, or the Slatebox-Export-Passphrase header when it is plain ASCII; at least 12 characters, not starting or ending with a space) encrypts the archive. The archive is signed and checked; teamImports.start imports it on any Slatebox server. @scope team:export @confirm */
   function export_(input: Record<string, unknown>): Promise<({
     downloadUrl: string;
     method: "POST";
@@ -12604,7 +12620,7 @@ declare namespace slatebox.teamImports {
     kind?: "move";
     /** Who moved it here (their address), for administrators. */
     movedBy?: string;
-    /** What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links, board rules switched off, AI connections (without keys) and the tokens to make again. */
+    /** What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links, board rules switched off, model connections (without keys) and the tokens to make again. */
     report?: {
       team?: Record<string, unknown>;
       source?: Record<string, unknown>;

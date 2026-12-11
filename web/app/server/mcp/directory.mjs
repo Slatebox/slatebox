@@ -89,7 +89,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'create_presentation',
-    description: 'Make a presentation (slides) from a slate: the Slatebox agent groups its notes into steps and picks each step\'s layout and caption, played with camera moves across the canvas. For slides about a topic, draw the points first with import_mermaid. Returns the steps and a link that plays it. Counts toward the person\'s agent use; each call saves a new version; mode "preview" saves nothing.',
+    description: 'Make a presentation (slides) from a topic, an outline or a slate: the Slatebox agent groups the notes into steps and picks each step\'s layout and caption, played with camera moves across the canvas. A topic or an outline (its points, one per line) is drawn as a mind map on a new private slate first, in the same call. Returns the steps and a link that plays it. Counts toward the person\'s agent use; each call saves a new version; mode "preview" saves nothing.',
   },
   {
     name: 'get_presentation',

@@ -1,5 +1,7 @@
 # slatebox
 
+**Slatebox is the free, open-source (MIT) team canvas for people and agents: an online whiteboard and diagram canvas where people and agents draw, sort and present together.**
+
 Run your own Slatebox with one command, on the machine of your choice:
 
 ```sh

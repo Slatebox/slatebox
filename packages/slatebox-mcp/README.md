@@ -1,6 +1,6 @@
 # slatebox-mcp: Slatebox MCP server and CLI
 
-**Slatebox is a free, open-source (MIT) team canvas for people and agents.** Diagrams, flowcharts, mind maps, whiteboards and brainstorms, retro boards, Gantt plans and presentations that compose themselves: you, your team and any agent you invite over MCP work on them together, live. Free and collaborative since 2009. Open source since 2012. An open-source alternative to whiteboard tools such as Miro. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own model key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on.
+**Slatebox is the free, open-source (MIT) team canvas for people and agents: an online whiteboard and diagram canvas where people and agents draw, sort and present together.** Diagrams, flowcharts, mind maps, whiteboards and brainstorms, retro boards, Gantt plans and presentations that compose themselves: you, your team and any agent you invite over MCP work on them together, live. Free and collaborative since 2009. Open source since 2012. An open-source alternative to whiteboard tools such as Miro. The canvas is free. On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own model key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on.
 
 *Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*
 

@@ -1,7 +1,8 @@
-// A slate's presentation, for agents: create one with Present's planner (the AI composes its steps
-// and layouts, counted like Present), read the deck (its style and each step's layout and caption)
-// and switch its style in one call. Switching composes the same art direction in the new style: the
-// steps stay the same notes in the same order, and no AI is asked or counted.
+// A slate's presentation, for agents: create one with Present's planner (the Slatebox agent composes its
+// steps and layouts, counted like Present), from a slate or from a topic or outline drawn on a new slate
+// first, read the deck (its style and each step's layout and caption) and switch its style in one call.
+// Switching composes the same art direction in the new style: the steps stay the same notes in the same
+// order, and no model is asked or counted.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -25,6 +26,10 @@ import { composeDeck, deckQuality } from '../../imports/ui/components/presentati
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { planQuality, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import { playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { applyAll as applyImportPlans, createImportedSlate } from './slate-import-core.mjs'
+import { mermaidProblem } from './slate-mermaid-export.mjs'
+import { diagramPlans, importOrigin } from '../../imports/api/common/mermaid/index.mjs'
+import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 
 const hex = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
 
@@ -201,73 +206,203 @@ const createOutput = {
     presentationId: { type: ['string', 'null'], description: 'The new presentation (null in a preview, which saves nothing).' },
     version: { type: ['integer', 'null'] },
     link: { type: ['string', 'null'], description: 'Opens the slate and plays this presentation (null in a preview).' },
-    automatic: { type: 'boolean', description: 'True when Slatebox grouped the notes itself because the AI could not plan the slate; reason says why.' },
+    shareId: { type: ['string', 'null'], description: 'The slate presented: the one named, or the new slate drawn from the topic or outline (null in a preview of one).' },
+    url: { type: ['string', 'null'], description: 'The slate presented, in Slatebox (null in a preview of a new one).' },
+    drawn: {
+      type: 'object',
+      description: 'With a topic or an outline: what was drawn on the new slate before it was presented.',
+      properties: { notes: { type: 'integer' }, lines: { type: 'integer' } },
+      required: ['notes', 'lines'],
+    },
+    automatic: { type: 'boolean', description: 'True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why.' },
     reason: { type: 'string' },
   },
   required: ['presentationId', 'style', 'steps', 'link', 'automatic'],
 }
 
-export const presentationsCreate = defineAction({
-  id: 'presentations.create',
-  title: 'Present',
-  description:
-    `Create a presentation of a slate with the planner the Present button uses: the AI (feature presentation, counted like other AI use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (${STYLE_IDS.join(', ')}), a palette (3 to 6 colors) and a brief (what to focus on). Needs edit access to the slate. Each call plans a new version; mode "preview" plans and returns the steps and saves nothing. Returns the presentation id, its steps and a link that opens the slate and plays it.`,
-  toolset: 'slates',
+// A topic or an outline is drawn first, as import_mermaid draws an outline (a mind map, each point's words kept), on a new
+// private slate of the caller's, then presented like any slate. A deck needs a few notes to show: a title and two points.
+export const MAX_DECK_SOURCE_CHARS = 4000
+export const MIN_DECK_NOTES = 3
+const POINTS_NEEDED =
+  'A topic alone gives Slatebox nothing to show yet: give its points as outline (one per line, indented for detail), or draw them on a slate first and give its shareId.'
+
+const countNotes = (item) => 1 + (item.children || []).reduce((sum, child) => sum + countNotes(child), 0)
+
+const DECK_TITLE = 'Presentation'
+const oneLine = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 200)
+
+// The mind map model of a topic or an outline, refused when it holds too little to present. With an outline, the topic
+// (else "Presentation") is the central idea when the outline has several points at the top. A topic alone is its own
+// outline: its first line the central idea, the lines after it the points.
+export function deckSourceModel(input) {
+  let model
+  try {
+    if (input.outline !== undefined) model = parseOutline(input.outline, { title: input.topic !== undefined ? oneLine(input.topic) || DECK_TITLE : DECK_TITLE })
+    else {
+      const lines = input.topic.replace(/\r\n?/g, '\n').split('\n')
+      const at = lines.findIndex((line) => line.trim())
+      const title = oneLine(at < 0 ? '' : lines[at].trim().replace(/^(?:#{1,6}|[-*+•]|\d{1,4}[.)])\s+/, '')) || DECK_TITLE
+      const rest = lines.slice(at + 1).join('\n')
+      if (!rest.trim()) model = { type: 'mindmap', root: { id: 'idea0', text: title, shape: 'default', children: [] }, warnings: [], title }
+      else {
+        model = parseOutline(rest, { title })
+        // one point after the title: it hangs under the title, which stays the central idea
+        if (model.root.id !== 'idea0') model = { ...model, root: { id: 'idea0', text: title, shape: 'default', children: [model.root] }, title }
+      }
+    }
+  } catch (error) {
+    throw mermaidProblem(error)
+  }
+  const notes = countNotes(model.root)
+  if (notes < MIN_DECK_NOTES) throw problem(422, 'needs_points', POINTS_NEEDED, { details: { notes, needed: MIN_DECK_NOTES } })
+  return model
+}
+
+async function drawDeckSource(principal, input, { deps, mode, now }) {
+  const user = await deps.loadUser(principal.userId)
+  if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
+  const model = deckSourceModel(input)
+  let preset
+  try {
+    preset = user.orgId ? (await deps.teamNoteLook?.(user.orgId)) ?? undefined : undefined
+  } catch {
+    preset = undefined
+  }
+  let drawn
+  try {
+    drawn = diagramPlans(model, { origin: importOrigin([]), preset })
+  } catch (error) {
+    throw mermaidProblem(error)
+  }
+  const name = oneLine(input.topic !== undefined && input.outline !== undefined ? input.topic : model.root.text || '') || DECK_TITLE
+  const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
+  const { slate: content } = applyImportPlans(deps, start, drawn.plans, 'Create a presentation')
+  const counts = { notes: drawn.notes, lines: drawn.lines }
+  if (mode === 'preview') return { content, counts, shareId: null, url: null }
+  const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid' })
+  return { content, counts, shareId: made.shareId, url: made.url }
+}
+
+const createInput = {
+  type: 'object',
+  properties: {
+    shareId: { ...shareIdInput, description: 'The slate to present (you need edit access). Or leave it out and give topic or outline.' },
+    topic: {
+      type: 'string',
+      minLength: 1,
+      maxLength: MAX_DECK_SOURCE_CHARS,
+      description: 'Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points).',
+    },
+    outline: {
+      type: 'string',
+      minLength: 1,
+      maxLength: MAX_DECK_SOURCE_CHARS,
+      description: 'Instead of shareId: the points, one per line, indented (or # headings) for detail, each kept as written. Drawn as a mind map on a new private slate of yours, then presented.',
+    },
+    style: { type: 'string', enum: STYLE_IDS, description: 'The style to play it in. Left out, the Slatebox agent chooses.' },
+    palette: { type: 'array', minItems: 3, maxItems: 6, items: hex, description: 'Your own colors, with a style: the first three lead, the background stays the style\'s.' },
+    brief: { type: 'string', minLength: 1, maxLength: MAX_REFINEMENT_CHARS, description: 'What the presentation should focus on or bring out, in plain words.' },
+    projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'With topic or outline: make the new slate in this project or folder (you need to be an editor of it).' },
+  },
+  additionalProperties: false,
+}
+
+function checkCreateInput(input) {
+  if (input.palette && !input.style) throw problem(400, 'invalid_request', 'A palette goes with a style: name the style too.', { details: { field: 'palette' } })
+  const drawn = input.topic !== undefined || input.outline !== undefined
+  if (input.shareId !== undefined && drawn) throw problem(400, 'invalid_request', 'Give shareId to present a slate, or topic or outline to draw a new one, not both.')
+  if (input.shareId === undefined && !drawn) throw problem(400, 'invalid_request', 'Give shareId (a slate to present), or topic or outline (its points, drawn on a new slate).')
+  if (input.projectId !== undefined && !drawn) throw problem(400, 'invalid_request', 'projectId is for a new slate drawn from topic or outline.')
+}
+
+async function createDeck(principal, input, { deps, mode, now }) {
+  checkCreateInput(input)
+  if (!deps.createPresentation) throw problem(503, 'unavailable', 'Presentations cannot be made on this server.')
+  const preview = mode === 'preview'
+  const source = input.shareId === undefined ? await drawDeckSource(principal, input, { deps, mode, now }) : null
+  const shareId = source ? source.shareId : input.shareId
+  let made
+  try {
+    made = await deps.createPresentation({
+      userId: principal.userId, shareId, brief: input.brief || '', style: input.style || null, palette: input.palette || null, preview,
+      ...(source && preview && { content: source.content }),
+    })
+  } catch (error) {
+    if (error?.error === 'slate-denied') throw problem(403, 'forbidden', 'You need edit access to this slate to present it.')
+    if (error?.error === 'sign_in') throw problem(401, 'sign_in', 'Sign in to present this slate.')
+    if (error?.error === 'invalid-presentation-plan') throw problem(409, 'conflict', 'There is nothing on this slate to present yet.', source?.shareId ? { details: { shareId: source.shareId, url: source.url } } : undefined)
+    throw error
+  }
+  if (made.empty || made.tooMany) throw problem(409, 'conflict', made.reason, { details: { reason: made.empty ? 'empty' : 'too_many_notes' } })
+  const summary = deckSummary(made.row, null, { withNotes: true })
+  return {
+    ...summary,
+    presentationId: preview ? null : summary.presentationId,
+    version: preview ? null : summary.version,
+    link: preview || !shareId ? null : presentLink(deps.appOrigin(), shareId),
+    shareId: shareId ?? null,
+    url: shareId ? (source?.url ?? new URL('/canvas/' + encodeURIComponent(shareId), deps.appOrigin()).href) : null,
+    ...(source && { drawn: source.counts }),
+    automatic: Boolean(made.automatic),
+    reason: made.reason || '',
+  }
+}
+
+// Not read-only and not idempotent: it spends the Slatebox agent's planning and saves a new version each time. A retried
+// call with the same Idempotency-Key is answered with the first result and plans (and draws) nothing. It reaches the model
+// provider (openWorld), as Present does; a preview plans too. It changes no existing slate and shows nothing to anyone new
+// (the deck is the caller's own, unpublished; a slate drawn from a topic or outline is a new private one: changesNoSlate).
+const CREATE_FLAGS = {
   kind: 'write',
   scope: 'slates:write',
   principals: ['agent'],
-  // Not read-only and not idempotent: it spends AI and saves a new version each time. A retried
-  // call with the same Idempotency-Key is answered with the first result and plans nothing. It
-  // reaches the AI provider (openWorld), as Present does; a preview plans too. It changes no slate
-  // and shows nothing to anyone new (the deck is the caller's own, unpublished: changesNoSlate).
   openWorld: true,
   changesNoSlate: true,
   modes: ['save', 'preview'],
   idempotency: 'optional',
-  mounts: { http: { method: 'POST', path: '/slates/{shareId}/presentation', operationId: 'createPresentation' } },
+  output: createOutput,
+}
+
+const CREATE_SAYS = `with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (${STYLE_IDS.join(', ')}), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode "preview" plans and returns the steps and saves nothing.`
+
+export const presentationsCreate = defineAction({
+  id: 'presentations.create',
+  title: 'Present',
+  description:
+    `Make a presentation from a slate, a topic or an outline, ${CREATE_SAYS} Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points: they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it.`,
+  toolset: 'slates',
+  ...CREATE_FLAGS,
+  mounts: { http: { method: 'POST', path: '/presentations', operationId: 'createPresentation' } },
+  input: createInput,
+  load: (principal, input, ctx) => (input.shareId === undefined ? null : loadSlate(true)(principal, input, ctx)),
+  tool: { name: 'create_presentation', core: true, title: 'Create a presentation', description: 'Make a presentation (slides) from a topic, an outline or a slate: the Slatebox agent composes a styled deck (its steps, layouts and captions) that flies across the canvas. A topic or an outline is drawn as a mind map on a new slate first, in the same call. Returns the steps and a link that plays it.' },
+  precheck(_principal, input) {
+    checkCreateInput(input)
+  },
+  handler: createDeck,
+})
+
+// The route POST /slates/{shareId}/presentation (the Zapier and Make apps call it): presentations.create of the slate it names.
+export const presentationsCreateForSlate = defineAction({
+  id: 'presentations.createForSlate',
+  title: 'Present a slate',
+  description: `Make a presentation of the slate the route names (presentations.create with a shareId), ${CREATE_SAYS} Needs edit access to the slate. Returns the presentation id, its steps and a link that opens the slate and plays it.`,
+  // a route kept for the automation apps, never bound into the client (exec-binding.mjs NEVER_BOUND)
+  toolset: 'slates',
+  ...CREATE_FLAGS,
+  mounts: { http: { method: 'POST', path: '/slates/{shareId}/presentation', operationId: 'createSlatePresentation' } },
   input: {
     type: 'object',
-    properties: {
-      shareId: shareIdInput,
-      style: { type: 'string', enum: STYLE_IDS, description: 'The style to play it in. Left out, the Slatebox agent chooses.' },
-      palette: { type: 'array', minItems: 3, maxItems: 6, items: hex, description: 'Your own colors, with a style: the first three lead, the background stays the style\'s.' },
-      brief: { type: 'string', minLength: 1, maxLength: MAX_REFINEMENT_CHARS, description: 'What the presentation should focus on or bring out, in plain words.' },
-    },
+    properties: { shareId: shareIdInput, style: createInput.properties.style, palette: createInput.properties.palette, brief: createInput.properties.brief },
     required: ['shareId'],
     additionalProperties: false,
   },
-  output: createOutput,
   load: loadSlate(true),
-  tool: { name: 'create_presentation', core: true, title: 'Create a presentation', description: 'Make a presentation (slides) from a slate: the Slatebox agent composes a styled deck (its steps, layouts and captions) that flies across the canvas. For slides about a topic, draw the points on a slate first (import_mermaid). Returns the steps and a link that plays it.' },
   precheck(_principal, input) {
-    if (input.palette && !input.style) throw problem(400, 'invalid_request', 'A palette goes with a style: name the style too.', { details: { field: 'palette' } })
+    checkCreateInput(input)
   },
-  async handler(principal, input, { deps, mode }) {
-    if (input.palette && !input.style) throw problem(400, 'invalid_request', 'A palette goes with a style: name the style too.', { details: { field: 'palette' } })
-    if (!deps.createPresentation) throw problem(503, 'unavailable', 'Presentations cannot be made on this server.')
-    const preview = mode === 'preview'
-    let made
-    try {
-      made = await deps.createPresentation({
-        userId: principal.userId, shareId: input.shareId, brief: input.brief || '', style: input.style || null, palette: input.palette || null, preview,
-      })
-    } catch (error) {
-      if (error?.error === 'slate-denied') throw problem(403, 'forbidden', 'You need edit access to this slate to present it.')
-      if (error?.error === 'sign_in') throw problem(401, 'sign_in', 'Sign in to present this slate.')
-      if (error?.error === 'invalid-presentation-plan') throw problem(409, 'conflict', 'There is nothing on this slate to present yet.')
-      throw error
-    }
-    if (made.empty || made.tooMany) throw problem(409, 'conflict', made.reason, { details: { reason: made.empty ? 'empty' : 'too_many_notes' } })
-    const summary = deckSummary(made.row, null, { withNotes: true })
-    return {
-      ...summary,
-      presentationId: preview ? null : summary.presentationId,
-      version: preview ? null : summary.version,
-      link: preview ? null : presentLink(deps.appOrigin(), input.shareId),
-      automatic: Boolean(made.automatic),
-      reason: made.reason || '',
-    }
-  },
+  handler: createDeck,
 })
 
 export const presentationsGet = defineAction({
@@ -294,7 +429,7 @@ export const presentationsSetStyle = defineAction({
   id: 'presentations.setStyle',
   title: 'Restyle',
   description:
-    `Put another style (${STYLE_IDS.join(', ')}) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No AI is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly.`,
+    `Put another style (${STYLE_IDS.join(', ')}) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No model is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly.`,
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
@@ -631,4 +766,4 @@ export const presentationsExport = defineAction({
   },
 })
 
-export default [presentationsCreate, presentationsGet, presentationsSetStyle, presentationsCoach, presentationsSetNotes, presentationsExport]
+export default [presentationsCreate, presentationsCreateForSlate, presentationsGet, presentationsSetStyle, presentationsCoach, presentationsSetNotes, presentationsExport]

@@ -3,9 +3,9 @@ import { settingsOutput } from './ai-schemas.mjs'
 
 export default defineAction({
   id: 'ai.get',
-  title: 'AI settings',
+  title: 'Model settings',
   description:
-    'The AI connections you, your team and this server have (never their keys), which one each feature uses (chat, generation, presentation, vision, images, shape, and the default), and which connection serves each feature for you now (effective), with what it cannot do. ownProviders false means this server uses only the AI its operator set up.',
+    'The model connections you, your team and this server have (never their keys), which one each feature uses (chat, generation, presentation, vision, images, shape, and the default), and which connection serves each feature for you now (effective), with what it cannot do. ownProviders false means this server uses only the models its operator set up.',
   toolset: 'account',
   kind: 'read',
   scope: 'ai:settings',

@@ -63,7 +63,9 @@ test("tools/list is exec and describe, byte-equal to the generated file, then th
   const info = client.getServerVersion();
   assert.equal(info.name, "slatebox");
   assert.deepEqual({ title: info.title, description: info.description, websiteUrl: info.websiteUrl }, generated.server);
-  assert.match(info.description, /diagrams, mind maps, flowcharts, whiteboards/);
+  // the one description every card carries (agents A9: slatebox-description.mjs), as a server says it: server.json's
+  // sentence without the promotional "Free" the directories refuse in what a server sends
+  assert.equal(info.description, "Open-source (MIT) team canvas for people and agents: an online whiteboard and diagram canvas.");
   const listed = await client.listTools();
   assert.deepEqual(listed.tools.map((tool) => tool.name).slice(0, 2), ["exec", "describe"]);
   assert.equal(JSON.stringify(listed.tools.slice(0, 2)), JSON.stringify([generated.exec, generated.describe]));

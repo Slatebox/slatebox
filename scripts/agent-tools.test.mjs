@@ -395,3 +395,27 @@ test("an action's tool is checked when it is defined", () => {
   assert.throws(() => typedToolFor({ ...method, kind: "write", tool: { name: "x", description: "d" } },
     { type: "object", properties: { confirm: { type: "string" } } }), /reserved/);
 });
+
+// Agents A7 (2026-12-11): the generated tool list is what directories and connector reviewers read (the server card,
+// Glama, LobeHub). Its words say "agent", never "AI" (the copy rule), and no paragraph leads with a stray catalog label
+// ("Present. Create a presentation ...", "List slates. List your slates ..."). Checked over the whole generated list,
+// so a new action's words are held to it too.
+test("the generated tool list says agent, never AI, and carries no catalog-label seams", () => {
+  const LABEL = /^[A-Z][a-z]+( [a-z]+)?\. /;
+  const listed = [tools.exec, tools.describe, ...tools.typed];
+  assert.ok(tools.typed.length > 250, String(tools.typed.length));
+  for (const tool of listed) {
+    const words = JSON.stringify({ title: tool.title, description: tool.description, annotations: tool.annotations, input: tool.inputSchema });
+    assert.doesNotMatch(words, /\bAI\b/, `${tool.name}: ${words.match(/.{0,50}\bAI\b.{0,50}/)?.[0]}`);
+    for (const paragraph of tool.description.split("\n\n")) assert.doesNotMatch(paragraph, LABEL, `${tool.name}: "${paragraph.slice(0, 60)}"`);
+  }
+  // each typed tool's reference paragraph is its method's summary alone, never "<title>. <summary>"
+  for (const tool of tools.typed) {
+    const method = manifest.methods.find((m) => m.name === tool.method);
+    if (tool.description.includes("\n\n")) assert.ok(!tool.description.includes(`\n\n${method.title}. `), tool.name);
+  }
+  for (const text of [tools.instructions, tools.instructionsCore, tools.instructionsExecOnly]) assert.doesNotMatch(text, /\bAI\b/);
+  // the rule is the test's, not the data's: a seam or "AI" is caught
+  const seamed = { ...tools.typed[0], description: "Make it.\n\nPresent. Create a presentation." };
+  assert.match(seamed.description.split("\n\n")[1], LABEL);
+});

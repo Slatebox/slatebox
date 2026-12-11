@@ -41,7 +41,7 @@ export const AUTOMATION_ACTIONS = Object.freeze([
   'slates.list', 'slates.get', 'slates.importMermaid', 'slates.applyOperations',
   'comments.list', 'comments.add',
   'agentTasks.list', 'agentTasks.create',
-  'presentations.create',
+  'presentations.create', 'presentations.createForSlate',
   'projects.list',
   'recipes.mine', 'recipes.list', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove',
 ])

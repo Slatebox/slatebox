@@ -209,6 +209,9 @@ import { readFileSync } from 'node:fs'
 // Presentations and infographics publish like courses (2026-12-06) added library.review.feature to the client, so the exec
 // tool's generated method index lists it (library.review.{approve, feature, ...}): exec:first, :fix and :noChange were
 // recorded again, no prompt text changed, every other site kept its bytes.
+// Agent surface (2026-12-11, agents A5/A7): the exec tool's description names "model settings" (not "AI settings") and
+// presentations.create takes a topic or an outline ({shareId?,topic?,outline?,…}): exec:first, :fix and :noChange were
+// recorded again, no prompt text changed. (start:* differ on the base too: their retries' rejected samples.)
 import { CODE_PROMPTS, CODE_SLOTS, PROMPT_IDS, prompts, promptRef, promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { promptFor } from '../web/app/server/ai-control/resolve.mjs'
 import { buildSnapshot, emptySnapshot } from '../web/app/server/ai-control/snapshot.mjs'
