@@ -9,6 +9,7 @@ import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../api/common/constants'
+import { isCloudEdition } from '../../api/common/edition.mjs'
 import { MADE_WITH_LABEL, MADE_WITH_TEXT, inFrame, madeWithHref, madeWithTarget } from '../../api/common/made-with.mjs'
 import { CORNER_MARK_VAR } from '../../api/common/corner-model.mjs'
 
@@ -100,7 +101,7 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
         '@media print': { display: 'none' },
       }}
     >
-      <Box component="a" href={madeWithHref(surface)} target={target} rel="noopener" aria-label={MADE_WITH_LABEL} data-made-with={surface} sx={pill}>
+      <Box component="a" href={madeWithHref(surface, { cloud: isCloudEdition(Meteor.settings) })} target={target} rel="noopener" aria-label={MADE_WITH_LABEL} data-made-with={surface} sx={pill}>
         <Box component="img" src="/images/sb_yellow_boxes.svg" alt="" aria-hidden="true" sx={{ width: 14, height: 14, flex: 'none' }} />
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{MADE_WITH_TEXT}</Box>
       </Box>

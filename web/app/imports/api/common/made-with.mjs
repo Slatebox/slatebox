@@ -14,13 +14,16 @@
 // - room: Join by phone (/j), server-drawn.
 //
 // Slatebox Cloud always shows it. A self-hosted server shows it only once its administrator turns it on (Admin ›
-// Overview): its /new is that server's own, so it is that server's choice. Never on a PDF or a print (no export policy
+// Overview). Its link goes to Slatebox Cloud's /new (MADE_WITH_CLOUD_ORIGIN): a self-hosted server's own /new is behind
+// its sign-in, a dead end for someone outside that company. Never on a PDF or a print (no export policy
 // puts it there: the chip is display: none in print, and the exports draw the slate alone).
 
 export const MADE_WITH_TEXT = 'Made with Slatebox · Make your own'
 export const MADE_WITH_LABEL = 'Made with Slatebox. Make your own slate.'
-/** Where the chip leads: a new slate on this server (the start page takes ref and from like any tagged link). */
+/** Where the chip leads: a new slate (the start page takes ref and from like any tagged link). */
 export const MADE_WITH_PATH = '/new'
+/** Where a self-hosted server's chip leads: Slatebox Cloud, where anyone can make their own. */
+export const MADE_WITH_CLOUD_ORIGIN = 'https://app.slatebox.com'
 export const MADE_WITH_REF = 'made-with'
 export const MADE_WITH_SURFACES = Object.freeze(['share', 'embed', 'present', 'follow', 'library', 'course', 'certificate', 'room'])
 // The systemSettings row a self-hosted server keeps the administrator's choice in ({ hidden: false } once turned on).
@@ -29,7 +32,7 @@ export const MADE_WITH_ROW = 'madeWithMark'
 // What the admin card says (self-host only: no price, plan or payment words).
 export const MADE_WITH_ADMIN = Object.freeze({
   title: 'Made with Slatebox mark',
-  detail: 'A small "Made with Slatebox · Make your own" link in a corner of shared slates, embeds, presentations, library items, courses, certificates and Join by phone. It opens a new slate on this server. It is never on a slate someone edits. Off until you turn it on.',
+  detail: 'A small "Made with Slatebox · Make your own" link in a corner of shared slates, embeds, presentations, library items, courses, certificates and Join by phone. It opens a new slate on Slatebox Cloud. It is never on a slate someone edits. Off until you turn it on.',
   on: 'Shown on shared slates',
   off: 'Hidden on shared slates',
 })
@@ -37,10 +40,13 @@ export const MADE_WITH_ADMIN = Object.freeze({
 /** A surface as kept in the link and the funnel: a known one, else null. */
 export const madeWithSurface = (value) => (typeof value === 'string' && MADE_WITH_SURFACES.includes(value) ? value : null)
 
-/** The chip's link, with where it was seen: /new?ref=made-with&from=<surface> (an unknown surface: 'share'). */
-export function madeWithHref(surface) {
+/**
+ * The chip's link, with where it was seen: /new?ref=made-with&from=<surface> (an unknown surface: 'share'). cloud: this
+ * server is Slatebox Cloud (a path on it); else Slatebox Cloud's whole address (a self-hosted server's /new is private).
+ */
+export function madeWithHref(surface, { cloud = true } = {}) {
   const params = new URLSearchParams({ ref: MADE_WITH_REF, from: madeWithSurface(surface) || 'share' })
-  return `${MADE_WITH_PATH}?${params.toString()}`
+  return `${cloud ? '' : MADE_WITH_CLOUD_ORIGIN}${MADE_WITH_PATH}?${params.toString()}`
 }
 
 /** Whether this page is drawn inside another page's frame (an embed). A frame that hides its top counts as one. */
@@ -96,15 +102,16 @@ export const MADE_WITH_STRIP_STYLE = `.sb-made-with{position:fixed;left:0;right:
 
 /**
  * The mark as a plain link for a server-drawn page (the embed strip, a certificate, Join by phone): this server's /new,
- * with the mark's words and accessible name. target: '_top' where the page is framed (an embed), else '_blank'.
+ * with the mark's words and accessible name. target: '_top' where the page is framed (an embed), else '_blank'. cloud:
+ * as madeWithHref.
  */
-export function madeWithLinkHtml(surface, { target = '_blank' } = {}) {
+export function madeWithLinkHtml(surface, { target = '_blank', cloud = true } = {}) {
   const from = madeWithSurface(surface) || 'share'
-  return `<a href="${escapeHtml(madeWithHref(from))}" target="${target === '_top' ? '_top' : '_blank'}" rel="noopener" ` +
+  return `<a href="${escapeHtml(madeWithHref(from, { cloud }))}" target="${target === '_top' ? '_top' : '_blank'}" rel="noopener" ` +
     `aria-label="${escapeHtml(MADE_WITH_LABEL)}" data-made-with="${escapeHtml(from)}">${escapeHtml(MADE_WITH_TEXT)}</a>`
 }
 
-/** The strip's HTML (a self-hosted server's /embed page, drawn in another site's frame): the link opens the whole tab. */
+/** The strip's HTML (a self-hosted server's /embed page, drawn in another site's frame): the link opens the whole tab, on Slatebox Cloud. */
 export function madeWithStripHtml(surface) {
-  return `<div class="sb-made-with">${madeWithLinkHtml(surface, { target: '_top' })}</div>`
+  return `<div class="sb-made-with">${madeWithLinkHtml(surface, { target: '_top', cloud: false })}</div>`
 }

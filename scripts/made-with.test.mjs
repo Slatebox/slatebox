@@ -46,6 +46,25 @@ test('the words and the link: this server\'s /new, tagged with where it was pres
   assert.equal(made.madeWithSurface('admin'), null)
 })
 
+test('a self-hosted server\'s link goes to Slatebox Cloud\'s /new: its own /new is behind its sign-in', () => {
+  assert.equal(made.MADE_WITH_CLOUD_ORIGIN, 'https://app.slatebox.com')
+  for (const surface of made.MADE_WITH_SURFACES) {
+    const url = new URL(made.madeWithHref(surface, { cloud: false }))
+    assert.equal(url.origin + url.pathname, 'https://app.slatebox.com/new')
+    assert.equal(url.searchParams.get('ref'), 'made-with')
+    assert.equal(url.searchParams.get('from'), surface)
+  }
+  assert.equal(made.madeWithHref('room', { cloud: true }), '/new?ref=made-with&from=room', 'Cloud keeps a path on itself')
+  assert.match(made.madeWithLinkHtml('room', { cloud: false }), /^<a href="https:\/\/app\.slatebox\.com\/new\?ref=made-with&amp;from=room" target="_blank"/)
+  assert.match(phonePage({ nonce: 'n', script: '', madeWith: true, cloud: false }), /<p class="made-with"><a href="https:\/\/app\.slatebox\.com\/new\?ref=made-with&amp;from=room"/)
+  assert.match(certificateFoot(certificate(), { madeWith: true, cloud: false }), /<a href="https:\/\/app\.slatebox\.com\/new\?ref=made-with&amp;from=certificate"/)
+  assert.match(certificateFoot(certificate(), { madeWith: true, cloud: false }), /href="\/library\/intro-to-maps\?/, 'Take this course stays on the server that issued it')
+  assert.match(read('imports/ui/components/MadeWithSlatebox.jsx'), /href=\{madeWithHref\(surface, \{ cloud: isCloudEdition\(Meteor\.settings\) \}\)\}/)
+  assert.match(read('server/rooms/meteor.js'), /cloud: isCloudEdition\(Meteor\.settings\),/)
+  assert.match(read('server/attestations/meteor.js'), /madeWithCloud: isCloudEdition\(Meteor\.settings\),/)
+  assert.match(read('server/attestations/routes.mjs'), /cloud: deps\.madeWithCloud !== false/)
+})
+
 test('the link opens the whole tab from inside a frame, else a new tab', () => {
   assert.equal(made.madeWithTarget(true), '_top')
   assert.equal(made.madeWithTarget(false), '_blank')
@@ -161,7 +180,7 @@ test('the admin copy (self-host only) says nothing about money', () => {
 
 test('the mark: a link to /new, the whole tab in a frame, rel noopener, with the words and an accessible name', () => {
   const src = read('imports/ui/components/MadeWithSlatebox.jsx')
-  assert.match(src, /href=\{madeWithHref\(surface\)\} target=\{target\} rel="noopener"/)
+  assert.match(src, /href=\{madeWithHref\(surface, \{ cloud: isCloudEdition\(Meteor\.settings\) \}\)\} target=\{target\} rel="noopener"/)
   assert.match(src, /const target = madeWithTarget\(framed\)/)
   assert.match(src, /useState\(\(\) => inFrame\(\)\)/)
   assert.match(src, /aria-label=\{MADE_WITH_LABEL\}/)
@@ -209,7 +228,7 @@ test('the presenter\'s own player (PresentSlate) has no mark: it is the owner\'s
 
 test('a self-hosted server\'s own embed page (/embed/<shareId>) has the mark in a strip under the picture, once turned on', () => {
   const strip = made.madeWithStripHtml('embed')
-  assert.match(strip, /href="\/new\?ref=made-with&amp;from=embed"/)
+  assert.match(strip, /href="https:\/\/app\.slatebox\.com\/new\?ref=made-with&amp;from=embed"/, 'a self-hosted server: Slatebox Cloud')
   assert.match(strip, /target="_top" rel="noopener"/, 'an embed opens the whole tab, not the small frame')
   assert.match(strip, />Made with Slatebox · Make your own<\/a>/)
   assert.match(made.MADE_WITH_STRIP_STYLE, /prefers-color-scheme:dark/, 'readable in light and dark')
