@@ -38,6 +38,7 @@ import LiveStage from './LiveStage'
 import { stepSlateLoader } from './stepSlate'
 import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
+import { boardDress } from './presentationPlan.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 
 const BasePresent = forwardRef(
@@ -90,8 +91,10 @@ const BasePresent = forwardRef(
       observer.observe(bar)
       return () => observer.disconnect()
     }, [isLive, showControls])
-    // The controls take the worn style's colors (player chrome, not the slate's look).
-    const chrome = isLive ? STYLES[liveDeck.style?.id]?.chrome ?? null : null
+    // The controls take the worn style's colors (player chrome, not the slate's look). A board's deck over the slate's
+    // drawing is dressed in its deck's style: the stage's ground, the caption and the controls (boardDress).
+    const dress = isLive ? null : boardDress(curPresentation.boardStyle)
+    const chrome = isLive ? STYLES[liveDeck.style?.id]?.chrome ?? null : dress?.chrome ?? null
     const resizeObserver = useRef(null)
     const controlsRef = useRef(null)
     const narrativeRef = useRef(null)
@@ -980,7 +983,10 @@ const BasePresent = forwardRef(
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
+            // (a color, under any background picture the slate's drawing has)
+            ...(dress && { backgroundColor: dress.ground }),
           }}
+          data-presentation-style={dress?.id}
         >
           {isLive ? (
             <LiveStage
@@ -1027,12 +1033,13 @@ const BasePresent = forwardRef(
               width: 'min(900px, calc(100% - 24px))',
               boxSizing: 'border-box',
               pointerEvents: 'none',
-              bgcolor: 'background.paper',
-              opacity: 0.92,
+              bgcolor: dress ? dress.caption.panel : 'background.paper',
+              opacity: dress ? 1 : 0.92,
               p: curPresentation.isEmbedded && !isEditable ? '5px' : { xs: 1, sm: 1.5 },
               zIndex: 9,
               borderRadius: 2,
               boxShadow: 3,
+              ...(dress && { borderBottom: `4px solid ${dress.caption.accent}` }),
             }}
           >
             <Typography
@@ -1041,8 +1048,9 @@ const BasePresent = forwardRef(
               className="sb-presentation-narrative"
               sx={{
                 fontWeight: 500,
-                color: 'text.primary',
+                color: dress ? dress.caption.ink : 'text.primary',
                 fontSize: 'clamp(16px, 2vw, 32px)',
+                ...(dress && { fontFamily: dress.caption.font, fontWeight: 700, ...(dress.caption.upper && { textTransform: 'uppercase' }), ...(dress.caption.italic && { fontStyle: 'italic' }) }),
               }}
             >
               {narrative}

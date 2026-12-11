@@ -352,9 +352,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // stays playable while the planner works.
         const fallback = buildFallbackPresentation(preziData, slate.options.name, { scenes })
         // A workshop's local sequence plays as a styled deck that keeps its lanes in the host's order: a title, a
-        // push-in per lane, a pull-back and an ending (workshopDeck), as the server's plan of it does.
+        // push-in per lane, a pull-back and an ending (workshopDeck), as the server's plan of it does. It plays over
+        // the board's own drawing, dressed in the deck's style (the slate's, else the workshop style: boardDress).
+        let boardStyle = null
         if (scenes.length && !isTrivialLayout(preziData)) {
-          fallback.viewpoints = workshopDeck(fallback.viewpoints, preziData, { name: slate.options.name, scenes, style: slate.options.style }).viewpoints
+          const wrapped = workshopDeck(fallback.viewpoints, preziData, { name: slate.options.name, scenes, style: slate.options.style })
+          fallback.viewpoints = wrapped.viewpoints
+          boardStyle = wrapped.style
         }
         // The local deck, styled: the slate's kind picks its style, composed at once (no AI). A
         // workshop (its lanes are drawn by the host, not notes) and a slate of one or two notes
@@ -382,6 +386,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           orientData: surface.orient,
           slateSVG: surface.svg,
           slateJSON: styledOK || graphic ? stageCopy(slate) : null,
+          boardStyle,
           presentationData: preziData,
           presentationName: fallback.name,
           deckLook: localLook,
@@ -508,6 +513,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         orientData: null,
         slateSVG: null,
         slateJSON: null,
+        boardStyle: null,
         deckLook: null,
         presentationData: null,
         viewpoints: [],
