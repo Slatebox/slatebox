@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.18.1] - 2026-12-11
+
+### Added
+
+- **library:** share stills for the 10 recomposed decks, captured from TEST v2.18.0 ([9a2f77c8](https://github.com/Slatebox/slatebox/commit/9a2f77c80f60b13f041ea5969cd42798948637e7))
+
 ## [2.18.0] - 2026-12-11
 
 ### Added
@@ -3303,7 +3309,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.18.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.18.1...HEAD
+[2.18.1]: https://github.com/Slatebox/slatebox/compare/v2.18.0...v2.18.1
 [2.18.0]: https://github.com/Slatebox/slatebox/compare/v2.17.18...v2.18.0
 [2.17.18]: https://github.com/Slatebox/slatebox/compare/v2.17.17...v2.17.18
 [2.17.17]: https://github.com/Slatebox/slatebox/compare/v2.17.16...v2.17.17
