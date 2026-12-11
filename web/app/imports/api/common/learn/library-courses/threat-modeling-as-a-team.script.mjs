@@ -12,6 +12,10 @@
 // live session (group exercise, credit per participant) and its retro. Every graded truth names its fact; every fact
 // names its page. Quotes are 15 words or fewer, verbatim and named. Art is the app's own kit: no logo or poster.
 import { rank, reflect, spectrum, timeline, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-what-it-is', 'c-check-what-it-is', 'x-values', 'x-principles', 'c-check-values-principles'])
 
 const VERIFIED = '2026-12-05'
 /** The Threat Modeling Manifesto (CC BY 4.0, the Threat Modeling Manifesto working group). */
@@ -149,7 +153,7 @@ export function threatScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: MANIFESTO_ATTRIBUTION, who: GROUP, license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
       { what: CAPABILITIES_ATTRIBUTION, who: CAP_GROUP, license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },

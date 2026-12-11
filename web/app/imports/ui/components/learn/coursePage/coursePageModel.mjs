@@ -15,6 +15,7 @@ import { STEP_KIND_WORDS, deriveProgress, minutesText } from '../../../../api/co
 import { resumeIndex, stepPlaceText } from '../../../../api/common/learn/course-script.mjs'
 import { relatedFor } from '../../../../api/common/learn/library-courses/related.mjs'
 import { START_COURSE_PATH } from '../../../../api/common/educator-start.mjs'
+import { QUICK_WORDS } from '../../../../api/common/learn/course-quick.mjs'
 
 const FRAME_ERAS = new Set(['opening', 'closing'])
 
@@ -216,13 +217,21 @@ export function resumePlace(content, progress, script = null) {
  * you left off (the place is the caption: "You are at Deep learning takes off · AlexNet."), or Review once complete.
  * `copy` (Copy this course to edit it) is for a signed-in person on a computer: copying makes a project they edit,
  * which a guest account cannot keep and a phone cannot edit.
- * → { primary: { label, stepId }, copy: boolean }
+ * `quick`: the course has a quick run (course-quick.mjs quickSteps): `quick` (Quick run, about 10 minutes) is offered
+ * beside the full course until it is complete, and a start reads "Full course".
+ * → { primary: { label, stepId }, quick?: { label }, copy: boolean }
  */
-export function courseActions({ progress = null, place = null, signedIn = false, guest = false, phone = false } = {}) {
+export function courseActions({ progress = null, place = null, signedIn = false, guest = false, phone = false, quick = false } = {}) {
   // Continue opens the player with no step: the player picks up from the enrollment itself (its stop and camera).
   let primary = { label: 'Start course', stepId: null }
   if (progress?.complete) primary = { label: 'Review the course', stepId: null }
   else if (progress) primary = { label: 'Continue where you left off', stepId: null, ...(place?.text && { place: place.text }) }
+  // a course with a quick run (course-quick.mjs) offers it beside the full course until the badge is earned: a start
+  // reads "Full course", and the quick run is the second button (its progress carries into the full course)
+  if (quick && !progress?.complete) {
+    if (!progress) primary = { ...primary, label: QUICK_WORDS.full }
+    return { primary, quick: { label: QUICK_WORDS.offer }, copy: Boolean(signedIn && !guest && !phone) }
+  }
   return { primary, copy: Boolean(signedIn && !guest && !phone) }
 }
 

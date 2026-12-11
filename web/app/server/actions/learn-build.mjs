@@ -274,6 +274,7 @@ export const learnBuildSlates = defineAction({
       presentationId: { type: 'string', description: 'The tour: the root slate\'s presentation.' },
       slates: { type: 'integer', description: 'How many slates (more than one when the course is split per era).' },
       stops: { type: 'integer', description: 'The tour\'s stops.' },
+      quick: { type: 'array', items: { type: 'string' }, description: 'The steps of its quick run (about 10 minutes: the opening, a few core lessons and up to two badge checks, each after what teaches it), picked by the compiler for a course over 20 steps; empty for a shorter one. Once the course is published to the library, the quick run plays at /library/<slug>/play?run=quick.' },
       split: { type: 'boolean' },
       skipped: { type: 'array', items: { type: 'object', properties: { stepId: { type: 'string' }, reason: { type: 'string', enum: ['no_questions', 'no_exercise'] } }, required: ['stepId', 'reason'] } },
       stats: { type: 'object' },

@@ -13,6 +13,10 @@
 import { estimate, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { segment } from './ai-code.mjs'
 import { LESSONS, LLMVIZ_AUTHOR, LLMVIZ_COPYRIGHT, LLMVIZ_GPTMODEL, LLMVIZ_PROGRAM, LLMVIZ_REPO, MIT_NOTICE, TRANSFORMER_EXPLAINER, VERIFIED, VIZ_EXCERPTS, VIZ_LECTURES, VIZ_NOT_ENDORSED, WALKTHROUGH } from './viz-code.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-integers', 'x-embedding', 'c-check-embedding', 'q-norm-value', 'x-layer-norm', 'c-check-layer-norm', 'x-attend'])
 
 // One token's descent: each lesson a layer deeper, its own signal color on a near-black ground. Each palette passes WCAG
 // AA (ink and muted 4.5:1 on bg and bg2, accent 3:1 on bg): palettes of the earlier catalog courses, checked by the
@@ -190,7 +194,7 @@ export function transformerScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: `Code adapted from LLM Visualization (${LLMVIZ_REPO}), ${LLMVIZ_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: LLMVIZ_AUTHOR, license: 'MIT', url: 'https://opensource.org/license/mit' },
       { what: `Videos: 3Blue1Brown, Deep Learning chapters 5 to 7, embedded with YouTube's own player and never copied. Lesson pages on 3blue1brown.com cited and linked. ${VIZ_NOT_ENDORSED}`, who: '3Blue1Brown', license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },

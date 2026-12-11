@@ -11,6 +11,10 @@
 // Every graded truth names its fact (incident-response.mjs); every fact names its page with a check phrase. Kit art
 // only: no agency logo, no real company. Plain words, US spelling, "agent" not "AI".
 import { estimate, rank, reflect, spectrum, timeline, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-login', 'x-incidents', 'c-check-incidents', 'x-life-cycle', 'c-check-life-cycle', 'x-roles'])
 
 const VERIFIED = '2026-12-05'
 const PAGE = 'https://csrc.nist.gov/pubs/sp/800/61/r3/final'
@@ -127,7 +131,7 @@ export function incidentResponseScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Course content adapted from NIST SP 800-61 Rev. 3', who: 'Nelson, Rekhi, Souppaya and Scarfone, National Institute of Standards and Technology', license: 'Public domain in the US (a work of the US government); NIST grants a worldwide right to derivative works', url: 'https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications' },
       { what: 'This course', who: 'Slatebox LLC and contributors', license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },

@@ -10,6 +10,10 @@
 import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { AUTHOR, MIT_LICENSE_URL, MIT_NOTICE, NOT_ENDORSED, segment } from './ai-code.mjs'
 import { ATTENTION_PAPER, LM_EXCERPTS, LM_LECTURES, LM_VERIFIED, MAKEMORE_COPYRIGHT, MAKEMORE_PY, MAKEMORE_README, MAKEMORE_REPO } from './lm-code.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-one-name-per-line', 'c-check-one-name-per-line', 'q-predict-zeros', 'x-bigrams', 'c-check-bigrams', 'x-sampling'])
 
 // Warm grounds, one accent per lesson: the deep AI track's palettes, each already checked by the course-page contrast
 // test (ink and muted 4.5:1 on bg and bg2, accent 3:1 on bg).
@@ -187,7 +191,7 @@ export function bigramsScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: `Code adapted from makemore (${MAKEMORE_REPO}), ${MAKEMORE_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: AUTHOR, license: 'MIT', url: MIT_LICENSE_URL },
       { what: `Lectures by ${AUTHOR}, embedded with YouTube's own player and never copied. ${NOT_ENDORSED}`, who: AUTHOR, license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },

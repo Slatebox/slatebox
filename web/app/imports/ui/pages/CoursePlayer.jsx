@@ -4,7 +4,8 @@
 // mode under the course bar (CourseSlatePlayer). ?step=<id> opens a stop (the course page's path links here);
 // otherwise they pick up where they left off, on any device. The address names the stop the learner is on.
 // ?recall=<day> plays the quick recall due now (recall.mjs: the course's own check stops again, on the same slate);
-// one not due plays the course as usual. Nobody is asked to sign in before the course starts (owner 2026-12-10): a guest
+// one not due plays the course as usual. ?run=quick plays the quick run (course-quick.mjs quickTour: the opening, a few
+// core exhibits and two badge checks on the same slate, ending on the finale; its progress is the course's own). Nobody is asked to sign in before the course starts (owner 2026-12-10): a guest
 // is asked just before their first badge check (course-start.mjs checkAsk, drawn by CourseSlatePlayer).
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -17,6 +18,7 @@ import learnApi from '../../api/client/learn'
 import { coursePlayable } from '../../api/common/learn/course-play.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { guestChoiceKey, startAsk } from '../../api/common/learn/course-start.mjs'
+import { asksQuick } from '../../api/common/learn/course-quick.mjs'
 import CourseSlatePlayer from '../components/learn/CourseSlatePlayer'
 import CertificateToast from '../components/learn/CertificateToast'
 import CourseUpdatedNote from '../components/learn/CourseUpdatedNote'
@@ -36,6 +38,7 @@ export default function CoursePlayer() {
   const [updated, setUpdated] = useState(false)
   const [asked] = useState(() => new URLSearchParams(location.search).get('step'))
   const [recallDay] = useState(() => Number(new URLSearchParams(location.search).get('recall')) || null)
+  const [quick] = useState(() => asksQuick(location.search))
   // a visitor or a guest plays the lessons first and is asked to sign in just before the first badge check
   // (course-start.mjs checkAsk); continuing as a guest is remembered for this course in this browser
   const account = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
@@ -95,7 +98,7 @@ export default function CoursePlayer() {
   const recall = recallDay && state.recall?.due?.day === recallDay ? state.recall.due : null
   return (
     <>
-      <CourseSlatePlayer state={state} asked={recall ? null : asked} recall={recall} onClose={onClose} onEarned={setEarned} onPlace={onPlace} account={account} choseGuest={chose} onGuest={asGuest} />
+      <CourseSlatePlayer state={state} asked={recall ? null : asked} recall={recall} quick={!recall && quick} onClose={onClose} onEarned={setEarned} onPlace={onPlace} account={account} choseGuest={chose} onGuest={asGuest} />
       {earned && <CertificateToast credential={earned} title={state.item.title} onClose={() => setEarned(null)} />}
       <CourseUpdatedNote open={updated} onClose={() => setUpdated(false)} />
     </>

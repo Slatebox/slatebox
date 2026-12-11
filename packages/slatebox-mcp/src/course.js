@@ -228,7 +228,7 @@ export function nextLine(method, out) {
   if (method === "courses.build.check") return out.ready ? (out.meetsBar === false ? "Ready to publish and share by link. Under the public catalog's bar: asking for the catalog sends it to review." : "Ready to publish.") : `Not ready: ${out.items.filter((i) => !i.pass && i.severity === "error").map((i) => i.fixHint || i.label).slice(0, 3).join(" ")}`;
   if (method === "courses.build.slates") return `Preview: ${out.url ?? out.shareId}`;
   if (method === "courses.view") return `${out.title || "The course"}: ${out.stops?.length ?? 0} of ${out.totalStops ?? 0} stops${out.url ? ` (${out.url})` : ""}. In an MCP host, show_course shows it inline.`;
-  if (method === "courses.publish") return `Published: ${out.url}${out.listing?.words ? ` ${out.listing.words}` : ""}`;
+  if (method === "courses.publish") return `Published: ${out.url}${out.quickUrl ? ` Quick run, about 10 minutes: ${out.quickUrl}` : ""}${out.listing?.words ? ` ${out.listing.words}` : ""}`;
   if (method === "courses.unpublish") return `Taken down: ${out.itemId}`;
   return null;
 }

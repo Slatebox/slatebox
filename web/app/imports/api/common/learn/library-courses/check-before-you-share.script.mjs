@@ -9,6 +9,10 @@
 // every fact names its page. Videos are the Digital Inquiry Group's own, in YouTube's official player, after the
 // teaching ("go deeper"). Art is the app's own kit; no logo.
 import { estimate, pipeline, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-easily-duped', 'c-check-easily-duped', 'q-predict-experts', 'x-fact-checkers', 'x-fact-checkers-restraint', 'c-check-fact-checkers'])
 
 export const LATERAL_VERIFIED = '2026-12-08'
 export const LATERAL_NOT_ENDORSED = 'Not affiliated with or endorsed by the Digital Inquiry Group, Stanford University or Mike Caulfield.'
@@ -225,7 +229,7 @@ export function lateralScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Facts and short named quotes from Stanford Graduate School of Education news (2016, 2017) and the Stanford Digital Repository record of Wineburg and McGrew, cited and linked, never copied beyond the quotes.', who: 'Stanford Graduate School of Education', license: 'Cited, not copied', url: S.ed2017 },
       { what: 'Facts and one short quote from the Digital Inquiry Group\'s Civic Online Reasoning pages and research summaries; the lessons themselves (CC BY-NC-ND 4.0 and CC BY 4.0) are linked, not adapted.', who: 'Digital Inquiry Group', license: 'Cited, not copied', url: S.corHome },

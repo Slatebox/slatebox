@@ -11,6 +11,10 @@
 // words or fewer, verbatim from the article they name. Art is the app's own kit (no logo, emblem or flag of any
 // institution). AI is the subject, so the copy says AI; plain words and US spelling.
 import { estimate, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-article-4', 'x-article-4', 'x-when-it-applies', 'c-check-article-4', 'x-banned-uses', 'x-risk-tiers', 'c-check-risk-tiers'])
 
 const VERIFIED = '2026-12-05'
 /** Regulation (EU) 2024/1689 on EUR-Lex, as amended by Regulation (EU) 2026/1744: the English consolidated text of 27 July
@@ -161,7 +165,7 @@ export function aiLiteracyScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Text: Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744 (consolidated text of 27 July 2026; Articles 3, 4, 5, 14, 26, 50, 99 and 113, and Annex III), explained in plain words with new questions and visuals', who: '© European Union, https://eur-lex.europa.eu (only the Official Journal text is authentic)', license: 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)', url: LEGAL_NOTICE },
       { what: 'Typefaces: Space Grotesk, Inter and IBM Plex Mono', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },

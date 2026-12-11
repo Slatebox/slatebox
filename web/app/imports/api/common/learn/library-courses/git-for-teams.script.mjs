@@ -9,6 +9,10 @@
 // graded truth names its fact (git-for-teams.mjs); every fact names its page. Quotes are 15 words or fewer, verbatim,
 // each named. Art is the app's own kit: no project or company logo. Plain words and US spelling.
 import { pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-why-version-control', 'c-check-why-version-control', 'x-tracking-changes', 'c-check-tracking-changes', 'x-history-and-undo'])
 
 const VERIFIED = '2026-12-05'
 /** Software Carpentry's "Version Control with Git" (CC BY 4.0, Copyright (c) The Carpentries). */
@@ -195,7 +199,7 @@ export function gitScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Manrope', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Derived from \'Version Control with Git\', Copyright (c) The Carpentries (https://carpentries.org), CC BY 4.0. Changes: restructured as an interactive Slatebox course with new visuals and checks. Not endorsed by The Carpentries.', who: 'The Carpentries', license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
       { what: 'Includes material adapted from GitHub Docs (branches, pull requests and reviews), © GitHub, Inc. Changes: summarized and restructured with new visuals and checks. Not endorsed by GitHub.', who: 'GitHub, Inc.', license: 'CC BY 4.0', url: 'https://github.com/github/docs#license' },

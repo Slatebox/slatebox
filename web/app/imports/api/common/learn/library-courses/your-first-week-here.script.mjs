@@ -8,6 +8,10 @@
 // team stands, and a reflection that names one thing the next new teammate should have on day one. Every graded truth
 // names its fact (your-first-week-here.mjs); every fact names its page. Art is the app's own kit; no logo.
 import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-first-weeks', 'c-check-first-weeks', 'x-four-signs', 'c-check-four-signs', 'x-buddy-and-mentor'])
 
 export const FIRST_WEEK_VERIFIED = '2026-12-08'
 export const FIRST_WEEK_NOT_ENDORSED = 'Not affiliated with or endorsed by Gallup, SHRM, CISA or NIST.'
@@ -188,7 +192,7 @@ export function firstWeekScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Lora', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Facts and one short named quote from Gallup\'s "Why the Onboarding Experience Is Key for Retention" (2018-02-27), including the SHRM figures it reports, cited and linked.', who: 'Gallup', license: 'Cited, not copied', url: S.gallup },
       { what: 'Facts from Wikipedia\'s "Onboarding" article (its summaries of Bauer and Erdogan\'s adjustment research and Ostroff and Kozlowski\'s mentoring study), cited and linked; nothing copied (the article is CC BY-SA 4.0).', who: 'Wikipedia contributors', license: 'Cited, not copied', url: S.wiki },

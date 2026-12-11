@@ -256,7 +256,9 @@ export function sanitizeBakedDeck(raw) {
   }))
   if (!steps.length) return null
   const style = raw.style && typeof raw.style === 'object' && typeof raw.style.id === 'string' ? cleanStyleRecord(raw.style) : null
-  return { version: 5, style, decor: ids(raw.decor, 400), steps, ...(learn ? { learn } : {}), ...(stack ? { stack } : {}) }
+  // a course's quick run (course-quick.mjs): the script step ids it plays, on a course's tour only
+  const quick = learn && Array.isArray(raw.quick) ? raw.quick.map((id) => token(id)).filter(Boolean).slice(0, 40) : []
+  return { version: 5, style, decor: ids(raw.decor, 400), steps, ...(learn ? { learn } : {}), ...(quick.length ? { quick } : {}), ...(stack ? { stack } : {}) }
 }
 
 // ---- a course's tour (learn mode) ------------------------------------------------------------------------------------

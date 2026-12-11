@@ -9,6 +9,10 @@
 // (evals-for-llm-apps.mjs); every fact names its page. Quotes are 15 words or fewer, verbatim, each named. Art is the
 // app's own kit; no logo.
 import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
+import { quickRun } from '../course-quick.mjs'
+
+/** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-beyond-vibes', 'c-check-beyond-vibes', 'x-assertions', 'c-check-assertions', 'x-look-at-data'])
 
 export const EVALS_VERIFIED = '2026-12-06'
 export const EVALS_NOT_ENDORSED = 'Not affiliated with or endorsed by Hamel Husain, Latent Space, or the papers\' authors.'
@@ -172,7 +176,7 @@ export function evalsScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps,
+    steps: quickRun(steps, QUICK_RUN),
     credits: [
       { what: 'Facts and short named quotes from Hamel Husain\'s "Your AI Product Needs Evals" and his LLM-as-a-judge guide, cited and linked, never copied beyond the quotes.', who: 'Hamel Husain', license: 'Cited, not copied', url: S.hamelEvals },
       { what: 'Facts and one short quote from Latent Space (AI News, March and October 2024; Benchmarks 201), cited and linked.', who: 'Latent Space', license: 'Cited, not copied', url: S.latentEvals },

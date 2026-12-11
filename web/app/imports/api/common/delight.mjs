@@ -86,7 +86,7 @@ export const DELIGHT_EVENTS = Object.freeze({
   // A course's own moments beyond its boards' answers (a course IS a slate: each board's drop, right and wrong play the
   // knowledge check's): finish / credential when the learner lands on the finale with the course done or a certificate
   // earned, rate when they answer the finale's "Was this worth your time?", pass when every question of a quick
-  // recall came back right.
+  // recall came back right, or when they reach the end of a course's quick run (course-quick.mjs).
   course: Object.freeze({
     finish: { burst: 'big', sound: 'fanfare' },
     credential: { burst: 'big', sound: 'fanfare' },

@@ -3061,6 +3061,8 @@ declare namespace slatebox.courses {
     slug: string;
     /** The course page. */
     url: string;
+    /** Where its quick run plays (about 10 minutes: the opening, a few core lessons and two badge checks, on the same slate; progress carries into the full course, and the badge needs the full course). Give the person both links. Absent for a course of 20 steps or fewer. */
+    quickUrl?: string;
     status: string;
     reviewStatus?: string | null;
     version: number;
@@ -5401,6 +5403,8 @@ declare namespace slatebox.learn.build {
     slates: number;
     /** The tour's stops. */
     stops: number;
+    /** The steps of its quick run (about 10 minutes: the opening, a few core lessons and up to two badge checks, each after what teaches it), picked by the compiler for a course over 20 steps; empty for a shorter one. Once the course is published to the library, the quick run plays at /library/<slug>/play?run=quick. */
+    quick?: string[];
     split?: boolean;
     skipped: Array<{
       stepId: string;
