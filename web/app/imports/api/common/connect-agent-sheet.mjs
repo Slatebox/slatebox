@@ -5,6 +5,7 @@
 // (chat-intents/agent-connect.mjs agentConnectReply), read from that answer so the two can never drift apart. A
 // self-hosted server shows its own address. Pure: scripts/arrival-connect-agent.test.mjs.
 import { agentConnectReply } from './chat-intents/agent-connect.mjs'
+import { oneClickInstalls } from './mcp-install-links.mjs'
 
 export const CONNECT_AGENT_WORDS = Object.freeze({
   label: 'Connect your agent (MCP)',
@@ -14,6 +15,8 @@ export const CONNECT_AGENT_WORDS = Object.freeze({
   copy: 'Copy',
   copied: 'Copied',
   more: 'Every step, VS Code too',
+  oneClick: 'One click',
+  oneClickHint: 'Opens the editor and adds Slatebox; you sign in when it first connects.',
 })
 
 // What each step's copy button takes from its line: the command, the JSON, or the address.
@@ -24,7 +27,8 @@ const COPY_OF = Object.freeze({
 
 /**
  * The sheet for this install. origin: the app's own origin (window.location.origin).
- * → { url, intro, steps: [{ label, text, copy }], more: { label, href } }
+ * → { url, intro, oneClick: [{ id, label, href }], steps: [{ label, text, copy }], more: { label, href } }
+ * oneClick: the Cursor and VS Code install links (mcp-install-links.mjs), for this install's own address.
  */
 export function connectAgentSheet(origin) {
   const [intro, ...lines] = agentConnectReply(origin).split('\n')
@@ -40,5 +44,5 @@ export function connectAgentSheet(origin) {
     const copyOf = COPY_OF[label]
     steps.push({ label, text, copy: copyOf ? copyOf(text) : (text.includes(url) ? url : null) })
   }
-  return { url, intro, steps, more }
+  return { url, intro, oneClick: oneClickInstalls(origin), steps, more }
 }

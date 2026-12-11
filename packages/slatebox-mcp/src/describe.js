@@ -37,7 +37,7 @@ export const areaOf = (name) => String(name).split(".")[0];
 
 // What the describe index tells an agent to do next.
 export const DESCRIBE_NEXT =
-  "describe({ area }) gives an area's methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; include [\"instance\"] adds this server's vocabularies.";
+  "describe({ area }) gives an area's methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; include [\"instance\"] adds this server's vocabularies. After a run that saves, give the person the slate link (the result's url, or forPerson.open).";
 
 // Whether a describe input asks for the instance descriptor: only then is it read.
 export const wantsInstance = (input) =>
