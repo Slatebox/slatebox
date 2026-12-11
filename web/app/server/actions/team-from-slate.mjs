@@ -80,7 +80,7 @@ export const teamFromSlate = defineAction({
   id: 'team.fromSlate',
   title: 'Team from a shared slate',
   description:
-    'Add the people live on a slate now to its owner\'s team, and keep the slate in a project. Each person gets an invitation in the app and joins only when they accept; a guest accepts after signing up. team (default true): invite everyone live; a person with no team yet gets one named after them. project (default false): start a project named after the slate and move the slate in (a slate already in a project stays there). Only the slate\'s owner may; only people live on the slate now are listed or invited, never Slatebox staff. mode "preview" saves nothing and answers who would be invited and the team and project names, to show the person first; then call again in mode "save". 409 no_one_here when no one else is on the slate.',
+    'Add the people live on a slate now to its owner\'s team, and keep the slate in a project. Each person gets an invitation in the app and joins only when they accept; a guest accepts after signing up. team (default true): invite everyone live; a person with no team yet gets one named after them. project (default false): start a project named after the slate and move the slate in (a slate already in a project stays there). Only the slate\'s owner may; only people live on the slate now are listed or invited, never Slatebox staff. mode "preview" saves nothing and answers who would be invited and the team and project names, to show before keeping; mode "save" sends the invitations and starts the project. 409 no_one_here when no one else is on the slate.',
   toolset: 'team',
   kind: 'write',
   scope: 'slates:share',
