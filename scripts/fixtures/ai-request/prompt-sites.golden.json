@@ -21352,11 +21352,19 @@
     "retries": [
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Call ask or propose_plan, not not_this_tool. Call ask with one short question, or propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Call ask or propose_plan, not not_this_tool. Call ask with one short question, or propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Call ask or propose_plan, not not_this_tool.",
+          "sample": "not_this_tool({})"
+        }
       },
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Give 1 to 4 boards. Call ask with one short question, or propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Give 1 to 4 boards. Call ask with one short question, or propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Give 1 to 4 boards.",
+          "sample": "propose_plan({\"title\":\"League\",\"blurb\":\"x\",\"icon\":\"deals\",\"summary\":\"x\",\"boards\":[]})"
+        }
       }
     ]
   },
@@ -21485,11 +21493,19 @@
     "retries": [
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Call ask or propose_plan, not not_this_tool. Call ask with one short question, or propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Call ask or propose_plan, not not_this_tool. Call ask with one short question, or propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Call ask or propose_plan, not not_this_tool.",
+          "sample": "not_this_tool({})"
+        }
       },
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Give 1 to 4 boards. Call ask with one short question, or propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Give 1 to 4 boards. Call ask with one short question, or propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Give 1 to 4 boards.",
+          "sample": "propose_plan({\"title\":\"League\",\"blurb\":\"x\",\"icon\":\"deals\",\"summary\":\"x\",\"boards\":[]})"
+        }
       }
     ]
   },
@@ -21618,11 +21634,19 @@
     "retries": [
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Call propose_plan now. Call propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Call propose_plan now. Call propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Call propose_plan now.",
+          "sample": "not_this_tool({})"
+        }
       },
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Give 1 to 4 boards. Call propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Give 1 to 4 boards. Call propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Give 1 to 4 boards.",
+          "sample": "propose_plan({\"title\":\"League\",\"blurb\":\"x\",\"icon\":\"deals\",\"summary\":\"x\",\"boards\":[]})"
+        }
       }
     ]
   },
@@ -21770,11 +21794,19 @@
     "retries": [
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Call ask or propose_plan, not not_this_tool. Call ask with one short question, or propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Call ask or propose_plan, not not_this_tool. Call ask with one short question, or propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Call ask or propose_plan, not not_this_tool.",
+          "sample": "not_this_tool({})"
+        }
       },
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Give 1 to 3 boards. Call ask with one short question, or propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Give 1 to 3 boards. Call ask with one short question, or propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Give 1 to 3 boards.",
+          "sample": "propose_plan({\"title\":\"League\",\"blurb\":\"x\",\"icon\":\"deals\",\"summary\":\"x\",\"boards\":[]})"
+        }
       }
     ]
   },
@@ -21930,11 +21962,19 @@
     "retries": [
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Call ask or propose_plan, not not_this_tool. Call ask with one short question, or propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Call ask or propose_plan, not not_this_tool. Call ask with one short question, or propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Call ask or propose_plan, not not_this_tool.",
+          "sample": "not_this_tool({})"
+        }
       },
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Give 1 to 3 boards. Call ask with one short question, or propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Give 1 to 3 boards. Call ask with one short question, or propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Give 1 to 3 boards.",
+          "sample": "propose_plan({\"title\":\"League\",\"blurb\":\"x\",\"icon\":\"deals\",\"summary\":\"x\",\"boards\":[]})"
+        }
       }
     ]
   },
@@ -22073,11 +22113,19 @@
     "retries": [
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Call propose_plan now. Call propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Call propose_plan now. Call propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Call propose_plan now.",
+          "sample": "not_this_tool({})"
+        }
       },
       {
         "code": "invalid-start-turn",
-        "retryPrompt": "That answer could not be used: Give 1 to 3 boards. Call propose_plan with a usable plan."
+        "retryPrompt": "That answer could not be used: Give 1 to 3 boards. Call propose_plan with a usable plan.",
+        "rejected": {
+          "check": "Give 1 to 3 boards.",
+          "sample": "propose_plan({\"title\":\"League\",\"blurb\":\"x\",\"icon\":\"deals\",\"summary\":\"x\",\"boards\":[]})"
+        }
       }
     ]
   },

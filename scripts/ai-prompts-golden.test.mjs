@@ -212,6 +212,9 @@ import { readFileSync } from 'node:fs'
 // Agent surface (2026-12-11, agents A5/A7): the exec tool's description names "model settings" (not "AI settings") and
 // presentations.create takes a topic or an outline ({shareId?,topic?,outline?,…}): exec:first, :fix and :noChange were
 // recorded again, no prompt text changed. (start:* differ on the base too: their retries' rejected samples.)
+// Interview refusals on the audit row (13bfb0b47, 2026-12-09) return rejected {check, sample} beside each start:* retry's
+// code and retryPrompt; it goes to the aiAudit row only, never to the provider: start:first, :known, :plan, :talkFirst,
+// :talkSite and :talkPlan were recorded again (2026-12-11), each retryPrompt and all prompt text kept its bytes.
 import { CODE_PROMPTS, CODE_SLOTS, PROMPT_IDS, prompts, promptRef, promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { promptFor } from '../web/app/server/ai-control/resolve.mjs'
 import { buildSnapshot, emptySnapshot } from '../web/app/server/ai-control/snapshot.mjs'
