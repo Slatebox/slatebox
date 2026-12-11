@@ -411,3 +411,12 @@ test('no new client bytes: nothing the browser loads imports the crawl or IndexN
   // the <main> and its style are appended by the server to a library page only; the static page gains nothing
   assert.doesNotMatch(read('web/app/client/main.html'), /sb-ssr/)
 })
+
+test('sign in, sign up and one-time sign-in links say noindex in the served head (GSC: /login ranked, 2026-12-11)', () => {
+  const startup = readFileSync(new URL('../web/app/server/startup.js', import.meta.url), 'utf8')
+  const block = startup.match(/if \(pathname === '\/login' \|\| pathname === '\/signup' \|\| pathname\.startsWith\('\/login-link\/'\)\) \{([\s\S]*?)\n  \}/)
+  assert.ok(block, 'startup.js answers /login, /signup and /login-link/* on their own')
+  assert.match(block[1], /appendDefaults\(sink\)/)
+  assert.match(block[1], /<meta name="robots" content="noindex">/)
+  assert.match(block[1], /return/)
+})

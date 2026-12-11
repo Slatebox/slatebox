@@ -255,6 +255,14 @@ onPageLoad(async (sink) => {
     return
   }
 
+  // Sign in and sign up (and one-time sign-in links): pages for people, never for search results (GSC 2026-12-11: /login
+  // ranked with 145 impressions in 28 days). The marketing site is the page to find; these stay reachable, just unlisted.
+  if (pathname === '/login' || pathname === '/signup' || pathname.startsWith('/login-link/')) {
+    appendDefaults(sink)
+    sink.appendToHead('<meta name="robots" content="noindex">')
+    return
+  }
+
   // /infographics: the library's Infographics tab (the page sends it there); its words for a share preview.
   if (pathname === '/infographics' && libraryInfographicsHere()) {
     appendDefaults(sink)
