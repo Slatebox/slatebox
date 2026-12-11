@@ -544,6 +544,11 @@ Meteor.startup(async () => {
         if (courses.created.length || courses.updated.length || courses.unpublished.length || courses.skipped.length)
           console.log('[library] courses', JSON.stringify({ created: courses.created.length, updated: courses.updated.length, unpublished: courses.unpublished.length, skipped: courses.skipped }))
         if (courses.repaired?.length) console.log('[library] courses repaired', JSON.stringify(courses.repaired))
+        // the verdict the ship's seed check reads: every built-in course this build seeds resolves (slates and tour)
+        if (courses.whole) {
+          const { have, want, broken } = courses.whole
+          console.log(`[library] courses whole ${have}/${want}${broken.length ? ' ' + JSON.stringify(broken) : ''}`)
+        }
         if (courses.failed?.length) { ok = false; console.error('[library] courses not refreshed', JSON.stringify(courses.failed)) }
       } catch (error) {
         step('[library] courses', error)
@@ -557,11 +562,18 @@ Meteor.startup(async () => {
       lease, name: 'library-seed', build, seed: seedLibrary,
       log: (what, error) => console.error('[library] seed lease', what, error?.message || ''),
     })
-    if (await seeding.first) await seeding.settled
+    // The ship's seed check (roscoe-k8s slatebox-seed-check.sh) fails on any "[library] seed <...>" line and reads
+    // "[library] courses whole N/M": keep these lines' words apart from both.
+    const why = await seeding.why
+    if (why === 'seeding') await seeding.settled
     else {
-      console.log('[library] another server is seeding: this one looks again beside the start')
+      if (why === 'seeded') console.log('[library] seeding skipped: this build already seeded the library')
+      else if (why === 'held') console.log('[library] seeding held by another server: this one starts now and skips seeding once that run is done (it seeds only if that run fails)')
       seeding.settled
-        .then((out) => out.ran && console.log('[library] seeded after waiting', JSON.stringify(out)))
+        .then((out) => {
+          if (out.ran) console.log('[library] seeded after waiting', JSON.stringify(out))
+          else if (why === 'held' && out.skipped === 'seeded') console.log('[library] seeding skipped: another server seeded this build')
+        })
         .catch((error) => console.error('[library] seed', error?.message))
     }
     // Community slates, approved templates and featured presentations become library items once

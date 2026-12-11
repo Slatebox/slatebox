@@ -43,16 +43,17 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   // Right after the Keep: the after-Keep nudge, with the meter's numbers on Cloud (or the plain line without a meter).
   const card = page.locator('[data-guest-save-nudge="kept"]')
   await expect(card).toBeVisible({ timeout: 20000 })
-  await expect(card.getByRole('heading', { name: 'Keep this slate.' })).toBeVisible()
+  // save-v2: the slate's own name (or 'this slate' for an untitled one)
+  await expect(card.getByRole('heading', { name: /^Keep (this slate|\u201c.+\u201d)$/ })).toBeVisible()
   const body = await card.innerText()
   // One-click save (growth t69): where Google or a passkey can save here, the card says so and offers them itself;
   // elsewhere the plain Save your work card.
   const oneClick = await card.evaluate(el => el.hasAttribute('data-guest-save-one-click'))
   if (oneClick) {
-    expect(body).toMatch(/Right now it lives in this browser only\. Save it to open it on any device and invite your team\.( You'll also get \d+ agent requests a day instead of \d+\.)?/)
+    expect(body).toMatch(/The agent's work is yours now, but only in this browser\. Save it to open it on your phone and invite your team\.( You'll also get \d+ agent requests a day instead of \d+\.)?/)
     await expect(card.getByRole('button', { name: 'More ways' })).toBeVisible()
   } else {
-    expect(body).toMatch(/Save your work \(free\) and this slate stays yours on every device\. You'll also get \d+ agent requests a day instead of \d+\.|Save your work to keep this slate on every device and invite your team\./)
+    expect(body).toMatch(/The agent's work is yours now, but only in this browser\./)
     await expect(card.getByRole('button', { name: 'Save your work' })).toBeVisible()
   }
   expect(body).not.toMatch(/\bAI\b/)
@@ -60,6 +61,12 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   await expect(box).toBeEditable()
   await card.getByRole('button', { name: 'Not now' }).click()
   await expect(nudge(page)).toHaveCount(0)
+  // save-v2: Not now folds it into a small Save button, which opens it again
+  const pill = page.locator('[data-guest-save-pill]')
+  await expect(pill).toBeVisible()
+  await pill.click()
+  await expect(nudge(page)).toHaveCount(1)
+  await nudge(page).getByRole('button', { name: 'Not now' }).click()
 
   // Once per slate: a reload does not ask again.
   await page.reload()

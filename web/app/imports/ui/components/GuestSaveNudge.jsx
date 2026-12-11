@@ -1,16 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useLocation } from '../router'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { Box, Button, IconButton, Paper, TextField, Typography } from '@mui/material'
-import Close from '@mui/icons-material/Close'
+import { Box, Button, Paper, TextField, Typography } from '@mui/material'
 import KeyIcon from '@mui/icons-material/Key'
+import SaveOutlined from '@mui/icons-material/SaveOutlined'
 import { conversationMinimised, conversationOpen, currentSlate, globalMessage, registrationDetails } from '../jotai/atoms'
 import { isMember } from '../../api/common/account-kind.mjs'
 import CONSTANTS from '../../api/common/constants'
+import { saveCardOutcomeKind, saveCardShownKind } from '../../api/common/growth.mjs'
 import { useSaveYourWork } from './AccountMenu'
-import { reportPrompt, reportSaveConverted } from './billing/report-prompt'
+import { reportPrompt, reportSaveCard, reportSaveConverted } from './billing/report-prompt'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import { startSocialSignIn } from '../../api/client/social-signin'
@@ -20,10 +21,10 @@ import { browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { AFTER_SAVE_WORDS, afterGuestSave } from '../common/guestRegistration.mjs'
 import usePhoneView from '../common/usePhoneView'
 import {
-  AGENT_KEPT_EVENT, EDIT_PAUSE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_FIRST_DAY_KEY, NUDGE_FIRST_RUN_MS, NUDGE_SESSION_KEY,
-  ONE_CLICK_COPY, SAVE_AFTER_KEEP_MOMENT, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, editCounts,
-  editTally, isPersonEdit, keptWords, nudgeMoment, nudgeReason, nudgeSeenKey, nudgeWords, oneClickWords, opensFilled,
-  pendingSave, quietNow, readPendingSave, returningGuest, sessionShowing, slateNoteCount,
+  AGENT_KEPT_EVENT, EDIT_PAUSE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_SESSION_KEY, ONE_CLICK_COPY,
+  SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
+  LEAVE_FRESH_MS, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
+  pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount,
 } from '../../api/common/guest-save.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -87,6 +88,7 @@ function GoogleMark() {
   </Box>
 }
 
+
 /**
  * A guest's own slate asks to keep it: a small card at the bottom left, over the canvas, that saves in one step where it
  * can (growth t69, 2026-12-09): Continue with Google (where this server set Google up) and Save with a passkey (where the
@@ -94,17 +96,23 @@ function GoogleMark() {
  * Not now. Either way the guest's slates come with them, as from the dialog (social-signin.js hands them over; a passkey
  * saves the guest's own account in place).
  *
- * When: after the guest's 2nd own change on it (NUDGE_EDITS, once they pause), when the slate reaches 5 notes, or about
- * 3 minutes after a slate that opened with something on it (a first-run board, an example or library copy, a board)
- * opens; or right after a Keep or a share tried. Never under the guest's hand (a press held, a drag, a key pressed in the
- * last TYPING_QUIET_MS: quietNow). At most once a browser session (NUDGE_SESSION_KEY), plus once more after a later
- * meaningful moment (a Keep, a share tried); once per slate otherwise. On a phone only after a Keep, a share tried or the
- * guest's own changes (guest-save.mjs PHONE_RULES); never over the conversation (under the canvas below 1000px wide) or
- * the Listening UI.
+ * When (guest-save.mjs nudgeReason): right after a Keep, a share tried, or as the guest leaves with something to keep
+ * (the pointer leaving the page by its top edge: leavingByTop, leaveCounts); after the guest's 2nd own change on it
+ * (NUDGE_EDITS, once they pause); or when the slate reaches 5 notes. Never under the guest's hand (a press held, a drag,
+ * a key pressed in the last TYPING_QUIET_MS: quietNow). At most once a browser session (NUDGE_SESSION_KEY), plus once
+ * more after a later meaningful moment (a Keep, a share tried, leaving); once per slate otherwise. On a phone only after
+ * a Keep, a share tried or the guest's own changes (PHONE_RULES); never over the conversation (under the canvas below
+ * 1000px wide), the Listening UI or the Save your work dialog.
  *
- * Counted in the growth funnel by the rule that showed it (nudgeMoment: save-after-keep, save-after-share,
+ * What it says (save-v2, saveCardWords): the slate's own name and what saving does at that moment. It takes no press for
+ * SAVE_CARD_ARM_MS as it appears (no sign-in or Not now by accident). Not now, Escape, or SAVE_CARD_IGNORE_MS untouched
+ * fold it into a small Save button in the same corner, which opens it again.
+ *
+ * Counted in the growth funnel by the rule that showed it (nudgeMoment: save-after-keep, save-after-share, save-on-leave,
  * save-after-edit, save-nudge): shown; clicked with the offer (google, passkey, sign-up for More ways); and, once a
  * Google or passkey save from the card ends, converted with its offer (reportSaveConverted, from the saved account).
+ * Beside those, its context and outcome (reportSaveCard, growth.mjs SAVE_CARD_STEPS): why, phone or wide, how long the
+ * slate was open; later, ignored, left, reopened, or the button chosen.
  */
 export default function GuestSaveNudge() {
   const { pathname, search } = useLocation()
@@ -118,31 +126,50 @@ export default function GuestSaveNudge() {
   const saveYourWork = useSaveYourWork()
   const providers = useSocialProviders()
   const phoneView = usePhoneView()
-  // the card on screen: { shareId, reason, moment, allowance } (null: none)
+  // the card on screen: { shareId, reason, moment, allowance, screen } (null: none)
   const [card, setCard] = useState(null)
+  // folded into the small Save button (Not now, Escape, ignored): { shareId, reason, moment, allowance, screen }
+  const [folded, setFolded] = useState(null)
+  // whether the card takes presses yet (SAVE_CARD_ARM_MS after it appears)
+  const [armed, setArmed] = useState(false)
   const [, tick] = useState(0)
   const opened = useRef({ shareId: null, at: 0, notes: 0 })
   // the guest's own changes on the slate open now (markGuestEdit, editTally)
   const edits = useRef({ shareId: null, count: 0, lastAt: 0 })
-  // the latest Keep and share tried on this page (markAgentKept, markShareAttempt), and when the card last showed
+  // the latest Keep, share tried and leaving on this page (markAgentKept, markShareAttempt, leavingByTop), and when the
+  // card last showed
   const keptNow = useRef({ shareId: null, at: 0 })
   const sharedNow = useRef({ shareId: null, at: 0 })
+  const leftNow = useRef({ shareId: null, at: 0 })
   const lastShown = useRef(0)
   // the guest's hands: a press held (a drag, a resize) and the last key pressed (quietNow)
   const hands = useRef({ pressed: false, lastKeyAt: 0 })
+  // the card as it is now, for the page leaving (reportOutcome 'left') and for a pointer or focus over it (touched)
+  const cardNow = useRef(null)
+  const touched = useRef(false)
+  // cards whose outcome was said (each card on screen is its own object)
+  const answered = useRef(new WeakSet())
   const guest = Boolean(user?.guest)
   const loaded = Boolean(shareId && slate && slate.shareId === shareId)
   const notes = loaded ? slateNoteCount(slate) : 0
 
-  // A slate opening (or another one): its clock, its notes and the guest's changes then start again.
+  // what became of the card (growth.mjs SAVE_CARD_OUTCOMES), once per card on screen
+  const outcome = (name, about = cardNow.current) => {
+    if (!about || answered.current.has(about)) return
+    answered.current.add(about)
+    reportSaveCard('outcome', saveCardOutcomeKind(about.reason, name, about.screen))
+  }
+
+  // A slate opening (or another one): its clock, its notes and the guest's changes then start again. A card still on
+  // screen for the slate left behind was left.
   useEffect(() => {
     if (!loaded || opened.current.shareId === shareId) return
     opened.current = { shareId, at: Date.now(), notes }
     edits.current = { shareId, count: 0, lastAt: 0 }
+    outcome('left')
+    cardNow.current = null
     setCard(null)
-    if (guest) {
-      if (!read(NUDGE_FIRST_DAY_KEY)) write(NUDGE_FIRST_DAY_KEY, today())
-    }
+    setFolded(null)
   }, [loaded, shareId, guest])
 
   // A one-click save from the card ended: the account is a member now (Google: after the popup, or the redirect back
@@ -156,18 +183,6 @@ export default function GuestSaveNudge() {
     if (pending) reportSaveConverted(pending.moment, pending.offer)
   }, [user?.id, user?.member])
 
-  // The ~3 minutes of a slate that opened with something on it, and the screen changing size (a phone held
-  // sideways, the panel moving).
-  // Runs after the opening effect above (same commit, declared after it), so opened.current is this slate's.
-  const board = Boolean(slate?.creativeKind)
-  const firstRun = Boolean(slate?.firstRun)
-  useEffect(() => {
-    if (!loaded || !guest || opened.current.shareId !== shareId) return undefined
-    if (!opensFilled({ firstRun, board, openNotes: opened.current.notes })) return undefined
-    const left = Math.max(0, opened.current.at + NUDGE_FIRST_RUN_MS - Date.now())
-    const timer = setTimeout(() => tick(n => n + 1), left + 50)
-    return () => clearTimeout(timer)
-  }, [loaded, guest, shareId, firstRun, board])
   useEffect(() => {
     const again = () => tick(n => n + 1)
     let pause = null
@@ -182,6 +197,15 @@ export default function GuestSaveNudge() {
     }
     const onKept = (event) => { const { shareId: on, at } = event.detail || {}; if (on) keptNow.current = { shareId: on, at: at || Date.now() }; again() }
     const onShare = (event) => { const { shareId: on, at } = event.detail || {}; if (on) sharedNow.current = { shareId: on, at: at || Date.now() }; again() }
+    // the pointer left the page by its top edge: toward the tabs, the address bar or the close button
+    const onOut = (event) => {
+      if (!opened.current.shareId || !leavingByTop({ related: event.relatedTarget, clientY: event.clientY })) return
+      leftNow.current = { shareId: opened.current.shareId, at: Date.now() }
+      again()
+    }
+    // the page hidden (another tab, the app closed) with the card up: left
+    const onHide = () => { if (document.visibilityState === 'hidden') outcome('left') }
+    const onPageHide = () => outcome('left')
     const down = () => { hands.current.pressed = true }
     const up = () => { if (hands.current.pressed) { hands.current.pressed = false; clearTimeout(pause); pause = setTimeout(again, EDIT_PAUSE_MS + 50) } }
     const key = () => { hands.current.lastKeyAt = Date.now() }
@@ -189,6 +213,9 @@ export default function GuestSaveNudge() {
     window.addEventListener(AGENT_KEPT_EVENT, onKept)
     window.addEventListener(SHARE_ATTEMPT_EVENT, onShare)
     window.addEventListener(GUEST_EDIT_EVENT, onEdit)
+    document.addEventListener('mouseout', onOut)
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', onPageHide)
     window.addEventListener('pointerdown', down, true)
     window.addEventListener('pointerup', up, true)
     window.addEventListener('pointercancel', up, true)
@@ -197,24 +224,37 @@ export default function GuestSaveNudge() {
       clearTimeout(pause)
       window.removeEventListener('resize', again); window.removeEventListener(AGENT_KEPT_EVENT, onKept); window.removeEventListener(SHARE_ATTEMPT_EVENT, onShare)
       window.removeEventListener(GUEST_EDIT_EVENT, onEdit)
+      document.removeEventListener('mouseout', onOut); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('pointerdown', down, true); window.removeEventListener('pointerup', up, true); window.removeEventListener('pointercancel', up, true)
       window.removeEventListener('keydown', key, true)
     }
   }, [])
 
   const phone = matches('(max-width: 600px)')
+  const screen = phone ? 'phone' : 'wide'
   // the Save your work dialog open (More ways, the account menu): one sign-up ask at a time
   const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening() || registration?.registrationOpen === true
   const thisSlate = opened.current.shareId === shareId
   const seen = loaded && Boolean(read(nudgeSeenKey(shareId)))
+  const keptHere = loaded && guest && ((keptNow.current.shareId === shareId) || Boolean(read(agentKeptKey(shareId))))
   // a Keep on this page since the card last showed, or one kept before a reload on a slate it never showed on
   const kept = loaded && guest && ((keptNow.current.shareId === shareId && keptNow.current.at > lastShown.current) ||
     (!seen && Boolean(read(agentKeptKey(shareId)))))
   const shared = loaded && guest && sharedNow.current.shareId === shareId && sharedNow.current.at > lastShown.current
+  const now = Date.now()
+  const openedMs = thisSlate ? now - opened.current.at : 0
+  const openNotes = thisSlate ? opened.current.notes : notes
+  // leaving (the pointer out by the top) since the card last showed, once per slate, with something to keep
+  const leaving = loaded && guest && thisSlate && !read(leaveAskedKey(shareId)) && leftNow.current.shareId === shareId &&
+    leftNow.current.at > lastShown.current && now - leftNow.current.at < LEAVE_FRESH_MS && leaveCounts({
+      edits: edits.current.shareId === shareId ? edits.current.count : 0,
+      kept: keptHere,
+      filled: opensFilled({ firstRun: slate.firstRun, board: Boolean(slate.creativeKind), openNotes }),
+      openedMs,
+    })
   // changes made before the slate settled (it opening), or on another slate, do not count
   const edited = loaded && guest && thisSlate && edits.current.shareId === shareId &&
-    editCounts({ openedAt: opened.current.at, editedAt: edits.current.lastAt, now: Date.now(), edits: edits.current.count })
-  const now = Date.now()
+    editCounts({ openedAt: opened.current.at, editedAt: edits.current.lastAt, now, edits: edits.current.count })
   const busy = !quietNow({ ...hands.current, now })
   const state = loaded ? {
     guest,
@@ -224,13 +264,11 @@ export default function GuestSaveNudge() {
     seen,
     session: sessionShowing(session.read(NUDGE_SESSION_KEY)),
     notes,
-    openNotes: thisSlate ? opened.current.notes : notes,
-    firstRun: slate.firstRun,
-    board,
-    openedMs: thisSlate ? now - opened.current.at : 0,
+    openNotes,
     edited,
     kept,
     shared,
+    leaving,
   } : null
   const reason = !card && state ? nudgeReason({ ...state, busy }) : null
   // due but under the guest's hand: asked again shortly, once their hands are off
@@ -247,19 +285,38 @@ export default function GuestSaveNudge() {
     write(nudgeSeenKey(shareId), today())
     session.write(NUDGE_SESSION_KEY, String((Number(session.read(NUDGE_SESSION_KEY)) || 0) + 1))
     lastShown.current = Date.now()
+    if (reason === 'leave') write(leaveAskedKey(shareId), today())
     const counted = nudgeMoment(reason)
-    if (reason !== 'kept') {
-      setCard({ shareId, reason, moment: counted, allowance: null }); reportPrompt(counted, 'shown'); return
-    }
     const shownFor = shareId
+    const openFor = Date.now() - opened.current.at
     const show = (allowance) => {
       if (opened.current.shareId !== shownFor) return
-      setCard({ shareId: shownFor, reason, moment: SAVE_AFTER_KEEP_MOMENT, allowance })
-      reportPrompt(SAVE_AFTER_KEEP_MOMENT, 'shown')
+      const next = { shareId: shownFor, reason, moment: counted, allowance, screen }
+      outcome('left')
+      cardNow.current = next
+      touched.current = false
+      setFolded(null)
+      setCard(next)
+      reportPrompt(counted, 'shown')
+      reportSaveCard('shown', saveCardShownKind(reason, screen, openFor))
     }
-    if (Meteor.settings.public?.metered !== true) { show(null); return }
+    if (reason !== 'kept' || Meteor.settings.public?.metered !== true) { show(null); return }
     Meteor.callAsync(CONSTANTS.methods.meter.agentAllowance).then(show, () => show(null))
   }, [reason])
+
+  // Armed a moment after it appears; folded once it has been on screen SAVE_CARD_IGNORE_MS untouched (ignored).
+  // (a layout effect: unarmed before the card is painted, never left armed from the card before it)
+  useLayoutEffect(() => {
+    if (!card) return undefined
+    setArmed(false)
+    const arm = setTimeout(() => setArmed(true), SAVE_CARD_ARM_MS)
+    const ignore = setTimeout(() => {
+      if (touched.current || cardNow.current !== card) return
+      outcome('ignored', card)
+      setFolded(card); setCard(null); cardNow.current = null
+    }, SAVE_CARD_IGNORE_MS)
+    return () => { clearTimeout(arm); clearTimeout(ignore) }
+  }, [card])
 
   // The one-click ways this card offers: Google where this server set it up, a passkey where browser and server can.
   const google = providers.find(p => p.service === 'google') || null
@@ -279,18 +336,39 @@ export default function GuestSaveNudge() {
   const [error, setError] = useState('')
   useEffect(() => { setAsking(false); setEmail(''); setEmailBad(false); setError('') }, [card?.shareId, card?.reason])
 
-  // Out of the way while the conversation or the Listening UI takes its place (back when they go).
-  if (!card || card.shareId !== shareId || !guest || !loaded || covered) return null
+  if (!guest || !loaded || covered) return null
+  const name = cardSlateName(slate?.options?.name)
+  // folded: the small Save button, which opens the card again (no new showing: the session's count stays)
+  if (!card) {
+    if (!folded || folded.shareId !== shareId) return null
+    const reopen = () => {
+      // a fresh card on screen (its own outcome to come), the press counted as reopened
+      const again = { ...folded }
+      reportSaveCard('outcome', saveCardOutcomeKind(again.reason, 'reopened', again.screen))
+      cardNow.current = again
+      touched.current = true
+      setFolded(null); setCard(again)
+    }
+    return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+      <Button variant="contained" size="small" data-guest-save-pill="" startIcon={<SaveOutlined />} onClick={reopen}
+        sx={{ textTransform: 'none', fontWeight: 600, borderRadius: 999, minHeight: phone ? 44 : 32, maxWidth: phone ? 'calc(100vw - 32px)' : 320, boxShadow: 3 }}>
+        <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name ? `Save “${name}”` : 'Save this slate'}</Box>
+      </Button>
+    </CornerDockItem>
+  }
+  if (card.shareId !== shareId) return null
   const afterKeep = card.reason === 'kept'
   const { moment } = card
   const oneClick = Boolean(google || passkeyHere)
-  const plainWords = () => (afterKeep ? keptWords(card.allowance) : nudgeWords(returningGuest(read(NUDGE_FIRST_DAY_KEY), today()), card.reason === 'edit'))
-  const words = oneClick ? oneClickWords({ reason: card.reason, allowance: card.allowance }) : plainWords()
-  // put away: a Keep or a share tried while the card was on screen was answered by it, so it does not ask again at once
-  const dismiss = () => { lastShown.current = Date.now(); setCard(null) }
+  const words = saveCardWords({ reason: card.reason, name: slate?.options?.name, phone, allowance: card.allowance, notes })
+  // put away into the small Save button: a Keep, share tried or leaving while the card was on screen was answered by it,
+  // so it does not ask again at once
+  const fold = () => { outcome('later'); lastShown.current = Date.now(); setFolded(card); setCard(null); cardNow.current = null }
+  // gone after a save from it
+  const done = () => { lastShown.current = Date.now(); setCard(null); cardNow.current = null }
   const clicked = (offer) => { if (moment) reportPrompt(moment, 'clicked', offer) }
   const continueWithGoogle = () => {
-    clicked('google')
+    clicked('google'); outcome('google')
     if (moment) session.write(SAVE_PENDING_KEY, pendingSave(moment, 'google', Date.now()))
     // back to this slate once signed in; the guest's slates come along (social-signin.js)
     startSocialSignIn(google, {
@@ -299,7 +377,7 @@ export default function GuestSaveNudge() {
       onError: () => session.remove(SAVE_PENDING_KEY),
     })
   }
-  const askPasskey = () => { clicked('passkey'); setError(''); setAsking(true) }
+  const askPasskey = () => { clicked('passkey'); outcome('passkey'); setError(''); setAsking(true) }
   // Resend from the after-save toast: says what happened, as the dialog's does (Register.jsx resendVerification)
   const resend = async (address) => {
     try {
@@ -321,7 +399,7 @@ export default function GuestSaveNudge() {
       // the guest's own account is saved in place, with a passkey made on this device: its slates stay
       const sent = await saveAccountWithPasskey({ email: address })
       const after = afterGuestSave({ sent: sent === true, email: address, passkey: true })
-      dismiss()
+      done()
       setGlobalMessage({
         visible: true, text: after.text, severity: 'info', autoHide: 60000,
         ...(after.resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => resend(address) } }),
@@ -334,24 +412,26 @@ export default function GuestSaveNudge() {
       setWaitingKey(false)
     }
   }
-  const moreWays = () => { dismiss(); clicked('sign-up'); saveYourWork() }
+  const moreWays = () => { clicked('sign-up'); outcome('more'); done(); saveYourWork() }
   const big = { textTransform: 'none', fontWeight: 600, minHeight: phone ? 44 : 36, justifyContent: 'center' }
+  const touch = () => { touched.current = true }
 
   // On a canvas it sits in the corner dock (CanvasCornerDock.jsx), nearest Undo/Redo, below Listen to a call;
   // elsewhere in its own fixed place.
   return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
-  <Paper elevation={4} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''} data-guest-save-moment={moment || ''}
-    data-guest-save-one-click={oneClick ? '' : undefined}
+  <Paper elevation={6} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''} data-guest-save-moment={moment || ''}
+    data-guest-save-reason={card.reason} data-guest-save-one-click={oneClick ? '' : undefined} data-guest-save-armed={armed ? '' : undefined}
+    onPointerEnter={touch} onFocus={touch} onKeyDown={(event) => { if (event.key === 'Escape') fold() }}
     sx={{
       width: phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2,
+      borderLeft: 4, borderColor: 'primary.main',
+      // no press lands until it is armed (SAVE_CARD_ARM_MS): a click aimed at the canvas as it slid in
+      pointerEvents: armed ? 'auto' : 'none',
       animation: 'sbSaveNudgeIn .22s ease-out',
       '@keyframes sbSaveNudgeIn': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
       '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
     }}>
-    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-      <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{words.title}</Typography>
-      <IconButton size="small" aria-label="Close" onClick={dismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
-    </Box>
+    <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{words.title}</Typography>
     <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>{words.body}</Typography>
     {oneClick ? <Box sx={{ display: 'grid', gap: 1, mt: 1.5 }}>
       {google && <Button variant="outlined" color="inherit" fullWidth data-guest-save-google="" startIcon={<GoogleMark />}
@@ -366,14 +446,15 @@ export default function GuestSaveNudge() {
           {waitingKey ? ONE_CLICK_COPY.passkeyWaiting : ONE_CLICK_COPY.passkeyGo}</Button>
       </Box>}
       {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
+      <Typography variant="caption" color="text.secondary" data-guest-save-footnote="">{ONE_CLICK_COPY.footnote}</Typography>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
         <Button size="small" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }} onClick={moreWays}>{ONE_CLICK_COPY.more}</Button>
-        <Button size="small" color="inherit" data-guest-save-nudge-later="" sx={{ textTransform: 'none', color: 'text.secondary' }} onClick={dismiss}>{ONE_CLICK_COPY.later}</Button>
+        <Button size="small" color="inherit" data-guest-save-nudge-later="" sx={{ textTransform: 'none', color: 'text.secondary' }} onClick={fold}>{ONE_CLICK_COPY.later}</Button>
       </Box>
     </Box> : <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
       <Button size="small" variant="contained" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }}
         onClick={moreWays}>{NUDGE_COPY.save}</Button>
-      <Button size="small" data-guest-save-nudge-later="" sx={{ textTransform: 'none' }} onClick={dismiss}>{NUDGE_COPY.later}</Button>
+      <Button size="small" data-guest-save-nudge-later="" sx={{ textTransform: 'none' }} onClick={fold}>{NUDGE_COPY.later}</Button>
     </Box>}
   </Paper>
   </CornerDockItem>

@@ -71,11 +71,18 @@ export function createStartupLease({ locks, holder, now = Date.now, ttlMs = 5 * 
  *   giveUpMs  how long it keeps looking (past it, it logs and stops: the next start tries again)
  *   sleep, log, renewMs
  * → { ran, ok?, waited, skipped? } when it settles. `first` resolves as soon as this server knows whether it seeds now
- * (true) or later, beside the start (false).
+ * (true) or not now (false); `why` resolves at the same moment with the reason, for the start-up log:
+ *   'seeding'   this server took the lease and seeds before it serves
+ *   'seeded'    this build already seeded successfully: nothing to do
+ *   'held'      another server holds the lease: this one starts, looks again beside the start, and skips the seeding
+ *               once that run is recorded as done (or seeds, if it failed or its holder died)
+ *   'error'     the lease could not be read or taken (logged by the caller from `settled`)
  */
 export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs = 20 * 60_000, renewMs = null, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), log = () => {}, now = Date.now }) {
-  let settleFirst
-  const first = new Promise((resolve) => { settleFirst = resolve })
+  let settleWhy
+  const why = new Promise((resolve) => { settleWhy = resolve })
+  const first = why.then((reason) => reason === 'seeding')
+  const settleFirst = (reason) => settleWhy(reason)
   const startedAt = now()
 
   async function runHeld() {
@@ -106,14 +113,14 @@ export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs 
       const row = await lease.read(name).catch(() => null)
       const free = !row?.holder || (row.expiresAt ?? 0) < now()
       if (free && row?.done?.build === build && row.done.ok) {
-        if (!waited) settleFirst(false)
+        if (!waited) settleFirst('seeded')
         return { ran: false, skipped: 'seeded', waited }
       }
       if (free && (await lease.acquire(name))) {
-        if (!waited) settleFirst(true)
+        if (!waited) settleFirst('seeding')
         return { ...(await runHeld()), waited }
       }
-      if (!waited) { waited = true; settleFirst(false) }
+      if (!waited) { waited = true; settleFirst('held') }
       if (now() - startedAt >= giveUpMs) {
         log('gave_up', null)
         return { ran: false, skipped: 'gave_up', waited }
@@ -121,8 +128,8 @@ export function seedOnce({ lease, name, build, seed, retryMs = 10_000, giveUpMs 
       await sleep(retryMs)
     }
   })()
-  settled.catch(() => settleFirst(false))
-  return { first, settled }
+  settled.catch(() => settleFirst('error'))
+  return { first, why, settled }
 }
 
 /**

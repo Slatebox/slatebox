@@ -327,6 +327,8 @@ const CONSTANTS = {
       teammate: 'growth.teammate',
       // a library item opened or copied, on a phone or a wide screen (imports/api/common/growth.mjs LIBRARY_STEPS)
       library: 'growth.library',
+      // the guest save card's context and outcome (imports/api/common/growth.mjs SAVE_CARD_STEPS)
+      saveCard: 'growth.saveCard',
     },
     // The consent page for an app connecting over OAuth (server/oauth/meteor.js)
     oauth: {
