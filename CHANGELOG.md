@@ -20,6 +20,28 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-12-11
+
+### Added
+
+- **courses:** the finish line, round 2: an opening beat in every course, Continue past a quick run, phishing practice, a PROD certificate probe ([ea388445](https://github.com/Slatebox/slatebox/commit/ea388445cc886b3a7c4f114549a238976184879f))
+- **agent-surface:** create_presentation from a topic or outline; one description; agent, not AI, in tool text ([51172f51](https://github.com/Slatebox/slatebox/commit/51172f51310f30848b2a0e7fe38c3c5796ccda21))
+
+### Changed
+
+- **courses:** keep the quick run's resume out of the public course page's bundle ([f7953ca1](https://github.com/Slatebox/slatebox/commit/f7953ca1f457300a06b5089b259816c2b1ff0039))
+- **public-routes:** the library, courses and sign-in load no canvas or engine; /new's question in the HTML ([a5ecdb6a](https://github.com/Slatebox/slatebox/commit/a5ecdb6a3180035677b155fe3144cc0d1bdfddee))
+
+### Fixed
+
+- **agent:** the agent edits a slate only for whoever may edit it ([4eddcabb](https://github.com/Slatebox/slatebox/commit/4eddcabb8c92f2f973f55dc235eaa00ef23026de))
+- **server:** bounded publications, declared indexes made once per build, sweeps on one server ([a892743f](https://github.com/Slatebox/slatebox/commit/a892743f4406f7179f23bb6ac8756e0adc8870cd))
+- **posture:** readiness without Mongo, Mongo outages alerted, and the Wave 2 rough edges ([4a3efb15](https://github.com/Slatebox/slatebox/commit/4a3efb15462c3311a1b29cf23fc6f2b959f7b027))
+- **self-host:** health still wants the database now that /readyz does not ([2e224c7b](https://github.com/Slatebox/slatebox/commit/2e224c7b9feaf40fd8ec0911541df755b00ccae5))
+- **presentations:** two draft previews at once are two plans, not one shared answer ([823e93e8](https://github.com/Slatebox/slatebox/commit/823e93e8fb5855cd75133d6d81569ed8e1c15e26))
+- **seo:** /login, /signup and /login-link/* say noindex in the served head ([5a5cafc8](https://github.com/Slatebox/slatebox/commit/5a5cafc817db251f82656ee18cd0aa4e537dd499))
+- **build:** the bundle check finds the packed engine's .mjs boards and rules ([4ec67e84](https://github.com/Slatebox/slatebox/commit/4ec67e8423c164d965fd3b01e6bc665e24340888))
+
 ## [2.18.1] - 2026-12-11
 
 ### Added
@@ -3309,7 +3331,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.18.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.19.0...HEAD
+[2.19.0]: https://github.com/Slatebox/slatebox/compare/v2.18.1...v2.19.0
 [2.18.1]: https://github.com/Slatebox/slatebox/compare/v2.18.0...v2.18.1
 [2.18.0]: https://github.com/Slatebox/slatebox/compare/v2.17.18...v2.18.0
 [2.17.18]: https://github.com/Slatebox/slatebox/compare/v2.17.17...v2.17.18
