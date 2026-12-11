@@ -149,3 +149,15 @@ test('every sentence the app shows, seeds or sends uses US spelling', () => {
   const problems = files.flatMap((file) => britishIn(readFileSync(root + file, 'utf8'), file).map((f) => `${file}:${f.line} "${f.word}" in …${f.text}…`))
   assert.deepEqual(problems, [], 'US spelling (color, center, license, behavior, prioritize, gray ...); a proper name or quoted legal term goes in ALLOW')
 })
+
+// Copy rule (owner 2026-11-24): "agent", not "AI", in what people read. The token permissions are shown word for word
+// in Profile → Developer and on the consent page an MCP app sends a person to (wave-3 walk 2026-12-11 found
+// "my own AI connections" and "this server's AI control" there). Scope ids (ai:settings) are keys, not copy.
+test('token permission labels and explanations say agent, not AI', async () => {
+  const { tokenPermissions } = await import('../web/app/imports/api/common/token-permissions.mjs')
+  assert.ok(tokenPermissions.some(({ scope }) => scope.startsWith('ai:')), 'the agent-model scopes are still listed')
+  const problems = tokenPermissions.flatMap(({ scope, label, explain }) =>
+    [['label', label], ['explain', explain]].filter(([, text]) => /\bAI\b/.test(text)).map(([field, text]) => `${scope} ${field}: ${text}`))
+  assert.deepEqual(problems, [], 'say "agent" (or "model") in permission words, never "AI"')
+  for (const { label, explain } of tokenPermissions) assert.deepEqual(britishIn(`x('${label.replace(/'/g, "\\'")}', '${explain.replace(/'/g, "\\'")}')`), [])
+})

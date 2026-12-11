@@ -94,7 +94,7 @@ test('a member is never asked, at any stop of any course', () => {
   assert.equal(checkAsk({ account: 'loading', stop: tour.steps[firstCheckIndex(tour, entry.steps)], path: entry.steps }), 'wait', 'nothing decided on a guess')
 })
 
-test('the page: no ask before enrolling; the player draws the ask over the check stop and the guest line in the bar', () => {
+test('the page: no ask before enrolling; the player draws the ask beside the check stop and the guest line in the bar', () => {
   const page = app('imports/ui/pages/CoursePlayer.jsx')
   assert.doesNotMatch(page, /GuestStartAsk/, 'the course page never asks before the course starts')
   assert.match(page, /if \(decision !== 'play'\) return undefined/)
@@ -109,10 +109,17 @@ test('the page: no ask before enrolling; the player draws the ask over the check
   assert.match(bar, /<Box component="a" href=\{guest\.to\} data-course-guest-line-action=""/)
   assert.equal(GUEST_BAR_WORDS.line, 'Guest: progress saved in this browser only.')
   assert.equal(GUEST_BAR_WORDS.action, 'Create account')
-  // the ask is a modal over the course: focus inside it (the presenter never takes its keys), Escape continues as guest
+  // the ask is a card beside the course, never over its controls (wave-3 walk 2026-12-11: as a full-screen modal it
+  // covered Next): a non-modal dialog (the presenter never takes its keys), clear of the learn chrome, under the course
+  // bar and strip; focus starts on Sign in and Escape continues as guest. Its boxes at 390 and 1440 are measured in
+  // scripts/learn-chrome-clear.test.mjs.
   const ask = app('imports/ui/components/learn/GuestStartAsk.jsx')
-  assert.match(ask, /role="dialog" aria-modal="true"/)
-  assert.match(ask, /if \(event\.key === 'Escape'\) \{ event\.stopPropagation\(\); onGuest\?\.\(\); return \}/)
+  assert.match(ask, /<Box role="dialog" aria-labelledby="course-guest-ask-title"/)
+  assert.doesNotMatch(ask, /aria-modal="true"/, 'not modal: the stop and its Back and Next stay live beside it')
+  assert.doesNotMatch(ask, /inset: 0/, 'no full-screen layer over the course')
+  assert.match(ask, /const clear = useClearOfLearnChrome\(true\)/)
+  assert.match(player, /onGuest=\{onGuest\} top=\{barHeight \+ \(strip \? stripHeight : 0\)\}/)
+  assert.match(ask, /if \(event\.key === 'Escape'\) \{ event\.stopPropagation\(\); onGuest\?\.\(\) \}/)
   assert.match(ask, /<Button ref=\{first\} href=\{signInTo\}/)
 })
 
