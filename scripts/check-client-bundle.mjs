@@ -11,13 +11,16 @@
 // - rules: the dynamic modules of slateboxjs/workshops/rules.
 // Each is compared with scripts/client-bundle-baseline.json; the check fails when eager grows by
 // more than `allowance.eager` bytes over the baseline, or a board chunk is found in the eager scripts.
+// The eager scripts are also what a public route (the library, a course, sign in) downloads before its own page
+// (public routes, 2026-12-11): measured brotli too (`eagerBr`, what Cloudflare serves), they must hold no canvas and no
+// engine. The engine's main entry and the canvas page are dynamic modules, or the check fails.
 // --record writes the measurement as the new baseline (after a reviewed, intended change).
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gzipSync } from 'node:zlib'
+import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const app = join(root, 'web/app')
@@ -33,6 +36,7 @@ if (!existsSync(join(out, 'bundle/programs/web.browser')) || args.includes('--re
 }
 const browser = join(out, 'bundle/programs/web.browser')
 const gz = file => gzipSync(readFileSync(file), { level: 9 }).length
+const br = file => brotliCompressSync(readFileSync(file), { params: { [zlib.BROTLI_PARAM_QUALITY]: 11 } }).length
 const walk = dir => readdirSync(dir).flatMap(name => {
   const path = join(dir, name)
   return statSync(path).isDirectory() ? walk(path) : [path]
@@ -50,10 +54,16 @@ const now = {
 // A board's kit or rules in the eager scripts: a plain slate would download them.
 const eagerText = eagerFiles.map(file => readFileSync(file, 'utf8')).join('\n')
 const leaked = ['launchPlanKit', 'pipelineKit', 'budgetKit', 'registerWorkshopRules(budgetRules'].filter(marker => eagerText.includes(marker))
+// The canvas, the start page's question and the engine's main entry load with import() (client/canvas-prefetch.js
+// fetches them at start where a slate opens): each must be a dynamic module, so no public page downloads it first.
+const dynamicNames = new Set(existsSync(join(browser, 'dynamic')) ? walk(join(browser, 'dynamic')).map(path => relative(join(browser, 'dynamic'), path)) : [])
+const mustBeDynamic = ['imports/ui/pages/Canvas.jsx', 'imports/ui/pages/MySlates.jsx', 'imports/ui/components/CanvasToolbar.jsx', 'imports/ui/pages/FirstSlate.jsx', 'node_modules/slateboxjs/dist/slateboxjs.mjs']
+const eagerPublic = mustBeDynamic.filter(name => !dynamicNames.has(name))
+const eagerBr = eagerFiles.reduce((total, file) => total + br(file), 0)
 
 let stamp = null
 try { stamp = JSON.parse(readFileSync(join(app, 'node_modules/slateboxjs/dist/BUILD.json'), 'utf8')) } catch { /* An engine built before stamps. */ }
-const measured = { ...now, engine: stamp ? { version: stamp.version, commit: stamp.commit } : null }
+const measured = { ...now, eagerBr, engine: stamp ? { version: stamp.version, commit: stamp.commit } : null }
 // A local engine linked in (file-based iteration: node_modules/slateboxjs -> a checkout) brings its own
 // node_modules, and with it a second react-dom that the shipped bundle never has (ship installs the engine
 // from its packed tarball, which declares react and react-dom as peers). Say so, so the number is read right.
@@ -62,21 +72,26 @@ const ownReactDom = (() => { try { return lstatSync(engineDir).isSymbolicLink() 
 if (ownReactDom) {
   console.warn('⚠ slateboxjs is a linked checkout with its own node_modules/react-dom: this build carries a second react-dom (about 45 KB gzip) that the shipped bundle, made from the packed engine, does not.')
 }
-console.table([{ part: 'eager', gzip: now.eager }, { part: 'boards (dynamic)', gzip: now.boards }, { part: 'rules (dynamic)', gzip: now.rules }])
+console.table([{ part: 'eager', gzip: now.eager, brotli: eagerBr }, { part: 'boards (dynamic)', gzip: now.boards }, { part: 'rules (dynamic)', gzip: now.rules }])
 
 if (record) {
-  const allowance = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')).allowance : { eager: 10200 }
+  const allowance = { eagerBr: 8000, ...(existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')).allowance : { eager: 10200 }) }
   writeFileSync(baselinePath, JSON.stringify({ measured, allowance, recordedAt: new Date().toISOString() }, null, 2) + '\n')
   console.log(`Recorded ${relative(root, baselinePath)}.`)
-  process.exit(leaked.length ? 1 : 0)
+  process.exit(leaked.length || eagerPublic.length ? 1 : 0)
 }
 if (!existsSync(baselinePath)) { console.error('No baseline: run with --record first.'); process.exit(1) }
 const { measured: base, allowance } = JSON.parse(readFileSync(baselinePath, 'utf8'))
 const problems = []
+// What a public route downloads first, brotli, as Cloudflare serves it: a ratchet from the recorded figure (posture plan
+// target 450,000 B; 542,317 B when recorded on 2026-12-11), never a quiet regrowth.
+if (Number.isFinite(base.eagerBr) && eagerBr > base.eagerBr + (allowance.eagerBr ?? 0)) problems.push(`The eager bundle is ${eagerBr - base.eagerBr} B brotli over the baseline (allowed ${allowance.eagerBr ?? 0}).`)
 if (now.eager > base.eager + allowance.eager) problems.push(`The eager bundle is ${now.eager - base.eager} B gzip over the baseline (allowed ${allowance.eager}).`)
 if (!now.boards) problems.push('No slateboxjs/boards module among the dynamic imports: the boards would be eager or missing.')
 if (!now.rules) problems.push('No slateboxjs/workshops/rules module among the dynamic imports.')
 if (leaked.length) problems.push(`Board code in the eager bundle: ${leaked.join(', ')}.`)
+if (eagerPublic.length) problems.push(`In the eager bundle, so every public page downloads it: ${eagerPublic.join(', ')}.`)
+console.log(`eager ${eagerBr} B brotli (what a public route downloads before its page).`)
 console.log(`eager ${now.eager - base.eager >= 0 ? '+' : ''}${now.eager - base.eager} B gzip over the baseline (allowed +${allowance.eager}).`)
 if (problems.length) { for (const problem of problems) console.error('✗ ' + problem); process.exit(1) }
 console.log('✓ The app\'s eager bundle is within its allowance, and the boards and their rules load on demand.')

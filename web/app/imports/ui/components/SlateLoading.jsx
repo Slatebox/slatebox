@@ -2,7 +2,8 @@
 // settling into place one after another, and "Opening your slate…" under it. Calm, centred, and
 // still for reduced motion (the tiles are simply there). Theme tokens only.
 import React from 'react'
-import { Box, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Typography from '@mui/material/Typography'
 import { keyframes } from '@mui/material/styles'
 import { TILES, AMBER } from './EmptyState'
 import { SPACE } from '../common/AccountLayout'

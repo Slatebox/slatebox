@@ -3,7 +3,9 @@
 // the way on. Theme tokens only, so it reads the same in light and dark.
 import React from 'react'
 import { Link } from '../router'
-import { Box, Button, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
 
 // The mark's five tiles (public/brand/slatebox.svg), as rectangles.
 export const TILES = [

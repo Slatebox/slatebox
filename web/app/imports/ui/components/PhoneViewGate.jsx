@@ -4,7 +4,9 @@
 // Every other way to make a slate works on a phone (phoneView.mjs, owner 2026-12-03).
 import React from 'react'
 import { Link } from '../router'
-import { Box, Button, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
 import BrandBar from '../common/BrandBar'
 import { TileArt } from './EmptyState'
 import usePhoneView from '../common/usePhoneView'

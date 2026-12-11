@@ -6,7 +6,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { SLATE_CHUNKS, afterFirstSlate, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
+import { HOME_CHUNKS, SLATE_CHUNKS, afterFirstSlate, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
+import { JOBS, STORAGE_KEY } from '../web/app/imports/api/common/first-slate.mjs'
+import { START_SAVE_KEY, creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
+import { NEW_SHELL_WORDS, newShellHtml, newShellScript, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
@@ -101,6 +104,100 @@ test('prefetch asks for every chunk in one tick and never throws', async () => {
   assert.ok(asked.every(([, tick]) => tick === 0), 'all asked before the first await: Meteor makes one request of them')
   assert.equal(await pending, SLATE_CHUNKS.length - 2)
   assert.equal(await prefetchSlateChunks({}), 0, 'no module.prefetch: nothing asked')
+})
+
+// ---------- Public routes leave the canvas out; slates fetch it at start (2026-12-11) ----------
+
+test('a slate fetches the start page, the canvas page, its toolbar and a brief\'s slate first; My Slates fetches the list and the canvas for someone signed in', () => {
+  assert.deepEqual(SLATE_CHUNKS.slice(0, 4), ['../imports/ui/pages/FirstSlate', '../imports/ui/pages/Canvas', '../imports/ui/components/CanvasToolbar', '../imports/ui/pages/NewCreativeSlate'])
+  assert.deepEqual([...HOME_CHUNKS], ['../imports/ui/pages/MySlates', '../imports/ui/pages/Canvas', '../imports/ui/components/CanvasToolbar'])
+  for (const id of HOME_CHUNKS) {
+    const base = new URL(id.replace(/^\.\.\//, ''), app)
+    assert.ok(['', '.jsx', '.js', '.mjs'].some((ext) => existsSync(new URL(base.href + ext))), id)
+  }
+  const signedIn = { getItem: (key) => (key === 'Meteor.loginToken' ? 'token' : null) }
+  const signedOut = { getItem: () => null }
+  assert.equal(opensHome('/', signedIn), true)
+  assert.equal(opensHome('/', () => signedIn), true, 'a getter, as the page passes it')
+  assert.equal(opensHome('/', signedOut), false, 'someone signed out goes to sign in: no engine for them')
+  assert.equal(opensHome('/', () => { throw new Error('storage blocked') }), false)
+  for (const path of ['/library', '/library/x', '/courses', '/login', '/new', '/canvas/abc']) assert.equal(opensHome(path, signedIn), false, path)
+  const prefetcher = read('client/canvas-prefetch.js')
+  for (const id of HOME_CHUNKS) assert.ok(prefetcher.includes(`'${id}': () => import('${id}')`), id)
+  assert.match(prefetcher, /else if \(opensHome\(window\.location\.pathname, \(\) => window\.localStorage\)\) prefetchSlateChunks\(module, HOME_CHUNKS\)/)
+})
+
+// ---------- /new's question in the served HTML ----------
+
+const shellMain = () => /<main id="sb-new"[\s\S]*?<\/main>/.exec(newShellHtml())[0]
+/** Runs the shell's script in a fake page and says whether the question shows. */
+function shellShows({ search = '', hash = '', referrer = '', local = {}, session = {}, dark = false } = {}) {
+  const el = { hidden: true, className: '' }
+  const store = (values) => ({ getItem: (key) => (Object.hasOwn(values, key) ? values[key] : null) })
+  const context = {
+    document: { getElementById: (id) => (id === 'sb-new' ? el : null), referrer },
+    location: { pathname: '/new', search, hash },
+    URLSearchParams, URL,
+    localStorage: store({ ...local, ...(dark && { 'mui-mode': 'dark' }) }),
+    sessionStorage: store(session),
+  }
+  vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript())[1], context)
+  return { shown: el.hidden === false, dark: el.className === 'sb-dark' }
+}
+
+test('/new and /start carry the start page\'s question in the HTML: the same words as the page, and every job as a link', () => {
+  for (const path of ['/new', '/start']) assert.ok(servesNewShell(path), path)
+  for (const path of ['/', '/library', '/library/x', '/canvas/new', '/new/mindmap', '/courses', '/login']) assert.ok(!servesNewShell(path), path)
+  const page = read('imports/ui/pages/FirstSlate.jsx')
+  assert.ok(page.includes(`'${NEW_SHELL_WORDS.title}'`), 'the page asks the same question')
+  assert.ok(page.includes(`'${NEW_SHELL_WORDS.line}'`), 'the page says the same line under it')
+  assert.ok(page.includes(`'${NEW_SHELL_WORDS.jobs}'`), 'the page names the jobs the same way')
+  const main = shellMain()
+  assert.match(main, /^<main id="sb-new" hidden /, 'hidden until its script decides')
+  assert.ok(main.includes(`<h1 id="sb-new-title">${NEW_SHELL_WORDS.title}</h1>`))
+  for (const job of JOBS) {
+    assert.ok(main.includes(`<a href="/new?job=${job.id}" data-new-job="${job.id}">`), job.id)
+    assert.ok(main.includes(job.title.replaceAll('&', '&amp;')), job.title)
+    // the deep link opens the same start page on that job (first-slate-route.mjs)
+    assert.equal(creationRoute({ search: `?job=${job.id}` }), 'first', job.id)
+  }
+  assert.ok(newShellHtml().includes('#react-target:not(:empty)~#sb-new{display:none}'), 'hidden the moment the app draws')
+  assert.doesNotMatch(newShellScript().replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
+  // wired: the page's server appends it to /new and /start (after the static body, so the sibling rule applies)
+  const startup = read('server/startup.js')
+  assert.match(startup, /if \(servesNewShell\(pathname\)\) sink\.appendToBody\(newShellHtml\(\)\)/)
+})
+
+test('the question shows only to someone the app will ask it of: a first visit with nothing started here', () => {
+  assert.deepEqual(shellShows(), { shown: true, dark: false })
+  assert.equal(shellShows({ dark: true }).dark, true)
+  // what the app opens for each of these is the same start page (creationRoute 'first' for someone with no session)
+  for (const search of ['?ref=slatebox.com', '?utm_source=x&utm_campaign=y', '?gclid=1', '?ref=twitter']) {
+    assert.equal(shellShows({ search }).shown, true, search)
+    assert.equal(creationRoute({ search, member: false }), 'first', search)
+  }
+  // a session (a guest's too), a slate started in this browser, a Save your work return, a launch-day welcome, a link
+  // with a job, words, a template, an empty slate or a brief: the boot splash, as before
+  const hidden = [
+    { local: { 'Meteor.loginToken': 't' } }, { local: { [STORAGE_KEY]: '{"via":"card"}' } }, { session: { [START_SAVE_KEY]: String(Date.now()) } },
+    { search: '?ref=hn' }, { search: '?ref=producthunt' }, { referrer: 'https://news.ycombinator.com/item?id=1' }, { search: '?job=ship' },
+    { search: '?say=plan%20a%20retro' }, { search: '?template=x' }, { search: '?empty=1' }, { search: '?talk=1' }, { hash: '#brief=a%20->%20b' },
+  ]
+  for (const c of hidden) assert.equal(shellShows(c).shown, false, JSON.stringify(c))
+  // storage blocked: nothing shows, nothing throws
+  const el = { hidden: true }
+  vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript())[1], {
+    document: { getElementById: () => el, referrer: '' }, location: { pathname: '/new', search: '', hash: '' }, URLSearchParams, URL,
+    get localStorage() { throw new Error('blocked') }, sessionStorage: { getItem: () => null },
+  })
+  assert.equal(el.hidden, true)
+})
+
+test('nothing a job says can break the page', () => {
+  const html = newShellHtml()
+  assert.equal((html.match(/<main /g) || []).length, 1)
+  assert.equal((html.match(/<\/main>/g) || []).length, 1)
+  assert.equal((html.match(/<a /g) || []).length, JOBS.length)
 })
 
 // ---------- The enterprise chunk waits for the slate ----------

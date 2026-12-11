@@ -9,8 +9,6 @@ import { infographicsPath } from './components/library/gallery/galleryCopy.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessLoginPath, businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
-import MySlates from './pages/MySlates'
-import Canvas from './pages/Canvas'
 import AIPassthrough from './pages/AIPassthrough'
 import NotFound from './pages/NotFound'
 import { adminRouteState, installStatsOn, selfHostedServer } from '../api/common/server-admin.mjs'
@@ -24,8 +22,11 @@ import { signedOutTarget } from '../api/client/signOut'
 import EnterpriseSlot from './common/EnterpriseSlot'
 import { brandingRedirectPath } from './components/teams/team-settings-model.mjs'
 
-// Pages a first visit never opens (a slate, the start page and My Slates stay in the first load): each loads
-// when its route is first opened.
+// Every page loads when its route is first opened. The canvas and My Slates too (public routes, 2026-12-11): the
+// library, the course catalog and sign-in never download the canvas; where a slate opens (/new, /canvas/<id>) its
+// chunks are fetched at start (client/canvas-prefetch.js), beside the slate's own data.
+const MySlates = lazy(() => import('./pages/MySlates'))
+const Canvas = lazy(() => import('./pages/Canvas'))
 const TeamSlates = lazy(() => import('./pages/TeamSlates'))
 const Team = lazy(() => import('./pages/Team'))
 const Profile = lazy(() => import('./pages/Profile'))
