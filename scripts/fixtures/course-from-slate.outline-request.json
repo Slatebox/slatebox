@@ -1,0 +1,14 @@
+{
+  "system": true,
+  "prompts": [
+    {
+      "role": "user",
+      "text": "Plan a course of about 15 minutes. What it is about, in the person's words: <data name=\"topic\">the document below</data>\nWho it is for: <data name=\"audience\">new hires on the checkout team</data>"
+    },
+    {
+      "role": "user",
+      "text": "Build the course from this text, and cite it as the source of the facts it gives (its address is https://app.slatebox.test/canvas/archCtx01 when it has one): <data name=\"source\">Slate: Acme: System context\nAddress: https://app.slatebox.test/canvas/archCtx01\nEach note below starts with its own address in brackets: cite a fact by the address of the note that says it.\n\n# Acme: System context\n[https://app.slatebox.test/canvas/archCtx01?note=legend] System context: Acme How the checkout product fits together. Each box is a part the team owns.\n[https://app.slatebox.test/canvas/archCtx01?note=drill-secret] Secrets ›\n\n# Web tier\n[https://app.slatebox.test/canvas/archCtx01?note=fr-web] Web tier What customers touch directly.\n[https://app.slatebox.test/canvas/archCtx01?note=web-app] Storefront web app Renders the catalog and the cart for shoppers.\n[https://app.slatebox.test/canvas/archCtx01?note=cdn] CDN edge Caches product images close to shoppers.\n\n# Payments provider\n[https://app.slatebox.test/canvas/archCtx01?note=payments] Payments provider Stripe charges the card and sends receipts.\n[https://app.slatebox.test/canvas/archCtx01?note=email] Email service Sends order confirmations to shoppers.\n\n# Services tier\n[https://app.slatebox.test/canvas/archCtx01?note=api] Checkout API Takes orders, checks stock and charges the card. 12 components ›\n[https://app.slatebox.test/canvas/archCtx01?note=orders-db] Orders database Postgres; every order and its status lives here.\nHow these connect:\n- \"Checkout API\" -> \"Orders database\" (writes orders)\n- \"Checkout API\" -> \"Payments provider\" (charges cards)\n- \"Storefront web app\" -> \"Checkout API\" (calls over HTTPS)\n\nOpened from \"Checkout API\": the slate \"Components: Checkout API\" (https://app.slatebox.test/canvas/archCmp02)\n# Components: Checkout API\n[https://app.slatebox.test/canvas/archCmp02?note=c-orders] Order service Validates the cart and creates the order record.\n[https://app.slatebox.test/canvas/archCmp02?note=c-stock] Stock service Reserves items so two shoppers never buy the last one.\nHow these connect:\n- \"Order service\" -> \"Stock service\" (reserves)</data>"
+    }
+  ],
+  "tool": "propose_course_outline"
+}

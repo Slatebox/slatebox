@@ -202,6 +202,43 @@ export const coursesResourcesAdd = defineAction({
   handler: (principal, input, { deps }) => run(() => builderOf(deps).addResource(principal, input)),
 })
 
+// Make a course from a slate (owner 2026-12-10: team training from your own slates; the slate menu's "Make a course
+// from this slate", Ask Slatebox's "turn this into a training course", MCP make_course_from_slate and the CLI). The
+// slate is read as a resource (its frames and groups as modules, notes with their addresses, lines and the linked
+// slates the person may open) and the course is built from it the way a course from a post is: the same talk, quality
+// review, teach-before-test audit and publish gate. The course stays private until the person publishes it
+// (courses.publish); the slate is only read, and a recipe-kept slate is never changed.
+export const coursesFromSlate = defineAction({
+  id: 'courses.fromSlate',
+  title: 'Make a course from a slate',
+  description: 'Make a training course from one of the person\'s slates (shareId): onboarding, a product walkthrough, a process or a Living architecture view. Slatebox reads the slate the way the person sees it: its frames and groups become the course\'s modules, its notes what each module teaches (each keeps its note id, so the course points back at the real note), its lines how the parts connect, and the slates its drill links open (those the person may open) come along. Notes and slates they cannot see stay out. The slate is only read, never changed. Then the course is built the way a course from a post is: Slatebox says what the course would be and asks at most three skippable questions (talk; answer with courses.build.talk), or with go true builds straight away (stage working: read it with courses.build.status until ready). Their own slate needs no confirmation; someone else\'s needs attest true after the person says they may use it (409 attest_required otherwise, nothing spent). The course is private: preview it with courses.build.slates, and publish it only when the person asks (courses.publish). Part of Slatebox Pro on Cloud, which a saved account can try once; open to signed-in people on self-host.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['person', 'guest', 'agent'],
+  changesNoSlate: true,
+  openWorld: true,
+  idempotency: 'optional',
+  replay: 'stored',
+  mounts: { ddp: true, http: { method: 'POST', path: '/courses/from-slate', operationId: 'makeCourseFromSlate' } },
+  input: {
+    type: 'object',
+    properties: {
+      shareId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'The slate (its shareId), one the person may open.' },
+      brief: { type: 'string', maxLength: RESOURCE_BUILD.briefChars, description: 'What the person asked for, in their words ("onboarding for new support hires, 15 minutes").' },
+      go: { type: 'boolean', description: 'Build straight away with smart defaults, skipping the questions ("go now").' },
+      attest: { type: 'boolean', description: 'Someone else\'s slate: the person confirmed they may use it. Only after they said so.' },
+      credit: { type: 'string', maxLength: 120, description: 'Who to credit when the slate names no author.' },
+    },
+    required: ['shareId'],
+    additionalProperties: false,
+  },
+  output: draftOutput,
+  audit: auditOff,
+  tool: { name: 'make_course_from_slate', title: 'Make a course from a slate', description: 'Turn one of your person\'s slates into a private training course: its frames become modules and every fact points back at the note it came from. Slatebox then talks it through (talk_course_build) or, with go true, builds it now. The slate is only read; publishing stays a separate step your person asks for.' },
+  handler: (principal, input, { deps }) => run(() => builderOf(deps).fromSlate(principal, input)),
+})
+
 export const coursesBuildTalk = defineAction({
   id: 'courses.build.talk',
   title: 'Talk through a course from resources',
@@ -600,4 +637,4 @@ export const coursesBuildTry = defineAction({
   handler: (principal, input, { deps }) => run(() => builderOf(deps).tryAnswer(principal, input)),
 })
 
-export default [coursesBuildStart, coursesResourcesAdd, coursesBuildTalk, coursesBuildAnswer, coursesBuildRevise, coursesBuildImprove, coursesBuildKeep, coursesBuildDiscard, coursesBuildStatus, coursesBuildPreview, coursesBuildComponent, coursesBuildCheck, coursesBuildSlates, coursesBuildTry]
+export default [coursesBuildStart, coursesResourcesAdd, coursesFromSlate, coursesBuildTalk, coursesBuildAnswer, coursesBuildRevise, coursesBuildImprove, coursesBuildKeep, coursesBuildDiscard, coursesBuildStatus, coursesBuildPreview, coursesBuildComponent, coursesBuildCheck, coursesBuildSlates, coursesBuildTry]

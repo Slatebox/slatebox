@@ -8,6 +8,7 @@
 // Pure: no Meteor, no stores. Tested in scripts/learn-course-resources.test.mjs and learn-public-builder.test.mjs.
 import { promptText, codePromptText } from '../ai-control/prompts/index.mjs'
 import { ARTIFACT_TYPES } from '../../imports/api/common/learn/course-script.mjs'
+import { withoutNoteAddresses } from './slate-source.mjs'
 
 export const RESOURCE_BUILD = Object.freeze({
   // resources one build reads (the caps' resourcesPerBuild may set fewer)
@@ -108,8 +109,16 @@ export function creditFor(resource, credit = '', max = 120) {
  * confirmed it). A page from the web is never credited to them: its own author, else its site (creditFor).
  * → { artifacts, spine (the spine's id) }
  */
+/**
+ * A resource's words as the talk and the material judge read them: a slate's source text (slate-source.mjs) without
+ * its note and slate addresses, so a short opening is the slate's own words, not mostly links. Pure. → string
+ */
+export const plainResourceText = (r) => (r?.kind === 'slate' ? withoutNoteAddresses(r?.text) : String(r?.text || ''))
+
 export function providedSources(resources, { now = new Date(), hostedUrl = () => '', credit = '' } = {}) {
-  const docs = list(resources).filter((r) => r && typeof r.text === 'string' && r.text)
+  // a slate's source text carries note and slate addresses for the project builder's citations: the writer drafts from
+  // its words alone, so no private slate address can reach a course's text
+  const docs = list(resources).filter((r) => r && typeof r.text === 'string' && r.text).map((r) => (r.kind === 'slate' ? { ...r, text: withoutNoteAddresses(r.text) } : r))
   const order = docs.map((r, i) => ({ r, i })).sort((a, b) => b.r.text.length - a.r.text.length || a.i - b.i).map(({ r }) => r)
   const shares = textShares(order.map((r) => r.text.length))
   const today = new Date(now).toISOString().slice(0, 10)
@@ -188,7 +197,7 @@ export const TALK_TOOL = Object.freeze({
 export function talkRequest({ resources, brief = '', message = '', lengths = [], turn = 0 }) {
   const summary = list(resources).map((r, i) => ({
     id: `r${i + 1}`, kind: r.kind, title: words(r.title, 200), by: normalizeByline(r.author) || words(r.site, 120), words: r.words || 0,
-    opening: String(r.text || '').slice(0, RESOURCE_BUILD.talkCharsEach),
+    opening: plainResourceText(r).slice(0, RESOURCE_BUILD.talkCharsEach),
   }))
   return {
     system: promptText('learn.public.talk.system', { lengths: list(lengths).join(', ') || '10', turn }),
@@ -400,7 +409,8 @@ export function hostedSourcePage(doc, { citedBy = [] } = {}) {
   if (!doc || doc.kind === 'url' || typeof doc.text !== 'string') return null
   const statuses = list(citedBy)
   if (statuses.length && !statuses.includes('published')) return null
-  const all = doc.text.split('\n').map((line) => line.trim()).filter(Boolean)
+  // a slate's source text starts each note with its address (slate-source.mjs): the page shows the words alone
+  const all = (doc.kind === 'slate' ? withoutNoteAddresses(doc.text) : doc.text).split('\n').map((line) => line.trim()).filter(Boolean)
   const check = words(doc.check, 300)
   const holds = check ? all.findIndex((line) => line.replace(/\s+/g, ' ').includes(check)) : -1
   const lines = []

@@ -12,6 +12,8 @@ const COURSE_WORDS = /\b(?:courses?|lesson|training)\b/i
 const TURN_INTO = /\b(?:turn|make|build|create|convert|transform)\b[^.?!]{0,80}\b(?:into|in to|a|an|as)\b[^.?!]{0,20}\b(?:courses?|lesson|training)\b/i
 const FROM_THIS = /\b(?:courses?|lesson|training)\b[^.?!]{0,40}\b(?:from|out of|based on|using)\b/i
 const THIS_SLATE = /\b(?:this|the|my)\s+(?:slate|board|map|diagram|canvas)\b/i
+// "turn this into a training course", "make it a course": on a slate, "this" with no link or post named is the slate
+const THIS_ALONE = /\b(?:turn|make|convert|transform)\s+(?:this|it)\s+(?:into|in to|as)\b/i
 const MY_POST = /\b(?:my|this|the|our)\s+(?:posts?|blog|article|page|doc|notes?|essay|newsletter|talk|video|writing)\b/i
 
 /** A message asking for a course from resources → { urls, slate, go } or null. */
@@ -20,7 +22,7 @@ export function matchCourseFromResources(text) {
   if (!COURSE_WORDS.test(words)) return null
   if (!TURN_INTO.test(words) && !FROM_THIS.test(words)) return null
   const urls = urlsIn(words, 5)
-  const slate = THIS_SLATE.test(words)
+  const slate = THIS_SLATE.test(words) || (!urls.length && !MY_POST.test(words) && THIS_ALONE.test(words))
   // "make a course on photosynthesis" is a topic, not resources: it needs a link, this slate, or "my post"
   if (!urls.length && !slate && !MY_POST.test(words)) return null
   return { urls, slate, go: isGoNow(words) }
@@ -57,7 +59,32 @@ export function courseBuilderLink({ urls = [], slate = false, go = false, topic 
   return `/courses/new${query ? `?${query}` : ''}`
 }
 
+/**
+ * A message asking for a course from this slate alone (owner 2026-12-10: team training from your own slates): "turn
+ * this into a training course", "make a course from this slate", "make this slate a course". → { slate: true, go } or
+ * null (a link or a post named with it is a course from resources).
+ */
+export function matchCourseFromSlate(text) {
+  const found = matchCourseFromResources(text)
+  return found && found.slate && !found.urls.length ? { slate: true, go: found.go } : null
+}
+
 export const COURSE_ROWS = Object.freeze([
+  {
+    // Make a course from this slate: the Make it a course card opens the course builder with this slate
+    // (/courses/new?slate=), the same courses.fromSlate an outside agent calls (MCP make_course_from_slate)
+    intent: 'courses.fromSlate',
+    match(text) {
+      const found = matchCourseFromSlate(text)
+      return found ? { args: { urls: '', slate: true, go: found.go } } : null
+    },
+    actionId: 'courses.fromSlate',
+    card: 'course',
+    mcpTool: 'make_course_from_slate',
+    reply: (args) => (args.go
+      ? 'I can turn this slate into a training course right away. Its frames become the modules and every fact points back at its note.'
+      : 'I can turn this slate into a training course. Its frames become the modules and every fact points back at its note. Open the course builder and we will talk it through.'),
+  },
   {
     intent: 'courses.fromResources',
     match(text) {

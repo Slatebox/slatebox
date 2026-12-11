@@ -242,6 +242,30 @@ Each proposal or draft is one agent request (surface `learn`, meter feature `cou
 then Pro credits, a balance or the person's own key. The model is chosen in Admin, AI control, and the prompts are
 versioned there (`server/ai-control/prompts/learn.mjs`).
 
+## Make a course from a slate
+
+Team training from the slates a team already has: an onboarding map, a product walkthrough, a process, a Living
+architecture view. Choose **Make a course from this slate** in the slate menu (on the canvas, or on a slate in your
+lists), say "turn this into a training course" in Ask Slatebox, or call `courses.fromSlate` (MCP
+`make_course_from_slate`, CLI `slatebox course from-slate SHAREID`).
+
+- **What is read** (`server/learn/slate-source.mjs`): each frame (a note with a frame role, or one whose box holds other
+  notes) and each group becomes a module; its notes are what the module teaches, in reading order; lines say how the
+  parts connect, with their labels; and the slates its "›" drill links open come along, one level down. Every note keeps
+  its id: the source gives each note its own address (`/canvas/<shareId>?note=<id>`), so a fact the agent cites points
+  back at the real note and the course's exhibits drill into the original slate.
+- **Only what the person can already see**: the slate and each linked slate are read through the canvas's own access
+  rule; a linked slate they cannot open is left out, and so are hidden notes, notes private to someone else and
+  decoration. The source is capped (20,000 characters, 240 notes, 8 linked slates of 40 notes each).
+- **Read only**: nothing is written to the slate. A recipe-kept (locked) Living architecture slate is read like any
+  other and never changed.
+- **The same build as a course from a post**: the same talk (at most three skippable questions, or "go now"), defaults,
+  quality review, teach-before-test audit and publish gate. A person's own slate needs no confirmation; someone else's
+  needs their word that they may use it. The course is private (preview it as slates); publishing is a separate step
+  the person asks for (`courses.publish`).
+- **In a project**: `learn.build.propose` takes `slateId` too, so an editor can plan a project course from a slate; its
+  outline facts keep the cited note's id.
+
 ## Courses in the library
 
 Slatebox puts two courses in the library, as items of kind `course`, refreshed at every start like the other built-in

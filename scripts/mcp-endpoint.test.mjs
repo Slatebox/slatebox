@@ -331,6 +331,8 @@ const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_sl
 // relayout_infographic): 285 typed tools (287 with exec and describe); the default list is unchanged.
 // Restated (presentation quality bar, 2026-12-10): keep_presentation_suggestion (presentations.coach) added: 286 typed
 // tools (288 with exec and describe); the default list is unchanged.
+// Restated (make a course from a slate, 2026-12-10): make_course_from_slate (courses.fromSlate) added: 286 typed tools
+// (288 with exec and describe); the default list is unchanged.
 test("the app's server card comes from the action registry: 13 tools of 288, 7 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });

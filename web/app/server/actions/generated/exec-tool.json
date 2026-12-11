@@ -2996,6 +2996,64 @@
       "kind": "write"
     },
     {
+      "name": "make_course_from_slate",
+      "title": "Make a course from a slate",
+      "description": "Turn one of your person's slates into a private training course: its frames become modules and every fact points back at the note it came from. Slatebox then talks it through (talk_course_build) or, with go true, builds it now. The slate is only read; publishing stays a separate step your person asks for.\n\nMake a course from a slate. Make a training course from one of the person's slates (shareId): onboarding, a product walkthrough, a process or a Living architecture view. Slatebox reads the slate the way the person sees it: its frames and groups become the course's modules, its notes what each module teaches (each keeps its note id, so the course points back at the real note), its lines how the parts connect, and the slates its drill links open (those the person may open) come along. Notes and slates they cannot see stay out. The slate is only read, never changed. Then the course is built the way a course from a post is: Slatebox says what the course would be and asks at most three skippable questions (talk; answer with courses.build.talk), or with go true builds straight away (stage working: read it with courses.build.status until ready). Their own slate needs no confirmation; someone else's needs attest true after the person says they may use it (409 attest_required otherwise, nothing spent). The course is private: preview it with courses.build.slates, and publish it only when the person asks (courses.publish). Part of Slatebox Pro on Cloud, which a saved account can try once; open to signed-in people on self-host.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate (its shareId), one the person may open."
+          },
+          "brief": {
+            "type": "string",
+            "maxLength": 600,
+            "description": "What the person asked for, in their words (\"onboarding for new support hires, 15 minutes\")."
+          },
+          "go": {
+            "type": "boolean",
+            "description": "Build straight away with smart defaults, skipping the questions (\"go now\")."
+          },
+          "attest": {
+            "type": "boolean",
+            "description": "Someone else's slate: the person confirmed they may use it. Only after they said so."
+          },
+          "credit": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Who to credit when the slate names no author."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Make a course from a slate",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "courses.fromSlate",
+      "kind": "write"
+    },
+    {
       "name": "list_my_courses",
       "title": "List your public courses",
       "description": "List the public courses the person published, with each one's page, status and visibility.\n\nYour public courses. The public courses you published, newest first, whatever their state: each one's page, status (published, hidden while reports are checked, or unpublished), visibility, version, rating and the course build (draftId) it came from. To change one, revise that build and publish it again; to take one down, courses.unpublish.",
@@ -6264,7 +6322,7 @@
     {
       "name": "propose_course_outline",
       "title": "Plan a course with the agent",
-      "description": "Plan a course (modules, lessons, an overview, knowledge checks, exercises, key facts with sources) from a topic, a document or a page. Changes nothing until it is kept.\n\nPropose a course outline. Ask the agent to plan a course: its modules and steps (lessons, an overview, knowledge checks, group exercises; drill-in moments under an overview, in date order), each lesson's goal and two to four key facts, each with the address it comes from. From a topic in plain words, a document's text (documentText) or a web page (url, read first). It changes nothing: keep all or some of it with learn.build.apply (with no projectId, keeping it makes a new project). One agent request (your daily agent requests, then Pro credits or your own key). An editor of the project, signed in.",
+      "description": "Plan a course (modules, lessons, an overview, knowledge checks, exercises, key facts with sources) from a topic, a document or a page. Changes nothing until it is kept.\n\nPropose a course outline. Ask the agent to plan a course: its modules and steps (lessons, an overview, knowledge checks, group exercises; drill-in moments under an overview, in date order), each lesson's goal and two to four key facts, each with the address it comes from. From a topic in plain words, a document's text (documentText), a web page (url, read first) or one of the person's slates (slateId: its notes, frames, lines and linked slates; each fact cites its note). It changes nothing: keep all or some of it with learn.build.apply (with no projectId, keeping it makes a new project). One agent request (your daily agent requests, then Pro credits or your own key). An editor of the project, signed in.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6289,6 +6347,13 @@
             "type": "string",
             "maxLength": 500,
             "description": "A page to build it from (https), read first."
+          },
+          "slateId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A slate to build it from (its shareId), one the person may open: its frames and groups become modules, and each fact cites the note it comes from. The slate is only read."
           },
           "audience": {
             "type": "string",

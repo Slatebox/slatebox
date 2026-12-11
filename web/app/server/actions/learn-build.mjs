@@ -85,7 +85,7 @@ export const learnBuildPropose = defineAction({
   id: 'learn.build.propose',
   title: 'Propose a course outline',
   description:
-    'Ask the agent to plan a course: its modules and steps (lessons, an overview, knowledge checks, group exercises; drill-in moments under an overview, in date order), each lesson\'s goal and two to four key facts, each with the address it comes from. From a topic in plain words, a document\'s text (documentText) or a web page (url, read first). It changes nothing: keep all or some of it with learn.build.apply (with no projectId, keeping it makes a new project). One agent request (your daily agent requests, then Pro credits or your own key). An editor of the project, signed in.',
+    'Ask the agent to plan a course: its modules and steps (lessons, an overview, knowledge checks, group exercises; drill-in moments under an overview, in date order), each lesson\'s goal and two to four key facts, each with the address it comes from. From a topic in plain words, a document\'s text (documentText), a web page (url, read first) or one of the person\'s slates (slateId: its notes, frames, lines and linked slates; each fact cites its note). It changes nothing: keep all or some of it with learn.build.apply (with no projectId, keeping it makes a new project). One agent request (your daily agent requests, then Pro credits or your own key). An editor of the project, signed in.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:write',
@@ -103,6 +103,7 @@ export const learnBuildPropose = defineAction({
       topic: { type: 'string', maxLength: BUILD_LIMITS.topic, description: 'What the course is about, in plain words ("security basics for a sales team").' },
       documentText: { type: 'string', maxLength: BUILD_LIMITS.documentText, description: 'A document to build it from (a policy, a runbook), as text.' },
       url: { type: 'string', maxLength: BUILD_LIMITS.source, description: 'A page to build it from (https), read first.' },
+      slateId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'A slate to build it from (its shareId), one the person may open: its frames and groups become modules, and each fact cites the note it comes from. The slate is only read.' },
       audience: { type: 'string', maxLength: BUILD_LIMITS.audience, description: 'Who it is for.' },
       minutes: { type: 'integer', minimum: 5, maximum: 600, default: 30, description: 'About how long it should take.' },
     },
