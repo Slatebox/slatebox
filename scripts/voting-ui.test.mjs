@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
-import { barModel, setupInput, timerLine, voteSelection } from '../web/app/imports/ui/components/voting/voting-bar-model.mjs'
+import { barModel, setupInput, timerLine, voteDelight, voteSelection } from '../web/app/imports/ui/components/voting/voting-bar-model.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { presentTarget } from '../web/app/imports/ui/components/presentations/presentTarget.mjs'
 
@@ -81,6 +81,20 @@ test('the bar calls only the actions an agent calls, through Meteor methods, and
   assert.match(bar, /Meteor\.subscribe\('votes\.forSlate', shareId\)/)
   for (const source of [view, bar]) assert.doesNotMatch(source.replace(/\/\/.*$/gm, ''), /\bAI\b/)
   assert.match(bar, /Slatebox agent/)
+})
+
+test('feedback is fun: a dot put on a note ripples it through the delight kit, the reveal bursts; nothing else celebrates', () => {
+  assert.deepEqual(voteDelight('votes.cast', { noteId: 'n1' }), { event: 'cast', at: { nodeId: 'n1' } })
+  assert.deepEqual(voteDelight('votes.reveal', {}), { event: 'reveal', at: { reason: 'revealed' } })
+  assert.equal(voteDelight('votes.cast', { noteId: 'n1', remove: true }), null, 'taking a dot back')
+  for (const method of ['votes.start', 'votes.clear', 'votes.summarize', 'timer.set']) assert.equal(voteDelight(method, {}), null, method)
+  const bar = read('components/voting/VotingBar.jsx')
+  // only once the call went through (after the await, before the catch), and through the lazy kit
+  const onCall = bar.slice(bar.indexOf('const onCall'), bar.indexOf('setError(e.reason'))
+  assert.ok(onCall.indexOf('await Meteor.callAsync') < onCall.indexOf('voteDelight(method, input)'))
+  assert.match(onCall, /if \(joy\) cheer\('vote', joy\.event, joy\.at\)/)
+  assert.match(bar, /import \{ cheer \} from '\.\.\/\.\.\/delight\/cheer'/)
+  assert.doesNotMatch(read('delight/cheer.js'), /^\s*import\s/m, 'the kit loads only when a dot lands')
 })
 
 test('the bar sits in the canvas\'s own area with the selection; the slate menu opens its setup for people who may edit', () => {

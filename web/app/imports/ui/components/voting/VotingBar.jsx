@@ -9,7 +9,8 @@ import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'
 import { atom, useAtom } from 'jotai'
 import VotingBarView from './VotingBarView'
-import { barModel } from './voting-bar-model.mjs'
+import { barModel, voteDelight } from './voting-bar-model.mjs'
+import { cheer } from '../../delight/cheer'
 
 export { voteSelection } from './voting-bar-model.mjs'
 
@@ -61,6 +62,9 @@ export default function VotingBar({ shareId, selectedIds = [], selectedLabel = '
         answer = await Meteor.callAsync(method, { shareId, ...input })
       }
       if (method === 'votes.start' || method === 'timer.set') setSetup(false)
+      // Feedback is fun: a dot ripples the note it went on; the reveal is a burst (still with reduced motion).
+      const joy = voteDelight(method, input)
+      if (joy) cheer('vote', joy.event, joy.at)
       if (method === 'votes.summarize')
         setNotice(answer?.asked === false ? 'This vote\'s summary was asked for already. Follow it in Agent tasks.' : 'The Slatebox agent is writing a decision note. Follow it in Agent tasks.')
       return answer

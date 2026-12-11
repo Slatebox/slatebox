@@ -37,13 +37,17 @@ export function pathEffect(engine, ids, kind) {
   try { return Boolean(engine?.effect?.(list[0], kind, { path: list.slice(1) })) } catch { return false }
 }
 
+// What the calm, still success says for the feedback bursts outside a course.
+const STILL_WORDS = Object.freeze({ added: '✓ Added',
+  revealed: '✓ Results are in', tally: '✓ Thanks, the counts are in', landed: '✓ Your board is ready' })
+
 // A calm, still success: a small note over the page, gone after a moment. No motion.
 function stillSuccess(reason) {
   if (typeof document === 'undefined') return false
   const note = document.createElement('div')
   note.setAttribute('role', 'status')
   note.setAttribute('data-celebration', 'still')
-  note.textContent = reason === 'credential' ? '✓ Certificate earned' : reason === 'finish' ? '✓ Course complete' : reason === 'done' ? '✓ All done' : '✓ Passed'
+  note.textContent = reason === 'credential' ? '✓ Certificate earned' : reason === 'finish' ? '✓ Course complete' : reason === 'done' ? '✓ All done' : STILL_WORDS[reason] ?? '✓ Passed'
   Object.assign(note.style, { position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '2147483000', pointerEvents: 'none',
     background: '#e8f5e9', color: '#1b5e20', border: '1px solid #a5d6a7', borderRadius: '10px', padding: '10px 18px', font: '600 16px system-ui, sans-serif' })
   document.body.appendChild(note)
@@ -90,4 +94,14 @@ export function playBeats(kind, beats, { engine = null, nodeOf = (id) => id, dec
     // one sound and one burst for the beat, however many notes it lights
     else nodes.forEach((nodeId, i) => playDelight(i === 0 || !plan ? plan : { ...plan, sound: null, burst: null }, { engine, nodeId, pathIds, reason }))
   }, Math.max(0, beat.delay || 0)))
+}
+
+/**
+ * One event of one kind (delightFor), played: what cheer.js calls once the kit has loaded. `quiet`: the effects alone
+ * (a second copy of the same note: its sound and burst played already).
+ */
+export function playKind(kind, event, options = {}) {
+  const { declared = null, quiet = false, ...rest } = options
+  const plan = delightFor(kind, event, declared)
+  return playDelight(plan && quiet ? { ...plan, sound: null, burst: null } : plan, rest)
 }

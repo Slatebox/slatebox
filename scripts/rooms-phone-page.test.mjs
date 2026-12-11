@@ -358,6 +358,13 @@ test('phone page: join by the QR link, answer, change, reveal shows my answer; r
   buttonNamed(p, 'Send answer').click()
   await waitFor(p, () => p.text().includes('Locked in. Change answer?'), 'locked in')
   assert.ok(p.text().includes('Your answer: Red'))
+  // Feedback is fun: what was sent pops and a small burst of confetti (CSS only, aria-hidden) plays over the page.
+  const burst = p.document.body.querySelector('[data-celebration]')
+  assert.ok(burst, 'a burst after sending')
+  assert.equal(burst.getAttribute('data-celebration'), 'small')
+  assert.equal(burst.getAttribute('aria-hidden'), 'true')
+  assert.equal(burst.children.length, 14)
+  assert.match(p.byId('panel-answer').querySelector('.locked').getAttribute('class'), /\bpop\b/)
   // Change it.
   buttonNamed(p, 'Change answer').click()
   await waitFor(p, () => buttonNamed(p, 'Change my answer'), 'the change form')
@@ -401,6 +408,31 @@ test('phone page: join by the QR link, answer, change, reveal shows my answer; r
   assert.equal(storage.length, 0)
 })
 
+test('phone page: with reduced motion, sending an answer or a question adds no pop and no confetti; the words still say it', async (t) => {
+  const s = await roomServer(t)
+  const opened = await s.rooms.open({ slate: SLATE, hostUserId: HOST, caption: 'Welcome' })
+  const p = runPhonePage({ html: await s.page('/j'), script: SCRIPT, base: s.base, path: `/j/${codeOf(opened)}`, hash: `#k=${kOf(opened)}` })
+  t.after(() => p.close())
+  p.window.matchMedia = (query) => ({ matches: query === '(prefers-reduced-motion: reduce)' })
+  await waitFor(p, () => heading(p) === 'Look up at the screen', 'the waiting screen')
+  await s.rooms.openActivity(opened.room.roomId, HOST, { activity: { id: 'q1', kind: 'poll', publicPart: { question: 'Which first?', options: ['Red', 'Blue'] } } })
+  await waitFor(p, () => heading(p) === 'Which first?', 'the poll')
+  p.byId('panel-answer').querySelectorAll('input')[0].click()
+  buttonNamed(p, 'Send answer').click()
+  await waitFor(p, () => p.text().includes('Locked in. Change answer?'), 'locked in')
+  assert.equal(p.document.body.querySelector('[data-celebration]'), null, 'no confetti')
+  assert.doesNotMatch(p.byId('panel-answer').querySelector('.locked').getAttribute('class'), /\bpop\b/)
+  buttonNamed(p, 'Questions').click()
+  p.byId('ask').value = 'Is lunch included?'
+  buttonNamed(p, 'Ask').click()
+  await waitFor(p, () => p.text().includes('Waiting for the host'), 'my pending question')
+  assert.equal(p.document.body.querySelector('[data-celebration]'), null, 'no confetti for a question either')
+  assert.doesNotMatch(buttonNamed(p, 'Ask').getAttribute('class'), /\bpop\b/)
+  // The page's own CSS stills everything too, should a burst ever be drawn.
+  assert.match(phonePage({ nonce: NONCE }), /prefers-reduced-motion: reduce\) \{[^}]*animation: none !important; \} \.confetti \{ display: none; \}/)
+  p.close()
+})
+
 test('phone page: questions (moderated, Top/New, upvote), reactions at most 1/s, a typed code, a nickname room', async (t) => {
   const s = await roomServer(t)
   const opened = await s.rooms.open({ slate: SLATE, hostUserId: HOST, settings: {}, mode: 'workshop' })
@@ -440,6 +472,7 @@ test('phone page: questions (moderated, Top/New, upvote), reactions at most 1/s,
   buttonNamed(p, 'Ask').click()
   await waitFor(p, () => p.text().includes('Waiting for the host'), 'my pending question')
   assert.ok(p.text().includes('No questions yet.'), 'the room does not see it yet')
+  assert.ok(p.document.body.querySelector('[data-celebration]'), 'a question sent: a small burst')
   const [question] = await s.rooms.hostQuestions(roomId, HOST)
   await s.rooms.moderateQuestion(roomId, HOST, question.id, 'shown')
   await waitFor(p, () => p.document.body.querySelector('button.vote'), 'the shown question')

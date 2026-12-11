@@ -27,9 +27,10 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { currentPresentation, presentersOnScreen } from '../../jotai/atoms'
-import { ROOM_BADGE_RISE_VAR, askForStep, askInPanel, asksInPanel, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+import { ROOM_BADGE_RISE_VAR, answerArrived, askForStep, askInPanel, asksInPanel, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
 import { rememberRoomCode, roomForPresenter } from './room-codes.mjs'
 import { HostRooms } from './host-rooms'
+import { cheerEverywhere } from '../../delight/cheer'
 
 // The presenter's view of their room, as rooms.forHost publishes it (never the code hashes, never who answered).
 const HostTallies = new Mongo.Collection('roomTallies')
@@ -221,6 +222,15 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
       questions: HostQuestions.find({ roomId }).fetch(),
     }
   }, [roomId])
+
+  // Feedback is fun: each phone's answer to the open question pulses its note on the slate (and on a presentation's
+  // copy of it), a still outline with reduced motion.
+  const answersSeen = useRef(null)
+  useEffect(() => {
+    const { seen, noteId } = answerArrived(answersSeen.current, room, tally, asks)
+    answersSeen.current = seen
+    if (noteId) cheerEverywhere('phone-answer', 'arrive', String(noteId))
+  }, [room?.activity?.id, room?.activity?.status, tally?.counts?.responders, asks])
 
   // A reveal (from this panel, another device or an agent) draws on the slate: a running presentation plays a copy of
   // the slate made when it started, so it is told to take a new one (PresentSlate, slatebox:room-drawn). What was

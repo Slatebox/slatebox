@@ -5,7 +5,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
+import { catalogList, catalogPreset } from 'slateboxjs/catalog'
+import { answerArrived } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
 import {
+  COMPONENT_DELIGHT, CONTRIBUTION_EDITS, LANE_DROP_KINDS, QUIET_BOARD_KINDS, isPlacement, workshopDelightKind,
   BEAT_MS, BURSTS, DELIGHT_EVENTS, INTERACTION_DELIGHT_KINDS, NODE_EFFECTS, PATH_EFFECTS, SOUNDS, STILL_COLOR, attemptPassed, classOrderOf, delightContext, rankNeed, RANK_MIN_CLASS,
   delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, readCelebrate, revealDelight, stillPlan,
 } from '../web/app/imports/api/common/delight.mjs'
@@ -280,4 +283,109 @@ test('reduced motion: a still outline instead of motion; a ripple stays neutral 
   assert.match(kit, /const still = \(engine, nodeId\) => glow\(engine, nodeId, \{ color: STILL_COLOR \}\)/)
   assert.match(kit, /engine\?\.effect\?\.\(list\[0\], kind, \{ path: list\.slice\(1\) \}\)/)
   assert.match(kit, /export function playBeats\(kind, beats/)
+})
+
+// ---- feedback is fun outside Learn (owner 2026-12-03: "ditto for any smart component that captures feedback"):
+// votes, ideas, polls, ratings, workshop cards, phone answers and a first board each celebrate, from the same rulebook
+
+test('every catalog component that takes a contribution names its delight, or says plainly it celebrates nothing', () => {
+  const entries = catalogList()
+  assert.ok(entries.length >= 20, 'the catalog is there')
+  const takes = entries.filter((entry) => (entry.edits || []).some((edit) => CONTRIBUTION_EDITS.includes(edit)))
+  assert.ok(takes.length >= 20)
+  for (const entry of takes) {
+    assert.ok(Object.prototype.hasOwnProperty.call(COMPONENT_DELIGHT, entry.id), `${entry.id} takes a contribution: it needs a COMPONENT_DELIGHT entry`)
+    const kind = COMPONENT_DELIGHT[entry.id]
+    assert.ok(kind === false || (DELIGHT_EVENTS[kind] && Object.keys(DELIGHT_EVENTS[kind]).length), `${entry.id}: ${kind} is a DELIGHT_EVENTS kind or false`)
+  }
+  // nothing listed that the catalog does not have
+  for (const id of Object.keys(COMPONENT_DELIGHT)) assert.ok(entries.some((entry) => entry.id === id), `${id} is in the catalog`)
+  // the quiet ones are the boards the workshop hook keeps quiet, and no celebrating board is quiet
+  for (const entry of entries.filter((each) => COMPONENT_DELIGHT[each.id] === false)) assert.ok(QUIET_BOARD_KINDS.includes(entry.build?.kind), `${entry.id} (${entry.build?.kind}) is quiet on the canvas too`)
+  for (const entry of entries.filter((each) => COMPONENT_DELIGHT[each.id] === 'workshop-card')) {
+    assert.equal(workshopDelightKind(entry.build?.kind === 'lanes' ? undefined : entry.build?.kind), 'workshop-card', entry.id)
+  }
+  assert.equal(workshopDelightKind('budget'), null)
+  assert.equal(workshopDelightKind(undefined), 'workshop-card', 'a plain lanes board (a retro) celebrates')
+})
+
+test('a vote, an idea, a poll, a rating, a workshop card and a phone answer ripple or pulse with a tick; a reveal or a tally is a medium burst', () => {
+  for (const kind of ['vote', 'idea', 'poll', 'rating', 'workshop-card', 'phone-answer', 'first-board']) assert.ok(DELIGHT_EVENTS[kind], kind)
+  assert.deepEqual(delightFor('vote', 'cast'), { node: 'ripple', lane: null, sound: 'tick', burst: null })
+  assert.deepEqual(delightFor('workshop-card', 'drop'), { node: 'ripple', lane: 'pulse', sound: 'tick', burst: null })
+  for (const kind of ['poll', 'rating']) {
+    assert.deepEqual(delightFor(kind, 'drop'), { node: 'ripple', lane: 'pulse', sound: 'tick', burst: null })
+    assert.equal(delightFor(kind, 'tally').burst, 'medium')
+  }
+  // an idea is not on the slate before the reveal: a small burst from the bar and a tick
+  assert.deepEqual(delightFor('idea', 'add'), { node: null, lane: null, sound: 'tick', burst: 'small' })
+  assert.equal(delightFor('vote', 'reveal').burst, 'medium')
+  assert.equal(delightFor('idea', 'reveal').burst, 'medium')
+  assert.deepEqual(delightFor('phone-answer', 'arrive'), { node: 'pulse', lane: null, sound: 'pop', burst: null })
+  // none of them says right or wrong: no glow, no shake
+  for (const kind of ['vote', 'idea', 'poll', 'rating', 'workshop-card', 'phone-answer']) for (const plan of Object.values(DELIGHT_EVENTS[kind])) assert.ok(!['glow', 'shake'].includes(plan.node), kind)
+  assert.deepEqual(LANE_DROP_KINDS, ['knowledge-check', 'poll', 'rating'])
+})
+
+test('a first board landing sweeps across it with a small burst; reduced motion glows its end note, still', () => {
+  assert.deepEqual(delightFor('first-board', 'landed'), { node: null, lane: null, path: 'sweep', sound: 'chime', burst: 'small' })
+  assert.deepEqual(stillPlan(delightFor('first-board', 'landed')), { node: null, lane: null, sound: 'chime', burst: 'small', pathEnd: 'glow' })
+  for (const kind of ['vote', 'idea', 'poll', 'rating', 'workshop-card', 'phone-answer', 'first-board']) for (const event of Object.keys(DELIGHT_EVENTS[kind])) {
+    const still = stillPlan(delightFor(kind, event))
+    if (still) for (const key of ['node', 'lane']) assert.ok([null, 'glow', 'still'].includes(still[key]), `${kind} ${event}: no motion with reduced motion`)
+  }
+})
+
+test('a quick poll and a confidence scale are known by their board: a tally rule and no answer key', () => {
+  assert.equal(delightKindOf(catalogPreset('quick-poll')), 'poll')
+  assert.equal(delightKindOf(catalogPreset('confidence-scale')), 'rating')
+  assert.equal(delightKindOf(catalogPreset('predict')), 'knowledge-check', 'a prediction has an answer: the knowledge check\'s')
+  assert.equal(delightKindOf(catalogPreset('graded-sort')), 'knowledge-check')
+  assert.equal(delightKindOf(catalogPreset('rank')), 'rank')
+  const hook = src('ui/components/learn/useComponentTaking.js')
+  assert.match(hook, /LANE_DROP_KINDS\.includes\(kind\)\) setTimeout\(\(\) => delight\('drop'/)
+  assert.match(hook, /delight\('tally', \{ reason: 'tally' \}, kind\)/)
+})
+
+test('a card placed on a board is a contribution; a rename, a rule edit or a card turned into a note is not', () => {
+  assert.equal(isPlacement({ cardId: 'c1', laneId: 'doing' }), true)
+  assert.equal(isPlacement({ cardId: 'c1', parentId: 'root' }), true)
+  assert.equal(isPlacement({ cardId: 'c1', at: 2014 }), true)
+  assert.equal(isPlacement({ cardId: 'c1', laneId: 'doing', rename: 'New' }), false)
+  assert.equal(isPlacement({ cardId: 'c1', edits: [{ kind: 'add_rule' }] }), false)
+  assert.equal(isPlacement({ cardId: 'c1', laneId: 'x', cardToNote: { noteId: 'n' } }), false)
+  assert.equal(isPlacement({ edits: [] }), false)
+  assert.equal(isPlacement(null), false)
+})
+
+test('a phone answer pulses the question\'s note on the host\'s slate: more answers to the same open question, never the first look', () => {
+  const asks = [{ askId: 'q1', noteIds: { question: 'n-q', results: 'n-r' } }]
+  const open = { activity: { id: 'q1', status: 'open' } }
+  const first = answerArrived(null, open, { counts: { responders: 2 } }, asks)
+  assert.deepEqual(first, { seen: { activityId: 'q1', responders: 2 }, noteId: null }, 'opening the panel pulses nothing')
+  assert.deepEqual(answerArrived(first.seen, open, { counts: { responders: 3 } }, asks), { seen: { activityId: 'q1', responders: 3 }, noteId: 'n-q' })
+  assert.equal(answerArrived(first.seen, open, { counts: { responders: 2 } }, asks).noteId, null, 'the same count')
+  assert.equal(answerArrived(first.seen, { activity: { id: 'q1', status: 'revealed' } }, { counts: { responders: 3 } }, asks).noteId, null, 'closed')
+  assert.equal(answerArrived(first.seen, { activity: { id: 'q2', status: 'open' } }, { counts: { responders: 5 } }, asks).noteId, null, 'a new question')
+  assert.equal(answerArrived(first.seen, open, { counts: { responders: 3 } }, []).noteId, null, 'an ask not drawn')
+})
+
+test('the bars, the workshop hook and the room chrome celebrate through cheer.js, which loads the kit only when it plays', () => {
+  const cheer = src('ui/delight/cheer.js')
+  assert.doesNotMatch(cheer, /^\s*import\s/m, 'no static import: nothing new loads with the page')
+  assert.match(cheer, /import\('\.\/index'\)/)
+  assert.match(src('ui/delight/index.js'), /export function playKind\(kind, event, options = \{\}\)/)
+  const voting = src('ui/components/voting/VotingBar.jsx')
+  assert.match(voting, /import \{ cheer \} from '\.\.\/\.\.\/delight\/cheer'/)
+  assert.match(voting, /const joy = voteDelight\(method, input\)\n\s*if \(joy\) cheer\('vote', joy\.event, joy\.at\)/)
+  const ideas = src('ui/components/ideas/IdeasBar.jsx')
+  assert.match(ideas, /method === 'ideas\.add' && !input\.remove\) cheer\('idea', 'add'/)
+  assert.match(ideas, /method === 'ideas\.reveal'\) cheer\('idea', 'reveal'/)
+  const workshop = src('ui/components/workshop/useWorkshopOnCanvas.js')
+  assert.match(workshop, /if \(isPlacement\(change\)\) answer\.then\(saved => \{ if \(saved === true\) celebrateCard\(change\) \}\)/)
+  assert.match(workshop, /cheer\(kind, 'drop', \{ engine: drawn, nodeId: names\.card\(change\.cardId\)/)
+  const room = src('ui/components/rooms/RoomChrome.jsx')
+  assert.match(room, /if \(noteId\) cheerEverywhere\('phone-answer', 'arrive', String\(noteId\)\)/)
+  for (const text of [voting, ideas, workshop, room]) assert.doesNotMatch(text, /^import .*delight\/index|^import .*\/delight'/m, 'the kit is never imported statically')
+  for (const text of [cheer, voting, ideas, src('api/common/delight.mjs')]) assert.doesNotMatch(text, /\bAI\b|colour|favourite/)
 })

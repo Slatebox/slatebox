@@ -98,7 +98,23 @@ fieldset { border: 0; padding: 0; margin: 0; }
 .reaction-row { display: flex; gap: .4rem; justify-content: center; max-width: 36rem; margin: 0 auto; }
 .reaction-row button { flex: 1; min-height: 3rem; padding: .25rem; font-size: 1.5rem; border-color: var(--soft); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* After sending: a pop on what was sent and a small burst of confetti (phone-client.js celebrate), never with reduced motion. */
+.pop { animation: pop .32s ease-out; }
+@keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.confetti { position: fixed; left: 50%; top: 45%; width: 0; height: 0; pointer-events: none; z-index: 10; }
+.confetti i { position: absolute; width: .5rem; height: .75rem; border-radius: 2px; background: var(--accent); opacity: 0; animation: confetti 1.1s ease-out forwards; }
+.confetti i:nth-child(3n) { background: var(--good); }
+.confetti i:nth-child(3n+1) { background: #f9a825; }
+.confetti i:nth-child(4n) { background: #e53935; }
+.confetti i:nth-child(1) { --x: -9rem; --y: -7rem; } .confetti i:nth-child(2) { --x: -7rem; --y: -10rem; }
+.confetti i:nth-child(3) { --x: -5rem; --y: -5rem; } .confetti i:nth-child(4) { --x: -3rem; --y: -11rem; }
+.confetti i:nth-child(5) { --x: -1rem; --y: -8rem; } .confetti i:nth-child(6) { --x: 1rem; --y: -12rem; }
+.confetti i:nth-child(7) { --x: 3rem; --y: -6rem; } .confetti i:nth-child(8) { --x: 5rem; --y: -10rem; }
+.confetti i:nth-child(9) { --x: 7rem; --y: -7rem; } .confetti i:nth-child(10) { --x: 9rem; --y: -9rem; }
+.confetti i:nth-child(11) { --x: -6rem; --y: 3rem; } .confetti i:nth-child(12) { --x: 6rem; --y: 4rem; }
+.confetti i:nth-child(13) { --x: -2rem; --y: 5rem; } .confetti i:nth-child(14) { --x: 2rem; --y: 2rem; }
+@keyframes confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--x, 0), calc(var(--y, 0) + 9rem)) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } .confetti { display: none; } }
 @media (max-height: 30rem) { .reactions { position: static; } .wrap { padding-bottom: 1.5rem; } }
 `
 

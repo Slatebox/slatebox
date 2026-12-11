@@ -116,3 +116,14 @@ export function setupInput({ budget, perNote, minutes }) {
   if (minutes) input.seconds = Math.min(VOTE_LIMITS.seconds.max, Math.round(minutes * 60))
   return input
 }
+
+/**
+ * What a call that went through celebrates (api/common/delight.mjs DELIGHT_EVENTS.vote): a dot put on a note ripples
+ * that note; the reveal is a burst. Taking a dot back, clearing, starting or summing up celebrate nothing.
+ * → { event, at } | null
+ */
+export function voteDelight(method, input = {}) {
+  if (method === 'votes.cast' && !input?.remove && input?.noteId) return { event: 'cast', at: { nodeId: input.noteId } }
+  if (method === 'votes.reveal') return { event: 'reveal', at: { reason: 'revealed' } }
+  return null
+}
