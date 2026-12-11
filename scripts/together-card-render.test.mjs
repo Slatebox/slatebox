@@ -165,3 +165,15 @@ test('Ask Slatebox\'s "make a project for this" with no one else here: the proje
   assert.ok(host.querySelector('[data-together-project]'))
   await done()
 })
+
+test('addTeam false (one team per person here, or no invite permission): no Add to my team, the project is the button', async () => {
+  calls.length = 0
+  answers = {}
+  const { host, done } = await mount(h(TogetherTeamCard, { shareId: 'share1', data: { ...OWNER, addTeam: false }, onDismiss: () => {} }))
+  assert.equal(host.querySelector('[data-together-add]'), null)
+  assert.ok(host.querySelector('[data-together-project]'))
+  assert.match(host.textContent, /invite them from Team settings/)
+  assert.doesNotMatch(host.textContent, /Add them to your team and keep it in a project\./)
+  assert.equal(calls.length, 0)
+  await done()
+})

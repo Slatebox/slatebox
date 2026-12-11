@@ -5,6 +5,8 @@
 export const TOGETHER_COPY = Object.freeze({
   title: (count) => `${Math.max(2, count)} people worked on this together.`,
   body: 'Add them to your team and keep it in a project.',
+  // Add to my team cannot work here (one team per person on this server, or no permission to invite)
+  bodyNoTeam: 'Keep it in a project. To bring them onto your team, invite them from Team settings.',
   addTeam: 'Add to my team',
   project: 'Start a project with this slate',
   dismiss: 'Dismiss',

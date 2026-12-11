@@ -65,7 +65,9 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
   const alone = owner && !(data.people || []).length
   const title = alone ? TOGETHER_COPY.project : owner ? TOGETHER_COPY.title(data.count || 2) : TOGETHER_COPY.guestTitle(data.owner || 'the owner')
   const saved = data.saved === true || savedNow
-  const body = alone ? TOGETHER_COPY.projectAlone : owner ? TOGETHER_COPY.body : saved ? TOGETHER_COPY.guestBodyMember : TOGETHER_COPY.guestBodyGuest
+  // the server says when Add to my team cannot work for this owner (one team per person here, or no invite permission)
+  const addTeam = owner && data.addTeam !== false
+  const body = alone ? TOGETHER_COPY.projectAlone : owner ? (addTeam ? TOGETHER_COPY.body : TOGETHER_COPY.bodyNoTeam) : saved ? TOGETHER_COPY.guestBodyMember : TOGETHER_COPY.guestBodyGuest
   const done = Boolean(result)
   const projectFirst = owner && focus === 'project'
 
@@ -89,9 +91,9 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
     {problem && <Typography variant="body2" color="error" role="alert" sx={{ mt: 1 }}>{problem}</Typography>}
     {!done && <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
       {owner && <>
-        {!alone && <Button size="small" variant={projectFirst ? 'outlined' : 'contained'} disabled={busy} data-together-add="" sx={{ textTransform: 'none' }}
+        {!alone && addTeam && <Button size="small" variant={projectFirst ? 'outlined' : 'contained'} disabled={busy} data-together-add="" sx={{ textTransform: 'none' }}
           onClick={() => run({ team: true, project: false })}>{TOGETHER_COPY.addTeam}</Button>}
-        <Button size="small" variant={projectFirst || alone ? 'contained' : 'outlined'} disabled={busy} data-together-project="" sx={{ textTransform: 'none' }}
+        <Button size="small" variant={projectFirst || alone || !addTeam ? 'contained' : 'outlined'} disabled={busy} data-together-project="" sx={{ textTransform: 'none' }}
           onClick={() => run({ team: false, project: true })}>{TOGETHER_COPY.project}</Button>
         {onDismiss && <Button size="small" disabled={busy} data-together-dismiss="" sx={{ textTransform: 'none' }} onClick={onDismiss}>{TOGETHER_COPY.dismiss}</Button>}
       </>}

@@ -20,7 +20,7 @@ export default function TogetherTeamChatCard({ intent, shareId, onSettled }) {
       .then((plan) => {
         if (!live) return
         if (focus === 'team' && !plan?.people?.length) { setWords('No one else is on this slate right now. Share it, and once someone joins you can add them to your team.'); return }
-        setData({ view: 'owner', count: plan.count, people: plan.people || [] })
+        setData({ view: 'owner', count: plan.count, people: plan.people || [], addTeam: plan.team ? plan.team.canInvite !== false : true })
       })
       .catch((error) => { if (live) setWords(error?.reason || error?.message || 'That did not work. Try again.') })
     return () => { live = false }

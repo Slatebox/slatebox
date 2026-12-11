@@ -61,6 +61,7 @@ export const teamTogetherCard = defineAction({
       team: { type: 'string' },
       invitationId: { type: 'string' },
       saved: { type: 'boolean' },
+      addTeam: { type: 'boolean', description: 'view owner: false when Add to my team cannot work here (one team per person on this server, or no permission to invite); offer the project only.' },
       dismissed: { type: 'boolean' },
     },
   },

@@ -179,7 +179,7 @@ test('the owner\'s card: shows when a second person is live, writes its row once
   await h.arrive('mem1', 'key-bo')
   await h.arrive('gst1', 'key-guest', true)
   const card = await h.service.card(as('own1'), 'share1')
-  assert.deepEqual(card, { view: 'owner', count: 3, people: [{ kind: 'member', name: 'Bo Lee' }, { kind: 'guest', name: 'Guest' }] })
+  assert.deepEqual(card, { view: 'owner', count: 3, people: [{ kind: 'member', name: 'Bo Lee' }, { kind: 'guest', name: 'Guest' }], addTeam: true })
   assert.deepEqual(h.funnel, [{ ownerId: 'own1', step: 'together-card-shown' }])
   assert.equal(h.cards.rows.get('sl1').state, 'shown')
   // a reload soon after: the card again, not counted again
@@ -421,4 +421,27 @@ test('two owner tabs racing the first card: a duplicate key on the upsert is the
   h.cards.updateOne = original
   assert.equal(answer.view, 'owner')
   assert.equal(h.funnel.length, 0)
+})
+
+// --- second review (2026-12-10): never offer a button that always fails ---
+test('one team per person on this server: the card and the preview offer the project only (addTeam false)', async () => {
+  const h = harness({ multi: false })
+  await h.arrive('own1', 'k-own'); await h.arrive('mem1', 'k-mem')
+  const answer = await h.service.card({ userId: 'own1' }, 'share1')
+  assert.equal(answer.view, 'owner')
+  assert.equal(answer.addTeam, false)
+  const plan = await h.service.plan({ userId: 'own1' }, 'share1', { team: true })
+  assert.equal(plan.team.canInvite, false)
+})
+
+test('a team member without the invite permission: addTeam false; an admin or an owner with no team: true', async () => {
+  const noInvite = harness({ team: { orgId: 'org1', name: 'Ana\'s team', canInvite: false } })
+  await noInvite.arrive('own1', 'k-own'); await noInvite.arrive('mem1', 'k-mem')
+  assert.equal((await noInvite.service.card({ userId: 'own1' }, 'share1')).addTeam, false)
+  const admin = harness()
+  await admin.arrive('own1', 'k-own'); await admin.arrive('mem1', 'k-mem')
+  assert.equal((await admin.service.card({ userId: 'own1' }, 'share1')).addTeam, true)
+  const noTeam = harness({ team: null })
+  await noTeam.arrive('own1', 'k-own'); await noTeam.arrive('mem1', 'k-mem')
+  assert.equal((await noTeam.service.card({ userId: 'own1' }, 'share1')).addTeam, true)
 })

@@ -178,6 +178,15 @@ export function createTeamFromSlate({ stores, io }) {
 
   const publicPeople = (people) => people.map(({ kind, name }) => ({ kind, name }))
 
+  // Whether Add to my team can work for this owner: a server with one team per person cannot invite an account that
+  // has one (every person live here has one, a guest's included), and a team member without the invite permission
+  // cannot invite. The card and Ask Slatebox then offer the project only, never a button that always fails.
+  async function teamOpen(owner) {
+    if (io.multi && !(await io.multi())) return { current: null, open: false }
+    const current = await io.team(owner)
+    return { current, open: !current || current.canInvite === true }
+  }
+
   /**
    * The canvas asks (owner or guest). Owner: { view: 'owner', count, people } when the card shows (and the first time,
    * its row is written and together-card-shown counted). Guest who was invited from this slate: { view: 'guest', owner,
@@ -210,7 +219,8 @@ export function createTeamFromSlate({ stores, io }) {
         .catch((error) => { if (error?.code === 11000) return null; throw error })
       if ((result?.upsertedCount ?? 0) === 1) io.funnel(slate.userId, CARD_STEPS.shown)
     }
-    return { view: 'owner', count: people.length + 1, people: publicPeople(people) }
+    const { open } = await teamOpen(viewer)
+    return { view: 'owner', count: people.length + 1, people: publicPeople(people), addTeam: open }
   }
 
   /** Dismiss: never again for that slate (the owner only). */
@@ -240,12 +250,12 @@ export function createTeamFromSlate({ stores, io }) {
     const slate = await load(shareId)
     const owner = await ownerOf(principal, slate)
     const people = await peopleOn(slate)
-    const current = team ? await io.team(owner) : null
+    const { current, open } = team ? await teamOpen(owner) : { current: null, open: false }
     return {
       shareId: slate.shareId,
       count: people.length + 1,
       people: publicPeople(people),
-      team: team ? { name: current?.name || defaultTeamName(owner), make: !current, canInvite: !current || current.canInvite === true } : null,
+      team: team ? { name: current?.name || defaultTeamName(owner), make: !current, canInvite: open } : null,
       project: project ? { name: projectName(slate), inProject: Boolean(slate.projectId) } : null,
     }
   }
