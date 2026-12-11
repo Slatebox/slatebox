@@ -280,7 +280,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // a library item's page opened and a copy made, by screen and kind (growth tick 56, library-phone.test.mjs)
     'library-open', 'library-copy',
     // a slate a second person joined live, once per slate (growth tick 69, together-signal.test.mjs)
-    'together'])
+    'together',
+    // the owner's worked-together card shown, Add to my team, Start a project (team-from-slate.test.mjs)
+    'together-card-shown', 'together-card-added', 'together-card-project'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)

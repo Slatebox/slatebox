@@ -10,9 +10,10 @@ import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, HUDDL
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
-test('the dock\'s order: the guest card nearest Undo/Redo, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['guestSave', 'teammate', 'live', 'recipes'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 4)
+// Restated (Team from a shared slate, 2026-12-10): the worked-together card sits between the guest's card and Bring a teammate.
+test('the dock\'s order: the guest card nearest Undo/Redo, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['guestSave', 'together', 'teammate', 'live', 'recipes'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 5)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {

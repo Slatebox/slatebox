@@ -12221,6 +12221,49 @@ declare namespace slatebox.team {
   export { export_ as export };
 }
 
+declare namespace slatebox.team {
+  /** Team from a shared slate. Add the people live on a slate now to its owner's team, and keep the slate in a project. Each person gets an invitation in the app and joins only when they accept; a guest accepts after signing up. team (default true): invite everyone live; a person with no team yet gets one named after them. project (default false): start a project named after the slate and move the slate in (a slate already in a project stays there). Only the slate's owner may; only people live on the slate now are listed or invited, never Slatebox staff. mode "preview" saves nothing and answers who would be invited and the team and project names, to show the person first; then call again in mode "save". 409 no_one_here when no one else is on the slate. @scope slates:share @modes save|preview @confirm */
+  function fromSlate(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** Invite everyone live on the slate to the owner's team. (default true) */
+    team?: boolean;
+    /** Start a project named after the slate and move the slate in. (default false) */
+    project?: boolean;
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    shareId: string;
+    mode: "save" | "preview";
+    /** People on the slate now, the owner included. (at least 1) */
+    count?: number;
+    people: Array<{
+      /** member: a saved account. guest: a guest, shown as "Guest". */
+      kind: "member" | "guest";
+      /** A member's name; "Guest" for a guest. */
+      name: string;
+      /** After a save: invited (they join when they accept; a guest after signing up), member (already on the team) or no-account (a visitor with no account: ask them to sign up). */
+      state?: "invited" | "member" | "no-account";
+      [key: string]: unknown;
+    }>;
+    team?: {
+      name?: string;
+      make?: boolean;
+      made?: boolean;
+      canInvite?: boolean;
+      [key: string]: unknown;
+    } | null;
+    project?: {
+      projectId?: string;
+      name?: string | null;
+      made?: boolean;
+      inProject?: boolean;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
+}
+
 declare namespace slatebox.teamImports {
   /** Confirm import. For an administrator of this server: makes a pending import's team live. Its slates and presentations get back the visibility they had (public, unlisted or private). With invite true, each person whose address the source had verified, and no account here uses in any letter case, gets an email to claim their placeholder; the answer lists addresses that already have an account (they must agree to move) and addresses the source had not verified (teamImports.invite invites each once its address is checked). Board rules stay switched off until a team admin reviews them. @scope team:import @confirm */
   function confirm(input: {

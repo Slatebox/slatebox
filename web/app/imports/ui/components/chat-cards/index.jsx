@@ -15,6 +15,7 @@ import MermaidCard from './MermaidCard'
 import EmbedCard from './EmbedCard'
 import CourseFromResourcesCard from './CourseFromResourcesCard'
 import TeachCard from './TeachCard'
+import TogetherTeamChatCard from './TogetherTeamChatCard'
 
 // My courses reads the learner's courses (the Continue cards and their client): its own chunk, loaded when asked for
 // (the conversation renders cards under Suspense).
@@ -40,6 +41,8 @@ export const CHAT_CARDS = Object.freeze({
   teach: TeachCard,
   // "show my classes" (classes.list): the person's classes and a button to the Classes page
   classes: ClassesCard,
+  // "add everyone here to my team", "make a project for this" (team.fromSlate): the owner's worked-together card
+  'together-team': TogetherTeamChatCard,
 })
 
 export const isChatCard = (kind) => typeof kind === 'string' && Object.prototype.hasOwnProperty.call(CHAT_CARDS, kind)

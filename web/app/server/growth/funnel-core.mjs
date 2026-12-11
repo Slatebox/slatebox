@@ -37,7 +37,7 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  SAVE_CARD_STEPS, readSaveCardKind, TEAMMATE_STEPS, TOGETHER_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  SAVE_CARD_STEPS, readSaveCardKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 
@@ -265,6 +265,12 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
       const label = togetherKind(kind)
       if (!label) return false
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
+    // the worked-together card and what came of it (from-slate-core.mjs keeps each once per slate): every slate counts,
+    // like together, an account from before the funnel too; no kind
+    if (TOGETHER_CARD_STEPS.includes(step)) {
+      await bump({ step, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
     }
     // an account from before the funnel counts only what it pays

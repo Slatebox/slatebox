@@ -10,6 +10,7 @@ import { relayAccess } from '../common/relay-access.mjs'
 import { slateOpenStores } from './slates'
 import { personKeyFor } from '../common/person-key.mjs'
 import { growthArrive } from '../growth/meteor'
+import { slateLive } from '../teams/from-slate-meteor'
 
 // Keys a person when the collaboration relay's key pair is not set up: made once per server, so a
 // person's tabs still count once (collaborator-details.mjs).
@@ -39,9 +40,12 @@ async function accessFor(user, { id, shareId, routeKey, readOnly, projectKey } =
 
 // A person on the slate's canvas (not its picture: readOnly) who got into the room: the growth funnel's together
 // signal (growth/together-core.mjs) learns who is live there. Only the person's slate-scoped key goes in.
+// And who is live there now (teams/from-slate-meteor.js slateLive): the account, kept 30 minutes, read only by the slate's
+// owner for Team from a shared slate. The growth signal above stays identity-free.
 function arrived(user, access, personKey, readOnly) {
   if (readOnly === true || access?.code !== 'ok' || !access.slateId) return
   growthArrive({ slateId: String(access.slateId), personKey, member: Boolean(user && !user.isAnonymous) })
+  slateLive.note({ slateId: String(access.slateId), personKey, userId: user?._id || null, guest: !(user && !user.isAnonymous) })
 }
 
 const keySecret = () => {

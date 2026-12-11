@@ -604,6 +604,12 @@ const CONSTANTS = {
       decline: 'teams.decline',
       leave: 'teams.leave',
     },
+    // Team from a shared slate (server/teams/from-slate-core.mjs): the owner's one-time card, and adding the people
+    // live on a slate to the owner's team and a project (registry actions team.togetherCard and team.fromSlate)
+    team: {
+      togetherCard: 'team.togetherCard',
+      fromSlate: 'team.fromSlate',
+    },
     organizations: {
       create: 'organizations.create',
       trackGuest: 'organizations.trackGuest',

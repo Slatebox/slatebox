@@ -6,6 +6,7 @@ import Register from '../common/Register'
 import VideoHelpGuides from '../common/VideoHelpGuides'
 import GuestSaveNudge from './GuestSaveNudge'
 import TeammateNudge from './TeammateNudge'
+import TogetherCardDock from './TogetherCardDock'
 import FoundUsCard from './FoundUsCard'
 
 function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
@@ -29,6 +30,7 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
       <VideoHelpGuides />
       <GuestSaveNudge />
       <TeammateNudge />
+      <TogetherCardDock />
       <FoundUsCard />
     </Paper>
   )

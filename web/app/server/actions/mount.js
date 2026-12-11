@@ -83,6 +83,7 @@ import { auditService, mountAuditExport } from '../audit/meteor'
 import { signOutUrl as ssoSignOutUrl, startTry as startSsoTry, teamSso } from '../sso'
 import { teamPerson } from '../common/team-person'
 import { projectOrganizer, projectsCore } from '../projects/meteor'
+import { teamFromSlate } from '../teams/from-slate-meteor'
 import { projectAccess, slateInArchive } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { attestations, mountAttestationRoutes } from '../attestations/meteor'
@@ -395,6 +396,8 @@ deps.lti = ltiService
 // projects.* (server/projects): drives of slates, their folders and sharing; and where a new slate
 // may go (slates.create, slates.importMermaid, slates.copy with projectId).
 deps.projects = projectsCore
+// team.togetherCard, team.fromSlate: the people live on a slate to its owner's team and a project (server/teams)
+deps.teamFromSlate = teamFromSlate
 // projects.organize.* (server/projects/organize.mjs): Auto-organize with the agent
 deps.projectOrganizer = projectOrganizer
 // slates.importDiagram on a picture or document (server/diagram-import/vision.mjs): the agent reads it, metered

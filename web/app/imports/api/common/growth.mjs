@@ -436,9 +436,20 @@ export function readSaveCardKind(step, kind) {
   return null
 }
 
+// Side steps too (Team from a shared slate, 2026-12-10, server/teams/from-slate-core.mjs): the owner's one-time card
+// "2 people worked on this together" shown (once per slate), then Add to my team pressed (or said in Ask Slatebox, or
+// an agent's team.fromSlate saved), then a project started with the slate. Counted for the slate's owner per slate, like
+// together: no kind, no slate id, no names.
+export const TOGETHER_CARD_STEPS = Object.freeze(['together-card-shown', 'together-card-added', 'together-card-project'])
+export const TOGETHER_CARD_STEP_LABELS = Object.freeze({
+  'together-card-shown': 'Saw the worked-together card',
+  'together-card-added': 'Added the people on a slate to their team',
+  'together-card-project': 'Started a project with a shared slate',
+})
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

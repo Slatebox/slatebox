@@ -68326,6 +68326,220 @@
         }
       }
     },
+    "/slates/{shareId}/team": {
+      "post": {
+        "operationId": "teamFromSlate",
+        "summary": "Team from a shared slate",
+        "description": "Add the people live on a slate now to its owner's team, and keep the slate in a project. Each person gets an invitation in the app and joins only when they accept; a guest accepts after signing up. team (default true): invite everyone live; a person with no team yet gets one named after them. project (default false): start a project named after the slate and move the slate in (a slate already in a project stays there). Only the slate's owner may; only people live on the slate now are listed or invited, never Slatebox staff. mode \"preview\" saves nothing and answers who would be invited and the team and project names, to show the person first; then call again in mode \"save\". 409 no_one_here when no one else is on the slate.",
+        "x-required-scope": "slates:share",
+        "x-slatebox": {
+          "action": "team.fromSlate",
+          "toolset": "team",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": true,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "preview"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "team": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Invite everyone live on the slate to the owner's team."
+                  },
+                  "project": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Start a project named after the slate and move the slate in."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "preview"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "save",
+                        "preview"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "People on the slate now, the owner included."
+                    },
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "member",
+                              "guest"
+                            ],
+                            "description": "member: a saved account. guest: a guest, shown as \"Guest\"."
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "A member's name; \"Guest\" for a guest."
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "invited",
+                              "member",
+                              "no-account"
+                            ],
+                            "description": "After a save: invited (they join when they accept; a guest after signing up), member (already on the team) or no-account (a visitor with no account: ask them to sign up)."
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "name"
+                        ]
+                      }
+                    },
+                    "team": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "make": {
+                          "type": "boolean"
+                        },
+                        "made": {
+                          "type": "boolean"
+                        },
+                        "canInvite": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "project": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "projectId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "made": {
+                          "type": "boolean"
+                        },
+                        "inProject": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "mode",
+                    "people"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/timer": {
       "post": {
         "operationId": "setTimer",

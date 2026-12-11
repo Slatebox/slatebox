@@ -91,6 +91,7 @@ import projectsDelete from './projects-delete.mjs'
 import projectsSlates from './projects-slates.mjs'
 import projectsMoveSlate from './projects-move-slate.mjs'
 import projectsMoveSlates from './projects-move-slates.mjs'
+import { teamFromSlate, teamTogetherCard } from './team-from-slate.mjs'
 import projectItemActions from './projects-items.mjs'
 import projectsSetView from './projects-set-view.mjs'
 import projectsOrganize from './projects-organize.mjs'
@@ -230,6 +231,9 @@ export const actions = [
   projectsSlates,
   projectsMoveSlate,
   projectsMoveSlates,
+  // Team from a shared slate: the owner's one-time card, and the people live on a slate to their team and a project
+  teamTogetherCard,
+  teamFromSlate,
   // library items in a project: add one (a copy), list what a project holds by kind (server/actions/projects-items.mjs)
   ...projectItemActions,
   projectsSetView,
