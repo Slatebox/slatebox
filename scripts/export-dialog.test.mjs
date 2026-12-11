@@ -124,7 +124,9 @@ test('Send to: a pick goes through the one pick (connect, unset, one-click or th
   assert.match(list, /onClick=\{\(\) => \{ menu\.close\(\); onPick\(item\.entry, menu\.anchor\.current, item\.format\) \}\}/)
   const host = read('enterprise/client/places/PlaceEntries.jsx')
   assert.match(host, /const groups = saveToGroups\(entries\)/)
-  assert.match(host, /if \(entry\.oneClick && entry\.state === 'ready'\) return oneClick\(entry, format \?\? entry\.formats\[0\]\)/)
+  // the click is placeClick's (place-model.mjs: oneClick only for a ready one-click save), the same one pick
+  assert.match(host, /const click = placeClick\(entry\)/)
+  assert.match(host, /if \(click === 'oneClick'\) return oneClick\(entry, format \?\? entry\.formats\[0\]\)/)
   // the app's own files still name no vendor (places-client.test.mjs lints them); this list is enterprise code
   assert.doesNotMatch(read('web/app/imports/ui/components/slate/ExportCards.jsx'), /Canva|Gamma|Google/)
 })

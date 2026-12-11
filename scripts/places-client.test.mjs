@@ -9,7 +9,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   cardLines, cardOfRun, connectHref, firstStep, landsWords, LABEL_MAX, nextStep, placeEntries, readEntry, resultOfRun, resumeEntryOf, resumeTokenOf, rowHint, rowLabel,
-  showHiddenLabel, slateResumeHref, withoutResumeEntry, listStep, slateNotReady, NOT_READY_TRIES, NOT_READY_WAIT_MS,
+  showHiddenLabel, slateResumeHref, withoutResumeEntry, listStep, slateNotReady, NOT_READY_TRIES, NOT_READY_WAIT_MS, placeClick,
 } from '../enterprise/client/places/place-model.mjs'
 import { GALLERY, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 
@@ -151,7 +151,11 @@ test('Export > Save to is the place\'s host; the vendor-named slot is gone; the 
 test('clicking an entry never sends anything by itself: it opens the card; only the person\'s own one-click save runs on the click', () => {
   const entries = read('enterprise/client/places/PlaceEntries.jsx')
   const pick = entries.slice(entries.indexOf('const pick = '), entries.indexOf('// The host\'s menu rows'))
-  assert.match(pick, /if \(entry\.oneClick && entry\.state === 'ready'\) return oneClick\(entry, format \?\? entry\.formats\[0\]\)\n\s+setOpen\(\{ entry, anchorEl \}\)/)
+  // what a click does is placeClick's (place-model.mjs): oneClick only for the person's own ready one-click save
+  assert.match(pick, /if \(click === 'oneClick'\) return oneClick\(entry, format \?\? entry\.formats\[0\]\)\n\s+setOpen\(\{ entry, anchorEl \}\)/)
+  assert.equal(placeClick({ state: 'ready', oneClick: true, formats: [] }), 'oneClick')
+  assert.equal(placeClick({ state: 'needs-see', oneClick: true, formats: [] }), 'card')
+  assert.equal(placeClick({ state: 'ready', label: 'Make a Gamma version' }), 'card')
   const card = read('enterprise/client/places/PlaceCard.jsx')
   // approve is called in one place: the Approve button's handler.
   assert.equal(card.match(/placesApi\.approve\(/g).length, 1)
@@ -193,6 +197,12 @@ test('lint: the app\'s place hosts (Present menu, Export > Save to) name no vend
   assert.ok(ids().includes('gamma') && ids().includes('googledrive'))
   assert.ok(vendors().includes('Gamma') && vendors().includes('Google'))
   for (const file of ['web/app/imports/ui/common/usePlaceItems.jsx', 'web/app/imports/ui/components/slate/placeDraw.js', 'web/app/imports/ui/components/slate/SlateExport.jsx', 'web/app/imports/ui/components/slate/ExportCards.jsx', 'web/app/imports/ui/components/slate/ExportCard.jsx']) assertNoVendor(read(file), file)
+  // slice 3's hosts and the generic list (+ menu dock, the note bar, Library, the import dialog's own lines)
+  for (const file of ['web/app/imports/ui/components/stylebar/MoreMenu.jsx', 'enterprise/client/places/PlaceList.jsx']) assertNoVendor(read(file), file)
+  const dock = read('web/app/imports/ui/components/library/BoardsRows.jsx')
+  const dockPlaces = dock.slice(dock.indexOf('// Agent places (import.from)'), dock.indexOf('// On the dock\'s dark panel')) + read('web/app/imports/ui/components/library/PlaceDockRows.jsx')
+  assert.ok(dockPlaces.length > 200)
+  assertNoVendor(dockPlaces, '+ menu Import rows')
   const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
   const items = toolbar.slice(toolbar.indexOf('const presentItems = ['), toolbar.indexOf('const menuItem ='))
   const menu = toolbar.slice(toolbar.indexOf('<HeaderMenu label="Present"'), toolbar.indexOf('{placeItems.view}'))
@@ -266,7 +276,8 @@ test('Connect rows: "Connect Gamma", what it would offer, its Integrations page 
   const token = 'A'.repeat(43)
   assert.equal(connectHref(c, token), `/integrations?open=gamma&resume=${token}`)
   const entries = read('enterprise/client/places/PlaceEntries.jsx')
-  assert.match(entries, /if \(entry\.state === 'connect'\) return connect\(entry\)/)
+  assert.match(entries, /if \(click === 'connect'\) return connect\(entry\)/)
+  assert.equal(placeClick({ ...c, state: 'connect' }), 'connect')
   assert.match(entries, /placesApi\.resumeStart\(\{ shareId, entryId: entry\.id \}\)/)
   assert.match(entries, /await placesApi\.hide\(entry\.id\)/)
   assert.doesNotMatch(entries, /localStorage/, 'nothing about Connect rows is kept in the browser')

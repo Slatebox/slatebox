@@ -6,7 +6,8 @@
 // (<EnterpriseSlot name="..."/>) through api.fill(name, Component).
 // context: { edition, via, features, agentInvite }; the invite UI fills its slots unless the
 // server's kill switch took invited agents away (agentInvite false).
-import React from 'react'
+import React, { useEffect } from 'react'
+import Box from '@mui/material/Box'
 import AgentsOnSlate, { InvitedAgentControls } from './AgentsOnSlate'
 import IntegrationsPage from './IntegrationsPage'
 import { ChatGooglePick, GoogleImport } from './GoogleIntegration'
@@ -40,6 +41,7 @@ import MiroImport, { connectMiro } from './MiroImport'
 import AgentPolicy from './AgentPolicy'
 import TeamLearningReport from './TeamLearningReport'
 import { runChatSignIn } from './chat-connect'
+import usePhoneView from '/imports/ui/common/usePhoneView'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
 
@@ -54,15 +56,39 @@ function ImportMenu(props) {
   )
 }
 
+// Import entries that have their own component where a host draws them (by the entry's pick, from the gallery's
+// data): the dialog's own pickers (Miro's sign-in, the one picker for Canva and the rest) and the + menu's past
+// Zoom meeting (ZoomImportEntry). The import.from place's rows leave those out, so nothing shows twice.
+const IMPORT_ENTRIES = entriesFor([...GALLERY, ...NATIVE_CARDS.filter((n) => !GALLERY.some((c) => c.id === n.id))], 'import.from')
+const importIdsWhere = (test) => IMPORT_ENTRIES.filter(({ entry }) => test(entry)).map(({ entryId }) => entryId)
+const DIALOG_OWN = importIdsWhere((entry) => Boolean(entry.pick))
+const MENU_OWN = importIdsWhere((entry) => entry.pick === 'live.zoom.meetings')
+const MIRO_ENTRY = IMPORT_ENTRIES.find(({ entry }) => entry.pick === 'miro.boards')?.entryId || null
+
 // Import a diagram's other sources: SharePoint and OneDrive (only where the Microsoft import is switched
-// on and the server has the Microsoft app), Miro's own import, and every Import entry that picks from a
-// connected tool (Import from Canva), from the gallery's data.
-function ImportSources(props) {
+// on and the server has the Microsoft app), Miro's own import, every Import entry that picks from a
+// connected tool (Import from Canva), from the gallery's data, and the import.from place's other rows (an
+// administrator's or a confirmed custom tool's lookups: "From your connected tools"). source: the entry a
+// + menu row opened the dialog on, scrolled to and marked.
+function ImportSources({ source = null, shareId = null, ...props }) {
+  // not on a phone, as the Present menu's rows
+  const phone = usePhoneView()
+  useEffect(() => {
+    if (!source) return undefined
+    const found = setTimeout(() => {
+      const at = document.querySelector(`[data-import-pick="${CSS.escape(source)}"]`)
+      if (!at) return
+      at.setAttribute('data-import-pick-focus', '')
+      at.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }, 250)
+    return () => clearTimeout(found)
+  }, [source])
   return (
     <>
       <MicrosoftImport {...props} />
-      <MiroImport {...props} />
+      {MIRO_ENTRY ? <Box data-import-pick={MIRO_ENTRY}><MiroImport {...props} /></Box> : <MiroImport {...props} />}
       <ImportPicks {...props} />
+      {shareId && !phone && <PlaceEntries place="import.from" variant="list" shareId={shareId} omit={DIALOG_OWN} />}
     </>
   )
 }
@@ -71,6 +97,12 @@ function ImportSources(props) {
 const PresentMenuPlace = (props) => <PlaceEntries place="present.menu" {...props} />
 const SaveToPlace = (props) => <PlaceEntries place="export.saveTo" {...props} />
 const AskSuggestPlace = (props) => <PlaceEntries place="ask.suggest" variant="suggest" {...props} />
+// Slice 3: + menu › Import (rows in the dock, beside its own imports), Make infographic / picture (rows in its menu),
+// the note menu (small buttons on the stylebar while notes are selected) and Library › Recipes (a short list).
+const ImportFromPlace = (props) => <PlaceEntries place="import.from" omit={MENU_OWN} {...props} />
+const MakePicturePlace = (props) => <PlaceEntries place="make.picture" {...props} />
+const NoteMenuPlace = (props) => <PlaceEntries place="note.menu" variant="bar" {...props} />
+const LibraryRecipePlace = (props) => <PlaceEntries place="library.recipe" variant="list" {...props} />
 
 export function register(api, context) {
   // Admin tools › Team addresses: Slatebox Cloud only (the server refuses everywhere else too).
@@ -137,6 +169,11 @@ export function register(api, context) {
   api.fill('chat.saveTo', ChatSaveTo)
   api.fill('chat.pendingPlaces', ChatPendingPlaces)
   api.fill('place.ask.suggest', AskSuggestPlace)
+  // Agent places slice 3: the four places left. Each draws nothing until an entry there is ready or offered.
+  api.fill('place.import.from', ImportFromPlace)
+  api.fill('place.make.picture', MakePicturePlace)
+  api.fill('place.note.menu', NoteMenuPlace)
+  api.fill('place.library.recipe', LibraryRecipePlace)
   // Send to compliance tool beside a signed-off version (Drata, Sprinto, Vanta and the rest)
   api.fill('attestation.sendEvidence', SendToCompliance)
   // and Slatebox Live's "Invite Slatebox to a Zoom meeting" and "Turn a past Zoom meeting into a

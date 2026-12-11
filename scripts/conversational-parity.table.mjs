@@ -21,6 +21,8 @@
 //                     pending to make it pass: the test names pending rows that are already built.
 //   galleryCard       the integrations gallery card the row covers (every card needs a row).
 //   placeEntry        the place entry the row covers, '<card>.<key>' (every entry needs a row).
+//   askPhrase         words a person types in Ask Slatebox for it (Library > Recipes rows: Ask Slatebox reads them as a
+//                     recipe request, scripts/places-slice3.test.mjs checks each one routes there).
 
 export const UNITS = Object.freeze({
   u1: 'u1-router-connect',
@@ -136,6 +138,22 @@ const PLACE_ENTRIES = [
   { placeEntry: 'gamma.gamma-deck', uiAction: 'Make a Gamma version', where: 'Present menu', actionId: 'places.run', askIntent: 'present.gamma', card: 'place', mcpTool: 'run_place_action' },
   { placeEntry: 'gamma.gamma-doc', uiAction: 'Save to a Gamma doc', where: 'Export > Save to', actionId: 'places.run', askIntent: 'export.saveTo', card: 'place', mcpTool: 'run_place_action' },
   { placeEntry: 'gamma.gamma-web', uiAction: 'Save to a Gamma webpage', where: 'Export > Save to', actionId: 'places.run', askIntent: 'export.saveTo', card: 'place', mcpTool: 'run_place_action' },
+  // Library > Recipes (library.recipe, agent places slice 3): a row opens the recipe's install wizard. Ask Slatebox drafts
+  // the same recipe from words; an agent adds it with recipes_create (a draft until its person turns it on), and
+  // places.run answers the install wizard's link to hand over.
+  ...[
+    ['github.github-architecture', 'Living architecture: code', 'Add a recipe that keeps our architecture diagram in step with the GitHub repo'],
+    ['github.github-infrastructure', 'Living architecture: infrastructure', 'Add a recipe that keeps our infrastructure diagram in step with the GitHub repo'],
+    ['linear.linear-roadmap', 'Live roadmap from Linear', 'Add a recipe: a live roadmap from our Linear projects'],
+    ['linear.linear-cycle-board', 'Cycle board from Linear', 'Add a recipe: a cycle board from Linear'],
+    ['linear.linear-release-map', 'Release map from Linear and GitHub', 'Add a recipe: a release map from Linear and GitHub'],
+    ['slack.slack-decision-log', 'Decision log', 'Add a recipe: a decision log from our Slack channel'],
+    ['slack.slack-timeline', 'Project timeline', 'Add a recipe: a project timeline from our Slack channel'],
+    ['slack.slack-concepts', 'Concept map', 'Add a recipe: a concept map from our Slack channel'],
+    ['slack.slack-digest', 'Weekly channel digest', 'Add a recipe: a weekly digest of our Slack channel'],
+    ['googledrive.google-sheet-board', 'Sheet-backed live board', 'Add a recipe: a live board backed by our Google Sheet'],
+    ['googledrive.google-design-doc', 'Design doc to diagram', 'Add a recipe: a diagram kept in step with our Google design doc'],
+  ].map(([placeEntry, name, askPhrase]) => ({ placeEntry, uiAction: `Add the ${name} recipe`, where: 'Library > Recipes', actionId: 'recipes.create', askIntent: 'route:recipe', askPhrase, card: 'recipe', mcpTool: 'recipes_create', handoff: 'places.run' })),
   { placeEntry: 'gamma.gamma-ask', uiAction: 'Make a Gamma deck (suggested in Ask Slatebox)', where: 'Ask Slatebox (ask.suggest)', actionId: 'places.run', askIntent: 'ask.suggest', card: 'place', mcpTool: 'run_place_action', pending: u3 },
 ]
 

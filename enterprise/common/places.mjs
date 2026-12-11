@@ -16,6 +16,8 @@
 //           file, notes, linked-notes, image-note, recipe ('*': anything)
 //   max     at most this many entries shown there
 //   discover  at most this many "Connect X" rows when nothing is connected (0: none)
+//   slateless  the place is not on a slate (Library > Recipes): places.listLibrary lists it with no shareId, and
+//           places.run answers its install wizard's link before looking at the slate it was given
 //   connectMore  the place keeps its Connect rows behind one Connect more menu (Export > Send to), so it offers
 //           every tool not connected yet, one row each, up to max, and discover does not cut them (TEST, small train
 //           5: Gamma and Google took both rows and Canva, the third, never showed)
@@ -31,13 +33,73 @@ export const PLACES = Object.freeze({
   'make.picture': freeze({ where: 'Make infographic / picture', kinds: ['write', 'native'], sends: ['selection', 'maySee'], lands: ['image-note', 'link-note'], max: 3, discover: 1 }),
   'note.menu': freeze({ where: 'Note menu (stylebar)', kinds: ['write', 'read'], sends: ['selection'], lands: ['link-note', 'notes'], max: 4, discover: 0 }),
   'ask.suggest': freeze({ where: 'Ask Slatebox suggestions', kinds: ['write', 'read'], sends: ['maySee', 'selection', 'none'], lands: ['*'], max: 3, discover: 1 }),
-  'library.recipe': freeze({ where: 'Library > Recipes', kinds: ['recipe'], sends: ['none'], lands: ['recipe'], max: 6, discover: 1 }),
+  'library.recipe': freeze({ where: 'Library > Recipes', kinds: ['recipe'], sends: ['none'], lands: ['recipe'], max: 6, discover: 1, slateless: true }),
 })
 export const PLACE_IDS = Object.freeze(Object.keys(PLACES))
 
 // What an entry does, in one word: used to suggest places for a custom server's tools and to match
 // Ask Slatebox's words, never to route a call (an entry names its own change, lookup or action).
 export const PLACE_VERBS = Object.freeze(['deck', 'doc', 'save', 'import', 'picture', 'lookup', 'embed'])
+
+// ---------- Suggested places for a custom server's tools (a person confirms) ----------
+// A server added by its address has no gallery card, so nothing says where its tools belong. Slatebox
+// suggests places from each tool's own words and kind (classifyTool: lookup, change, destructive), one
+// PLACE_VERBS word each, and a person confirms each one before it shows anywhere. Never a destructive tool:
+// those never get a one-click row, suggested or not. Words only: a suggestion is never a route.
+const VERB_WORDS = Object.freeze([
+  ['deck', ['deck', 'decks', 'slide', 'slides', 'presentation', 'presentations', 'present']],
+  ['doc', ['doc', 'docs', 'document', 'documents', 'page', 'pages', 'webpage', 'article', 'report']],
+  ['picture', ['picture', 'pictures', 'image', 'images', 'graphic', 'graphics', 'illustration', 'photo', 'art', 'render']],
+  ['import', ['import', 'fetch', 'pull', 'load', 'bring']],
+  ['save', ['save', 'upload', 'export', 'store', 'backup', 'publish']],
+  ['embed', ['embed', 'embeds', 'iframe']],
+  ['lookup', ['search', 'find', 'lookup', 'look', 'get', 'list', 'read', 'query', 'describe']],
+])
+// Where each verb is suggested, for a change and for a lookup (only places that take that kind).
+const VERB_PLACES = Object.freeze({
+  deck: Object.freeze({ change: ['present.menu', 'ask.suggest'], lookup: [] }),
+  doc: Object.freeze({ change: ['export.saveTo', 'ask.suggest'], lookup: [] }),
+  picture: Object.freeze({ change: ['make.picture', 'note.menu'], lookup: [] }),
+  import: Object.freeze({ change: [], lookup: ['import.from'] }),
+  save: Object.freeze({ change: ['export.saveTo'], lookup: [] }),
+  embed: Object.freeze({ change: [], lookup: [] }),
+  lookup: Object.freeze({ change: [], lookup: ['ask.suggest'] }),
+})
+const toolWords = (tool) => `${tool?.name || ''} ${tool?.title || ''}`.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+
+// A lookup's own words come first for a lookup ("search docs" looks something up; it makes no doc).
+const LOOKUP_FIRST = Object.freeze(['import', 'lookup'])
+
+/** The PLACE_VERBS word a tool's own name and title say, or null (first match by VERB_WORDS order; a lookup's own first). */
+export function verbOfTool(tool) {
+  const words = new Set(toolWords(tool))
+  const lookup = tool?.kind === 'lookup' || tool?.group === 'lookup'
+  const order = lookup ? [...VERB_WORDS.filter(([verb]) => LOOKUP_FIRST.includes(verb)), ...VERB_WORDS.filter(([verb]) => !LOOKUP_FIRST.includes(verb))] : VERB_WORDS
+  for (const [verb, says] of order) if (says.some((word) => words.has(word))) return verb
+  return null
+}
+
+/**
+ * Suggested places for a custom server's tools: [{ tool, verb, place, kind, confirm: true }], each place one that
+ * takes the tool's kind (a change: write; a lookup: read). tools: [{ name, title?, kind: 'lookup'|'change'|'destructive' }]
+ * (normalizeTools' groups). Destructive tools, and tools whose words say no verb, get none. Nothing here is saved
+ * or shown: a person confirms each one first.
+ */
+export function suggestPlaces(tools = []) {
+  const out = []
+  for (const tool of Array.isArray(tools) ? tools.slice(0, 200) : []) {
+    const kind = tool?.kind === 'lookup' || tool?.group === 'lookup' ? 'lookup' : tool?.kind === 'change' || tool?.group === 'change' ? 'change' : null
+    if (!kind || tool?.destructive || tool?.kind === 'destructive' || typeof tool?.name !== 'string') continue
+    const verb = verbOfTool(tool)
+    if (!verb) continue
+    for (const place of VERB_PLACES[verb][kind]) {
+      const want = kind === 'lookup' ? 'read' : 'write'
+      if (!PLACES[place].kinds.includes(want)) continue
+      out.push(Object.freeze({ tool: tool.name, verb, place, kind: want, confirm: true }))
+    }
+  }
+  return Object.freeze(out)
+}
 
 // An entry's state for one person on one slate (places.list), in the order they are shown:
 //   ready      its agent is on this slate, invited by this person, and may run it now
@@ -108,15 +170,27 @@ export function parseEntryId(entryId) {
   return match ? { cardId: match[1], key: match[2] } : null
 }
 
-/** What an entry is, by what it names: a native action, a known change, or a known lookup. */
-export const entryKind = (entry) => (entry?.action ? 'native' : entry?.write ? 'write' : entry?.intent ? 'read' : null)
+/** What an entry is, by what it names: a recipe from the catalog, a native action, a known change, or a known lookup. */
+export const entryKind = (entry) => (entry?.recipe ? 'recipe' : entry?.action ? 'native' : entry?.write ? 'write' : entry?.intent ? 'read' : null)
+
+// Library > Recipes (library.recipe): an entry names one recipe of the catalog by its id
+// (enterprise/common/recipes/catalog.mjs). It runs nothing and sends nothing: its row opens that recipe's
+// install wizard, where the person connects the tool inline, picks, previews and turns it on themselves.
+export const PLACE_RECIPE = /^[a-z0-9-]{1,40}$/
+/** The install wizard of one catalog recipe (web/app InstallRecipe.jsx, recipes.install). */
+export const recipeInstallHref = (recipe) => (typeof recipe === 'string' && PLACE_RECIPE.test(recipe) ? `/recipes/install/${recipe}` : null)
 
 /**
  * What an entry sends out, by the change it names: the notes its agent may see (a change made from
  * them: write.content), the slate itself (write.sends 'slate', or a native action on the slate), or
- * nothing (a lookup). null: a change whose arguments only a planner could fill, which no click has.
+ * nothing (a lookup), or the selected notes only (place: one that takes the selection and not what an agent
+ * may see, the note menu). null: a change whose arguments only a planner could fill, which no click has.
  */
-export function entrySends(entry, write = null) {
+export function entrySends(entry, write = null, place = null) {
+  if (entry?.recipe) return 'none'
+  // A place that acts only on what is selected (the note menu): a change made from notes sends the selected ones.
+  const at = place ? PLACES[place] : null
+  if (write?.content && at && at.sends.includes('selection') && !at.sends.includes('maySee')) return 'selection'
   if (entry?.intent && !entry.write && !entry.action) return 'none'
   if (write?.content) return 'maySee'
   if (write?.sends === 'slate') return 'slateFile'

@@ -4,6 +4,8 @@ import { Meteor } from 'meteor/meteor'
 import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
 import { Slatebox } from 'slateboxjs'
 import { useAtom, useSetAtom } from 'jotai'
+import EnterpriseSlot from '../../common/EnterpriseSlot'
+import usePlaceItems from '../../common/usePlaceItems'
 import FormatAlignLeftIcon from '@mui/icons-material/FormatAlignLeft'
 import FormatAlignCenterIcon from '@mui/icons-material/FormatAlignCenter'
 import FormatAlignRightIcon from '@mui/icons-material/FormatAlignRight'
@@ -260,9 +262,16 @@ export default function NoteBar({
   const setConversationOpen = useSetAtom(conversationOpen)
   // only where infographics are turned on (SLATEBOX_INFOGRAPHICS, infographics/flag.mjs)
   const infographic = infographicsHere() && Boolean(slate?.shareId) && Boolean(Meteor.userId())
+  // Agent places on the selected notes (enterprise; nothing where its code does not run): Make infographic / picture's
+  // rows from a connected tool in More (make.picture), and the note menu's small buttons on this bar (note.menu). Each
+  // entry's card opens with these notes as the selection. Not on a phone (as the Present menu's rows), nor for a guest.
+  const selection = nodes.map((n) => n.id)
+  const placesHere = security && mode !== 'phone'
+  const picturePlaces = usePlaceItems('make.picture', { enabled: placesHere && !locked, shareId: slate?.shareId, selection })
   const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, infographic })
     .filter((r) => !locked || ['locked', 'copy-picture', 'selection-svg', 'order'].includes(r.key))
     .filter((r) => r.key !== 'line' || canLine)
+    .concat(picturePlaces.items.map((item, i) => ({ key: item.key, label: item.label, value: item.hint, icon: item.icon, divider: i === 0, place: item })))
   const register = (message) => setRegistration({ type: 'registration', registrationOpen: true, registrationMessage: message || 'Want to search pictures? It just takes a second to register.' })
 
   useRoving(barRef, [mode, nodes.length, locked])
@@ -357,6 +366,9 @@ export default function NoteBar({
   }
 
   function onRow(key) {
+    // A connected tool's Make a picture row: its card opens beside More, with these notes selected.
+    const placeRow = rows.find((r) => r.key === key && r.place)
+    if (placeRow) { const at = anchors.current.more; close(false); placeRow.place.run(at); return }
     switch (key) {
       case 'locked': send([lockPackage(!style.locked.value)]); break
       // On a phone the line tool is in More: the sheet closes, then a tap on a note or the canvas ends the line.
@@ -641,6 +653,7 @@ export default function NoteBar({
             <AutoAwesomeIcon aria-hidden style={{ width: 16, height: 16 }} />{compact ? 'Ask' : 'Ask Slatebox'}
           </BarButton>
         )}
+        {placesHere && <EnterpriseSlot name="place.note.menu" variant="bar" shareId={slate?.shareId} selection={selection} />}
         <BarButton ref={anchorOf('more')} label="More" tip={false} caret expanded={open === 'more'} controls="sb-pop-more" onClick={() => toggle('more')}>More</BarButton>
         {!locked && (
           <BarButton className="sb-danger" label={several ? `Delete ${nodes.length} notes` : 'Delete'} onClick={() => deleteNotes(slate, nodes)}>
@@ -667,6 +680,7 @@ export default function NoteBar({
       <Pop id="sb-pop-more" open={open === 'more'} onClose={close} anchor={anchors.current.more} layer={layer} note={noteRect} label="More" side>
         {moreDetail || <MoreRows rows={rows} open={moreView} onRow={onRow} />}
       </Pop>
+      {picturePlaces.view}
       <Pop id="sb-pop-more-custom" open={open === 'more' && Boolean(custom)} onClose={() => setCustom(null)} anchor={anchors.current.more} layer={layer} note={noteRect} label="Custom color" side>
         {customPanel}
       </Pop>

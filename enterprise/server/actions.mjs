@@ -569,7 +569,7 @@ export function integrationActions(service) {
 
 const placeEntryOut = {
   type: 'object',
-  description: 'One entry: entryId (run it with run_place_action), place, cardId, system (the agent\'s name), label ("Make a Gamma version"), icon (the card id), verb, kind (write, read or native), state (ready; needs-see: its agent may see only what is typed and the entry sends notes, so It may see must change first; paused: its tools changed; invite: you connected it, running it invites it here; connect: nothing connected yet; unset: a built-in integration this server has not set up yet, hint says so and there is nothing to connect), runs (card: running it makes an action card that waits for approval; action: a person\'s own click runs the named action at once, into their own account; person: only a person\'s click in the app runs it), sends and sendsWords (what it sends out), costWords (what approving spends), hint, lands (where its result lands), then, formats, client, connectionId, sees, integrationId.',
+  description: 'One entry: entryId (run it with run_place_action), place, cardId, system (the agent\'s name), label ("Make a Gamma version"), icon (the card id), verb, kind (write, read or native), state (ready; needs-see: its agent may see only what is typed and the entry sends notes, so It may see must change first; paused: its tools changed; invite: you connected it, running it invites it here; connect: nothing connected yet; unset: a built-in integration this server has not set up yet, hint says so and there is nothing to connect), runs (card: running it makes an action card that waits for approval; action: a person\'s own click runs the named action at once, into their own account; person: only a person\'s click in the app runs it), sends and sendsWords (what it sends out), costWords (what approving spends), hint, lands (where its result lands), then, formats, client, connectionId, sees, integrationId; pick (an import: the read action that lists what to pick from); recipe and href (Library > Recipes: the catalog recipe and its install wizard).',
 }
 
 // What places.run and save_to answer: the card that waits (Gamma), or a pending card for the person (a save into
@@ -581,6 +581,8 @@ const placeRunOut = {
   cardId: { type: 'string', description: 'With pending: the card the person approves.' },
   url: { type: 'string', description: 'With pending: the slate address that opens that card for the person. Show it to them; never open it for them.' },
   expiresAt: { type: 'string', description: 'With pending: when the card stops waiting.' },
+  install: { type: 'boolean', description: 'true: a catalog recipe (library.recipe). Nothing was added: url is its install wizard, where the person connects, picks, previews and turns it on. Show it to them; never open it for them.' },
+  recipe: { type: 'string', description: 'With install: the catalog recipe (recipes_create adds it as a draft).' },
   say: { type: 'string' },
 }
 const handoffOut = {
@@ -815,6 +817,19 @@ export function placeActions(service) {
         await deps.savePresentation(row._id, made.set)
         return { status: 200, body: { presentationId: row._id, step: made.step, steps: made.steps, already: false } }
       },
+    }),
+    defineAction({
+      id: 'places.listLibrary',
+      title: 'List the recipes for your connected tools (Library > Recipes)',
+      description: 'Library > Recipes is not on a slate: the catalog recipes of the tools you connected (library.recipe), each with its state and its install wizard (href), and up to one Connect row. On a slate, places.list with place library.recipe lists the same entries.',
+      toolset: 'connectors',
+      kind: 'read',
+      scope: 'slates:read',
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: { type: 'object', properties: { discover: { type: 'boolean', description: 'Also list a Connect row for a tool that would show here once connected.' } }, additionalProperties: false },
+      output: obj({ place: { type: 'string' }, where: { type: 'string' }, entries: { type: 'array', items: placeEntryOut }, hidden: { type: 'integer' } }),
+      handler: async (principal, input) => ({ status: 200, body: await service().placesList(principal, { place: 'library.recipe', discover: input?.discover === true }) }),
     }),
   ]
 }

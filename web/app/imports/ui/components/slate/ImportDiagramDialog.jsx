@@ -57,8 +57,9 @@ const agentCost = () => (Meteor.settings.public?.metered === true
  * shareId: the open slate; canAddHere: the person may edit it (then "Add to this slate" is offered).
  * slate: the open canvas (its own runs are one undo step). onClose(result): result.created when drawn here.
  * picture: opened from Ask Slatebox at a picture or document (the agent reads it).
+ * source: opened from a + menu row of a connected tool's import (agent places, import.from): that source is shown first.
  */
-export default function ImportDiagramDialog({ open, onClose, shareId = null, canAddHere = false, slate = null, picture = false }) {
+export default function ImportDiagramDialog({ open, onClose, shareId = null, canAddHere = false, slate = null, picture = false, source = null }) {
   const navigate = useNavigate()
   const picker = useRef(null)
   const [file, setFile] = useState(null)
@@ -300,7 +301,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                 <TextField label="Review note" required multiline minRows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} helperText="What you checked, and why this diagram is right." inputProps={{ maxLength: 4000 }} />
               )}
               {error && <Alert severity="error">{error}</Alert>}
-              {!picture && <EnterpriseSlot name="diagramimport.sources" busy={busy} onImport={(method, input) => run(method, input)} />}
+              {!picture && <EnterpriseSlot name="diagramimport.sources" busy={busy} shareId={shareId} source={source} onImport={(method, input) => run(method, input)} />}
             </Stack>
           </DialogContent>
           <DialogActions>

@@ -8,6 +8,13 @@
 //   variant 'card':  the Export dialog's Send to list (SaveToList), one row per tool, its ways in a menu.
 //   variant 'suggest': Ask Slatebox's suggestions (ask.suggest: "Make a Gamma deck"), small buttons under a reply,
 //                    each opening the entry's card beside it.
+//   variant 'list':  a short list with a heading (PlaceList): Import a diagram's "From your connected tools"
+//                    (import.from) and Library > Recipes' "For tools you connected" (library.recipe).
+//   variant 'bar':   the note menu (note.menu): small buttons on the note's stylebar, only while notes are selected,
+//                    each opening its card with the selection (it sends the selected notes only).
+// What a click does is the entry's own data (placeClick): a catalog recipe opens its install wizard; an import that
+// picks from a connected tool opens the host's picker (onImport, else Import a diagram focused on it).
+// omit: entry ids the host already draws with its own component (Import a diagram's own pickers).
 // The Present menu's renderer (on every slate a person edits) also opens a pending card an agent asked for
 // when the slate is opened from its link (?place-pending=<cardId>, places.run's url): the same card, in a dialog.
 // Every entry opens its card (PlaceCard) and waits for Approve, except the person's own one-click save to
@@ -16,17 +23,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Tooltip from '@mui/material/Tooltip'
+import Typography from '@mui/material/Typography'
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined'
-import { currentSlate, globalMessage } from '/imports/ui/jotai/atoms'
+import { currentSlate, globalMessage, importDiagramDialog } from '/imports/ui/jotai/atoms'
+import { useNavigate } from '/imports/ui/router'
 import { placeDrawer } from '/imports/ui/components/slate/placeDraw'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 import IntegrationLogo from '../IntegrationLogo'
 import PlaceCard from './PlaceCard'
 import SaveToList from './SaveToList'
+import PlaceList from './PlaceList'
 import { placesApi } from './places-api'
 import { clientArgs } from './place-clients'
-import { connectHref, FORMAT_WORDS, listStep, pendingOf, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, saveToGroups, showHiddenLabel, unsetRow, withoutResumeEntry } from './place-model.mjs'
+import { connectHref, FORMAT_WORDS, listStep, noteMenuRows, pendingOf, placeClick, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, saveToGroups, showHiddenLabel, unsetRow, withoutOwn, withoutResumeEntry } from './place-model.mjs'
 import { PendingCard, usePending } from './ChatPendingPlaces'
+import { PLACES } from '../../common/places.mjs'
 
 export const PLACES_CHANGED = 'sb-places-changed'
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
@@ -49,7 +62,7 @@ function usePlaceList(place, shareId) {
   useEffect(() => {
     let live = true
     let again = null
-    if (!shareId) { setList({ entries: [], hidden: 0 }); return undefined }
+    if (!shareId && !PLACES[place]?.slateless) { setList({ entries: [], hidden: 0 }); return undefined }
     // Connect rows the person hid are left out by the server (on every device); hidden says how many.
     placesApi.list({ shareId, place }).then((answer) => {
       if (!live) return
@@ -137,8 +150,13 @@ function withoutPlace(href) {
   }
 }
 
-export default function PlaceEntries({ place, variant = 'items', shareId, selection = [], onItems, draw }) {
-  const { entries, hidden } = usePlaceList(place, shareId)
+export default function PlaceEntries({ place, variant = 'items', shareId, selection = [], onItems, draw, omit = [], onImport }) {
+  const listed = usePlaceList(place, shareId)
+  const { hidden } = listed
+  const omitKey = Array.isArray(omit) ? omit.join(',') : ''
+  const entries = useMemo(() => withoutOwn(listed.entries, omit), [listed.entries, omitKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const navigate = useNavigate()
+  const openImport = useSetAtom(importDiagramDialog)
   const [open, setOpen] = useState(null) // { entry, anchorEl }
   const slate = useAtomValue(currentSlate)
   // The host's own drawing (the Export dialog's), else the slate drawn on this page (the Present menu).
@@ -148,10 +166,15 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
 
   const setMessage = useSetAtom(globalMessage)
   const pick = (entry, anchorEl, format) => {
+    const click = placeClick(entry)
     // Not set up on this server (Canva with no integration entered): say so, and go nowhere.
-    if (unsetRow(entry)) return setMessage({ visible: true, severity: 'info', autoHide: 8000, text: `${rowHint(entry)}.`, line2: 'An admin sets it up in Admin › AI control › Integration apps.' })
-    if (entry.state === 'connect') return connect(entry)
-    if (entry.oneClick && entry.state === 'ready') return oneClick(entry, format ?? entry.formats[0])
+    if (click === 'unset') return setMessage({ visible: true, severity: 'info', autoHide: 8000, text: `${rowHint(entry)}.`, line2: 'An admin sets it up in Admin › AI control › Integration apps.' })
+    if (click === 'connect') return connect(entry)
+    // A catalog recipe: its install wizard (connect inline, pick, preview, turn on). Nothing runs from the row.
+    if (click === 'install') return navigate(entry.href)
+    // An import that picks from a connected tool: the host's picker, else Import a diagram opened on it.
+    if (click === 'import') return onImport ? onImport(entry) : openImport({ source: entry.id })
+    if (click === 'oneClick') return oneClick(entry, format ?? entry.formats[0])
     setOpen({ entry, anchorEl })
   }
   // A Connect row: that agent's page on Integrations, in a new tab (this slate stays open). Once it is
@@ -159,9 +182,11 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   // a short-lived token bound to this person, slate and entry). The tab opens inside the click with the
   // app's own steps page (a tab opened after waiting is blocked as a pop-up), then goes on.
   async function connect(entry) {
-    const tab = openExportWindow({ title: rowLabel(entry), steps: ['Keeping your place on this slate', 'Opening Integrations'] })
+    // Library > Recipes is not on a slate: no place to keep, Integrations only.
+    const tab = openExportWindow({ title: rowLabel(entry), steps: shareId ? ['Keeping your place on this slate', 'Opening Integrations'] : ['Opening Integrations'] })
     let href
     try {
+      if (!shareId) throw new Error('no slate')
       const back = await placesApi.resumeStart({ shareId, entryId: entry.id })
       href = connectHref(entry, back?.token)
     } catch {
@@ -237,6 +262,35 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
               startIcon={<IntegrationLogo card={entry.icon} decorative size={18} mark={12} radius="5px" />} sx={{ textTransform: 'none' }}>{rowLabel(entry)}</Button>
           ))}
         </Box>
+        {card}
+      </>
+    )
+  }
+  if (variant === 'bar') {
+    // The note menu: what can run on the notes selected now; nothing with nothing selected, never a Connect row.
+    const rows = noteMenuRows(entries, selection)
+    if (!rows.length) return card || null
+    return (
+      <>
+        <Box component="span" role="group" aria-label="With a connected tool" data-place-bar={place} sx={{ display: 'inline-flex', gap: 0.25, alignItems: 'center' }}>
+          {rows.map((entry) => (
+            <Tooltip key={entry.id} title={rowHint(entry) ? `${rowLabel(entry)}: ${rowHint(entry)}` : rowLabel(entry)}>
+              <Button size="small" color="inherit" data-place-row={entry.id} data-place-state={entry.state} aria-label={rowLabel(entry)}
+                onClick={(e) => pick(entry, e.currentTarget)} sx={{ minWidth: 0, px: 0.75, textTransform: 'none' }}
+                startIcon={<IntegrationLogo card={entry.icon} decorative size={18} mark={12} radius="5px" />}>
+                <Box component="span" sx={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rowLabel(entry)}</Box>
+              </Button>
+            </Tooltip>
+          ))}
+        </Box>
+        {card}
+      </>
+    )
+  }
+  if (variant === 'list') {
+    return (
+      <>
+        <PlaceList place={place} entries={entries} hidden={hidden} onPick={pick} onHide={hide} onShowHidden={showHidden} />
         {card}
       </>
     )

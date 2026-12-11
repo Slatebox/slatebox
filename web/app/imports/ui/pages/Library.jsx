@@ -23,6 +23,7 @@ import AddToProjectDialog, { useEditableProjects } from '../components/projects/
 import { canAddToProject } from '../../api/common/project-items.mjs'
 import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
+import EnterpriseSlot from '../common/EnterpriseSlot'
 import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '../../api/common/infographics/flag.mjs'
 import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
@@ -125,6 +126,11 @@ export default function Library() {
           {kindTabsFor(tabsShown(stats)).map(tab => <Tab key={tab.label} value={tab.id ?? 'all'} label={tab.label} />)}
         </Tabs>
       </Box>
+      {/* Recipes for the tools this person connected (agent places, library.recipe; enterprise, nothing elsewhere): each
+          row opens that recipe's install wizard. Not on a phone, as the Present menu's rows. */}
+      {filters.kind === 'recipe' && !phoneView && Meteor.userId() && !Meteor.user()?.isAnonymous && (
+        <EnterpriseSlot name="place.library.recipe" />
+      )}
 
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 2.5, alignItems: { md: 'center' } }}>
         <Stack direction="row" spacing={1} role="group" aria-label="Category" sx={{ flexWrap: 'wrap', rowGap: 1, flex: 1 }}>
