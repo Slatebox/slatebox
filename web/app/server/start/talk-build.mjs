@@ -141,7 +141,16 @@ export function createTalkBuild(deps) {
     const plan = keywordPlan(words, { orTeam: true, title: talk.brief || '' })
     const picked = { key: plan.key, job: plan.job, with: plan.with, title: plan.title }
     if (!talk.fallback) {
-      await deps.fallback({ principal, user, shareId, plan: picked, key: `talk-${shareId}-fallback` })
+      // no board went on the slate (it could not be added, or the slate holds all the boards it may): the refusal as it
+      // was, never "Here's a board" over a slate without one
+      let added
+      try {
+        added = await deps.fallback({ principal, user, shareId, plan: picked, key: `talk-${shareId}-fallback` })
+      } catch (error) {
+        console.error('[start] guest fallback board', error?.code || error?.message)
+        return null
+      }
+      if (added === false) return null
       await deps.setTalk(shareId, { fallback: plan.key })
       deps.event?.(user, 'start-fallback')
     }

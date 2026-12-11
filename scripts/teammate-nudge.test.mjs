@@ -174,8 +174,10 @@ test('the Keep and the start plan build mark the slate; the card reads the mark 
   for (const path of ['web/app/imports/ui/components/NativeCanvasConversation.jsx', 'web/app/imports/ui/components/workshop/WorkshopConversation.jsx']) {
     assert.match(read(path), /markAgentKept\(shareId\)/, path)
   }
-  // the start conversation's plan built: marked before the page reads the slate again
-  assert.match(read('web/app/imports/ui/pages/Canvas.jsx'), /onBuilt=\{\(\) => \{ markTeammateKept\(id\); reloadPage\(\) \}\}/)
+  // the start conversation's plan built: marked as its boards are drawn in place (posture 12-11: no reload)
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /const startBuilt = \(out\) => \{\n\s*markTeammateKept\(id\)/)
+  assert.match(canvas, /onBuilt=\{startBuilt\}/)
   const card = read('web/app/imports/ui/components/TeammateNudge.jsx')
   assert.match(card, /const wait = teammateWaitMs\(\{ guest: Boolean\(user\?\.guest\), sinceMs: since, keptAt, now: Date\.now\(\) \}\)/)
   assert.match(card, /\}, \[loaded, shown, shareId, notes, keptAt, user\?\.guest\]\)/)

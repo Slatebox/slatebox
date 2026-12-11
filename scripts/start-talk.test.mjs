@@ -240,14 +240,14 @@ test('slate mode refuses: another slate, no account, a failed site, the meter', 
   await assert.rejects(shut.turn('gus', { shareId: 'talk1', message: 'hi', history: [] }), { code: 'not-found' })
 })
 
-function buildWorld(plan, state = 'talk', { refuse = null, guest = true } = {}) {
+function buildWorld(plan, state = 'talk', { refuse = null, guest = true, fallback = null } = {}) {
   const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [], fallbacks: [] }
   const talk = { brief: 'explanation for k12 architecture', state, v: 1, plan, summary: 'For new engineers.' }
   const build = createTalkBuild({
     loadUser: async (userId) => ({ _id: userId, isAnonymous: guest }),
     talkOf: async (user, shareId) => (shareId === 'talk1' ? talk : null),
     allowed: async () => { calls.allowed += 1; if (refuse) throw Object.assign(new Error('Save your work to build it.'), { status: 403, code: refuse }) },
-    fallback: async (input) => { calls.fallbacks.push(input) },
+    fallback: async (input) => { calls.fallbacks.push(input); return fallback ? fallback() : true },
     lock: async () => async () => {},
     run: (user, fn) => { calls.runs += 1; return fn() },
     draft: async (input) => {
@@ -484,6 +484,13 @@ test('a guest refused gets a working board from their words, never a one-note sl
   plain.talk.brief = 'hello'
   plain.talk.summary = ''
   assert.equal((await plain.build({ shareId: 'talk1' })).plan.key, 'fallback.week.team')
+  // no board went on (the slate is full, or adding it failed): the refusal as it was, never "Here's a board"
+  for (const fallback of [() => false, () => { throw Object.assign(new Error('That board could not be made.'), { code: 'invalid_component' }) }]) {
+    const none = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'guest', fallback })
+    none.talk.brief = 'Track our sales pipeline'
+    await assert.rejects(none.build({ shareId: 'talk1' }), { code: 'guest' })
+    assert.equal(none.talk.fallback, undefined, 'no fallback is recorded')
+  }
   // a member refused keeps the refusal (their own way on: Pro, a balance, an own key)
   const member = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'ai-today', guest: false })
   await assert.rejects(member.build({ shareId: 'talk1' }), { code: 'ai-today' })
@@ -521,6 +528,9 @@ test('Build it and Keep draw in place: no reload, the drawing brief handed over 
   // a Keep that added boards: drawn from the live record (takeBoard), never "a teammate updated this drawing"
   assert.match(canvas, /setAwaitingOwn\(true\) \}\} onPreview=\{setDrawingPreview\}/)
   assert.match(canvas, /!boardArrived && !awaitingOwn && drawingState\.revision >/)
+  // with no reload to clear it, Ask Slatebox frees itself after such a Keep (never stuck on "Adding the preview…")
+  const native = app('imports/ui/components/NativeCanvasConversation.jsx')
+  assert.match(native, /setDraft\(null\);inFlight\.current=false;setBusy\(null\)\n\s*focusMessageAfterReload\(shareId\)\n\s*onKeep\(null\)/)
   // no new engine call on this path (dual-export rule untouched)
   assert.doesNotMatch(built, /slateEngine\.call/)
   const hook = app('imports/ui/components/start/useStartTalk.js')
