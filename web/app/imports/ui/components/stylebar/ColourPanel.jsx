@@ -1,11 +1,14 @@
 import React from 'react'
-import { RgbaColorPicker } from 'react-colorful'
 import hexToRGB from 'hex-rgb'
 import rgbToHex from 'rgb-hex'
 import {
   toHex, BORDER_WIDTHS, BORDER_STYLES, colourName,
 } from '../../../api/common/note-style.mjs'
 import { Choices } from './parts'
+
+// The picker loads when someone opens Custom color, not with the app: the canvas route is eager,
+// and react-colorful 5.9 doubled in size (Oklab pickers we do not use).
+const RgbaColorPicker = React.lazy(() => import('react-colorful').then((m) => ({ default: m.RgbaColorPicker })))
 
 function Swatch({ colour, name, checked, onPick }) {
   return (
@@ -29,7 +32,9 @@ export function CustomColour({ colour, opacity = 1, onUse, onCancel }) {
   return (
     <div className="sb-custom">
       <div className="sb-label">Custom color</div>
-      <RgbaColorPicker color={value} onChange={setValue} aria-label="Custom color" />
+      <React.Suspense fallback={<div className="react-colorful" aria-hidden="true" />}>
+        <RgbaColorPicker color={value} onChange={setValue} aria-label="Custom color" />
+      </React.Suspense>
       <label className="sb-field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <span className="sb-label" style={{ margin: 0 }}>Hex</span>
         <input type="text" aria-label="Hex color" value={typed} maxLength={7}
