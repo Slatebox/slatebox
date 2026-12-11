@@ -10421,6 +10421,54 @@
       "kind": "write"
     },
     {
+      "name": "keep_presentation_suggestion",
+      "title": "Keep a presentation suggestion",
+      "description": "Keep one suggestion from your presentation's checklist (checklist.coaching in create_presentation and get_presentation): a step made a spotlight or another layout, its words cut, a style, a title and an ending. The deck is composed again with the change.\n\nKeep a suggestion. Keep one suggestion from your latest presentation's checklist (presentations.get answers it: checklist.coaching, each with an id such as \"spotlight:3\"): a step made a spotlight, a hero shot or another layout so the deck does not repeat itself, its words cut to the budget, a style worn, or a title and an ending added. The deck is composed again with the change; a deck the slate wears is worn again (slates.undo takes it back). The bar coaches, never refuses: leave a suggestion you do not want. Answers the deck with its new checklist.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "coachId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z]+(:[a-z0-9-]+)?$",
+            "description": "The suggestion to keep: its id in checklist.coaching."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "coachId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Keep a presentation suggestion",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "presentations.coach",
+      "kind": "write"
+    },
+    {
       "name": "create_presentation",
       "title": "Create a presentation",
       "description": "Make a presentation (slides) from a slate: the Slatebox agent composes a styled deck (its steps, layouts and captions) that flies across the canvas. For slides about a topic, draw the points on a slate first (import_mermaid). Returns the steps and a link that plays it.\n\nPresent. Create a presentation of a slate with the planner the Present button uses: the AI (feature presentation, counted like other AI use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Needs edit access to the slate. Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Returns the presentation id, its steps and a link that opens the slate and plays it.",

@@ -21,7 +21,7 @@
 // the slate as it was is kept (options.styleOriginal), so "Revert to original" brings it back
 // (revertToOriginal).
 import * as shapes from 'slateboxjs/shapes'
-import { composeDeck, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, showsOn } from './presentationCompose.mjs'
+import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, showsOn } from './presentationCompose.mjs'
 import { PRESENTATION_STYLES_MARKER, STYLES, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
 import { layoutOfNodes } from '../../../api/common/slate-layout-core.mjs'
 import { readBackground, withBackground } from './presentationBackground.mjs'
@@ -744,6 +744,8 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
     slate: doc,
     direction: { ...dir, style: ref },
     deck: { version: BAKED_DECK_VERSION, style: styleRecord(ref), decor: decorIds, steps },
+    // the quality bar over the deck as composed (its stage notes say which are art and which only words)
+    quality: deckQuality(composed, ref),
   }
 }
 

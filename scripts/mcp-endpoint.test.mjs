@@ -329,14 +329,16 @@ const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_sl
 // Restated (badge sharing, 2026-12-07): set_certificate_sharing (learn.setCertificateSharing, the holder only) added.
 // Restated (native infographic slates, 2026-12-07): three more typed tools (get_slate_facts, update_slate_fact,
 // relayout_infographic): 285 typed tools (287 with exec and describe); the default list is unchanged.
-test("the app's server card comes from the action registry: 13 tools of 287, 7 prompts, as generated", async () => {
+// Restated (presentation quality bar, 2026-12-10): keep_presentation_suggestion (presentations.coach) added: 286 typed
+// tools (288 with exec and describe); the default list is unchanged.
+test("the app's server card comes from the action registry: 13 tools of 288, 7 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
   assert.equal(card.tools.length, 13);
   assert.deepEqual(card.tools.slice(2).map((tool) => tool.name).sort(), CORE_TOOLS);
-  assert.equal(card.toolList.typedInAll, 285);
-  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 287);
+  assert.equal(card.toolList.typedInAll, 286);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 288);
   assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "off" }).tools.length, 2);
   // show_slate and show_course, the tools with an in-chat view, are core
   assert.ok(card.tools.some((tool) => tool.name === "show_slate" && tool._meta?.ui?.resourceUri));

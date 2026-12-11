@@ -170,7 +170,8 @@ export function withPushIns(direction, layout) {
  * (`direction` null), with its key notes pushed into. Present and presentations.create plan with it; a course's tour
  * and a library deck keep deckRecord, so they compose as they always did.
  */
-export function pushInDeckRecord({ layout, direction = null, style = null, name = '', scenes = [] }) {
+export function pushInDeckRecord({ layout, direction = null, style = null, name = '', scenes = [], recompose = false }) {
   const base = direction ? normalizeDirection(direction, layout, { name }) : localDirection(layout, { name, scenes })
-  return deckRecord({ layout, direction: withPushIns(base, layout), style, name, scenes })
+  // a recompose (the quality bar's one automatic pass) gives its spotlights their detail lines too
+  return deckRecord({ layout, direction: withPushIns(base, layout), style, name, scenes, recompose, prepare: (dir) => withPushIns(dir, layout) })
 }

@@ -16,7 +16,7 @@ import {
   Slates,
   OrganizationSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
@@ -30,8 +30,9 @@ import {
   LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlateCopy,
   presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
 } from './presentationDeck.mjs'
-import { carryImages, composeDeck, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
+import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
+import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { storedSlateLayout } from './presentationLayout.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
@@ -616,9 +617,12 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // A workshop (its lanes are drawn by the host) and a slate of one or two notes play over the
   // slate's SVG: their plan is kept as planned, with no style.
   const styled = !scenes.length && !isTrivialLayout(layout)
+  // The quality bar (presentation-quality.mjs): a styled deck that misses it is recomposed once with its failures as
+  // feedback; what still fails is kept with the deck as coaching (Ask Slatebox offers each, Keep or Discard), never a
+  // refusal. A plain plan is coached toward a styled deck.
   let record = styled
-    ? pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes })
-    : { viewpoints: plan.viewpoints, direction: null, style: null }
+    ? pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes, recompose: true })
+    : stampQuality({ viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout, { workshop: scenes.length > 0 }) })
   // Pictures for every styled deck a signed-in person makes, the AI's or Slatebox's own: the
   // pictures this person's last deck found are reused; the rest are found within the time left.
   const imageTime = pictureTime(Date.now() - started)
@@ -636,9 +640,14 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       },
     })
     foundImages = pictured.found
-    record = { ...record, direction: pictured.direction, viewpoints: composeDeck(layout, pictured.direction, { style: record.style }).steps }
+    const composed = composeDeck(layout, pictured.direction, { style: record.style })
+    const checked = deckQuality(composed, record.style)
+    record = stampQuality({
+      ...record, direction: pictured.direction, viewpoints: composed.steps,
+      quality: { ...checked, ...(record.quality?.recomposed && { recomposed: true, feedback: record.quality.feedback }) },
+    })
   }
-  const { viewpoints, direction, style } = record
+  const { viewpoints, direction, style, quality } = record
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
   const speakerNotes = automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
@@ -653,7 +662,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // the planning prompts' versions it was made with: a publish or rollback plans the slate again
   const promptsKeyNow = keyed ? promptsKey('presentation') : null
   if (!persist) {
-    return { presentationId: null, version: null, name, description, viewpoints, direction, style, automatic, speakerNotes,
+    return { presentationId: null, version: null, name, description, viewpoints, direction, style, automatic, speakerNotes, quality,
       ...(automatic && { reason: planned.reason }), ...(planned.trivial && { trivial: true }) }
   }
 
@@ -666,7 +675,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     presentationId = replace._id
     version = replace.version
     await SlatePresentations.updateAsync({ _id: replace._id }, {
-      $set: { timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, speakerNotes, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+      $set: { timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, speakerNotes, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
     })
   } else {
     version = (latestDeck?.version || 0) + 1
@@ -686,6 +695,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       direction,
       style,
       speakerNotes,
+      // the quality bar's checklist and its coaching (presentation-quality.mjs)
+      quality,
       imagesDay: today(),
       imagesFound: foundImages,
       // Made without the AI (no provider key, no allowance): the presenter rebuilds it from the
@@ -742,6 +753,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     direction,
     style,
     speakerNotes,
+    quality,
     automatic,
     // a refusal by the meter says which, with the pay sheet's action (the banner offers it)
     ...(automatic && { reason: planned.reason, ...(planned.pay && { code: planned.code, pay: planned.pay }) }),
@@ -799,7 +811,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   const made = await singleFlight(`${user._id}:${slate.shareId}:create`, () =>
     analyzePresentation(args, user, stored, layout, counted, { brief, persist: !preview, keyed: false }))
   let row = { _id: made.presentationId, version: made.version, name: made.name, isPublished: false,
-    viewpoints: made.viewpoints, direction: made.direction, style: made.style, speakerNotes: made.speakerNotes || [], presentationData: layout, userId: user._id }
+    viewpoints: made.viewpoints, direction: made.direction, style: made.style, speakerNotes: made.speakerNotes || [], presentationData: layout, userId: user._id, quality: made.quality ?? null }
   if (style && row.direction?.steps) {
     const change = styleChange(row, palette ? { id: style, overrides: { palette } } : { id: style })
     if (change) {
