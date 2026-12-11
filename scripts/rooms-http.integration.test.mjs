@@ -17,6 +17,7 @@ import { createRooms, responseId } from '../web/app/server/rooms/core.mjs'
 import { createRoomFeeds, pollWatch } from '../web/app/server/rooms/feed.mjs'
 import { createRoomsRouter, ROOMS_FEEDS_PER_SEAT, ROOMS_PATH } from '../web/app/server/rooms/http.mjs'
 import { ROOM_LIMITS } from '../web/app/imports/api/common/rooms/limits.mjs'
+import { DEFAULT_MAX_SEATS } from '../web/app/imports/api/common/rooms/lifetime.mjs'
 
 const skip = mongoUnavailable()
 // renewBeforeSeconds: a whole token's life (20 minutes), so the first heartbeat renews it.
@@ -321,6 +322,49 @@ test('host actions refuse anyone but an editor of the slate', { skip }, async (t
   const noToken = await w.api('/api/v1/rooms', { method: 'POST', body: { shareId: LOCAL_SHARE_ID } })
   assert.equal(noToken.status, 401)
   assert.equal(w.opened.body.room.status, 'open')
+})
+
+// "Up to 500 phones a room": the cap is behaviour, not a constant. A lowered cap (the room's own maxSeats) over two
+// pods with joins racing past it, then the default room seating 500 phones and refusing the 501st.
+const joinAll = async (w, opened, count, { pods = [w.api], batch = 50 } = {}) => {
+  const out = []
+  for (let i = 0; i < count; i += batch) {
+    const n = Math.min(batch, count - i)
+    out.push(...(await Promise.all(Array.from({ length: n }, (_, j) => pods[(i + j) % pods.length]('/j/api/join', { method: 'POST', body: joinBody(opened) })))))
+  }
+  return out
+}
+
+test('a lowered cap holds over HTTP with joins racing past it on two pods: exactly maxSeats seated, the rest 409 room_full', { skip }, async (t) => {
+  const w = await world(t, { pods: 2 })
+  await w.host(`/rooms/${w.opened.body.room.roomId}/end`, {})
+  const room = await openRoom(w, { maxSeats: 5 })
+  assert.equal(room.body.room.settings.maxSeats, 5)
+  const tries = await joinAll(w, room, 12, { pods: w.pods.map((pod) => w.call(pod.base)), batch: 12 })
+  assert.equal(tries.filter((r) => r.status === 201).length, 5, JSON.stringify(tries.map((r) => r.status)))
+  const refused = tries.filter((r) => r.status !== 201)
+  assert.equal(refused.length, 7)
+  for (const r of refused) assert.deepEqual([r.status, r.body.error], [409, 'room_full'])
+  const { rooms, seats } = roomCollectionsOf(w.db)
+  const roomId = room.body.room.roomId
+  assert.equal((await rooms.findOne({ _id: roomId })).seatCount, 5)
+  assert.equal(await seats.countDocuments({ roomId }), 5, 'no seat row past the cap')
+})
+
+test('the default room seats 500 phones; the 501st is refused (409 room_full)', { skip, timeout: 180_000 }, async (t) => {
+  const w = await world(t)
+  assert.equal(w.opened.body.room.settings.maxSeats, DEFAULT_MAX_SEATS)
+  assert.equal(DEFAULT_MAX_SEATS, 500, 'the number the site promises')
+  const seated = await joinAll(w, w.opened, 500)
+  const statuses = new Set(seated.map((r) => r.status))
+  assert.deepEqual([...statuses], [201], JSON.stringify(seated.find((r) => r.status !== 201)?.body))
+  assert.equal(new Set(seated.map((r) => r.body.seatToken)).size, 500, 'each phone has its own seat')
+  const extra = await w.api('/j/api/join', { method: 'POST', body: joinBody(w.opened) })
+  assert.deepEqual([extra.status, extra.body.error], [409, 'room_full'])
+  const roomId = w.opened.body.room.roomId
+  assert.equal((await roomCollectionsOf(w.db).rooms.findOne({ _id: roomId })).seatCount, 500)
+  // A seated phone still works at a full room.
+  assert.equal((await w.api(`/j/api/rooms/${roomId}/me`, { seat: seated[499].body.seatToken })).status, 200)
 })
 
 const SBLOAD = process.env.SBLOAD

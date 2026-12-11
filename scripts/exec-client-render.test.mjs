@@ -120,16 +120,18 @@ test("the declarations keep the registry's named types and put mode in the input
   for (const method of manifest.methods) for (const name of method.types) assert.ok(manifest.types[name], name);
 });
 
+// types: [] and typeRoots: [] keep the check to the declarations alone: automatic @types discovery walks up
+// from the checkout and picks up any ~/node_modules/@types it meets (2026-12-11: two Mac-only failures).
 test("the declarations are valid TypeScript (checked when TypeScript is installed)", async (t) => {
   let ts;
   try { ts = createRequire(import.meta.url)("typescript"); } catch { return t.skip("typescript is not installed here"); }
-  const host = ts.createCompilerHost({ noEmit: true, strict: true, lib: ["lib.es2022.d.ts"] });
+  const host = ts.createCompilerHost({ noEmit: true, strict: true, lib: ["lib.es2022.d.ts"], types: [], typeRoots: [] });
   const files = { "/slatebox.d.ts": renderDeclarations(manifest) };
   const read = host.readFile.bind(host);
   host.readFile = (name) => files[name] ?? read(name);
   host.fileExists = ((exists) => (name) => name in files || exists(name))(host.fileExists.bind(host));
   host.getSourceFile = ((get) => (name, lang) => name in files ? ts.createSourceFile(name, files[name], lang) : get(name, lang))(host.getSourceFile.bind(host));
-  const program = ts.createProgram(["/slatebox.d.ts"], { noEmit: true, strict: true, lib: ["lib.es2022.d.ts"] }, host);
+  const program = ts.createProgram(["/slatebox.d.ts"], { noEmit: true, strict: true, lib: ["lib.es2022.d.ts"], types: [], typeRoots: [] }, host);
   const diagnostics = ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
   assert.deepEqual(diagnostics, []);
 });
@@ -158,7 +160,7 @@ test("a method named by a reserved word is declared under a stand-in and exporte
     "/use.ts": '/// <reference path="/slatebox.d.ts" />\nexport async function f() { await slatebox.slates.delete({ shareId: "a" } as any); await slatebox.team.export({} as any); }\n',
     "/stand-in.ts": '/// <reference path="/slatebox.d.ts" />\nexport const g = () => slatebox.slates.delete_;\n',
   };
-  const options = { noEmit: true, strict: true, lib: ["lib.es2022.d.ts"] };
+  const options = { noEmit: true, strict: true, lib: ["lib.es2022.d.ts"], types: [], typeRoots: [] };
   const host = ts.createCompilerHost(options);
   const read = host.readFile.bind(host);
   host.readFile = (name) => files[name] ?? read(name);
