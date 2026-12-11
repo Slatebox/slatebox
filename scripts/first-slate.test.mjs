@@ -8,6 +8,7 @@ import { scheduleLaunch, weekdayAt } from 'slateboxjs/workshops/rules'
 import '../web/app/imports/api/common/board-chat.mjs'
 import {
   JOBS, STEP_TWO, PLAN_KEYS, BRIEF_OPENER, firstSlatePlan, firstTextPlan, resolveFirstText, hasStarted, worksOnLine, startGroup,
+  cardAnswer, keywordPlan, fallbackPlanOf, validWith,
 } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstRunStarters, firstStarterWorks } from '../web/app/imports/api/common/first-slate-starters.mjs'
 import { clearOfHolidays, firstSlateContent, firstWorkshop, rebuiltNoteLines } from '../web/app/server/first-slate-board.mjs'
@@ -488,4 +489,65 @@ test('launch-day welcome: the server keeps only the welcome key on the first-run
   assert.ok(content.options.firstRun, 'the launch plan carries options.firstRun for the greeting')
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
   assert.match(page, /firstRunGreeting\(firstRun\)/)
+})
+
+// posture 12-11 (W1-5): a job card is instant, whether or not the start conversation is on
+test('a job card opens its working board at once: the plan’s lanes and rules, no agent, no step two', async () => {
+  const fs = await import('node:fs')
+  const page = fs.readFileSync(new URL('../web/app/imports/ui/pages/FirstSlate.jsx', import.meta.url), 'utf8')
+  const pick = page.slice(page.indexOf('const pick = job =>'), page.indexOf('const openTalk'))
+  // with textTalk on (or off), pick(job) is the card: never the talk, never step two
+  assert.match(pick, /create\(\{ \.\.\.cardAnswer\(job\.id\), via: 'card' \}\)/)
+  assert.doesNotMatch(pick, /textTalk|via: 'talk'|setParams/)
+  // the card's plan is a real one (never Skip): the job, and the first chip of a job that asks a second question
+  for (const job of JOBS) {
+    const answer = cardAnswer(job.id)
+    assert.equal(answer.job, job.id)
+    assert.ok(validWith(job.id, answer.with), job.id)
+    assert.notEqual(firstSlatePlan(answer).key, 'skip', job.id)
+    if (STEP_TWO[job.id]) assert.equal(answer.with, STEP_TWO[job.id].chips[0].id)
+  }
+  assert.equal(cardAnswer('nope'), null)
+  // Run our week: the team board, Doing holds 3
+  const week = firstSlateContent(firstSlatePlan(cardAnswer('week')), { today })
+  const board = week.creative.model.workshop
+  assert.deepEqual(board.lanes.map(lane => lane.id), ['todo', 'doing', 'review', 'done', 'wont'])
+  assert.ok(board.behaviour.rules.some(rule => rule.kind === 'capacity' && rule.where === 'doing' && rule.max === 3))
+  assert.equal(week.options.firstRun.job, 'week')
+  // Track deals: the pipeline with its weighted forecast (each open stage's odds, and the target)
+  const deals = firstSlateContent(firstSlatePlan(cardAnswer('deals')), { today }).creative.model.workshop
+  assert.equal(deals.kind, 'pipeline')
+  assert.deepEqual(deals.lanes.filter(lane => lane.probability).map(lane => [lane.id, lane.probability]), [['lead', 0.1], ['qualified', 0.3], ['proposal', 0.6]])
+  assert.equal(deals.forecast.target, 250000)
+  // the server takes the card as it always has (a card answer, no agent call, nothing metered)
+  const method = fs.readFileSync(new URL('../web/app/server/methods/first-slate.js', import.meta.url), 'utf8')
+  assert.match(method, /const VIA = \['card', 'text', 'skip', 'deeplink', 'fallback'\]/)
+  // a deep link still asks step two; the talk card is still there for their own words
+  assert.match(page, /return withId && validWith\(job, withId\) \? \{ job, with: withId \} : \{ job, ask: true \}/)
+  // Ask Slatebox opens beside the board and offers to fit it; its changes come as previews to Keep
+  const { FIRST_RUN_GREETING } = await import('../web/app/imports/api/common/first-slate-starters.mjs')
+  assert.match(FIRST_RUN_GREETING, /Want me to fit it to your team\? Tell me about it/)
+  assert.doesNotMatch(FIRST_RUN_GREETING, /\bAI\b/)
+  const canvas = fs.readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
+  assert.match(canvas, /Boolean\(sBase\.options\?\.firstRun && !sBase\.creative\.revision\)/, 'a first-run board opens with its conversation')
+})
+
+test('a fallback board: the job their words name, titled with their words, built with no agent', () => {
+  assert.equal(keywordPlan('Track our sales pipeline').key, 'fallback.deals')
+  assert.equal(keywordPlan('Track our sales pipeline').title, 'Track our sales pipeline')
+  assert.equal(keywordPlan('Onboard our new hire').key, 'fallback.onboard')
+  assert.equal(keywordPlan('Retro for sprint 12\nwith the mobile team', { title: 'Our retro' }).title, 'Our retro')
+  assert.equal(keywordPlan('hello there'), null)
+  assert.equal(keywordPlan('hello there', { orTeam: true }).key, 'fallback.week.team')
+  assert.equal(keywordPlan('', { orTeam: true }).title, 'Our week')
+  for (const key of ['fallback.deals', 'fallback.week.team', 'fallback.onboard', 'fallback.roadmap', 'fallback.lookback.broke', 'fallback.ship.team']) {
+    const plan = fallbackPlanOf({ key, title: 'From their words' })
+    assert.equal(plan.title, 'From their words')
+    const content = firstSlateContent(plan, { today })
+    assert.ok(validateWorkshop(content.creative.model.workshop).cards.length > 0, key)
+    assert.equal(firstWorkshop(plan, { today }).title, 'From their words')
+  }
+  assert.equal(fallbackPlanOf({ key: 'deals' }), null)
+  assert.equal(fallbackPlanOf({ key: 'fallback.nope' }), null)
+  assert.equal(fallbackPlanOf({ key: 'fallback.__proto__' }), null)
 })

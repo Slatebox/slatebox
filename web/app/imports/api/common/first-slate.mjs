@@ -42,6 +42,11 @@ export const jobOf = id => JOBS.find(job => job.id === id) ?? null
 export const jobOpening = id => jobOf(id)?.title ?? null
 export const asksStepTwo = id => Object.hasOwn(STEP_TWO, id ?? '')
 export const validWith = (job, value) => asksStepTwo(job) ? STEP_TWO[job].chips.some(chip => chip.id === value) : value === undefined || value === null
+/**
+ * A job card's answer: the job and, for a job that asks a second question, its first chip. The card opens its board at
+ * once (no step two, no agent, nothing metered); the agent beside it asks the rest ("fit it to your team").
+ */
+export const cardAnswer = id => (jobOf(id) ? { job: id, with: asksStepTwo(id) ? STEP_TWO[id].chips[0].id : null } : null)
 /** What the page says while it builds: "Building your launch plan…". */
 export const buildingLine = title => 'Building your ' + String(title || 'board').toLowerCase() + '…'
 
@@ -290,6 +295,33 @@ export function resolveFirstText(input) {
   // Anything else is never a generic board with their words pasted as its one card (owner, 2026-12-02): the slate
   // opens with their words as its first note, and Ask Slatebox takes it from there.
   return { route: 'phrase', key: 'text.phrase', title: titled(text), board: null }
+}
+
+/**
+ * The job board their words name by keyword (KEYWORDS, first match wins), titled with their words: what a talk falls
+ * back to when the agent cannot answer (a junk answer twice, a timeout), and what a guest refused at Build gets, so the
+ * canvas never stays a one-note slate. `orTeam`: the team board when no keyword matches; `title`: the words to title it
+ * with (else the first line of `input`). No agent call; null otherwise.
+ */
+export function keywordPlan(input, { orTeam = false, title = '' } = {}) {
+  const text = tidy(input).slice(0, FIRST_TEXT_LIMIT)
+  const named = tidy(title) || text.split('\n')[0]
+  const found = text ? KEYWORDS.find(([pattern]) => pattern.test(text)) : null
+  const key = found?.[1] ?? (orTeam ? 'week.team' : null)
+  if (!key) return null
+  const [job, withId] = KEYWORD_JOB[key] ?? key.split('.')
+  const plan = clone(PLANS[key])
+  return { ...plan, key: 'fallback.' + key, route: 'keyword', job, with: withId ?? null, title: named ? titled(named) : plan.title, ...(text && { creationBrief: text }) }
+}
+
+/** The whole plan a fallback names ({ key: 'fallback.<plan>', title }), for the server to build; null for any other key. */
+export function fallbackPlanOf(picked) {
+  const name = /^fallback\.(.+)$/.exec(String(picked?.key ?? ''))?.[1]
+  if (!name || !Object.hasOwn(PLANS, name)) return null
+  const [job, withId] = KEYWORD_JOB[name] ?? name.split('.')
+  const plan = clone(PLANS[name])
+  const title = typeof picked.title === 'string' && picked.title.trim() ? titled(picked.title) : plan.title
+  return { ...plan, key: picked.key, route: 'keyword', job, with: withId ?? null, title }
 }
 
 /**

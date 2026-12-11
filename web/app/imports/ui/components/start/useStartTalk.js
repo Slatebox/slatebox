@@ -24,8 +24,6 @@ export function readTalk(shareId) {
   } catch { return [] }
 }
 const keepTalk = (shareId, rows) => { try { localStorage.setItem(storeKey(shareId), JSON.stringify(rows.slice(-40))) } catch { /* private browsing: the talk lasts this visit */ } }
-/** The drawing a Build it left to draw, once the page has reloaded with its boards (Canvas.jsx hands it to Ask Slatebox). */
-export const DRAW_KEY = (shareId) => `slatebox.startTalk.draw.${shareId}`
 
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
 
@@ -57,7 +55,11 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
     try {
       const out = await Meteor.callAsync(M.interview.turn, { shareId, message: words, history, planNow })
       const status = (out.siteStatus || []).filter((line) => typeof line === 'string' && line).map((line) => ({ id: newId(), role: 'status', content: line }))
-      const reply = out.plan
+      // the agent could not answer: the server put the job board their words name on this slate (the page draws it live);
+      // Slatebox says so in its own words, and the talk goes on
+      const reply = out.fallback
+        ? { id: newId(), role: 'assistant', content: START_TALK_WORDS.fallbackBoard.replace('{title}', out.plan?.title || 'your board'), fallback: true }
+        : out.plan
         ? { id: newId(), role: 'assistant', content: planTurnLines(out.plan).lead, plan: out.plan }
         : { id: newId(), role: 'assistant', content: out.reply, ...(Array.isArray(out.suggestions) && out.suggestions.length && { suggestions: out.suggestions.slice(0, 4) }) }
       store([...now.current, ...status, reply])
@@ -89,8 +91,10 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
     try {
       const out = await Meteor.callAsync(M.talk.build, { shareId, ...(auto === true && { auto: true }) })
       setBuilt(true)
+      // a guest the meter refused: the job board their words name is on the slate instead, and the way on is saving
+      if (out.fallback) { setError({ code: 'guest', message: START_TALK_WORDS.guestBoard }); return }
       store([...now.current, { id: newId(), role: 'status', content: out.drawBrief ? START_TALK_WORDS.drawing : START_TALK_WORDS.building }])
-      if (out.drawBrief) { try { localStorage.setItem(DRAW_KEY(shareId), out.drawBrief) } catch { /* drawn from the button below instead */ } }
+      // the boards are drawn in place as they land (Canvas.jsx); the drawing's brief goes to Ask Slatebox in memory
       onBuilt?.(out)
     } catch (requestError) {
       const code = requestError?.error

@@ -20,8 +20,9 @@
 import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 import { toolLines } from '../../imports/api/common/interview.mjs'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
+import { keywordPlan } from '../../imports/api/common/first-slate.mjs'
 import {
-  ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn, talkWords,
+  ASK_TOOL_NAME, AUTO_GO, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn, talkWords,
 } from '../../imports/api/common/start-interview.mjs'
 import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { fitPlanToKind, namedKindOf, planKindProblem } from '../../imports/api/common/start-kind.mjs'
@@ -247,6 +248,26 @@ export function startRequest({ facts = '', tools = '', history = [], message, pl
   }
 }
 
+/**
+ * Whether the model's answer failed in a way the talk can fall back from: an answer it could not use after its retry
+ * (invalid_response, shape), or one that did not come in time (timeout, infra). A switch that is off, no model, a
+ * capability gap or a refusal still says so.
+ */
+export const fallsBack = (answer) => Boolean(answer?.abort && !answer.disabled && !answer.unusable && !answer.capability && (answer.shape || answer.failure === 'infra' || answer.deadline))
+
+/**
+ * The board a talk falls back to (first-slate.mjs keywordPlan): the job their own words name, titled with their first
+ * words. → { key, job, with, title } | null when nothing they said names a job (`orTeam`: the team board then).
+ */
+export function talkFallback(turns, { orTeam = false } = {}) {
+  const said = (Array.isArray(turns) ? turns : []).filter((turn) => turn?.role === 'user' && typeof turn.content === 'string' && turn.content.trim() && turn.content !== AUTO_GO).map((turn) => turn.content.trim())
+  const plan = keywordPlan(said.join('\n'), { orTeam, title: said[0] || '' })
+  return plan ? { key: plan.key, job: plan.job, with: plan.with, title: plan.title } : null
+}
+
+// What run() hands back when the model failed and the talk may fall back (never the model's words)
+const FALLBACK = Object.freeze({ kind: 'fallback' })
+
 const DEFAULT_OFF = 'This feature is turned off by your administrator.'
 export const offWords = (message) => (message && message !== DEFAULT_OFF && message !== START_WORDS.off ? `${START_WORDS.off} ${message}` : START_WORDS.off)
 
@@ -261,6 +282,7 @@ export const offWords = (message) => (message && message !== DEFAULT_OFF && mess
  *   lock(userId) → release() | null                one turn at a time per person
  *   run(userId, fn)                                runAIAction({ feature: 'start.interview', userId }, fn)
  *   request(opts) → req()'s answer
+ *   talk.fallback?(user, shareId, plan)            slate mode: the fallback board (talkFallback) added to the slate
  *   tiles: { full(userId) → boolean, revisable(principal, tileId) → throws unless the tile is theirs and not built yet,
  *            saveFromTalk(principal, { plan, summary, turns, tileId? }) → publicTile (tileId: that tile, revised) }
  *   text?
@@ -296,10 +318,19 @@ export function createStartInterview(deps) {
     const off = await deps.surfaceOff(user._id)
     if (off) throw new StartError('turned-off', offWords(off.message), 403)
     if (await deps.modelMissing(user._id)) throw new StartError('no-model', START_WORDS.noModel, 409)
-    await deps.allowed(user)
+    const words = message.trim()
+    try {
+      await deps.allowed(user)
+    } catch (refusal) {
+      // a guest out of agent turns still gets a working board from their words (never a one-note slate); the refusal
+      // still says how to go on (save the account to keep tailoring it)
+      const plan = user.isAnonymous ? await addFallback(user, input.shareId, [...history, { role: 'user', content: words }], { orTeam: true }) : null
+      // the page says the board is there (START_TALK_WORDS.guestBoard) beside the way on
+      if (plan && refusal && typeof refusal === 'object') refusal.details = { ...(refusal.details || {}), fallback: plan }
+      throw refusal
+    }
     const release = await deps.lock(user._id)
     if (!release) throw new StartError('busy', START_WORDS.busy, 409)
-    const words = message.trim()
     const siteStatus = []
     const sites = []
     try {
@@ -332,6 +363,7 @@ export function createStartInterview(deps) {
         }
         const opts = talkRequest({ site: site.slice(0, 8000), siteNote: notes.join(' '), guesses, history, message: words, planNow, text })
         const answer = await deps.request({ ...opts, userId: user._id })
+        if (fallsBack(answer) && !guesses.length) return FALLBACK
         if (answer?.abort) {
           if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
           if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
@@ -348,10 +380,16 @@ export function createStartInterview(deps) {
         } catch {
           // an unusable answer still offers the sites it found: the server's own question and chips
           if (guesses.length) return guessTurn({ question: '' }, guesses)
-          throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+          return FALLBACK
         }
       })
       deps.talk.event?.(user, 'start-site', sites)
+      if (turn === FALLBACK) {
+        // the agent could not answer: the job board their words name, on this slate, instead of an error
+        const plan = await addFallback(user, input.shareId, [...history, { role: 'user', content: words }])
+        if (!plan) throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+        return { fallback: 'job', plan, siteStatus }
+      }
       if (turn.kind === 'ask') return { reply: turn.question, ...(turn.suggestions && { suggestions: turn.suggestions }), siteStatus }
       // the kind they named wins: when the agent's plan (after its retry) still builds something else, the plan is
       // made to fit (their mind map as the slate's drawing, their kanban as a component), never kept as it was
@@ -363,6 +401,19 @@ export function createStartInterview(deps) {
       return { plan, siteStatus }
     } finally {
       await release()
+    }
+  }
+
+  /** The fallback board (talkFallback) added to a talk's slate, or null when none fits or it could not be added. */
+  async function addFallback(user, shareId, turns, { orTeam = false } = {}) {
+    const plan = talkFallback(turns, { orTeam })
+    if (!plan || !deps.talk?.fallback) return null
+    try {
+      await deps.talk.fallback(user, shareId, plan)
+      return plan
+    } catch (error) {
+      console.error('[start] fallback board', error?.code || error?.message)
+      return null
     }
   }
 
@@ -397,6 +448,7 @@ export function createStartInterview(deps) {
           const { facts, tools } = await known(user)
           const opts = startRequest({ facts, tools, history, message: words, planNow, text })
           const answer = await deps.request({ ...opts, userId: user._id })
+          if (fallsBack(answer)) return FALLBACK
           if (answer?.abort) {
             if (answer.disabled) throw new StartError('turned-off', offWords(answer.abortMessage), 403)
             if (answer.unusable && !answer.chosenLabel) throw new StartError('no-model', START_WORDS.noModel, 409)
@@ -407,9 +459,16 @@ export function createStartInterview(deps) {
             const keep = [...history.filter((t) => t.role === 'user').map((t) => t.content), words].join('\n')
             return usSpellingTurn(readStartTurn({ toolCall: answer?.toolCall || null, text: textOf(answer?.message) }, { planOnly: mustPlan(history, planNow) }), { keep })
           } catch {
-            throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+            return FALLBACK
           }
         })
+        if (turn === FALLBACK) {
+          // the agent could not answer: the page opens the job board their words name (firstSlate.create, via
+          // 'fallback': no agent, nothing metered) instead of an error; with no job named, the error as before
+          const plan = talkFallback([...history, { role: 'user', content: words }])
+          if (!plan) throw new StartError('reply-unavailable', START_WORDS.failed, 409)
+          return { fallback: 'job', plan }
+        }
         if (turn.kind === 'ask') return { reply: turn.question }
         const turns = [...history, { role: 'user', content: words }]
         const tile = await deps.tiles.saveFromTalk(principal, { plan: turn.plan, summary: turn.summary, turns, ...(tileId && { tileId }) })

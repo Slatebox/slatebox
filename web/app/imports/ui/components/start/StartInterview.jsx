@@ -74,7 +74,7 @@ function PlanCard({ plan, tile, onBuild, building }) {
  */
 const openingTurns = () => [{ id: newId(), role: 'assistant', content: START_OPENING, local: true }]
 
-export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing = null, building = null }) {
+export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing = null, onFallback = null, building = null }) {
   // [{ id, role: 'assistant' | 'user', content, local?, plan? }]: the opening question is the page's own, never sent;
   // a plan's turn is sent as its words (planTurnText), so a turn that changes it knows what was proposed
   const [turns, setTurns] = useState(openingTurns)
@@ -116,6 +116,12 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
       if (!Meteor.userId()) await createAnonymousUser()
       // once a plan is kept, a turn changes that tile's plan (before it is built) instead of keeping another
       const out = await Meteor.callAsync(M.interview.turn, { message: words, history, planNow, ...(made && { tileId: made.tile.id }) })
+      // the agent could not answer (interview-core.mjs talkFallback): the job board their words name opens instead
+      if (out.fallback) {
+        if (!onFallback) throw new Error(START_WORDS.failed)
+        onFallback([...history.filter((turn) => turn.role === 'user').map((turn) => turn.content), words].filter((said) => said !== AUTO_GO).join('\n').slice(0, 1200))
+        return
+      }
       if (out.plan) {
         const changed = Boolean(made)
         setMade({ plan: out.plan, tile: out.tile })

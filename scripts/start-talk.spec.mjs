@@ -11,6 +11,12 @@
 //   D a site that does not answer: the failure line, and the talk goes on.
 //   E (growth tick 61) nobody answers: after the question's wait the agent goes ahead with what they said, and the plan
 //     builds by itself, so the slate changes within the first exchange; typing holds the countdown.
+//   F (posture 12-11) a job card ("Run our week") opens its working board at once, with no agent: a node on the canvas
+//     within 3 s of the click, Doing holds 3, Ask Slatebox beside it offering to fit it, and no page load after /new.
+//   G (posture 12-11) typed words: their note within 3 s of Make it; whatever the agent does next (a question, a plan
+//     built with Build it and kept, or, for a guest it refuses or a model that cannot answer, the job board their words
+//     name) lands in place: one navigation entry, and a window.__sbMark set before Build it survives Build it and Keep.
+//     Run it locally against a stub model with 5 s of latency to see the first change land while the model is slow.
 // Needs start.textTalk on (SLATEBOX_START_TEXT_TALK=1 on the deployment) and a model for start.interview. Guests are
 // disposable (removed at the end); ?probe=1 marks the traffic; the user agent stays the browser's own.
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test start-talk.spec.mjs
@@ -37,6 +43,12 @@ const remove = page => page.evaluate(() => window.Meteor.callAsync('users.delete
 const slateOf = (page, shareId) => page.evaluate(async key => (await window.Meteor.callAsync('slates.open', { shareId: key }))?.slateBase ?? null, shareId)
 const shareKey = page => new URL(page.url()).pathname.split('/').pop()
 
+// The page was never loaded again since /new (Build it and Keep draw in place): one navigation entry, the mark still set.
+const samePage = async (page, mark) => {
+  expect(await page.evaluate(() => performance.getEntriesByType('navigation').length)).toBe(1)
+  expect(await page.evaluate(() => window.__sbMark ?? null)).toBe(mark)
+}
+
 async function start(page, words) {
   // a fresh browser context each test: no meteor token, no kept talk (the session-reuse hazard)
   await page.goto(ORIGIN + '/new?again=1&probe=1')
@@ -46,6 +58,8 @@ async function start(page, words) {
   await box.fill(words)
   const opened = Date.now()
   await page.getByRole('button', { name: 'Make it' }).click()
+  // their note is on the canvas within 3 s of Make it (no agent turn first: posture 12-11)
+  await expect(page.locator('g[data-node-id]').first()).toBeVisible({ timeout: 3000 })
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 30000 })
   expect(Date.now() - opened, 'the canvas opens at once, before any agent turn').toBeLessThan(15000)
   await expect(panel(page)).toBeVisible({ timeout: 20000 })
@@ -90,7 +104,7 @@ test('A: explanation for k12 architecture reads k12.io and builds a specific dra
     if (prod) return // read-only on prod: the talk and the plan, nothing built
     const before = await page.locator('g[data-node-id]').count()
     await plan.locator('[data-start-talk-build]').click()
-    // Build it reloads the slate; Ask Slatebox draws it as a preview to keep
+    // Build it draws in place (no reload); Ask Slatebox draws it as a preview to keep
     await page.getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })
     await expect.poll(async () => page.locator('g[data-node-id]').count(), { timeout: 60000 }).toBeGreaterThanOrEqual(before + 5)
     const slate = await slateOf(page, shareId)
@@ -184,6 +198,59 @@ test('E: nobody answers: the agent goes ahead with what they said and the slate 
     // the slate holds more than their words: drawn notes, or a board added beside them
     await expect.poll(async () => { const slate = await slateOf(page, shareId); return (slate?.nodes?.length ?? 0) > 1 || Boolean(slate?.creative) }, { timeout: 60000 }).toBe(true)
     console.log(`first change ${Math.round((Date.now() - opened) / 1000)} s after the reload`)
+  } finally {
+    await remove(page)
+  }
+})
+
+test('F: a job card opens its working board at once, with the agent beside it, and no page load', async ({ page }) => {
+  test.skip(prod)
+  await page.goto(ORIGIN + '/new?again=1&probe=1')
+  await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (/meteor|startTalk|slatebox\.start/i.test(key)) localStorage.removeItem(key) })
+  await page.reload()
+  try {
+    const card = page.locator('[data-first-job="week"]')
+    await expect(card).toBeVisible({ timeout: 20000 })
+    const clicked = Date.now()
+    await card.click()
+    // the board's notes, within 3 s of the click: no talk slate first, no step two, no agent turn
+    await expect(page.locator('g[data-node-id]').first()).toBeVisible({ timeout: 3000 })
+    console.log(`first node ${Date.now() - clicked} ms after the card`)
+    await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 15000 })
+    const slate = await slateOf(page, shareKey(page))
+    const board = slate?.creative?.model?.workshop
+    expect(board?.behaviour?.rules?.some(rule => rule.kind === 'capacity' && rule.where === 'doing' && rule.max === 3)).toBe(true)
+    expect(slate.options.firstRun.job).toBe('week')
+    expect(slate.options.startTalk ?? null).toBe(null)
+    // Ask Slatebox beside it offers to fit it (its changes come as previews to Keep)
+    await expect(page.getByText('Want me to fit it to your team? Tell me about it')).toBeVisible({ timeout: 20000 })
+    await samePage(page, null)
+  } finally {
+    await remove(page)
+  }
+})
+
+test('G: Build it and Keep land in place: one navigation entry, the mark survives', async ({ page }) => {
+  test.skip(prod)
+  const shareId = await start(page, 'Our weekly team standup')
+  try {
+    await page.evaluate(() => { window.__sbMark = 'before-build' })
+    // whatever comes first: a plan to build, or a board their words name when the agent cannot answer or a guest is refused
+    const plan = panel(page).locator('[data-start-talk-plan]')
+    const ended = await Promise.race([
+      plan.waitFor({ timeout: 90000 }).then(() => 'plan'),
+      expect.poll(async () => Boolean((await slateOf(page, shareId))?.creative), { timeout: 90000 }).toBe(true).then(() => 'board'),
+    ])
+    if (ended === 'plan') {
+      await plan.locator('[data-start-talk-build]').click()
+      await expect.poll(async () => (await slateOf(page, shareId))?.options?.startTalk?.state, { timeout: 120000 }).toBe('built')
+      const keep = page.getByRole('button', { name: 'Keep changes' })
+      if (await keep.isVisible({ timeout: 60000 }).catch(() => false)) await keep.click()
+    }
+    // the slate holds more than their words, drawn on this page as it is
+    await expect.poll(async () => page.locator('g[data-node-id]').count(), { timeout: 60000 }).toBeGreaterThan(1)
+    await expect(page.getByText('A teammate updated this drawing.')).toHaveCount(0)
+    await samePage(page, 'before-build')
   } finally {
     await remove(page)
   }
