@@ -20,6 +20,37 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-12-11
+
+### Added
+
+- **seo:** crawlable library: server-rendered item pages, sitemap, robots, index.json, llms.txt, IndexNow ([5287db48](https://github.com/Slatebox/slatebox/commit/5287db483af112e8b171fcbb05602799fd9f8657))
+- **growth:** adoption metrics: activated, agent-made slates opened, install_previewed ([f1578afe](https://github.com/Slatebox/slatebox/commit/f1578afe7b1cb7dcf3ee57ad8dc207eb3b66775c))
+- **library:** twelve searched-for templates as native library slates ([f8c51e5f](https://github.com/Slatebox/slatebox/commit/f8c51e5f625cee264a8232a9523e149887b1b6ce))
+- **agent-onramps:** slate links for the person, one-click MCP installs, MCP Registry publish ([4e5357eb](https://github.com/Slatebox/slatebox/commit/4e5357eb13142f38777c4994c5a7cc856d4d1dc6))
+- **delight:** feedback is fun outside Learn (votes, ideas, polls, ratings, workshop cards, phone answers) ([5d390c1b](https://github.com/Slatebox/slatebox/commit/5d390c1be71bd94db8808647622211cd13eb119e))
+- **first-run:** instant job boards, keyword fallback boards, Build it and Keep in place ([68f4266c](https://github.com/Slatebox/slatebox/commit/68f4266cb409b1f7aa41754d377c8527e669c074))
+- **presentations:** striking decks: workshop plans get a styled wrapper, ten catalog decks recomposed ([a0384265](https://github.com/Slatebox/slatebox/commit/a0384265f319e0792307ee03d56d07d8d386858c))
+- **growth:** Made with Slatebox · Make your own on everything people share ([d110271b](https://github.com/Slatebox/slatebox/commit/d110271b55084b5035d50f225a2a8a13efb0dcb7))
+- **courses:** step 1 is a board to answer, the wait is the course's poster, and stops reached are counted ([33ca1ea5](https://github.com/Slatebox/slatebox/commit/33ca1ea5fb7803d8fabef5198e293228c658b6e6))
+
+### Fixed
+
+- **public-links:** class links reach ClassJoin, library pages name the item, Cloud email invites need a confirmed address ([4fa93f41](https://github.com/Slatebox/slatebox/commit/4fa93f41f1f9750b84439ca39d0eb6bd303b53f3))
+- **seo:** sitemap and IndexNow list only pages whose canonical is here ([4a3a9dae](https://github.com/Slatebox/slatebox/commit/4a3a9daee218253476e240cdf2b94babf0c03b4b))
+- **suites:** one engine per test run, a suite guard, and tests for four public promises ([390c72cd](https://github.com/Slatebox/slatebox/commit/390c72cd2e0a01dd0786df3c849e39623ac77221))
+- **test:pages:** board-routes' fresh process resolves slateboxjs as the app does ([18ca5ca8](https://github.com/Slatebox/slatebox/commit/18ca5ca82b08688eb89652306ea211e095c8d7c7))
+- **growth:** count only outside agents' slates in the agent-made opened read ([777e38d5](https://github.com/Slatebox/slatebox/commit/777e38d5ab2c83e8c3576376827c926eaa52ca47))
+- **agent-onramps:** share line names the exec invite call when create_slate_invite is not listed ([44769282](https://github.com/Slatebox/slatebox/commit/44769282e57b377ccbf10509eb3dea424ee205bd))
+- **delight:** pulse the ask's question card on a phone answer ([ec156bb9](https://github.com/Slatebox/slatebox/commit/ec156bb93f0be0e12b69b3d87d345fdc4e720866))
+- **first-run:** free Ask Slatebox after an in-place Keep; guest fallback never claims a board it did not add ([01f4fe97](https://github.com/Slatebox/slatebox/commit/01f4fe97f988af88e08f62c70bfab87470e08f56))
+- **made-with:** a self-hosted server's chip opens Slatebox Cloud's /new ([225b2e01](https://github.com/Slatebox/slatebox/commit/225b2e011895d4c6d9ce19be6ecc1b158afe48dc))
+- **course-bar:** the quick run offer wraps with its separator at 390 (no dangling ' · ') ([83c2b24e](https://github.com/Slatebox/slatebox/commit/83c2b24eda6da1d4463fef1121d760c49ed8de80))
+- **made-with:** self-hosted servers show the mark until the admin hides it (owner decision 2026-12-11) ([3478d4e1](https://github.com/Slatebox/slatebox/commit/3478d4e1c1fe901396de8690d7309026626c3a63))
+- **train:** together signal stays identity-free; no-themes canvas check in its own module graph ([16daee51](https://github.com/Slatebox/slatebox/commit/16daee519d4bf2b3282bfc7d8be700c151c42af5))
+- **courses:** guests get Save your work, not the course-from-slate card ([ea350df5](https://github.com/Slatebox/slatebox/commit/ea350df52751956c67a88131a19b112420f9e943))
+- **courses:** the quick run's finish line never covers the finale's trophy (1440 and 390) ([6a5e4e6d](https://github.com/Slatebox/slatebox/commit/6a5e4e6d713d6a823a4c45269cb1bf2802532e67))
+
 ## [2.17.18] - 2026-12-11
 
 ### Fixed
@@ -3272,7 +3303,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.18...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.18.0...HEAD
+[2.18.0]: https://github.com/Slatebox/slatebox/compare/v2.17.18...v2.18.0
 [2.17.18]: https://github.com/Slatebox/slatebox/compare/v2.17.17...v2.17.18
 [2.17.17]: https://github.com/Slatebox/slatebox/compare/v2.17.16...v2.17.17
 [2.17.16]: https://github.com/Slatebox/slatebox/compare/v2.17.15...v2.17.16
