@@ -26,6 +26,10 @@ async function appReady() {
   const response = await fetch(`http://${front}/readyz`, { signal: AbortSignal.timeout(5000) })
   const body = response.ok ? await response.json().catch(() => null) : null
   if (!body?.ok) throw new Plain(`The app is not ready (HTTP ${response.status} from /readyz).`)
+  // /readyz says ready without the database (server/readiness.mjs: a Mongo stall must not drain every Cloud pod); its
+  // state is in the body. Here the database is in this container, so the check still wants it answering: 'up', or
+  // 'slow' (failing under 20 s, a hiccup). An app from before readiness.mjs has no mongo field and queried it itself.
+  if ('mongo' in body && body.mongo !== 'up' && body.mongo !== 'slow') throw new Plain(`The app's database is not answering (${body.mongo} in /readyz).`)
 }
 
 async function relayReady() {

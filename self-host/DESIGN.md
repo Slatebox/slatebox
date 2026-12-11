@@ -105,7 +105,7 @@ No secret is in the image, in the container's environment or in the log.
 ## Health
 
 `HEALTHCHECK` runs `slatebox health`: through port 7070 it asks the app's
-`/readyz` (which queries the slates collection) and the relay. It is green
+`/readyz` (which carries the database's state, from a ping every 5 s) and the relay. It is green
 only when the proxy, the app, the database and the relay all answer. The
 signed WebSocket handshake is part of the start-up check and of every restore;
 it is left out of the periodic check because the relay logs each connection.

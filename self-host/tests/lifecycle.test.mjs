@@ -70,7 +70,7 @@ test('first start: one command, one port, healthy when a slate can be opened', a
   const page = await get(box.url + '/')
   assert.equal(page.status, 200)
   assert.match(await page.text(), /__meteor_runtime_config__/)
-  assert.deepEqual(await (await get(box.url + '/readyz')).json(), { ok: true, service: 'slatebox-app' })
+  assert.deepEqual(await (await get(box.url + '/readyz')).json(), { ok: true, service: 'slatebox-app', mongo: 'up' })
   assert.match(await (await get(box.url + '/live/')).text(), /Websocket/)
 
   // The check a browser's live-editing connection depends on.

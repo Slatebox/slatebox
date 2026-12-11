@@ -117,7 +117,7 @@ services:
         export METEOR_SETTINGS="$$(cat /opt/slatebox/settings.json)"
         exec /docker/entrypoint.sh node main.js
     healthcheck:
-      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/readyz').then(async r=>process.exit(r.ok && (await r.json()).ok ? 0 : 1)).catch(()=>process.exit(1))"]
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/readyz').then(async r=>process.exit(r.ok && (j=>j.ok && (!('mongo' in j) || j.mongo==='up' || j.mongo==='slow'))(await r.json()) ? 0 : 1)).catch(()=>process.exit(1))"]
       interval: 8s
       timeout: 5s
       start_period: 45s
