@@ -13,16 +13,14 @@ Supports classroom activities, course curation, lesson plan builders, and academ
 ```mermaid
 flowchart LR
   subgraph ga_uawtqpf7xuqt["Learning and courses"]
-    ga_4lr45zpum67r("Classroom entitlements<br>Classroom scope and entitlement checks")
-    ga_unh33mt5usb3("Course learning<br>Assessments, course building, and progress")
-    ga_wn5kasseruvn["Classroom interface<br>Classroom posting, sharing, and certificates"]
+    ga_4lr45zpum67r[/"Classroom education methods<br>Classroom scope, strip, and entitlement…"/]
+    ga_unh33mt5usb3("Course building and taking<br>Assessment, course building, and progress…")
+    ga_wn5kasseruvn["Classroom sharing interface<br>Classroom posting, sharing, and badge…"]
   end
-  ga_wn5kasseruvn -->|"uses"| ga_4lr45zpum67r
+  ga_wn5kasseruvn -->|"calls"| ga_4lr45zpum67r
   ga_wn5kasseruvn -->|"uses"| ga_unh33mt5usb3
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 Learning and courses: Supports classroom activities, course curation, lesson plan builders, and academic integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
-
-Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA.
