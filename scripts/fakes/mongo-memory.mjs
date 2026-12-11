@@ -5,8 +5,8 @@
 //   updateOne / updateMany (upsert)  findOneAndUpdate (sort, returnDocument)  deleteOne / deleteMany
 //   countDocuments  createIndex (records the unique ones and enforces them)
 // Queries: equality (null also matches missing), dotted paths, arrays contain, $eq $ne $gt $gte
-// $lt $lte $in $nin $exists $or $and $not-free. Updates: $set $unset $inc $push ($each, $slice)
-// $addToSet ($each) $pull $setOnInsert.
+// $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor.
+// Updates: $set $unset $inc $push ($each, $slice) $addToSet ($each) $pull $setOnInsert.
 
 const clone = (value) => (value === undefined ? undefined : structuredClone(value))
 
@@ -55,11 +55,21 @@ function matchValue(actual, expected) {
         case '$in': return arg.some((item) => matchValue(actual, item))
         case '$nin': return !arg.some((item) => matchValue(actual, item))
         case '$exists': return (actual !== undefined) === Boolean(arg)
+        case '$elemMatch': return Array.isArray(actual) && actual.some((item) => (item && typeof item === 'object' && !isOperator(arg) ? matches(item, arg) : matchValue(item, arg)))
+        case '$size': return Array.isArray(actual) && actual.length === arg
+        case '$all': return Array.isArray(actual) && arg.every((item) => actual.some((x) => equal(x, item)))
+        case '$not': return !matchValue(actual, arg)
+        case '$regex': {
+          const re = arg instanceof RegExp ? arg : new RegExp(arg, expected.$options || '')
+          return values.some((v) => typeof v === 'string' && re.test(v))
+        }
+        case '$options': return true
         default: throw new Error(`mongo-memory: ${op} is not supported`)
       }
     })
   }
   if (expected === null) return actual === null || actual === undefined
+  if (expected instanceof RegExp) return (Array.isArray(actual) ? actual : [actual]).some((v) => typeof v === 'string' && expected.test(v))
   if (Array.isArray(actual) && !Array.isArray(expected)) return actual.some((item) => equal(item, expected))
   return equal(actual, expected)
 }
@@ -68,6 +78,7 @@ export function matches(doc, query = {}) {
   return Object.entries(query).every(([key, expected]) => {
     if (key === '$or') return expected.some((q) => matches(doc, q))
     if (key === '$and') return expected.every((q) => matches(doc, q))
+    if (key === '$nor') return !expected.some((q) => matches(doc, q))
     return matchValue(get(doc, key), expected)
   })
 }
