@@ -3,7 +3,7 @@
 //   1. the opening beat, enforced by the quality gate (course-quality.mjs openingBeatItem): every course and every quick
 //      run gives the learner one unscored thing to do, that ripples as they do it, in their first 2 stops as played;
 //   2. Continue where you left off after a quick run (edges B4): the full course opens on the first stop the badge
-//      still needs (course-quick.mjs quickResume, finaleJump's stop), never the run's last check again;
+//      still needs (course-quick-resume.mjs quickResume, finaleJump's stop), never the run's last check again;
 //   3. Security awareness's phishing practice before its badge check (edges B6: the check averaged 31%, no practice
 //      before it): a tree of tells, practice with a hint, taught first, in the quick run too;
 //   4. the read-only PROD certificate probe (claims P1-3, scripts/certificate-probe.mjs): published keys, the app's
@@ -20,7 +20,8 @@ import { SECURITY_AWARENESS } from '../web/app/imports/api/common/learn/library-
 import { QUICK_RUN } from '../web/app/imports/api/common/learn/library-courses/security-awareness.script.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { OPENING_BEAT_WITHIN, courseQuality, isListingItem, openingBeatItem, openingBeatOf, quickItem, teachItem } from '../web/app/imports/api/common/learn/course-quality.mjs'
-import { QUICK_LIMITS, quickResume, quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
+import { QUICK_LIMITS, quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
+import { quickResume } from '../web/app/imports/api/common/learn/course-quick-resume.mjs'
 import { openingFirst } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { finaleJump } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { DELIGHT_EVENTS } from '../web/app/imports/api/common/delight.mjs'
@@ -154,12 +155,14 @@ test('every library course with a quick run resumes past it', () => {
 
 test('the player resumes a quick run\'s place with quickResume, and only for the full course with no ?step', () => {
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /import \{[^}]*\bquickResume\b[^}]*\} from '..\/..\/..\/api\/common\/learn\/course-quick\.mjs'/)
+  assert.match(player, /import \{ quickResume \} from '..\/..\/..\/api\/common\/learn\/course-quick-resume\.mjs'/)
   assert.match(player, /if \(at\) return \{ at, seen: e\.seen \|\| \[\] \}\n[\s\S]{0,400}const after = quickResume\(state\.slates\.tour, script, e, state\.progress\)\n\s+if \(after\) return \{ at: after, seen: e\.seen \|\| \[\] \}/)
   // the quick run itself never jumps (it picks up on its own stops), and a recall plays as it is
   const start = player.slice(player.indexOf('const start = useMemo'), player.indexOf('const left = useMemo'))
   assert.ok(start.indexOf('if (quickRun && !at)') < start.indexOf('quickResume('))
   assert.ok(start.indexOf('if (recalling)') < start.indexOf('quickResume('))
+  // the public course page reads course-quick.mjs for its words: the resume (and the opening's code) stays out of it
+  assert.doesNotMatch(read('web/app/imports/api/common/learn/course-quick.mjs'), /from '\.\/course-opening\.mjs'|from '\.\/course-quick-resume\.mjs'/)
 })
 
 // ---- 3. phishing practice before the phishing check -----------------------------------------------------------------
