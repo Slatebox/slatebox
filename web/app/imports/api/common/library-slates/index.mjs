@@ -20,6 +20,9 @@ import { DECIDE_SLATES } from './decide.mjs'
 import { MEETINGS_SLATES } from './meetings.mjs'
 import { TRACK_SLATES } from './track.mjs'
 import { MAKE_PRINT_SLATES } from './make-print.mjs'
+// The templates teams search for by name (retro, sprint, SWOT, lean canvas, story map, mind map,
+// flowchart, journey map, agenda, decision log, RACI): last, so the slates above keep their order.
+import { TEMPLATE_SLATES } from './templates.mjs'
 
 export const LIBRARY_SLATES = Object.freeze([
   ...PLAN_SLATES,
@@ -27,4 +30,5 @@ export const LIBRARY_SLATES = Object.freeze([
   ...MEETINGS_SLATES,
   ...TRACK_SLATES,
   ...MAKE_PRINT_SLATES,
+  ...TEMPLATE_SLATES,
 ])
