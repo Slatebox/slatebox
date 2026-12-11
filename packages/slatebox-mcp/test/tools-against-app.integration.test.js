@@ -105,6 +105,9 @@ const { parseComponentDraft } = await import(new URL("server/methods/workshop-co
 // Agent parity 2 (2026-11-30): a board changed in words (its conversation a stand-in), a slate's versions, presenting live.
 const { boardEditsBetween } = await import(new URL("server/library/board-edits.mjs", app));
 const { createSlateVersions } = await import(new URL("server/slate-versions/core.mjs", app));
+// Team from a shared slate (team.fromSlate, 2026-12-10): the real service over the probe's slates, with no one else live on
+// them (its rules: scripts/team-from-slate.test.mjs).
+const { createTeamFromSlate } = await import(new URL("server/teams/from-slate-core.mjs", app));
 // Infographics (2026-12-03): the planning model is a stand-in (scripts/infographic-fakes.mjs: answers in turn, no
 // spend) and so is the compiler; the actions, their gate and their refusals are the app's. Their full rules:
 // scripts/infographic-actions.test.mjs.
@@ -546,6 +549,20 @@ async function instance(t) {
     exportFiles: createExportFiles({ collection: memoryDriverCollection() }),
     // Who calls (the app's deps.loadUser): the shape library is per person and team.
     loadUser: async (id) => (id === "owner" ? { _id: "owner", orgId: null } : null),
+    // team.fromSlate: the owner is a saved account with no team yet, and no one else is live on the probe's slates.
+    teamFromSlate: createTeamFromSlate({
+      stores: { cards: memoryDriverCollection() },
+      io: {
+        slate: async (shareId) => slates.findOne({ shareId }),
+        account: async (id) => (id === "owner" ? { _id: "owner", profile: { firstName: "Probe" } } : null),
+        accounts: async () => new Map(),
+        staffCheck: async () => () => false,
+        rows: async () => [],
+        team: async () => null,
+        multi: async () => true,
+        funnel: () => {},
+      },
+    }),
     // Custom shapes: drawing (a model) and the library have their own tests
     // (scripts/ai-shapes.test.mjs). Here: the routes and the calls.
     shapes: {
@@ -675,6 +692,16 @@ test("every client method succeeds against the app, and refusals keep status, co
   // Each call reached the core once, with a derived retry key; the confirming rerun saved once.
   assert.deepEqual(invites.map((i) => i.revoke), [false, true]);
   assert.ok(invites.every((i) => /^x[0-9a-f]{40}:\d+$/.test(i.key)), JSON.stringify(invites.map((i) => i.key)));
+  // Team from a shared slate (team.fromSlate, 2026-12-10): the preview names who would be invited (no one else is live on
+  // the probe's slate) and the team the owner would get; the save is held for the person, then refused 409 no_one_here.
+  const teamPlan = await ok(`return slatebox.team.fromSlate({ shareId: "canvas", project: true, mode: "preview" })`);
+  assert.deepEqual(teamPlan, { shareId: "canvas", mode: "preview", count: 1, people: [], team: { name: "Probe's team", make: true, canInvite: true }, project: { name: "Probe", inProject: false } });
+  const teamCall = `return slatebox.team.fromSlate({ shareId: "canvas" })`;
+  const heldTeam = await exec(teamCall);
+  assert.equal(heldTeam.status, "confirmation_required", JSON.stringify(heldTeam).slice(0, 300));
+  assert.deepEqual(heldTeam.confirmation.reasons.map((r) => r.rule), ["widens_access"]);
+  const nobody = await exec(teamCall, { confirm: heldTeam.confirmation.id, idempotencyKey: heldTeam.idempotencyKey });
+  assert.deepEqual([nobody.status, nobody.error?.status, nobody.error?.code], ["failed", 409, "no_one_here"], JSON.stringify(nobody).slice(0, 300));
 
   await ok(edit([{ kind: "add_nodes", count: 1, shape: "circle", text: "Delta" }]));
   assert.deepEqual(await texts(), ["Alpha", "Beta", "Gamma", "Delta"]);
@@ -854,6 +881,13 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   const deckPptx = await ok(`return slatebox.exports.presentation({ shareId: "canvas", format: "pptx" })`);
   assert.deepEqual([deckPptx.format, deckPptx.pages], ["pptx", restyled.steps.length]);
   assert.match(deckPptx.fileName, /_presentation_canvas\.pptx$/);
+  // The quality bar's coaching (presentations.coach.keep, 2026-12-10): the probe's deck meets every check, so its
+  // checklist coaches nothing, and keeping a suggestion that is not open is refused with the ids that are (none).
+  // (Keeping one, each kind of change: scripts/presentation-quality.test.mjs.)
+  const checklist = (await ok(`return slatebox.presentations.get({ shareId: "canvas" })`)).checklist;
+  assert.deepEqual([checklist.ok, checklist.passed, checklist.total, checklist.coaching], [true, 7, 7, []]);
+  const stale = await exec(`return slatebox.presentations.coach.keep({ shareId: "canvas", coachId: "spotlight:3" })`);
+  assert.deepEqual([stale.status, stale.error?.status, stale.error?.code, stale.error?.details], ["failed", 409, "conflict", { reason: "stale_suggestion", open: [] }], JSON.stringify(stale).slice(0, 300));
   // Parity: list, copy and delete slates; read, add, resolve and remove comments. A removal is held.
   const listed = await ok(`return slatebox.slates.list({})`);
   assert.ok(listed.slates.some((slate) => slate.shareId === "canvas" && slate.owner === "you"));
@@ -1171,7 +1205,9 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
 
   // Courses from the person's own resources (post-to-course, 2026-12-05): reading a resource and the talk run in the
   // public course builder, which this probe server has none of, so each answers 501 not_available.
-  for (const call of ["courses.resources.add({ url: \"https://example.com/my-post\" })", "courses.build.talk({ draftId: \"b1\", message: \"go now\" })"]) {
+  // Course from a slate (2026-12-10) is built by the same public course builder, so it answers 501 not_available here too.
+  // (Reading the slate and the build: scripts/learn-course-from-slate.test.mjs.)
+  for (const call of ["courses.resources.add({ url: \"https://example.com/my-post\" })", "courses.build.talk({ draftId: \"b1\", message: \"go now\" })", "courses.fromSlate({ shareId: \"canvas\", go: true })"]) {
     const noResources = await exec(`return slatebox.${call}`);
     assert.deepEqual([noResources.error?.status, noResources.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(noResources).slice(0, 300)}`);
   }

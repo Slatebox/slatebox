@@ -128,7 +128,8 @@ test("describe gives an index of areas with rules and recipes, and slices declar
   const found = (await client.callTool({ name: "describe", arguments: { query: "INVITATION" } })).structuredContent;
   // Restated (sharing safety): a password or an end date on the invitation link (invites.protect) is found too.
   // Restated (conversational parity U4, 2026-12-04): invite by email sends the invitation link, so it is found too.
-  assert.deepEqual(found.methods.map((m) => m.name).sort(), ["invites.email", "invites.protect", "projects.access", "slates.issueInvite", "slates.revokeInvite"]);
+  // Restated (team from a shared slate, 2026-12-10): team.fromSlate sends each person live on a slate an invitation, so it is found too.
+  assert.deepEqual(found.methods.map((m) => m.name).sort(), ["invites.email", "invites.protect", "projects.access", "slates.issueInvite", "slates.revokeInvite", "team.fromSlate"]);
   const tokens = (await client.callTool({ name: "describe", arguments: { methods: ["apiTokens.create"] } })).structuredContent;
   assert.deepEqual(tokens.methods, [], "token management is not part of the client");
   const bad = await client.callTool({ name: "describe", arguments: { methods: "slates.get" } });
