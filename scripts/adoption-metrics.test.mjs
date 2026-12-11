@@ -9,7 +9,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { ACTIVATED_NOTES, ACTIVATION_STEPS, SIDE_STEPS, STEPS } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
-import { AGENT_SLATE_TTL_DAYS, activatedFilter, createAgentSlates, ensureAgentSlateIndexes } from '../web/app/server/growth/adoption-core.mjs'
+import { AGENT_SLATE_TTL_DAYS, activatedFilter, isOutsideAgent, createAgentSlates, ensureAgentSlateIndexes } from '../web/app/server/growth/adoption-core.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const T0 = Date.parse('2026-12-11T12:00:00Z')
@@ -173,7 +173,19 @@ test('the glue: the state read asks for activated, the save core notes agent sla
   assert.match(glue, /agentSlates\.opened\(arrival\)/)
   assert.match(glue, /ensureAgentSlateIndexes\(agentSlateRows\)/)
   const save = read('web/app/server/slate-save.js')
-  assert.match(save, /actor\?\.kind === 'agent'[^\n]*\n[^\n]*auditContext\(\)\n[^\n]*growthAgentSlateMade\(\{ slateId: String\(result\.slate\._id\), via: viaOf\(context\?\.principal, context\) \}\)/)
+  assert.match(save, /isOutsideAgent\(actor\)[^\n]*\n[^\n]*auditContext\(\)\n[^\n]*growthAgentSlateMade\(\{ slateId: String\(result\.slate\._id\), via: viaOf\(context\?\.principal, context\) \}\)/)
   const arrive = read('web/app/server/methods/collaborators.js')
   assert.match(arrive, /growthArrive\(\{ slateId: String\(access\.slateId\), personKey, member: Boolean\(user && !user\.isAnonymous\), userId: user\?\._id \|\| null \}\)/)
+})
+
+test('only an outside agent\'s slate counts: not a person, not an Ask Slatebox click, not the Slatebox agent', () => {
+  assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: 'tok1', tokenName: 'Claude' }), true, 'an MCP or API token')
+  assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: null, runId: 'r1' }), true, 'a script run')
+  assert.equal(isOutsideAgent({ kind: 'person', userId: 'u1' }), false)
+  assert.equal(isOutsideAgent({ kind: 'guest', userId: 'u1' }), false)
+  assert.equal(isOutsideAgent(null), false)
+  assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: 'chat:app', firstParty: true }), false, 'Ask Slatebox, a click')
+  assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: 'chat:conn1' }), false, 'Ask Slatebox without the flag')
+  assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: 'agent:slatebox:t1', builtin: 'slatebox' }), false, 'the Slatebox agent')
+  assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: 'agent:slatebox:infographic:u1' }), false)
 })
