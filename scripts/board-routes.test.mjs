@@ -11,7 +11,11 @@ import { BOARD_SAMPLES } from '../web/app/imports/api/common/board-routes.mjs'
 // hide one another route forgot.
 
 const routes = fileURLToPath(new URL('../web/app/imports/api/common/board-routes.mjs', import.meta.url))
-const open = kind => spawnSync(process.execPath, ['--input-type=module', '-e', `
+// The fresh process resolves slateboxjs as the app does (scripts/one-engine.mjs): from the repo root a bare
+// import would otherwise reach the root copy while board-routes.mjs fills the app's, and two copies keep two
+// rules registries.
+const oneEngine = new URL('./one-engine.mjs', import.meta.url).href
+const open = kind => spawnSync(process.execPath, ['--import', oneEngine, '--input-type=module', '-e', `
   const { BOARD_SAMPLES, loadBoardRoute } = await import(${JSON.stringify(routes)})
   const loaded = await loadBoardRoute(${JSON.stringify(kind)})
   const { encodeWorkshopFragment, validateWorkshop } = await import('slateboxjs/workshops/model')
