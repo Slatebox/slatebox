@@ -93,7 +93,109 @@ export const DELIGHT_EVENTS = Object.freeze({
     rate: { burst: 'small', sound: 'pop' },
     pass: { burst: 'medium', sound: 'fanfare' },
   }),
+  // Feedback outside Learn (owner 2026-12-03: "ditto for any smart component that captures feedback"): every
+  // contribution ripples (or pulses) with a tick; a round that closes or a tally that comes in is a medium burst.
+  // A dot on a note (the voting bar): a ripple on the note it went on; the reveal is a medium burst.
+  vote: Object.freeze({
+    cast: { node: 'ripple', sound: 'tick' },
+    reveal: { burst: 'medium', sound: 'chime' },
+  }),
+  // A private idea (the ideas bar): it is not on the slate yet, so a small burst from the Add button and a tick; the
+  // reveal, when every idea lands as a note, is a medium burst.
+  idea: Object.freeze({
+    add: { sound: 'tick', burst: 'small' },
+    reveal: { burst: 'medium', sound: 'chime' },
+  }),
+  // A quick poll: the vote chip ripples where it landed and its column pulses; the class's counts coming in once
+  // this person has voted is a medium burst.
+  poll: Object.freeze({
+    drop: { node: 'ripple', lane: 'pulse', sound: 'tick' },
+    tally: { burst: 'medium', sound: 'chime' },
+  }),
+  // A rating (how sure are you, 1 to 5): the same as a poll.
+  rating: Object.freeze({
+    drop: { node: 'ripple', lane: 'pulse', sound: 'tick' },
+    tally: { burst: 'medium', sound: 'chime' },
+  }),
+  // A card dropped on a workshop board (a retro, a team board, pros and cons…), once the board kept it.
+  'workshop-card': Object.freeze({
+    drop: { node: 'ripple', lane: 'pulse', sound: 'tick' },
+  }),
+  // A phone in the room answered: the question's note on the host's slate pulses (the phone pops on its own page).
+  'phone-answer': Object.freeze({
+    arrive: { node: 'pulse', sound: 'pop' },
+  }),
+  // A person's first board lands on the canvas: a glow sweeps across it and a small burst.
+  'first-board': Object.freeze({
+    landed: { path: 'sweep', burst: 'small', sound: 'chime' },
+  }),
 })
+
+/**
+ * Which delight each catalog component (slateboxjs/catalog, by id) plays when someone contributes to it: a
+ * DELIGHT_EVENTS kind, or false for a component that celebrates nothing on purpose (an editor's tool, not a
+ * contribution: a plan, a budget, a printable page). Every component that takes a contribution is listed
+ * (scripts/learn-check-delight.test.mjs checks the catalog against this).
+ */
+export const COMPONENT_DELIGHT = Object.freeze({
+  'now-next-later': 'workshop-card',
+  'pros-cons': 'workshop-card',
+  'must-should-could': 'workshop-card',
+  'decision-path': 'workshop-card',
+  retro: 'workshop-card',
+  triage: 'workshop-card',
+  'team-board': 'workshop-card',
+  'sort-evidence': 'workshop-card',
+  'discovery-tree': 'workshop-card',
+  'break-down-problem': 'workshop-card',
+  'incident-review': 'workshop-card',
+  'impact-effort': 'workshop-card',
+  'reorg-sandbox': 'workshop-card',
+  'goals-owners': 'workshop-card',
+  'sales-pipeline': 'workshop-card',
+  'quick-poll': 'poll',
+  'confidence-scale': 'rating',
+  predict: 'knowledge-check',
+  reflect: 'knowledge-check',
+  'graded-sort': 'knowledge-check',
+  timeline: 'timeline',
+  estimate: 'estimate',
+  spectrum: 'spectrum',
+  rank: 'rank',
+  tree: 'tree',
+  pipeline: 'pipeline',
+  // an editor's tools, not a contribution: moving a date, a hire or money is planning, not feedback
+  'launch-plan': false,
+  'customer-go-live': false,
+  'hiring-plan': false,
+  budget: false,
+  'printable-page': false,
+})
+
+/**
+ * The workshop kinds (a model's `workshop.kind`) of the components above that celebrate nothing: a launch plan
+ * (and a customer go-live), a hiring plan, a budget, a printable page (a grid).
+ */
+export const QUIET_BOARD_KINDS = Object.freeze(['launch-plan', 'hiring-plan', 'budget', 'grid'])
+
+/** What a card placed on a workshop board of this kind plays: 'workshop-card', or null for a quiet board. */
+export const workshopDelightKind = (workshopKind) => (QUIET_BOARD_KINDS.includes(workshopKind) ? null : 'workshop-card')
+
+/** Kinds whose drop plays on the chip and its column (a ripple and a pulse), as the knowledge check's does. */
+export const LANE_DROP_KINDS = Object.freeze(['knowledge-check', 'poll', 'rating'])
+
+/** The catalog edits that are someone's contribution (a card placed, nested, scored, a value set, a tile placed). */
+export const CONTRIBUTION_EDITS = Object.freeze(['move_card', 'nest_card', 'place_card', 'set_value', 'score_card', 'place_tile'])
+
+/**
+ * Whether a board change is a card placed by a person (a drag or a Move to): a card that went somewhere, never a
+ * rename, a rule edit, or a card turned into a note and back.
+ */
+export function isPlacement(change) {
+  if (!change || typeof change !== 'object' || !change.cardId) return false
+  if (change.rename || change.edits || change.cardToNote || change.noteToCard) return false
+  return Boolean(change.laneId || change.parentId || Number.isFinite(change.at))
+}
 
 const pick = (value, allowed) => (typeof value === 'string' && allowed.includes(value) ? value : null)
 
@@ -179,13 +281,19 @@ export const NEAR_SHARE = 0.1
 const isPlain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const arr = (value) => (Array.isArray(value) ? value : [])
 
-/** Which kind's delight a board plays: a round 2 kind (by its shape), else 'knowledge-check'. */
+/** Which kind's delight a board plays: a round 2 kind (by its shape), a poll or a rating, else 'knowledge-check'. */
 export function delightKindOf(board) {
   if (!isPlain(board)) return 'knowledge-check'
   if (board.kind === 'axis' && AXIS_KIND[board.axis?.mode]) return AXIS_KIND[board.axis.mode]
   if (isPlain(board.rank)) return 'rank'
   if (board.kind === 'nest' && board.nest?.layout === 'tree') return 'tree'
   if (board.quiz && arr(board.lanes).some((lane) => isPlain(lane?.station))) return 'pipeline'
+  // a board whose class shares only show (a tally rule) and that grades nothing: a poll, or a rating on a 1-to-5 scale
+  const rules = arr(board.behaviour?.rules)
+  if (board.quiz && rules.some((rule) => rule?.kind === 'tally') && !rules.some((rule) => rule?.kind === 'answer')) {
+    const asked = arr(board.quiz.questions).flatMap((q) => arr(q?.lanes))
+    return asked.length && asked.every((id) => /^level-\d+$/.test(String(id))) ? 'rating' : 'poll'
+  }
   return 'knowledge-check'
 }
 

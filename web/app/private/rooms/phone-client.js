@@ -86,6 +86,33 @@ function say(text) {
   }, 60)
 }
 
+// A little fun after sending (feedback is fun): a pop on what was sent and a small burst of confetti, CSS only, gone
+// in a moment. With reduced motion, neither: the words say it was sent.
+var CONFETTI_PIECES = 14
+
+function reducedMotion() {
+  try {
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  } catch (e) {
+    return false
+  }
+}
+
+function celebrate(target) {
+  if (reducedMotion()) return false
+  if (target) target.setAttribute('class', ((target.getAttribute('class') || '') + ' pop').trim())
+  var old = document.getElementById('celebration')
+  if (old && old.parentNode) old.parentNode.removeChild(old)
+  var pieces = []
+  for (var i = 0; i < CONFETTI_PIECES; i++) pieces.push(h('i', {}))
+  var burst = h('div', { id: 'celebration', class: 'confetti', 'data-celebration': 'small', 'aria-hidden': 'true' }, pieces)
+  document.body.appendChild(burst)
+  setTimeout(function () {
+    if (burst.parentNode) burst.parentNode.removeChild(burst)
+  }, 1400)
+  return true
+}
+
 function focusHeading(el) {
   var heading = el && el.querySelector('h1, h2')
   if (!heading) return
@@ -456,6 +483,7 @@ function answerForm(activity, model) {
         state.editing = false
         renderAnswer()
         say('Locked in.')
+        celebrate(parts.answer.querySelector('.locked'))
         return
       }
       if (gone(res)) return
@@ -556,6 +584,7 @@ function buildQuestions() {
           state.mine.push({ id: res.body.id, text: checked.text, status: res.body.status, upvotes: 0 })
           renderQuestionList(true)
           say(res.body.status === 'pending' ? 'Sent. The host shows questions after reading them.' : 'Your question is up.')
+          celebrate(button)
           return
         }
         if (gone(res)) return

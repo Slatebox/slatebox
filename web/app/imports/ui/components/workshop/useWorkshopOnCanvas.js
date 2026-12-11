@@ -15,6 +15,8 @@ import { moverName } from '../../../api/common/mover-name.mjs'
 import { withTallyViewer } from '../../../api/common/learn/tally-viewer.mjs'
 import { canvasProjectKey } from '../../common/canvasProjectKey.mjs'
 import { recalledLearning } from '../../../api/client/learn'
+import { isPlacement, workshopDelightKind } from '../../../api/common/delight.mjs'
+import { cheer } from '../../delight/cheer'
 
 // The boards whose cards are numbers worked out from where they are: a move made anyway works them out again.
 const NUMBER_BOARDS = new Set(['pipeline', 'budget', 'launch-plan', 'hiring-plan'])
@@ -395,6 +397,17 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       steps.current.delete(change)
     })
   }
+  // What a card placed on this board plays once the board kept it (api/common/delight.mjs): a ripple on its note and a
+  // pulse on its column; a quiet board (a plan, a budget, a printable page) plays nothing. The kit loads only now.
+  const delightRef = useRef(null)
+  delightRef.current = { engine, kind: workshopDelightKind(workshop?.kind), scope: main ? undefined : boardId }
+  function celebrateCard(change) {
+    const { engine: drawn, kind, scope } = delightRef.current
+    if (!kind || !drawn || !change?.cardId) return
+    const names = workshopNodeIds.of(scope)
+    cheer(kind, 'drop', { engine: drawn, nodeId: names.card(change.cardId), laneNodeId: change.laneId ? names.column(change.laneId) : null })
+  }
+
   // A change made on the board goes to the server in its turn, and is a step of this person's history now.
   function queueChange(change) {
     const to = change.override && change.cardId ? overrideWords.current.get(change.cardId) : undefined
@@ -525,6 +538,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
           queueChange(sent)
           const answer = new Promise(resolve => answers.current.set(sent, resolve))
           playRef.current()
+          // Feedback is fun: a card the board kept ripples where it landed, and its column pulses.
+          if (isPlacement(change)) answer.then(saved => { if (saved === true) celebrateCard(change) })
           return answer
         },
         onPreview(candidate) {
@@ -969,7 +984,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         return false
       }
       board.update(next)
-      queueChange({ cardId, laneId })
+      const change = { cardId, laneId }
+      queueChange(change)
+      answers.current.set(change, saved => { if (saved === true) celebrateCard(change) })
       playRef.current()
       return true
     },

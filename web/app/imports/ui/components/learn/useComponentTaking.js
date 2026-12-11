@@ -4,7 +4,7 @@ import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
-import { delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
+import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
 import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
@@ -89,6 +89,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const lastState = React.useRef(null)
   // which component's class reveal already played (a ranking's agreement plays once, not on every count refresh)
   const revealedRef = React.useRef(null)
+  // the poll or rating whose class counts have burst already (once per component)
+  const talliedRef = React.useRef(null)
   const sourceKeyRef = React.useRef(sourceKey)
   sourceKeyRef.current = sourceKey
   const boardRef = React.useRef(board)
@@ -153,6 +155,12 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     try {
       const counts = await Meteor.callAsync('learn.tally', { itemId: now.itemId, componentId: now.componentId })
       setTally(counts)
+      // a poll or a rating: the class's counts coming in once this person answered is a medium burst, once per component
+      const kind = delightKindOf(boardRef.current)
+      if (answered && (kind === 'poll' || kind === 'rating') && talliedRef.current !== sourceKeyRef.current && Number(counts?.total) > 0) {
+        talliedRef.current = sourceKeyRef.current
+        delight('tally', { reason: 'tally' }, kind)
+      }
       // a ranking: once the class order is in (after this learner ranked: the tally rule), where you agree glows; while
       // too few have ranked for a class order, the learner hears when it shows (never a class view that silently is not)
       const { order: classOrder, wait } = rankClassOf(counts)
@@ -167,7 +175,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
         }
       }
     } catch { /* the plain counts stay */ }
-  }, [host, moment])
+  }, [host, moment, delight])
 
   // A course answer came back: what it released, its counts, its celebration.
   const answered = React.useCallback((result, sent = null) => {
@@ -323,7 +331,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     // A ripple on the chip where it landed and a pulse on its column: the same for every answer (graded once sent).
     const landed = change?.cardId ? change : next.find((item) => !(now.placements ?? []).some((was) => was.cardId === item.cardId && was.laneId === item.laneId))
     const kind = delightKindOf(whole)
-    if (moved && landed?.cardId && kind === 'knowledge-check') setTimeout(() => delight('drop', { nodeId: names.card(landed.cardId), laneNodeId: names.column(landed.laneId) }), SETTLE_MS)
+    // (a poll or a rating ripples and pulses the same, with its own plan: delight plays delightKindOf's)
+    if (moved && landed?.cardId && LANE_DROP_KINDS.includes(kind)) setTimeout(() => delight('drop', { nodeId: names.card(landed.cardId), laneNodeId: names.column(landed.laneId) }), SETTLE_MS)
     // a round 2 board: its own drop (a ranking ticks only when the order changed), still nothing about right or wrong
     else if (moved && landed?.cardId) {
       const order = (placements) => delightContext(whole, { t: 'placements', placements }).order.join('|')

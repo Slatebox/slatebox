@@ -105,3 +105,16 @@ export function questionQueue(questions) {
     .filter((q) => q && q.status in rank)
     .sort((a, b) => rank[a.status] - rank[b.status] || (b.votes || 0) - (a.votes || 0) || (a.at || 0) - (b.at || 0))
 }
+
+/**
+ * A phone's answer arriving at the open question: `seen` is what this screen saw last ({ activityId, responders }).
+ * → { seen, noteId }: the question's note to pulse when more people answered the same open question since (never on
+ * the first look, nor when a new question opens), else null.
+ */
+export function answerArrived(seen, room, tally, asks) {
+  const activity = room?.activity
+  const now = { activityId: activity?.id ?? null, responders: Number(tally?.counts?.responders) || 0 }
+  if (!activity?.id || activity.status !== 'open' || seen?.activityId !== activity.id || now.responders <= seen.responders) return { seen: now, noteId: null }
+  const ask = (asks || []).find((each) => each?.askId === activity.id)
+  return { seen: now, noteId: ask?.noteIds?.question ?? ask?.noteIds?.results ?? null }
+}
