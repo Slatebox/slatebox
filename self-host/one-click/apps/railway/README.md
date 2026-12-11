@@ -3,7 +3,7 @@
 Railway templates are made in Railway's dashboard, not from a file. To make the Slatebox template
 (in the account that should own it):
 
-1. New project > Deploy a Docker image: `ghcr.io/slatebox/slatebox:2.17.16`.
+1. New project > Deploy a Docker image: `ghcr.io/slatebox/slatebox:2.19.0`.
 2. Settings > Networking: generate a domain on port `7070`.
 3. Variables:
    - `SLATEBOX_URL` = `https://${{RAILWAY_PUBLIC_DOMAIN}}`

@@ -317,9 +317,17 @@ test('a desktop window, wide or narrow (a fine pointer), keeps the full tools', 
       await expect(sheet.locator('.sb-hint')).toHaveCount(0)
       await sheet.getByRole('button', { name: 'Close' }).click()
     }
-    // A note made with a double-click may still grow lines and turn.
+    // A note made with a double-click may still grow lines and turn. The double-click lands on open canvas: the new
+    // slate's welcome card (SlateWelcome, centred in what Ask Slatebox leaves of the canvas) covers only itself, and a
+    // double-click on it makes nothing by design, so the point is the canvas's top left quarter clear of the card.
     const box = await canvas(page).boundingBox()
-    await page.mouse.dblclick(box.x + box.width * 0.3, box.y + box.height * 0.3)
+    const card = await page.locator('[data-slate-welcome] section').boundingBox().catch(() => null)
+    const at = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.3 }
+    if (card && at.x >= card.x && at.x <= card.x + card.width && at.y >= card.y && at.y <= card.y + card.height) {
+      at.x = Math.max(box.x + 12, (box.x + card.x) / 2)
+      at.y = Math.max(box.y + 12, (box.y + card.y) / 2)
+    }
+    await page.mouse.dblclick(at.x, at.y)
     await expect.poll(() => noteCount(page), { timeout: 15000 }).toBeGreaterThan(0)
     await page.keyboard.press('Escape')
     const caps = await page.evaluate(() => window.slate.v2.capabilitiesOf(window.slate.v2.nodes.allNodes[0]))

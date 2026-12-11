@@ -13,6 +13,11 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.19.0, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:7ae04276…`,
+  built and signed by GitHub from the v2.19.0 tag), in place of 2.17.16. Its settings and commands are the same as
+  2.17.16's.
+- The plan of an install sends `install_previewed` when it is shown (never for `--dry-run` or `slatebox plan`).
+
 ## [0.6.0] - 2026-12-09
 
 ### Highlights

@@ -20,13 +20,14 @@ export const DEFAULT_REPOSITORY = 'ghcr.io/slatebox/slatebox'
 // SLATEBOX_MOBILE), SLATEBOX_SSO_ADMIN_PUBLIC, review retention, courses and badges and the
 // exec-first MCP; 2.17.12 adds the shared library copied from
 // Slatebox Cloud (SLATEBOX_LIBRARY_SYNC, SLATEBOX_LIBRARY_ORIGIN); 2.17.16 adds the anonymous install count
-// (SLATEBOX_TELEMETRY, SLATEBOX_INSTALL_METHOD) and is the release Slatebox Cloud runs. PINNED_DIGEST is the published
-// multi-arch index of ghcr.io/slatebox/slatebox:2.17.16 (linux/amd64 and linux/arm64), built and
-// signed by GitHub from the v2.17.16 tag; `npm publish` refuses to run without it, and
+// (SLATEBOX_TELEMETRY, SLATEBOX_INSTALL_METHOD); 2.19.0 is the release Slatebox Cloud runs (same settings and
+// commands as 2.17.16). PINNED_DIGEST is the published
+// multi-arch index of ghcr.io/slatebox/slatebox:2.19.0 (linux/amd64 and linux/arm64), built and
+// signed by GitHub from the v2.19.0 tag; `npm publish` refuses to run without it, and
 // test/publish-pin.test.mjs fails when PINNED_TAG falls more than one minor behind the app version
 // (the root package.json).
-export const PINNED_TAG = '2.17.16'
-export const PINNED_DIGEST = 'sha256:1922b6aec360d6d9c236289690464db8c1fbadbef715effcca41ca8bff47154e'
+export const PINNED_TAG = '2.19.0'
+export const PINNED_DIGEST = 'sha256:7ae04276a4dfcb4df11cb1f546acf97a11d63632fdbf82066aa0d135200a0485'
 export const DEFAULT_IMAGE = PINNED_DIGEST ? `${DEFAULT_REPOSITORY}@${PINNED_DIGEST}` : `${DEFAULT_REPOSITORY}:${PINNED_TAG}`
 
 // What the pinned image accepts: its own `slatebox settings --json` (self-host/rootfs/opt/slatebox/

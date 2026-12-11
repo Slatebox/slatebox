@@ -10,7 +10,7 @@
       "categories": ["productivity"],
       "platform": "linux",
       "logo": "https://app.slatebox.com/images/app/icon-512.png",
-      "image": "ghcr.io/slatebox/slatebox:2.17.16",
+      "image": "ghcr.io/slatebox/slatebox:2.19.0",
       "restart_policy": "unless-stopped",
       "ports": ["7070:7070/tcp"],
       "volumes": [{ "container": "/data" }],
