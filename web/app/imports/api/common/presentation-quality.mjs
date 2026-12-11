@@ -331,7 +331,7 @@ const trimTo = (value, words) => {
 }
 
 /**
- * A direction with one suggestion kept (Keep in Ask Slatebox, presentations.coach, or the automatic recompose).
+ * A direction with one suggestion kept (Keep in Ask Slatebox, presentations.coach.keep, or the automatic recompose).
  * A suggestion that names no step of the direction leaves it as it was (the same object). Kinds 'compose' and
  * 'style' are kept by the caller (a new local direction, a style worn): here they change nothing but the style.
  */
@@ -375,7 +375,7 @@ export function autoFixDirection(direction, result) {
 
 /**
  * The checklist as MCP, exec and the API answer it: every item (passed or not) and the coaching still open, so an
- * outside agent can improve its own deck (presentations.coach keeps a suggestion by its id).
+ * outside agent can improve its own deck (presentations.coach.keep keeps a suggestion by its id).
  */
 export function checklistOf(result) {
   if (!result) return null

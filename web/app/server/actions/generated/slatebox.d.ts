@@ -9239,9 +9239,9 @@ declare namespace slatebox.presence {
   }) & { mode: "save" | "preview" }>;
 }
 
-declare namespace slatebox.presentations {
+declare namespace slatebox.presentations.coach {
   /** Keep a suggestion. Keep one suggestion from your latest presentation's checklist (presentations.get answers it: checklist.coaching, each with an id such as "spotlight:3"): a step made a spotlight, a hero shot or another layout so the deck does not repeat itself, its words cut to the budget, a style worn, or a title and an ending added. The deck is composed again with the change; a deck the slate wears is worn again (slates.undo takes it back). The bar coaches, never refuses: leave a suggestion you do not want. Answers the deck with its new checklist. @scope slates:write */
-  function coach(input: {
+  function keep(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
     /** The suggestion to keep: its id in checklist.coaching. (1–64 characters) */
@@ -9282,7 +9282,7 @@ declare namespace slatebox.presentations {
       speakerNotes?: string;
       [key: string]: unknown;
     }>;
-    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id. */
+    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */
     checklist?: {
       /** True when the deck meets every item. */
       ok?: boolean;
@@ -9363,7 +9363,7 @@ declare namespace slatebox.presentations {
       speakerNotes?: string;
       [key: string]: unknown;
     }>;
-    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id. */
+    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */
     checklist?: {
       /** True when the deck meets every item. */
       ok?: boolean;
@@ -9440,7 +9440,7 @@ declare namespace slatebox.presentations {
       speakerNotes?: string;
       [key: string]: unknown;
     }>;
-    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id. */
+    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */
     checklist?: {
       /** True when the deck meets every item. */
       ok?: boolean;
@@ -9629,7 +9629,7 @@ declare namespace slatebox.presentations {
       speakerNotes?: string;
       [key: string]: unknown;
     }>;
-    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach keeps a suggestion by its id. */
+    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */
     checklist?: {
       /** True when the deck meets every item. */
       ok?: boolean;

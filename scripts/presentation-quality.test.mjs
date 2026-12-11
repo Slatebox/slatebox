@@ -256,15 +256,15 @@ test('a stored checklist is trusted only while the deck is as it was checked (an
   assert.equal(deckSummary({ ...row, quality: unstamped }).checklist.recomposed, undefined)
 })
 
-test('the registry: presentations.coach keeps a suggestion; every presentation result declares the checklist', () => {
+test('the registry: presentations.coach.keep keeps a suggestion; every presentation result declares the checklist', () => {
   const registry = createAppRegistry()
-  const coach = registry.get('presentations.coach')
-  assert.ok(coach, 'presentations.coach is registered')
+  const coach = registry.get('presentations.coach.keep')
+  assert.ok(coach, 'presentations.coach.keep is registered')
   assert.deepEqual(coach.input.required, ['shareId', 'coachId'])
-  for (const id of ['presentations.create', 'presentations.get', 'presentations.setStyle', 'presentations.coach']) {
+  for (const id of ['presentations.create', 'presentations.get', 'presentations.setStyle', 'presentations.coach.keep']) {
     assert.ok(registry.get(id).output.properties.checklist, `${id} declares checklist`)
   }
-  assert.ok(CARD_ACTIONS.includes('presentations.coach'))
+  assert.ok(CARD_ACTIONS.includes('presentations.coach.keep'))
 })
 
 test('Ask Slatebox\'s present card offers the coaching with Keep and Discard; the deck is saved either way', async () => {
@@ -289,9 +289,9 @@ test('Ask Slatebox\'s present card offers the coaching with Keep and Discard; th
   const discarded = await press(shown, `coach:discard:${first.id}`, { run })
   assert.equal(calls.length, 0)
   assert.ok(!discarded.data.coaching.some((c) => c.id === first.id))
-  // Keep: presentations.coach with the suggestion's id; one discarded stays discarded when the new checklist has it
+  // Keep: presentations.coach.keep with the suggestion's id; one discarded stays discarded when the new checklist has it
   const kept = await press(discarded, `coach:keep:${second.id}`, { run })
-  assert.deepEqual(calls, [['presentations.coach', { shareId: 's1', coachId: second.id }]])
+  assert.deepEqual(calls, [['presentations.coach.keep', { shareId: 's1', coachId: second.id }]])
   assert.match(kept.words, /^Kept: /)
   assert.deepEqual(kept.data.coaching, [])
   assert.deepEqual(kept.data.steps, ['A sharper deck'])

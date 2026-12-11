@@ -58,6 +58,7 @@ export const ACTION_AUDIT = Object.freeze({
   'shapes.generate': { off: 'draws shapes into the shape library; it changes no slate' },
   'suggestions.decide': { inside: SAVE_CORE },
   'presentations.setStyle': { inside: SAVE_CORE },
+  'presentations.coach.keep': { inside: SAVE_CORE },
   'presentations.create': { off: 'a presentation stays private until it is published (presentations.publish is recorded)' },
   'presence.plan': { off: "an agent's pointer and plan on the canvas; it changes no slate", agentWrite: false },
   'presence.step': { off: "an agent's pointer and plan on the canvas; it changes no slate", agentWrite: false },

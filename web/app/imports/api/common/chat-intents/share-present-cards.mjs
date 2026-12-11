@@ -380,7 +380,7 @@ export function settle(card, actionId, result, session = createCardSession()) {
 
 /**
  * Keep or discard one coaching suggestion on a presentation card (`verdict`: 'keep' | 'discard'). Keep runs
- * presentations.coach (the deck composed again with the change) and offers what the new checklist still suggests;
+ * presentations.coach.keep (the deck composed again with the change) and offers what the new checklist still suggests;
  * Discard only takes it off the card. The deck is made and saved either way: coaching is never a refusal.
  */
 export async function pressCoaching(card, coachId, verdict, { run } = {}) {
@@ -395,7 +395,7 @@ export async function pressCoaching(card, coachId, verdict, { run } = {}) {
     return { ...card, error: null, data: { ...data, coaching, discarded }, words: coaching.length ? `Left as it was.${coachingLine(coaching.length)}` : 'Left as it was. The presentation is saved for you.' }
   }
   try {
-    const result = await run('presentations.coach', { shareId: data.shareId, coachId })
+    const result = await run('presentations.coach.keep', { shareId: data.shareId, coachId })
     const kept = [...(data.kept || []), entry.ask]
     // a suggestion made again after a change keeps the id it had: one discarded stays discarded
     const coaching = coachingOf(result, discarded)
@@ -495,7 +495,7 @@ async function newCodeForSlate(card, input, { run, session }) {
 /** Every action a card here may run (for the parity test and the runner's allow list). */
 export const CARD_ACTIONS = Object.freeze([
   'invites.email', 'invites.approveEmail', 'invites.declineEmail', 'slates.issueInvite', 'slates.revokeInvite', 'invites.protect',
-  'presentations.create', 'presentations.coach', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
+  'presentations.create', 'presentations.coach.keep', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
   'rooms.open', 'rooms.showJoinCard', 'rooms.rotateCode', 'rooms.lock', 'rooms.unlock', 'rooms.end',
   'rooms.ask', 'rooms.openActivity', 'rooms.results', 'rooms.reveal', 'huddle.link',
 ])

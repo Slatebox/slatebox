@@ -52,7 +52,7 @@ function RoomCode({ code, link }) {
 }
 
 // The quality bar's coaching on a presentation (presentation-quality.mjs): each idea a question with Keep and Discard.
-// The deck is saved either way; Keep composes it again with the change (presentations.coach).
+// The deck is saved either way; Keep composes it again with the change (presentations.coach.keep).
 function Coaching({ items, busy, onPress }) {
   return <Box component="ul" aria-label="Ideas to make it more striking" data-chat-card-coaching=""
     sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 0.75 }}>

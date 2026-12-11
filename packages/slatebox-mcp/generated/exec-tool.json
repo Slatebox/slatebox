@@ -10530,7 +10530,7 @@
         "idempotentHint": false,
         "openWorldHint": false
       },
-      "method": "presentations.coach",
+      "method": "presentations.coach.keep",
       "kind": "write"
     },
     {
