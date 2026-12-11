@@ -30,6 +30,11 @@ import { templateCategories } from './bootstrap/template-categories.mjs'
 import AuthManager from '../imports/api/common/AuthManager'
 import { asMemberOf, memberSelector } from './teams/memberships.mjs'
 import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
+import { publicationLimit } from './publication-limits.mjs'
+
+// Every .find( here has a limit, finds by _id, or says on its line why it is bounded ("// bounded: <why>"), and
+// every selector has an index (server/indexes): scripts/publication-bounds.test.mjs and
+// scripts/publication-indexes.test.mjs keep both true.
 
 // Everyone in a team, a membership it turned off included (the team page says so), whichever team is
 // each one's current one (server/teams).
@@ -43,7 +48,7 @@ import './learn/in-flight'
 
 Meteor.publish(CONSTANTS.publications.slateAccess, function () {
   if (this.userId) {
-    return SlateAccess.find({
+    return SlateAccess.find({ // bounded: this person's own access rows
       $or: [{ userId: this.userId }, { owningUserId: this.userId }],
     })
   }
@@ -58,7 +63,7 @@ Meteor.publish(CONSTANTS.publications.tags, function ({ types } = {}) {
     if (types.includes('template')) {
       kinds.push({ type: 'template', title: { $in: templateCategories.map(tag => tag.title) } })
     }
-    return Tags.find({ $or: kinds })
+    return Tags.find({ $or: kinds }) // bounded: the seeded tag catalog (bootstrap/all.js)
   }
   this.ready()
   return null
@@ -74,7 +79,7 @@ Meteor.publish(
       if (isConversation) {
         query.aiDerived = true
       }
-      return AIContent.find(query)
+      return AIContent.find(query) // bounded: one agent request's rows (aid)
     }
     this.ready()
     return null
@@ -98,7 +103,7 @@ Meteor.publish(
       return null
     }
     await keepSlateReadable(this, slate, { architectureLink: true })
-    return SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) })
+    return SlateOperationRuns.find(runsSince(shareId, since), { fields: runFields(canEdit) }) // bounded: one slate's runs after the revision the canvas loaded
   }
 )
 
@@ -144,7 +149,7 @@ Meteor.publish(CONSTANTS.publications.iconPacks, async function () {
     //   JSON.stringify(query, null, 2),
     //   IconPacks.find(query).count()
     // )
-    return IconPacks.find(query, { fields: { icons: 0 } })
+    return IconPacks.find(query, { fields: { icons: 0 }, limit: 500 })
   }
   return null
 })
@@ -190,10 +195,11 @@ Meteor.publish(CONSTANTS.publications.shareableSlate, async (slateId) => {
 })
 
 // System and AI messages are the subscriber's own; chat is one slate's, and only for a slate the
-// subscriber can read.
+// subscriber can read. The newest first, up to publicationLimit (opts.limit asks for more).
 Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
-  if (!this.userId || !Match.test(opts, Match.ObjectIncluding({ types: [String], slateShareId: Match.Maybe(String) }))) return this.ready()
+  if (!this.userId || !Match.test(opts, Match.ObjectIncluding({ types: [String], slateShareId: Match.Maybe(String), limit: Match.Maybe(Match.Integer) }))) return this.ready()
   const msearch = { type: { $in: opts.types } }
+  let kind = 'messages.own'
   if (
     opts.types.includes(CONSTANTS.messageTypes.system) ||
     opts.types.includes(CONSTANTS.messageTypes.ai)
@@ -207,21 +213,23 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
     }
     await keepSlateReadable(this, slate)
     msearch.slateShareId = opts.slateShareId
+    kind = 'messages.chat'
   } else {
     msearch.userId = this.userId
   }
-  return Messages.find(msearch, { sort: { timestamp: -1 } })
+  return Messages.find(msearch, { sort: { timestamp: -1 }, limit: publicationLimit(kind, opts.limit) })
 })
 
-// Comments of one slate (optionally one note), for anyone who can read that slate.
+// Comments of one slate (optionally one note), for anyone who can read that slate: the newest first, up to
+// publicationLimit (filter.limit asks for more).
 Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
-  if (!Match.test(filter, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String) }))) return this.ready()
+  if (!Match.test(filter, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String), limit: Match.Maybe(Match.Integer) }))) return this.ready()
   const slate = await findSlate({ slateId: filter.slateId })
   if (!await canReadSlate(this.userId, slate)) return this.ready()
   await keepSlateReadable(this, slate)
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
-  return Comments.find(query, { sort: { timestamp: -1 } })
+  return Comments.find(query, { sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })
 })
 
 Meteor.publish(
@@ -234,7 +242,7 @@ Meteor.publish(
       if (await canReadSlate(this.userId, await findSlate({ shareId }), { architectureLink: true })) readable.push(shareId)
     }
     // the date in the table is GREATER THAN or equal to the last saved date
-    return Collaboration.find({
+    return Collaboration.find({ // bounded: at most 20 readable slates, only the edits after the canvas's last save
       $and: [
         { slateId: { $in: readable } },
         { dated: { $gt: asOfDate } },
@@ -268,7 +276,7 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
     // A teammate may be in other teams too (server/teams): everyone in the team is here, whichever
     // team is their current one, and nothing says which other teams they are in (no orgId, no
     // teams). Who owns the team and who it turned off come with teamPeople, below.
-    return Meteor.users.find(
+    return Meteor.users.find( // bounded: one team's people, names only
       { $and: [inTeam(user.orgId), { _id: { $ne: user._id } }] },
       {
         fields: {
@@ -297,6 +305,7 @@ Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
     const member = asMemberOf(doc, orgId)
     return { orgId, isOrgOwner: member?.isOrgOwner === true, isDisabled: doc.isDisabled === true || member?.membershipDisabled === true }
   }
+  // bounded: one team's people, four fields each
   const handle = await Meteor.users.find(inTeam(orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1, isDisabled: 1 } }).observeAsync({
     added: (doc) => this.added(TEAM_PEOPLE, doc._id, row(doc)),
     changed: (doc) => this.changed(TEAM_PEOPLE, doc._id, row(doc)),
@@ -315,26 +324,10 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
   // An unlisted slate behind a link password or end date: only for whoever it is open to.
   if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && await canReadSlate(this.userId, slate)))) {
     await keepSlateReadable(this, slate)
-    return Meteor.users.find(
+    return Meteor.users.find( // bounded: one team's people, names only
       memberSelector(slate.orgId),
       { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }
     )
-  }
-  this.ready()
-  return null
-})
-
-// Every slate of the team, for its admins (the claim that sees all of them: canViewSlates was retired,
-// and CONSTANTS.claims.canViewSlates no longer exists, so this read the _id of undefined).
-Meteor.publish(CONSTANTS.publications.orgSlates, async function () {
-  const user = await Meteor.users.findOneAsync({ _id: this.userId })
-  if (
-    user?.orgId &&
-    (await AuthManager.userHasClaim(user._id, [
-      CONSTANTS.claims.admin._id,
-    ]))
-  ) {
-    return Slates.find({ orgId: user.orgId }, { sort: { lastSaved: -1 } })
   }
   this.ready()
   return null
@@ -344,9 +337,9 @@ Meteor.publish(CONSTANTS.publications.claims, async function () {
   const user = await Meteor.userAsync()
   if (user) {
     if (user.isMasterUser) {
-      return Claims.find({}, { disableOplog: true })
+      return Claims.find({}, { disableOplog: true }) // bounded: the fixed claims catalog
     }
-    return Claims.find({ _id: { $ne: 'uberMensch' } }, { disableOplog: true })
+    return Claims.find({ _id: { $ne: 'uberMensch' } }, { disableOplog: true }) // bounded: the fixed claims catalog
   }
   this.ready()
   return null
@@ -355,7 +348,7 @@ Meteor.publish(CONSTANTS.publications.claims, async function () {
 Meteor.publish(CONSTANTS.publications.permissions, async function () {
   const user = await Meteor.userAsync()
   if (user?.orgId) {
-    return Permissions.find({ orgId: user.orgId }, { disableOplog: true })
+    return Permissions.find({ orgId: user.orgId }, { disableOplog: true }) // bounded: one team's grants
   }
   this.ready()
   return null
@@ -365,19 +358,21 @@ Meteor.publish(
   CONSTANTS.publications.approvalRequests,
   function (type, slateId) {
     if (this.userId && typeof type === 'string' && typeof slateId === 'string') {
-      return ApprovalRequests.find({ type, slateId, userId: this.userId })
+      return ApprovalRequests.find({ type, slateId, userId: this.userId }) // bounded: one person's requests on one slate
     }
     this.ready()
     return null
   }
 )
 
+// One slate's transcript, the newest lines first, up to publicationLimit (opts.limit asks for more).
 Meteor.publish(CONSTANTS.publications.transcripts, async function (opts) {
   const slateShareId = opts?.slateShareId
+  const asked = Number.isInteger(opts?.limit) ? opts.limit : undefined
   const slate = this.userId && typeof slateShareId === 'string' ? await findSlate({ shareId: slateShareId }) : null
   if (slate && await canReadSlate(this.userId, slate)) {
     await keepSlateReadable(this, slate)
-    return Transcripts.find({ slateShareId }, { sort: { timestamp: -1 } })
+    return Transcripts.find({ slateShareId }, { sort: { timestamp: -1 }, limit: publicationLimit('transcripts', asked) })
   }
   this.ready()
   return null
@@ -386,7 +381,7 @@ Meteor.publish(CONSTANTS.publications.transcripts, async function (opts) {
 Meteor.publish('organizationSettings', async function () {
   const user = await Meteor.users.findOneAsync({ _id: this.userId })
   if (user && user.orgId) {
-    return OrganizationSettings.find({ orgId: user.orgId })
+    return OrganizationSettings.find({ orgId: user.orgId }) // bounded: one team's settings
   }
   this.ready()
   return null

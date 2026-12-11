@@ -31,6 +31,7 @@ import app from '../expressApp'
 import { FeedbackError, centralOn, createFeedback } from './core.mjs'
 import { createRelay } from './relay.mjs'
 import { intakeRoutes } from './intake.mjs'
+import { singleton } from '../singleton'
 
 export const SETTINGS_ROW = 'feedback'
 const ADDRESS_KEY_ROW = 'feedbackAddressKey'
@@ -265,15 +266,9 @@ for (const name of [A.list, A.get, A.counts, A.digest, A.setStatus, A.setTags, A
 
 Meteor.startup(() => {
   const warn = (what) => (error) => console.warn(`feedback: ${what} (${error.message})`)
-  raw().createIndex({ status: 1, createdAt: -1 }).catch(warn('index not made'))
-  raw().createIndex({ deleteAfter: 1 }, { expireAfterSeconds: 0 }).catch(warn('keep-until index not made'))
-  raw().createIndex({ userId: 1 }).catch(warn('index not made'))
-  raw().createIndex({ textHash: 1, createdAt: -1 }).catch(warn('index not made'))
-  raw().createIndex({ addressHash: 1, createdAt: -1 }).catch(warn('index not made'))
-  shotsRaw().createIndex({ deleteAfter: 1 }, { expireAfterSeconds: 0 }).catch(warn('keep-until index not made'))
+  // the indexes: server/indexes/sweeps.mjs. The daily sweep runs on one server (singleton).
   const sweep = () => feedbackService.sweep()
     .then(({ items, shots: pictures }) => { if (items || pictures) console.log(`[feedback] deleted ${items} items and ${pictures} pictures past their keep-until date`) })
     .catch(warn('sweep failed'))
-  Meteor.setTimeout(sweep, 15 * 60 * 1000)
-  Meteor.setInterval(sweep, DAY_MS)
+  singleton('feedback.sweep', DAY_MS, sweep, { firstAfterMs: 15 * 60 * 1000 })
 })

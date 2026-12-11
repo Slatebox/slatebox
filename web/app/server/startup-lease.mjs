@@ -154,3 +154,61 @@ export function bundleBuild({ env = {}, serverDir = null, statSync = null, commi
   }
   return commit || null
 }
+
+/**
+ * Periodic work that one server does for all of them (an hourly sweep, a daily purge): every server keeps its own
+ * timer, and at each tick claims the run in the locks collection; the claim holds when nobody ran it in the last 90%
+ * of the period. So a sweep runs about once per period across a rollout of any size, and a server that dies only
+ * moves the next run to another server's tick. Before 2026-12-11 six sweeps ran on all 24 servers every hour.
+ *
+ *   locks                the start-up leases collection (updateOne with upsert)
+ *   holder               this server's name
+ *   setTimeout, setInterval, clearTimeout, clearInterval   the timers (Meteor's on the server)
+ * → singleton(name, everyMs, fn, { firstAfterMs }) → { tick, stop }: tick() claims and runs once (→ true when this
+ *   server ran it), stop() ends the timers. A failure in fn is logged and the next period runs again.
+ * Row: { _id: 'singleton:<name>', lastRunAt (ms), by }.
+ */
+export function createSingleton({ locks, holder, now = Date.now, log = () => {}, setTimeout: later = setTimeout, setInterval: every = setInterval, clearTimeout: cancelLater = clearTimeout, clearInterval: cancelEvery = clearInterval }) {
+  if (!locks || !holder) throw new Error('createSingleton needs locks and holder')
+
+  async function claim(name, everyMs) {
+    const at = now()
+    const gap = Math.floor(everyMs * 0.9)
+    try {
+      // matches only a row whose last run is old enough; otherwise the upsert's insert meets the taken _id
+      await locks.updateOne(
+        { _id: `singleton:${name}`, $or: [{ lastRunAt: { $lt: at - gap } }, { lastRunAt: null }] },
+        { $set: { lastRunAt: at, by: holder } },
+        { upsert: true },
+      )
+      return true
+    } catch (error) {
+      if (error?.code === DUPLICATE_KEY) return false
+      throw error
+    }
+  }
+
+  function singleton(name, everyMs, fn, { firstAfterMs = null } = {}) {
+    if (!name || !(everyMs > 0) || typeof fn !== 'function') throw new Error('singleton needs a name, a period and a function')
+    let running = false
+    async function tick() {
+      if (running) return false
+      running = true
+      try {
+        if (!(await claim(name, everyMs))) return false
+        await fn()
+        return true
+      } catch (error) {
+        log(name, error)
+        return false
+      } finally {
+        running = false
+      }
+    }
+    const first = firstAfterMs != null ? later(tick, firstAfterMs) : null
+    const timer = every(tick, everyMs)
+    return { tick, stop: () => { if (first) cancelLater(first); cancelEvery(timer) } }
+  }
+
+  return { singleton, claim }
+}

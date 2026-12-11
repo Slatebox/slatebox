@@ -22,6 +22,7 @@ import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
 import { SlateLinkSecrets, SlateLinkUnlocks } from '../link-protection/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { createTrash, purgeSelectors } from './core.mjs'
+import { singleton } from '../singleton'
 
 // One row per deleted slate, with the slate as it was ({ slate }): read by nothing that lists or
 // opens slates. The upload sweep reads it, so a picture on a slate in the trash is kept.
@@ -102,13 +103,7 @@ function sweepSoon() {
   return sweeping
 }
 
-Meteor.startup(async () => {
-  await SlateTrash.rawCollection().createIndex({ userId: 1, trashedAt: -1 })
-  await SlateTrash.rawCollection().createIndex({ projectId: 1 })
-  await SlateTrash.rawCollection().createIndex({ purgeAt: 1 })
-  await SlateTrash.rawCollection().createIndex({ shareId: 1 })
-  // an address opened by a slate's url name finds it in the trash (trash.lookup)
-  await SlateTrash.rawCollection().createIndex({ 'slate.options.url_name': 1 }, { sparse: true })
-  Meteor.setTimeout(sweepSoon, 5 * 60 * 1000)
-  Meteor.setInterval(sweepSoon, 60 * 60 * 1000)
+// The trash's indexes are declared in server/indexes/sweeps.mjs. The hourly sweep runs on one server (singleton).
+Meteor.startup(() => {
+  singleton('trash.sweep', 60 * 60 * 1000, sweepSoon, { firstAfterMs: 5 * 60 * 1000 })
 })

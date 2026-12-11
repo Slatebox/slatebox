@@ -1,0 +1,11 @@
+// Slate API tokens and the agent's saved edits (slate-operation-runs.mjs). Moved from server/startup.js.
+export default [
+  ['slateApiTokens', { tokenHash: 1 }, { unique: true }],
+  ['slateApiTokens', { userId: 1, createdAt: -1 }],
+  ['slateOperationRuns', { slateShareId: 1, createdAt: 1 }],
+  // the runs a canvas is sent: those after the revision it loaded (runsSince)
+  ['slateOperationRuns', { slateShareId: 1, revision: 1 }],
+  // run receipts expire 90 days after they are saved (runExpiry)
+  ['slateOperationRuns', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
+  ['slateOperationRuns', { tokenId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }],
+]
