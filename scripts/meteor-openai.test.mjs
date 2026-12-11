@@ -72,6 +72,13 @@ test('openai.routeSlateMessage: only someone who may edit the slate asks the age
   assert.equal(reached.req.length, 2)
 })
 
+test('openai.routeSlateMessage: a public slate shared to edit still lets any signed-in person ask the agent', async () => {
+  await db.slates.insertOne({ _id: 'slate-e', shareId: 'share-e', userId: 'owner', options: { name: 'Public to edit', isPublic: true } })
+  await db.slateAccess.insertOne({ _id: 'slate-e', slateId: 'slate-e', type: 'public', owningUserId: 'owner', slateAccessPermissionId: 'EDIT', accessKey: 'k-pub-e' })
+  await call('openai.routeSlateMessage', 'stranger', { shareId: 'share-e', userMessage: 'add a note', currentSlate: SLATE })
+  assert.equal(reached.req.length, 1)
+})
+
 test('openai.operationCompleted: only someone who may edit the slate reports an agent change done', async () => {
   for (const [who, shareId] of [['stranger', 'share-p'], ['viewer', 'share-p'], ['stranger', 'share-v']]) {
     await assert.rejects(call('openai.operationCompleted', who, { shareId, operationRequestId: 'op-1' }), failsWith('not-authorized'), `${who} on ${shareId}`)
