@@ -104,6 +104,9 @@ async function libraryDeck(slug) {
   return presentation ? { presentation } : null
 }
 
+/** A library deck's Copy this, beside "Made with Slatebox" while it plays: its page's ?copy=1 (Open a copy, run once). */
+export const libraryCopyPath = (item) => (item && item.kind !== 'course' ? `/library/${encodeURIComponent(item.slug || item.id)}?copy=1` : null)
+
 export default function Present() {
   const { slateShareId, slug } = useParams()
   // what a screen reader hears while it loads: a library item says what it is (an infographic, a presentation)
@@ -154,7 +157,7 @@ export default function Present() {
           }}
         >
           {slug
-            ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} loadingLabel={label}
+            ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} loadingLabel={label} copyTo={libraryCopyPath(libraryItem)}
                 ending={libraryItem?.kind === 'presentation' ? ({ replay }) => <LibraryPlayEnd item={libraryItem} onReplay={replay} /> : null} />
             : <PresentPublishedSlate slateShareId={slateShareId} />}
         </Container>

@@ -76,8 +76,8 @@ if (Meteor.settings.public.env === 'selfhost') {
     }
     response.set('Content-Security-Policy', `default-src 'none'; img-src ${image.origin}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`)
     const src = image.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
-    // "Made with Slatebox" (made-with.mjs) in a strip under the picture, unless this server's administrator hid it.
-    const mark = (await madeWith.status().catch(() => ({ enabled: true }))).enabled
+    // "Made with Slatebox" (made-with.mjs) in a strip under the picture, once this server's administrator turned it on.
+    const mark = (await madeWith.status().catch(() => ({ enabled: false }))).enabled
     const height = mark ? `calc(100vh - ${MADE_WITH_STRIP_PX}px)` : '100vh'
     return response.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Slatebox board</title><style>body{margin:0}img{display:block;width:100vw;height:${height};object-fit:contain}${mark ? MADE_WITH_STRIP_STYLE : ''}</style><img alt="Published Slatebox board" src="${src}">${mark ? madeWithStripHtml('embed') : ''}</html>`)
   })

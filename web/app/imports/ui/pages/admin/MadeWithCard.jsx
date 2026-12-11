@@ -1,7 +1,8 @@
 // Admin › Overview › Made with Slatebox mark (a self-hosted server only): whether shared slates,
-// embeds, presentations and library items here show the small "Made with Slatebox" link. Slatebox
-// Cloud always shows it, so the server answers canHide only on a self-hosted server and this card
-// draws nothing elsewhere.
+// embeds, presentations, library items, courses, certificates and Join by phone here show the small
+// "Made with Slatebox · Make your own" link (off until the administrator turns it on). Slatebox Cloud
+// always shows it, so the server answers canHide only on a self-hosted server and this card draws
+// nothing elsewhere.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import FormControlLabel from '@mui/material/FormControlLabel'

@@ -24,6 +24,7 @@ import { mountAttestationRoutes as mountRoutes } from './routes.mjs'
 import { EvidenceRefused, registerEvidenceBundles } from '../evidence/bundles.mjs'
 import { learn } from '../learn/meteor'
 import { publicCatalog } from '../learn/public-catalog-meteor'
+import { madeWith } from '../made-with/meteor'
 
 const SlateAttestations = new Mongo.Collection('slateAttestations')
 const AttestationKeys = new Mongo.Collection('attestationKeys')
@@ -101,6 +102,8 @@ export function mountAttestationRoutes(app) {
       return itemId ? (await publicCatalog.forPicture(itemId))?.card ?? null : null
     },
     sharePng: async (svg) => (await renderSvgToPng(svg, { density: 72, timeoutMs: 15000, maxInputBytes: 2 * 1024 * 1024, limitInputPixels: 4e6, waitMs: 8000 })).png,
+    // "Made with Slatebox · Make your own" on a certificate's page (made-with.mjs), as this server shows it
+    madeWith: () => madeWith.status().then((answer) => answer?.enabled === true),
   })
 }
 

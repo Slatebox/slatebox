@@ -10,6 +10,7 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { ROOMS_OFF } from '../../imports/api/common/rooms/flag.mjs'
 import { formatRoomCode, normalizeRoomCode } from '../../imports/api/common/rooms/code.mjs'
+import { madeWithLinkHtml } from '../../imports/api/common/made-with.mjs'
 
 export const PHONE_PAGE_PATHS = Object.freeze(['/j', '/j/:code'])
 // The files the script is made of, in order, under private/ (Meteor Assets) and web/app/private on disk.
@@ -52,6 +53,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-bo
 body { margin: 0; background: var(--paper); color: var(--ink); font: 1.125rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .wrap { width: min(36rem, 100% - 2rem); margin: 0 auto; padding: 1.25rem 0 7rem; }
 .brand { margin: 0 0 .5rem; font-weight: 700; letter-spacing: .02em; }
+/* "Made with Slatebox · Make your own" (made-with.mjs), at the page's foot above the reactions bar's room */
+.made-with { margin: 2rem 0 0; font-size: .875rem; text-align: center; }
+.made-with a { display: inline-block; padding: .6rem .25rem; min-height: 2.75rem; color: inherit; opacity: .85; }
 h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 .5rem; }
 h2 { font-size: 1.5rem; line-height: 1.25; margin: .75rem 0 .75rem; overflow-wrap: anywhere; }
 h3 { font-size: 1.125rem; margin: 1.25rem 0 .5rem; }
@@ -102,7 +106,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
 @media (max-height: 30rem) { .reactions { position: static; } .wrap { padding-bottom: 1.5rem; } }
 `
 
-function shell({ title, body, appName = 'Slatebox', nonce = null, script = null, build = '' }) {
+function shell({ title, body, appName = 'Slatebox', nonce = null, script = null, build = '', madeWith = false }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -118,14 +122,18 @@ function shell({ title, body, appName = 'Slatebox', nonce = null, script = null,
 <div class="wrap">
 <p class="brand">${esc(appName)}</p>
 ${body}
+${madeWith ? `<p class="made-with">${madeWithLinkHtml('room')}</p>` : ''}
 </div>
 ${script ? `<script nonce="${esc(nonce)}" data-cfasync="false">${script}</script>` : ''}
 </body>
 </html>`
 }
 
-/** The page. code: the code from the address (/j/<CODE>), prefilled; script: phoneScript's text. */
-export function phonePage({ nonce, script, code = null, appName = 'Slatebox' } = {}) {
+/**
+ * The page. code: the code from the address (/j/<CODE>), prefilled; script: phoneScript's text; madeWith: whether this
+ * server shows "Made with Slatebox · Make your own" (made-with.mjs: Cloud always, a self-hosted server once turned on).
+ */
+export function phonePage({ nonce, script, code = null, appName = 'Slatebox', madeWith = false } = {}) {
   const typed = normalizeRoomCode(code || '')
   const body = `<main id="join-screen" aria-labelledby="join-heading">
 <h1 id="join-heading">Join by phone</h1>
@@ -141,7 +149,7 @@ export function phonePage({ nonce, script, code = null, appName = 'Slatebox' } =
 </main>
 <main id="room-screen" hidden></main>
 <p id="live" class="visually-hidden" role="status" aria-live="polite"></p>`
-  return shell({ title: 'Join by phone', body, appName, nonce, script, build: script ? scriptHash(script) : '' })
+  return shell({ title: 'Join by phone', body, appName, nonce, script, build: script ? scriptHash(script) : '', madeWith })
 }
 
 /** The page while the switch is off (status 404). */
@@ -153,9 +161,10 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
 
 /**
  * Mounts GET /j and /j/:code on an express app. deps: on() the switch; script() → the script text (or a promise of
- * it; read once); nonce?(); appName?; log?(message, detail).
+ * it; read once); nonce?(); appName?; log?(message, detail); madeWith?() → whether the mark shows (or a promise of it;
+ * off when it fails).
  */
-export function mountPhonePage(app, { on, script, nonce = newNonce, appName = 'Slatebox', log = () => {} }) {
+export function mountPhonePage(app, { on, script, nonce = newNonce, appName = 'Slatebox', log = () => {}, madeWith = () => false }) {
   let text = null
   const scriptText = async () => {
     if (text === null) text = await script()
@@ -166,7 +175,8 @@ export function mountPhonePage(app, { on, script, nonce = newNonce, appName = 'S
     res.set(phoneHeaders(n))
     if (!on()) return res.status(404).send(phoneOffPage({ appName }))
     try {
-      return res.status(200).send(phonePage({ nonce: n, script: await scriptText(), code: req.params.code || req.query.code || null, appName }))
+      const mark = await Promise.resolve().then(madeWith).then((shown) => shown === true, () => false)
+      return res.status(200).send(phonePage({ nonce: n, script: await scriptText(), code: req.params.code || req.query.code || null, appName, madeWith: mark }))
     } catch (error) {
       log('[rooms] phone page', error?.message)
       return res.status(500).send(shell({ title: 'Join by phone', appName, body: '<main><h1>Join by phone</h1><p>This page did not load. Try again in a moment.</p></main>' }))

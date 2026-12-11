@@ -19,6 +19,7 @@ import { LIVE_SLATE_WORDS, copyDestination, formatChip, itemPagePath, showsLiveS
 import { forkErrorText } from '../components/library/gallery/galleryCopy.mjs'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
+import MadeWithSlatebox from '../components/MadeWithSlatebox'
 
 export default function LibrarySlateView() {
   const { slug } = useParams()
@@ -75,6 +76,8 @@ export default function LibrarySlateView() {
         {content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} loadingLabel={loadingLabel(item)} fill />}
         {/* the item is read first: the Slatebox mark from the first paint, then the live slate's own while it draws */}
         {!answer && !error && <PlayLoading label="Loading slate" fixed={false} />}
+        {/* "Made with Slatebox · Make your own" (made-with.mjs): a published item is open to everyone */}
+        {content && <MadeWithSlatebox surface="library" />}
       </Box>
     </Box>
     </Portal>

@@ -17,6 +17,7 @@ import { createRoomFeeds } from './feed.mjs'
 import { createRoomsRouter } from './http.mjs'
 import { createRoomAsks } from './asks.mjs'
 import { mountPhonePage as mountPage, phoneScript, PHONE_SCRIPT_FILES } from './phone-page.mjs'
+import { madeWith } from '../made-with/meteor'
 
 // Join by phone is off unless the operator turns it on (flag.mjs); the page reads the same answer.
 Meteor.settings.public = Meteor.settings.public || {}
@@ -112,6 +113,8 @@ export const mountPhonePage = (app) =>
       return phoneScript(logic, client)
     },
     log: (message, detail) => console.error(message, detail), // eslint-disable-line no-console
+    // "Made with Slatebox · Make your own" at the page's foot (made-with.mjs), as this server shows it
+    madeWith: () => madeWith.status().then((answer) => answer?.enabled === true),
   })
 
 // A deleted slate's rooms end and go with it; a deleted account's rooms end.
