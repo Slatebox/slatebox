@@ -480,6 +480,6 @@ test('docs, the API and exec words: own keys are an option on Cloud, not a self-
     const text = app(file)
     assert.doesNotMatch(text, /self-hosted Slatebox: Slatebox Cloud refuses it|on a self-hosted server: (adds|whether)|own AI on a self-hosted server/, file)
   }
-  assert.match(app('server/actions/generated/exec-tool.json'), /Own AI is optional, on Slatebox Cloud and self-hosted alike\. On Slatebox Cloud requests it serves spend no Slatebox credits/)
+  assert.match(app('server/actions/generated/exec-tool.json'), /Your own models are optional, on Slatebox Cloud and self-hosted alike\. On Slatebox Cloud requests it serves spend no Slatebox credits/)
   assert.match(app('server/actions/generated/exec-tool.json'), /On Slatebox Cloud an address must be public https; on a self-hosted Slatebox a model on the host is at host\.docker\.internal/)
 })

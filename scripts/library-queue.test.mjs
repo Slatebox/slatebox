@@ -198,7 +198,7 @@ test("when the AI fails, the reviewer is told so in plain words, with the change
     await assert.rejects(call(), (error) => {
       const code = error.code ?? error.error, message = error.message ?? error.reason;
       assert.equal(code, "refine_failed");
-      assert.match(message, /The AI could not answer just now/);
+      assert.match(message, /The Slatebox agent could not answer just now/);
       assert.match(message, /rename it to/);
       assert.doesNotMatch(message, /provider-x|could not be completed/);
       return true;
