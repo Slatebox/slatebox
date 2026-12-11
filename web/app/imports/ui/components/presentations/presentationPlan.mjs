@@ -577,11 +577,14 @@ export function planFailureReason(failure) {
  * of its own, so it is coached toward a styled deck (Ask Slatebox: Keep or Discard), never refused.
  * `plan`: the plan ({ viewpoints }) or its viewpoints. → presentationQuality's result.
  */
-export function planQuality(plan, layout = null, { style = null } = {}) {
+export function planQuality(plan, layout = null, { style = null, workshop = false } = {}) {
   const viewpoints = Array.isArray(plan) ? plan : Array.isArray(plan?.viewpoints) ? plan.viewpoints : []
   const notes = layout ? layoutNotes(layout).size : undefined
   const result = presentationQuality({ steps: viewpoints, style, ...(notes ? { notes } : {}) })
   if (result.ok) return result
+  // A workshop's lanes (the host's own order) and a slate of a note or two are plain by design (analyzePresentation
+  // never styles them): composing them as a styled deck would drop the lanes, so the checklist is said, never coached.
+  if (workshop || (layout && isTrivialLayout(layout))) return { ...result, coaching: [] }
   // A plain plan has no art direction to change a step of: its coaching is to compose it as a styled deck (a title,
   // push-ins, varied layouts and an ending, all at once), and the style to wear.
   // (Slatebox picks the style that fits the slate, as Present does)

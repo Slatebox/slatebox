@@ -622,7 +622,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // refusal. A plain plan is coached toward a styled deck.
   let record = styled
     ? pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes, recompose: true })
-    : stampQuality({ viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout) })
+    : stampQuality({ viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout, { workshop: scenes.length > 0 }) })
   // Pictures for every styled deck a signed-in person makes, the AI's or Slatebox's own: the
   // pictures this person's last deck found are reused; the rest are found within the time left.
   const imageTime = pictureTime(Date.now() - started)

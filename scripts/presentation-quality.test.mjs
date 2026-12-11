@@ -104,6 +104,29 @@ test('a plain walkthrough plan (Slatebox\'s grouped automatic plan) is coached t
   }
 })
 
+test('a workshop\'s lanes and a slate of a note or two are plain by design: the checklist is said, never coached to compose', () => {
+  const plan = buildFallbackPresentation(warRoom, 'Launch day')
+  // composing a workshop's plan as a styled deck would drop the host's lanes (analyzePresentation never styles it)
+  const workshop = planQuality(plan, warRoom, { workshop: true })
+  assert.equal(workshop.ok, false)
+  assert.deepEqual(workshop.coaching, [])
+  assert.equal(checklistOf(workshop).coaching.length, 0)
+  assert.ok(failingItems(workshop).every((item) => item.fixHint))
+  // a slate of two notes plays over its own SVG, with no style: nothing to compose either
+  const flat = []
+  const visit = (nodes) => (nodes || []).forEach((node) => { flat.push({ ...node, childrenNodes: [] }); visit(node.childrenNodes) })
+  visit(warRoom.nodes)
+  const two = { ...warRoom, nodes: flat.slice(0, 2) }
+  const ids = idsOf(two)
+  assert.equal(ids.length, 2)
+  const trivial = planQuality([{ nodeIds: ids, narrative: 'Both notes' }], two)
+  assert.deepEqual(trivial.coaching, [])
+  // a saved workshop deck read back through presentations.get offers no compose either (a Keep would drop the lanes)
+  const older = { _id: 'w1', version: 1, viewpoints: plan.viewpoints, presentationData: JSON.stringify(warRoom) }
+  assert.ok(deckSummary(older).checklist.coaching.length > 0)
+  assert.deepEqual(deckSummary(older, { creative: { model: { kind: 'workshop' } } }).checklist.coaching, [])
+})
+
 test('an agent direction that walks the whole diagram is coached step by step: a spotlight where it shows it all', () => {
   const all = idsOf(warRoom)
   const walk = { title: 'Launch day', steps: [1, 2, 3, 4, 5].map((i) => ({ layout: 'group', nodeIds: all, caption: `Part ${i} of the launch, all on one slate` })) }

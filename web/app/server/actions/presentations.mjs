@@ -75,7 +75,7 @@ export function qualityOf(row, slate = null) {
       try { return deckQuality(composeDeck(layout, row.direction, { style: row.style || row.direction.style }), row.style || row.direction.style) } catch { /* the steps as saved, below */ }
     }
   }
-  if (!row.direction?.steps && !playsWornStyle(row)) return planQuality(row.viewpoints || [], parsedLayout(row.presentationData), { style: row.style ?? null })
+  if (!row.direction?.steps && !playsWornStyle(row)) return planQuality(row.viewpoints || [], parsedLayout(row.presentationData), { style: row.style ?? null, workshop: slate?.creative?.model?.kind === 'workshop' })
   return presentationQuality({ steps: playsWornStyle(row) ? row.deck.steps : row.viewpoints || [], style: row.style ?? row.deck?.style ?? null, slateStyle: slate?.options?.style ?? null })
 }
 
