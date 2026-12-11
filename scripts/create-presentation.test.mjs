@@ -350,4 +350,7 @@ test('preview content is planned on the server as a draft, never stored and neve
   const create = source.slice(source.indexOf('export async function createPresentationFor'), source.indexOf('method[CONSTANTS.methods.presentations.update]'))
   assert.match(create, /if \(content && !preview\) throw/)
   assert.match(create, /content \? \{ _id: null, shareId: '', options: content\.options \} : await guardPresentation\(shareId, user\._id\)/)
+  // two drafts at once share no flight key (one person's previews of two topics would get one answer)
+  assert.match(create, /content \? await plan\(\) : await singleFlight\(`\$\{user\._id\}:\$\{slate\.shareId\}:create`, plan\)/)
+  assert.doesNotMatch(create, /'draft'/)
 })
