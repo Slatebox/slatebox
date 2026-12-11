@@ -3,10 +3,12 @@
 //
 //   /library/<slug>      a <main id="sb-ssr"> in the served HTML: the item's title, description, outline (a course's
 //                        stops, a deck's step titles, a slate's notes, a component's lanes and cards), author, kind,
-//                        updated date and its Open a copy (or Start course) link. It sits under the boot splash while
-//                        the app loads and is hidden by CSS the moment the app draws (#react-target:not(:empty)), so a
-//                        person never sees it twice. With scripts off, the splash steps aside and it reads as a page.
+//                        updated date and its Open a copy (or Start course) link. It is what a person reads while the
+//                        app loads (over the boot splash) and is hidden by CSS once the app has drawn the page itself
+//                        (html.sb-drawn, imports/api/client/page-drawn.mjs), so a person never sees it twice. With
+//                        scripts off, the splash steps aside and it reads as a page.
 //   /library             the same, listing the items (links), so a crawler finds each one.
+//   /courses             the public courses (links), read while the course catalog loads (not indexed: noindex).
 //   /sitemap.xml         /library and every crawlable item, with its updated date.
 //   /robots.txt          lets crawlers in (not /api, /mcp, /oauth) and names the sitemap.
 //   /library/index.json  the crawlable items as JSON, for an agent.
@@ -19,6 +21,7 @@
 // MIT, runs without Meteor (scripts/crawlable-library.test.mjs); server/seo/meteor.js wires the collections.
 import { LISTED_KINDS, isIndexedItem, plainText, servedVersion } from '../../imports/api/common/library-model.mjs'
 import { courseAuthor, isIndexable, isOpenCourse } from '../../imports/api/common/learn/public-catalog.mjs'
+import { PAGE_LINE as COURSES_LINE, PAGE_TITLE as COURSES_TITLE } from '../../imports/ui/components/learn/catalog/catalogCopy.mjs'
 
 export const CRAWL_PATHS = Object.freeze({ robots: '/robots.txt', sitemap: '/sitemap.xml', index: '/library/index.json' })
 export const OUTLINE_LIMITS = Object.freeze({ entries: 80, text: 200, groups: 24, llms: 100, page: 300 })
@@ -216,13 +219,24 @@ export const OUTLINE_FIELDS = Object.freeze({
 
 // ---- the pages' HTML -----------------------------------------------------------------------------------------------
 
-// Under the boot splash while the app loads (it covers the screen; this box never scrolls the page behind it), gone the
-// moment the app draws anything. With scripts off the splash never lifts, so it steps aside and this reads as a page.
-const SSR_STYLE = '<style>#sb-ssr{position:absolute;inset:0;height:100vh;overflow:hidden;box-sizing:border-box;max-width:46rem;margin:0 auto;padding:32px 24px;font:16px/1.55 Manrope,system-ui,sans-serif;color:#1d2b24}'
-  + '#sb-ssr h1{font-size:1.9rem;line-height:1.2;margin:.2em 0 .4em}#sb-ssr .sb-ssr-kind{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:#53685b}'
+// The page a person reads while the app loads (public pages first paint, 2026-12-11): over the boot splash, it is the
+// first thing drawn (a slow phone read a splash for 9 s before; Lighthouse's LCP was the app's late hero art), and it
+// stays until the app has drawn this page itself (imports/api/client/page-drawn.mjs puts sb-drawn on <html>), so the
+// app's shell or a loading skeleton never replaces words already on screen. Its title is set as large as the app's own
+// (heroTitleLook's top size, never narrower), so the app drawing the same title is no new largest paint. With scripts
+// off the splash steps aside and it reads as an ordinary page.
+export const SSR_STYLE = '<style>#sb-ssr{position:fixed;inset:0;z-index:2;overflow:auto;box-sizing:border-box;padding:32px 24px 64px;background:#f8f7ef;font:16px/1.55 Manrope,system-ui,sans-serif;color:#1d2b24}'
+  + '#sb-ssr.sb-dark{background:#17251f;color:#e7efe7}#sb-ssr .sb-ssr-col{max-width:46rem;margin:0 auto}'
+  + '#sb-ssr h1{font-size:clamp(32px,6vw,58px);font-weight:800;line-height:1.02;letter-spacing:-.025em;margin:.2em 0 .45em}'
+  + '#sb-ssr .sb-ssr-kind{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:#53685b}#sb-ssr.sb-dark .sb-ssr-kind{color:#bdcdbd}'
+  + '#sb-ssr .sb-ssr-lead{font-size:18px}#sb-ssr a{color:inherit}'
   + '#sb-ssr a.sb-ssr-open{display:inline-block;margin:12px 0;padding:10px 18px;border-radius:8px;background:#223e32;color:#fff;text-decoration:none}'
-  + '#react-target:not(:empty)~#sb-ssr{display:none}</style>'
-  + '<noscript><style>#sb-boot{display:none}#sb-ssr{position:static;height:auto;overflow:visible}</style></noscript>'
+  + 'html.sb-drawn #sb-ssr{display:none}</style>'
+  + '<noscript><style>#sb-boot{display:none}#sb-ssr{position:static;overflow:visible}</style></noscript>'
+
+/** The dark colors for someone who chose dark mode (the boot splash's own rule), run as the page is parsed. */
+export const SSR_SCRIPT = '<script>(function(){try{var el=document.getElementById("sb-ssr");'
+  + 'if(el&&localStorage.getItem("mui-mode")==="dark")el.className="sb-dark"}catch(e){}})()</script>'
 
 /**
  * The <main> of an item's page. → '' for anything not readable. `outline` is itemOutline's answer (or null).
@@ -236,7 +250,7 @@ export function itemMainHtml(item, { appOrigin, outline = null }) {
   const parts = [
     `<p class="sb-ssr-kind">${esc(kindWords(item))} · Slatebox library</p>`,
     `<h1>${esc(clip(item.title, 200))}</h1>`,
-    summary ? `<p>${esc(summary)}</p>` : '',
+    summary ? `<p class="sb-ssr-lead">${esc(summary)}</p>` : '',
     description ? `<p>${esc(description)}</p>` : '',
     `<p>By ${esc(authorOf(item))}${updated ? ` · Updated <time datetime="${updated}">${updated.slice(0, 10)}</time>` : ''} · Free to use and change</p>`,
     `<p><a class="sb-ssr-open" href="${esc(openUrl(item, app))}">${openWords(item)}</a></p>`,
@@ -250,7 +264,7 @@ export function itemMainHtml(item, { appOrigin, outline = null }) {
     parts.push('</section>')
   }
   parts.push(`<p><a href="${esc(app)}/library">More in the Slatebox library</a></p>`)
-  return `${SSR_STYLE}<main id="sb-ssr">${parts.filter(Boolean).join('')}</main>`
+  return `${SSR_STYLE}<main id="sb-ssr"><div class="sb-ssr-col">${parts.filter(Boolean).join('')}</div></main>`
 }
 
 /** The <main> of /library: the crawlable items as links, by kind. */
@@ -264,10 +278,23 @@ export function libraryIndexMainHtml(entries, { appOrigin }) {
   }
   const sections = [...byType].map(([type, list]) => `<section><h2>${esc(type)}</h2><ul>${list.map((entry) =>
     `<li><a href="${esc(entry.url)}">${esc(entry.title)}</a>${entry.summary ? ` · ${esc(entry.summary)}` : ''}</li>`).join('')}</ul></section>`)
-  return `${SSR_STYLE}<main id="sb-ssr"><p class="sb-ssr-kind">Slatebox library</p><h1>The Slatebox library</h1>`
+  return `${SSR_STYLE}<main id="sb-ssr"><div class="sb-ssr-col"><p class="sb-ssr-kind">Slatebox library</p><h1>The Slatebox library</h1>`
     + '<p>Free slates, smart components, presentations, infographics and courses. Copy any slate, component, presentation or infographic and make it yours.</p>'
     + sections.join('')
-    + `<p><a href="${esc(app)}${CRAWL_PATHS.index}">Every item as JSON</a></p></main>`
+    + `<p><a href="${esc(app)}${CRAWL_PATHS.index}">Every item as JSON</a></p></div></main>`
+}
+
+/**
+ * The <main> of /courses: the catalog's own title and line (catalogCopy.mjs, the words the app draws), then the public
+ * courses among the crawlable entries, each a link to its page. Shown while the catalog loads; '' with no course.
+ */
+export function coursesMainHtml(entries) {
+  const courses = (entries || []).filter((entry) => entry.kind === 'course').slice(0, 60)
+  if (!courses.length) return ''
+  return `${SSR_STYLE}<main id="sb-ssr"><div class="sb-ssr-col"><p class="sb-ssr-kind">Slatebox Learn</p><h1>${esc(COURSES_TITLE)}</h1>`
+    + `<p class="sb-ssr-lead">${esc(COURSES_LINE)}</p><ul>`
+    + courses.map((entry) => `<li><a href="${esc(entry.url)}">${esc(entry.title)}</a>${entry.summary ? ` · ${esc(entry.summary)}` : ''}</li>`).join('')
+    + '</ul></div></main>'
 }
 
 // ---- JSON-LD -------------------------------------------------------------------------------------------------------

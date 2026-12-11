@@ -1,0 +1,35 @@
+// The hand-off from the server-rendered page to the app (public pages first paint, 2026-12-11). /library,
+// /library/<slug> and /courses arrive with their words in the HTML (server/seo/library-crawl.mjs SSR_STYLE): that page
+// is what a person reads while the app downloads, and it stays on screen until the app has drawn the same page itself,
+// never only its shell or a loading skeleton. The page says so with markPageDrawn (sb-drawn on <html>, and CSS hides
+// the server's page). The enterprise chunk waits for it too on these pages (first-load.mjs afterFirstSlate), so the
+// page's own chunk never shares a slow link with it.
+//
+// A page that never says so (it failed, or the person went elsewhere) still hands off: handOffAfter marks it after
+// `wait` ms, and leaving the first address marks it at once.
+//
+// MIT, no Meteor, no React (scripts/first-load.test.mjs).
+
+export const DRAWN_CLASS = 'sb-drawn'
+/** Whether this page arrived with the server's own page in it (#sb-ssr: /library, an item's page, /courses). */
+export const hasServerPage = (doc = globalThis.document) => Boolean(doc?.getElementById?.('sb-ssr'))
+
+const rootOf = (doc) => doc?.documentElement ?? null
+/** Whether the app has drawn this page (or handed off another way). */
+export const pageDrawn = (doc = globalThis.document) => Boolean(rootOf(doc)?.classList?.contains(DRAWN_CLASS))
+
+/** The app has drawn its page: the server's page goes (CSS), and whatever waited for it may run. Idempotent. */
+export function markPageDrawn(doc = globalThis.document) {
+  const root = rootOf(doc)
+  if (!root?.classList || root.classList.contains(DRAWN_CLASS)) return
+  root.classList.add(DRAWN_CLASS)
+}
+
+/**
+ * The safety net: marks the page drawn after `wait` ms whatever happens. Returns a cancel.
+ * @param {{ setTimeout: Function, clearTimeout: Function, document?: Document }} win
+ */
+export function handOffAfter(win, wait = 12000) {
+  const timer = win.setTimeout(() => markPageDrawn(win.document), wait)
+  return () => win.clearTimeout(timer)
+}

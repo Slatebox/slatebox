@@ -1,7 +1,9 @@
 // What a first visit to a slate waits for, and what it need not (2026-12-06 first-load fix for the launch).
 // /new, its aliases and /canvas/<id> end on a slate: there the chunks the slate asks for one after another are
 // fetched together at start (client/canvas-prefetch.js), and code no first slate needs (the enterprise chunk,
-// client/enterprise.js) waits until the slate has drawn, so it never shares a slow link with the canvas.
+// client/enterprise.js) waits until the slate has drawn, so it never shares a slow link with the canvas. The library,
+// an item's page and /courses wait for their own page the same way (page-drawn.mjs).
+import { hasServerPage, pageDrawn } from './page-drawn.mjs'
 
 // Pages that open a slate: /new (and /start, /canvas/new, which lead there) and /canvas/<id>.
 export const SLATE_PATH = /^\/(new|start|canvas)(\/|$)/
@@ -57,9 +59,11 @@ export function prefetchSlateChunks(mod, chunks = SLATE_CHUNKS) {
 }
 
 /**
- * Runs `run` once: at once on a page that opens no slate; on one that does, when the browser is next idle after
- * the slate has drawn its notes or the start page's job picker shows (or after `wait` ms without either), or at the
- * person's first key or pointer press, whichever comes first.
+ * Runs `run` once: at once on a page that opens no slate and came with no page of the server's; on one that opens a
+ * slate, when the browser is next idle after the slate has drawn its notes or the start page's job picker shows; on
+ * the library, an item's page or /courses (served with their words in the HTML, page-drawn.mjs), when the browser is
+ * next idle after the app has drawn that page itself; or after `wait` ms without either, or at the person's first key
+ * or pointer press, whichever comes first.
  * @param {Window} win
  * @param {() => void} run
  */
@@ -78,7 +82,10 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
     cleanup()
     run()
   }
-  if (!opensSlate(win.location?.pathname)) { go(); return }
+  // a public page served with its words: its own chunk first (the enterprise chunk is 450 KB and 0.6 s of a phone's
+  // main thread, and nothing on these pages needs it before they draw)
+  const serverPage = !opensSlate(win.location?.pathname) && hasServerPage(win.document) && !pageDrawn(win.document)
+  if (!opensSlate(win.location?.pathname) && !serverPage) { go(); return }
   const idle = () => (typeof win.requestIdleCallback === 'function' ? win.requestIdleCallback(go, { timeout: idleTimeout }) : win.setTimeout(go, 200))
   // Drawn: the slate's SVG holds its notes (an empty <svg> comes first, before the board's chunks have arrived), or
   // the SVG has stood for `settle` ms (a slate with few notes).
@@ -97,7 +104,7 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
   const poll = () => {
     timer = null
     if (done) return
-    if (drawn() || picking() || Date.now() - started >= wait) idle()
+    if ((serverPage ? pageDrawn(win.document) : drawn() || picking()) || Date.now() - started >= wait) idle()
     else timer = win.setTimeout(poll, every)
   }
   for (const type of presses) win.addEventListener?.(type, early, true)

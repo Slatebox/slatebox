@@ -141,7 +141,8 @@ export default function Main() {
   const mdmq = useMediaQuery(sbTheme.breakpoints.up('md'))
 
   const slateAccess = useTracker(() => {
-    Meteor.subscribe(CONSTANTS.publications.slateAccess, {})
+    // only with a session: the server publishes nothing to a visitor, so a public page's first round trip skips it
+    if (Meteor.userId()) Meteor.subscribe(CONSTANTS.publications.slateAccess, {})
     return SlateAccess.find().fetch()
   })
 

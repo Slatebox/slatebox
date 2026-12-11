@@ -18,9 +18,10 @@ import { seedShowcase } from '../web/app/server/library/showcase.mjs'
 import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
 import { llmsText, mountAgentDiscovery } from '../web/app/server/mcp/agent-discovery.mjs'
 import {
-  CRAWL_PATHS, crawlCandidates, crawlEntries, isCrawlable, itemMainHtml, itemOutline, libraryIndexJson, libraryIndexMainHtml,
-  llmsLibrarySection, mountLibraryCrawl, robotsText, sitemapXml,
+  CRAWL_PATHS, SSR_SCRIPT, coursesMainHtml, crawlCandidates, crawlEntries, isCrawlable, itemMainHtml, itemOutline, libraryIndexJson,
+  libraryIndexMainHtml, llmsLibrarySection, mountLibraryCrawl, robotsText, sitemapXml,
 } from '../web/app/server/seo/library-crawl.mjs'
+import { PAGE_LINE as COURSES_LINE, PAGE_TITLE as COURSES_TITLE } from '../web/app/imports/ui/components/learn/catalog/catalogCopy.mjs'
 import {
   INDEXNOW_ENDPOINT, INDEXNOW_ROW, configuredKey, createIndexNow, ensureIndexNowKey, indexNowOn, keyFilePath, mountIndexNowKey,
 } from '../web/app/server/seo/indexnow.mjs'
@@ -136,19 +137,49 @@ test("a person's slate lists its notes once, in plain words; its JSON-LD is a Cr
   assert.equal(html.match(/<\/main>/g).length, 1)
 })
 
-test('the page is hidden the moment the app draws, under the splash while it loads, and a page of its own with scripts off', async () => {
+test('the page is what a person reads while the app loads: over the splash, gone once the app has drawn it, a page of its own with scripts off', async () => {
   const world = await makeWorld()
   const { body } = await servePage(world, 'launch-war-room')
-  assert.ok(body.includes('#react-target:not(:empty)~#sb-ssr{display:none}'))
-  assert.ok(body.includes('<noscript><style>#sb-boot{display:none}#sb-ssr{position:static;height:auto;overflow:visible}</style></noscript>'))
-  // it follows #react-target in the body (Meteor writes the dynamic body after the static one) and the splash covers it
+  // public pages first paint (2026-12-11): it covers the boot splash (z-index 1) instead of sitting under it, so the words
+  // are the first thing painted; it stays until the page itself is drawn (html.sb-drawn), not the app's shell
+  assert.match(body, /#sb-ssr\{position:fixed;inset:0;z-index:2;overflow:auto;[^}]*background:#f8f7ef/)
+  assert.ok(body.includes('html.sb-drawn #sb-ssr{display:none}'))
+  assert.doesNotMatch(body, /#react-target:not\(:empty\)~#sb-ssr/, 'the app shell alone (a header, a skeleton) no longer hides it')
+  assert.ok(body.includes('<noscript><style>#sb-boot{display:none}#sb-ssr{position:static;overflow:visible}</style></noscript>'))
+  // the title is drawn at least as large as the course hero's (heroTitleLook: 32px on a phone, up to 58px)
+  assert.match(body, /#sb-ssr h1\{font-size:clamp\(32px,6vw,58px\);font-weight:800/)
+  // it follows #react-target and the splash in the body (Meteor writes the dynamic body after the static one)
   const main = read('web/app/client/main.html')
   assert.ok(main.indexOf('<div id="react-target"></div>') < main.indexOf('<div id="sb-boot"'))
   assert.match(main, /#sb-boot \{ position: fixed; inset: 0; z-index: 1;/)
-  // the server appends it to the body (after the static body), never into #react-target (React would meet foreign nodes)
+  // the server appends it to the body (after the static body), never into #react-target (React would meet foreign nodes),
+  // with the dark-mode line after it (never inside the <main>: its words are escaped text only)
   const startup = read('web/app/server/startup.js')
-  assert.match(startup, /sink\.appendToBody\(main\)/)
+  assert.match(startup, /sink\.appendToBody\(main \+ SSR_SCRIPT\)/)
   assert.doesNotMatch(startup, /renderIntoElementById/)
+  assert.match(SSR_SCRIPT, /^<script>\(function\(\)\{try\{var el=document\.getElementById\("sb-ssr"\);/)
+  assert.match(SSR_SCRIPT, /localStorage\.getItem\("mui-mode"\)==="dark"/)
+  // the app hands off: each public page marks itself drawn, and the shell has a safety net
+  const pages = { 'web/app/imports/ui/pages/LibraryItem.jsx': /if \(settled\) markPageDrawn\(\)/, 'web/app/imports/ui/pages/Library.jsx': /if \(listed\) markPageDrawn\(\)/, 'web/app/imports/ui/pages/Courses.jsx': /if \(shown\) markPageDrawn\(\)/ }
+  for (const [file, rule] of Object.entries(pages)) assert.match(read(file), rule, file)
+  assert.match(read('web/app/client/main.jsx'), /<ServerPageHandOff \/>/)
+})
+
+test('/courses arrives with the catalog words and its public courses as links, read while the catalog loads (noindex stays)', async () => {
+  const world = await makeWorld()
+  const entries = crawlEntries(await world.items.find(crawlCandidates()).toArray(), { appOrigin: APP, siteOrigin: SITE })
+  const html = coursesMainHtml(entries)
+  assert.match(html, /^<style>[\s\S]*<main id="sb-ssr">/)
+  assert.ok(html.includes(`<h1>${COURSES_TITLE}</h1>`))
+  assert.ok(html.includes(COURSES_LINE), 'the same words the app draws')
+  assert.ok(html.includes(`href="${APP}/library/${AI.slug}">AI from 2010 to 2026</a>`))
+  // only courses, and only crawlable ones (the user course not yet indexable stays out)
+  assert.doesNotMatch(html, /sprint-retro|black-holes|indexed-deck/)
+  assert.equal(coursesMainHtml(entries.filter((entry) => entry.kind !== 'course')), '', 'no course: nothing')
+  const evil = coursesMainHtml([{ kind: 'course', url: `${APP}/library/x`, title: '</main><script>x</script>', summary: '<img src=x onerror=1>' }])
+  assert.ok(!evil.includes('<script>') && !evil.includes('<img'), evil)
+  const startup = read('web/app/server/startup.js')
+  assert.match(startup, /if \(pathname === '\/courses'\) \{[\s\S]*?sink\.appendToHead\(coursesAppHead\(pathname\)\)[\s\S]*?coursesMainHtml\(entries\)/)
 })
 
 test('anything not public has no <main>, and a page not indexed carries no JSON-LD', async () => {

@@ -45,6 +45,7 @@ import { automatedBrowser } from '../../api/common/growth.mjs'
 import { readTeamRequest, teamCanvasPath } from '../../api/common/team-start.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
+import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import {
   authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
 } from '../components/library/gallery/galleryCopy.mjs'
@@ -115,6 +116,10 @@ export default function LibraryItem() {
     })
     return () => { gone = true }
   }, [slug])
+
+  // the server's page of this item (its words in the HTML) gives way once the item or its error is drawn (page-drawn.mjs)
+  const settled = Boolean(answer || error || checking)
+  useEffect(() => { if (settled) markPageDrawn() }, [settled])
 
   const item = answer?.item
   const version = answer?.version

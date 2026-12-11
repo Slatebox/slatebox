@@ -30,9 +30,12 @@ export default function MessageListener(props) {
   }
 
   const systemMessages = useTracker(async () => {
-    Meteor.subscribe(CONSTANTS.publications.messages, {
-      types: [CONSTANTS.messageTypes.system],
-    })
+    // only with a session: the server publishes nothing to a visitor (a public page's first round trip skips it)
+    if (Meteor.userId()) {
+      Meteor.subscribe(CONSTANTS.publications.messages, {
+        types: [CONSTANTS.messageTypes.system],
+      })
+    }
     return (
       await Messages.find({
         read: false,

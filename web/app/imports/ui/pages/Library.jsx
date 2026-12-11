@@ -27,6 +27,7 @@ import EnterpriseSlot from '../common/EnterpriseSlot'
 import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '../../api/common/infographics/flag.mjs'
 import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
+import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 
 /**
  * The shared library (library spec §7.1), open to everyone, signed in or not: the smart components, slates and
@@ -47,6 +48,9 @@ export default function Library() {
   const [facets, setFacets] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // the server's page of this library (its words in the HTML) gives way once the first list is here (page-drawn.mjs)
+  const listed = !loading || Boolean(error)
+  useEffect(() => { if (listed) markPageDrawn() }, [listed])
   const asked = useRef(0)
   // Add to project: only for someone with a project they can add to (an editor or more), never on a phone.
   const drives = useEditableProjects()
