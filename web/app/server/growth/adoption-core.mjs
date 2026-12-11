@@ -30,6 +30,18 @@ export function activatedFilter(userId) {
   return { userId, revision: { $gte: 2 }, [`nodes.${ACTIVATED_NOTES - 1}`]: { $exists: true } }
 }
 
+/**
+ * Whether a slate's maker is an outside agent (an MCP client, an API token, a script): the "MCP calls -> a person opens
+ * the slate" read is about those. The app's own agents are left out: a click in Ask Slatebox (tokenId chat:..., firstParty),
+ * the Slatebox agent (builtin, tokenId agent:slatebox:...). Their slates are made for a person already on the canvas and
+ * would make "opened" look higher than outside agents earn.
+ */
+export function isOutsideAgent(actor) {
+  if (actor?.kind !== 'agent' || actor.firstParty === true || actor.builtin) return false
+  const token = typeof actor.tokenId === 'string' ? actor.tokenId : ''
+  return !token.startsWith('chat:') && !token.startsWith('agent:slatebox:')
+}
+
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 const viaLabel = (via) => (AGENT_SLATE_VIAS.includes(via) ? via : 'api')
 
