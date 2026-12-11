@@ -54,7 +54,7 @@ import {
   findPresentationViewpointElements,
   withPresentationTimeout,
 } from './presentations/presentationRuntime.mjs'
-import { completeDeck, isTrivialLayout, planFailureReason } from './presentations/presentationPlan.mjs'
+import { completeDeck, isTrivialLayout, planFailureReason, workshopDeck } from './presentations/presentationPlan.mjs'
 import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
@@ -351,6 +351,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // rendering must not depend on a provider key or a saved deck, and the local sequence
         // stays playable while the planner works.
         const fallback = buildFallbackPresentation(preziData, slate.options.name, { scenes })
+        // A workshop's local sequence plays as a styled deck that keeps its lanes in the host's order: a title, a
+        // push-in per lane, a pull-back and an ending (workshopDeck), as the server's plan of it does.
+        if (scenes.length && !isTrivialLayout(preziData)) {
+          fallback.viewpoints = workshopDeck(fallback.viewpoints, preziData, { name: slate.options.name, scenes, style: slate.options.style }).viewpoints
+        }
         // The local deck, styled: the slate's kind picks its style, composed at once (no AI). A
         // workshop (its lanes are drawn by the host, not notes) and a slate of one or two notes
         // play over the slate's SVG instead.

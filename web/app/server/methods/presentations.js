@@ -16,7 +16,7 @@ import {
   Slates,
   OrganizationSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
@@ -615,14 +615,20 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // within a few seconds; a picture neither finds is the style's own art (a guest, no credits, no
   // key, no network). The model and the image connections come from settings, never from here.
   // A workshop (its lanes are drawn by the host) and a slate of one or two notes play over the
-  // slate's SVG: their plan is kept as planned, with no style.
+  // slate's SVG. A workshop's plan gets the styled wrapper that keeps its lanes in the host's order
+  // (workshopDeck: a title, a push-in per lane, a pull-back, an ending, the style the slate wears);
+  // a slate of a note or two is kept as planned, with no style.
   const styled = !scenes.length && !isTrivialLayout(layout)
+  const wrapped = scenes.length && !isTrivialLayout(layout) ? workshopDeck(plan.viewpoints, layout, { name: slate.name, scenes, style: stored?.options?.style }) : null
   // The quality bar (presentation-quality.mjs): a styled deck that misses it is recomposed once with its failures as
   // feedback; what still fails is kept with the deck as coaching (Ask Slatebox offers each, Keep or Discard), never a
   // refusal. A plain plan is coached toward a styled deck.
-  let record = styled
-    ? pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes, recompose: true })
-    : stampQuality({ viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout, { workshop: scenes.length > 0 }) })
+  let record = stampQuality({ viewpoints: plan.viewpoints, direction: null, style: null, quality: planQuality(plan.viewpoints, layout, { workshop: scenes.length > 0 }) })
+  if (styled) record = pushInDeckRecord({ layout, direction: automatic ? null : plan.direction, name: slate.name, scenes, recompose: true })
+  else if (wrapped) {
+    const worn = stored?.options?.style
+    record = stampQuality({ viewpoints: wrapped.viewpoints, direction: null, style: cleanStyleRef(worn?.id === wrapped.style ? worn : wrapped.style), quality: planQuality(wrapped.viewpoints, layout, { workshop: true, style: wrapped.style }) })
+  }
   // Pictures for every styled deck a signed-in person makes, the AI's or Slatebox's own: the
   // pictures this person's last deck found are reused; the rest are found within the time left.
   const imageTime = pictureTime(Date.now() - started)

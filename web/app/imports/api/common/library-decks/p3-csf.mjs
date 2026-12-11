@@ -201,9 +201,11 @@ function ops() {
 }
 
 const WHEEL_ALL = WHEEL.ids.all
-const orbit = (code, roll) => ({
+// extra: a step that breaks the orbit's pans (a push into the Function's card alone, a pull back out of it)
+const orbit = (code, roll, extra = {}) => ({
   id: `orbit-${code.toLowerCase()}`, move: 'pan', reason: 'follow', focus: [...wheelPart(WHEEL, code), `card-${code.toLowerCase()}`], lit: [...wheelPart(WHEEL, code), ...cardIds(code), WHEEL.ids.hub],
   own: cardIds(code).slice(2), fill: 0.86, roll, kicker: `${fn(code).name}`, narrative: `${fn(code).name}: ${fn(code).outcome}`, phoneFocus: [`card-${code.toLowerCase()}`],
+  ...extra,
 })
 const tierIds = (n) => [`tier-${n}`, `tier-${n}-n`, `tier-${n}-name`, `tier-${n}-body`]
 
@@ -224,11 +226,11 @@ export const P3_CSF = Object.freeze({
     { id: 'govern', move: 'push', reason: 'detail', focus: ['gv-card', WHEEL.ids.hub], lit: ['gv-card', 'gv-new', 'gv-head', 'gv-body', 'gv-quote', 'gv-cite', ...wheelPart(WHEEL, 'GV')], deep: true, fill: 0.84, kicker: 'GOVERN', narrative: 'At the center, and the emphasis of 2.0: strategy, expectations and policy, set and watched.', phoneFocus: ['gv-card'] },
     orbit('ID', -6),
     orbit('PR', -3),
-    orbit('DE', 0),
-    orbit('RS', 3),
+    orbit('DE', 0, { move: 'push', reason: 'detail', focus: ['card-de'], deep: true, fill: 0.8 }),
+    orbit('RS', 3, { move: 'pull' }),
     orbit('RC', 6),
-    { id: 'tiers-low', move: 'pan', reason: 'follow', focus: [...tierIds(1), ...tierIds(2)], lit: ['tier-kicker', ...tierIds(1), ...tierIds(2)], fill: 0.86, kicker: 'Tiers 1 and 2', narrative: 'Tiers describe rigor, from ad hoc to risk informed.', phoneFocus: ['tier-1', 'tier-2'] },
-    { id: 'tiers-high', move: 'pan', reason: 'follow', focus: [...tierIds(3), ...tierIds(4)], lit: ['tier-kicker', ...tierIds(3), ...tierIds(4), 'tier-says', 'tier-cite'], own: ['tier-says', 'tier-cite'], fill: 0.86, kicker: 'Tiers 3 and 4', narrative: 'Up the staircase to repeatable and adaptive. Climb when the risk or a mandate calls for it.', phoneFocus: ['tier-3', 'tier-4'] },
+    { id: 'tiers-low', move: 'pull', reason: 'context', focus: [...tierIds(1), ...tierIds(2), ...tierIds(3), ...tierIds(4)], lit: ['tier-kicker', ...tierIds(1), ...tierIds(2)], fill: 0.88, kicker: 'Tiers 1 and 2', narrative: 'Four Tiers describe rigor. The first two: ad hoc, then risk informed.', phoneFocus: ['tier-1', 'tier-2'] },
+    { id: 'tiers-high', move: 'push', reason: 'follow', focus: [...tierIds(3), ...tierIds(4)], lit: ['tier-kicker', ...tierIds(3), ...tierIds(4), 'tier-says', 'tier-cite'], own: ['tier-says', 'tier-cite'], fill: 0.86, kicker: 'Tiers 3 and 4', narrative: 'Up the staircase to repeatable and adaptive. Climb when the risk or a mandate calls for it.', phoneFocus: ['tier-3', 'tier-4'] },
     { id: 'profile-current', move: 'zoom', reason: 'compare', focus: [...CURRENT.ids.all, 'prof-cur', 'prof-cur-body', 'prof-gap'], lit: ['prof-kicker', ...CURRENT.ids.all, 'prof-cur', 'prof-cur-body'], hide: [...TARGET.ids.all, 'prof-tgt', 'prof-tgt-body', 'prof-gap', 'prof-cite'], fill: 0.88, kicker: 'Current Profile', narrative: 'Where you are: the outcomes you achieve today. In this example, three Functions are not met yet.', phoneFocus: CURRENT.ids.all },
     { id: 'profile-target', move: 'hold', reason: 'compare', focus: [...TARGET.ids.all, 'prof-tgt', 'prof-tgt-body', 'prof-gap'], lit: ['prof-kicker', ...TARGET.ids.all, 'prof-tgt', 'prof-tgt-body', 'prof-gap', 'prof-cite'], hide: [...CURRENT.ids.all, 'prof-cur', 'prof-cur-body'], own: ['prof-gap', 'prof-cite'], fill: 0.88, kicker: 'Target Profile', narrative: 'Where you are going. The gap between the two wheels is your action plan.', phoneFocus: TARGET.ids.all },
     { id: 'quick-start', move: 'pan', reason: 'arrive', focus: ['q-kicker', 'q-head', 'q-1-n', 'q-5-n', 'q-1-text', 'q-cite'], lit: ['q-kicker', 'q-head', 'q-cite', ...[1, 2, 3, 4, 5].flatMap((k) => [`q-${k}-n`, `q-${k}-text`, `q-${k}-code`])], fill: 0.88, kicker: 'Start here', narrative: 'For a small business: five actions from NIST’s quick-start guide.', phoneFocus: ['q-head', 'q-1-n', 'q-2-text', 'q-3-n'] },

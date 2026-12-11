@@ -6,7 +6,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
-import { STYLE_IDS } from '../../imports/ui/components/presentations/presentationStyles.mjs'
+import { STYLE_IDS, cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { MAX_REFINEMENT_CHARS } from '../methods/presentationRequest.mjs'
 import { LAYOUTS } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { wearDeckOnSlate, wornSlateSet } from '../methods/presentationDeck.mjs'
@@ -23,7 +23,7 @@ import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, notesForSteps, withNote
 import { applyCoaching, checklistOf, presentationQuality, stampQuality, storedQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { composeDeck, deckQuality } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
-import { planQuality } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { planQuality, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import { playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 
 const hex = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
@@ -411,6 +411,17 @@ export const presentationsCoach = defineAction({
     const change = suggestion.change || {}
     const worn = playsWornStyle(row)
     const layout = parsedLayout(row.presentationData)
+    // A workshop's plan: the styled wrapper that keeps the host's lanes in their order (a title, a push-in per lane, a
+    // pull-back, an ending, the style the slate wears). Composing it as Slatebox's own deck would drop the lanes.
+    if (change.kind === 'lanes') {
+      if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
+      const slateStyle = ctx.resource?.options?.style
+      const wrapped = workshopDeck(row.viewpoints || [], layout, { name: ctx.resource?.options?.name || row.name || '', style: slateStyle })
+      const style = cleanStyleRef(slateStyle?.id === wrapped.style ? slateStyle : wrapped.style)
+      const set = stampQuality({ viewpoints: wrapped.viewpoints, direction: null, style, quality: planQuality(wrapped.viewpoints, layout, { workshop: true, style: wrapped.style }) })
+      await deps.savePresentation(row._id, set)
+      return deckSummary({ ...row, ...set }, ctx.resource, { withNotes: true })
+    }
     // A plain plan (no art direction): Slatebox's own direction for the slate, with its push-ins, a title and an ending.
     if (change.kind === 'compose' || (change.kind === 'style' && !row.direction?.steps)) {
       if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')

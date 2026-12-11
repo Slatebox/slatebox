@@ -10,7 +10,7 @@
 //
 // A deck entry: { slug, title, summary, description, background, ops(), steps, attribution }.
 //   ops()  the applier operations that draw the slate (notes first, then lines; any count, run 50 at a time)
-//   steps  [{ id, move, reason, focus: [ids], lit?: [ids] | 'all', own?: [ids], hide?: [ids], fill?, roll?, deep?,
+//   steps  [{ id, move, reason, focus: [ids] | 'all', layout?, lit?: [ids] | 'all', own?: [ids], hide?: [ids], fill?, roll?, deep?,
 //            duration?, kicker?, narrative, phoneFocus?: [ids] }]
 //          focus: the notes the camera frames (their union box, padded); lit: the notes at full strength (default the
 //          focus); own: notes that come in once the camera lands; hide: notes not shown on this step; phoneFocus: what a
@@ -158,7 +158,9 @@ const litOf = (step, boxes) => (step.lit === 'all' ? 'all' : withWords([...(step
 export function deckOf(entry, slate, { credits = {} } = {}) {
   const boxes = boxesOf(slate)
   const all = [...boxes.keys()]
-  const steps = entry.steps.map((step) => {
+  const steps = entry.steps.map((entryStep) => {
+    // focus 'all': the whole drawn slate (a title step's establishing shot)
+    const step = entryStep.focus === 'all' ? { ...entryStep, focus: all } : entryStep
     const box = unionBox(boxes, step.focus, step.pad ?? 40)
     const lit = litOf(step, boxes)
     const shown = lit === 'all' ? all : lit

@@ -126,9 +126,11 @@ function ops() {
   return out
 }
 
-const principleStep = (k, { move = 'pan', reason = 'follow', roll = 0, deep = false, fill = 0.9 } = {}) => ({
-  id: `principle-${k + 1}`, move, reason, focus: [pid(k)], lit: cardIds(k), own: exampleIds(k), roll, fill, ...(deep && { deep: true }),
-  kicker: `${k + 1}. ${PRINCIPLES[k].name}`, narrative: `${k + 1}. ${PRINCIPLES[k].name}. ${PRINCIPLES[k].gist}`, phoneFocus: [pid(k)],
+// The kicker names the principle; the caption is its gist (never the name twice: at most 30 words a step).
+// focus: what the camera frames instead of the whole card (a push into its before and after).
+const principleStep = (k, { move = 'pan', reason = 'follow', roll = 0, deep = false, fill = 0.9, focus = null } = {}) => ({
+  id: `principle-${k + 1}`, move, reason, focus: focus || [pid(k)], lit: cardIds(k), own: exampleIds(k), roll, fill, ...(deep && { deep: true }),
+  kicker: `${k + 1}. ${PRINCIPLES[k].name}`, narrative: PRINCIPLES[k].gist, phoneFocus: [pid(k)],
 })
 const ALL_CARDS = PRINCIPLES.map((_, k) => pid(k))
 const FIVE_IDS = ['five-kicker', 'five-head', 'five-says', ...[1, 2, 3, 4, 5].flatMap((n) => [`five-${n}`, `five-${n}-n`])]
@@ -152,7 +154,7 @@ export const P6_GOVUK = Object.freeze({
     principleStep(3, { move: 'zoom', reason: 'detail' }),
     principleStep(4),
     principleStep(5, { roll: -2 }),
-    principleStep(6, { move: 'pan', reason: 'compare' }),
+    principleStep(6, { move: 'push', reason: 'compare', deep: true, focus: exampleIds(6) }),
     principleStep(7),
     principleStep(8, { move: 'zoom', reason: 'connect', roll: 2 }),
     principleStep(9),
