@@ -820,8 +820,10 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
     },
   }
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, fn)
-  const made = await singleFlight(`${user._id}:${slate.shareId || 'draft'}:create`, () =>
-    analyzePresentation(args, user, stored, layout, counted, { brief, persist: !preview, keyed: false }))
+  // A draft has no address to share a flight on: two previews of different topics at once are two plans, never one
+  // answer handed to both.
+  const plan = () => analyzePresentation(args, user, stored, layout, counted, { brief, persist: !preview, keyed: false })
+  const made = content ? await plan() : await singleFlight(`${user._id}:${slate.shareId}:create`, plan)
   let row = { _id: made.presentationId, version: made.version, name: made.name, isPublished: false,
     viewpoints: made.viewpoints, direction: made.direction, style: made.style, speakerNotes: made.speakerNotes || [], presentationData: layout, userId: user._id, quality: made.quality ?? null }
   if (style && row.direction?.steps) {
