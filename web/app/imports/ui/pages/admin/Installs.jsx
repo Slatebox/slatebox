@@ -196,8 +196,9 @@ function InstallCount() {
       {data && data.on === false && <Typography variant="body2" color="text.secondary">The install count is kept on Slatebox Cloud only.</Typography>}
       {data && data.on && (
         <Box data-installs-pings="">
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(5, 1fr)' }, gap: 2, mb: 2 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(6, 1fr)' }, gap: 2, mb: 2 }}>
             <Stat value={data.week.active} label="Running, last 7 days" note="sent the weekly ping" />
+            <Stat value={data.week.previewed ?? 0} label="Plans shown, 7 days" note={`${num(data.today.previewed ?? 0)} today`} />
             <Stat value={data.week.started} label="Installs started, 7 days" note={`${num(data.today.started)} today`} />
             <Stat value={data.week.completed} label="Finished, 7 days" note={`${num(data.today.completed)} today`} />
             <Stat value={data.week.failed} label="Failed, 7 days" note={`${num(data.today.failed)} today`} />

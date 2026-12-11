@@ -65,7 +65,10 @@ function response() {
 
 test('a ping holds exactly these fields; anything else is refused', () => {
   assert.deepEqual(FIELDS, ['event', 'version', 'installerVersion', 'method', 'os', 'arch', 'installId', 'outcome', 'step', 'seats'])
-  assert.deepEqual(EVENTS, ['install_started', 'install_completed', 'upgrade_completed', 'active'])
+  // install_previewed (adoption metrics 2026-12-11): the plan shown, before anyone approved it
+  assert.deepEqual(EVENTS, ['install_previewed', 'install_started', 'install_completed', 'upgrade_completed', 'active'])
+  assert.deepEqual(readPing(started({ event: 'install_previewed' })), started({ event: 'install_previewed' }))
+  assert.throws(() => readPing(started({ event: 'install_previewed', outcome: 'ok' })), (e) => e instanceof PingError && e.message.startsWith('outcome:'))
   assert.deepEqual(readPing(started()), started())
   assert.deepEqual(readPing(active()), active())
   assert.deepEqual(readPing(started({ event: 'install_completed', outcome: 'fail', step: 'health' })), started({ event: 'install_completed', outcome: 'fail', step: 'health' }))
@@ -121,6 +124,8 @@ test('the view: counts only, today and 7 days, failures by step, running install
   now = T0 - 10 * DAY
   await pings.record(started())
   now = T0 - 60_000
+  await pings.record(started({ event: 'install_previewed' }))
+  await pings.record(started({ installId: ID2, event: 'install_previewed' }))
   await pings.record(started())
   await pings.record(started({ event: 'install_completed', outcome: 'ok' }))
   await pings.record(started({ event: 'upgrade_completed', outcome: 'fail', step: 'health' }))
@@ -128,7 +133,8 @@ test('the view: counts only, today and 7 days, failures by step, running install
   now = T0
   const view = await pings.view()
   assert.equal(view.on, true)
-  assert.deepEqual(view.today, { started: 1, completed: 1, failed: 0, upgrades: 0, upgradeFailed: 1, failedSteps: [{ value: 'health', count: 1 }] })
+  assert.deepEqual(view.today, { previewed: 2, started: 1, completed: 1, failed: 0, upgrades: 0, upgradeFailed: 1, failedSteps: [{ value: 'health', count: 1 }] })
+  assert.equal(view.week.previewed, 2, 'plans shown: two looked, one went on')
   assert.equal(view.week.started, 2, 'the one 10 days ago is not in the week')
   assert.equal(view.week.failed, 1)
   assert.deepEqual(view.week.failedSteps, [{ value: 'health', count: 1 }, { value: 'pull', count: 1 }])

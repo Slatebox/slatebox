@@ -44,7 +44,7 @@ async function accessFor(user, { id, shareId, routeKey, readOnly, projectKey } =
 // owner for Team from a shared slate. The growth signal above stays identity-free.
 function arrived(user, access, personKey, readOnly) {
   if (readOnly === true || access?.code !== 'ok' || !access.slateId) return
-  growthArrive({ slateId: String(access.slateId), personKey, member: Boolean(user && !user.isAnonymous) })
+  growthArrive({ slateId: String(access.slateId), personKey, member: Boolean(user && !user.isAnonymous), userId: user?._id || null })
   slateLive.note({ slateId: String(access.slateId), personKey, userId: user?._id || null, guest: !(user && !user.isAnonymous) })
 }
 

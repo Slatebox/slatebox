@@ -36,7 +36,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   SAVE_CARD_STEPS, readSaveCardKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
@@ -82,6 +82,9 @@ export const RECHECK_MS = 10 * 60_000
 // past it a new label counts as 'other', so made-up labels cannot fill the database with rows
 export const LABELS_PER_DAY = 300
 const DAY = 86_400_000
+// what an account's state read (io.state) can say it has done: the funnel's slate, share and invite, and the side step
+// activated (a slate of its own with ACTIVATED_NOTES or more notes, changed after it was made)
+const STATE_STEPS = Object.freeze(['slate', 'share', 'invite', ...ACTIVATION_STEPS])
 const NO_CAMPAIGN = '-'
 const NO_KIND = '-'
 
@@ -137,7 +140,7 @@ export function readVisit(input) {
 /**
  * The recorder.
  * stores: { events, days, people } (raw Mongo collections)
- * io: { account(userId) -> { createdAt, isAnonymous } | null, state(userId) -> { slate, share, invite, paid: { kind: bool } },
+ * io: { account(userId) -> { createdAt, isAnonymous } | null, state(userId) -> { slate, share, invite, activated, paid: { kind: bool } },
  *       keepFirstTouch(userId, { source, campaign, day, probe? }) (optional), forgetFirstTouch(userId) (optional),
  *       signupKeys(userId) -> [hashed identity] (optional: without it, or with none, a sign-up counts once per account) }
  * signups: the raw collection of sign-up identity rows (optional, see the top of this file).
@@ -378,14 +381,14 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     const marked = person.steps || {}
     const open = person.source === EXISTING
       ? PAID_KINDS.some((kind) => !marked[`paid_${kind}`])
-      : ['slate', 'share', 'invite'].some((step) => !marked[step]) || PAID_KINDS.some((kind) => !marked[`paid_${kind}`])
+      : [...STATE_STEPS].some((step) => !marked[step]) || PAID_KINDS.some((kind) => !marked[`paid_${kind}`])
     const last = checked.get(person._id)
     if (!open || (last !== undefined && now() - last < recheckMs)) return counted
     checked.delete(person._id)
     checked.set(person._id, now())
     if (checked.size > remembered) checked.delete(checked.keys().next().value)
     const state = (await io.state(person._id)) || {}
-    for (const step of ['slate', 'share', 'invite']) if (state[step] && (await reach(person, step))) counted.push(step)
+    for (const step of STATE_STEPS) if (state[step] && (await reach(person, step))) counted.push(step)
     for (const kind of PAID_KINDS) if (state.paid?.[kind] && (await reach(person, 'paid', kind))) counted.push(`paid:${kind}`)
     return counted
   }

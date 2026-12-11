@@ -91,18 +91,20 @@ test('the payload: exactly these fields, a failure names only its step', () => {
   assert.equal(slateboxVersionOf('registry.example.com:5000/me/slatebox@sha256:' + 'a'.repeat(64)), 'custom')
 })
 
-test('an install from npm: the plan says it, then install_started and install_completed with one random id, and nothing else', async () => {
+test('an install from npm: the plan says it, then install_previewed, install_started and install_completed with one random id, and nothing else', async () => {
   const { docker, home } = setup()
   const { pings, fetch } = cloud()
   const result = await cli(['install', ...BASE, '--yes'], { run: docker.run, home, fetch, io: NPM })
   assert.equal(result.code, 0, result.stderr)
   assert.match(result.stdout, /Privacy:\s+Sends an anonymous install count \(version, OS, a random id\)\. Turn off: --no-telemetry\./)
-  assert.deepEqual(pings.map(p => p.body.event), ['install_started', 'install_completed'])
-  const [started, completed] = pings.map(p => p.body)
+  assert.deepEqual(pings.map(p => p.body.event), ['install_previewed', 'install_started', 'install_completed'])
+  const [previewed, started, completed] = pings.map(p => p.body)
   assert.match(started.installId, UUID)
+  assert.equal(previewed.installId, started.installId, 'the plan shown and the install started name the same install')
   assert.equal(completed.installId, started.installId)
   assert.equal(completed.outcome, 'ok')
-  for (const body of [started, completed]) {
+  assert.equal(previewed.outcome, undefined)
+  for (const body of [previewed, started, completed]) {
     assert.equal(body.method, 'npx')
     assert.equal(body.installerVersion, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)
     for (const key of Object.keys(body)) assert.ok(['event', 'version', 'installerVersion', 'method', 'os', 'arch', 'installId', 'outcome', 'step'].includes(key), key)
@@ -122,7 +124,7 @@ test('an install from npm: the plan says it, then install_started and install_co
   // The same answers again: nothing to change, nothing sent.
   const again = await cli(['install', '--image', IMAGE, '--yes'], { run: docker.run, home, fetch, io: NPM })
   assert.equal(again.code, 0, again.stderr)
-  assert.equal(pings.length, 2)
+  assert.equal(pings.length, 3)
 })
 
 test('--no-telemetry: nothing is sent, the plan says it is off, and the record and the container keep it off', async () => {
@@ -205,6 +207,18 @@ test('an export says the line too: the installer sends nothing, but the server i
   assert.equal(parseEnvFile(readFileSync(join(home, 'export-off', 'slatebox.env'), 'utf8')).SLATEBOX_TELEMETRY, 'off', 'the exported server is told')
 })
 
+test('a plan shown and not approved: install_previewed only, and nothing is written', async () => {
+  const { docker, home } = setup()
+  const { pings, fetch } = cloud()
+  // no --yes and no terminal: the run stops at the plan (it needs a person's yes), as someone who looked and quit
+  const result = await cli(['install', ...BASE, '--json'], { run: docker.run, home, fetch, io: NPM })
+  assert.notEqual(result.code, 0)
+  assert.deepEqual(pings.map(p => p.body.event), ['install_previewed'])
+  assert.match(pings[0].body.installId, UUID)
+  for (const key of Object.keys(pings[0].body)) assert.ok(['event', 'version', 'installerVersion', 'method', 'os', 'arch', 'installId'].includes(key), key)
+  assert.equal(existsSync(join(home, 'installs', 'slatebox', TELEMETRY_FILE)), false, 'the id is kept only once a plan is approved')
+})
+
 test('a plan only (--dry-run) shows the line and sends nothing', async () => {
   const { docker, home } = setup()
   const { pings, fetch } = cloud()
@@ -227,7 +241,7 @@ test('Slatebox Cloud that refuses, throws or never answers never changes the ins
     const result = await cli(['install', ...BASE, '--yes', '--json'], { run: docker.run, home, fetch, io: { fromNpm: true, telemetryFlush: 300 } })
     assert.equal(result.code, 0, `${name}: ${result.stderr}`)
     assert.equal(result.events.at(-1).event, 'done', name)
-    assert.equal(pings.length, 2, name)
+    assert.equal(pings.length, 3, name)
     assert.ok(Date.now() - started < 10_000, `${name} took ${Date.now() - started} ms`)
     assert.ok(!result.events.some(event => event.event === 'error'), name)
   }
@@ -240,8 +254,8 @@ test('an install that fails says which step, and keeps its own exit code', async
   const { pings, fetch } = cloud()
   const result = await cli([...BASE, '--port', '17556', '--yes', '--json', '--health-timeout', '5'], { run: docker.run, home, fetch, io: NPM })
   assert.equal(result.code, 5, result.stderr)
-  assert.deepEqual(pings.map(p => p.body.event), ['install_started', 'install_completed'])
-  const failed = pings[1].body
+  assert.deepEqual(pings.map(p => p.body.event), ['install_previewed', 'install_started', 'install_completed'])
+  const failed = pings[2].body
   assert.equal(failed.outcome, 'fail')
   assert.match(failed.step, /^[a-z][a-z0-9-]{0,39}$/)
   const steps = result.events.filter(event => event.event === 'step')
@@ -256,10 +270,10 @@ test('upgrade: upgrade_completed ok with the install\'s id; a failed upgrade say
   docker.addImage('slatebox-test:2')
   const up = await cli(['upgrade', '--to', 'slatebox-test:2', '--yes'], { run: docker.run, home, fetch, io: NPM })
   assert.equal(up.code, 0, up.stderr)
-  assert.deepEqual(pings.slice(2).map(p => [p.body.event, p.body.outcome, p.body.installId]), [['upgrade_completed', 'ok', id]])
+  assert.deepEqual(pings.slice(3).map(p => [p.body.event, p.body.outcome, p.body.installId]), [['upgrade_completed', 'ok', id]])
   const same = await cli(['upgrade', '--to', 'slatebox-test:2', '--yes'], { run: docker.run, home, fetch, io: NPM })
   assert.equal(same.code, 0, same.stderr)
-  assert.equal(pings.length, 3, 'nothing to change: nothing sent')
+  assert.equal(pings.length, 4, 'nothing to change: nothing sent')
   docker.addImage('slatebox-test:broken')
   const bad = await cli(['upgrade', '--to', 'slatebox-test:broken', '--yes', '--json'], { run: docker.run, home, fetch, io: NPM })
   assert.equal(bad.code, 5, bad.stderr)

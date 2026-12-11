@@ -284,7 +284,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // the guest save card's context and outcome (save-v2, 2026-12-10, growth-prompts.test.mjs)
     'save-card-shown', 'save-card-outcome',
     // the owner's worked-together card shown, Add to my team, Start a project (team-from-slate.test.mjs)
-    'together-card-shown', 'together-card-added', 'together-card-project'])
+    'together-card-shown', 'together-card-added', 'together-card-project',
+    // a slate of their own with 3 or more notes, changed after it was made, once per account (adoption-metrics.test.mjs)
+    'activated'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)

@@ -9,6 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
+import { activatedFilter, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
 import { SAVE_CARD_STEPS, readSaveCardKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
@@ -68,8 +69,10 @@ const io = {
     const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, 'pro.status': 1 } })
     if (!user) return null
     const owner = Boolean(user.orgId && user.isOrgOwner)
-    const [slate, sharedSlate, namedGrant, published, teammate, business, topup, ownKey] = await Promise.all([
+    const [slate, activated, sharedSlate, namedGrant, published, teammate, business, topup, ownKey] = await Promise.all([
       exists(Slates, { userId }),
+      // activated (growth.mjs ACTIVATION_STEPS): a slate of theirs with ACTIVATED_NOTES or more notes, saved again after it was made
+      exists(Slates, activatedFilter(userId)),
       // a new slate is private (private-slate-document.mjs): public or unlisted is a choice to share
       exists(Slates, { userId, $or: [{ 'options.isPublic': true }, { 'options.isUnlisted': true }] }),
       exists(SlateAccess, { owningUserId: userId, type: 'private' }),
@@ -81,6 +84,7 @@ const io = {
     ])
     return {
       slate,
+      activated,
       share: sharedSlate || namedGrant || published,
       invite: teammate,
       paid: { business, pro: LIVE.includes(user.pro?.status), topup, ownkey: ownKey },
@@ -120,8 +124,23 @@ const together = createTogether({
   ownerOf: async (slateId) => (await raw(Slates).findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null,
   record: ({ ownerId, kind }) => growth.step({ userId: ownerId, step: 'together', kind }),
 })
+// Agent-made slates and whether a person opened them (adoption-core.mjs): one row per slate an agent made, no account id
+const GrowthAgentSlates = new Mongo.Collection('growthAgentSlates')
+const agentSlateRows = GrowthAgentSlates.rawCollection()
+const agentSlates = createAgentSlates({
+  rows: agentSlateRows,
+  on,
+  ownerOf: async (slateId) => (await raw(Slates).findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null,
+})
 export function growthArrive(arrival) {
   together.arrive(arrival)
+  // { slateId, userId }: the slate's owner or someone else opened an agent-made slate on the canvas
+  agentSlates.opened(arrival)
+}
+
+/** An agent made a slate (slate-save.js, after the save core stored it): { slateId, via }. Never throws, never waits the caller. */
+export function growthAgentSlateMade(input) {
+  agentSlates.made(input)
 }
 
 export const promptThrottle = createDailyOnce()
@@ -311,4 +330,5 @@ Meteor.startup(() => {
     .then((made) => { if (made !== null) console.log(`[growth] sign-up identities backfilled: ${made}`) })
     .catch((error) => console.warn(`growth: indexes not made (${error.message})`))
   ensureTogetherIndexes(togetherRooms).catch((error) => console.warn(`growth: together index not made (${error.message})`))
+  ensureAgentSlateIndexes(agentSlateRows).catch((error) => console.warn(`growth: agent slate indexes not made (${error.message})`))
 })

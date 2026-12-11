@@ -4,8 +4,8 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Slates } from '../imports/api/common/models'
 import { createSlateSaveCore } from './slate-save-core.mjs'
-import { growthStep } from './growth/meteor'
-import { audit } from './audit/recorder.mjs'
+import { growthAgentSlateMade, growthStep } from './growth/meteor'
+import { audit, auditContext, viaOf } from './audit/recorder.mjs'
 import { slateWriteEntries } from './audit/slate-entries.mjs'
 import { releaseUploads } from './upload-removal'
 import { recipeHooks } from './recipes-hooks.mjs'
@@ -27,12 +27,18 @@ const logSlateWrite = (change) => {
 
 // A slate a person or guest made counts towards the growth funnel's "first slate" (server/growth,
 // Slatebox Cloud only). Inside a caller's transaction it is left to the account's next report.
+// A slate an agent made is noted (growthAgentSlateMade), so the funnel can tell whether a person opens it.
 const countingFirstSlate = (core) => ({
   ...core,
   async create(request) {
     const result = await core.create(request)
     const actor = request?.actor
     if (result?.created && !request.session && (actor?.kind === 'person' || actor?.kind === 'guest')) growthStep(actor.userId, 'slate')
+    // and a slate an agent made (MCP, the API or a script): whether a person ever opens it (growth/adoption-core.mjs)
+    if (result?.created && actor?.kind === 'agent' && result.slate?._id) {
+      const context = auditContext()
+      growthAgentSlateMade({ slateId: String(result.slate._id), via: viaOf(context?.principal, context) })
+    }
     return result
   },
 })

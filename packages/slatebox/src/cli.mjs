@@ -33,7 +33,7 @@ import { PHONES_USAGE, phoneLines, phonesCommand } from './phones.mjs'
 import { TUNNEL_USAGE, addressChange, tunnelCommand } from './tunnel.mjs'
 import { REGISTER_USAGE, readRegistration, refreshAfterUpgrade, registerCommand, registrationChoice, registrationStep } from './register.mjs'
 import { runAs, setRunAs } from './invocation.mjs'
-import { flushPings, planLine, sendPing, slateboxVersionOf, telemetryChoice, installIdFor, TELEMETRY_LINE } from './telemetry.mjs'
+import { flushPings, planLine, sendPing, slateboxVersionOf, telemetryChoice, installIdFor, previewInstallId, TELEMETRY_LINE } from './telemetry.mjs'
 
 const PKG = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
@@ -142,7 +142,8 @@ With --yes, --json, an agent, or nobody to ask, nothing is asked and nothing is 
   The server never sends it again. Remove it: slatebox register --off, or Admin › Registration.
 
 Install count (anonymous, on by default): ${TELEMETRY_LINE}
-  It sends when an install starts, finishes (ok, or the step that failed) or is upgraded: the
+  It sends when an install's plan is shown, when it starts, finishes (ok, or the step that
+  failed) or is upgraded: the
   Slatebox and installer versions, npx, this computer's OS and processor type, and a random id
   made here. The server sends the same once a week, with its count of people as a range. No
   email, host name or address. Off: --no-telemetry, SLATEBOX_TELEMETRY=0 or DO_NOT_TRACK=1 (the
@@ -374,6 +375,13 @@ export async function main(argv, io = {}) {
       if (line) plan.telemetry = line
     }
     out.event({ event: 'plan', ...plan })
+    // The plan of an install is on screen (once a run; never for a plan only run): install_previewed, so the count can
+    // say how many looked at a plan and stopped. Its id is kept only if the plan is approved (ctx.confirm).
+    if (countsAsInstall(plan) && !ctx.telemetryPreviewed) {
+      ctx.telemetryPreviewed = true
+      ctx.telemetryPreviewId = previewInstallId(ctx.home, plan.name)
+      sendPing(ctx, { event: 'install_previewed', version: slateboxVersionOf(plan.image?.ref || ctx.answers?.image), installId: ctx.telemetryPreviewId })
+    }
     if (ctx.rich) {
       // The wizard shows the plan as its review (ctx.confirm); a plan only run shows it all here.
       // (A plan only run has no review to press d in: no hint, and every file and command follows.)
@@ -386,12 +394,14 @@ export async function main(argv, io = {}) {
     if (json) io.stderr.write(redactor.redact(text) + '\n')
     else out.say(`\n${text}\n`)
   }
+  // An install's plan the install count follows (slatebox install, not a plan only run, not an export)
+  const countsAsInstall = plan => Boolean(ctx.telemetry?.on && ctx.command === 'install' && !ctx.planOnly && ['install', 'change'].includes(plan.action) && plan.target !== 'export')
   ctx.confirm = async plan => {
     await approve(plan)
     // The plan is approved: an install starts (once, and only for slatebox install).
-    if (ctx.telemetry?.on && ctx.command === 'install' && !ctx.planOnly && !ctx.telemetryStarted && ['install', 'change'].includes(plan.action) && plan.target !== 'export') {
+    if (countsAsInstall(plan) && !ctx.telemetryStarted) {
       ctx.telemetryStarted = true
-      ctx.telemetryInstallId = installIdFor(ctx.home, plan.name)
+      ctx.telemetryInstallId = installIdFor(ctx.home, plan.name, ctx.telemetryPreviewId)
       ctx.telemetryVersion = slateboxVersionOf(plan.image?.ref || ctx.answers?.image)
       sendPing(ctx, { event: 'install_started', version: ctx.telemetryVersion, installId: ctx.telemetryInstallId })
     }

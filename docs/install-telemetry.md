@@ -14,6 +14,7 @@ To `POST https://app.slatebox.com/api/install-ping`, one small JSON object per e
 
 | Event | Sent by | When |
 | --- | --- | --- |
+| `install_previewed` | the installer | when it shows the plan of `npx slatebox install`, before you approve it (not for `--dry-run` or `slatebox plan`) |
 | `install_started` | the installer | after you approve the plan of `npx slatebox install` |
 | `install_completed` | the installer | when the install ends: `outcome` `ok`, or `fail` with the failing step's name |
 | `upgrade_completed` | the installer | after `npx slatebox upgrade` changed something: `ok`, or `fail` with the step |
@@ -23,7 +24,7 @@ Every field, and nothing else (Slatebox Cloud refuses any other field):
 
 | Field | Example | |
 | --- | --- | --- |
-| `event` | `install_started` | one of the four above |
+| `event` | `install_started` | one of the five above |
 | `version` | `2.17.14` | the Slatebox version installed or running |
 | `installerVersion` | `0.5.7` | the installer's version (not in `active`) |
 | `method` | `npx` | how it was installed: `npx`, `docker` or `compose` |
