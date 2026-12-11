@@ -62,6 +62,7 @@ import { SignInProblem } from './oauth.mjs'
 import { KEY_PATTERN } from './signin.mjs'
 import { asksForChange, asksToSendSlate, capabilitySummary, defaultPolicy, destructiveArgs, normalizeTools, plainText, POLICIES, reconcile, sendSlatePointer } from './tools.mjs'
 import { quarantine, safeLink } from './results.mjs'
+import { anyPictures, settleAgentPictures } from './result-pictures.mjs'
 import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
@@ -358,6 +359,9 @@ export function createConnectorService({
   onAccount = () => {}, // ({ ref, userId, address, account: { uid, aid } }): whose vendor account a sign-in is, as discovery learns it (vendor-accounts.mjs)
   policy = async () => null, // async (userId, { feature, server }) -> null | { rule, reason }: the person's team's agent policy (web/app/server/agent-policy/hooks.mjs)
   placeMemory = createPlaceMemory({ hidden: hiddenMemoryStore(), resumes: memoryStore() }), // place-memory.mjs: the Connect rows each person hid, and Connect's way back into a card
+  // The app's photo service (server/actions/mount.js deps.photos: cleanPicture, store, remove): an
+  // answer's pictures land as photo notes (result-pictures.mjs). Without one they are left out and said.
+  photos = null,
 }) {
   // How many outside reaches each person has running now: a few at once, never a flood.
   const running = new Map()
@@ -1030,6 +1034,13 @@ export function createConnectorService({
     const runId = newId('r')
     const agent = connectorPrincipal(doc, runId)
     let outcome = 'stopped'
+    // Pictures this ask stored (result-pictures.mjs), removed again when their notes are not placed.
+    let storedPictures = []
+    const forgetPictures = async () => {
+      const keys = storedPictures
+      storedPictures = []
+      await Promise.all(keys.map((key) => photos?.remove(key).catch(() => {})))
+    }
     // Its greeting pointer goes: the run's pointer is the agent's one pointer from here on.
     await presence.end('hello:' + doc._id, 'done').catch(() => {})
     try {
@@ -1278,10 +1289,21 @@ export function createConnectorService({
         return { groups: trimmed.groups, say, entries, left, proposals }
       }, { userId: principal.userId, shareId: slate.shareId })
       const left = [...new Set([...result.entries.flatMap((entry) => entry.result.left), ...(result.left || [])])]
+      // Pictures the answer carried (image blocks, never an address fetched): cleaned and stored as
+      // photos, one photo note each, in their own group before any action cards. Left out ones are said.
+      let pictureGroup = null
+      if (anyPictures(result.entries)) {
+        const settled = await settleAgentPictures(result.entries.filter((entry) => !entry.notice), { photos, userId: principal.userId })
+        storedPictures = settled.stored
+        for (const sentence of settled.left) if (!left.includes(sentence)) left.push(sentence)
+        if (settled.notes.length) pictureGroup = { label: 'Pictures', layout: 'grid', notes: settled.notes, lines: [] }
+      }
+      for (const entry of result.entries) if (entry.result?.pictures) entry.result.pictures = []
+      const answerGroups = pictureGroup ? [...result.groups, pictureGroup] : result.groups
       // Each proposed change: an action card, in the same answer (its own group of notes). One its
       // inviter lets act without asking (never a destructive one) is made now, and its card says so.
       const cards = await cardsFor(doc, slate, result.proposals || [], principal)
-      const groups = cards.length ? [...result.groups, { label: cards.some((c) => c.state !== 'done') ? 'For approval' : `Done in ${plainText(doc.name, 32)}`, layout: 'column', notes: await cardNotes(doc, cards), lines: [] }] : result.groups
+      const groups = cards.length ? [...answerGroups, { label: cards.some((c) => c.state !== 'done') ? 'For approval' : `Done in ${plainText(doc.name, 32)}`, layout: 'column', notes: await cardNotes(doc, cards), lines: [] }] : answerGroups
       await presence.step(agent, slate, 2, 'doing').catch(() => {})
       // The whole answer is saved ONCE as the agent: the app files it as one live suggestion (one
       // frame of ghosts on every screen, the cursor moving to them, Keep all / Discard all, one
@@ -1329,6 +1351,8 @@ export function createConnectorService({
         }
       }
       if (dropped) left.push('The suggestion could not be placed: the slate changed while it was being made. Ask again to try it.')
+      // Nothing points at a picture whose note was not placed.
+      if (!actions.length && !saved) await forgetPictures()
       const notes = groups.reduce((sum, group) => sum + group.notes.length, 0)
       const lines = groups.reduce((sum, group) => sum + (group.lines || []).length, 0)
       outcome = 'done'
@@ -1338,6 +1362,7 @@ export function createConnectorService({
       const sayWords = plainText(result.say, 240) || (waiting ? `${waiting === 1 ? 'One change waits' : `${waiting} changes wait`} for your approval.` : '')
       return { items: actions.length + saved, actions, saved, say: sayWords, left, added: dropped ? { notes: 0, lines: 0 } : { notes, lines }, ...(cards.length && { cards: cards.map((card) => publicCard(card, principal.userId)) }) }
     } catch (error) {
+      await forgetPictures()
       throw fromProblem(error)
     } finally {
       await presence.end(runId, outcome).catch(() => {})

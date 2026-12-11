@@ -8,12 +8,32 @@
 //     links are never fetched;
 //   - structuredContent is kept only when it matches the tool's declared outputSchema, else it
 //     is dropped and the text is used;
-//   - pictures, audio and embedded files are not copied in this slice (they are counted, and the
-//     person is told).
+//   - pictures (an image block, or an embedded resource whose blob is an image) are kept only as the
+//     server sent them, base64 in the result itself, never fetched from an address: at most
+//     RESULT_LIMITS.pictures per result, each no larger than a picture may be (an oversized one is
+//     kept as a marker, never decoded). result-pictures.mjs then tells each by its first bytes, refuses
+//     SVG and anything that is not a PNG, JPEG, GIF or WebP, cleans and stores it as a photo note;
+//   - audio and other embedded files are not copied (they are counted, and the person is told).
 // The quarantined translator reads only the result of quarantine(), inside a data envelope.
 import { inertJson, plainText } from './tools.mjs'
 
-export const RESULT_LIMITS = Object.freeze({ blockChars: 8000, totalChars: 20000, links: 12, structuredBytes: 40000 })
+export const RESULT_LIMITS = Object.freeze({ blockChars: 8000, totalChars: 20000, links: 12, structuredBytes: 40000, pictures: 12, pictureBytes: 8 * 1024 * 1024 })
+
+// A base64 picture's length past which it is larger than RESULT_LIMITS.pictureBytes (never decoded).
+const PICTURE_BASE64_CHARS = Math.ceil(RESULT_LIMITS.pictureBytes / 3) * 4 + 8
+
+/**
+ * One picture block as kept: { dataUrl, alt? } within limits, { left: 'large' } past them,
+ * { left: 'unreadable' } when it holds no base64 data, or null when its type says it is no picture.
+ * The mimeType is only a label: the bytes decide later.
+ */
+function pictureOf(data, mimeType, alt) {
+  if (typeof mimeType !== 'string' || !/^image\/[\w.+-]{1,60}$/i.test(mimeType.trim())) return null
+  if (typeof data !== 'string' || !data) return { left: 'unreadable' }
+  if (data.length > PICTURE_BASE64_CHARS) return { left: 'large' }
+  const label = typeof alt === 'string' ? plainText(alt, 300) : ''
+  return { dataUrl: `data:${mimeType.trim().toLowerCase()};base64,${data}`, ...(label && { alt: label }) }
+}
 
 // The parts of JSON Schema a tool's outputSchema uses in practice: type, properties, required,
 // additionalProperties: false, items, enum and const, nested. A keyword it does not know is not a
@@ -72,15 +92,22 @@ function checkStructured(structured, outputSchema) {
 
 /**
  * The quarantined form of one tool result.
- * → { isError, text, links: [{ url, host, title }], structured, left: [plain sentences] }
+ * → { isError, text, links: [{ url, host, title }], structured, left: [plain sentences], pictures: [{ dataUrl, alt? } | { left: reason, n? }] }
+ * pictures are never part of what a model reads (resultsEnvelope, resultsSummary).
  */
 export function quarantine(result, { outputSchema } = {}) {
   const left = []
   const texts = []
   const links = []
   let total = 0
-  let pictures = 0
+  let files = 0
   let refusedLinks = 0
+  const pictures = []
+  let picturesOver = 0
+  const addPicture = (picture) => {
+    if (pictures.length < RESULT_LIMITS.pictures) pictures.push(picture)
+    else picturesOver++
+  }
   const addText = (raw) => {
     if (total >= RESULT_LIMITS.totalChars) return
     const text = plainText(raw, Math.min(RESULT_LIMITS.blockChars, RESULT_LIMITS.totalChars - total))
@@ -102,14 +129,20 @@ export function quarantine(result, { outputSchema } = {}) {
     else if (block?.type === 'resource_link') addLink(block.uri, block.title || block.name)
     else if (block?.type === 'resource') {
       if (typeof block.resource?.text === 'string') addText(block.resource.text)
-      else pictures++
-    } else if (block?.type === 'image' || block?.type === 'audio') pictures++
+      else {
+        const picture = pictureOf(block.resource?.blob, block.resource?.mimeType, block.resource?.title || block.resource?.name)
+        if (picture) addPicture(picture)
+        else files++
+      }
+    } else if (block?.type === 'image') {
+      addPicture(pictureOf(block.data, block.mimeType, block.alt || block.title) || { left: 'kind' })
+    } else if (block?.type === 'audio') files++
   }
   const { structured, dropped } = checkStructured(result?.structuredContent, outputSchema)
   if (dropped) left.push(`Its structured answer was left out: it ${dropped}.`)
-  if (pictures) left.push(`${pictures} ${pictures === 1 ? 'picture or file was' : 'pictures or files were'} left out: pictures from agents come in a later update.`)
+  if (files) left.push(`${files} ${files === 1 ? 'sound or file was' : 'sounds or files were'} left out: Slatebox brings in an agent's words, links and pictures.`)
   if (refusedLinks) left.push(`${refusedLinks} ${refusedLinks === 1 ? 'link was' : 'links were'} left out: only secure (https) web links are kept, never look-alike addresses.`)
-  return { isError: result?.isError === true, text: texts.join('\n\n'), links, structured, left }
+  return { isError: result?.isError === true, text: texts.join('\n\n'), links, structured, left, pictures: picturesOver ? [...pictures, { left: 'count', n: picturesOver }] : pictures }
 }
 
 /** Results framed as data for the translator. */

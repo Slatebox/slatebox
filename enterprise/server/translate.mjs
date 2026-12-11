@@ -332,8 +332,9 @@ function placeNotes(group) {
   // Taller notes for longer text (about 24 characters a line at the default size), rows as tall as their tallest note.
   // An action card (wide) is wider and as tall as its words need: it shows everything its change sends.
   // A made thing shown in place (media: a gamma's embed) is 16:9, large enough to read its cards.
-  const widthOf = (n) => (n.media ? NOTE.mediaWidth : n.wide ? NOTE.wideWidth : NOTE.width)
-  const heightOf = (n) => n.media ? NOTE.mediaHeight : (n.wide
+  // A picture from the answer (photo: result-pictures.mjs) is the size a photo note is, its own shape.
+  const widthOf = (n) => (n.photo ? n.size.width : n.media ? NOTE.mediaWidth : n.wide ? NOTE.wideWidth : NOTE.width)
+  const heightOf = (n) => n.photo ? n.size.height : n.media ? NOTE.mediaHeight : (n.wide
     ? Math.min(1400, Math.max(NOTE.height, 30 + 26 * String(n.text).split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 40)), 0)))
     : Math.min(400, Math.max(NOTE.height, 30 + 28 * Math.ceil(n.text.length / 24))))
   const rows = []
@@ -402,6 +403,9 @@ export function itemsFromLayout({ groups, slate, aliases = {}, selection = [], s
       // A made thing shown in place (a gamma): a media note, which takes no words or shape (its
       // caption is its title). Only the server sets media: checkLayout never passes a model's.
       if (note.media) operations.push({ kind: 'add_nodes', count: 1, ids: [id], media: note.media, ...at })
+      // A picture the answer carried, stored by this app (result-pictures.mjs): a photo note, no words
+      // or shape of its own. Only the server sets photo: checkLayout never passes a model's.
+      else if (note.photo) operations.push({ kind: 'add_nodes', count: 1, ids: [id], photo: note.photo, ...at })
       else operations.push({
         kind: 'add_nodes',
         count: 1,

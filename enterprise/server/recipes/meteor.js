@@ -76,6 +76,12 @@ import { seedLibraryRecipes } from '/server/library/meteor.js'
 import { addRemovalHooks } from '/server/removal-hooks.mjs'
 import { emailsOfUser } from '/imports/api/common/pasted-secret.mjs'
 
+// A recipe reads an answer's words and links only: its pictures (base64) never reach a prompt.
+const wordsOnly = (value) => {
+  const { pictures, ...read } = quarantine(value)
+  return read
+}
+
 const collections = Object.fromEntries(Object.values(COLLECTIONS).map((name) => [name, new Mongo.Collection(name)]))
 const store = createRecipeStore((name) => collections[name].rawCollection())
 
@@ -364,7 +370,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   })
   runner = createRunner({
     store, queue, clock, recipeFor, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
-    complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
+    complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: wordsOnly, origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
     // Living architecture's Diagrams as code follow its slates after each of its runs (the service is made below)
