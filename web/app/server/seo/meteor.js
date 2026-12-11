@@ -1,0 +1,98 @@
+/* eslint-disable no-underscore-dangle, no-console */
+// The Meteor side of the crawlable library (seo/library-crawl.mjs) and IndexNow (seo/indexnow.mjs): the collections in,
+// the routes mounted ahead of the app's page (server/apiHooks.js), and what /library and /library/<slug> server-render
+// (server/startup.js onPageLoad).
+import { Meteor } from 'meteor/meteor'
+import { randomBytes } from 'crypto'
+import { hostname } from 'os'
+import { LibraryItems, LibraryVersions, SystemSettings } from '../../imports/api/common/models'
+import { servedVersion } from '../../imports/api/common/library-model.mjs'
+import { CRAWL_FIELDS, OUTLINE_FIELDS, crawlCandidates, crawlEntries, itemOutline, llmsLibrarySection, mountLibraryCrawl } from './library-crawl.mjs'
+import { createIndexNow, ensureIndexNowKey, indexNowOn, mountIndexNowKey } from './indexnow.mjs'
+
+const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
+const ENTRIES_MS = 5 * 60_000
+
+// The crawlable entries, read at most once per five minutes per server (sitemap, index.json, llms.txt, /library and
+// IndexNow share them); callers in the same moment share one read.
+let cached = null // { until, list }
+let reading = null
+export async function libraryCrawlEntries({ fresh = false } = {}) {
+  if (!fresh && cached && cached.until > Date.now()) return cached.list
+  if (!reading) {
+    reading = LibraryItems.rawCollection().find(crawlCandidates(), { projection: CRAWL_FIELDS }).toArray()
+      .then((items) => {
+        const list = crawlEntries(items, { appOrigin: appOrigin() })
+        cached = { until: Date.now() + ENTRIES_MS, list }
+        return list
+      })
+      .finally(() => { reading = null })
+  }
+  return reading
+}
+
+// An item's outline, per version (a version never changes): at most 300 kept.
+const outlines = new Map()
+export async function libraryItemOutline(item) {
+  const n = servedVersion(item)
+  if (!item?._id || !n) return null
+  const key = `${item._id}:${n}`
+  if (outlines.has(key)) return outlines.get(key)
+  const row = await LibraryVersions.rawCollection().findOne({ itemId: item._id, n }, { projection: OUTLINE_FIELDS })
+  const outline = itemOutline(item, row?.content)
+  outlines.set(key, outline)
+  if (outlines.size > 300) outlines.delete(outlines.keys().next().value)
+  return outline
+}
+
+/** /llms.txt's Library section (agent-discovery.mjs). */
+export const llmsLibrary = async (at) => llmsLibrarySection(await libraryCrawlEntries(), { appOrigin: at })
+
+// IndexNow: on Cloud's production server, elsewhere only when settings.seo.indexNow.enabled is true.
+const on = indexNowOn(Meteor.settings)
+let keyPromise = null
+const indexNowKey = () => {
+  if (!keyPromise) keyPromise = ensureIndexNowKey({ rows: SystemSettings.rawCollection(), settings: Meteor.settings, randomBytes }).catch((error) => { keyPromise = null; throw error })
+  return keyPromise
+}
+const indexNow = on
+  ? createIndexNow({
+    fetch: (...args) => fetch(...args),
+    rows: SystemSettings.rawCollection(),
+    entries: () => libraryCrawlEntries({ fresh: true }),
+    key: indexNowKey,
+    origin: appOrigin,
+    holder: `${process.env.HOSTNAME || hostname()}:${process.pid}`,
+    log: (...args) => console.log(...args),
+  })
+  : null
+
+/** After something in the library changed (a publish, an unpublish, an index decision): an IndexNow round soon. */
+export function libraryChanged() {
+  cached = null
+  indexNow?.nudge()
+}
+
+/**
+ * A library events collection that calls libraryChanged after each event written (every publish, unpublish, withdraw
+ * and index decision writes one: core.mjs log). Everything else is the collection's own.
+ */
+export function nudgingEvents(events) {
+  return new Proxy(events, {
+    get(target, prop) {
+      if (prop === 'insertOne') return async (...args) => { const out = await target.insertOne(...args); libraryChanged(); return out }
+      const value = Reflect.get(target, prop)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+}
+
+/** /robots.txt, /sitemap.xml, /library/index.json and, with IndexNow on, its key file. */
+export function mountSeo(app) {
+  mountLibraryCrawl(app, { origin: appOrigin, entries: () => libraryCrawlEntries() })
+  if (!indexNow) return
+  mountIndexNowKey(app, { key: indexNowKey })
+  Meteor.startup(() => {
+    indexNowKey().then(() => indexNow.start()).catch((error) => console.error('[indexnow] no key', error?.message))
+  })
+}

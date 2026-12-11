@@ -7,8 +7,9 @@
 //
 // Until 2026-11-30 these paths answered 200 with the app's HTML page, which an agent reads as a
 // broken file. Every address is this server's own (its baseUrl or ROOT_URL), so a self-hosted
-// Slatebox describes itself, never Slatebox Cloud. Nothing here is secret, and nothing is read from
-// the database.
+// Slatebox describes itself, never Slatebox Cloud. Nothing here is secret. /llms.txt also lists the
+// library's crawlable items when the mount is given a `library` reader (seo/library-crawl.mjs
+// llmsLibrarySection); every other answer reads nothing from the database.
 //
 // MIT, runs without Meteor (scripts/agent-discovery.test.mjs); server/apiHooks.js mounts it.
 
@@ -33,8 +34,8 @@ export function agentAddresses(origin) {
   }
 }
 
-/** /llms.txt for this server. */
-export function llmsText(origin) {
+/** /llms.txt for this server. `library`: the Library section (seo/library-crawl.mjs llmsLibrarySection), appended. */
+export function llmsText(origin, { library = '' } = {}) {
   const a = agentAddresses(origin)
   return [
     `# Slatebox at ${new URL(a.origin).host}`,
@@ -48,6 +49,7 @@ export function llmsText(origin) {
     '- Documentation for agents: https://docs.slatebox.com/llms.txt',
     '- About Slatebox: https://slatebox.com/llms.txt',
     '',
+    ...(library ? [String(library).trimEnd(), ''] : []),
   ].join('\n')
 }
 
@@ -71,7 +73,7 @@ export function serverCard(origin) {
 // its own route (mountMcp, mounted after this), every other path below these answers 404 JSON.
 export const MCP_SERVER_CARD_FILE = '/.well-known/mcp/server-card.json'
 
-export function mountAgentDiscovery(app, { origin }) {
+export function mountAgentDiscovery(app, { origin, library = null }) {
   const only = (send) => (req, res, next) => {
     if (req.path !== '/' && req.baseUrl + req.path === MCP_SERVER_CARD_FILE) return next()
     if (req.path !== '/') {
@@ -87,7 +89,12 @@ export function mountAgentDiscovery(app, { origin }) {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     return send(res, origin())
   }
-  app.use(AGENT_DISCOVERY_PATHS.llms, only((res, at) => res.status(200).type('text/plain; charset=utf-8').send(llmsText(at))))
+  // the Library section, when it can be read; without it /llms.txt still answers (the library is a bonus, not a gate)
+  const librarySection = async (at) => {
+    if (typeof library !== 'function') return ''
+    try { return (await library(at)) || '' } catch { return '' }
+  }
+  app.use(AGENT_DISCOVERY_PATHS.llms, only(async (res, at) => res.status(200).type('text/plain; charset=utf-8').send(llmsText(at, { library: await librarySection(at) }))))
   for (const path of [AGENT_DISCOVERY_PATHS.card, AGENT_DISCOVERY_PATHS.cardJson])
     app.use(path, only((res, at) => res.status(200).json(serverCard(at))))
 }
