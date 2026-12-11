@@ -244,8 +244,9 @@ function ops() {
 
 const NEW_ROWS = RISKS.map((r) => `new-${low(r.code)}`)
 const moved = RISKS.flatMap((r) => [`new-${low(r.code)}`, `new-${low(r.code)}-name`, `new-${low(r.code)}-moved`])
-const deal = (risk, k, { move = 'pan', reason = 'follow', roll = 0, deep = false } = {}) => ({
-  id: `deal-${low(risk.code)}`, move, reason, focus: [low(risk.code)], lit: cardIds(risk.code), own: faceIds(risk.code), roll, ...(deep && { deep: true }), fill: 0.9,
+// focus: what the camera frames instead of the whole card (a push into its face: what goes wrong and the first fix)
+const deal = (risk, k, { move = 'pan', reason = 'follow', roll = 0, deep = false, focus = null } = {}) => ({
+  id: `deal-${low(risk.code)}`, move, reason, focus: focus || [low(risk.code)], lit: cardIds(risk.code), own: faceIds(risk.code), roll, ...(deep && { deep: true }), fill: 0.9,
   kicker: `${risk.code} · ${risk.name}`, narrative: `${risk.code}, ${risk.name}. ${risk.what}`, phoneFocus: [low(risk.code)],
 })
 
@@ -264,7 +265,7 @@ export const P4_TOP10 = Object.freeze({
   steps: Object.freeze([
     { id: 'hand', move: 'overview', reason: 'context', focus: ['t-kicker', 't-title', 't-sub', ...HAND_IDS], fill: 0.9, kicker: 'The hand', narrative: 'Ten risk cards, the 2025 edition of the best-known list of web application security risks.', phoneFocus: ['t-title', 'hand-a05', 'hand-a06'] },
     { id: 'method', move: 'pan', reason: 'context', focus: ['m-panel'], lit: ['m-panel', 'm-kicker', 'm-head', 'm-1-n', 'm-1-text', 'm-2-n', 'm-2-text', 'm-3-n', 'm-3-text', 'm-quote', 'm-cite', 'm-also'], own: ['m-2-n', 'm-2-text', 'm-3-n', 'm-3-text', 'm-quote', 'm-cite'], fill: 0.9, kicker: 'How it is built', narrative: 'Eight categories come from test data on over 2.8 million applications; two are promoted by a survey of practitioners.', phoneFocus: ['m-1-text', 'm-2-text'] },
-    { id: 'moved', move: 'pan', reason: 'compare', focus: ['mv-2021', 'mv-2025', ...MOVES_2021.map((m) => `old-${low(m.code)}`), ...NEW_ROWS, 'mv-cite'], lit: ['mv-kicker', 'mv-2021', 'mv-2025', ...MOVES_2021.map((m) => `old-${low(m.code)}`), ...moved, 'mv-cite'], roll: 2, fill: 0.9, kicker: 'Since 2021', narrative: 'Misconfiguration climbs to #2, supply chain failures arrive at #3, and exceptional conditions is new at #10.', phoneFocus: ['mv-2025', ...NEW_ROWS] },
+    { id: 'moved', move: 'pan', reason: 'compare', focus: ['mv-2021', 'mv-2025', ...MOVES_2021.map((m) => `old-${low(m.code)}`), ...NEW_ROWS, 'mv-cite'], lit: ['mv-kicker', 'mv-2021', 'mv-2025', ...MOVES_2021.map((m) => `old-${low(m.code)}`), ...moved, 'mv-cite'], own: RISKS.map((r) => `new-${low(r.code)}-moved`), roll: 2, fill: 0.9, kicker: 'Since 2021', narrative: 'Misconfiguration climbs to #2, supply chain failures arrive at #3, and exceptional conditions is new at #10.', phoneFocus: ['mv-2025', ...NEW_ROWS] },
     deal(RISKS[0], 0, { move: 'push', reason: 'detail', deep: true }),
     deal(RISKS[1], 1),
     deal(RISKS[2], 2, { move: 'zoom', reason: 'detail', roll: -3 }),
@@ -272,7 +273,7 @@ export const P4_TOP10 = Object.freeze({
     deal(RISKS[4], 4, { roll: 2 }),
     deal(RISKS[5], 5, { move: 'zoom', reason: 'connect' }),
     deal(RISKS[6], 6),
-    deal(RISKS[7], 7, { roll: -2 }),
+    deal(RISKS[7], 7, { move: 'push', reason: 'detail', roll: -2, deep: true, focus: ['-what-k', '-what', '-fix-k', '-fix'].map((part) => `${low(RISKS[7].code)}${part}`) }),
     deal(RISKS[8], 8),
     deal(RISKS[9], 9, { move: 'push', reason: 'detail' }),
     { id: 'regroup', move: 'pull', reason: 'connect', focus: ['rg-kicker', 'rg-head', 'rg-design', 'rg-run', 'rg-says'], lit: ['rg-kicker', 'rg-head', 'rg-says', ...Object.keys(PHASES).flatMap((key) => [`rg-${key}`, `rg-${key}-name`, ...RISKS.filter((r) => r.phase === key).map((r) => `rg-${key}-${low(r.code)}`)])], fill: 0.92, kicker: 'Design, build, run', narrative: 'Pull back: the ten regroup by where each is mostly decided. Our grouping, not part of the list.', phoneFocus: ['rg-design', 'rg-design-a06', 'rg-design-a01'] },

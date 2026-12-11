@@ -61,7 +61,8 @@ const LOOP = { cx: 0, cy: 0, size: 3000 }
 const EVENT = { width: 1000, height: 560 }
 const EVENTS = Object.freeze([
   { key: 'planning', name: 'Sprint Planning', at: { x: -1500, y: 0 }, color: YELLOW, time: 'Up to 8 hours',
-    body: 'Why is this Sprint valuable? What can be Done? How will the chosen work get done? The answers: a Sprint Goal and a plan.' },
+    body: 'Why is this Sprint valuable? What can be Done? How will the chosen work get done? The answers: a Sprint Goal and a plan.',
+    say: 'Three questions, answered by a Sprint Goal and a plan.' },
   { key: 'daily', name: 'Daily Scrum', at: { x: 0, y: -1500 }, color: BLUE, time: '15 minutes',
     body: 'The Developers, same time and place every working day: inspect progress toward the Sprint Goal, adapt the plan.' },
   { key: 'review', name: 'Sprint Review', at: { x: 1500, y: 0 }, color: PINK, time: 'Up to 4 hours',
@@ -238,13 +239,16 @@ const roleStep = (r, { move, reason, roll = 0 }) => ({
   id: `role-${r.key}`, move, reason, focus: [`role-${r.key}`], lit: roleIds(r.key), own: [`role-${r.key}-list`, `role-${r.key}-quote`], roll, fill: 0.9,
   kicker: r.name, narrative: `${r.name}. ${r.says.replace(/:$/, '.')}`, phoneFocus: [`role-${r.key}-name`, `role-${r.key}-says`, `role-${r.key}-list`],
 })
-const eventStep = (e, { move = 'pan', reason = 'follow', roll = 0, deep = false } = {}) => ({
-  id: `event-${e.key}`, move, reason, focus: [`ev-${e.key}`], lit: [...eventIds(e.key), 'loop', ...(e.key === 'planning' ? ['art-pb', 'art-sb'] : []), ...(e.key === 'review' ? ['art-inc'] : [])], own: [`ev-${e.key}-body`], roll, fill: 0.8, ...(deep && { deep: true }),
-  kicker: e.name, narrative: e.key === 'daily' ? `${e.name}, 15 minutes, every working day of the Sprint. ${e.body}` : `${e.name}, ${e.time.toLowerCase()} for a one-month Sprint. ${e.body}`, phoneFocus: [`ev-${e.key}`], phoneFill: 0.98,
+// The kicker names the event; the caption says its timebox and what it is for (the card shows the rest), at most 30
+// words a step. focus: what the camera frames instead of the whole card (a push into its timebox and words).
+const eventStep = (e, { move = 'pan', reason = 'follow', roll = 0, deep = false, focus = null } = {}) => ({
+  id: `event-${e.key}`, move, reason, focus: focus || [`ev-${e.key}`], lit: [...eventIds(e.key), 'loop', ...(e.key === 'planning' ? ['art-pb', 'art-sb'] : []), ...(e.key === 'review' ? ['art-inc'] : [])], own: [`ev-${e.key}-body`], roll, fill: 0.8, ...(deep && { deep: true }),
+  kicker: e.name, narrative: e.key === 'daily' ? `15 minutes, every working day of the Sprint. ${e.body}` : `${e.time} for a one-month Sprint. ${e.say || e.body}`, phoneFocus: [`ev-${e.key}`], phoneFill: 0.98,
 })
+// The kicker names the artifact and its commitment; the caption is what the commitment means (at most 30 words a step).
 const artifactStep = (a, { move, reason, deep = false, roll = 0 }) => ({
   id: `artifact-${a.key}`, move, reason, focus: [`art-${a.key}`], lit: artifactIds(a.key), own: [`art-${a.key}-goal-k`, `art-${a.key}-goal`], roll, fill: 0.88, ...(deep && { deep: true }),
-  kicker: `${a.name} · ${a.commitment}`, narrative: `${a.name}, and its commitment, the ${a.commitment}. ${a.goal}`, phoneFocus: [`art-${a.key}`],
+  kicker: `${a.name} · ${a.commitment}`, narrative: a.goal, phoneFocus: [`art-${a.key}`],
 })
 
 export const P7_SCRUM = Object.freeze({
@@ -269,7 +273,7 @@ export const P7_SCRUM = Object.freeze({
     { id: 'sprint', move: 'pull', reason: 'connect', focus: ['sprint-name', 'sprint-body', 'sprint-cite', 'ev-daily'], lit: ['sprint-name', 'sprint-body', 'sprint-loop', 'sprint-cite', ...PLAY, ...EVENTS.flatMap((e) => eventIds(e.key).slice(1, 3)), ...ARTIFACTS.map((a) => `art-${a.key}-name`)], own: ['sprint-loop'], fill: 0.92, kicker: 'The Sprint', narrative: 'The Sprint holds everything else: one month or less, and the next starts as soon as one ends.', phoneFocus: ['sprint-name', 'sprint-body', 'sprint-loop'] },
     eventStep(EVENTS[0], { move: 'push', reason: 'detail', deep: true }),
     eventStep(EVENTS[1], { roll: 3 }),
-    eventStep(EVENTS[2]),
+    eventStep(EVENTS[2], { move: 'push', reason: 'detail', deep: true, focus: ['ev-review-time', 'ev-review-body'] }),
     eventStep(EVENTS[3], { roll: -3 }),
     artifactStep(ARTIFACTS[0], { move: 'pan', reason: 'detail' }),
     artifactStep(ARTIFACTS[1], { move: 'push', reason: 'detail' }),

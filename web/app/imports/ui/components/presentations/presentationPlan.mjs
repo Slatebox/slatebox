@@ -4,7 +4,8 @@
 import { layoutNotes, rotatedBounds } from './presentationFraming.mjs'
 import { presentationNodeParts } from './presentationRuntime.mjs'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
-import { presentationQuality } from '../../../api/common/presentation-quality.mjs'
+import { QUALITY_BAR, layoutKeyOf, presentationQuality } from '../../../api/common/presentation-quality.mjs'
+import { STYLE_IDS } from './presentationStyles.mjs'
 
 /**
  * Decks planned by this planner. An older deck is planned again: one note per step (1), an AI
@@ -571,6 +572,79 @@ export function planFailureReason(failure) {
   return message.replace(/^Sorry, I ran into a problem\.\s*/i, '') || 'Slatebox did not answer.'
 }
 
+/** The style a workshop's deck wears when the slate wears none: its lanes are a journey across the board. */
+export const WORKSHOP_STYLE = 'journey'
+/** The coaching a workshop's plain plan gets: the styled wrapper, the host's lanes in their order. */
+export const WORKSHOP_DECK_ASK = 'Make it a styled deck, lanes kept?'
+
+const idList = (viewpoint) => [viewpoint?.nodeIds ?? []].flat().filter((id) => id != null).map(String)
+const isLaneId = (id) => /^lane-/.test(id)
+const isCardId = (id) => /^card-/.test(id)
+const styleIdOf = (style) => (typeof style === 'string' ? style : typeof style?.id === 'string' ? style.id : '')
+const capWords = (value, budget = QUALITY_BAR.wordBudget) => {
+  const words = String(value ?? '').trim().split(/\s+/).filter(Boolean)
+  return words.length <= budget ? words.join(' ') : `${words.slice(0, budget - 1).join(' ')}…`
+}
+
+/**
+ * A workshop's plan as a styled deck that keeps the host's lanes in their order (presentations must be striking,
+ * never a walk of grey lanes under one caption bar): a title step over the whole board, a push-in on each lane (a
+ * lane with cards then comes closer still, to its first card), a pull-back to the board, and an ending; it wears the
+ * style the slate wears (`style`, its options.style), else WORKSHOP_STYLE. A step never shows more than the word
+ * budget, and no layout runs three times in a row (a pull-back to the board breaks a run of close-ups).
+ * `viewpoints`: the workshop's plan (the local plan or the agent's, lanes first; see localPlan and
+ * normalizePresentationPlan). `scenes` (optional, workshopScenes): the lanes and their cards; without them a lane is
+ * a step that frames a lane-… note and its cards are its card-… notes. → { viewpoints, style } (style: an id).
+ * A wrapped plan wrapped again comes back the same.
+ */
+export function workshopDeck(viewpoints, layout, { name = '', scenes = [], style = null } = {}) {
+  const notes = layoutNotes(layout)
+  const all = [...notes.keys()]
+  const worn = styleIdOf(style)
+  const styleId = STYLE_IDS.includes(worn) ? worn : WORKSHOP_STYLE
+  const points = (Array.isArray(viewpoints) ? viewpoints : []).filter((point) => point && typeof point === 'object')
+  if (!all.length || isTrivialLayout(layout)) return { viewpoints: points, style: styleId }
+  const isWhole = (point) => all.every((id) => idList(point).includes(id))
+  // The steps a wrapper of its own added (a wrapped plan wrapped again): taken off, then made again.
+  const own = (point) => point.wrapper === true
+  const opening = points.find((point) => !own(point) && isWhole(point))
+  const closing = [...points].reverse().find((point) => !own(point) && isWhole(point) && point !== opening)
+  const middle = points.filter((point) => !own(point) && !isWhole(point))
+  const laneCards = new Map(scenes.map((scene) => [String(scene.nodeIds?.[0]), scene.nodeIds.slice(1).map(String).filter(isCardId)]))
+  const cardsOf = (point) => {
+    const lane = idList(point).find(isLaneId)
+    if (!lane) return []
+    return (laneCards.get(lane) || idList(point).filter(isCardId)).filter((id) => notes.has(id))
+  }
+  // the board: what the lanes frame (the whole of the middle when no step is a lane)
+  const lanes = middle.filter((point) => idList(point).some(isLaneId))
+  const board = [...new Set((lanes.length ? lanes : middle).flatMap((point) => idList(point)))].filter((id) => notes.has(id))
+  const steps = [{
+    layout: 'title', title: true, wrapper: true, nodeIds: all, kicker: '',
+    narrative: capWords(String(name || '').trim() || opening?.narrative?.replace(/: the whole slate$/, '') || 'The board'), duration: 3500,
+  }]
+  const push = (step) => {
+    // never three of one layout in a row: a pull-back to the board between (the room sees where it is again)
+    const key = layoutKeyOf(step)
+    const [a, b] = steps.slice(-2)
+    if (a && b && layoutKeyOf(a) === key && layoutKeyOf(b) === key) {
+      steps.push({ layout: 'overview', move: 'pull', wrapper: true, nodeIds: board, kicker: '', narrative: '', duration: 2400 })
+    }
+    steps.push(step)
+  }
+  for (const point of middle) {
+    const ids = idList(point)
+    const { wrapper, title, move, layout: _layout, focus, ...rest } = point
+    push({ ...rest, layout: ids.length === 1 ? 'focus' : 'group', nodeIds: ids, narrative: capWords(point.narrative) })
+    const [card] = cardsOf(point)
+    if (card && ids.length > 1) push({ layout: 'focus', wrapper: true, nodeIds: [card], kicker: '', narrative: '', duration: 2600 })
+  }
+  // the pull-back to the board, when the board is less than the whole slate (else the ending is the pull-back)
+  if (board.length && board.length < all.length) push({ layout: 'overview', move: 'pull', wrapper: true, nodeIds: board, kicker: '', narrative: '', duration: 2800 })
+  steps.push({ layout: 'finale', wrapper: true, nodeIds: all, kicker: '', narrative: capWords(closing?.narrative || CLOSING), duration: 3200 })
+  return { viewpoints: steps, style: styleId }
+}
+
 /**
  * A plan held to the quality bar (presentation-quality.mjs) as it plays: plain viewpoints over the slate's own notes
  * (an automatic plan, a workshop's lanes, a slate of a note or two). Such a plan has no style, no title and no ending
@@ -582,9 +656,14 @@ export function planQuality(plan, layout = null, { style = null, workshop = fals
   const notes = layout ? layoutNotes(layout).size : undefined
   const result = presentationQuality({ steps: viewpoints, style, ...(notes ? { notes } : {}) })
   if (result.ok) return result
-  // A workshop's lanes (the host's own order) and a slate of a note or two are plain by design (analyzePresentation
-  // never styles them): composing them as a styled deck would drop the lanes, so the checklist is said, never coached.
-  if (workshop || (layout && isTrivialLayout(layout))) return { ...result, coaching: [] }
+  // A slate of a note or two is plain by design: there is nothing to compose.
+  if (layout && isTrivialLayout(layout)) return { ...result, coaching: [] }
+  // A workshop's lanes are the host's own order: composing it as Slatebox's styled deck would drop them, so its
+  // coaching is the styled wrapper that keeps them (workshopDeck: a title, a push-in per lane, a pull-back, an ending).
+  if (workshop) {
+    const lanes = { id: 'lanes', item: result.items.find((entry) => !entry.pass)?.id || 'title-step', step: 0, index: -1, ask: WORKSHOP_DECK_ASK, change: { kind: 'lanes' }, auto: false }
+    return { ...result, coaching: [lanes] }
+  }
   // A plain plan has no art direction to change a step of: its coaching is to compose it as a styled deck (a title,
   // push-ins, varied layouts and an ending, all at once), and the style to wear.
   // (Slatebox picks the style that fits the slate, as Present does)
