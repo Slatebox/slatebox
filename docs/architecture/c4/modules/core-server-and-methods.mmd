@@ -1,4 +1,4 @@
-%% slatebox:b6a3b44c5c rev:17 hash:ddffaaa14f949d17
+%% slatebox:b6a3b44c5c rev:19 hash:2754f55f5c8ab897
 %% Modules: Core server and methods
 %% As of Slatebox/slatebox @ 76940f9
 %% Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
@@ -7,18 +7,18 @@
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_3zxk6vts7r4q["Shapes<br>Shape library, search, and generations"]
-    ga_65yqnd6r36cv["Core server services<br>API tokens, billing, admin, and webhooks"]
+    ga_3zxk6vts7r4q["Shape library service<br>Shape generation and icon search"]
+    ga_65yqnd6r36cv["Server boot routines<br>Boot, auth, billing and route hooks"]
     ga_djsavcbrnuw3["+32 more folders"]
-    ga_hd7f5svoyckn["Growth<br>Funnel, signup, and together tracking"]
-    ga_johgkfms55ny["Starter talk builders<br>Interview, talk, and tile builders"]
-    ga_kr3h3fjijlqt["Education<br>Education domains, verification, and reviews"]
-    ga_la6mwzx64jqz["Walkthroughs<br>Walkthrough audio processing and…"]
-    ga_mukiwp2qtj4t["Shared server code<br>Accounts, signatures, prompts, and AWS…"]
-    ga_n52f2xmds7j4["Admin<br>Admin dashboard and usage tracking"]
-    ga_pqy6vqx2q5ps("Self-host setup<br>Self-hosting guards and state checks")
-    ga_yciwpmsgod5l[/"Core business methods<br>Business, canvas, email, and organization…"/]
-    ga_yzzmkkfehe3i["Primary server actions<br>Account, agent, agents, and API actions"]
+    ga_hd7f5svoyckn["Growth tracking<br>Funnel, signups and growth events"]
+    ga_johgkfms55ny["Interview talk setup<br>Initial interview, talk and tiles"]
+    ga_la6mwzx64jqz["Slate walkthroughs<br>Walkthrough processing, transcription and…"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared server helpers and utilities"]
+    ga_n52f2xmds7j4["Admin dashboard<br>Admin dashboard and usage tracking"]
+    ga_pqy6vqx2q5ps("Self-host setup<br>Self-hosting guards and state")
+    ga_xezkghfutgyk["Team memberships<br>Team memberships from slates"]
+    ga_yciwpmsgod5l[/"Core business methods<br>Core business logic Meteor methods"/]
+    ga_yzzmkkfehe3i["Server actions<br>Primary server actions and API routes"]
   end
   ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
@@ -27,8 +27,9 @@ flowchart LR
   ga_yciwpmsgod5l <-->|"uses / calls"| ga_djsavcbrnuw3
   ga_yciwpmsgod5l -->|"reads and writes"| ga_hd7f5svoyckn
   ga_yciwpmsgod5l -->|"uses"| ga_mukiwp2qtj4t
+  ga_yciwpmsgod5l -->|"reads and writes"| ga_xezkghfutgyk
   ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
-  ga_yzzmkkfehe3i -->|"uses / reads and writes"| ga_djsavcbrnuw3
+  ga_yzzmkkfehe3i -->|"uses"| ga_djsavcbrnuw3
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i -->|"calls / reads and writes"| ga_yciwpmsgod5l
   click ga_3zxk6vts7r4q "https://github.com/Slatebox/slatebox/tree/main/web/app/server/shapes" _blank
@@ -36,10 +37,10 @@ flowchart LR
   click ga_djsavcbrnuw3 "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
   click ga_hd7f5svoyckn "https://github.com/Slatebox/slatebox/tree/main/web/app/server/growth" _blank
   click ga_johgkfms55ny "https://github.com/Slatebox/slatebox/tree/main/web/app/server/start" _blank
-  click ga_kr3h3fjijlqt "https://github.com/Slatebox/slatebox/tree/main/web/app/server/education" _blank
   click ga_la6mwzx64jqz "https://github.com/Slatebox/slatebox/tree/main/web/app/server/walkthroughs" _blank
   click ga_mukiwp2qtj4t "https://github.com/Slatebox/slatebox/tree/main/web/app/server/common" _blank
   click ga_n52f2xmds7j4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/admin" _blank
   click ga_pqy6vqx2q5ps "https://github.com/Slatebox/slatebox/tree/main/web/app/server/self-host-setup" _blank
+  click ga_xezkghfutgyk "https://github.com/Slatebox/slatebox/tree/main/web/app/server/teams" _blank
   click ga_yciwpmsgod5l "https://github.com/Slatebox/slatebox/tree/main/web/app/server/methods" _blank
   click ga_yzzmkkfehe3i "https://github.com/Slatebox/slatebox/tree/main/web/app/server/actions" _blank
