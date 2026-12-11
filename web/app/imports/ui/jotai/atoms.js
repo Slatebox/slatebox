@@ -91,6 +91,8 @@ export const currentPresentation = atom({
   // A styled deck: the slate copy its live canvas plays and its look ({ direction, style }).
   slateJSON: null,
   deckLook: null,
+  // A board's deck over the slate's drawing: the style it is dressed in (presentationPlan.mjs boardDress), else null.
+  boardStyle: null,
   orientData: null,
   presentationData: null,
   presentationName: '',

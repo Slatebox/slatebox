@@ -310,8 +310,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const box = stopBox(step, size().w)
     return box === step.box ? step : { ...step, box }
   }
-  // A phone frames a step's phone box when the deck gives one (stepForScreen); every other screen, the step's box.
-  const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size()), { inset, calm })
+  // A phone frames a step's phone box when the deck gives one (stepForScreen); every other screen, the step's box. In
+  // present mode a phone frame never cuts one of the step's notes (it grows to hold them); learn mode frames its stops.
+  const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size(), { boxes: learning ? null : notes.boxes }), { inset, calm })
 
   // Each note's and line's opacity as last written: a step writes only what changes, so a flight
   // repaints a few notes, not every one on the slate.

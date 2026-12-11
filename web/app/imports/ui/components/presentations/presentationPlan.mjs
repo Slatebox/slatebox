@@ -5,7 +5,7 @@ import { layoutNotes, rotatedBounds } from './presentationFraming.mjs'
 import { presentationNodeParts } from './presentationRuntime.mjs'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { QUALITY_BAR, layoutKeyOf, presentationQuality } from '../../../api/common/presentation-quality.mjs'
-import { STYLE_IDS } from './presentationStyles.mjs'
+import { STYLES, STYLE_IDS, cleanStyleRef } from './presentationStyles.mjs'
 
 /**
  * Decks planned by this planner. An older deck is planned again: one note per step (1), an AI
@@ -252,6 +252,8 @@ export const planHints = (layout, options) => capGroups(groupNotes(layout, optio
 
 const firstLine = (text) => String(text || '').split('\n').map((line) => line.trim()).find(Boolean) || ''
 const shorten = (text, length = 80) => (text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text)
+/** What a step frames, as a key: its notes, in any order. */
+export const targetsKey = (ids) => [...new Set([ids ?? []].flat().filter((id) => id != null).map(String))].sort().join('\u0001')
 
 /**
  * A segment's narrative, from its notes: the leading note (the top of its branch, the one with
@@ -362,6 +364,15 @@ export function normalizePresentationPlan(plan, layout, { name = '', scenes = []
   // A viewpoint of the whole slate between the overviews is not a segment.
   viewpoints = viewpoints.filter((viewpoint) => !isOverview(viewpoint))
   if (scenes.length) viewpoints = laneSegments(viewpoints, scenes, notes)
+  // A segment that frames the very notes an earlier one framed (the AI named a note twice, or a note it showed beside a
+  // lane is left on its own once the lane is its own step) is the same step again: the first is kept.
+  const framed = new Set()
+  viewpoints = viewpoints.filter((viewpoint) => {
+    const key = targetsKey(viewpoint.nodeIds)
+    if (framed.has(key)) return false
+    framed.add(key)
+    return true
+  })
   const isLane = (viewpoint) => viewpoint.nodeIds.some((id) => laneIds.has(id))
   const segments = viewpoints.filter((viewpoint) => !isLane(viewpoint))
   const singles = segments.filter((viewpoint) => viewpoint.nodeIds.length === 1).length
@@ -587,6 +598,31 @@ const capWords = (value, budget = QUALITY_BAR.wordBudget) => {
 }
 
 /**
+ * How the presenter dresses a board's deck (workshopDeck's style), which plays over the slate's own drawing: a board is
+ * drawn by its host, so its notes keep their look, and the deck wears its style around them: the stage behind the
+ * drawing in the style's ground, the caption and the controls in its chrome (player chrome, as a live deck's). So a
+ * board presented as a styled deck never looks like the board alone. The caption sits over the drawing, so a style
+ * whose captions float on its own ground (no panel) gets a dark one under its light words.
+ * → { id, ground, chrome, caption: { panel, ink, font, accent, upper, italic } } or null (no style).
+ */
+export function boardDress(style) {
+  const id = styleIdOf(style)
+  const found = STYLES[id]
+  if (!found?.chrome) return null
+  const ref = cleanStyleRef(style)
+  const { chrome } = found
+  const caption = {
+    panel: chrome.panel && chrome.panel !== 'transparent' ? chrome.panel : 'rgba(10,12,24,.78)',
+    ink: chrome.ink,
+    font: `"${chrome.captionFont}", system-ui, sans-serif`,
+    accent: chrome.accent,
+    upper: chrome.captionCase === 'uppercase',
+    italic: Boolean(chrome.italic),
+  }
+  return { id, ground: ref.overrides?.bg || found.bg, chrome, caption }
+}
+
+/**
  * A workshop's plan as a styled deck that keeps the host's lanes in their order (presentations must be striking,
  * never a walk of grey lanes under one caption bar): a title step over the whole board, a push-in on each lane (a
  * lane with cards then comes closer still, to its first card), a pull-back to the board, and an ending; it wears the
@@ -609,7 +645,15 @@ export function workshopDeck(viewpoints, layout, { name = '', scenes = [], style
   const own = (point) => point.wrapper === true
   const opening = points.find((point) => !own(point) && isWhole(point))
   const closing = [...points].reverse().find((point) => !own(point) && isWhole(point) && point !== opening)
-  const middle = points.filter((point) => !own(point) && !isWhole(point))
+  // A step that frames what an earlier step framed is not played again (an agent's plan that names the board's
+  // rules note twice, or a note a lane's leftovers left on its own): the first one is kept.
+  const framedBefore = new Set()
+  const middle = points.filter((point) => !own(point) && !isWhole(point)).filter((point) => {
+    const key = targetsKey(idList(point))
+    if (framedBefore.has(key)) return false
+    framedBefore.add(key)
+    return true
+  })
   const laneCards = new Map(scenes.map((scene) => [String(scene.nodeIds?.[0]), scene.nodeIds.slice(1).map(String).filter(isCardId)]))
   const cardsOf = (point) => {
     const lane = idList(point).find(isLaneId)
@@ -623,14 +667,25 @@ export function workshopDeck(viewpoints, layout, { name = '', scenes = [], style
     layout: 'title', title: true, wrapper: true, nodeIds: all, kicker: '',
     narrative: capWords(String(name || '').trim() || opening?.narrative?.replace(/: the whole slate$/, '') || 'The board'), duration: 3500,
   }]
+  // what the steps between the title and the ending frame: no two of them frame the same notes
+  const used = new Set()
+  const fresh = (ids) => ids.length > 0 && !used.has(targetsKey(ids))
+  const place = (step) => {
+    used.add(targetsKey(step.nodeIds))
+    steps.push(step)
+  }
   const push = (step) => {
-    // never three of one layout in a row: a pull-back to the board between (the room sees where it is again)
+    if (!fresh(step.nodeIds)) return
+    // never three of one layout in a row: a pull-back between, so the room sees where it is again. It pulls back to
+    // the neighborhood (the two steps before and this one), else to the board; never to a frame shown before.
     const key = layoutKeyOf(step)
     const [a, b] = steps.slice(-2)
     if (a && b && layoutKeyOf(a) === key && layoutKeyOf(b) === key) {
-      steps.push({ layout: 'overview', move: 'pull', wrapper: true, nodeIds: board, kicker: '', narrative: '', duration: 2400 })
+      const near = [...new Set([...a.nodeIds, ...b.nodeIds, ...step.nodeIds])].filter((id) => notes.has(id))
+      const back = [near, board].find((ids) => ids.length < all.length && fresh(ids))
+      if (back) place({ layout: 'overview', move: 'pull', wrapper: true, nodeIds: back, kicker: '', narrative: '', duration: 2400 })
     }
-    steps.push(step)
+    place(step)
   }
   for (const point of middle) {
     const ids = idList(point)
@@ -639,7 +694,8 @@ export function workshopDeck(viewpoints, layout, { name = '', scenes = [], style
     const [card] = cardsOf(point)
     if (card && ids.length > 1) push({ layout: 'focus', wrapper: true, nodeIds: [card], kicker: '', narrative: '', duration: 2600 })
   }
-  // the pull-back to the board, when the board is less than the whole slate (else the ending is the pull-back)
+  // the pull-back to the board, when the board is less than the whole slate (else the ending is the pull-back); when
+  // a pull-back already showed the board, the ending is the pull-back
   if (board.length && board.length < all.length) push({ layout: 'overview', move: 'pull', wrapper: true, nodeIds: board, kicker: '', narrative: '', duration: 2800 })
   steps.push({ layout: 'finale', wrapper: true, nodeIds: all, kicker: '', narrative: capWords(closing?.narrative || CLOSING), duration: 3200 })
   return { viewpoints: steps, style: styleId }

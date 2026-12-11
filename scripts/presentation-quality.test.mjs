@@ -16,7 +16,12 @@ import { wearStyle } from '../web/app/imports/ui/components/presentations/presen
 import { cleanStyleRef } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { composeDeck, deckQuality, deckRecord } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from '../web/app/imports/ui/components/presentations/presentationPushIns.mjs'
-import { WORKSHOP_DECK_ASK, WORKSHOP_STYLE, planQuality, workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+import { WORKSHOP_DECK_ASK, WORKSHOP_STYLE, boardDress, normalizePresentationPlan, planQuality, targetsKey, workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
+import { stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
+import { cameraFor } from 'slateboxjs'
+import { readFileSync } from 'node:fs'
 import { workshopScenes } from '../web/app/imports/ui/components/presentations/workshopScenes.mjs'
 import { firstSlatePlan } from '../web/app/imports/api/common/first-slate.mjs'
 import { firstSlateContent } from '../web/app/server/first-slate-board.mjs'
@@ -365,4 +370,147 @@ test('the coaching words are plain US English and say agent, never AI', () => {
     assert.equal(usSpelling(line), line, line)
     assert.doesNotMatch(line, /\bAI\b/, line)
   }
+})
+
+// The v2.18.1 walks: a board presented as a styled deck looked the same as the board; the "Run our week" deck played
+// the board's rules note twice near its end; scrum-guide and zero-trust put notes off the right edge of a phone.
+
+/** Every step between a deck's title and its ending frames notes no other step frames. */
+const repeatedTargets = (steps) => {
+  const seen = new Map()
+  const repeats = []
+  steps.slice(1, -1).forEach((step, at) => {
+    const key = targetsKey(step.nodeIds)
+    if (seen.has(key)) repeats.push(`step ${at + 1} frames what step ${seen.get(key)} framed (${step.nodeIds.join(', ')})`)
+    else seen.set(key, at + 1)
+  })
+  return repeats
+}
+
+test('a workshop deck never frames the same notes twice: the rules note plays once, a pull-back is never repeated', () => {
+  const { content, scenes, layout } = firstRun()
+  const plan = buildFallbackPresentation(layout, content.options.name, { scenes })
+  const wrapped = workshopDeck(plan.viewpoints, layout, { name: content.options.name, scenes })
+  assert.deepEqual(repeatedTargets(wrapped.viewpoints), [])
+  // an agent's plan that names the rules note on its own twice, and once beside the last lane
+  const lanes = scenes.map((scene) => ({ nodeIds: scene.nodeIds, narrative: scene.narrative }))
+  const agent = {
+    viewpoints: [
+      { nodeIds: idsOf(layout), narrative: 'This week' },
+      ...lanes.slice(0, -1),
+      { nodeIds: [...scenes.at(-1).nodeIds, 'first-run-how'], narrative: 'Done, and how the board works' },
+      { nodeIds: ['first-run-how'], narrative: 'How this board works' },
+      { nodeIds: ['first-run-how'], narrative: 'The rules again' },
+      { nodeIds: idsOf(layout), narrative: 'The whole week' },
+    ],
+  }
+  const normalized = normalizePresentationPlan(agent, layout, { name: content.options.name, scenes })
+  assert.deepEqual(repeatedTargets(normalized.viewpoints), [], 'the planner keeps one step per frame')
+  const deck = workshopDeck(normalized.viewpoints, layout, { name: content.options.name, scenes })
+  assert.deepEqual(repeatedTargets(deck.viewpoints), [])
+  assert.equal(deck.viewpoints.filter((step) => targetsKey(step.nodeIds) === targetsKey(['first-run-how'])).length, 1, 'the rules note plays once')
+  // the deck still meets the whole bar, and every lane is still there, in order
+  const result = planQuality(deck.viewpoints, layout, { workshop: true, style: deck.style })
+  assert.equal(result.ok, true, failingItems(result).map((i) => `${i.id} ${i.detail}`).join(' | '))
+  const laneIds = scenes.map((scene) => String(scene.nodeIds[0]))
+  assert.deepEqual(deck.viewpoints.flatMap((step) => step.nodeIds.filter((id) => laneIds.includes(id)).length === 1 ? step.nodeIds.filter((id) => laneIds.includes(id)) : []), laneIds)
+  // even when the plan itself repeats a step (a deck saved before the planner kept one per frame)
+  const doubled = workshopDeck([...plan.viewpoints.slice(0, -1), plan.viewpoints.at(-2), plan.viewpoints.at(-1)], layout, { name: content.options.name, scenes })
+  assert.deepEqual(doubled, wrapped)
+})
+
+test('a board that wears no style is presented as a styled deck: the deck wears the workshop style around the board', () => {
+  const { content, scenes, layout } = firstRun()
+  const plan = buildFallbackPresentation(layout, content.options.name, { scenes })
+  // whatever "no style" looks like on the slate, the deck wears the workshop style
+  for (const style of [undefined, null, '', {}, { id: '' }, 'no-such-style']) {
+    assert.equal(workshopDeck(plan.viewpoints, layout, { name: content.options.name, scenes, style }).style, WORKSHOP_STYLE, JSON.stringify(style))
+  }
+  // the presenter dresses it in that style: the stage's ground, the caption and the controls (never plain grey)
+  const wrapped = workshopDeck(plan.viewpoints, layout, { name: content.options.name, scenes, style: content.options.style })
+  const dress = boardDress(wrapped.style)
+  assert.equal(dress.id, WORKSHOP_STYLE)
+  assert.equal(dress.ground, STYLES[WORKSHOP_STYLE].bg)
+  assert.deepEqual(dress.chrome, STYLES[WORKSHOP_STYLE].chrome)
+  assert.equal(dress.caption.ink, STYLES[WORKSHOP_STYLE].chrome.ink)
+  assert.match(dress.caption.font, /^"PT Sans"/)
+  // every style dresses a board; a style whose captions float on its ground gets a panel under its words over the board
+  for (const id of Object.keys(STYLES)) {
+    const each = boardDress(id)
+    assert.ok(each.ground && each.caption.ink && each.caption.accent, id)
+    assert.notEqual(each.caption.panel, 'transparent', id)
+  }
+  // a color set on the style by hand is the ground; no style, no dress
+  assert.equal(boardDress({ id: 'calm', overrides: { bg: '#123456' } }).ground, '#123456')
+  assert.equal(boardDress(null), null)
+  assert.equal(boardDress(''), null)
+  // the presenter dresses a board's deck so (the SVG player: a workshop plays over its own drawing)
+  const read = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
+  const presenter = read('components/PresentSlate.jsx')
+  assert.match(presenter, /const wrapped = workshopDeck\(fallback\.viewpoints, preziData, \{ name: slate\.options\.name, scenes, style: slate\.options\.style \}\)\n\s+fallback\.viewpoints = wrapped\.viewpoints\n\s+boardStyle = wrapped\.style/)
+  assert.match(presenter, /slateJSON: styledOK \|\| graphic \? stageCopy\(slate\) : null,\n\s+boardStyle,/)
+  const base = read('components/presentations/BasePresent.jsx')
+  assert.match(base, /const dress = isLive \? null : boardDress\(curPresentation\.boardStyle\)/)
+  assert.match(base, /const chrome = isLive \? STYLES\[liveDeck\.style\?\.id\]\?\.chrome \?\? null : dress\?\.chrome \?\? null/)
+  assert.match(base, /\.\.\.\(dress && \{ backgroundColor: dress\.ground \}\)/)
+  assert.match(base, /bgcolor: dress \? dress\.caption\.panel : 'background\.paper'/)
+  assert.match(base, /color: dress \? dress\.caption\.ink : 'text\.primary'/)
+  assert.match(read('jotai/atoms.js'), /boardStyle: null,/)
+})
+
+const PHONE = { w: 390, h: 844 }
+/**
+ * The notes of `step` a phone does not show whole once the camera lands (the live player's own target: stepForScreen,
+ * stepTarget, the engine's cameraFor), between the caption band at the top and the controls at the bottom.
+ */
+function cutOnPhone(step, boxes, { fit = true } = {}) {
+  const target = stepTarget(stepForScreen(step, PHONE, fit ? { boxes } : {}))
+  const cam = cameraFor(target.bbox, PHONE, target)
+  const turn = (cam.roll * Math.PI) / 180
+  const screen = (x, y) => {
+    const dx = (x - cam.cx) * cam.scale
+    const dy = (y - cam.cy) * cam.scale
+    return [dx * Math.cos(turn) - dy * Math.sin(turn) + PHONE.w / 2, dx * Math.sin(turn) + dy * Math.cos(turn) + PHONE.h / 2 + cam.dy]
+  }
+  const hidden = new Set((step.hide || []).map(String))
+  return step.nodeIds.map(String).filter((id) => !hidden.has(id) && boxes.has(id)).filter((id) => {
+    const b = boxes.get(id)
+    return [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].some(([x, y]) => {
+      const [sx, sy] = screen(x, y)
+      return sx < -1 || sx > PHONE.w + 1 || sy < target.top - 1 || sy > PHONE.h - target.bottom + 1
+    })
+  })
+}
+
+test('every catalog deck step fits a 390 by 844 phone: no note it is about runs off the screen', () => {
+  for (const entry of CATALOG_DECKS) {
+    const content = catalogDeckContent(entry, applyPlanToJSON)
+    const slate = typeof content.deck.slateJSON === 'string' ? JSON.parse(content.deck.slateJSON) : content.deck.slateJSON
+    const { boxes } = slateNoteBoxes(slate.nodes)
+    content.deck.deck.steps.forEach((step, at) => {
+      assert.deepEqual(cutOnPhone(step, boxes), [], `${entry.slug} step ${at}`)
+    })
+  }
+})
+
+test('a phone frame that would cut a step\'s notes grows to hold them; one that holds them, and a wide screen, are kept', () => {
+  // three cards in a row, a phone frame on the first (the scrum guide's pillars)
+  const boxes = new Map([['a', { x: 0, y: 0, width: 1000, height: 800 }], ['b', { x: 1100, y: 0, width: 1000, height: 800 }], ['c', { x: 2200, y: 0, width: 1000, height: 800 }]])
+  const step = { box: { x: -40, y: -40, width: 3280, height: 880 }, camera: { fill: 0.9, roll: 2 }, nodeIds: ['a', 'b', 'c'], phone: { box: { x: -24, y: -24, width: 1048, height: 848 }, fill: 0.94 } }
+  assert.deepEqual(cutOnPhone(step, boxes, { fit: false }), ['b', 'c'], 'as the deck names it, the phone frame cuts two cards')
+  assert.deepEqual(cutOnPhone(step, boxes), [])
+  const fitted = stepForScreen(step, PHONE, { boxes })
+  assert.deepEqual(fitted.box, { x: -24, y: -24, width: 3224, height: 848 })
+  assert.equal(fitted.camera.roll, 0)
+  assert.equal(fitted.camera.fill, 0.94)
+  // a phone frame that holds the step's notes is the phone frame; a note hidden on the step is not framed
+  const one = { ...step, nodeIds: ['a'] }
+  assert.deepEqual(stepForScreen(one, PHONE, { boxes }).box, step.phone.box)
+  assert.deepEqual(stepForScreen({ ...step, hide: ['b', 'c'] }, PHONE, { boxes }).box, step.phone.box)
+  // a wide screen and an export frame the step as it is
+  assert.equal(stepForScreen(step, { w: 1440, h: 900 }, { boxes }), step)
+  assert.equal(stepForScreen(step, undefined, { boxes }), step)
+  // a step with no phone frame whose box holds its notes is kept as it is on a phone
+  const plain = { box: step.box, camera: step.camera, nodeIds: ['a', 'b', 'c'] }
+  assert.equal(stepForScreen(plain, PHONE, { boxes }), plain)
 })

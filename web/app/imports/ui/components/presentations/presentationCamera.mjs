@@ -34,16 +34,38 @@ export function stepTarget(step, { inset = 0, calm = false } = {}) {
 /** A screen narrower than this, and taller than it is wide, is a phone: it frames a step's phone box. */
 export const PHONE_SCREEN = Object.freeze({ maxWidth: 600, maxAspect: 0.8 })
 
+/** `frame` grown to hold every note `step` names (step.nodeIds, less step.hide) whose box `boxes` gives. */
+function holdNotes(frame, step, boxes) {
+  if (!boxes || typeof boxes.get !== 'function') return frame
+  const hidden = new Set((Array.isArray(step?.hide) ? step.hide : []).map(String))
+  const held = [step?.nodeIds ?? []].flat().map(String).filter((id) => !hidden.has(id)).map((id) => boxes.get(id)).filter(validBox)
+  const out = held.filter((b) => b.x < frame.x || b.y < frame.y || b.x + b.width > frame.x + frame.width || b.y + b.height > frame.y + frame.height)
+  if (!out.length) return frame
+  const x = Math.min(frame.x, ...out.map((b) => b.x))
+  const y = Math.min(frame.y, ...out.map((b) => b.y))
+  return {
+    x, y,
+    width: Math.max(frame.x + frame.width, ...out.map((b) => b.x + b.width)) - x,
+    height: Math.max(frame.y + frame.height, ...out.map((b) => b.y + b.height)) - y,
+  }
+}
+
 /**
  * The step a screen of `w` by `h` pixels frames: on a phone (PHONE_SCREEN) a step that names a phone frame
  * (step.phone: { box, fill? }, what a narrow screen can read) frames that instead of its wide box; anything else frames
  * the step as it is. Exports never pass a screen, so a slide stays the wide frame.
  */
-export function stepForScreen(step, { w, h } = {}) {
-  const phone = step?.phone
-  if (!phone || !validBox(phone.box) || !(w > 0 && h > 0)) return step
-  if (w >= PHONE_SCREEN.maxWidth || w / h > PHONE_SCREEN.maxAspect) return step
-  return { ...step, box: phone.box, camera: { ...(step.camera || {}), fill: phone.fill ?? 0.94, roll: 0 } }
+export function stepForScreen(step, { w, h } = {}, { boxes = null } = {}) {
+  if (!(w > 0 && h > 0) || w >= PHONE_SCREEN.maxWidth || w / h > PHONE_SCREEN.maxAspect) return step
+  const phone = step?.phone && validBox(step.phone.box) ? step.phone : null
+  const frame = phone ? phone.box : step?.box
+  if (!validBox(frame)) return step
+  // A phone never cuts a note the step is about: a phone frame (or a step's box) that leaves part of one of the step's
+  // notes off the screen grows to hold all of them (`boxes`: each note's box on the slate, by id). A note hidden on the
+  // step is not framed.
+  const fitted = holdNotes(frame, step, boxes)
+  if (!phone && fitted === frame) return step
+  return { ...step, box: fitted, camera: { ...(step.camera || {}), fill: phone?.fill ?? 0.94, roll: 0 } }
 }
 
 /** The stage for an aspect ratio (width / height), DECK_STAGE_HEIGHT pixels high. */
