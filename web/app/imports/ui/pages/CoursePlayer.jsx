@@ -18,12 +18,14 @@ import learnApi from '../../api/client/learn'
 import { coursePlayable } from '../../api/common/learn/course-play.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { guestChoiceKey, startAsk } from '../../api/common/learn/course-start.mjs'
-import { asksQuick } from '../../api/common/learn/course-quick.mjs'
+import { QUICK_WORDS, asksQuick } from '../../api/common/learn/course-quick.mjs'
 import CourseSlatePlayer from '../components/learn/CourseSlatePlayer'
 import CertificateToast from '../components/learn/CertificateToast'
 import CourseUpdatedNote from '../components/learn/CourseUpdatedNote'
 import { PlayLoading } from '../components/SlateLoading'
 import { PLAY_BG, PLAY_INK } from '../components/library/playLoading.mjs'
+import readLibraryItem from '../components/library/libraryItemRead'
+import CoursePoster from '../components/learn/CoursePoster'
 
 const UNAVAILABLE = 'This course can’t be opened just now. Try again in a moment.'
 
@@ -39,6 +41,13 @@ export default function CoursePlayer() {
   const [asked] = useState(() => new URLSearchParams(location.search).get('step'))
   const [recallDay] = useState(() => Number(new URLSearchParams(location.search).get('recall')) || null)
   const [quick] = useState(() => asksQuick(location.search))
+  // the course's title on its poster while the learner is enrolled (the item /play read already: one shared read)
+  const [poster, setPoster] = useState(null)
+  useEffect(() => {
+    let gone = false
+    Promise.resolve().then(() => readLibraryItem(slug)).then((answer) => { if (!gone && answer?.item?.title) setPoster(answer.item) }, () => {})
+    return () => { gone = true }
+  }, [slug])
   // a visitor or a guest plays the lessons first and is asked to sign in just before the first badge check
   // (course-start.mjs checkAsk); continuing as a guest is remembered for this course in this browser
   const account = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
@@ -93,7 +102,12 @@ export default function CoursePlayer() {
   }
   if (!state) {
     // the Slatebox mark waits on until the course slate has drawn its first stop (CourseSlatePlayer keeps it up)
-    return <PlayLoading label="Loading course" bg={PLAY_BG} ink={PLAY_INK} />
+    return (
+      <>
+        <PlayLoading label="Loading course" bg={PLAY_BG} ink={PLAY_INK} />
+        {poster && <CoursePoster title={poster.title} summary={poster.summary || ''} kicker={quick ? QUICK_WORDS.title : undefined} bg={PLAY_BG} ink={PLAY_INK} />}
+      </>
+    )
   }
   const recall = recallDay && state.recall?.due?.day === recallDay ? state.recall.due : null
   return (

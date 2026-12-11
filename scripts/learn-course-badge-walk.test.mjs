@@ -23,7 +23,7 @@ import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { readStepSlate } from '../web/app/server/methods/presentationStepSlateRead.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
-import { certificateCourseKind } from '../web/app/imports/api/common/growth.mjs'
+import { COURSE_STOP_MARKS, certificateCourseKind } from '../web/app/imports/api/common/growth.mjs'
 import { world as certificateWorld } from './learn-test-world.mjs'
 
 // The server mechanics here are proven over every classic kind on the courses as they were before round 2 (frozen
@@ -275,6 +275,30 @@ test('growth: a guest\'s course start counts under the guest; the certificate af
   await g.settle()
   assert.deepEqual(g.events('certificate-issued').map((r) => [r.source, r.kind]), [['direct', ITEM]])
   assert.equal(g.events('course-start').length, 1, 'the enrollment that came over is not a second start')
+})
+
+test('growth: course-stop at each mark of different stops reached, once each, never for an agent', async () => {
+  const g = growthWorld({ hal: 'show-hn', ada: 'direct' })
+  const w = await world({ funnel: (accountId, step, report) => g.growthStep(accountId, step, report) })
+  const hal = { kind: 'person', userId: 'hal' }
+  const { tour, save } = await walk(w, hal)
+  // back over stops already reached, and a heartbeat and a leave: nothing new
+  await save(0)
+  await save(3)
+  await save(3, { stay: true })
+  await save(2, { leave: true })
+  await g.settle()
+  const want = COURSE_STOP_MARKS.filter((n) => n <= tour.steps.length).map((n) => `stop-${n}`)
+  const got = g.events('course-stop')
+  assert.deepEqual(got.map((r) => r.kind), want, `one per mark up to ${tour.steps.length} stops`)
+  assert.ok(got.every((r) => r.source === 'show-hn'))
+  // an agent taking the course through the API is not a learner reaching stops
+  const before = g.events('course-stop').length
+  const agent = { kind: 'agent', userId: 'ada' }
+  await w.svc.enroll(agent, { itemId: AI.slug })
+  await w.svc.step(agent, { itemId: ITEM, stepId: tour.steps[0].id, stopId: tour.steps[0].id, event: 'open' })
+  await g.settle()
+  assert.equal(g.events('course-stop').length, before)
 })
 
 test('growth: a recorder that throws or fails never stops the course', async () => {

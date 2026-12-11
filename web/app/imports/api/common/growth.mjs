@@ -299,6 +299,30 @@ export function courseStepKind(itemId) {
   if (itemId === PROJECT_COURSE_KIND) return PROJECT_COURSE_KIND
   return typeof itemId === 'string' && COURSE_ID.test(itemId) ? itemId : null
 }
+// And how far into a course a learner gets, stop by stop (2026-12-11: 79% of course starts left by step 1, and nothing
+// said where the rest stopped): 'course-stop', counted by the server as a learner opens a stop of a course's tour they
+// had not opened before (enrollments.mjs step), when the number of different stops they have opened reaches one of
+// COURSE_STOP_MARKS. Kept once per account per course and mark, its kind the mark ('stop-3'), never the course or
+// anything about the learner: summed over every course, the kinds draw the drop from stop to stop (launch-watch reads
+// growthEvents by step and kind). The order a learner plays the stops in does not matter: it counts stops reached.
+export const COURSE_STOP_STEPS = Object.freeze(['course-stop'])
+export const COURSE_STOP_LABELS = Object.freeze({ 'course-stop': 'Reached a stop of a course' })
+export const COURSE_STOP_MARKS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80])
+/** What the server reports for a course stop: '<itemId>:<stops reached>', or null for a count that is no mark. */
+export function courseStopReport(itemId, stops) {
+  const course = courseStepKind(itemId)
+  return course && course !== PROJECT_COURSE_KIND && COURSE_STOP_MARKS.includes(stops) ? `${course}:${stops}` : null
+}
+/** A course stop report read back: { course, kind: 'stop-<n>', mark (the once-per-account field, dot-free) } or null. */
+export function readCourseStop(report) {
+  if (typeof report !== 'string') return null
+  const cut = report.lastIndexOf(':')
+  const course = cut > 0 ? courseStepKind(report.slice(0, cut)) : null
+  const n = Number(report.slice(cut + 1))
+  if (!course || course === PROJECT_COURSE_KIND || !/^\d{1,3}$/.test(report.slice(cut + 1)) || !COURSE_STOP_MARKS.includes(n)) return null
+  return { course, kind: `stop-${n}`, mark: `${course}~${n}` }
+}
+
 /**
  * A certificate's course as a course step's kind (certificates.mjs certify's drive): a built-in library course's item id
  * (drive.libraryCourse), a public course's ('lib:<itemId>', enrollments.mjs courseKey), else 'project' (a project
@@ -449,7 +473,7 @@ export const TOGETHER_CARD_STEP_LABELS = Object.freeze({
 
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

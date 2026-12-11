@@ -25,6 +25,12 @@
 // of the same tour, the camera panning and zooming the one slate between them, ending on the course's real finale with
 // "You finished the quick run" over it. Its answers and its place are the course's own (the same saver), so they carry
 // into the full course; the badge needs the full course, and Continue the full course opens the first stop it still needs.
+//
+// The opening (2026-12-11, course-opening.mjs; 79% of starts left by step 1): the course and the quick run open on the
+// warm-up board (openingFirst: the cover, the map and the chapter come after it, as the tour is played; the saved
+// places and the server's order are the course's own), the course bar says "Stop 1 of 47 · about 50 min" and offers the
+// quick run on a full course's opening, and the course's poster (CoursePoster: its title and length) stands over the
+// Slatebox mark until the first stop is drawn.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Slatebox } from 'slateboxjs'
@@ -53,8 +59,10 @@ import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mj
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
 import { checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
-import { QUICK_WORDS, fullCoursePath, quickTour } from '../../../api/common/learn/course-quick.mjs'
+import { QUICK_WORDS, fullCoursePath, offersQuick, quickRunPath, quickTour } from '../../../api/common/learn/course-quick.mjs'
+import { QUICK_MINUTES, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
 import CourseBar from './CourseBar'
+import CoursePoster from './CoursePoster'
 import GuestStartAsk from './GuestStartAsk'
 import CheckBar from './CheckBar'
 import reportLibraryDemand from '../library/libraryDemand'
@@ -100,7 +108,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // the quick run plays a marked subset of the same tour, ending on its finale (course-quick.mjs quickTour)
   const quickStops = useMemo(() => (quick && !recallStops ? quickTour(state.slates.tour, state.script) : null), [quick, recallStops, state.slates.tour, state.script])
   const quickRun = Boolean(quickStops)
-  const tour = recallStops || quickStops || state.slates.tour
+  // the course (and the quick run) opens on its warm-up board, a quick run with none borrowing the course's own
+  // (course-opening.mjs openingFirst); a recall plays its checks as they are
+  const tour = useMemo(() => recallStops || openingFirst(quickStops || state.slates.tour, { from: quickStops ? state.slates.tour : null }), [recallStops, quickStops, state.slates.tour])
   const saved0 = recalling ? {} : (state.components || {})
   const [recallRound, setRecallRound] = useState(null)
   const script = state.script
@@ -171,6 +181,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const saveAll = useMemo(() => (recalling ? null : courseSaver({
     call: async (input) => { const out = await learnApi.player.step(input); heard(out); return out },
     itemId, tour, stepIds: script.steps.map((s) => s.id),
+    // the script step a stop stands for is read in the course's own order (the warm-up plays first here, not there)
+    order: state.slates.tour,
     // camera journeys: the beat the camera rests on at that stop (a stop of one beat saves none: its rest is the stop)
     beatOf: (index) => {
       const ctl = presenter.current
@@ -178,7 +190,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       if (!ctl || ctl.index?.() !== index || !bar || bar.beats < 2) return null
       return bar.id || null
     },
-  })), [itemId, tour, script, heard, recalling])
+  })), [itemId, tour, script, heard, recalling, state.slates.tour])
   const save = useMemo(() => (saveAll && quickRun ? (index, options) => (tour.steps[index]?.quickFinale ? Promise.resolve(null) : saveAll(index, options)) : saveAll), [saveAll, quickRun, tour])
 
   const isMet = useCallback((stop) => {
@@ -204,6 +216,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const course = useCourseBar({
     tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : quickRun ? `${QUICK_WORDS.title} · ${state.item.title}` : state.item.title, start, isMet, percent: recalling ? null : progress?.percent ?? null,
     left, onSave: save, onClose,
+    // the bar's "Stop 1 of 47 · about 50 min": the course's minutes, the quick run's ten, none for a recall
+    minutes: recalling ? null : quickRun ? QUICK_MINUTES : state.course?.minutes ?? null,
   })
   const courseRef = useRef(course)
   courseRef.current = course
@@ -702,6 +716,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     ? { line: GUEST_BAR_WORDS.line, action: GUEST_BAR_WORDS.action, to: courseSignupPath(slug, stop?.id) }
     : null
   const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
+  // a full course's opening (up to its cover) offers the quick run beside "Stop 1 of 47 · about 50 min"
+  const cover = Math.max(0, tour.steps.findIndex((s) => s.id === '~overview'))
+  const quickOffer = !recalling && !quickRun && offersQuick(script) && !progress?.complete && course.index <= cover
+    ? { label: QUICK_WORDS.offer, href: quickRunPath(slug) } : null
   const team = recalling ? null : teamExerciseNote(stop, state.course?.path)
   // the quick run's way into the full course: the first stop the badge still needs (finaleJump), else the course's start
   const fullCourseHref = quickRun ? fullCoursePath(slug, finaleJump(state.slates.tour, progress)) : null
@@ -721,7 +739,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       '& [data-course-stage] g[tabindex="-1"]:focus': { outline: 'none' },
       '& [data-course-stage] g[tabindex="0"]:focus-visible': { outline: `3px solid ${palette.accent}`, outlineOffset: 4 },
     }}>
-      <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} guest={guestLine} />
+      <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} guest={guestLine} offer={quickOffer} />
       {strip && <CheckBar check={taking} top={Math.max(0, barHeight - STRIP_TUCK)} palette={palette} docked onHeight={onStripHeight} keys={keysShown} />}
       {/* an ungraded board (a spectrum, a ranking, a poll) has no strip: its keyboard row stands alone, out of sight until Tab reaches it */}
       {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} keys={keysShown} />}
@@ -769,6 +787,12 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       )}
       {/* the Slatebox mark on the course's own ground until the first stop is drawn (under the course bar: Close works) */}
       {!mounted && !failed && <PlayLoading label="Loading course" bg={palette.bg} ink={palette.ink} fixed={false} />}
+      {/* over it, the course's poster: its title and length (course-opening.mjs posterFacts), never an empty wait */}
+      {!mounted && !failed && (
+        <CoursePoster title={state.item.title} kicker={recalling ? 'Quick recall' : quickRun ? QUICK_WORDS.title : undefined}
+          facts={recalling ? '' : posterFacts({ count: tour.steps.length, minutes: quickRun ? QUICK_MINUTES : state.course?.minutes, index: course.index })}
+          bg={palette.bg} ink={palette.ink} accent={palette.accent} muted={palette.muted} fixed={false} />
+      )}
       {failed && (
         <Box role="alert" sx={{ position: 'absolute', top: barHeight + 24, left: '50%', transform: 'translateX(-50%)', zIndex: 7, px: 2, py: 1, borderRadius: 1.5, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           This course could not be drawn just now. Close it and open it again; your place is kept.

@@ -227,7 +227,8 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   assert.match(page, /quick=\{!recall && quick\}/)
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /quickTour\(state\.slates\.tour, state\.script\)/)
-  assert.match(player, /const tour = recallStops \|\| quickStops \|\| state\.slates\.tour/)
+  // a recall first, else the quick tour (opening on its warm-up board, learn-course-opening.test.mjs), else the course
+  assert.match(player, /const tour = useMemo\(\(\) => recallStops \|\| openingFirst\(quickStops \|\| state\.slates\.tour, /)
   assert.match(player, /tour\.steps\[index\]\?\.quickFinale \? Promise\.resolve\(null\) : saveAll\(index, options\)/, 'the finale is never saved as the place')
   assert.match(player, /data-course-quick-done=""/)
   assert.match(player, /\{QUICK_WORDS\.finale\}/)

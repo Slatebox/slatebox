@@ -10,6 +10,7 @@
 //              and the camera when the learner left while exploring (course-resume.mjs)
 import { DEFAULT_TYPE, ERA_PALETTES } from './course-script.mjs'
 import { cleanBeat, cleanCam, nearestStop } from './course-resume.mjs'
+import { placeWords } from './course-opening.mjs'
 
 /** What a stop is called on the bar (its aria label and the place line). */
 export const STOP_WORDS = Object.freeze({
@@ -78,9 +79,10 @@ export function barCrumb({ title = '', eras = [], stop } = {}) {
  * stop's beats (camera journeys): its segment carries `fill`, the share played (no new marks). `visited` is the stop ids already seen (or a Set). `left`
  * (course-play.mjs stopsLeft: { stops, count }) is what the badge still needs: the one stop marked for each step still
  * to do is 'todo' once passed or seen, not 'done' (a lesson not read yet, a check not passed), so the bar's 'todo'
- * marks and the finale's "Still to do" count the same steps. Without it, a stop passed or seen is done.
+ * marks and the finale's "Still to do" count the same steps. Without it, a stop passed or seen is done. `minutes` (the
+ * course's, or the quick run's) gives `line` its time: "Stop 1 of 47 · about 50 min" (course-opening.mjs placeWords).
  */
-export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null, beat = 0, beats = 1 } = {}) {
+export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null, beat = 0, beats = 1, minutes = null } = {}) {
   const steps = tour?.steps || []
   const seen = visited instanceof Set ? visited : new Set(visited || [])
   const unfinished = left?.stops instanceof Set ? left.stops : new Set(left?.stops || [])
@@ -101,6 +103,7 @@ export function courseBarModel({ title = '', eras = [], tour, index = 0, reached
   return {
     crumb: barCrumb({ title, eras, stop }), palette: paletteOf(era), accent: paletteOf(era).accent, era: era.id,
     segments, limit, place: steps.length ? `Step ${index + 1} of ${steps.length}` : '',
+    line: placeWords({ index, count: steps.length, minutes }),
     percent: Number.isFinite(p) && percent !== null ? Math.max(0, Math.min(100, Math.round(p))) : null,
     left: Number.isInteger(left?.count) ? left.count : null,
     tabStop: barTabStop(segments, index),
@@ -189,6 +192,20 @@ export function savePoint(tour, index, stepIds = []) {
 }
 
 
+/**
+ * savePoint for a stop of a tour played in another order than the course's own (`order`: the compiled tour; the
+ * player opens on the warm-up board, course-opening.mjs openingFirst): the script step a compiler stop stands for is
+ * read in the course's own order, as the server reads it (enrollments.mjs stepOfStop), so the cover never times the
+ * warm-up that now plays before it. A stop `order` does not hold (a quick run's finale copy has the finale's id) or no
+ * order: savePoint on `tour` as it is.
+ */
+export function orderedPoint(tour, order, index, stepIds = []) {
+  const stop = tour?.steps?.[index]
+  if (!stop || !order || order === tour) return savePoint(tour, index, stepIds)
+  const at = (order.steps || []).findIndex((s) => s?.id === stop.id)
+  return at < 0 ? savePoint(tour, index, stepIds) : savePoint(order, at, stepIds)
+}
+
 /** The faces a course script names (the app's own fonts.css), with fallbacks: the bar's mono crumb and Inter UI. */
 export function barFaces(type = DEFAULT_TYPE) {
   return {
@@ -205,11 +222,11 @@ export function barFaces(type = DEFAULT_TYPE) {
  * not sent twice in a row. The beat of the stop the camera rests on (camera journeys: `beat`, else `beatOf(index)`, the
  * presenter's) is saved with it, so a learner resumes on that very beat.
  */
-export function courseSaver({ call, itemId, tour, stepIds, beatOf = null }) {
+export function courseSaver({ call, itemId, tour, stepIds, beatOf = null, order = null }) {
   const known = new Set(stepIds || [])
   let sent = null
   return async function save(index, { leave = false, cam = null, stay = false, beat = null } = {}) {
-    const { stopId, stepId } = savePoint(tour, index, known)
+    const { stopId, stepId } = orderedPoint(tour, order, index, known)
     if (!stopId) return null
     // still on screen (the heartbeat): the server's clock keeps running on the open step; never deduplicated
     if (stay) return call({ itemId, stepId: stepId || stopId, stopId, event: 'stay' })

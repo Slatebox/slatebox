@@ -281,7 +281,7 @@ learn.enrollments = createEnrollments({
   // read when called: the library's Meteor side loads its own dependencies
   isReviewer: async (userId) => Boolean(userId) && (await import('../library/meteor')).isLibraryReviewer(userId),
   appOrigin,
-  // the growth funnel's course-start and course-finish (Cloud only, once per account per course; never waited on)
+  // the growth funnel's course-start, course-finish and course-stop (Cloud only, once per account per course; never waited on)
   funnel: (accountId, step, itemId) => growthStep(accountId, step, itemId),
   presentations: SlatePresentations.rawCollection(),
 })
