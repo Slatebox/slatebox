@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.18] - 2026-12-11
+
+### Fixed
+
+- **teams:** team.fromSlate description says what preview does, not what the assistant should do ([51a73d81](https://github.com/Slatebox/slatebox/commit/51a73d813933773489c6818de68522ba6affa232))
+
 ## [2.17.17] - 2026-12-11
 
 ### Added
@@ -3266,7 +3272,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.17...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.18...HEAD
+[2.17.18]: https://github.com/Slatebox/slatebox/compare/v2.17.17...v2.17.18
 [2.17.17]: https://github.com/Slatebox/slatebox/compare/v2.17.16...v2.17.17
 [2.17.16]: https://github.com/Slatebox/slatebox/compare/v2.17.15...v2.17.16
 [2.17.15]: https://github.com/Slatebox/slatebox/compare/v2.17.14...v2.17.15
