@@ -6,6 +6,8 @@
 import { registerHooks } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+// The engine is the app's dependency: every `slateboxjs[/…]` import resolves as the app does (one copy).
+import './one-engine.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const app = join(root, 'web/app')
@@ -15,8 +17,6 @@ const appParent = pathToFileURL(join(app, 'package.json')).href
 registerHooks({
   resolve(specifier, context, next) {
     if (/^\/(server|imports|client)\//.test(specifier)) return next(pathToFileURL(join(app, specifier)).href, context)
-    // The engine is the app's dependency: a test that imports it resolves it as the app does.
-    if (specifier === 'slateboxjs' || specifier.startsWith('slateboxjs/')) return next(specifier, { ...context, parentURL: appParent })
     const fromEnterprise = context.parentURL?.startsWith(enterprise)
     if (fromEnterprise && /^(@[a-z0-9-]+\/)?[a-z0-9][\w.-]*(\/.*)?$/i.test(specifier) && !specifier.startsWith('node:') && !specifier.startsWith('meteor/'))
       return next(specifier, { ...context, parentURL: appParent })

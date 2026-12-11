@@ -15,6 +15,7 @@ import { resolveRequestConnection } from '../methods/ai/ai-settings'
 import { GENERATION_TTL_MS, SHAPE_FEATURE, ShapeProblem } from './shape-core.mjs'
 import { createShapeService } from './shape-service.mjs'
 import { createIconSearch } from './icon-search.mjs'
+import { createNounProjectHttp } from './noun-project-http.mjs'
 
 export const Shapes = new Mongo.Collection('shapes')
 export const ShapeGenerations = new Mongo.Collection('shapeGenerations')
@@ -47,34 +48,11 @@ async function modelFor(principal) {
 }
 
 // The Noun Project's icon search (settings.nounProject: key and secret; apiOrigin only to point it
-// at another address, such as a test double). Requests are signed with OAuth 1.0a, as its API asks.
+// at another address, such as a test double). Requests are signed with OAuth 1.0a, as its API asks
+// (server/shapes/noun-project-http.mjs, tested against a stand-in server in noun-project.test.mjs).
 const noun = Meteor.settings.nounProject || {}
-const nounOrigin = noun.apiOrigin || 'https://api.thenounproject.com'
-const nounOAuth = noun.key && noun.secret
-  ? new OAuth.OAuth(nounOrigin, nounOrigin, noun.key, noun.secret, '1.0', null, 'HMAC-SHA1')
-  : null
-const ICON_TIMEOUT_MS = 8000
-export const iconSearch = createIconSearch({
-  configured: Boolean(nounOAuth),
-  apiOrigin: nounOrigin,
-  requestJson: (url) => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { status: 504 })), ICON_TIMEOUT_MS)
-    nounOAuth.get(url, null, null, (error, data) => {
-      clearTimeout(timer)
-      if (error) {
-        reject(Object.assign(new Error('noun project request failed'), { status: error.statusCode || 502 }))
-        return
-      }
-      try { resolve(JSON.parse(data)) } catch { reject(Object.assign(new Error('unreadable answer'), { status: 502 })) }
-    })
-  }),
-  fetchText: async (url) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(ICON_TIMEOUT_MS), redirect: 'error' })
-    if (!response.ok) throw new Error(`icon ${response.status}`)
-    const text = await response.text()
-    return text.length > 400000 ? null : text
-  },
-})
+const nounHttp = createNounProjectHttp({ key: noun.key, secret: noun.secret, apiOrigin: noun.apiOrigin, OAuth })
+export const iconSearch = createIconSearch(nounHttp)
 
 export const shapeService = createShapeService({
   icons: iconSearch,

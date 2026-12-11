@@ -19,6 +19,7 @@ const privateSlates = async () => {
 }
 import { createSlateReader } from '../web/app/server/slate-read.mjs'
 import { createRequire } from 'node:module'
+import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 
 const requireModel = createRequire(
   new URL('../web/app/package.json', import.meta.url)
@@ -490,19 +491,25 @@ test('commit and receipt share a transaction, exact retries replay and racing ch
   })
 })
 
-// Optional integration against a loopback replica set. A uniquely named throwaway
-// database is created for this test; no existing database is selected or dropped.
+// Integration against a loopback replica set: SLATEBOX_TEST_WORKSHOP_MONGO_PORT when it names one,
+// otherwise a throwaway one-member set started here (scripts/mongo-replset.mjs), so these run on the
+// Mac and in the post-ship suite instead of skipping. Skips only when no mongod or driver exists.
+// A uniquely named throwaway database is created per test; no existing database is selected or dropped.
+const mongoSkip = replicaSetUnavailable('SLATEBOX_TEST_WORKSHOP_MONGO_PORT')
+let sharedSet = null
+const replicaSet = async () => {
+  sharedSet ??= openReplicaSet('SLATEBOX_TEST_WORKSHOP_MONGO_PORT')
+  return (await sharedSet).client
+}
+test.after(async () => {
+  if (sharedSet) await (await sharedSet).close()
+})
+
 test(
   'HTTP + Mongo: competing retries commit once, persisted board reopens, and failed receipts roll back',
-  {
-    skip: !process.env.SLATEBOX_TEST_WORKSHOP_MONGO_PORT,
-  },
+  { skip: mongoSkip },
   async (t) => {
-    const port = Number(process.env.SLATEBOX_TEST_WORKSHOP_MONGO_PORT)
-    assert.ok(Number.isInteger(port) && port > 0 && port < 65536)
-    const { MongoClient } = requireModel(
-      process.env.SLATEBOX_TEST_MONGODB_DRIVER || 'mongodb'
-    )
+    const client = await replicaSet()
     const { default: express } = await import('express')
     const { randomUUID } = await import('node:crypto')
     // Restated (P02): mounted from the action registry, with its idempotency records in this
@@ -510,14 +517,10 @@ test(
     const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
     const { mountHttp } = await import('../web/app/server/actions/http.mjs')
     const { createIdempotencyStore } = await import('../web/app/server/actions/idempotency.mjs')
-    const client = new MongoClient('mongodb://127.0.0.1:' + port)
     const db = client.db(
       'slatebox_workshop_test_' + randomUUID().replaceAll('-', '')
     )
-    t.after(async () => {
-      await db.dropDatabase()
-      await client.close()
-    })
+    t.after(() => db.dropDatabase())
     const slates = db.collection('slates'),
       runs = db.collection('runs')
     const { board, request } = fixture()
@@ -836,25 +839,15 @@ test('private API slate creation shares the app starter, rejects ownership overr
 
 test(
   'concurrent private slate requests atomically create one Mongo board, one receipt and one owner URL',
-  {
-    skip: !process.env.SLATEBOX_TEST_WORKSHOP_MONGO_PORT,
-  },
+  { skip: mongoSkip },
   async (t) => {
     const { createPrivateSlateOperation } = await privateSlates()
     const { randomUUID } = await import('node:crypto')
-    const port = Number(process.env.SLATEBOX_TEST_WORKSHOP_MONGO_PORT)
-    assert.ok(Number.isInteger(port) && port > 0 && port < 65536)
-    const { MongoClient } = requireModel(
-      process.env.SLATEBOX_TEST_MONGODB_DRIVER || 'mongodb'
-    )
-    const client = new MongoClient('mongodb://127.0.0.1:' + port)
+    const client = await replicaSet()
     const db = client.db(
       'slatebox_create_test_' + randomUUID().replaceAll('-', '')
     )
-    t.after(async () => {
-      await db.dropDatabase()
-      await client.close()
-    })
+    t.after(() => db.dropDatabase())
     const users = db.collection('users'),
       slates = db.collection('slates'),
       runs = db.collection('runs')
