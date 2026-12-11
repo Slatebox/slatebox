@@ -122,7 +122,7 @@ fieldset { border: 0; padding: 0; margin: 0; }
 @media (max-height: 30rem) { .reactions { position: static; } .wrap { padding-bottom: 1.5rem; } }
 `
 
-function shell({ title, body, appName = 'Slatebox', nonce = null, script = null, build = '', madeWith = false }) {
+function shell({ title, body, appName = 'Slatebox', nonce = null, script = null, build = '', madeWith = false, cloud = true }) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -138,7 +138,7 @@ function shell({ title, body, appName = 'Slatebox', nonce = null, script = null,
 <div class="wrap">
 <p class="brand">${esc(appName)}</p>
 ${body}
-${madeWith ? `<p class="made-with">${madeWithLinkHtml('room')}</p>` : ''}
+${madeWith ? `<p class="made-with">${madeWithLinkHtml('room', { cloud })}</p>` : ''}
 </div>
 ${script ? `<script nonce="${esc(nonce)}" data-cfasync="false">${script}</script>` : ''}
 </body>
@@ -147,9 +147,10 @@ ${script ? `<script nonce="${esc(nonce)}" data-cfasync="false">${script}</script
 
 /**
  * The page. code: the code from the address (/j/<CODE>), prefilled; script: phoneScript's text; madeWith: whether this
- * server shows "Made with Slatebox · Make your own" (made-with.mjs: Cloud always, a self-hosted server once turned on).
+ * server shows "Made with Slatebox · Make your own" (made-with.mjs: Cloud always, a self-hosted server once turned on);
+ * cloud: false on a self-hosted server (the mark's link goes to Slatebox Cloud).
  */
-export function phonePage({ nonce, script, code = null, appName = 'Slatebox', madeWith = false } = {}) {
+export function phonePage({ nonce, script, code = null, appName = 'Slatebox', madeWith = false, cloud = true } = {}) {
   const typed = normalizeRoomCode(code || '')
   const body = `<main id="join-screen" aria-labelledby="join-heading">
 <h1 id="join-heading">Join by phone</h1>
@@ -165,7 +166,7 @@ export function phonePage({ nonce, script, code = null, appName = 'Slatebox', ma
 </main>
 <main id="room-screen" hidden></main>
 <p id="live" class="visually-hidden" role="status" aria-live="polite"></p>`
-  return shell({ title: 'Join by phone', body, appName, nonce, script, build: script ? scriptHash(script) : '', madeWith })
+  return shell({ title: 'Join by phone', body, appName, nonce, script, build: script ? scriptHash(script) : '', madeWith, cloud })
 }
 
 /** The page while the switch is off (status 404). */
@@ -178,9 +179,9 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
 /**
  * Mounts GET /j and /j/:code on an express app. deps: on() the switch; script() → the script text (or a promise of
  * it; read once); nonce?(); appName?; log?(message, detail); madeWith?() → whether the mark shows (or a promise of it;
- * off when it fails).
+ * off when it fails); cloud? (false on a self-hosted server).
  */
-export function mountPhonePage(app, { on, script, nonce = newNonce, appName = 'Slatebox', log = () => {}, madeWith = () => false }) {
+export function mountPhonePage(app, { on, script, nonce = newNonce, appName = 'Slatebox', log = () => {}, madeWith = () => false, cloud = true }) {
   let text = null
   const scriptText = async () => {
     if (text === null) text = await script()
@@ -192,7 +193,7 @@ export function mountPhonePage(app, { on, script, nonce = newNonce, appName = 'S
     if (!on()) return res.status(404).send(phoneOffPage({ appName }))
     try {
       const mark = await Promise.resolve().then(madeWith).then((shown) => shown === true, () => false)
-      return res.status(200).send(phonePage({ nonce: n, script: await scriptText(), code: req.params.code || req.query.code || null, appName, madeWith: mark }))
+      return res.status(200).send(phonePage({ nonce: n, script: await scriptText(), code: req.params.code || req.query.code || null, appName, madeWith: mark, cloud }))
     } catch (error) {
       log('[rooms] phone page', error?.message)
       return res.status(500).send(shell({ title: 'Join by phone', appName, body: '<main><h1>Join by phone</h1><p>This page did not load. Try again in a moment.</p></main>' }))

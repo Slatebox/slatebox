@@ -83,8 +83,8 @@ a { color: #1f6feb; }
 `
 
 /** The page for a record (core.mjs get), or for a course certificate (server/learn/certificates.mjs publicRecord). */
-export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false } = {}) {
-  if (record?.kind === 'certificate') return certificatePage(record, { nonce, appName, badge, shareCard, madeWith })
+export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false, cloud = true } = {}) {
+  if (record?.kind === 'certificate') return certificatePage(record, { nonce, appName, badge, shareCard, madeWith, cloud })
   const chain = record.chainOk === false
     ? '<span class="badge warn">The chain of sign-offs on this slate does not check out</span>'
     : '<span class="badge good">Unbroken</span>'
@@ -196,12 +196,12 @@ export function takeCoursePath(record) {
  * The certificate's foot for whoever checks it: Take this course (a library course) and "Made with Slatebox · Make your
  * own" when this server shows the mark (made-with.mjs). '' for a revoked certificate, or with neither.
  */
-export function certificateFoot(record, { madeWith = false } = {}) {
+export function certificateFoot(record, { madeWith = false, cloud = true } = {}) {
   if (record?.revoked) return ''
   const take = takeCoursePath(record)
   const parts = [
     take && `<a id="take-course" href="${esc(take)}" rel="noopener">Take this course</a>`,
-    madeWith && madeWithLinkHtml('certificate'),
+    madeWith && madeWithLinkHtml('certificate', { cloud }),
   ].filter(Boolean)
   return parts.length ? `<p id="made-with" class="made-with">${parts.join('')}</p>` : ''
 }
@@ -224,7 +224,7 @@ export function linkedInFieldsPanel(record) {
 }
 
 /** A certificate's page. badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline. shareCard: its share card (/verify/<id>/share.png) is served. */
-export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false } = {}) {
+export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false, cloud = true } = {}) {
   const lapsed = record.expired === true
   const status = credentialStatus(record)
   const signed = record.credential && record.credentialCheck
@@ -308,7 +308,7 @@ ${linkedInFieldsPanel(record)}
 ${readme}
 <p class="small">The record's hash covers who earned it, the course version and its content, the score and the dates. Each certificate for this course is chained to the one before it, and the course team's activity log keeps an entry for each, so a changed or removed certificate shows here.</p>
 ${signed ? `<p class="small">The signed credential is checked on this server against the issuer's published key (<code>${esc(record.credentialCheck.issuer)}</code>, its DID document) and its revocation list. Any Open Badges 3.0 verifier can check the downloaded file, or the badge with the credential baked in, the same way.</p>` : ''}
-${certificateFoot(record, { madeWith })}
+${certificateFoot(record, { madeWith, cloud })}
 </main>
 <script nonce="${esc(nonce)}" data-cfasync="false">${CERT_SCRIPT}</script>
 </body>
