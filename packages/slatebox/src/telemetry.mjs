@@ -4,6 +4,8 @@
 // before anything is sent (TELEMETRY_LINE).
 //
 // What is sent, to POST https://app.slatebox.com/api/install-ping, and nothing else (pingBody):
+//   install_previewed  when the plan of an install is shown, before anyone approves it (not for a plan
+//                      only run: --dry-run or slatebox plan), so the count says how many looked and stopped
 //   install_started    after the person approved the plan of an install
 //   install_completed  when it finished: outcome ok, or fail with the failing step's name
 //   upgrade_completed  after slatebox upgrade: outcome ok, or fail with the failing step's name
@@ -88,13 +90,28 @@ export function stepName(id) {
 
 const fileOf = (home, name) => join(installDir(home, name), TELEMETRY_FILE)
 
-/** This install's random id: read, or made once and kept (mode 0600). Never derived from the computer. */
-export function installIdFor(home, name) {
+/** This install's kept random id, or null. Reads only: nothing is written before a plan is approved. */
+export function savedInstallId(home, name) {
   try {
     const saved = JSON.parse(readFileSync(fileOf(home, name), 'utf8'))
     if (typeof saved?.installId === 'string' && UUID.test(saved.installId)) return saved.installId
-  } catch { /* made below */ }
-  const installId = randomUUID()
+  } catch { /* none kept */ }
+  return null
+}
+
+/** The id an install's previewed ping carries: the kept one, else a new random one (kept only once the plan is approved). */
+export function previewInstallId(home, name) {
+  return savedInstallId(home, name) || randomUUID()
+}
+
+/**
+ * This install's random id: read, or made once and kept (mode 0600). Never derived from the computer. preferred: the
+ * id its install_previewed ping already carried, so both pings name the same install.
+ */
+export function installIdFor(home, name, preferred = null) {
+  const saved = savedInstallId(home, name)
+  if (saved) return saved
+  const installId = typeof preferred === 'string' && UUID.test(preferred) ? preferred : randomUUID()
   try {
     const dir = installDir(home, name)
     mkdirSync(dir, { recursive: true, mode: 0o700 })

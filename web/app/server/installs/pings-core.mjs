@@ -7,7 +7,9 @@
 // server. docs/install-telemetry.md says exactly what is sent.
 //
 // A ping holds these fields and nothing else (readPing refuses any other):
-//   event             install_started | install_completed | upgrade_completed | active
+//   event             install_previewed | install_started | install_completed | upgrade_completed | active
+//                     (install_previewed: the installer showed an install's plan, before anyone approved it, so the
+//                     count says how many looked and stopped; adoption metrics 2026-12-11)
 //   version           the Slatebox version installed or running
 //   installerVersion  the installer's version (not in a server's own 'active' ping)
 //   method            npx | docker | compose
@@ -25,7 +27,7 @@ import { createLimiter, isInstallId } from './registrations-core.mjs'
 
 export const PING_PATH = '/api/install-ping'
 export const RETENTION_DAYS = 180
-export const EVENTS = Object.freeze(['install_started', 'install_completed', 'upgrade_completed', 'active'])
+export const EVENTS = Object.freeze(['install_previewed', 'install_started', 'install_completed', 'upgrade_completed', 'active'])
 export const METHODS = Object.freeze(['npx', 'docker', 'compose'])
 export const SEATS = Object.freeze(['1', '2-10', '11-50', '51+'])
 export const OUTCOMES = Object.freeze(['ok', 'fail'])
@@ -134,7 +136,8 @@ export function createPings({ store, now = Date.now }) {
       const today = new Date(`${new Date(t).toISOString().slice(0, 10)}T00:00:00Z`)
       const week = new Date(t - 7 * DAY_MS)
       const window = async (since) => {
-        const [started, completed, failed, upgrades, upgradeFailed] = await Promise.all([
+        const [previewed, started, completed, failed, upgrades, upgradeFailed] = await Promise.all([
+          store.count({ event: 'install_previewed', since }),
           store.count({ event: 'install_started', since }),
           store.count({ event: 'install_completed', outcome: 'ok', since }),
           store.count({ event: 'install_completed', outcome: 'fail', since }),
@@ -142,7 +145,7 @@ export function createPings({ store, now = Date.now }) {
           store.count({ event: 'upgrade_completed', outcome: 'fail', since }),
         ])
         const failedSteps = await store.tally('step', { event: ['install_completed', 'upgrade_completed'], outcome: 'fail', since })
-        return { started, completed, failed, upgrades, upgradeFailed, failedSteps: sortTally(failedSteps) }
+        return { previewed, started, completed, failed, upgrades, upgradeFailed, failedSteps: sortTally(failedSteps) }
       }
       const [day, seven, active, byMethod, byVersion, bySeats, byCountry, byOs] = await Promise.all([
         window(today),

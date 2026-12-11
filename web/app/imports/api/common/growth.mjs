@@ -447,9 +447,16 @@ export const TOGETHER_CARD_STEP_LABELS = Object.freeze({
   'together-card-project': 'Started a project with a shared slate',
 })
 
+// Activated (adoption metrics, 2026-12-11): the account has a slate of its own with ACTIVATED_NOTES or more notes that
+// was saved again after it was made (revision 2 or more), so a ready-made board nobody touched does not count. Once per
+// account, found at the account's next report like slate and share (funnel-core reconcile). No kind.
+export const ACTIVATION_STEPS = Object.freeze(['activated'])
+export const ACTIVATED_NOTES = 3
+export const ACTIVATION_STEP_LABELS = Object.freeze({ activated: 'Made a slate with 3 or more notes and changed it' })
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',
