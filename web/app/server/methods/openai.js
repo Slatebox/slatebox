@@ -55,7 +55,6 @@ import {
   Messages,
   SystemSettings,
   Slates,
-  SlateAccess,
   OrganizationSettings,
 } from '../../imports/api/common/models'
 
@@ -236,16 +235,11 @@ async function insertAIChatMessage(shareId, text) {
   })
 }
 
+// The canvas save's rule (common/slate-access.js canEditSlate): a public slate shared to view only is not
+// everyone's to change, and a project's editors, a team's admins and last term's archive count as they do there.
 async function canUserEditSlate(user, slate) {
   if (!user || !slate) return false
-  if (slate.userId === user._id || slate.options?.isPublic) return true
-  return Boolean(
-    await SlateAccess.findOneAsync({
-      slateId: slate._id,
-      userId: user._id,
-      slateAccessPermissionId: CONSTANTS.slateAccessPermissions.edit.id,
-    })
-  )
+  return canEditSlate(user._id, slate)
 }
 
 async function invokeTool({
@@ -1371,7 +1365,7 @@ method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation' }, async
             aid,
             humanDerived: true,
             userId: Meteor?.userId(),
-            orgId: Meteor?.user()?.orgId,
+            orgId: user.orgId,
             slateShareId: opts.shareId,
             created: Date.now(),
             type: CONSTANTS.ai.types.conversation,
@@ -1401,7 +1395,7 @@ method[CONSTANTS.methods.openai.chat] = metered({ feature: 'generation' }, async
           aid,
           type: opts.type,
           userId: Meteor?.userId(),
-          orgId: Meteor?.user()?.orgId,
+          orgId: user.orgId,
           shareId: opts.shareId,
           functions: opts.functions,
           defaultShapes: opts.defaultShapes,
