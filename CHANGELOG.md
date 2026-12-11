@@ -20,6 +20,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.20.0] - 2026-12-11
+
+### Added
+
+- **agents:** pictures from outside agents land as photo notes ([4624c37d](https://github.com/Slatebox/slatebox/commit/4624c37d9808d886092b1cf2ac08960384079ad8))
+- **places:** person-confirm card for a custom MCP agent's suggested places ([674625a6](https://github.com/Slatebox/slatebox/commit/674625a60536130095f919483e5681728fee047b))
+
+### Changed
+
+- **public-pages:** the library, an item page and /courses paint their words from the HTML (LCP 8.7 s -> 1.4 s) ([6c4fe9b3](https://github.com/Slatebox/slatebox/commit/6c4fe9b33d2160bcd0893c41005a2a5fac3636a1))
+- **stylebar:** load the color picker on open, not with the app ([aae976ce](https://github.com/Slatebox/slatebox/commit/aae976ceaa86ddb9852b0bdc29f7d5737dc14f4b))
+
+### Fixed
+
+- **slatebox:** install the signed 2.19.0 image; phone-create double-clicks open canvas, not the welcome card ([fd38453e](https://github.com/Slatebox/slatebox/commit/fd38453e0dc7d016ec51188671b8f620488b0066))
+- **present:** deck polish from the v2.18.1 walks (styled boards, no repeated steps, phones never cut a note) ([1a08d900](https://github.com/Slatebox/slatebox/commit/1a08d9003ca54b5575fd068769b17c4649f5ed25))
+- **agents:** pictures land only from the answers the notes are made from ([2a2c4946](https://github.com/Slatebox/slatebox/commit/2a2c4946bf66eb8866d922104494b3934a6a5bfa))
+- **places:** keep custom ask rows out of Save to by name; drop card overclaim ([e67dce29](https://github.com/Slatebox/slatebox/commit/e67dce29e3268b92abd64662a46245e382e3c85c))
+- **present:** phones keep a deck's written phone frame; what it cuts is not lit (owner DECISION 12-11) ([2fdf593d](https://github.com/Slatebox/slatebox/commit/2fdf593d9dfe26b33c5ed0a704a207ac2ce2fb1a))
+
 ## [2.19.0] - 2026-12-11
 
 ### Added
@@ -3331,7 +3351,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.19.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.20.0...HEAD
+[2.20.0]: https://github.com/Slatebox/slatebox/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/Slatebox/slatebox/compare/v2.18.1...v2.19.0
 [2.18.1]: https://github.com/Slatebox/slatebox/compare/v2.18.0...v2.18.1
 [2.18.0]: https://github.com/Slatebox/slatebox/compare/v2.17.18...v2.18.0
