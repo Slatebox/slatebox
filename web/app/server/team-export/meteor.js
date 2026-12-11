@@ -42,6 +42,7 @@ import { firstNameOf, joinMovedTeam } from '../email/templates.mjs'
 import { createTeamTransfer, createTicketStore } from './transfer.mjs'
 import { previewOf } from '../library/core.mjs'
 import { mountTeamTransfer } from './routes.mjs'
+import { singleton } from '../singleton'
 
 const TeamImports = new Mongo.Collection('teamImports')
 const TeamImportMap = new Mongo.Collection('teamImportMap')
@@ -191,11 +192,8 @@ Meteor.startup(async () => {
   const key = await signer()
   transferSigner = key
   knownSigners = [key.fingerprint]
-  await raw(TeamImportMap).createIndex({ importId: 1, section: 1 })
-  await raw(TeamImports).createIndex({ state: 1, updatedAt: 1 })
-  await raw(TeamTransferTickets).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 7 * 86400 })
-  // Pending imports nobody confirmed for 14 days are discarded; checked every hour.
+  // the indexes: server/indexes/sweeps.mjs
+  // Pending imports nobody confirmed for 14 days are discarded; checked every hour, on one server (singleton).
   const purge = () => importer.purge().then(({ purged }) => purged && console.log('team imports purged', purged)).catch((error) => console.error('team import purge failed', error.message))
-  Meteor.setTimeout(purge, 60 * 1000)
-  Meteor.setInterval(purge, 60 * 60 * 1000)
+  singleton('teamImports.purge', 60 * 60 * 1000, purge, { firstAfterMs: 60 * 1000 })
 })

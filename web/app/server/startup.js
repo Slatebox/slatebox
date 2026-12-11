@@ -28,7 +28,7 @@ import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
 import { migrateInfographicSlates } from './migrations/infographic-native.mjs'
 import { contentHash as libraryContentHash } from './library/snapshot.mjs'
-import { ensureLaunchIndexes } from './migrations/launch-indexes-001.mjs'
+import { ensureDeclaredIndexes } from './indexes/meteor'
 import { isStopping } from './shutdown.mjs'
 import { bundleBuild, createStartupLease, seedOnce } from './startup-lease.mjs'
 import { statSync } from 'fs'
@@ -37,13 +37,8 @@ import { ROOMS_PATH } from './rooms/http.mjs'
 import './bootstrap/all'
 import {
   IconPacks,
-  Projects,
-  ProjectAccess,
-  ProjectReorgs,
   Slates,
   SlatePresentations,
-  SlateApiTokens,
-  SlateOperationRuns,
   SystemSettings,
 } from '../imports/api/common/models'
 
@@ -627,65 +622,9 @@ Meteor.startup(async () => {
   // Beside the start, never in its way; idempotent (a migrated slate is stamped).
   migrateInfographicSlates({ slates: Slates.rawCollection(), items: LibraryItems.rawCollection(), versions: LibraryVersions.rawCollection(), contentHashOf: libraryContentHash, saveCore: slateSaveCore, origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') })
     .catch((error) => console.error('[infographic-native]', error?.message))
-  // launch-indexes-001: the indexes a shared slate's first visit reads by (a slate by its share id,
-  // its comments, a person's messages and access rows), where missing. Beside the start; idempotent.
-  ensureLaunchIndexes({ collection: (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name) })
-    .catch((error) => console.error('[launch-indexes-001]', error?.message))
-
-  // Projects (server/projects): a drive's slates newest first, a drive's folders, who owns which,
-  // a team's drives, a drive's grants and a person's or team's, and one drive per link key.
-  await Promise.all([
-    Slates.rawCollection().createIndex({ projectId: 1, lastSaved: -1 }),
-    // slates.list with sort "created": a person's, and a drive's, newest slates first.
-    Slates.rawCollection().createIndex({ userId: 1, created: -1 }),
-    Slates.rawCollection().createIndex({ projectId: 1, created: -1 }),
-    Projects.rawCollection().createIndex({ rootId: 1 }),
-    // a folder by its place and name, and a recipe's folder by its key (projects.ensureManagedFolder)
-    Projects.rawCollection().createIndex({ rootId: 1, parentId: 1, name: 1 }),
-    // unique, so two recipe runs at once make one folder (ensureManagedFolder); its first build was
-    // not unique and had the default name: that one goes first (once; later starts find none)
-    Projects.rawCollection().dropIndex('rootId_1_managedBy.key_1').catch(() => null)
-      .then(() => Projects.rawCollection().createIndex({ rootId: 1, 'managedBy.key': 1 }, { unique: true, name: 'one_managed_folder_per_key', partialFilterExpression: { 'managedBy.key': { $type: 'string' } } })),
-    // Auto-organize: a project's proposals newest first; one drafted at a time per project; gone
-    // after purgeAt (7 days discarded or expired, 90 days applied or undone)
-    ProjectReorgs.rawCollection().createIndex({ driveId: 1, created: -1 }),
-    ProjectReorgs.rawCollection().createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }),
-    ProjectReorgs.rawCollection().createIndex({ driveId: 1 }, { unique: true, name: 'one_drafting_per_project', partialFilterExpression: { status: 'drafting' } }),
-    Projects.rawCollection().createIndex({ ownerId: 1 }),
-    Projects.rawCollection().createIndex({ orgId: 1 }),
-    ProjectAccess.rawCollection().createIndex({ projectId: 1 }),
-    ProjectAccess.rawCollection().createIndex({ userId: 1 }),
-    ProjectAccess.rawCollection().createIndex({ orgId: 1, kind: 1 }),
-    // Only link rows carry a key (others hold null), so the unique index covers strings only.
-    ProjectAccess.rawCollection().createIndex({ accessKey: 1 }, { unique: true, partialFilterExpression: { accessKey: { $type: 'string' } } }),
-    ProjectAccess.rawCollection().createIndex({ email: 1 }, { partialFilterExpression: { email: { $type: 'string' } } }),
-  ]).catch((error) => console.error('[projects] indexes', error?.message))
-
-  await Promise.all([
-    SlateApiTokens.rawCollection().createIndex(
-      { tokenHash: 1 },
-      { unique: true }
-    ),
-    SlateApiTokens.rawCollection().createIndex({ userId: 1, createdAt: -1 }),
-    SlateOperationRuns.rawCollection().createIndex({
-      slateShareId: 1,
-      createdAt: 1,
-    }),
-    // The runs a canvas is sent: those after the revision it loaded (slate-operation-runs.mjs runsSince).
-    SlateOperationRuns.rawCollection().createIndex({
-      slateShareId: 1,
-      revision: 1,
-    }),
-    // Run receipts expire 90 days after they are saved (slate-operation-runs.mjs runExpiry).
-    SlateOperationRuns.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-    SlateOperationRuns.rawCollection().createIndex(
-      { tokenId: 1, idempotencyKey: 1 },
-      {
-        unique: true,
-        partialFilterExpression: { idempotencyKey: { $type: 'string' } },
-      }
-    ),
-  ])
+  // Every declared index (server/indexes: launch-indexes-001, the publications', projects, slate API, the sweeps'),
+  // made by one server per build under the start-up lease; the others skip once it is done. Beside the start.
+  ensureDeclaredIndexes()
 
   // Initialize kafka consumer
   // runConsumer().catch((error) => {

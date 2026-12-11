@@ -22,6 +22,7 @@ import { projectAccess } from './access-meteor'
 import { createProjectsCore, starterSweepHours } from './core.mjs'
 import { SLATE_CHANGES_PUBLICATION, WATCHED_SLATE_FIELDS, createSlateChangesPublisher } from './slate-changes.mjs'
 import { projectsHost } from './host.mjs'
+import { singleton } from '../singleton'
 
 const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()
 const CLAIMS = { admin: CONSTANTS.claims.admin._id, canAddSlates: CONSTANTS.claims.canAddSlates._id }
@@ -86,12 +87,11 @@ export const projectOrganizer = createProjectOrganizer({
 })
 
 // Starter drives (core.mjs) still untouched past settings.projects.unusedStarterHours (24 by default) go, hourly.
+// On one server (singleton): the others skip the hour.
 Meteor.startup(() => {
-  Meteor.setInterval(() => {
-    projectsCore.sweepStarters({ olderThanMs: starterSweepHours(Meteor.settings) * 3600000 })
-      .then(({ deleted }) => { if (deleted) console.info(`[projects] ${deleted} unused starter project(s) removed`) }) // eslint-disable-line no-console
-      .catch((error) => console.error('[projects] starter sweep', error?.message)) // eslint-disable-line no-console
-  }, 3600000)
+  singleton('projects.starterSweep', 3600000, () => projectsCore.sweepStarters({ olderThanMs: starterSweepHours(Meteor.settings) * 3600000 })
+    .then(({ deleted }) => { if (deleted) console.info(`[projects] ${deleted} unused starter project(s) removed`) }) // eslint-disable-line no-console
+    .catch((error) => console.error('[projects] starter sweep', error?.message))) // eslint-disable-line no-console
 })
 
 // Someone invited to a project by address signs in with that address verified: the invitation

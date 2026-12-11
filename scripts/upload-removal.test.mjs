@@ -453,7 +453,8 @@ test("every path that removes a saved account removes its uploads after the acco
   const glue = app("server/upload-removal.js");
   assert.match(glue, /export async function removeUploadsOfAccount\(user\) \{\n  try \{/);
   assert.match(glue, /Meteor\.defer\(\(\) => \{ sweepSoon\(\) \}\)/);
-  assert.match(glue, /Meteor\.setInterval\(sweepSoon, 60 \* 60 \* 1000\)/);
+  // the hourly sweep, on one server at a time (singleton)
+  assert.match(glue, /singleton\('uploads\.removal', 60 \* 60 \* 1000, sweepSoon, \{ firstAfterMs: 2 \* 60 \* 1000 \}\)/);
   // the queue and the stored files are not read as references; everything else is
   assert.match(glue, /'uploadRemovals'/);
   assert.match(glue, /'files\.files', 'files\.chunks'/);

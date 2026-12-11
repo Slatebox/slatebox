@@ -136,8 +136,8 @@ test('Delete everywhere goes to the trash; deleting an account empties its trash
     const text = await read(file)
     assert.ok(text.indexOf('await purgeTrashOf(') > text.indexOf('await projectsCore.personGone('), `${file}: after the projects rule, which may delete more`)
   }
-  // the hourly sweep
-  assert.match(await read('trash/meteor.js'), /Meteor\.setInterval\(sweepSoon, 60 \* 60 \* 1000\)/)
+  // the hourly sweep, on one server at a time (singleton)
+  assert.match(await read('trash/meteor.js'), /singleton\('trash\.sweep', 60 \* 60 \* 1000, sweepSoon, \{ firstAfterMs: 5 \* 60 \* 1000 \}\)/)
 })
 
 // Review fixes (2026-11-30): a trashed slate keeps its address; deleting for good is claimed once;

@@ -266,7 +266,9 @@ test('guests are limited per address as well as per connection', () => {
 test('the server loads the guards after the dynamic-import build pin, and runs the index migration', () => {
   const main = read('web/app/server/main.js')
   assert.ok(main.indexOf("import './dynamic-import-arch'") < main.indexOf("import './launch/meteor'"))
-  assert.match(read('web/app/server/startup.js'), /ensureLaunchIndexes\(\{ collection: \(name\) => MongoInternals\.defaultRemoteCollectionDriver\(\)\.mongo\.db\.collection\(name\) \}\)/)
+  // the launch indexes are made with every declared index (server/indexes/all.mjs), on one server per build
+  assert.match(read('web/app/server/startup.js'), /\n  ensureDeclaredIndexes\(\)\n/)
+  assert.match(read('web/app/server/indexes/all.mjs'), /import launch from '\.\/launch\.mjs'/)
 })
 
 function fakeDb(existing = {}) {

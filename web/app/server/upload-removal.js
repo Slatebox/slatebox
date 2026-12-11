@@ -4,6 +4,7 @@
 // sweep: a dry run by default (counts only), apply: true queues what nothing names.
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
+import { singleton } from './singleton'
 import CONSTANTS from '../imports/api/common/constants'
 import { AgentSuggestions, Slates } from '../imports/api/common/models'
 import { createOrphanSweep, createUploadRemoval, referencedKeys, uploadKeysIn } from './common/upload-removal.mjs'
@@ -191,8 +192,7 @@ Meteor.methods({
   },
 })
 
-Meteor.startup(async () => {
-  await queueRows().createIndex({ dueAt: 1 })
-  Meteor.setTimeout(sweepSoon, 2 * 60 * 1000)
-  Meteor.setInterval(sweepSoon, 60 * 60 * 1000)
+// The queue's index is declared in server/indexes/sweeps.mjs. The hourly sweep runs on one server (singleton).
+Meteor.startup(() => {
+  singleton('uploads.removal', 60 * 60 * 1000, sweepSoon, { firstAfterMs: 2 * 60 * 1000 })
 })

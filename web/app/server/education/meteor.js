@@ -34,6 +34,7 @@ import { DAY_MS, EDUCATION_TRACKS, educationActive, educatorSummary } from '../.
 import { classesNavShown, classroomReason } from '../../imports/api/education/classroom-scope.mjs'
 import { STAFF_SOURCE, isStaffMode, staffModeChange, staffModeRevert } from '../../imports/api/education/staff-mode.mjs'
 import { EDUCATION_METHODS } from '../../imports/api/education/methods.mjs'
+import { singleton } from '../singleton'
 
 // the school-domain data files (scripts/build-academic-domains.mjs), bundled through Meteor's JSON import
 useDomainData({ academic: academicDomains, k12: k12Districts })
@@ -523,8 +524,7 @@ Meteor.startup(async () => {
     .observeChangesAsync({ added: revertQuietly, changed: revertQuietly })
     .catch((error) => console.warn('[education] staff mode watch', error?.message)) // eslint-disable-line no-console
   // once an hour; the first run a few minutes after start
-  Meteor.setTimeout(() => yearlySweep().catch(() => {}), 5 * 60_000)
-  Meteor.setInterval(() => yearlySweep().catch(() => {}), 3600_000)
+  singleton('education.yearlySweep', 3600_000, () => yearlySweep().catch(() => {}), { firstAfterMs: 5 * 60_000 })
 })
 
 export const educationService = {

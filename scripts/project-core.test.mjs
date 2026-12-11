@@ -629,8 +629,9 @@ test('review of train 25: a recipe\'s folder is marked as it is made, and two ru
   assert.equal(w.projects.docs().filter((p) => p.managedBy?.key === 'repo:acme/web').length, 1)
   const made = await w.core.ensureManagedFolder(w.token('ana'), drive.projectId, { key: 'repo:acme/api', name: 'api', instanceId: 'i1' })
   assert.deepEqual((await w.projects.findOne({ _id: made._id })).managedBy, { key: 'repo:acme/api', instanceId: 'i1' })
-  const startup = readFileSync(new URL('../web/app/server/startup.js', import.meta.url), 'utf8')
-  assert.match(startup, /createIndex\(\{ rootId: 1, 'managedBy\.key': 1 \}, \{ unique: true, name: 'one_managed_folder_per_key'/)
+  // the unique index is declared (server/indexes/projects.mjs) and replaces its first, non-unique build
+  const projectIndexes = readFileSync(new URL('../web/app/server/indexes/projects.mjs', import.meta.url), 'utf8')
+  assert.match(projectIndexes, /\['projects', \{ rootId: 1, 'managedBy\.key': 1 \}, \{ unique: true, name: 'one_managed_folder_per_key', partialFilterExpression: \{ 'managedBy\.key': \{ \$type: 'string' \} \}, replaces: \['rootId_1_managedBy\.key_1'\] \}\]/)
 })
 
 test('last term\'s class (lastTerm) is a read-only archive: its owner opens it and may delete it, nothing else', async () => {

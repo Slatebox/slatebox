@@ -700,7 +700,6 @@ const CONSTANTS = {
     organizations: 'organizations',
     orgUsers: 'orgUsers',
     orgUsersForGuest: 'orgUsersForGuest',
-    orgSlates: 'orgSlates',
     claims: 'claims',
     slateAccess: 'slateAccess',
     permissions: 'permissions',
