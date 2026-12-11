@@ -1,7 +1,7 @@
 // LAUNCH-NICE (2026-12-05), after growth tick 61. The start page's "Talk it through" (StartInterview.jsx, the tile
 // interview) sat at its first question for ever with no plan: t61 had given only the start conversation on a slate its
 // countdowns. Now both talks share one countdown (useTalkAuto.js, TalkAutoLine.jsx, talkAutoStep): a question nobody
-// answers asks for the plan after 12 s, a plan nobody builds is built after 8 s, the same stop rules, and the same
+// answers asks for the plan after 6 s, a plan nobody builds is built after 4 s, the same stop rules, and the same
 // first-change step (kind interview.<auto|press>.<bucket>). And Save your work (/signup?to=start) for a guest with no tile
 // goes back to their last slate or the start page, never to a new blank slate.
 import assert from 'node:assert/strict'
@@ -29,14 +29,14 @@ const planned = (id) => ({ id, role: 'assistant', content: 'Team week\n…', pla
 test('the start page’s talk: its own opening question never counts down; the agent’s first question does, then the plan', () => {
   // nothing of theirs yet: the page's opening question waits for their first answer
   assert.equal(talkAutoStep({ turns: [opening] }), null)
-  // "Run our team week…", then the agent's first question: the 12 s wait, the same as on a slate
+  // "Run our team week…", then the agent's first question: the 6 s wait, the same as on a slate
   const asked = [opening, you('u1'), ask('a1')]
   assert.deepEqual(talkAutoStep({ turns: asked }), { kind: 'plan', turnId: 'a1', seconds: START_TALK_AUTO.askSeconds })
   // the same stop rules: typing, a turn under way, an error, a refusal, Not yet
   for (const busy of [{ typing: true }, { waiting: 'ask' }, { waiting: 'plan' }, { error: { code: 'tiles-full' } }, { refusal: { error: 'guest' } }, { held: 'a1' }]) {
     assert.equal(talkAutoStep({ turns: asked, ...busy }), null, JSON.stringify(busy))
   }
-  // a plan nobody builds: 8 s; at once when it came from a wait that ran out; never once Build it was asked for
+  // a plan nobody builds: 4 s; at once when it came from a wait that ran out; never once Build it was asked for
   const pressed = [opening, you('u1'), ask('a1'), you('u2', 'Six'), planned('p1')]
   assert.deepEqual(talkAutoStep({ turns: pressed }), { kind: 'build', turnId: 'p1', seconds: START_TALK_AUTO.buildSeconds })
   assert.equal(talkAutoStep({ turns: pressed, built: true }), null)

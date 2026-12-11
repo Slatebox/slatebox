@@ -112,7 +112,6 @@ import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A slate opened from the person's own words on /new: Ask Slatebox is a conversation with the agent first (start/StartTalkPanel).
 const StartTalkPanel = React.lazy(() => import('../components/start/StartTalkPanel'))
 const StartTalkHistory = React.lazy(() => import('../components/start/StartTalkPanel').then((m) => ({ default: m.StartTalkHistory })))
-const START_DRAW_KEY = (shareId) => `slatebox.startTalk.draw.${shareId}`
 const loadWorkshopConversation = () => import('../components/workshop/WorkshopConversation')
 const WorkshopConversation = React.lazy(loadWorkshopConversation)
 import { WorkshopOutcomes, WorkshopStatus } from '../components/workshop/WorkshopChrome'
@@ -170,7 +169,6 @@ import { useNoteOnDoubleClick } from '../common/newNote.mjs'
 import '../common/main.css'
 import { noteSelection } from '../../api/common/chat-selection.mjs'
 import LibrarySlot from '../components/library/LibrarySlot'
-import { reloadPage } from '../voice/voiceReload'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import LazyFactsPanel from '../components/infographics/LazyFactsPanel'
@@ -255,24 +253,13 @@ export default function Canvas() {
   factsHereRef.current = factsHere
   const [factsVersion, setFactsVersion] = React.useState(0)
   const [nativeBoard,setNativeBoard] = React.useState(null)
-  // A start conversation's plan just built (StartTalkPanel's Build it, then a reload): its drawing is asked of Ask Slatebox
-  // once, as a starter is, so the person sees the preview and keeps it or not.
+  // A start conversation's plan just built (StartTalkPanel's Build it, no reload): its drawing is asked of Ask Slatebox
+  // once, in memory, as a starter is, so the person sees the dashed preview and keeps it or not.
   const setStartDraw = useSetAtom(agentStarterRun)
   // An ask chip's click (onFollowLink below): sent to Ask Slatebox as a starter is, once it is open. Null where this person
   // may not ask here (a viewer, an embed), so the chip opens its address instead.
   const askChipRef = React.useRef(null)
   const askChipClick = link => Boolean(askChipRef.current) && Boolean(askOfLink(link, linkOrigins(window.location.origin)))
-  React.useEffect(() => {
-    if (nativeBoard?.options?.startTalk?.state !== 'built' || !id) return
-    // the panel kept it under the slate's share id; the conversation is keyed by the route's id (the same for a new slate)
-    const keys = [...new Set([nativeBoard.shareId, id].filter(Boolean))]
-    let brief = null
-    try {
-      for (const key of keys) brief = brief || localStorage.getItem(START_DRAW_KEY(key))
-      for (const key of keys) localStorage.removeItem(START_DRAW_KEY(key))
-    } catch { /* nothing to draw */ }
-    if (brief) setStartDraw({ shareId: id, text: brief, nonce: Date.now() })
-  }, [id, nativeBoard?.options?.startTalk?.state])
   const [nativeChatOpen,setNativeChatOpen] = useAtom(conversationOpen)
   // ?card=<id>: a card an agent left for this person (signoffs.request, evidence.request) waits in Ask Slatebox: open it.
   React.useEffect(() => { if (searchparams.get('card')) setNativeChatOpen(true) }, [searchparams.get('card')])
@@ -334,7 +321,10 @@ export default function Canvas() {
   const anotherBoard = Boolean(nativeBoard?.creative && drawingState?.boards && drawingState.boards.some(board => !(nativeBoard.boardIds ?? ['main']).includes(board)))
   const boardArrived = Boolean(nativeBoard && (!nativeBoard.creative && drawingState?.holdsBoard || anotherBoard) &&
     drawingState.revision === (nativeBoard.nativeConversationRevision ?? 0) + 1)
-  const newerDrawing = Boolean(nativeBoard && drawingState && !boardArrived && drawingState.revision > (nativeBoard.nativeConversationRevision ?? 0))
+  // A Keep or a Build it on this page that added boards (add_component, a workshop edit): the page waits for the slate's
+  // record to move and then draws what it holds in place (takeBoard), never a reload, and never "a teammate updated" it.
+  const [awaitingOwn, setAwaitingOwn] = React.useState(false)
+  const newerDrawing = Boolean(nativeBoard && drawingState && !boardArrived && !awaitingOwn && drawingState.revision > (nativeBoard.nativeConversationRevision ?? 0))
   useEffect(()=>{const open=()=>setNativeChatOpen(true);window.addEventListener('slatebox:open-canvas-conversation',open);return ()=>window.removeEventListener('slatebox:open-canvas-conversation',open)},[])
   const [creativeKind, setCreativeKind] = React.useState(null)
   // Whether this slate was made before the card look: its boards then draw their cards as they did (workshop-look.mjs).
@@ -362,6 +352,36 @@ export default function Canvas() {
     return true
   }, [])
   useEffect(() => { if (boardArrived) takeBoard({ origin: drawingState.origin, nativeConversationRevision: drawingState.revision, boardIds: drawingState.boards }) }, [boardArrived])
+  // Waiting for this page's own change is short: past it, a newer drawing is a teammate's again (and says so).
+  useEffect(() => {
+    if (!awaitingOwn) return undefined
+    const done = setTimeout(() => setAwaitingOwn(false), 20000)
+    return () => clearTimeout(done)
+  }, [awaitingOwn])
+  // This page's own change landed (awaitingOwn): its boards are drawn from the live record, however far the revision moved.
+  useEffect(() => {
+    if (!awaitingOwn || !drawingState || !nativeBoard || boardArrived) return
+    if (drawingState.revision <= (nativeBoard.nativeConversationRevision ?? 0)) return
+    setAwaitingOwn(false)
+    if ((drawingState.holdsBoard || drawingState.boards?.length) &&
+      takeBoard({ origin: drawingState.origin, nativeConversationRevision: drawingState.revision, boardIds: drawingState.boards })) return
+    // nothing more to draw (its notes come as runs, SlateOperationListener): the revision its saves name moves
+    if (slate.current) slate.current.nativeConversationRevision = drawingState.revision
+    setNativeBoard(board => board && { ...board, nativeConversationRevision: drawingState.revision })
+  }, [awaitingOwn, drawingState?.revision, drawingState?.holdsBoard])
+  // The start conversation's Build it: the talk is over (Ask Slatebox is its usual self, the talk kept above it), its
+  // boards are drawn in place as they land, and its drawing's brief goes to Ask Slatebox in memory. No reload.
+  // Built by the agent and kept: "Bring a teammate" may ask (teammate-nudge.mjs, growth tick 53).
+  const startBuilt = (out) => {
+    markTeammateKept(id)
+    if (out?.boards > 0) setAwaitingOwn(true)
+    setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, state: 'built' } } })
+    if (out?.drawBrief) {
+      setNativeChatOpen(true)
+      setChatMinimised(false)
+      setStartDraw({ shareId: id, text: out.drawBrief, nonce: Date.now() })
+    }
+  }
   const [guestEditLink, setGuestEditLink] = React.useState(null)
   const [keepOffer, setKeepOffer] = React.useState(null)
   const nativeProof = React.useRef(null)
@@ -2195,9 +2215,8 @@ export default function Canvas() {
         {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}>{startTalking
           ? <React.Suspense fallback={null}><StartTalkPanel key={'talk-' + id} shareId={id} startTalk={nativeBoard.options.startTalk}
               onClose={() => setNativeChatOpen(false)}
-              // the plan's boards are on the slate now (and the drawing, if any, is asked for after the reload): the page reads it again.
-              // Built by the agent and kept: "Bring a teammate" may ask after the reload (teammate-nudge.mjs, growth tick 53).
-              onBuilt={() => { markTeammateKept(id); reloadPage() }} /></React.Suspense>
+              // the plan's boards are on the slate now: drawn in place, and the drawing (if any) asked for at once (startBuilt)
+              onBuilt={startBuilt} /></React.Suspense>
           : workshopSlate
           ? <React.Suspense fallback={null}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}
@@ -2236,8 +2255,8 @@ export default function Canvas() {
                   if(window.innerWidth<600) setNativeChatOpen(false)
                   return
                 }
-                // (a voice session on says what was kept first, and carries on after the reload)
-                reloadPage() }} onPreview={setDrawingPreview}
+                // a Keep that added boards (or changed one): drawn in place once the slate's record moves, no reload
+                setAwaitingOwn(true) }} onPreview={setDrawingPreview}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)}
               readSelection={() => {
                 const line = slate.current?.getSelectedLine?.()

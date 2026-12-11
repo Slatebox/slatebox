@@ -26,10 +26,10 @@ const planned = (id) => ({ id, role: 'assistant', content: START_TALK_WORDS.plan
 const status = (id) => ({ id, role: 'status', content: 'Read example.com: 2 pages (Home, About).' })
 
 test('a question nobody answers: the plan is asked for after a short wait, once per talk', () => {
-  assert.deepEqual(START_TALK_AUTO, { askSeconds: 12, buildSeconds: 8 })
+  assert.deepEqual(START_TALK_AUTO, { askSeconds: 6, buildSeconds: 4 })
   // their words, a site status line, then the agent's question: the wait starts on the question
   const turns = [you('u1'), status('s1'), ask('a1')]
-  assert.deepEqual(talkAutoStep({ turns }), { kind: 'plan', turnId: 'a1', seconds: 12 })
+  assert.deepEqual(talkAutoStep({ turns }), { kind: 'plan', turnId: 'a1', seconds: 6 })
   // nothing while a turn is under way, after an error or a refusal, or while they type
   for (const busy of [{ waiting: 'ask' }, { waiting: 'plan' }, { error: { code: 'unavailable' } }, { refusal: { error: 'guest' } }, { typing: true }]) {
     assert.equal(talkAutoStep({ turns, ...busy }), null, JSON.stringify(busy))
@@ -46,7 +46,7 @@ test('a question nobody answers: the plan is asked for after a short wait, once 
 
 test('a plan nobody builds: Build it after a countdown, at once when the plan came from a wait that ran out', () => {
   const pressed = [you('u1'), ask('a1'), you('u2', 'My team'), planned('p1')]
-  assert.deepEqual(talkAutoStep({ turns: pressed }), { kind: 'build', turnId: 'p1', seconds: 8 })
+  assert.deepEqual(talkAutoStep({ turns: pressed }), { kind: 'build', turnId: 'p1', seconds: 4 })
   assert.equal(talkAutoStep({ turns: pressed, held: 'p1' }), null, 'Not yet or Change something')
   assert.equal(talkAutoStep({ turns: pressed, built: true }), null, 'built once')
   assert.equal(talkAutoStep({ turns: pressed, waiting: 'build' }), null)

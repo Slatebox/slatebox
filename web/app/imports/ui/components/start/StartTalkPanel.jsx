@@ -109,8 +109,9 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
         {waiting && <ChatThinking />}
         {refusal && !waiting && (
           <ChatTurn who="slatebox">
-            {isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason || START_TALK_WORDS.outOfTurns} agentLimit={false} /> : <>
-              <Typography variant="body2" sx={{ mb: .5 }}>{outOfTurns ? START_TALK_WORDS.outOfTurns : refusal.reason}</Typography>
+            {/* a guest refused: the server put the job board their words name on the slate (details.fallback) */}
+            {isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.details?.fallback ? START_TALK_WORDS.guestBoard : refusal.reason || START_TALK_WORDS.outOfTurns} agentLimit={false} /> : <>
+              <Typography variant="body2" sx={{ mb: .5 }}>{refusal.details?.fallback ? START_TALK_WORDS.guestBoard : outOfTurns ? START_TALK_WORDS.outOfTurns : refusal.reason}</Typography>
               <PayNotice refusal={refusal} from="draft" retry={refusal.message ? () => send(refusal.message) : null} inline ownKey keepReason />
             </>}
           </ChatTurn>

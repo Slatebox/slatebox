@@ -298,12 +298,16 @@ export const START_TALK_WORDS = Object.freeze({
   guess: 'Do you mean {hosts}? Tap the site and I’ll read it before we plan.',
   guessOther: 'Something else',
   guessSkip: 'Skip',
-  outOfTurns: 'You’ve used today’s free agent turns. Your words are saved on the canvas.',
+  outOfTurns: 'You’ve used today’s free agent turns. Everything on the canvas is saved.',
+  // a guest refused (out of turns, or at Build): the server put the job board their words name on the slate
+  guestBoard: 'Here’s a board from what you said. Save your account to keep tailoring it.',
+  // the agent could not answer (a junk answer twice, a timeout): the job board their words name instead of an error
+  fallbackBoard: 'The agent couldn’t answer just now, so here’s a board to start from: {title}. Tell me more and I’ll fit it.',
   drawFailed: 'The drawing didn’t come out. Ask again?',
   needsAccount: 'Make an account to talk it through with the agent.',
   building: 'Building your slate…',
   drawing: 'Drawing your slate…',
-  buildSave: 'Save your account to build it.',
+  buildSave: 'Save your account to keep tailoring it.',
   // a proposed plan's own line (growth tick 48): the plan comes first and Build it is the next step; the agent's refining
   // question (plan.next) follows the card as optional, never as the turn's words (a question there read as a step to
   // answer before anything is built, and people left with the plan unbuilt)
@@ -320,7 +324,8 @@ export const START_TALK_WORDS = Object.freeze({
 })
 
 /** How long the start conversation waits before it goes on by itself (growth tick 61), in seconds. */
-export const START_TALK_AUTO = Object.freeze({ askSeconds: 12, buildSeconds: 8 })
+// 6s and 4s (posture 12-11): the first change should land within the first ten seconds of the talk
+export const START_TALK_AUTO = Object.freeze({ askSeconds: 6, buildSeconds: 4 })
 /** The answer sent for the person when a question's wait runs out: the history carries it as their turn. */
 export const AUTO_GO = 'Go ahead with what I said so far.'
 
@@ -341,6 +346,8 @@ export function talkAutoStep({ turns = [], waiting = null, error = null, refusal
   const spoken = (Array.isArray(turns) ? turns : []).filter((turn) => turn && (turn.role === 'user' || turn.role === 'assistant'))
   const last = spoken.at(-1)
   if (!last || last.role !== 'assistant' || !last.id || last.id === held) return null
+  // the agent could not answer and a board from their words is on the slate instead: nothing goes ahead on its own
+  if (last.fallback === true) return null
   // nothing of theirs to go ahead with yet: the start page's own opening question waits for their first answer
   if (!spoken.some((turn) => turn.role === 'user')) return null
   if (last.plan) return { kind: 'build', turnId: last.id, seconds: spoken.at(-2)?.auto === true ? 0 : START_TALK_AUTO.buildSeconds }

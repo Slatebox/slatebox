@@ -7,7 +7,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, jobOpening, firstSlatePlan, firstTextPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
+import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, jobOpening, firstSlatePlan, firstTextPlan, keywordPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
 import { textTalkOn } from '../start/text-talk.mjs'
@@ -15,12 +15,18 @@ import { firstSlateContent, welcomeSlateContent } from '../first-slate-board.mjs
 import { createWorkshopSlate } from './creative-slates'
 import { Slates } from '../../imports/api/common/models'
 
-const VIA = ['card', 'text', 'skip', 'deeplink']
+// fallback: the start page's talk could not get an answer from the agent, so its words open the job board they name
+// (keywordPlan, the team board when none), as their own words would, with no agent call
+const VIA = ['card', 'text', 'skip', 'deeplink', 'fallback']
 const jobIds = JOBS.map(job => job.id)
 
 /** The plan an answer names, or a refusal said in plain words. */
 export function planOfAnswer({ job, with: withId, text, via }) {
   if (via === 'skip') return firstSlatePlan({})
+  if (via === 'fallback') {
+    if (typeof text !== 'string' || !text.trim()) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
+    return keywordPlan(text, { orTeam: true })
+  }
   if (typeof text === 'string' && text.trim()) {
     try { return firstTextPlan(text) } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
   }

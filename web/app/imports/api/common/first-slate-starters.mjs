@@ -41,8 +41,11 @@ export function firstRunStarters(model, seeded) {
     .slice(0, 3).map(plain)
 }
 
-/** The first line Ask Slatebox says on a first-run slate. */
-export const FIRST_RUN_GREETING = 'This board is yours. Try a starter, or just say what to change.'
+/**
+ * The first line Ask Slatebox says on a first-run slate: the board opened at once, and the agent offers to fit it (its
+ * changes come as previews to Keep).
+ */
+export const FIRST_RUN_GREETING = 'This board is yours. Want me to fit it to your team? Tell me about it, or try a starter.'
 
 // Where a launch-day welcome came from (first-slate-route.mjs LAUNCH_WELCOMES), by the key stored on the slate.
 const WELCOME_NAMES = { hn: 'Hacker News', producthunt: 'Product Hunt' }

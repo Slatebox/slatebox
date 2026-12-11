@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import {
-  BOARD_KINDS, SLATE_BOARD_KINDS, START_LIMITS, START_TALK_WORDS, mustPlan, planTurnLines, readPlan, readStartTurn, readSuggestions, talkWords,
+  BOARD_KINDS, SLATE_BOARD_KINDS, START_LIMITS, START_TALK_WORDS, START_WORDS, mustPlan, talkAutoStep, planTurnLines, readPlan, readStartTurn, readSuggestions, talkWords,
 } from '../web/app/imports/api/common/start-interview.mjs'
 import { createStartInterview, siteStatusLine, talkRequest, talkTools } from '../web/app/server/start/interview-core.mjs'
 import { createTalkBuild, drawBriefOf } from '../web/app/server/start/talk-build.mjs'
@@ -120,6 +120,7 @@ function talkWorld({ write = true, guess = null } = {}) {
   const reads = []
   const guesses = []
   const saved = []
+  const fallbacks = []
   const stand = { off: null, missing: false, refuse: null }
   const interview = createStartInterview({
     loadUser: async (userId) => (userId ? { _id: userId, isAnonymous: userId === 'gus' } : null),
@@ -127,17 +128,18 @@ function talkWorld({ write = true, guess = null } = {}) {
     connectedTools: async () => [],
     surfaceOff: async () => stand.off,
     modelMissing: async () => stand.missing,
-    allowed: async () => { if (stand.refuse) throw Object.assign(new Error('You’ve used today’s free agent turns.'), { status: 402, code: 'ai-today' }) },
+    allowed: async () => { if (stand.refuse) throw Object.assign(new Error('You’ve used today’s free agent turns.'), { status: 402, code: stand.refuse === true ? 'ai-today' : stand.refuse }) },
     lock: async () => async () => {},
     run: (userId, fn) => fn(),
     request: async (opts) => { sent.push(opts); return answers.shift() ?? { abort: true } },
     siteReader: { ...(guess && { guess: async (names, actor, words) => { guesses.push({ names, actor, words }); return guess(names) } }), read: async (host, actor) => { reads.push({ host, actor }); return host === 'k12.io' ? { ok: true, host, pages: ['Home', 'About'], text: 'K12 is a learning platform. Gradebook service.' } : { ok: false, host, pages: [], text: '', reason: 'timeout' } } },
-    talk: { canWrite: async (user, shareId) => write && shareId === 'talk1', savePlan: async (user, shareId, kept) => { saved.push({ shareId, ...kept }) }, event: () => {} },
+    talk: { canWrite: async (user, shareId) => write && shareId === 'talk1', savePlan: async (user, shareId, kept) => { saved.push({ shareId, ...kept }) }, event: () => {},
+      fallback: async (user, shareId, plan) => { fallbacks.push({ userId: user._id, shareId, plan }) } },
     tiles: { full: async () => { throw new Error('a talk on a slate never asks for room for a tile') }, revisable: async () => {}, saveFromTalk: async () => { throw new Error('never a tile') } },
     text: promptText,
   })
   const turn = (userId, input) => interview.turn(userId ? { userId, address: '203.0.113.9' } : null, input)
-  return { sent, answers, reads, guesses, saved, stand, turn }
+  return { sent, answers, reads, guesses, saved, fallbacks, stand, turn }
 }
 const ask = (question, suggestions) => ({ toolCall: { name: 'ask', arguments: { question, ...(suggestions && { suggestions }) } } })
 
@@ -238,13 +240,14 @@ test('slate mode refuses: another slate, no account, a failed site, the meter', 
   await assert.rejects(shut.turn('gus', { shareId: 'talk1', message: 'hi', history: [] }), { code: 'not-found' })
 })
 
-function buildWorld(plan, state = 'talk') {
-  const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [] }
+function buildWorld(plan, state = 'talk', { refuse = null, guest = true } = {}) {
+  const calls = { allowed: 0, runs: 0, drafted: [], added: [], set: [], events: [], fallbacks: [] }
   const talk = { brief: 'explanation for k12 architecture', state, v: 1, plan, summary: 'For new engineers.' }
   const build = createTalkBuild({
-    loadUser: async (userId) => ({ _id: userId, isAnonymous: true }),
+    loadUser: async (userId) => ({ _id: userId, isAnonymous: guest }),
     talkOf: async (user, shareId) => (shareId === 'talk1' ? talk : null),
-    allowed: async () => { calls.allowed += 1 },
+    allowed: async () => { calls.allowed += 1; if (refuse) throw Object.assign(new Error('Save your work to build it.'), { status: 403, code: refuse }) },
+    fallback: async (input) => { calls.fallbacks.push(input) },
     lock: async () => async () => {},
     run: (user, fn) => { calls.runs += 1; return fn() },
     draft: async (input) => {
@@ -346,7 +349,7 @@ test('a #brief link in plain words opens the start conversation with the brief a
   assert.ok(method.indexOf('textTalkOn(process.env, Meteor.settings)') < method.indexOf('createWorkshopSlate'))
 })
 
-test('job tiles, with the switch on, open the start conversation with the job as the first note; off, they build as before', () => {
+test('job tiles open their working board at once, the switch on or off; the job opening stays for the talk', () => {
   for (const job of JOBS) {
     assert.equal(jobOpening(job.id), job.title)
     assert.deepEqual(nameCandidates(jobOpening(job.id)), [], `${job.id}: no brand guess from a job's own words`)
@@ -354,7 +357,9 @@ test('job tiles, with the switch on, open the start conversation with the job as
   assert.equal(jobOpening('nope'), null)
   const page = app('imports/ui/pages/FirstSlate.jsx')
   const pick = page.slice(page.indexOf('const pick = job =>'), page.indexOf('const openTalk'))
-  assert.match(pick, /if \(Meteor\.settings\.public\?\.start\?\.textTalk === true\) create\(\{ job: job\.id, via: 'talk' \}\)\s*else if \(asksStepTwo\(job\.id\)\)/)
+  // posture 12-11: a card is the deterministic board (no agent, no meter), with the agent beside it to fit it
+  assert.match(pick, /const pick = job => create\(\{ \.\.\.cardAnswer\(job\.id\), via: 'card' \}\)/)
+  assert.doesNotMatch(pick, /via: 'talk'|textTalk|setParams/)
   assert.match(page, /firstSlate\.open, \{ \.\.\.\(answer\.job \? \{ job: answer\.job \} : \{ text: answer\.text \}\)/)
   // a deep link (?job=) is still instant: it runs create(... via: 'deeplink'), never the talk
   assert.match(page, /create\(\{ \.\.\.linked, via: 'deeplink' \}\)/)
@@ -387,4 +392,138 @@ test('a proposed plan leads with Build it: the agent\'s refining question follow
   const hook = app('imports/ui/components/start/useStartTalk.js')
   assert.match(hook, /content: planTurnLines\(out\.plan\)\.lead, plan: out\.plan/)
   assert.doesNotMatch(hook, /out\.plan\.next \|\|/)
+})
+
+// ---- posture 12-11 (W1-5): the first touch is instant and never a dead end ----------------------------------------
+
+const junkPlan = { toolCall: { name: 'propose_plan', arguments: { title: '' } } }
+
+test('the agent cannot answer (junk after its retry, or a timeout): the job board their words name, never an error', async () => {
+  // req() hands back a shape abort once the retry also failed (invalid_response); the talk falls back
+  const w = talkWorld()
+  w.answers.push({ abort: true, shape: true, abortMessage: 'The agent’s answer could not be used. Try again, or say it another way.' })
+  const out = await w.turn('gus', { shareId: 'talk1', message: 'Help us run our sales pipeline', history: [] })
+  assert.equal(out.fallback, 'job')
+  assert.deepEqual(out.plan, { key: 'fallback.deals', job: 'deals', with: null, title: 'Help us run our sales pipeline' })
+  assert.deepEqual(w.fallbacks, [{ userId: 'gus', shareId: 'talk1', plan: out.plan }], 'the board is put on this slate')
+  assert.equal(w.saved.length, 0, 'no plan is kept')
+  // an answer that reads as nothing usable (junk twice: the request's own retry, then this read)
+  w.answers.push(junkPlan)
+  const junk = await w.turn('gus', { shareId: 'talk1', message: 'Our weekly standup', history: [] })
+  assert.equal(junk.fallback, 'job')
+  assert.equal(junk.plan.key, 'fallback.week.team')
+  // a timeout (our deadline stopped it): the same
+  w.answers.push({ abort: true, failure: 'infra', deadline: true, abortMessage: 'Sorry, the agent took too long to answer (over 30 seconds).' })
+  const slow = await w.turn('gus', { shareId: 'talk1', message: 'Plan our hiring and runway', history: [] })
+  assert.equal(slow.plan.key, 'fallback.money.hires')
+  // the board is titled with their first words, and the page's own "go ahead" never names a job
+  w.answers.push({ abort: true, shape: true })
+  const later = await w.turn('gus', { shareId: 'talk1', message: 'Go ahead with what I said so far.', history: [{ role: 'user', content: 'Retro for the mobile team' }, { role: 'assistant', content: 'Who joins?' }] })
+  assert.deepEqual(later.plan, { key: 'fallback.lookback.team', job: 'lookback', with: 'team', title: 'Retro for the mobile team' })
+  // nothing they said names a job: the "could not answer" words, as before
+  w.answers.push({ abort: true, shape: true })
+  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'hello there', history: [] }), { code: 'reply-unavailable', message: START_WORDS.failed })
+  // a switch that is off, no model, or a plain failure still say so (no board instead)
+  w.answers.push({ abort: true, disabled: true, abortMessage: 'Off.' })
+  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'Our sales pipeline', history: [] }), { code: 'turned-off' })
+  w.answers.push({ abort: true })
+  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'Our sales pipeline', history: [] }), { code: 'reply-unavailable' })
+  assert.equal(w.fallbacks.length, 4)
+  // the page: Slatebox's own line, no countdown after it, and the start page's talk opens the board (firstSlate.create)
+  assert.match(START_TALK_WORDS.fallbackBoard, /\{title\}/)
+  assert.equal(talkAutoStep({ turns: [{ id: 'u1', role: 'user', content: 'x' }, { id: 'a1', role: 'assistant', content: 'y', fallback: true }] }), null)
+  const hook = app('imports/ui/components/start/useStartTalk.js')
+  assert.match(hook, /out\.fallback\s*\? \{ id: newId\(\), role: 'assistant', content: START_TALK_WORDS\.fallbackBoard/)
+  const interview = app('imports/ui/components/start/StartInterview.jsx')
+  assert.ok(interview.indexOf('if (out.fallback)') < interview.indexOf('if (out.plan)'), 'a fallback is never read as a plan')
+  assert.match(app('imports/ui/pages/FirstSlate.jsx'), /onFallback=\{words => create\(\{ text: words, via: 'fallback' \}\)\}/)
+  assert.match(app('server/methods/first-slate.js'), /if \(via === 'fallback'\) \{[\s\S]*?return keywordPlan\(text, \{ orTeam: true \}\)/)
+})
+
+test('the start page’s talk falls back too: the plan names the board the page opens', async () => {
+  const answers = []
+  const interview = createStartInterview({
+    loadUser: async (userId) => ({ _id: userId, isAnonymous: true }),
+    profile: { getSettings: async () => ({}), forPrompt: async () => '' },
+    connectedTools: async () => [],
+    surfaceOff: async () => null,
+    modelMissing: async () => false,
+    allowed: async () => {},
+    lock: async () => async () => {},
+    run: (userId, fn) => fn(),
+    request: async () => answers.shift() ?? { abort: true },
+    tiles: { full: async () => false, revisable: async () => {}, saveFromTalk: async () => { throw new Error('no tile from a fallback') } },
+    text: promptText,
+  })
+  answers.push({ abort: true, shape: true })
+  const out = await interview.turn({ userId: 'gus' }, { message: 'Make sense of our customer interviews', history: [] })
+  assert.deepEqual(out, { fallback: 'job', plan: { key: 'fallback.feedback', job: 'feedback', with: null, title: 'Make sense of our customer interviews' } })
+  answers.push(junkPlan)
+  assert.equal((await interview.turn({ userId: 'gus' }, { message: 'Weekly standup', history: [] })).plan.key, 'fallback.week.team')
+  answers.push({ abort: true, shape: true })
+  await assert.rejects(interview.turn({ userId: 'gus' }, { message: 'hello there', history: [] }), { code: 'reply-unavailable' })
+})
+
+test('a guest refused gets a working board from their words, never a one-note slate', async () => {
+  // at Build: today's free build used (or no guest builds here): the board their words name, no throw, the way on
+  const refused = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'guest' })
+  refused.talk.brief = 'Track our sales pipeline'
+  const out = await refused.build({ shareId: 'talk1' })
+  assert.deepEqual(out, { boards: 0, drawBrief: null, fallback: 'job', plan: { key: 'fallback.deals', job: 'deals', with: null, title: 'Track our sales pipeline' }, save: true })
+  assert.equal(refused.calls.fallbacks.length, 1)
+  assert.equal(refused.calls.fallbacks[0].shareId, 'talk1')
+  assert.equal(refused.calls.runs + refused.calls.drafted.length, 0, 'nothing drafted, nothing metered')
+  assert.equal(refused.talk.fallback, 'fallback.deals')
+  assert.notEqual(refused.talk.state, 'built', 'the talk stays: saving the account lets it go on')
+  assert.ok(refused.calls.events.includes('start-fallback'))
+  // a second Build it: the same answer, no second board
+  await refused.build({ shareId: 'talk1' })
+  assert.equal(refused.calls.fallbacks.length, 1)
+  // nothing they said names a job: the team board (Doing holds 3), never their words alone
+  const plain = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'guest' })
+  plain.talk.brief = 'hello'
+  plain.talk.summary = ''
+  assert.equal((await plain.build({ shareId: 'talk1' })).plan.key, 'fallback.week.team')
+  // a member refused keeps the refusal (their own way on: Pro, a balance, an own key)
+  const member = buildWorld({ ...K12, boards: [K12.boards[1]] }, 'talk', { refuse: 'ai-today', guest: false })
+  await assert.rejects(member.build({ shareId: 'talk1' }), { code: 'ai-today' })
+  assert.equal(member.calls.fallbacks.length, 0)
+  // out of turns in the talk: the board goes on the slate and the refusal says it is there
+  const w = talkWorld()
+  w.stand.refuse = 'guest'
+  await assert.rejects(w.turn('gus', { shareId: 'talk1', message: 'Our weekly standup', history: [] }), (error) => error.code === 'guest' && error.details?.fallback?.key === 'fallback.week.team')
+  assert.equal(w.fallbacks.length, 1)
+  // the words: plain, agent not AI
+  assert.equal(START_TALK_WORDS.buildSave, 'Save your account to keep tailoring it.')
+  assert.match(START_TALK_WORDS.guestBoard, /Save your account to keep tailoring it\.$/)
+  assert.doesNotMatch(START_TALK_WORDS.outOfTurns, /Your words are saved/)
+  for (const line of [START_TALK_WORDS.guestBoard, START_TALK_WORDS.fallbackBoard, START_TALK_WORDS.outOfTurns]) assert.doesNotMatch(line, /\bAI\b/)
+  const hook = app('imports/ui/components/start/useStartTalk.js')
+  assert.match(hook, /if \(out\.fallback\) \{ setError\(\{ code: 'guest', message: START_TALK_WORDS\.guestBoard \}\); return \}/)
+  assert.match(app('imports/ui/components/start/StartTalkPanel.jsx'), /refusal\.details\?\.fallback \? START_TALK_WORDS\.guestBoard/)
+  // the server builds it from the first-run plan, with no agent, once a talk, beside the notes (the page draws it live)
+  const server = app('server/start/meteor.js')
+  assert.match(server, /fallback: \(\{ user, shareId, plan \}\) => addFallbackBoard\(user, shareId, plan\)/)
+  assert.match(server, /fallback: \(user, shareId, plan\) => addFallbackBoard\(user, shareId, plan\)/)
+  assert.match(server, /if \(talk\.fallback\) return false/)
+  assert.match(server, /inc: \{ nativeConversationRevision: 1 \}/)
+})
+
+test('Build it and Keep draw in place: no reload, the drawing brief handed over in memory', () => {
+  const canvas = app('imports/ui/pages/Canvas.jsx')
+  assert.doesNotMatch(canvas, /reloadPage/)
+  assert.doesNotMatch(canvas, /START_DRAW_KEY|slatebox\.startTalk\.draw/)
+  assert.match(canvas, /onBuilt=\{startBuilt\}/)
+  const built = canvas.slice(canvas.indexOf('const startBuilt = (out) =>'), canvas.indexOf('const startBuilt = (out) =>') + 900)
+  assert.match(built, /setStartDraw\(\{ shareId: id, text: out\.drawBrief, nonce: Date\.now\(\) \}\)/)
+  assert.match(built, /startTalk: \{ \.\.\.board\.options\?\.startTalk, state: 'built' \}/)
+  assert.match(built, /if \(out\?\.boards > 0\) setAwaitingOwn\(true\)/)
+  // a Keep that added boards: drawn from the live record (takeBoard), never "a teammate updated this drawing"
+  assert.match(canvas, /setAwaitingOwn\(true\) \}\} onPreview=\{setDrawingPreview\}/)
+  assert.match(canvas, /!boardArrived && !awaitingOwn && drawingState\.revision >/)
+  // no new engine call on this path (dual-export rule untouched)
+  assert.doesNotMatch(built, /slateEngine\.call/)
+  const hook = app('imports/ui/components/start/useStartTalk.js')
+  assert.doesNotMatch(hook, /DRAW_KEY|localStorage\.setItem\(DRAW/)
+  assert.match(hook, /onBuilt\?\.\(out\)/)
 })

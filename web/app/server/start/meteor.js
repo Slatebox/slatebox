@@ -38,6 +38,11 @@ import { applyAddComponent } from '../actions/component-add-op.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
 import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
+import { fallbackPlanOf } from '../../imports/api/common/first-slate.mjs'
+import { boardNamesSlate, componentPlacing } from '../../imports/api/common/component-add.mjs'
+import { MAX_BOARDS, slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
+import { firstWorkshop } from '../first-slate-board.mjs'
 
 const FEATURE = 'start.interview'
 // A guest's build is metered under start.build (the guest allowance), a signed-in person's under personal.build.
@@ -97,12 +102,14 @@ export function createAppStartTiles(shared) {
     event: ({ _id: userId }, step, kind = null) => growthStep(userId, step, kind),
   })
   startTiles = tiles
+  sharedDeps = shared
   talkBuild = createAppTalkBuild(shared)
   return tiles
 }
 
 let startTiles = null
 let talkBuild = null
+let sharedDeps = null
 
 // The start conversation's slate (slate mode): one the person may edit, opened by firstSlate.open (options.startTalk).
 async function talkOf(user, shareId) {
@@ -112,6 +119,37 @@ async function talkOf(user, shareId) {
   const talk = access.slateBase?.options?.startTalk
   // openedAt: when the slate was made, for the time to its first change (talk-build.mjs)
   return talk && typeof talk === 'object' && talk.v === 1 ? { ...talk, openedAt: access.slateBase?.created ?? null } : null
+}
+/**
+ * The fallback board on a start conversation's slate (interview-core.mjs talkFallback, talk-build.mjs guestBoard): the
+ * job board the person's words name, built from its first-run plan with no agent call and nothing metered, added beside
+ * the slate's notes as add_component adds a board (the page draws it live: the conversation revision moves by one).
+ * Once per talk (options.startTalk.fallback). → whether a board was added.
+ */
+async function addFallbackBoard(user, shareId, picked) {
+  if (!sharedDeps) throw Object.assign(new Error('Building is not ready yet. Try again in a moment.'), { status: 409, code: 'unavailable' })
+  const talk = await talkOf(user, shareId)
+  if (!talk) throw Object.assign(new Error('This slate is unavailable.'), { status: 404, code: 'not_found' })
+  if (talk.fallback) return false
+  const plan = fallbackPlanOf(picked)
+  const workshop = plan && firstWorkshop(plan)
+  if (!workshop) throw Object.assign(new Error('That board could not be made.'), { status: 422, code: 'invalid_component' })
+  const slate = (await sharedDeps.resolveSlateForUser(shareId, user._id))?.slate
+  if (!slate) throw Object.assign(new Error('This slate is unavailable.'), { status: 404, code: 'not_found' })
+  if (slateBoards(slate).length >= MAX_BOARDS) return false
+  const principal = principalFromUser(user, API_TOKEN_SCOPES)
+  await sharedDeps.saveCore.save({
+    slateId: slate._id,
+    actor: principal,
+    source: 'operations',
+    conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
+    build(current) {
+      const made = componentPlacing(current, workshop)
+      return { set: { ...made.set, ...boardNamesSlate(current, workshop) }, inc: { nativeConversationRevision: 1 } }
+    },
+  })
+  await setTalk(shareId, { fallback: plan.key })
+  return true
 }
 const setTalk = (shareId, patch) => Slates.updateAsync({ shareId, 'options.startTalk.v': 1 },
   { $set: Object.fromEntries(Object.entries(patch).map(([key, value]) => ['options.startTalk.' + key, value])) })
@@ -167,6 +205,7 @@ function createAppTalkBuild(shared) {
       return { boardId: body.boardId }
     },
     setTalk,
+    fallback: ({ user, shareId, plan }) => addFallbackBoard(user, shareId, plan),
     async facts(user) {
       if (user.isAnonymous) return ''
       if (!personalizationOn(await profileStore.getSettings(user._id))) return ''
@@ -203,6 +242,8 @@ const interview = createStartInterview({
     event(user, step, sites) {
       if (step === 'start-site' && sites?.length) growthStep(user._id, 'start-site')
     },
+    // the agent could not answer, or a guest is out of turns: the job board their words name, on this slate
+    fallback: (user, shareId, plan) => addFallbackBoard(user, shareId, plan),
   },
   tiles: {
     full: (userId) => startTiles.full(userId),

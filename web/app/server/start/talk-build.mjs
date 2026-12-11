@@ -9,6 +9,10 @@
 //     metered build (start.build for a guest, personal.build signed in), metered only when there is such a board.
 //     Its drawing is not drawn here: drawBrief goes back to the page, which asks Ask Slatebox to draw it
 //     (canvasConversation.preview, metered as any drawing), so the person sees it and Keeps it or not.
+// A guest the meter refuses at Build (today's free builds used, or no guest builds on this server) still gets a board:
+// the job board their words name (first-slate.mjs keywordPlan, the team board when none), added with no agent and
+// nothing metered, and { fallback: 'job', plan, save: true } back, so the page says "Save your account to keep
+// tailoring it" beside a working board, never a slate with only their words on it. Once per talk (talk.fallback).
 // Once the boards are on the slate the talk is over (startTalk.state 'built'): Ask Slatebox is its usual self, with
 // the talk kept above it.
 import { StartError } from '../../imports/api/common/start-interview.mjs'
@@ -17,6 +21,7 @@ import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { buildProblems } from '../personal/core.mjs'
 import { firstChangeKind } from '../../imports/api/common/growth.mjs'
+import { keywordPlan } from '../../imports/api/common/first-slate.mjs'
 
 const fail = (status, code, message, details) => new StartError(code, message, status, details)
 
@@ -69,6 +74,7 @@ export function drawBriefOf(plan) {
  *   library: { saveMade }
  *   addBoard({ principal, shareId, itemId, key }) → { boardId }   add_component on this slate, beside what is there
  *   setTalk(shareId, patch)          $set options.startTalk.<key> for each key of patch
+ *   fallback?({ principal, user, shareId, plan, key })   the fallback board added on this slate (no agent, no meter)
  *   facts(user) → ''                 About you, signed in with personalization on; never a guest's
  *   event?(user, step)
  *   now?()
@@ -91,7 +97,13 @@ export function createTalkBuild(deps) {
     // boards already added in an earlier try that stopped part way stay; only the rest are drafted and added
     const added = Array.isArray(talk.added) ? talk.added.slice(0, boards.length) : []
     if (boards.length > added.length) {
-      await deps.allowed(user)
+      try {
+        await deps.allowed(user)
+      } catch (refusal) {
+        const kept = user.isAnonymous ? await guestBoard(principal, user, shareId, talk) : null
+        if (!kept) throw refusal
+        return kept
+      }
       const release = await deps.lock(user._id)
       if (!release) throw fail(409, 'busy', TILE_WORDS.busy)
       try {
@@ -120,6 +132,20 @@ export function createTalkBuild(deps) {
     const kind = opened > 0 ? firstChangeKind('talk', auto === true ? 'auto' : 'press', now() - opened) : null
     if (kind) deps.event?.(user, 'first-change', kind)
     return { boards: added.length, drawBrief }
+  }
+
+  /** A guest refused at Build: the job board their words name, on this slate (once), and the way on. */
+  async function guestBoard(principal, user, shareId, talk) {
+    if (!deps.fallback) return null
+    const words = [talk.brief, talk.summary].filter((part) => typeof part === 'string' && part.trim()).join('\n')
+    const plan = keywordPlan(words, { orTeam: true, title: talk.brief || '' })
+    const picked = { key: plan.key, job: plan.job, with: plan.with, title: plan.title }
+    if (!talk.fallback) {
+      await deps.fallback({ principal, user, shareId, plan: picked, key: `talk-${shareId}-fallback` })
+      await deps.setTalk(shareId, { fallback: plan.key })
+      deps.event?.(user, 'start-fallback')
+    }
+    return { boards: 0, drawBrief: null, fallback: 'job', plan: picked, save: true }
   }
 
   return { build }

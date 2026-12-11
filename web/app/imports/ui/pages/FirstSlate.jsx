@@ -35,7 +35,7 @@ import SpaOutlined from '@mui/icons-material/SpaOutlined'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
-import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
+import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
 import { WELCOMED_KEY, launchWelcome, linkedWords } from '../../api/common/first-slate-route.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
@@ -155,7 +155,7 @@ export default function FirstSlate() {
   useEffect(() => { if (stepJob && !building) heading.current?.focus() }, [stepJob, building])
 
   async function create(answer) {
-    const plan = answer.via === 'text' || answer.via === 'talk' || answer.welcome ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
+    const plan = answer.via === 'text' || answer.via === 'talk' || answer.via === 'fallback' || answer.welcome ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
     setError('')
     // eslint-disable-next-line no-nested-ternary
     const label = answer.via === 'talk' ? 'Opening…' : plan ? buildingLine(plan.title) : 'Building your board…'
@@ -175,7 +175,7 @@ export default function FirstSlate() {
         })
       if (answer.welcome) { try { sessionStorage.setItem(WELCOMED_KEY, '1') } catch { /* the route still asks once */ } }
       if (!shareId) throw new Error('Missing share ID')
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' ? 'text' : answer.via }))) } catch { /* Private browsing can block storage; the account remembers. */ }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' || answer.via === 'fallback' ? 'text' : answer.via }))) } catch { /* Private browsing can block storage; the account remembers. */ }
       setPrompt('')
       setAIContext(null)
       // made here: on a phone it opens editing (phoneView.mjs)
@@ -239,13 +239,11 @@ export default function FirstSlate() {
   // Step two takes the place of step one in history (its Back button returns to step one): the board then
   // replaces that one entry, so the browser's Back from the board never lands on /new again, where a
   // visitor who has answered would get a new, empty slate.
-  // With the start conversation on, a job tile is talked through too: a slate with the job as its first note, and the
-  // agent's quick question with chips before it builds (a deep link, step two and typed structure stay instant).
-  const pick = job => {
-    if (Meteor.settings.public?.start?.textTalk === true) create({ job: job.id, via: 'talk' })
-    else if (asksStepTwo(job.id)) setParams({ job: job.id }, { replace: true })
-    else create({ job: job.id, via: 'card' })
-  }
+  // A job card opens its working board at once (posture 12-11): the deterministic board (firstSlatePlan, no agent, nothing
+  // metered), with the second question's first answer for a job that asks one. Ask Slatebox opens beside it and asks
+  // "Want me to fit it to your team? Tell me about it" (first-slate-starters.mjs); its changes come as dashed previews to
+  // Keep. A deep link (?job=) still asks step two.
+  const pick = job => create({ ...cardAnswer(job.id), via: 'card' })
   // the talk opens in place, as an entry of its own: the browser's Back closes it, and so does its own Back
   const openTalk = () => {
     if (talkNeedsAccount) { navigate('/signup'); return }
@@ -292,8 +290,10 @@ export default function FirstSlate() {
           {skipButton}
         </Box>
         {/* the talk's own visible title is this view's h1 (StartInterview's ConversationPanel) */}
+        {/* onFallback: the agent could not answer, so their words open the job board they name (no agent, no meter) */}
         <StartInterview onPlanned={loadTiles} onBuild={(tile, fromTalk) => buildTile(tile, { talk: fromTalk })} onClose={closeTalk} building={tileBusy}
-          onDrawing={words => create({ text: words, via: Meteor.settings.public?.start?.textTalk === true ? 'talk' : 'text' })} />
+          onDrawing={words => create({ text: words, via: Meteor.settings.public?.start?.textTalk === true ? 'talk' : 'text' })}
+          onFallback={words => create({ text: words, via: 'fallback' })} />
       </Box>
     </Box>
   }
