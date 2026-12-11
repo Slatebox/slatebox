@@ -58,7 +58,7 @@ export function typedExecArgs(tool, args = {}) {
 }
 
 // For the person (agent-onramps): a result that saved a change names the slate's address and one line on bringing the
-// team in. A port of agent-surface.mjs forPerson; test/typed-tools.test.js holds the two equal.
+// team in. A port of agent-surface.mjs forPerson; test/for-person.test.js holds the two equal.
 const CANVAS_LINK = /^https?:\/\/[^\s/?#]+\/canvas\/([A-Za-z0-9_-]{1,80})(?:[?#][^\s]*)?$/;
 export const PERSON_LINKS_MAX = 3;
 const INVITE_METHOD = "slates.issueInvite";
@@ -113,10 +113,12 @@ export function forPersonLines(next) {
   return [`for the person (show them this link): open it in Slatebox: ${next.open.join(" | ")}`, `share: ${next.share}`];
 }
 
-export function typedToolText(tool, output, { origin = null } = {}) {
+// via: "tool" when the host lists create_slate_invite, else "exec" (the core list leaves it out, and a host calls
+// only what it was shown).
+export function typedToolText(tool, output, { origin = null, via = "tool" } = {}) {
   const lines = [];
   if (output.status === "completed") {
-    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via: "tool" })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null));
+    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null));
   } else if (output.status === "confirmation_required") {
     const reasons = (output.confirmation?.reasons || [])
       .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : "") + (r.count ? ` (${r.count})` : ""))
@@ -132,13 +134,13 @@ export function typedToolText(tool, output, { origin = null } = {}) {
   return lines.join("\n");
 }
 
-export function typedToolResult(tool, output, { origin = null } = {}) {
+export function typedToolResult(tool, output, { origin = null, via = "tool" } = {}) {
   // A tool with a view: the token and the picture go to the view (_meta), never to the model.
   const withView = tool.ui ? uiToolResult(tool, output) : null;
   if (withView) return withView;
-  const next = forPerson(output, { origin, via: "tool" });
+  const next = forPerson(output, { origin, via });
   return {
-    content: [{ type: "text", text: typedToolText(tool, output, { origin }) }],
+    content: [{ type: "text", text: typedToolText(tool, output, { origin, via }) }],
     structuredContent: next ? { ...output, forPerson: next } : output,
     isError: output.status === "failed",
   };

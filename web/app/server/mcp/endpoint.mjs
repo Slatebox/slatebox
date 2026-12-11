@@ -231,6 +231,8 @@ export function createMcpHandler({
   // listing: which state's tools/list and instructions this request is answered with.
   function serverFor(principal, state = {}, listing = listings[mode]) {
     const { tools: listed, instructions } = listing
+    // The share line names create_slate_invite only when this list shows it (core leaves it out): else the exec call.
+    const inviteVia = listed.some((tool) => tool.name === 'create_slate_invite') ? 'tool' : 'exec'
     const challengeIf = (refusal, calls) => {
       const needed = missingScope(registry, principal, refusal, calls)
       if (needed) state.missingScope = needed
@@ -298,10 +300,10 @@ export function createMcpHandler({
           // moves the view token into _meta), so only show_slate's own run is given one.
           const output = await runExec({ ...principal, typedTool: typed.name }, typedExecArgs(typed, args ?? {}))
           challengeIf(output.error, output.calls)
-          if (!directory) return typedToolResult(typed, output, { origin: allowedOrigin })
+          if (!directory) return typedToolResult(typed, output, { origin: allowedOrigin, via: inviteVia })
           // The text the model reads carries the same lean result as structuredContent.
           const lean = output?.status === 'completed' ? { ...output, result: directoryResult(typed.name, output.result) } : output
-          const reply = typedToolResult(typed, lean, { origin: allowedOrigin })
+          const reply = typedToolResult(typed, lean, { origin: allowedOrigin, via: inviteVia })
           return { ...reply, structuredContent: directoryOutput(reply.structuredContent, typed.name) }
         } catch (error) {
           challengeIf(error)

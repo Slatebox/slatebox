@@ -97,6 +97,8 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
     { capabilities: { tools: {}, prompts: {}, resources: {} }, ...(instructions ? { instructions } : {}) },
   );
   const tools = toolDefinitions(generated, { typed: typedTools });
+  // The share line names create_slate_invite only when this list shows it (core leaves it out): else the exec call.
+  const inviteVia = tools.some((tool) => tool.name === "create_slate_invite") ? "tool" : "exec";
   // Every typed tool answers by name, listed or not: a host that kept an older list keeps working.
   const typedByName = new Map((spec.typed ?? []).map((tool) => [tool.name, tool]));
   const prompts = spec.prompts ?? [];
@@ -123,7 +125,7 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
       const typed = typedByName.get(name);
       if (typed) {
         try {
-          return typedToolResult(typed, await exec(typedExecArgs(typed, args)), { origin });
+          return typedToolResult(typed, await exec(typedExecArgs(typed, args)), { origin, via: inviteVia });
         } catch (error) {
           return refusal(error, `${typed.name}: `);
         }
