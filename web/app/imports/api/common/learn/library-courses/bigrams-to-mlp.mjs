@@ -96,22 +96,22 @@ const steps = [
   ]),
   lesson('loss', 'Score it: the loss', [
     'How good is a model? Give it every real name and look at the probability it gave each true next character. Good models give the truth high probability.',
-    'Take minus the log of each of those probabilities and average them: the negative log likelihood, the loss. Lower is better, and a model that guesses evenly sets the bar.',
+    'Take minus the natural log (ln) of each of those probabilities and average them: the negative log likelihood, the loss. Lower is better, and a model that guesses evenly sets the bar.',
   ], [
     { id: 'm-f16', text: 'The loss is the cross-entropy between the logits and the targets, skipping targets marked -1.', source: MAKEMORE_PY, check: 'F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1), ignore_index=-1)' },
     { id: 'm-f17', text: 'Positions after the end of a name get target -1, which masks the loss there.', source: MAKEMORE_PY, check: 'index -1 will mask the loss at the inactive locations' },
     { id: 'm-f18', text: 'The input starts with the 0 token and then the name; the target is the name, then the 0 token: one place ahead.', source: MAKEMORE_PY, check: 'x[1:1+len(ix)] = ix' },
-    { id: 'm-f19', text: 'makemore\'s default model reaches a test loss (negative log probability) of about 1.92 on names.', source: MAKEMORE_README, check: 'test logprob of ~1.92' },
+    { id: 'm-f19', text: 'makemore\'s default model, a tiny Transformer you meet in lesson 7, reaches a test loss (negative log probability) of about 1.92 on names.', source: MAKEMORE_README, check: 'test logprob of ~1.92' },
   ]),
   check('check-loss', 'Check: score it', [
     { type: 'single', prompt: 'Why are some targets set to -1?', choices: ['To mask the loss after the name ends', 'To mark the start of a name', 'To punish wrong guesses', 'To mark capital letters'], answer: 'To mask the loss after the name ends', explain: 'Index -1 masks the loss at the inactive positions past the end of the name.', factId: 'm-f17' },
-    estimateQuestion('Before training, a model gives all 27 characters equal probability. What is its loss (minus the log of 1/27)?', {
+    estimateQuestion('Before training, a model gives all 27 characters equal probability. What is its loss (minus the natural log, ln, of 1/27)?', {
       // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
       derive: true,
       range: [0, 10], unit: 'number', format: 'plain', answer: 3.3, tolerance: { kind: 'abs', full: 0.1, half: 0.5 },
       explain: 'Each true character gets 1/27; minus ln(1/27) = ln 27, about 3.30. Every trained model has to beat that.', factId: 'm-f16',
     }),
-    { type: 'truefalse', prompt: 'A loss of 1.92 means the model does better than one that guesses evenly over 27 characters.', answer: true, explain: 'Lower is better: about 1.92 beats the even guess, about 3.30.', factId: 'm-f19' },
+    { type: 'truefalse', prompt: 'A loss of 1.92 means the model does better than one that guesses evenly over 27 characters.', answer: true, explain: 'Lower is better: about 1.92, the default model\'s, beats the even guess, about 3.30.', factId: 'm-f19' },
   ]),
   lesson('neural-bigram', 'The same table, learned by gradient descent', [
     'Now forget counting. Make the table a parameter, start it at zeros, and let gradient descent adjust it to lower the loss.',
@@ -124,7 +124,7 @@ const steps = [
   ]),
   check('check-neural-bigram', 'Check: learned by gradient descent', [
     { type: 'single', prompt: 'What is the bigram model\'s forward pass?', choices: ['Look up the row for the previous character', 'Multiply many layers', 'Count the training names', 'Sample a name'], answer: 'Look up the row for the previous character', explain: 'logits = self.logits[idx]: one row lookup.', factId: 'm-f20' },
-    { type: 'match', prompt: 'What does each piece of a training step do?', targets: ['Scores for the next character', 'One number: how wrong', 'Nudges the weights'], pairs: [{ item: 'Forward pass (logits)', target: 'Scores for the next character' }, { item: 'Cross-entropy loss', target: 'One number: how wrong' }, { item: 'backward, then AdamW step', target: 'Nudges the weights' }], explain: 'The model gives logits, cross-entropy turns them into the loss, and the gradient and AdamW update the weights.', factId: 'm-f21' },
+    { type: 'match', prompt: 'What does each piece of a training step do?', targets: ['Scores for the next character', 'One number: how wrong', 'Nudges the weights'], pairs: [{ item: 'Forward pass (logits)', target: 'Scores for the next character', factId: 'm-f8' }, { item: 'Cross-entropy loss', target: 'One number: how wrong', factId: 'm-f16' }, { item: 'backward, then AdamW step', target: 'Nudges the weights', factId: 'm-f22' }], explain: 'The model gives logits, cross-entropy turns them into the loss, and the gradient and AdamW update the weights.', factId: 'm-f21' },
     { type: 'truefalse', prompt: 'makemore\'s default learning rate is 5e-4.', answer: true, explain: 'The argument parser\'s default: 5e-4.', factId: 'm-f23' },
   ]),
   lesson('embeddings-mlp', 'Embeddings and an MLP', [
@@ -143,7 +143,7 @@ const steps = [
       // worked out from what was taught, not a number the course states (teach before you test: course-teach.mjs)
       derive: true,
       scale: 'log', range: [1e3, 1e7], unit: 'number', format: 'count', answer: 69147, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
-      explain: 'Embeddings 28 x 64 = 1,792; hidden layer 16 x 64 x 64 + 64 = 65,600; output 64 x 27 + 27 = 1,755. Total 69,147.', factId: 'm-f27',
+      explain: 'Embeddings 28 x 64 = 1,792; hidden layer 16 x 64 x 64 + 64 = 65,600; output 64 x 27 + 27 = 1,755. Total 69,147.', factId: 'm-f27', factIds: ['m-f28'],
     }),
     slotQuestion('One prediction through the MLP, step by step:', {
       slots: [

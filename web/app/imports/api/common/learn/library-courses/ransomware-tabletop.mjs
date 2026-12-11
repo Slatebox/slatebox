@@ -56,17 +56,18 @@ const steps = [
     { type: 'single', prompt: 'What does a playbook give people?', choices: ['Actionable steps for a particular situation', 'The organization\'s overall risk strategy', 'A record of past incidents', 'The legal duty to notify'], answer: 'Actionable steps for a particular situation', explain: 'Playbooks provide actionable steps or tasks for people to perform in various scenarios.', factId: 'rw-f4' },
   ]),
   lesson('during', 'During: contain, clean out, tell', [
-    'Ransomware is an incident type with its own criteria: decide in advance how you contain an infected computer and for how long.',
+    'During is the Respond function: contain the infected computer, clean it out and tell people. Ransomware is an incident type with its own criteria, so decide in advance how you contain an infected computer and for how long.',
     'While you work, keep the right people informed: affected parties as the law and contracts require, and leadership regularly.',
   ], [
     { id: 'rw-f6', text: 'Incidents are categorized by type, such as a data breach, ransomware, account takeover or denial of service.', source: PDF, check: 'categorize them by incident type' },
     { id: 'rw-f7', text: 'Choosing containment is easier and faster with criteria in place, which can depend on the incident type, such as a ransomware infection on one person\'s computer.', source: PDF, check: 'a user endpoint ransomware infection' },
     { id: 'rw-f8', text: 'Containment can be automatic, such as moving a compromised computer onto an isolated network to be cleaned.', source: PDF, check: 'transferring a compromised endpoint to an isolated remediation network' },
-    { id: 'rw-f9', text: 'After containment, eradication removes the attacker\'s foothold, such as deleting malware and disabling breached user accounts.', source: PDF, check: 'disabling breached user accounts' },
+    { id: 'rw-f9', text: 'After containment, eradication (cleaning it out) removes the attacker\'s foothold, such as deleting malware and disabling breached user accounts.', source: PDF, check: 'disabling breached user accounts' },
     { id: 'rw-f10', text: 'Once an incident is analyzed and prioritized, the response team coordinates with the right people inside and outside the organization so everyone plays their role.', source: PDF, check: 'When an incident is analyzed and prioritized, the incident response team should coordinate' },
     { id: 'rw-f11', text: 'Affected third parties are notified of data breaches and other incidents as regulations, laws and contracts require.', source: PDF, check: 'Notify affected third parties of data breaches' },
     { id: 'rw-f12', text: 'Senior leadership gets regular updates on the status of major incidents.', source: PDF, check: 'Regularly update senior leadership on the status of major incidents' },
     { id: 'rw-f13', text: 'Incident communication falls into four kinds: coordination, notification, public communication and voluntary information sharing.', source: PDF, check: 'tend to fall into four categories' },
+    { id: 'rw-f23', text: 'In NIST\'s CSF 2.0 profile, Respond is the function that acts on a detected incident: containing it, cleaning it out, coordinating, and notifying affected parties.', source: PDF, check: 'Respond (RS): Actions regarding a detected cybersecurity incident are taken' },
   ]),
   check('check-during', 'Check: during', [
     // the moves of this lesson, sorted by what they do (teach before you test, owner 2026-12-08: the Respond or
@@ -75,7 +76,7 @@ const steps = [
       root: 'During a ransomware incident',
       parents: [
         { id: 'contain', label: 'Contain it' },
-        { id: 'eradicate', label: 'Clean it out' },
+        { id: 'eradicate', label: 'Clean it out (eradicate)' },
         { id: 'tell', label: 'Tell people' },
       ],
       cards: [
@@ -93,7 +94,7 @@ const steps = [
     { type: 'single', prompt: 'During a major incident, who gets regular status updates?', choices: ['Senior leadership', 'Nobody until it is over', 'Only the engineers fixing it', 'Only the customers affected'], answer: 'Senior leadership', explain: 'Regularly update senior leadership on the status of major incidents.', factId: 'rw-f12' },
   ]),
   lesson('after', 'After: restore, verify, learn', [
-    'Restore from clean backups, but check them first, and check what you restored before it goes live.',
+    'After is the Recover function: restore from clean backups, but check them first, and check what you restored before it goes live.',
     'Recovery takes longer than people expect. Public updates explain what you are doing to recover and to stop it happening again.',
   ], [
     { id: 'rw-f14', text: 'Recovery includes restoring systems from clean backups, rebuilding systems, replacing compromised files, patching, changing passwords and tightening controls.', source: PDF, check: 'Recovery operations include restoring systems from clean backups' },
@@ -103,11 +104,12 @@ const steps = [
     { id: 'rw-f21', text: 'Restored systems are checked for signs of compromise, and the root causes fixed, before they go back into production.', source: PDF, check: 'Check restored assets for indicators of compromise' },
     { id: 'rw-f22', text: 'When NIST\'s previous guide was written, incidents were relatively rare and response and recovery usually took a day or two.', source: PDF, check: 'incident response and recovery was usually completed within a day or two' },
     { id: 'rw-f18', text: 'A lessons-learned meeting as recovery winds down is a chance to review what happened, what was done and how well it worked.', source: PDF, check: 'recovery efforts are concluding, especially if the incident was major' },
+    { id: 'rw-f24', text: 'Recover is the function that restores the assets and operations an incident affected: checking backups, restoring from them, and public updates on recovery.', source: PDF, check: 'Recover (RC): Assets and operations affected by a cybersecurity incident are restored' },
   ]),
   check('check-after', 'Check: after', [
     // asked here, after the recovery lesson: two of its moves are Recover (teach before you test, course-teach.mjs)
     treeQuestion('Which function does each ransomware move belong to?', {
-      root: 'Ransomware response (CSF 2.0)',
+      root: 'Ransomware response: Respond or Recover?',
       parents: [
         { id: 'respond', label: 'Respond' },
         { id: 'recover', label: 'Recover' },
@@ -119,7 +121,7 @@ const steps = [
         { id: 'restore', label: 'Restore systems from clean backups', under: 'recover', factId: 'rw-f14' },
         { id: 'notify', label: 'Notify affected partners as the contract requires', under: 'respond', factId: 'rw-f11' },
       ],
-      explain: 'Containment, eradication and notification are Respond; checking backups and restoring are Recover.', factId: 'rw-f14',
+      explain: 'Containment, eradication and notification are Respond; checking backups and restoring are Recover.', factId: 'rw-f14', factIds: ['rw-f23', 'rw-f24'],
     }),
     // every slot's order is NIST's: check before restoring, check before production, lessons as recovery concludes (public
     // updates go on throughout, so they are not a step in this line)
@@ -140,7 +142,7 @@ const steps = [
       explain: 'Check what you restore from, restore, check again before going live, then hold the lessons-learned meeting as recovery winds down.', factId: 'rw-f15',
     }),
     { type: 'truefalse', prompt: 'Today, recovering from an incident often takes weeks or months.', answer: true, explain: 'Recovering from today\'s incidents often takes weeks or months.', factId: 'rw-f16' },
-    estimateQuestion('In NIST\'s previous guide, response and recovery usually took how many days?', {
+    estimateQuestion('In NIST\'s previous guide, response and recovery usually took at most about how many days?', {
       range: [0, 30], unit: 'number', format: 'plain', answer: 2, tolerance: { kind: 'abs', full: 1, half: 3 },
       explain: 'A day or two then; weeks or months now.', factId: 'rw-f22',
     }),

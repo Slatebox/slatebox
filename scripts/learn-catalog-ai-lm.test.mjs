@@ -224,10 +224,13 @@ test('the evals course: published, cited and never adapted (no code card, no vid
   }
   for (const fact of entry.steps.flatMap((s) => s.facts || [])) assert.equal(FIXTURE.facts[fact.source]?.confirmed, true, fact.source)
   for (const x of exhibitsOf(entry)) for (const art of x.artifacts) assert.equal(FIXTURE.artifacts[art.url]?.confirmed, true, art.url)
-  // the timeline chips sit on the months their facts give
-  const place = entry.steps.find((s) => s.stepId === 'check-three-levels').questions[2]
-  assert.deepEqual(place.chips.map((c) => c.at), [2023 * 12 + 5, 2024 * 12 + 2, 2024 * 12 + 9])
+  // the last check asks when each level runs (the lesson's point), each pair on the practitioner's own cadence line, not
+  // a timeline of publication months the lesson never explained (2026-12-10 learner replay)
+  const cadence = entry.steps.find((s) => s.stepId === 'check-three-levels').questions[2]
+  assert.deepEqual(cadence.pairs.map((p) => [p.target, p.factId]), [['On every code change', 'e-f8'], ['On a set cadence', 'e-f8'], ['After significant product changes', 'e-f8']])
+  assert.ok(entry.steps.find((s) => s.stepId === 'three-levels').facts.some((f) => f.id === 'e-f8'), 'the cadence is taught in the lesson that asks it')
   const facts = Object.fromEntries(entry.steps.flatMap((s) => s.facts || []).map((f) => [f.id, f]))
+  assert.match(facts['e-f8'].check, /Level 1 evals on every code change, Level 2 on a set cadence and Level 3 only after significant product changes/)
   assert.match(facts['e-f28'].check, /9 Jun 2023/)
   assert.match(facts['e-f29'].check, /March 29, 2024/)
   assert.match(facts['e-f31'].check, /October 29, 2024/)

@@ -55,17 +55,23 @@ export function bigramsScript(path) {
       ...notes('bigrams'),
       code: { ...LM_EXCERPTS.mmBigram, caption: 'The whole bigram model: one n by n table, starting at zeros, and a context of one character.' },
       beforeAfter: { before: 'emma', after: '.e  em  mm  ma  a.' },
+      // what the dot is, and what a logit is, before the checks lean on both (2026-12-10 replay)
+      keyFacts: [
+        'The dot is the special 0 token: it stands in as the previous character at the start of a name, and as the stop at the end. So the first letter is predicted from it: the model knows a name just started.',
+        'Logits are raw scores, one for each possible next character; a softmax turns a row of them into probabilities that sum to 1.',
+      ],
       buildsOn: [{ id: 'x-one-name-per-line', label: 'The vocabulary' }],
     }),
     sampling: exhibit('sampling', 'sampling', lesson('sampling').title, '0:24:02', 'road-ahead', 'A road ahead: one character at a time until the stop sign.', [A.code], {
       ...notes('sampling'),
       code: { ...LM_EXCERPTS.mmSample, caption: 'One step of generation: the last position\'s logits, scaled by temperature, optionally cut to the top k, softmaxed, then sampled or taken greedily.' },
+      keyFacts: ['A higher temperature flattens the probabilities, so the draws are more surprising; a lower one makes the likeliest characters likelier still.'],
       buildsOn: [{ id: 'x-bigrams', label: 'One row of counts' }],
     }),
     loss: exhibit('loss', 'loss', lesson('loss').title, '0:50:14', 'growth-summit', 'A path down a slope: from 3.30 toward 1.92.', [A.code, A.readme], {
       ...notes('loss'),
       code: { ...LM_EXCERPTS.mmItem, caption: 'One training example: x is the start token then the name; y is the name then the stop token, one place ahead; past the end, -1 masks the loss.' },
-      beforeAfter: { before: 'Even guess: loss about 3.30', after: 'Default model: test loss about 1.92' },
+      beforeAfter: { before: 'Even guess: loss about 3.30', after: 'Default model (a tiny Transformer): about 1.92' },
       buildsOn: [{ id: 'x-sampling', label: 'Probabilities to score' }],
     }),
     descent: exhibit('neural-bigram', 'descent', lesson('neural-bigram').title, '1:02:57', 'science-lab', 'A workbench: the same table, tuned by gradient descent.', [A.code], {
@@ -76,6 +82,8 @@ export function bigramsScript(path) {
     mlp: exhibit('embeddings-mlp', 'mlp', lesson('embeddings-mlp').title, '0:01:48', 'city-skyline', 'A skyline: layers stacked on learned character vectors.', [A.code, A.readme], {
       ...notes('embeddings-mlp'),
       code: { ...LM_EXCERPTS.mmMlp, caption: 'An embedding table with one extra row for the blank token, then the MLP: a Linear layer over the joined embeddings, a tanh, and a Linear layer to the vocabulary.' },
+      // how a shape becomes a count, before the check asks for one (2026-12-10 replay)
+      keyFacts: ['Counting parameters: an embedding table holds rows x width numbers; a Linear layer from a inputs to b outputs holds a x b weights plus b biases; tanh holds none. Here the embedding table is (27 + 1) x 64 = 1,792.'],
       buildsOn: [{ id: 'x-neural-bigram', label: 'The same training loop' }],
     }),
     split: exhibit('train-and-split', 'split', lesson('train-and-split').title, '0:53:20', 'team-meeting', 'A table of people: some names held back to test the model fairly.', [A.code, A.readme, A.attention], {
@@ -103,7 +111,7 @@ export function bigramsScript(path) {
     predict('q-predict-zeros', 'bigrams', 'bigrams', 'The bigram table starts as all zeros. Before any training, what does it predict after any letter?',
       ['Every character equally likely', 'Always the letter a', 'Always the stop token', 'Nothing: it errors'],
       'Every character equally likely',
-      'A row of equal logits softmaxes to equal probabilities: 1/27 each. Training is what makes some letters likelier.',
+      'Its table is n by n, where n is the vocabulary size, and starts at all zeros. A row of equal logits softmaxes to equal probabilities: 1/27 each. Training is what makes some letters likelier.',
       'm-f9', [A.code.url]),
     X.bigrams,
     watch('bigrams', 'bigrams', P1(564, 1442), 'Go deeper, watch: counting bigrams into a table', 'Counting letter pairs in a dictionary, then in a 2D tensor, drawing the table, and one token for start and end.'),
@@ -116,15 +124,17 @@ export function bigramsScript(path) {
     eraCheck('sampling', 'check-sampling', 'Check: sample a new name'),
     // ---- lesson 4
     chapter('ch-loss', 'loss', 'loss', 'Lesson 4', 'Score it: the loss', { scene: 'growth-summit', alt: 'A path down a slope.' }),
-    estimate('q-default-loss', 'loss', 'loss', 'An even guess scores about 3.30. Where does makemore\'s default model end up on held-out names?', {
+    estimate('q-default-loss', 'loss', 'loss', 'An even guess scores about 3.30. Where does makemore\'s default model (a tiny Transformer, not this bigram) end up on held-out names?', {
       range: [0, 10], unit: 'number', format: 'plain', answer: 1.9, tolerance: { kind: 'abs', full: 0.2, half: 0.6 },
-      reveal: 'About 1.92, from its README: far below the even guess, and lower can be reached with tuning.', factId: 'm-f19', title: 'Estimate it',
+      reveal: 'makemore\'s default model, a tiny Transformer you meet in lesson 7, reaches a test loss (negative log probability) of about 1.92 on names, from its README: far below the even guess.', factId: 'm-f19', title: 'Estimate it',
     }),
     X.loss,
     watch('loss', 'loss', P1(3014, 3650), 'Go deeper, watch: the loss, the negative log likelihood', 'Scoring the model by the probability it gives the real data, then smoothing it with fake counts.'),
     eraCheck('loss', 'check-loss', 'Check: score it'),
     // ---- lesson 5
     chapter('ch-descent', 'descent', 'neural-bigram', 'Lesson 5', 'The same table, learned by gradient descent', { scene: 'science-lab', alt: 'A workbench.' }),
+    X.descent,
+    // after the room, so it practices the loop the room taught (2026-12-10 replay: before it, zero_grad and AdamW were asked blind)
     pipeline('q-train-step', 'neural-bigram', 'descent', 'What happens in one training step, in order?', {
       slots: [
         { id: 'forward', label: 'First', caption: 'A batch goes in; logits and the loss come out.' },
@@ -141,7 +151,6 @@ export function bigramsScript(path) {
       decoys: ['Recount the bigrams'],
       factId: 'm-f21',
     }),
-    X.descent,
     watch('neural-bigram', 'descent', P1(3777, 5177), 'Go deeper, watch: the bigram as a neural net', 'The bigram dataset for a neural net, one-hot inputs, one linear layer, and the softmax.'),
     eraCheck('descent', 'check-neural-bigram', 'Check: learned by gradient descent'),
     // ---- lesson 6
@@ -151,6 +160,11 @@ export function bigramsScript(path) {
       reveal: '27 x 27 x 27 contexts times 27 next characters: 531,441, most never seen in 32K names. Embeddings and an MLP share what they learn instead.', factId: 'm-f9', title: 'Estimate it',
     }),
     X.mlp,
+    // one layer counted before the check counts a whole model
+    estimate('q-count-layer', 'embeddings-mlp', 'mlp', 'Warm up: the output layer goes from 64 numbers to 27 characters, with biases. How many parameters does it hold?', {
+      range: [0, 5000], unit: 'number', format: 'plain', answer: 1755, tolerance: { kind: 'abs', full: 10, half: 100 },
+      reveal: '64 x 27 weights plus 27 biases: 1,755. Now count the whole model.', factId: 'm-f27', title: 'Estimate it',
+    }),
     watch('embeddings-mlp', 'mlp', P2(108, 1937), 'Go deeper, watch: the MLP paper, embeddings and the hidden layer', 'A walk through Bengio et al. 2003, then the embedding table, the hidden layer and the output layer.'),
     eraCheck('mlp', 'check-embeddings-mlp', 'Check: embeddings and an MLP'),
     // ---- lesson 7

@@ -40,9 +40,14 @@ export const teachText = (value) => String(value ?? '').toLowerCase()
   .replace(/\s+/g, ' ').trim().replace(/[.;:]+$/, '')
 const phrases = (value) => (Array.isArray(value) ? value : [value]).map(text).filter(Boolean)
 
-/** Every fact id a step or question rests on: its own factId and each chip's, piece's or card's. */
+/**
+ * Every fact id a step or question rests on: its own factId (and factIds), and each chip's, piece's, card's or match
+ * pair's. A match whose pairs rest on different facts names each pair's (2026-12-10 learner replays: a match carrying
+ * one factId let the gate and the room skip the facts behind its other pairs, so "git status" or SPF vs DKIM was
+ * scored but never taught).
+ */
 export function factIdsOf(item) {
-  return [item?.factId, ...list(item?.chips).map((c) => c?.factId), ...list(item?.pieces).map((p) => p?.factId), ...list(item?.cards).map((c) => c?.factId)].filter(Boolean)
+  return [item?.factId, ...list(item?.factIds), ...list(item?.chips).map((c) => c?.factId), ...list(item?.pieces).map((p) => p?.factId), ...list(item?.cards).map((c) => c?.factId), ...list(item?.pairs).map((p) => p?.factId)].filter(Boolean)
 }
 
 /** Every fact of the course's lessons by id: { fact, lessonId }. */
@@ -70,7 +75,8 @@ export function testedFactIds(script, path = []) {
 
 /** Whether a step is ungraded and tells its truth once answered (a prediction, an estimate or a practice timeline). */
 const reveals = (step) => Boolean(step) && !GRADED_STOP_KINDS.includes(step.kind) && Boolean(text(step.reveal) || ['timeline', 'tree', 'pipeline'].includes(step.kind))
-
+/** The ungraded steps whose facts a room draws too (a practice station asks them: it is practice, not a blind guess). */
+const PRACTICE_KINDS = Object.freeze(['predict', 'estimate', 'timeline', 'tree', 'pipeline'])
 /** The words an exhibit's room already says (its story, quote and before and after). */
 const exhibitWords = (x) => teachText([x.when, x.title, x.short, x.whatChanged, x.whyItMattered, x.quote?.text, x.beforeAfter?.before, x.beforeAfter?.after].filter(Boolean).join(' \n '))
 
@@ -82,9 +88,12 @@ export function keyFactsByExhibit(script, path = []) {
   const out = new Map()
   const lessons = new Map(list(path).filter((s) => s?.kind === 'read').map((s) => [s.stepId, s]))
   const tested = testedFactIds(script, path)
+  // a practice station's facts are drawn too: a practice timeline asking 2012 and 2014 that no room showed is the
+  // owner's complaint again, ungraded or not
+  list(script?.steps).filter((x) => PRACTICE_KINDS.includes(x?.kind)).forEach((x) => factIdsOf(x).forEach((id) => tested.add(id)))
   const drawn = new Set()
-  // a fact a guess asked about before its room reveals itself (its reveal teaches it): drawn in the room it would be
-  // on the slate before the guess, and the guess would be no guess
+  // a fact a guess asked about before its room is never drawn: a course is one slate, so its room would put the answer
+  // on the slate before the guess (the gate then counts it taught only if the guess's reveal says it: revealedFactIds)
   const guessed = new Set()
   for (const x of list(script?.steps)) {
     if (reveals(x)) factIdsOf(x).forEach((id) => guessed.add(id))
@@ -223,10 +232,30 @@ function releasedWords(step) {
   return out.filter((w) => typeof w === 'string' && w.trim())
 }
 
+/** The least share of a fact's content words an ungraded step's released words must hold for it to teach that fact. */
+export const REVEAL_SHARE = 0.6
+/**
+ * The facts an ungraded step teaches once answered: those it names whose words its reveal actually says (most of their
+ * content words, REVEAL_SHARE), not every fact id it carries (2026-12-10: a guess whose reveal named only the sign-in
+ * counted the whole "sign-in, software update, app request" fact as taught, so the room never drew it). A fact the
+ * course does not hold (a public course has no fact list) is trusted by its id.
+ */
+export function revealedFactIds(step, facts = new Map()) {
+  if (!reveals(step)) return []
+  const said = new Set(teachWords(releasedWords(step).join(' ')))
+  return [...new Set(factIdsOf(step))].filter((id) => {
+    const fact = facts.get(id)?.fact
+    if (!fact) return true
+    const words = teachWords(fact.text)
+    return !words.length || words.filter((w) => said.has(w)).length / words.length >= REVEAL_SHARE
+  })
+}
+
 /**
  * The words visible at each stop of the tour, graded stops left empty. → [string] (one per stop, teachText)
  */
-export function visibleByStop(compiled, { script } = {}) {
+export function visibleByStop(compiled, { script, path = [] } = {}) {
+  const facts = lessonFacts(path)
   const tour = list(compiled?.tour?.steps)
   const steps = new Map(list(script?.steps).map((s) => [s.id, s]))
   const base = (id) => String(id).split('~')[0]
@@ -263,7 +292,7 @@ export function visibleByStop(compiled, { script } = {}) {
     if (!step || graded(i) || base(stop.id) !== stop.id) return
     words[i].push(...releasedWords(step))
     // a guess's reveal states the fact it names (its reveal is that fact, sourced): it teaches it from then on
-    if (reveals(step)) revealed[i].push(...factIdsOf(step))
+    revealed[i].push(...revealedFactIds(step, facts))
   })
   return Object.assign(words.map((w) => teachText(w.join(' \n '))), { revealed })
 }
@@ -301,7 +330,7 @@ function gradedStops(compiled, { script, path }) {
  */
 export function teachBeforeTest(compiled, { script, path = [] } = {}) {
   const facts = lessonFacts(path)
-  const seen = visibleByStop(compiled, { script })
+  const seen = visibleByStop(compiled, { script, path })
   const revealedBy = (i) => new Set(seen.revealed.slice(0, i).flat())
   const problems = []
   let checked = 0

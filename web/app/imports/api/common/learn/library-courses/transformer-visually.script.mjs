@@ -124,9 +124,9 @@ export function transformerScript(path) {
     // ---- lesson 2
     chapter('ch-norm', 'norm', 'layer-norm', 'Lesson 2', 'Layer norm: same scale, every column', { scene: 'science-lab', alt: 'A workbench: every column on the same scale.' }),
     // worked out with the card's own formula: mean 4, M2 / C = 4 / 4 = 1, (3 - 4) / sqrt(1 + 1e-5) = -1.0000
-    estimate('q-norm-value', 'layer-norm', 'norm', 'A column of four values: 3, 3, 5 and 5. Layer norm subtracts the mean and divides by the standard deviation. What does each 3 become?', {
+    estimate('q-norm-value', 'layer-norm', 'norm', 'Layer norm on the column 3, 3, 5, 5: subtract the mean, divide by the standard deviation (here 1). Each 3 becomes?', {
       range: [-3, 3], unit: 'number', format: 'plain', answer: -1, tolerance: { kind: 'abs', full: 0, half: 1 },
-      reveal: 'The mean is 4. Each value is 1 away from it, so the variance (M2 / C, as the card computes it) is 1 and so is the standard deviation: (3 - 4) / 1 = -1, and each 5 becomes 1. Mean 0, spread 1.', factId: 'tv-f11', title: 'Estimate it',
+      reveal: 'The goal is a column whose average is 0 and whose standard deviation is 1: subtract the mean, divide by the standard deviation. The mean is 4. Each value is 1 away from it, so the variance (M2 / C, as the card computes it) is 1 and so is the standard deviation: (3 - 4) / 1 = -1, and each 5 becomes 1.', factId: 'tv-f11', title: 'Estimate it',
     }),
     X.norm,
     eraCheck('norm', 'check-layer-norm', 'Check: layer norm'),
@@ -143,7 +143,7 @@ export function transformerScript(path) {
     // ---- lesson 4
     chapter('ch-softmax', 'softmax', 'softmax', 'Lesson 4', 'Softmax: scores into shares', { scene: 'growth-summit', alt: 'A path to a summit.' }),
     // worked out: e^2 / (e^2 + e^1 + e^0) = 0.6652
-    estimate('q-softmax-share', 'softmax', 'softmax', 'Three scores: 2, 1 and 0. After softmax, what share does the first one get?', {
+    estimate('q-softmax-share', 'softmax', 'softmax', 'Softmax raises e to each score and divides by the total. Three scores: 2, 1 and 0. What share does the first one get?', {
       range: [0, 100], unit: 'percent', format: 'percent', answer: 67, tolerance: { kind: 'abs', full: 3, half: 10 },
       reveal: 'e to the 2 is about 7.39, e to the 1 about 2.72, e to the 0 is 1; 7.39 / 11.11 is about 67%. The others get about 24% and 9%.', factId: 'tv-f24', title: 'Estimate it',
     }),
@@ -151,9 +151,9 @@ export function transformerScript(path) {
     eraCheck('softmax', 'check-softmax', 'Check: softmax'),
     // ---- lesson 5
     chapter('ch-mlp', 'mlp', 'mlp', 'Lesson 5', 'Projection, residual and the MLP', { scene: 'learning', alt: 'Books under a lamp.' }),
-    estimate('q-mlp-width', 'mlp', 'mlp', 'nano-gpt\'s columns hold 48 numbers. How wide does the MLP make each column before it narrows it back?', {
+    estimate('q-mlp-width', 'mlp', 'mlp', 'The MLP widens each column to four times its size, then narrows it back. nano-gpt\'s columns hold 48 numbers: how wide is that?', {
       range: [0, 400], unit: 'number', format: 'plain', answer: 192, tolerance: { kind: 'abs', full: 0, half: 24 },
-      reveal: '4 x C = 4 x 48 = 192 (c_fc: C to C * 4), then c_proj brings it back to 48.', factId: 'tv-f31', title: 'Estimate it',
+      reveal: 'In the MLP each column goes through on its own: a linear layer with bias to 4 times C, a GELU, and a linear layer with bias back to C. 4 x 48 = 192 (c_fc: C to C * 4), then c_proj brings it back to 48.', factId: 'tv-f31', title: 'Estimate it',
     }),
     X.mlp,
     segment('mlp', 'mlp', T7(367, 938), 'Go deeper, watch: inside a multilayer perceptron', 'Inside the multilayer perceptron: up, a nonlinearity, and back down, and how it might store a fact.'),
@@ -169,7 +169,7 @@ export function transformerScript(path) {
     predict('q-predict-temperature', 'output', 'output', 'Divide the logits by a higher temperature before the softmax. What happens to the probabilities?',
       ['They spread out, closer to even', 'They pile onto the top token', 'Nothing changes', 'They stop adding up to 1'],
       'They spread out, closer to even',
-      'A higher temperature brings the logits closer together, so the exponentials differ less and the distribution is more uniform. Lower does the opposite.',
+      'Temperature: the logits are divided by it before the softmax. A higher temperature brings the logits closer together, so the exponentials differ less and the distribution is more uniform; lower concentrates it on the likeliest tokens.',
       'tv-f44', [A.walkOutput.url]),
     X.output,
     segment('output', 'output', T5(1222, 1563), 'Go deeper, watch: unembedding, and softmax with temperature', 'The unembedding matrix turns the last vector into scores; softmax with a temperature turns them into a choice.'),

@@ -43,7 +43,7 @@ const steps = [
     'Misusing it can do people real harm, so it needs extra care, even when it looks minor, like a note about a broken leg.',
   ], [
     { id: 'pd-f6', text: 'Special category data (GDPR Article 9): data revealing racial or ethnic origin, political opinions, religious or philosophical beliefs or trade union membership, genetic data, biometric data used to identify someone, health data, and data about a person\'s sex life or sexual orientation.', source: art(9), check: 'religious or philosophical beliefs, or trade union membership' },
-    { id: 'pd-f7', text: 'Financial information may be sensitive, but it is not special category data under the UK GDPR.', source: ICO.special, check: 'this doesn\'t count as special category data for the purposes of the UK GDPR' },
+    { id: 'pd-f7', text: 'Financial information, like a salary or bank details, may be sensitive, but it is not special category data under the UK GDPR.', source: ICO.special, check: 'this doesn\'t count as special category data for the purposes of the UK GDPR' },
     { id: 'pd-f8', text: 'Criminal allegations and convictions are not special category data either: separate rules cover them.', source: ICO.special, check: 'it doesn\'t count as special category data because separate rules cover this' },
     { id: 'pd-f9', text: 'Special category data is framed broadly: a note about a broken leg is health data, just as mental health details are.', source: ICO.special, check: 'However, both are data concerning health' },
   ]),
@@ -67,7 +67,7 @@ const steps = [
       ],
       explain: 'Special category data is a kind of personal data: health (even a broken leg), trade union membership and biometrics used to identify someone. A salary is personal but not special. A company\'s number, and under the UK GDPR someone who has died, are not personal data.', factId: 'pd-f6',
     }),
-    { type: 'match', prompt: 'How does the UK GDPR treat each kind of data?', targets: ['Special category: extra protection', 'Personal, but not special category', 'Covered by separate rules'], pairs: [{ item: 'Health details', target: 'Special category: extra protection' }, { item: 'Bank details', target: 'Personal, but not special category' }, { item: 'Criminal convictions', target: 'Covered by separate rules' }], explain: 'Health data is special category data; financial information is personal but not special; criminal offence data has separate rules of its own.', factId: 'pd-f8' },
+    { type: 'match', prompt: 'How does the UK GDPR treat each kind of data?', targets: ['Special category: extra protection', 'Personal, but not special category', 'Covered by separate rules'], pairs: [{ item: 'Health details', target: 'Special category: extra protection', factId: 'pd-f6' }, { item: 'Bank details', target: 'Personal, but not special category', factId: 'pd-f7' }, { item: 'Criminal convictions', target: 'Covered by separate rules', factId: 'pd-f8' }], explain: 'Health data is special category data; financial information is personal but not special; criminal offence data has separate rules of its own.', factId: 'pd-f8' },
   ]),
   lesson('collect-less', 'Collect only what you need', [
     'Every field on a form is data you must protect, explain and one day delete. The law asks for what is enough for the purpose, and no more.',
@@ -93,17 +93,17 @@ const steps = [
     { id: 'lb-f9', text: 'No lawful basis ranks above the others.', source: ICO.lawful, check: 'There is no hierarchy in the order of the list in the UK GDPR' },
   ]),
   check('check-collect-and-basis', 'Check: collect less, with a reason', [
-    { type: 'multi', prompt: 'A signup form for a monthly newsletter asks for these. Which go beyond what the newsletter needs?', choices: ['Email address', 'Date of birth', 'Home address', 'Gender'], answer: ['Date of birth', 'Home address', 'Gender'], explain: 'A newsletter needs an address to send to. The rest is collected on the off-chance it might be useful, which the minimization principle rules out.', factId: 'min-f2' },
-    { type: 'match', prompt: 'Which lawful basis fits each everyday use?', targets: ['Contract', 'Legal obligation', 'Consent'], pairs: [{ item: 'Shipping a customer the order they paid for', target: 'Contract' }, { item: 'Reporting staff pay to the tax authority', target: 'Legal obligation' }, { item: 'Emailing people who ticked a box to get the newsletter', target: 'Consent' }], explain: 'Delivering an order is necessary for the contract; tax reporting is a legal obligation; a newsletter people opted into rests on their consent.', factId: 'lb-f2' },
+    { type: 'multi', prompt: 'A signup form for a monthly email newsletter asks for these. Which go beyond what the newsletter needs?', choices: ['Email address', 'Date of birth', 'Home address', 'Gender'], answer: ['Date of birth', 'Home address', 'Gender'], explain: 'An email newsletter needs an email address to send to. The rest is collected on the off-chance it might be useful, which the minimization principle rules out.', factId: 'min-f2' },
+    { type: 'match', prompt: 'Which lawful basis fits each everyday use?', targets: ['Contract', 'Legal obligation', 'Consent'], pairs: [{ item: 'Shipping a customer the order they paid for', target: 'Contract', factId: 'lb-f2' }, { item: 'Reporting staff pay to the tax authority', target: 'Legal obligation', factId: 'lb-f3' }, { item: 'Emailing people who ticked a box to get the newsletter', target: 'Consent', factId: 'lb-f4' }], explain: 'Delivering an order is necessary for the contract; tax reporting is a legal obligation; a newsletter people opted into rests on their consent.', factId: 'lb-f2' },
     estimateQuestion('How many lawful bases does the UK GDPR list today?', {
       range: [0, 12], unit: 'number', format: 'plain', answer: 7, tolerance: { kind: 'abs', full: 0, half: 1 },
-      explain: 'Seven: the EU GDPR\'s six plus recognised legitimate interest, added in the UK by the Data (Use and Access) Act.', factId: 'lb-f7',
+      explain: 'Seven: the EU GDPR\'s six plus recognised legitimate interest, added in the UK by the Data (Use and Access) Act.', factId: 'lb-f7', factIds: ['lb-f5', 'lb-f6'],
     }),
     { type: 'truefalse', prompt: 'You can start using personal data first and pick its lawful basis later, if anyone asks.', answer: false, explain: 'Decide your lawful basis before you start, and document it.', factId: 'lb-f8' },
   ]),
   lesson('subject-access', 'When someone asks for their data', [
     'Anyone can ask what personal data you hold about them and get a copy. They do not need a form, a special phrase or the right inbox.',
-    'The clock starts when the request arrives, so everyone who reads customer messages must recognize one.',
+    'The clock starts when the request arrives (or, if you need proof of who is asking, when that proof arrives), so everyone who reads customer messages must recognize one.',
   ], [
     { id: 'sar-f1', text: 'GDPR Article 15: a person has the right to confirmation of whether their personal data is being processed and, if so, access to it and information about the processing.', source: art(15), check: 'the right to obtain from the controller confirmation as to whether or not personal data concerning him or her are being processed' },
     { id: 'sar-f2', text: 'GDPR Article 12(3): the controller replies without undue delay and within one month of receiving the request. That can be extended by two further months where needed, for complex or numerous requests, if the person is told within the first month.', source: art(12), check: 'That period may be extended by two further months where necessary' },
@@ -155,7 +155,7 @@ const steps = [
       range: [0, 168], unit: 'number', format: 'plain', answer: 72, tolerance: { kind: 'abs', full: 0, half: 24 },
       explain: 'Not later than 72 hours after becoming aware of it, where feasible; if it takes longer, give the reasons for the delay.', factId: 'br-f3',
     }),
-    { type: 'match', prompt: 'Who do you tell in each situation?', targets: ['The regulator, within 72 hours', 'The people affected, without undue delay', 'Your own breach record only'], pairs: [{ item: 'A risk to people is likely', target: 'The regulator, within 72 hours' }, { item: 'A high risk to people is likely', target: 'The people affected, without undue delay' }, { item: 'A risk to people is unlikely', target: 'Your own breach record only' }], explain: 'A likely risk is reported to the regulator; a likely high risk also means telling the people affected; an unlikely risk is still recorded, with the reasons, like every breach.', factId: 'br-f7' },
+    { type: 'match', prompt: 'Who do you tell in each situation?', targets: ['The regulator, within 72 hours', 'The regulator and the people affected', 'Your own breach record only'], pairs: [{ item: 'A risk to people is likely', target: 'The regulator, within 72 hours', factId: 'br-f4' }, { item: 'A high risk to people is likely', target: 'The regulator and the people affected', factId: 'br-f6' }, { item: 'A risk to people is unlikely', target: 'Your own breach record only', factId: 'br-f7' }], explain: 'A likely risk is reported to the regulator; a likely high risk also means telling the people affected; an unlikely risk is still recorded, with the reasons, like every breach.', factId: 'br-f7' },
   ]),
   {
     stepId: 'data-map', kind: 'exercise', title: 'Team exercise: where our customer data lives', required: false,

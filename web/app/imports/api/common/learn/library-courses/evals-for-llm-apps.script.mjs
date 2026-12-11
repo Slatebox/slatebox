@@ -130,12 +130,14 @@ export function evalsScript(path) {
     chapter('ch-judge', 'judge', 'llm-judge', 'Lesson 5', 'An LLM as the judge', { scene: 'civic-building', alt: 'A courthouse.' }),
     estimate('q-judge-agreement', 'llm-judge', 'judge', 'How often do two people agree when they compare chatbot answers? (A 2023 study measured it.)', {
       range: [0, 100], unit: 'percent', format: 'percent', answer: 80, tolerance: { kind: 'abs', full: 5, half: 15 },
-      reveal: 'About 80%, and a strong LLM judge reached the same level. So a judge is only as good as its agreement with your people.', factId: 'e-f17', title: 'Estimate it',
+      reveal: 'About 80%. In a 2023 study, strong LLM judges like GPT-4 matched human preferences with over 80% agreement, the same level as between humans. So a judge is only as good as its agreement with your people.', factId: 'e-f17', title: 'Estimate it',
     }),
     X.judge,
     eraCheck('judge', 'check-llm-judge', 'Check: an LLM as the judge'),
     // ---- lesson 6
     chapter('ch-drift', 'drift', 'criteria-drift', 'Lesson 6', 'Your criteria will move', { scene: 'growth-summit', alt: 'A winding path up.' }),
+    X.drift,
+    // after the room, so it practices what the room taught (2026-12-10 replay: before it, it hid criteria drift from Key facts)
     pipeline('q-shadowing', 'criteria-drift', 'drift', 'How does a team keep its judge in step as the criteria move?', {
       slots: [
         { id: 'grade', label: 'First', caption: 'The expert grades a fresh batch, pass or fail, with critiques.' },
@@ -150,7 +152,6 @@ export function evalsScript(path) {
       decoys: ['Freeze the rubric'],
       factId: 'e-f24',
     }),
-    X.drift,
     eraCheck('drift', 'check-criteria-drift', 'Check: criteria move'),
     // ---- lesson 7
     chapter('ch-levels', 'levels', 'three-levels', 'Lesson 7', 'Three levels, and when to run each', { scene: 'city-skyline', alt: 'A skyline in three tiers.' }),

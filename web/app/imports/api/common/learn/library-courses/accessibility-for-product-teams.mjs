@@ -46,7 +46,7 @@ const steps = [
     { id: 'pour-f4', text: 'The fourth, robust: your product has to keep working in the browsers and assistive technologies people use, such as screen readers.', source: sc('robust'), check: 'Content must be robust enough that it can be interpreted by a wide variety of user agents' },
     { id: 'pour-f5', text: 'The WAI Curricula\'s own example: functionality available from the keyboard belongs under operable, and helps keyboard users and people using speech recognition.', source: WAI.principles, check: 'belongs to the principle Operable and helps keyboard users as well as people using speech recognition software' },
     { id: 'pour-f6', text: 'Accessibility features benefit all users as well as people with disabilities.', source: WAI.what, check: 'accessibility features benefit all users as well as those with disabilities' },
-    { id: 'pour-f7', text: 'WCAG 2.2 was first published as a W3C Recommendation on 5 October 2023; the version this course cites is its update of 12 December 2024.', source: WCAG, check: 'since its original publication on 05 October 2023' },
+    { id: 'pour-f7', text: 'The four principles come from the Web Content Accessibility Guidelines (WCAG), the W3C\'s standard. WCAG 2.2 was first published as a W3C Recommendation on 5 October 2023; this course cites its update of 12 December 2024.', source: WCAG, check: 'since its original publication on 05 October 2023' },
   ]),
   lesson('accessibility-act', 'The European Accessibility Act', [
     'Since 28 June 2025 the European Accessibility Act has applied to listed products and to services sold to consumers in the EU, online shops among them.',
@@ -57,7 +57,7 @@ const steps = [
     { id: 'pour-f10', text: 'Article 4(5): microenterprises that provide services are exempt from its accessibility requirements.', source: eaa(4), check: 'Microenterprises providing services shall be exempt from complying with the accessibility requirements' },
     { id: 'pour-f11', text: 'Member states had to adopt and publish their laws for the Act by 28 June 2022.', source: eaa(31), check: 'Member States shall adopt and publish, by 28 June 2022' },
   ]),
-  check('check-four-principles', 'Check: four principles', [
+  check('check-four-principles', 'Check: principles and the Act', [
     { type: 'single', prompt: 'Which business does the European Accessibility Act exempt from its requirements for services?', choices: ['A microenterprise providing services', 'Any company outside the EU', 'Any company with an accessibility statement', 'Any service sold through an app'], answer: 'A microenterprise providing services', explain: 'Article 4(5) exempts microenterprises providing services; the rest are covered when they sell listed services to EU consumers.', factId: 'pour-f10' },
     // the four principles as this lesson teaches them (teach before you test, owner 2026-12-08): the tree of
     // guidelines and fixes rests on the later lessons, so it is asked in the last check
@@ -95,14 +95,14 @@ const steps = [
     { id: 'img-f2', text: 'Functional images, like an icon in a link or button, need a text alternative that describes the action, not the picture.', source: WAI.devImages, check: 'require text alternatives that describe the purpose of the function rather than to describe the image itself' },
     { id: 'img-f3', text: 'Decorative images need an empty text alternative, so assistive technology skips them.', source: WAI.authorImages, check: 'require empty alternative text that convey their ornamental purpose' },
     { id: 'img-f4', text: 'Do not start alt text with "image of": the image element is already announced.', source: WAI.devImages, check: 'State why it is not necessary to include the word' },
-    { id: 'img-f5', text: 'WCAG 1.1.1: every picture, icon or other non-text item that carries meaning needs text that does the same job for someone who cannot see it.', source: sc('non-text-content'), check: 'has a text alternative that serves the equivalent purpose' },
+    { id: 'img-f5', text: 'WCAG 1.1.1, under the guideline Text alternatives: every picture, icon or other non-text item that carries meaning needs text that does the same job for someone who cannot see it.', source: sc('non-text-content'), check: 'has a text alternative that serves the equivalent purpose' },
     { id: 'img-f6', text: 'The same image can be informative on one page and decorative on another: context decides.', source: WAI.authorImages, check: 'images that can be both informative and decorative based on context' },
   ]),
   lesson('contrast', 'Contrast you can read', [
     'Faint gray text on white looks elegant in a mockup and fails many readers in daylight, on old screens, or with low vision.',
     'Contrast is a number you can check. Body text, large text and controls each have their own minimum.',
   ], [
-    { id: 'ct-f1', text: 'WCAG 1.4.3 (level AA): body text, including text shown as a picture, needs a contrast of 4.5:1 or more with what is behind it.', source: sc('contrast-minimum'), check: 'of at least 4.5:1, except for the following' },
+    { id: 'ct-f1', text: 'WCAG 1.4.3 Contrast (minimum) (level AA): body text, including text shown as a picture, needs a contrast of 4.5:1 or more with what is behind it.', source: sc('contrast-minimum'), check: 'of at least 4.5:1, except for the following' },
     { id: 'ct-f2', text: 'Big text gets a lower bar: 3:1 is enough.', source: sc('contrast-minimum'), check: 'text and images of large-scale text have a contrast ratio of at least 3:1' },
     { id: 'ct-f3', text: 'Big here means 18 point or larger, or 14 point or larger in bold.', source: sc('dfn-large-scale'), check: 'with at least 18 point or 14 point bold' },
     { id: 'ct-f4', text: 'WCAG 1.4.11: the edges and states of controls, and the parts of a chart or icon you need to make sense of it, need 3:1 or more against the colors next to them.', source: sc('non-text-contrast'), check: 'of at least 3:1 against adjacent color(s)' },
@@ -138,12 +138,12 @@ const steps = [
     'Many people never touch a mouse: they use a keyboard, a switch, or their voice, which all lean on keyboard support.',
     'If you cannot see where you are, you cannot use the page. Focus must move in a sensible order and always be visible.',
   ], [
-    { id: 'kb-f1', text: 'WCAG 2.1.1 (level A): everything the product does can be done from a keyboard, with no need to time key presses; only tasks that depend on the path you draw, like freehand drawing, are exempt.', source: sc('keyboard'), check: 'without requiring specific timings for individual keystrokes' },
+    { id: 'kb-f1', text: 'WCAG 2.1.1 Keyboard (level A), under the guideline Keyboard accessible: everything the product does can be done from a keyboard, with no need to time key presses; only tasks that depend on the path you draw, like freehand drawing, are exempt.', source: sc('keyboard'), check: 'without requiring specific timings for individual keystrokes' },
     { id: 'kb-f2', text: 'WCAG 2.4.3 (level A): when the order you move through a page matters, keyboard focus has to follow an order that still makes sense and still works.', source: sc('focus-order'), check: 'focus in an order that preserves meaning and operability' },
-    { id: 'kb-f3', text: 'WCAG 2.4.7 (level AA): when people use a keyboard, they must be able to see which element has focus.', source: sc('focus-visible'), check: 'Any keyboard operable user interface has a mode of operation where the keyboard' },
+    { id: 'kb-f3', text: 'WCAG 2.4.7 Focus visible (level AA): when people use a keyboard, they must be able to see which element has focus.', source: sc('focus-visible'), check: 'Any keyboard operable user interface has a mode of operation where the keyboard' },
     { id: 'kb-f4', text: 'The Tab key moves through interface parts in a meaningful sequence; designers keep standard keys working in custom widgets.', source: WAI.interaction, check: 'the use of the tab key to move through user interface components in a meaningful sequence' },
     { id: 'kb-f5', text: 'Keyboard support also serves other ways of interacting, including speech.', source: WAI.interaction, check: 'keyboard support benefits other ways of interacting, including speech interaction' },
-    { id: 'kb-f6', text: 'WCAG 2.1.2 (level A): if the keyboard can get people into a part of the page, it must get them out again, and any unusual way out has to be explained.', source: sc('no-keyboard-trap'), check: 'then focus can be moved away from that component using only a keyboard interface' },
+    { id: 'kb-f6', text: 'WCAG 2.1.2 No keyboard trap (level A): if the keyboard can get people into a part of the page, it must get them out again, and any unusual way out has to be explained.', source: sc('no-keyboard-trap'), check: 'then focus can be moved away from that component using only a keyboard interface' },
   ]),
   check('check-operable', 'Check: keyboard and focus', [
     { type: 'truefalse', prompt: 'Removing the focus outline is fine as long as the page works with a mouse.', answer: false, explain: 'Anything operable by keyboard needs a mode where the focus indicator is visible.', factId: 'kb-f3' },
@@ -171,7 +171,7 @@ const steps = [
     'Each field needs a visible label tied to it in code, so everyone, and every assistive technology, gets its name.',
   ], [
     { id: 'fm-f1', text: 'WCAG 3.3.2 (level A): whenever you ask people to enter something, tell them what it is with a label or instructions.', source: sc('labels-or-instructions'), check: 'Labels or instructions are provided when content requires user input' },
-    { id: 'fm-f3', text: 'WCAG 4.1.2 (level A): every control tells assistive technology what it is called and what kind of control it is, and lets it know when its state changes.', source: sc('name-role-value'), check: 'can be programmatically determined' },
+    { id: 'fm-f3', text: 'WCAG 4.1.2 (level A), under the fourth principle, robust: every control tells assistive technology what it is called and what kind of control it is, and lets it know when its state changes.', source: sc('name-role-value'), check: 'can be programmatically determined' },
     { id: 'fm-f4', text: 'Developers tie each label to its control in code, so assistive technology reads the label as the field\'s name.', source: WAI.devForms, check: 'write code that supports clear association between controls and labels in form controls' },
     { id: 'fm-f5', text: 'A label tied to its control also makes a larger area to click or tap.', source: WAI.devForms, check: 'for example to create larger activation areas for controls' },
   ]),
@@ -179,7 +179,7 @@ const steps = [
     'An error shown only as a red border is invisible to some people and meaningless to others.',
     'Say which field is wrong and what went wrong, in text tied to the field, and suggest a fix when you know one.',
   ], [
-    { id: 'fm-f2', text: 'WCAG 3.3.1 (level A): when your product spots a mistake in what someone entered, it points to the field and explains the problem in words.', source: sc('error-identification'), check: 'the item that is in error is identified and the error is described to the user in text' },
+    { id: 'fm-f2', text: 'WCAG 3.3.1 Error identification (level A), under the third principle, understandable: when your product spots a mistake in what someone entered, it points to the field and explains the problem in words.', source: sc('error-identification'), check: 'the item that is in error is identified and the error is described to the user in text' },
     { id: 'fm-f6', text: 'Error messages identify the field in error and suggest a correction when possible.', source: WAI.designForms, check: 'provide suggestions for correction when possible' },
     { id: 'fm-f7', text: 'Tying an error message to its field in code lets assistive technology relate the message to the field as people move around.', source: WAI.devForms, check: 'relate error messages to their specific field as users move around' },
     { id: 'fm-f8', text: 'WCAG 3.3.3 (level AA): if your product spots a mistake and knows how to fix it, it suggests the fix, unless that would weaken security or defeat the purpose of the form.', source: sc('error-suggestion'), check: 'is automatically detected and suggestions for correction are known' },
@@ -224,7 +224,7 @@ const steps = [
       decoys: ['Turn the border red, nothing else'],
       explain: 'Name the field with a label, tie it to the input in code, describe the error in text at the field, and suggest a fix when known.', factId: 'fm-f2',
     }),
-    { type: 'match', prompt: 'Which success criterion does each problem fail?', targets: ['Labels or instructions', 'Contrast (minimum)', 'Focus visible'], pairs: [{ item: 'A search box with no label or instructions', target: 'Labels or instructions' }, { item: 'Light gray body text on white at 2:1', target: 'Contrast (minimum)' }, { item: 'The focus outline removed from every link', target: 'Focus visible' }], explain: 'An unlabeled input fails labels or instructions; 2:1 body text is below the 4.5:1 minimum; a hidden focus ring fails focus visible.', factId: 'fm-f1' },
+    { type: 'match', prompt: 'Which success criterion does each problem fail?', targets: ['Labels or instructions', 'Contrast (minimum)', 'Focus visible'], pairs: [{ item: 'A search box with no label or instructions', target: 'Labels or instructions', factId: 'fm-f1' }, { item: 'Light gray body text on white at 2:1', target: 'Contrast (minimum)', factId: 'ct-f1' }, { item: 'The focus outline removed from every link', target: 'Focus visible', factId: 'kb-f3' }], explain: 'An unlabeled input fails labels or instructions; 2:1 body text is below the 4.5:1 minimum; a hidden focus ring fails focus visible.', factId: 'fm-f1' },
   ]),
   {
     stepId: 'sprint-fixes', kind: 'exercise', title: 'Team exercise: this sprint\'s accessibility fixes', required: false,

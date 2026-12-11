@@ -81,7 +81,7 @@ const steps = [
     { id: 'bp-f10', text: 'For a product, the second input\'s gradient gets the first input\'s value times the output\'s gradient.', source: MICROGRAD_ENGINE, check: 'other.grad += self.data * out.grad' },
   ]),
   check('check-backprop-by-hand', 'Check: backprop by hand', [
-    { type: 'match', prompt: 'What does each operation\'s backward step do to the gradient?', targets: ['Passes it through unchanged', 'Scales it by the other input\'s value', 'Scales it by n times x to the n minus 1'], pairs: [{ item: 'a + b', target: 'Passes it through unchanged' }, { item: 'a * b', target: 'Scales it by the other input\'s value' }, { item: 'x**n', target: 'Scales it by n times x to the n minus 1' }], explain: 'Read the three _backward functions on the cards: +, * and ** each apply their own local derivative.', factId: 'bp-f9' },
+    { type: 'match', prompt: 'What does each operation\'s backward step do to the gradient?', targets: ['Passes it through unchanged', 'Scales it by the other input\'s value', 'Scales it by n times x to the n minus 1'], pairs: [{ item: 'a + b', target: 'Passes it through unchanged', factId: 'bp-f9' }, { item: 'a * b', target: 'Scales it by the other input\'s value', factId: 'bp-f10' }, { item: 'x**n', target: 'Scales it by n times x to the n minus 1', factId: 'bp-f3' }], explain: 'Read the three _backward functions on the cards: +, * and ** each apply their own local derivative.', factId: 'bp-f9' },
     estimateQuestion('a = 2, b = -3, c = 10, f = -2, and L = (a * b + c) * f. After L.backward(), what is a.grad?', {
       range: [-10, 10], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'L = d * f gives d.grad = f = -2. The sum passes -2 to e. e = a * b gives a.grad = b * e.grad = -3 * -2 = 6.', factId: 'bp-f10',
@@ -124,7 +124,7 @@ const steps = [
     { type: 'single', prompt: 'How does micrograd\'s neural network library feel to use?', choices: ['Like PyTorch', 'Like a spreadsheet', 'Like a database query', 'Like a shell script'], answer: 'Like PyTorch', explain: 'It has a PyTorch-like API.', factId: 'bp-f15' },
   ]),
   lesson('neural-net', 'A neural network from neurons', [
-    'A neuron is a weighted sum of its inputs plus a bias, passed through a nonlinearity. A layer is a list of neurons; a network is a list of layers.',
+    'A neuron is a weighted sum of its inputs plus a bias, passed through a nonlinearity. A layer is a list of neurons; a network is a list of layers. MLP(3, [4, 4, 1]) means 3 inputs, then layers of 4, 4 and 1 neurons.',
     'Count the weights and biases and you know how many numbers training has to tune.',
   ], [
     { id: 'bp-f17', text: 'A Neuron holds one weight per input and one bias.', source: MICROGRAD_NN, check: 'self.w = [Value(random.uniform(-1,1)) for _ in range(nin)]' },
@@ -132,12 +132,13 @@ const steps = [
     { id: 'bp-f19', text: 'A Neuron applies ReLU to its weighted sum unless it is told to stay linear.', source: MICROGRAD_NN, check: 'return act.relu() if self.nonlin else act' },
     { id: 'bp-f20', text: 'In an MLP every layer but the last is nonlinear.', source: MICROGRAD_NN, check: 'nonlin=i!=len(nouts)-1' },
     { id: 'bp-f21', text: 'An MLP\'s parameters() gathers the parameters of every layer.', source: MICROGRAD_NN, check: 'return [p for layer in self.layers for p in layer.parameters()]' },
+    { id: 'bp-f27', text: 'An MLP\'s layers chain: each layer takes the previous layer\'s outputs as its inputs, so in MLP(3, [4, 4, 1]) each neuron of the second layer has 4 inputs.', source: MICROGRAD_NN, check: 'sz = [nin] + nouts' },
   ]),
   check('check-neural-net', 'Check: a neural network from neurons', [
     { type: 'single', prompt: 'In MLP(3, [4, 4, 1]), which layer has no ReLU?', choices: ['The last layer', 'The first layer', 'Every layer', 'None of them'], answer: 'The last layer', explain: 'Every layer but the last is nonlinear.', factId: 'bp-f20' },
     estimateQuestion('MLP(3, [4, 4, 1]): 3 inputs, two layers of 4 neurons, one output. How many parameters?', {
       range: [0, 100], unit: 'number', format: 'plain', answer: 41, tolerance: { kind: 'abs', full: 0, half: 4 },
-      explain: 'Each neuron has one weight per input plus a bias: 4 x (3 + 1) = 16, 4 x (4 + 1) = 20, 1 x (4 + 1) = 5. Total 41.', factId: 'bp-f17',
+      explain: 'Each neuron has one weight per input plus a bias, and each layer\'s inputs are the last layer\'s outputs: 4 x (3 + 1) = 16, 4 x (4 + 1) = 20, 1 x (4 + 1) = 5. Total 41.', factId: 'bp-f17', factIds: ['bp-f27'],
     }),
     slotQuestion('What is the network made of, from the smallest piece out?', {
       slots: [
@@ -182,7 +183,9 @@ const steps = [
       decoys: ['Set every weight to 0'],
       explain: 'Forward, zero_grad, backward, update: the loop in micrograd\'s demo.', factId: 'bp-f24',
     }),
-    { type: 'order', prompt: 'Stretch: in the Backprop Ninja lecture, which way does the hand-made backward pass go? First at the top.', items: ['Cross entropy loss', 'tanh', 'batchnorm', 'Embedding table'], explain: 'From the loss back to the embedding table: loss, 2nd linear layer, tanh, batchnorm, 1st linear layer, embedding table.', factId: 'bp-f26' },
+    // the stretch lecture's order is practice beside its video now (2026-12-10 replay: cross entropy, tanh and batchnorm
+    // are never taught here, so it could only be recalled from a list); the badge asks what the lesson taught
+    { type: 'single', prompt: 'What loss and optimizer does micrograd\'s demo train its classifier with?', choices: ['A max-margin loss and SGD', 'Cross entropy and Adam', 'Mean squared error and Adam', 'No loss: it only counts mistakes'], answer: 'A max-margin loss and SGD', explain: 'The demo trains a 2-layer MLP binary classifier with a max-margin loss and SGD.', factId: 'bp-f23' },
   ]),
 ]
 

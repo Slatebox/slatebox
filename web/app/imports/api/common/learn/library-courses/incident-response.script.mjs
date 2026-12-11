@@ -69,10 +69,12 @@ export function incidentResponseScript(path) {
       prompt: 'Someone signs in to the team\'s app at 2 a.m. Is that an incident?',
       choices: ['Yes, always', 'Not by itself: it is an event', 'Only if it is a manager'],
       answer: 'Not by itself: it is an event',
-      reveal: 'A sign-in attempt is NIST\'s own example of an event. It becomes part of an incident only when analysis shows it put information or systems at risk without authority.',
+      reveal: 'An event is anything observable that involves your computing assets: a sign-in attempt, a software update being installed or an app answering a request are NIST\'s own examples of events. A sign-in becomes part of an incident only when analysis shows it put information or systems at risk without authority.',
       factId: 'inc-f1', cites: [PAGE],
     },
-    lessonExhibit(lesson('incidents'), 'incidents', 'magnifier', 'A magnifying glass over a log: look before you call it.', [[PAGE, 'NIST\'s guide defines events, adverse events and incidents, with examples.']]),
+    lessonExhibit(lesson('incidents'), 'incidents', 'magnifier', 'A magnifying glass over a log: look before you call it.', [[PAGE, 'NIST\'s guide defines events, adverse events and incidents, with examples.']],
+      // the line between the two bins the check sorts into (2026-12-10 replay: a power failure looked like an incident)
+      { keyFacts: ['Every incident is an adverse event, but not every adverse event is an incident: a power failure is adverse, yet nothing acts without lawful authority, so on its own it is not an incident.'] }),
     eraCheck('incidents', 'check-incidents', 'Check: event or incident'),
     // ---- lesson 2: the life cycle
     chapter('ch-life-cycle', 'lifecycle', 'life-cycle', 'Lesson 2', 'Six functions, one life cycle', { scene: 'road-ahead', alt: 'A road that loops back on itself: lessons feed the next turn.' }),

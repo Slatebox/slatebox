@@ -17,7 +17,7 @@
 //   chapter     { pathStepId (a present or read step), kicker, headline, body?, hero?: { scene, alt }, slateRef? }
 //               An overview chapter. Reaching the last chapter of a present step counts as its deck's last slide.
 //   exhibit     { pathStepId (a read step), when, hero: { scene, alt } , artifacts: [Artifact] (1 to 8), quote?: Quote,
-//               whatChanged, whyItMattered, beforeAfter?: { before, after }, slateRef? }
+//               whatChanged, whyItMattered, labels?: { changed?, why? }, beforeAfter?: { before, after }, slateRef? }
 //               A moment. Open MOMENT_READ_SECONDS on the server's clock counts as reading its path step.
 //               code?: { file, url (https: the file as published), from (its first line number), lines: [line] (1 to
 //               CODE_LIMITS.lines, each as written in the file: no line is retyped), highlight?: [line numbers to light],
@@ -391,6 +391,7 @@ function kindProblems(step, where, bad) {
       for (const artifact of step.artifacts || []) artifactProblems(artifact, where, bad, id)
       need(step.whatChanged, SCRIPT_LIMITS.text, 'what changed')
       need(step.whyItMattered, SCRIPT_LIMITS.text, 'why it mattered')
+      if (step.labels !== undefined && (!plain(step.labels) || Object.entries(step.labels).some(([k, v]) => !['changed', 'why'].includes(k) || !text(v) || text(v).length > 40))) bad('labels', `${where}: labels name the two notes (changed, why), each 40 characters or fewer.`, id)
       if (step.quote !== undefined) {
         const q = step.quote
         if (!plain(q) || !text(q.text) || !text(q.by) || !https(q.source) || !text(q.check)) bad('quote', `${where}: a quote has its text, who said it, its https source and a check phrase.`, id)

@@ -3,7 +3,8 @@
 // (the course, then the era and the stop in the era's accent), one segment per stop colored by its era (done, to do, current,
 // upcoming), "N% of the badge" and Close. A segment the learner has reached moves the presentation there; the rest
 // are not buttons (nothing on the bar looks clickable and does nothing). The picture comes from course-bar.mjs; the
-// moves and saving from useCourseBar.
+// moves and saving from useCourseBar. A guest's bar carries one small line under the segments (`guest`: course-start.mjs
+// GUEST_BAR_WORDS): their progress is saved in this browser only, with Create account back to the same stop.
 import React, { useEffect, useRef } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -15,7 +16,8 @@ import { paletteVars } from '../../../api/common/learn/course-script.mjs'
 const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
 // contained: the bar sits in a box of the page instead (the course builder's preview plays beside the builder).
-export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, closeLabel = 'Leave the course (your place is kept)', contained = false }) {
+// guest: { line, action, to } for a guest, else null.
+export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, closeLabel = 'Leave the course (your place is kept)', contained = false, guest = null }) {
   const f = barFaces(type)
   const vars = paletteVars(bar.palette)
   const reduced = reducedMotion()
@@ -106,6 +108,15 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
           )
         })}
       </Box>
+      {guest && (
+        <Typography component="p" data-course-guest-line="" sx={{ m: 0, fontSize: 13, lineHeight: 1.4, color: 'var(--sb-muted)', justifySelf: 'start' }}>
+          {`${guest.line} `}
+          <Box component="a" href={guest.to} data-course-guest-line-action=""
+            sx={{ color: 'var(--sb-accent)', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3, whiteSpace: 'nowrap', '&:focus-visible': { outline: '2px solid var(--sb-ink)', outlineOffset: 2, borderRadius: 2 } }}>
+            {guest.action}
+          </Box>
+        </Typography>
+      )}
     </Box>
   )
 }

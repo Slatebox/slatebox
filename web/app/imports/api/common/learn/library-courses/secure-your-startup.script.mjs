@@ -139,10 +139,12 @@ export function startupScript(path) {
       'Disconnect it from the network, leave it on',
       'Disconnect infected devices from the network without powering them down: switching them off can lose information the investigation needs.',
       'rw-f5', [A.attacks.url]),
-    // the arrows carry the idea: how one click becomes a locked network and a ransom note
+    X.ransomware,
+    // the arrows carry the idea: how one click becomes a locked network and a ransom note. After the room, so it practices
+    // what the room taught (2026-12-10 replay: before it, the order was asked blind)
     pipeline('q-attack-path', 'ransomware', 'ransomware', 'How does a ransomware attack usually begin, step by step?', {
       slots: [
-        { id: 'email', label: 'First', caption: 'An email arrives that looks legitimate.' },
+        { id: 'email', label: 'First', caption: 'A phishing or scam email arrives that looks legitimate.' },
         { id: 'click', label: 'Then', caption: 'One click on a link or an attachment downloads the software.' },
         { id: 'locked', label: 'Next', caption: 'The software holds the data hostage and everyone is locked out.' },
         { id: 'ransom', label: 'Finally', caption: 'The attackers ask for money or cryptocurrency.' },
@@ -155,7 +157,6 @@ export function startupScript(path) {
       ],
       decoys: ['The backup restores itself'], factId: 'rw-f0', graded: false, title: 'Assemble the attack',
     }),
-    X.ransomware,
     eraCheck('ransomware', 'check-ransomware', 'Check: ransomware'),
     // ---- part 6
     chapter('ch-hosting', 'hosting', 'web-host-email', 'Part 6', 'Your web host and your email', { scene: 'science-lab', alt: 'A workbench: checking a service before you trust it.' }),
@@ -167,7 +168,7 @@ export function startupScript(path) {
     chapter('ch-insurance', 'insurance', 'insurance', 'Part 7', 'Cyber insurance', { scene: 'money-growth', alt: 'Coins stacked beside a rising line: what a policy pays back.' }),
     predict('q-predict-coverage', 'insurance', 'insurance', 'A breach means you must recover stolen data and run a customer call center. Which coverage typically pays?', ['First-party', 'Third-party', 'Neither', 'Only a separate ransom policy'],
       'First-party',
-      'First-party coverage pays your own costs: recovering data, notifying customers and call centers, lost income, forensics and more.',
+      'First-party coverage pays your own costs. It typically pays for legal counsel on notification duties, recovering lost or stolen data, customer notification and call centers, lost income from business interruption, crisis management, cyberextortion, forensics, and fees, fines and penalties.',
       'ins-f3', [A.insurance.url]),
     X.insurance,
     eraCheck('insurance', 'check-insurance', 'Check: cyber insurance'),

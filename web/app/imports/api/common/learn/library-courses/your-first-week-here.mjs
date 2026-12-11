@@ -23,7 +23,7 @@ const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, pas
 const steps = [
   lesson('first-weeks', 'Why the first weeks decide so much', [
     'A new hire arrives on a promise made during hiring. The first weeks either keep that promise or quietly break it, and people decide early whether they will stay.',
-    'Onboarding is more than paperwork: it is how a newcomer becomes an insider who knows the work, the people and the way things are done. Leaving it to sink or swim is still a choice.',
+    'Onboarding is more than paperwork: it is how a newcomer becomes an insider who knows the work, the people and the way things are done. Leaving it to sink or swim (no plan, the new hire works it out alone) is still a choice. For the newcomer it is a series of firsts: first day, first time meeting a manager and coworkers, first projects.',
   ], [
     { id: 'ob-f1', text: 'Gallup finds that only 12% of employees strongly agree their organization does a great job onboarding new employees.', source: S.gallup, check: 'only 12% of employees strongly agree that their organization does a great job onboarding new employees' },
     { id: 'ob-f2', text: 'As Gallup reports it, SHRM says employee turnover can be as much as 50% in the first 18 months.', source: S.gallup, check: 'employee turnover can be as much as 50% in the first 18 months of employment' },
@@ -38,10 +38,10 @@ const steps = [
       explain: 'As much as 50 percent in the first 18 months: half the people a team works hard to hire.', factId: 'ob-f2',
     }),
     { type: 'truefalse', prompt: 'Replacing someone who leaves usually costs about a week of their salary.', answer: false, explain: 'SHRM estimates six to nine months of the employee\'s salary to find and onboard a replacement.', factId: 'ob-f3' },
-    { type: 'match', prompt: 'Which is each?', targets: ['Onboarding', 'Sink or swim', 'A series of firsts'], pairs: [{ item: 'Becoming an effective insider', target: 'Onboarding' }, { item: 'No plan: the new hire works it out', target: 'Sink or swim' }, { item: 'First day, first manager meeting, first project', target: 'A series of firsts' }], explain: 'Onboarding makes an insider on purpose; sink or swim leaves it to chance; the newcomer lives it as a run of firsts.', factId: 'ob-f5' },
+    { type: 'match', prompt: 'Which is each?', targets: ['Onboarding', 'Sink or swim', 'A series of firsts'], pairs: [{ item: 'Becoming an effective insider', target: 'Onboarding', factId: 'ob-f5' }, { item: 'No plan: the new hire works it out', target: 'Sink or swim', factId: 'ob-f6' }, { item: 'First day, first manager meeting, first project', target: 'A series of firsts', factId: 'ob-f4' }], explain: 'Onboarding makes an insider on purpose; sink or swim leaves it to chance; the newcomer lives it as a run of firsts.', factId: 'ob-f5' },
   ]),
   lesson('four-signs', 'Four signs a new hire is settling in', [
-    'Research on newcomers points to four signs that someone is settling in: they know what is expected, they feel able to do it, they feel accepted, and they understand how things work here.',
+    'Research on newcomers points to four signs that someone is settling in: role clarity (they know what is expected), self-efficacy (they feel able to do it), social acceptance (they feel accepted) and knowledge of the culture (they understand how things work here).',
     'Each one can be planned for. A clear first project builds the first two; people and stories build the last two.',
   ], [
     { id: 'ob-f7', text: 'Role clarity is a new employee\'s understanding of their job responsibilities and their role.', source: S.wiki, check: 'Role clarity describes a new employee\'s understanding of their job responsibilities and organizational role' },
@@ -49,16 +49,16 @@ const steps = [
     { id: 'ob-f9', text: 'Self-efficacy is how capable new employees feel of doing their job and meeting their responsibilities.', source: S.wiki, check: 'Self-efficacy is the degree to which new employees feel capable of successfully completing and fulfilling their responsibilities' },
     { id: 'ob-f10', text: 'Social acceptance gives new employees the support they need; feeling they fit in raises commitment and lowers turnover.', source: S.wiki, check: 'Social acceptance gives new employees the support needed to be successful' },
     { id: 'ob-f11', text: 'Knowledge of organizational culture is how well a newcomer understands the company\'s values, goals, norms and unspoken rules.', source: S.wiki, check: 'Knowledge of organizational culture refers to how well a new employee understands a company\'s values' },
-    { id: 'ob-f12', text: 'Short-term outcomes of onboarding include self-efficacy, role clarity and social integration.', source: S.wiki, check: 'Short term outcomes include self-efficacy, role clarity, and social integration' },
+    { id: 'ob-f12', text: 'Short-term outcomes of onboarding include self-efficacy, role clarity and social integration (feeling accepted).', source: S.wiki, check: 'Short term outcomes include self-efficacy, role clarity, and social integration' },
   ]),
   check('check-four-signs', 'Badge check: four signs', [
     { type: 'single', prompt: 'Which describes self-efficacy?', choices: ['Feeling capable of doing the job well', 'Knowing who to eat lunch with', 'Knowing the company\'s history', 'Having a long job title'], answer: 'Feeling capable of doing the job well', explain: 'Self-efficacy is how capable a newcomer feels of meeting their responsibilities.', factId: 'ob-f9' },
-    { type: 'match', prompt: 'Which sign does each thought show?', targets: ['Role clarity', 'Self-efficacy', 'Social acceptance'], pairs: [{ item: '"I know what is expected of me"', target: 'Role clarity' }, { item: '"I can do this job"', target: 'Self-efficacy' }, { item: '"I fit in here"', target: 'Social acceptance' }], explain: 'Clarity, confidence and belonging: three of the four signs, with culture the fourth.', factId: 'ob-f12' },
+    { type: 'match', prompt: 'Which sign does each thought show?', targets: ['Role clarity', 'Self-efficacy', 'Social acceptance'], pairs: [{ item: '"I know what is expected of me"', target: 'Role clarity', factId: 'ob-f7' }, { item: '"I can do this job"', target: 'Self-efficacy', factId: 'ob-f9' }, { item: '"I fit in here"', target: 'Social acceptance', factId: 'ob-f10' }], explain: 'Clarity, confidence and belonging: three of the four signs, with culture the fourth.', factId: 'ob-f12' },
     { type: 'truefalse', prompt: 'Role clarity has been linked to job satisfaction and organizational commitment.', answer: true, explain: 'Beyond productivity, role clarity is linked to both satisfaction and commitment.', factId: 'ob-f8' },
   ]),
   lesson('buddy-and-mentor', 'A buddy and a mentor', [
     'A buddy is a peer the newcomer can ask anything, from where the supplies are to whose opinion really counts. A mentor builds their knowledge of the organization over months.',
-    'Start before day one: tell them what the job is really like. People who know more about the job before they start tend to settle in better.',
+    'Start before day one with a realistic job preview: tell them what the job is really like. People who know more about the job before they start tend to settle in better.',
   ], [
     { id: 'ob-f13', text: 'What often separates fast onboarding from slow is not the availability of a mentor but the presence of a buddy.', source: S.wiki, check: 'What often separates rapid onboarding programs from their slower counterparts is not the availability of a mentor' },
     { id: 'ob-f14', text: 'A buddy fields trivial questions ("How do I order office supplies?") and politically sensitive ones ("Whose opinion really matters here?").', source: S.wiki, check: 'How do I order office supplies?' },
@@ -68,7 +68,7 @@ const steps = [
   ]),
   check('check-buddy-and-mentor', 'Badge check: a buddy and a mentor', [
     { type: 'single', prompt: 'What often separates fast onboarding from slow?', choices: ['A buddy to ask anything', 'A longer handbook', 'A bigger welcome gift', 'More meetings'], answer: 'A buddy to ask anything', explain: 'Not the availability of a mentor, but the presence of a buddy.', factId: 'ob-f13' },
-    { type: 'match', prompt: 'Who or what helps in each way?', targets: ['Buddy', 'Mentor', 'Realistic job preview'], pairs: [{ item: 'Answers "how do I order supplies?"', target: 'Buddy' }, { item: 'Builds knowledge of the organization', target: 'Mentor' }, { item: 'Shows the real job before day one', target: 'Realistic job preview' }], explain: 'A buddy for everyday questions, a mentor for the long view, and an honest preview before the start.', factId: 'ob-f14' },
+    { type: 'match', prompt: 'Who or what helps in each way?', targets: ['Buddy', 'Mentor', 'Realistic job preview'], pairs: [{ item: 'Answers "how do I order supplies?"', target: 'Buddy', factId: 'ob-f14' }, { item: 'Builds knowledge of the organization', target: 'Mentor', factId: 'ob-f15' }, { item: 'Shows the real job before day one', target: 'Realistic job preview', factId: 'ob-f17' }], explain: 'A buddy for everyday questions, a mentor for the long view, and an honest preview before the start.', factId: 'ob-f14' },
     { type: 'truefalse', prompt: 'New hires who get a lot of information about the job before starting tend to adjust better.', answer: true, explain: 'More information before day one is linked to better adjustment.', factId: 'ob-f16' },
   ]),
   lesson('secure-day-one', 'Secure from day one', [
@@ -100,7 +100,7 @@ const steps = [
       explain: 'Phishing, passwords, MFA and updates are the core; the cafe wi-fi rule is how attacks worked a decade ago.', factId: 'ob-f20',
     }),
     { type: 'single', prompt: 'What should make sure every new account has MFA on?', choices: ['Technical controls that require it', 'Asking people nicely', 'A poster in the kitchen', 'Trusting new hires to do it'], answer: 'Technical controls that require it', explain: 'MFA should be mandated with technical controls, not faith.', factId: 'ob-f22' },
-    { type: 'truefalse', prompt: 'Text-message codes are weak, so they are worse than no MFA at all.', answer: false, explain: 'Any form of MFA is better than no MFA, though FIDO is the phishing-resistant one.', factId: 'ob-f21' },
+    { type: 'truefalse', prompt: 'A weaker kind of MFA, such as text-message codes, is worse than no MFA at all.', answer: false, explain: 'Any form of MFA is better than no MFA, though FIDO is the phishing-resistant one.', factId: 'ob-f21' },
   ]),
   lesson('make-it-yours', 'Make it yours, and keep it current', [
     'A good onboarding course is a living thing. Copy this one, add your team\'s people, tools and stories, and change it when something changes.',

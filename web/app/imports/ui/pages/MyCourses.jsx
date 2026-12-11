@@ -27,7 +27,7 @@ import BadgeShare from '../components/learn/BadgeShare'
 import coursesApi from '../../api/client/courses'
 import { continueEntries } from '../../api/common/learn/course-continue.mjs'
 import {
-  CATALOG_PATH, CREATE_HINT, CREATE_LABEL, CREATE_PATH, EMPTY, FREE_LINE, MY_COURSES_LINE, MY_COURSES_TITLE, renewalLine,
+  CATALOG_PATH, CREATE_HINT, CREATE_LABEL, CREATE_PATH, EMPTY, FREE_LINE, GUEST_ACTION, GUEST_LINE, MY_COURSES_LINE, MY_COURSES_TITLE, renewalLine,
 } from '../../api/common/learn/my-courses.mjs'
 
 const GRID = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' } }
@@ -159,8 +159,8 @@ export default function MyCourses() {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {guest && (
         <Alert severity="info" data-my-courses-guest="" sx={{ mb: PAGE_SPACE.section, alignItems: 'center' }}
-          action={<Button color="inherit" size="small" variant="outlined" onClick={() => saveYourWork({ returnAfterSave: true })}>Save your account</Button>}>
-          {view?.guest?.message || 'You are taking courses as a guest. Save your account to keep them, your progress and your badges.'}
+          action={<Button color="inherit" size="small" variant="outlined" onClick={() => saveYourWork({ returnAfterSave: true })}>{GUEST_ACTION}</Button>}>
+          {view?.guest?.message || GUEST_LINE}
         </Alert>
       )}
 

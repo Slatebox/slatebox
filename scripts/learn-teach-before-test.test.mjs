@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import {
-  answerTokens, keyFactsByExhibit, monthLabel, numberVariants, teachBeforeTest, teachProblemLine, visibleByStop,
+  answerTokens, factIdsOf, keyFactsByExhibit, lessonFacts, monthLabel, numberVariants, revealedFactIds, teachBeforeTest, teachProblemLine, visibleByStop,
 } from '../web/app/imports/api/common/learn/course-teach.mjs'
 import { courseQuality, isListingItem, qualityBar, teachItem } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import { ym } from '../web/app/imports/api/common/learn/library-courses/interactions.mjs'
@@ -99,6 +99,65 @@ test('what a question needs: every fact it names, every date and number its answ
   const out = compileCourse(e.script, { path })
   const problems = teachBeforeTest(out, { script: e.script, path }).problems
   assert.ok(problems.some((p) => p.stepId === 'c-check-bigrams' && p.missing.some((m) => m.text === 'the answer 729')))
+})
+
+// ---- the 2026-12-10 learner replays: what the token gate missed, and the rules that catch it now ---------------------
+
+/** The compiled course with every drawn note that says `words` taken off its slate (as if the room never drew it). */
+const without = (out, words) => ({ ...out, slates: out.slates.map((s) => ({ ...s, nodes: s.nodes.filter((n) => !String(n.text || '').toLowerCase().includes(words.toLowerCase())) })) })
+
+test('a match names each pair\'s fact: the room draws it and the gate checks it (git status, SPF vs DKIM, 2026-12-10)', () => {
+  assert.deepEqual(factIdsOf({ factId: 'a', factIds: ['b'], pairs: [{ item: 'x', target: 'y', factId: 'c' }, { item: 'z', target: 'w' }] }), ['a', 'b', 'c'])
+  // Git for teams: "git status" was scored at stop 17 but never taught; its pair now names track-f5, so the room draws it
+  const git = entryOf('git-for-teams')
+  const room = keyFactsByExhibit(git.script, git.steps).get('x-tracking-changes')
+  assert.ok(room.includes('git status shows the status of a repository.'), 'the lesson room draws the pair\'s fact')
+  const bare = gate(git, without(compiled(git), 'git status shows the status')).problems.filter((p) => p.stopId === 'c-check-tracking-changes')
+  assert.equal(bare.length, 1, 'without it on the slate, the match fails the gate')
+  assert.deepEqual(bare[0].missing.filter((m) => m.kind === 'fact').map((m) => m.id), ['track-f5'])
+  // Secure your startup: SPF and DKIM were a coin flip (only DMARC drawn); each pair names its own fact now
+  const startup = entryOf('secure-your-startup')
+  const hosting = keyFactsByExhibit(startup.script, startup.steps).get('x-web-host-email').join(' ')
+  for (const words of ['SPF verifies', 'DKIM puts a digital signature', 'DMARC verifies']) assert.ok(hosting.includes(words), words)
+  const noSpf = gate(startup, without(compiled(startup), 'SPF verifies that a mail server')).problems
+  assert.ok(noSpf.some((p) => p.stopId.startsWith('c-check-web-host-email') && p.missing.some((m) => m.id === 'em-f1')), JSON.stringify(noSpf.map(teachProblemLine)))
+})
+
+test('a guess teaches only what its reveal says: a reveal naming one example of a fact does not teach the whole fact (2026-12-10)', () => {
+  // incident response: the reveal named only the sign-in, yet the check scored "a software update is installed" as an event
+  const e = entryOf('incident-response')
+  const facts = lessonFacts(e.steps)
+  const guess = e.script.steps.find((s) => s.id === 'q-predict-login')
+  assert.deepEqual(revealedFactIds(guess, facts), ['inc-f1'], 'the reveal states the whole fact now')
+  const old = { ...guess, reveal: 'A sign-in attempt is NIST\'s own example of an event. It becomes part of an incident only when analysis shows it put information or systems at risk without authority.' }
+  assert.deepEqual(revealedFactIds(old, facts), [], 'the old reveal said one example, not the fact')
+  const script = { ...e.script, steps: e.script.steps.map((s) => (s.id === 'q-predict-login' ? old : s)) }
+  const problems = gate(e, compiled(e, script), script).problems.filter((p) => p.stopId === 'c-check-incidents')
+  assert.ok(problems.some((p) => p.missing.some((m) => m.kind === 'fact' && m.id === 'inc-f1')), 'the old course fails the gate at stop 9')
+  // a course with no fact list (a public course) still trusts its guesses' ids
+  assert.deepEqual(revealedFactIds({ kind: 'predict', reveal: 'Yes.', factId: 'p-1' }), ['p-1'])
+  // a pipeline before its room counted as teaching the facts its pieces named (rw-f1, "phishing or scam emails")
+  const startup = entryOf('secure-your-startup')
+  const path = startup.script.steps.find((s) => s.id === 'q-attack-path')
+  assert.ok(startup.script.steps.indexOf(path) > startup.script.steps.findIndex((s) => s.id === 'x-ransomware'), 'the practice comes after its room now')
+})
+
+test('a practice station\'s facts are drawn in their room: no practice timeline asks a year no room showed (2026-12-10)', () => {
+  // incident response: the guide's history timeline asked 2012 and 2014, never drawn (they were no scored question's)
+  const e = entryOf('incident-response')
+  const room = keyFactsByExhibit(e.script, e.steps).get('x-life-cycle').join(' ')
+  assert.ok(room.includes('August 2012') && room.includes('Act of 2014'), room)
+  // and a guess before its room keeps its answer off the slate (the course is one slate)
+  const ai = entryOf('ai-2010-2026')
+  assert.ok(![...keyFactsByExhibit(ai.script, ai.steps).values()].flat().join(' ').includes('15.3'))
+})
+
+test('every match pair in a built-in course names the fact it rests on, so the room draws it and the gate checks it', () => {
+  const bare = []
+  for (const e of LIBRARY_COURSES) for (const step of e.steps.filter((s) => s.kind === 'check')) for (const q of step.questions) {
+    if (q.type === 'match') for (const p of q.pairs) if (!p.factId) bare.push(`${e.slug} ${step.stepId}: "${p.item}"`)
+  }
+  assert.deepEqual(bare, [])
 })
 
 test('every built-in course passes teach before you test (the 16 public courses on PROD and the 3 corpus additions of 2026-12-08)', () => {

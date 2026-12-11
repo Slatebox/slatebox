@@ -105,7 +105,7 @@ const CHECKS = [
         ],
       }),
       { type: 'single', prompt: 'Which TV quiz show did IBM\'s Watson win in 2011?', choices: ['Jeopardy!', 'Who Wants to Be a Millionaire?', 'Wheel of Fortune', 'Family Feud'], answer: 'Jeopardy!', explain: 'Watson beat champions Brad Rutter and Ken Jennings on Jeopardy!.', factId: fact('watson-f1') },
-      { type: 'match', prompt: 'What did each system do?', targets: ['Played Go', 'Recognized images', 'Made new samples'], pairs: [{ item: 'AlphaGo', target: 'Played Go' }, { item: 'AlexNet', target: 'Recognized images' }, { item: 'GANs', target: 'Made new samples' }], explain: 'AlphaGo played Go, AlexNet sorted images, and a GAN\'s maker model makes samples.', factId: fact('gans-f1') },
+      { type: 'match', prompt: 'What did each system do?', targets: ['Played Go', 'Recognized images', 'Made new samples'], pairs: [{ item: 'AlphaGo', target: 'Played Go', factId: 'alphago-f1' }, { item: 'AlexNet', target: 'Recognized images', factId: 'alexnet-f1' }, { item: 'GANs', target: 'Made new samples', factId: 'gans-f1' }], explain: 'AlphaGo played Go, AlexNet sorted images, and a GAN\'s maker model makes samples.', factId: fact('gans-f1') },
       { type: 'truefalse', prompt: 'OpenAI was founded in 2015 as a nonprofit.', answer: true, explain: 'It was founded in December 2015 as a nonprofit.', factId: fact('openai-f1') },
     ],
   },
@@ -113,7 +113,8 @@ const CHECKS = [
     stepId: 'check-era-2', kind: 'check', era: 'era-2', title: 'Check: 2017 to 2021', passMark: 75,
     questions: [
       { type: 'single', prompt: 'Which 2017 paper proposed the Transformer?', choices: ['Attention Is All You Need', 'Generative Adversarial Networks', 'Language Models are Few-Shot Learners', 'Deep Residual Learning'], answer: 'Attention Is All You Need', explain: 'Attention Is All You Need proposed a network built only on attention.', factId: fact('transformer-f1') },
-      { type: 'multi', prompt: 'Which of these came out in 2018?', choices: ['GPT-1', 'BERT', 'GPT-3', 'ChatGPT'], answer: ['GPT-1', 'BERT'], explain: 'GPT-1 (June) and BERT (October) are from 2018; GPT-3 is from 2020 and ChatGPT from 2022.', factId: fact('bert-f1') },
+      // every choice is a moment taught before this check (ChatGPT, taught only in era 3, was a choice the learner could not rule out: 2026-12-10 replay)
+      { type: 'multi', prompt: 'Which of these came out in 2018?', choices: ['GPT-1', 'BERT', 'GPT-3', 'AlphaFold 2 at CASP14'], answer: ['GPT-1', 'BERT'], explain: 'GPT-1 (June) and BERT (October) are from 2018; GPT-3 and AlphaFold 2 are from 2020.', factId: fact('bert-f1'), factIds: [fact('gpt1-f1'), fact('gpt3-f1'), fact('alphafold-f1')] },
       // to the month: GPT-3 and Anthropic are eight months apart, not a year
       placeQuestion('In which month did each of these happen?', {
         unit: 'month', range: [ym(2018, 7), ym(2021, 6)], explain: 'GPT-2 in February 2019, GPT-3 in May 2020, Anthropic in January 2021.', factId: fact('gpt3-f1'),
@@ -138,7 +139,7 @@ const CHECKS = [
           { id: 'deepseek', label: 'DeepSeek-R1 launches', at: 2025, factId: fact('deepseek-f1') },
         ],
       }),
-      { type: 'multi', prompt: 'Who shared the 2024 Nobel Prize in Chemistry for protein structure prediction?', choices: ['Demis Hassabis', 'John Jumper', 'Geoffrey Hinton', 'John Hopfield'], answer: ['Demis Hassabis', 'John Jumper'], explain: 'Hassabis and Jumper won for protein structure prediction; Hinton and Hopfield won the physics prize.', factId: fact('nobel-f2') },
+      { type: 'multi', prompt: 'Who shared the 2024 Nobel Prize in Chemistry for protein structure prediction?', choices: ['Demis Hassabis', 'John Jumper', 'Geoffrey Hinton', 'John Hopfield'], answer: ['Demis Hassabis', 'John Jumper'], explain: 'Hassabis and Jumper won for protein structure prediction; Hinton and Hopfield won the physics prize.', factId: fact('nobel-f2'), factIds: [fact('nobel-f1')] },
       { type: 'truefalse', prompt: 'Claude Code was released in 2023.', answer: false, explain: 'Claude Code was released in February 2025.', factId: fact('agents-f1') },
     ],
   },

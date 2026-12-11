@@ -248,7 +248,7 @@ const yearOf = (date) => String(date || '').match(/^\d{4}/)?.[0] || ''
  * course's own words: nothing here is written for the card. The sheet opens its page.
  * → { nodes, box, quoteBox }: quoteBox frames the quote on the sheet (the moment's `quote` region), else null.
  */
-function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '' } = {}) {
+function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '', whyLabel = 'Why it mattered' } = {}) {
   const id = (part) => noteId(base, part)
   const inner = w - 72
   const kind = ARTIFACT_WORDS[a.type] || 'Page'
@@ -298,7 +298,7 @@ function specimenCard(base, a, x, y, w, p, T, { quote = null, why = '' } = {}) {
   // what the course takes from it: the small type a push into the paper reads
   if (said) put('said', said, looks.said, why ? 30 : 0)
   if (why) {
-    put('why-k', 'Why it mattered', looks.kicker, 12)
+    put('why-k', whyLabel, looks.kicker, 12)
     put('why', why, looks.why, 0)
   }
   const box = { x, y, width: w, height: Math.round(cy - y + 36) }
@@ -365,9 +365,17 @@ function codeCard(base, code, x, y, w, p, T) {
   return { nodes: [panel(id('sheet'), x, y, w, box.height, { fill: p.bg, edge: p.accent, edgeWidth: 2, edgeOpacity: 0.7, link: code.url }), ...under, ...nodes], box }
 }
 
+/**
+ * A moment's year for its pin or mark: the four-digit year in its `when` ("November 2024" → "2024"), else nothing (the
+ * caller numbers it). Never a four-character cut: that drew "Nove", "Try " and "Ever" on the agents course (2026-12-10).
+ */
+export function markYear(when) {
+  return text(when).match(/\b(?:1[0-9]|20)\d{2}\b/)?.[0] || ''
+}
+
 /** What an era check asks of the learner, in words (its board's own title already names the era). */
 function eraCheckPrompt(n, mark) {
-  return `${n} ${n === 1 ? 'question' : 'questions'} on what you just walked through.${mark ? ` Get ${mark}% right to pass this era.` : ''}`
+  return `${n} ${n === 1 ? 'question' : 'questions'} on what you just walked through.${mark ? ` Get ${mark}% right to pass this check.` : ''}`
 }
 const checkMark = (step, ctx) => step.passMark ?? ctx.checks.get(step.pathStepId)?.passMark
 
@@ -602,7 +610,9 @@ function roomCell(room, era, ctx) {
   const lead = ctx.camera && !x.code ? specimenLead(x) : null
   const cardQuote = lead && x.quote && x.quote.source === lead.url ? x.quote : null
   const cardWhy = lead ? text(x.whyItMattered) : ''
-  const pair = [['changed', 'What changed', x.whatChanged], ...(cardWhy ? [] : [['why', 'Why it mattered', x.whyItMattered]])]
+  // a skills course labels its notes as what to know and why it matters (x.labels); a history course keeps the defaults
+  const label = { changed: text(x.labels?.changed) || 'What changed', why: text(x.labels?.why) || 'Why it mattered' }
+  const pair = [['changed', label.changed, x.whatChanged], ...(cardWhy ? [] : [['why', label.why, x.whyItMattered]])]
   const colW = pair.length === 1 ? LW : (LW - 40) / 2
   let pairH = 0
   pair.forEach(([part, kicker, story], i) => {
@@ -660,7 +670,7 @@ function roomCell(room, era, ctx) {
   // (a moment with a code card pushes into the code instead: its papers stay on the tray)
   let specimenBox = null
   if (lead) {
-    const sp = specimenCard(`${x.id}__specimen`, lead, RX, ry, RW, p, T, { quote: cardQuote, why: cardWhy })
+    const sp = specimenCard(`${x.id}__specimen`, lead, RX, ry, RW, p, T, { quote: cardQuote, why: cardWhy, whyLabel: label.why })
     body.push(...sp.nodes)
     specimenBox = sp.box
     if (sp.quoteBox) quoteBox = sp.quoteBox
@@ -959,7 +969,7 @@ function railCell(c, exhibits, era, ctx, x0, x1, top, head) {
     const id = (part) => noteId(x.id, part)
     const w = Math.round(Math.min(pitch - 80, 1500))
     // the pin: its year on a pill in the era's accent (the rail runs through it), its title under it
-    const year = text(x.when).slice(0, 4) || `${i + 1}`
+    const year = markYear(x.when) || `${i + 1}`
     const pill = panel(id('rail-pin'), cx - 240, top, 480, 190, { fill: p.accent, edge: p.bg, edgeWidth: 10, text: year, type: { family: ctx.T.display, size: 110, color: p.bg, weight: 700 } })
     c.nodes.push(pill)
     dots.push(pill.id)
@@ -1371,7 +1381,7 @@ function courseBand(slate, laid, script, ctx) {
     list.forEach((x, k) => {
       const cx = Math.round(x0 + pitch * (k + 0.5))
       // a dated moment shows its year; a course without dates (a lesson road) shows the era's own label
-      const { label, size } = markLabel(list.length === 1 && text(era.span) && text(era.span) !== text(era.title) ? text(era.span) : text(x.when).slice(0, 4) || `${k + 1}`)
+      const { label, size } = markLabel(list.length === 1 && text(era.span) && text(era.span) !== text(era.title) ? text(era.span) : markYear(x.when) || `${k + 1}`)
       const mw = Math.round(Math.min(pitch - 80, Math.max(900, markWidth(label, size))))
       const pill = panel(noteId(x.id, 'mark'), cx - mw / 2, BAND.markTop, mw, BAND.markH, { fill: p.accent, edge: root.bg, edgeWidth: 30, text: label, type: { family: T.display, size, color: p.bg, weight: 700 } })
       notes.push(pill)

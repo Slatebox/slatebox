@@ -12,7 +12,7 @@
 //
 // Every fact names the page it comes from and `check` is a phrase copied from that page (scripts/learn-course-sources.mjs
 // fetches it again). Plain words, US spelling; "agent" for the thing that acts, "LLM" where the sources mean the model.
-import { estimateQuestion, placeQuestion, treeQuestion, ym } from './interactions.mjs'
+import { estimateQuestion, slotQuestion, treeQuestion } from './interactions.mjs'
 import { agentsScript, AGENTS_NOT_ENDORSED, AGENTS_SOURCES as S } from './agents-on-your-canvas.script.mjs'
 
 const lesson = (stepId, title, notes, facts) => ({ stepId, kind: 'read', title, notes, facts })
@@ -20,20 +20,20 @@ const check = (stepId, title, questions) => ({ stepId, kind: 'check', title, pas
 
 const steps = [
   lesson('simplest-thing', 'Workflows, agents, and the simplest thing that works', [
-    'An agent is not magic: it is a model calling tools in a loop, deciding its own next step. A workflow is the same parts wired in a fixed order by code.',
+    'An agent is not magic: it is a model calling tools in a loop, deciding its own next step. A workflow is the same parts wired in a fixed order by code. Both are built from an augmented LLM: a model with retrieval, tools and memory.',
     'Start with the simplest thing that could work, often one good model call. Add a workflow when the steps are known, and an agent only when they are not.',
   ], [
     { id: 'ag-f1', text: 'Workflows are systems where LLMs and tools are orchestrated through predefined code paths.', source: S.bea, check: 'Workflows are systems where LLMs and tools are orchestrated through predefined code paths' },
     { id: 'ag-f2', text: 'Agents are systems where LLMs dynamically direct their own processes and tool use.', source: S.bea, check: 'systems where LLMs dynamically direct their own processes and tool usage' },
     { id: 'ag-f3', text: 'Find the simplest solution possible, and only add complexity when needed; that might mean no agent at all.', source: S.bea, check: 'we recommend finding the simplest solution possible, and only increasing complexity when needed' },
     { id: 'ag-f4', text: 'Across dozens of teams, the most successful implementations used simple, composable patterns rather than complex frameworks.', source: S.bea, check: 'they were building with simple, composable patterns' },
-    { id: 'ag-f5', text: 'The basic building block is an LLM augmented with retrieval, tools and memory.', source: S.bea, check: 'an LLM enhanced with augmentations such as retrieval, tools, and memory' },
+    { id: 'ag-f5', text: 'The basic building block is an augmented LLM: one model with retrieval, tools and memory. Workflows and agents are both built from it.', source: S.bea, check: 'an LLM enhanced with augmentations such as retrieval, tools, and memory' },
     { id: 'ag-f6', text: 'Agentic systems often trade speed and cost for better task performance.', source: S.bea, check: 'Agentic systems often trade latency and cost for better task performance' },
   ]),
   check('check-simplest-thing', 'Badge check: workflows and agents', [
     { type: 'single', prompt: 'What makes a system an agent rather than a workflow?', choices: ['The model directs its own steps and tools', 'It makes more than one model call', 'It runs on a schedule', 'It has a chat window'], answer: 'The model directs its own steps and tools', explain: 'Agents direct their own process and tool use; workflows follow code paths set in advance.', factId: 'ag-f2' },
     { type: 'truefalse', prompt: 'For a well-defined task, an autonomous agent is always the best choice.', answer: false, explain: 'Find the simplest solution possible: for known steps a workflow, or one model call, is often enough.', factId: 'ag-f3' },
-    { type: 'match', prompt: 'Which is each?', targets: ['Workflow', 'Agent', 'Augmented LLM'], pairs: [{ item: 'Code calls the model in a fixed order', target: 'Workflow' }, { item: 'The model picks its next tool', target: 'Agent' }, { item: 'One model with retrieval, tools, memory', target: 'Augmented LLM' }], explain: 'Fixed code paths, a model in charge of its own loop, and the building block both use.', factId: 'ag-f1' },
+    { type: 'match', prompt: 'Which is each?', targets: ['Workflow', 'Agent', 'Augmented LLM'], pairs: [{ item: 'Code calls the model in a fixed order', target: 'Workflow', factId: 'ag-f1' }, { item: 'The model picks its next tool', target: 'Agent', factId: 'ag-f2' }, { item: 'One model with retrieval, tools, memory', target: 'Augmented LLM', factId: 'ag-f5' }], explain: 'Fixed code paths, a model in charge of its own loop, and the building block both use.', factId: 'ag-f1' },
   ]),
   lesson('five-patterns', 'Five workflow patterns', [
     'Most useful systems are built from a few patterns: chain the steps, route by kind, run in parallel, let an orchestrator split the work, or loop a draft past an evaluator.',
@@ -53,7 +53,7 @@ const steps = [
   ]),
   check('check-five-patterns', 'Badge check: five patterns', [
     { type: 'single', prompt: 'Which pattern has a central model decide the subtasks at run time?', choices: ['Orchestrator-workers', 'Prompt chaining', 'Routing', 'Voting'], answer: 'Orchestrator-workers', explain: 'The orchestrator breaks the task down as it goes, hands parts to workers and combines their results.', factId: 'ag-f10' },
-    { type: 'match', prompt: 'Which pattern is each?', targets: ['Prompt chaining', 'Routing', 'Evaluator-optimizer'], pairs: [{ item: 'Each call works on the last one\'s output', target: 'Prompt chaining' }, { item: 'Classify first, then hand off', target: 'Routing' }, { item: 'Draft, critique, revise in a loop', target: 'Evaluator-optimizer' }], explain: 'Chains pass output along, routers sort, evaluator loops refine.', factId: 'ag-f7' },
+    { type: 'match', prompt: 'Which pattern is each?', targets: ['Prompt chaining', 'Routing', 'Evaluator-optimizer'], pairs: [{ item: 'Each call works on the last one\'s output', target: 'Prompt chaining', factId: 'ag-f7' }, { item: 'Classify first, then hand off', target: 'Routing', factId: 'ag-f8' }, { item: 'Draft, critique, revise in a loop', target: 'Evaluator-optimizer', factId: 'ag-f11' }], explain: 'Chains pass output along, routers sort, evaluator loops refine.', factId: 'ag-f7' },
     treeQuestion('Parallel calls: sectioning or voting?', {
       root: 'Model calls run at the same time',
       parents: [
@@ -79,14 +79,14 @@ const steps = [
     { id: 'ag-f19', text: 'MCP\'s own docs compare it to a USB-C port: one standard way for assistants to connect to outside systems.', source: S.mcpIntro, check: 'Think of MCP like a USB-C port for AI applications' },
     { id: 'ag-f20', text: 'An MCP host, such as Claude Desktop, creates one MCP client for each MCP server it connects to.', source: S.mcpArch, check: 'The MCP host accomplishes this by creating one MCP client for each MCP server' },
     { id: 'ag-f21', text: 'To discover the tools a server offers, a client sends a tools/list request.', source: S.mcpTools, check: 'To discover available tools, clients send a tools/list request' },
-    { id: 'ag-f22', text: 'Tools are model-controlled: the model can discover and call them from context and the person\'s prompts. Each has a unique name and a schema.', source: S.mcpTools, check: 'Tools in MCP are designed to be model-controlled' },
+    { id: 'ag-f22', text: 'Tools are model-controlled: the model can discover and call them from context and the person\'s prompts. Each tool has a unique name and an input schema that says what it takes.', source: S.mcpTools, check: 'Tools in MCP are designed to be model-controlled' },
     { id: 'ag-f23', text: 'To connect an assistant to Slatebox, add https://app.slatebox.com/mcp as a remote MCP server; you sign in and choose what it may do.', source: S.sbMcp, check: 'It sends you to Slatebox to sign in and choose what it may do' },
     { id: 'ag-f24', text: 'Slatebox lists about ten core tools by default: listing every tool would take about 103,000 tokens of the assistant\'s context, the default list about 7,000.', source: S.sbMcp, check: 'Listing every typed tool would take about 103,000 tokens' },
   ]),
   check('check-mcp-plug', 'Badge check: MCP', [
     { type: 'single', prompt: 'How does a client learn which tools a server offers?', choices: ['It sends a tools/list request', 'It reads the server\'s home page', 'The person types them in', 'It guesses from the server\'s name'], answer: 'It sends a tools/list request', explain: 'Clients discover tools with tools/list; each tool comes with a name and a schema.', factId: 'ag-f21' },
     { type: 'truefalse', prompt: 'An MCP host opens one client for each server it connects to.', answer: true, explain: 'The host creates one MCP client per MCP server, each with its own connection.', factId: 'ag-f20' },
-    { type: 'match', prompt: 'Which part is each?', targets: ['Host', 'Server', 'Tool'], pairs: [{ item: 'The assistant\'s app, such as Claude Desktop', target: 'Host' }, { item: 'Exposes data and actions over MCP', target: 'Server' }, { item: 'A named action with an input schema', target: 'Tool' }], explain: 'The host runs the clients, servers expose tools, and each tool has a name and a schema.', factId: 'ag-f18' },
+    { type: 'match', prompt: 'Which part is each?', targets: ['Host', 'Server', 'Tool'], pairs: [{ item: 'The assistant\'s app, such as Claude Desktop', target: 'Host', factId: 'ag-f20' }, { item: 'Exposes data and actions over MCP', target: 'Server', factId: 'ag-f18' }, { item: 'A named action with an input schema', target: 'Tool', factId: 'ag-f22' }], explain: 'The host runs the clients, servers expose tools, and each tool has a name and a schema.', factId: 'ag-f18' },
   ]),
   lesson('person-in-the-loop', 'A person in the loop', [
     'The MCP specification asks for a person who can say no: show which tools are exposed, show when one is called, and ask before operations. Annotations from a server you do not trust are only claims.',
@@ -123,8 +123,6 @@ const steps = [
     { id: 'ag-f39', text: 'Enforce authorization in the downstream systems rather than relying on an LLM to decide whether an action is allowed.', source: S.owaspAgency, check: 'Implement authorization in downstream systems rather than relying on an LLM to decide if an action is allowed or not' },
     { id: 'ag-f40', text: 'In OWASP\'s example, a crafted incoming email tricks a mail-summarizing assistant that can also send mail into forwarding private messages.', source: S.owaspAgency, check: 'a maliciously-crafted incoming email tricks the LLM' },
     { id: 'ag-f41', text: 'Indirect prompt injection happens when an LLM takes in outside content, such as websites or files, that changes its behavior.', source: S.owaspInjection, check: 'Indirect prompt injections occur when an LLM accepts input from external sources' },
-    { id: 'ag-f42', text: '"Building effective agents" was published on December 19, 2024.', source: S.bea, check: 'Published Dec 19, 2024' },
-    { id: 'ag-f43', text: 'The MCP specification this course cites is version 2025-11-25, dated November 2025.', source: S.mcpTools, check: 'Version 2025-11-25' },
   ]),
   check('check-least-agency', 'Badge check: least agency', [
     treeQuestion('Which root cause does each case show?', {
@@ -143,14 +141,21 @@ const steps = [
       explain: 'Cut the tools it does not need, the rights it does not need, and the actions it takes without a person.', factId: 'ag-f35',
     }),
     { type: 'single', prompt: 'Where should the rule about whether an action is allowed be enforced?', choices: ['In the downstream system itself', 'In the model\'s prompt', 'In the tool\'s description', 'Nowhere: trust the model'], answer: 'In the downstream system itself', explain: 'Complete mediation: authorize in the systems the agent reaches, not by asking the model.', factId: 'ag-f39' },
-    placeQuestion('When did each come out?', {
-      unit: 'month', range: [ym(2024, 1), ym(2026, 6)], tolerance: { full: 1, half: 3 },
-      chips: [
-        { id: 'mcp-open', label: 'MCP open-sourced', at: ym(2024, 11), factId: 'ag-f17' },
-        { id: 'bea', label: '"Building effective agents"', at: ym(2024, 12), factId: 'ag-f42' },
-        { id: 'spec', label: 'The MCP spec version cited here', at: ym(2025, 11), factId: 'ag-f43' },
+    // the lesson's own case, not publication dates (2026-12-10 replay: a timeline of three dates sat in a badge check
+    // about least agency, while indirect prompt injection was never scored)
+    slotQuestion('How does OWASP\'s crafted-email attack on a mail assistant unfold, step by step?', {
+      slots: [
+        { id: 'arrives', label: 'First', caption: 'Outside content reaches the model.' },
+        { id: 'steers', label: 'Then', caption: 'That content, not the person, now steers it.' },
+        { id: 'acts', label: 'Finally', caption: 'A function it never needed does the damage.' },
       ],
-      explain: 'November 2024, December 2024, November 2025: the protocol and the patterns arrived together, and the spec keeps moving.', factId: 'ag-f17',
+      pieces: [
+        { id: 'p-arrives', label: 'A crafted email arrives', slot: 'arrives', factId: 'ag-f40' },
+        { id: 'p-steers', label: 'Indirect prompt injection', slot: 'steers', factId: 'ag-f41' },
+        { id: 'p-acts', label: 'Its send tool forwards private mail', slot: 'acts', factId: 'ag-f36' },
+      ],
+      decoys: ['The person asks it to forward them'],
+      explain: 'Outside content changed its behavior (indirect prompt injection), and a summarizer that could also send mail had more function than it needed.', factId: 'ag-f40',
     }),
   ]),
 ]

@@ -132,7 +132,7 @@ export function firstWeekScript(path) {
         { id: 'lunch', label: 'Lunch with the team in week one', under: 'acceptance', factId: 'ob-f10' },
         { id: 'why', label: 'The story behind how the team decides', under: 'culture', factId: 'ob-f11' },
       ],
-      hint: 'Ask what the moment gives them: knowing the work, confidence they can do it, belonging, or how things are done here.',
+      hint: 'Role clarity is knowing the work, self-efficacy is confidence they can do it, social acceptance is belonging, and the culture is how things are done here.',
       factId: 'ob-f12',
     },
     eraCheck('signs', 'check-four-signs', 'Badge check: four signs'),

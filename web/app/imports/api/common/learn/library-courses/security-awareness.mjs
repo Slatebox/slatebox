@@ -34,7 +34,7 @@ const steps = [
   ], [
     { id: 'phishing-f1', text: 'Phishing can arrive as an email, a text, a direct message on social media or a phone call, and is often made to look like it comes from someone you trust.', source: PHISH, check: 'direct message on social media or phone call' },
     { id: 'phishing-f2', text: 'Common signs: urgent or emotional language, requests for personal or financial information, untrusted shortened links, and email addresses or links that are slightly wrong.', source: PHISH, check: 'Urgent or emotionally appealing language' },
-    { id: 'phishing-f3', text: 'Good grammar is no longer a safe sign: some phishing emails written with AI tools have perfect spelling and grammar.', source: PHISH, check: 'some emails will now have perfect grammar and spelling' },
+    { id: 'phishing-f3', text: 'Good grammar is no longer a safe sign: some phishing emails written with chatbots or other writing tools have perfect spelling and grammar.', source: PHISH, check: 'some emails will now have perfect grammar and spelling' },
     { id: 'phishing-f4', text: 'If a message might be real, don\'t use its links or phone numbers. Contact the company or person another way, such as through their official website.', source: PHISH, check: 'Look up another way to contact the company or person directly' },
   ]),
   check('check-phishing', 'Check: phishing', [
@@ -60,7 +60,7 @@ const steps = [
     'A strong password is long, random and used for one account only. A password manager remembers them for you.',
     'Turn on multifactor sign-in for email first: whoever controls your email can reset your other accounts.',
   ], [
-    { id: 'passwords-f1', text: 'CISA advises passwords of at least 16 characters, random, and different for every account, kept in a password manager.', source: PASSWORDS, check: 'At least 16 characters' },
+    { id: 'passwords-f1', text: 'CISA, the US government\'s Cybersecurity and Infrastructure Security Agency, advises passwords of at least 16 characters, random, and different for every account, kept in a password manager.', source: PASSWORDS, check: 'At least 16 characters' },
     { id: 'passwords-f2', text: 'NIST\'s guidance says a password used on its own must be at least 15 characters, and services should not force regular password changes or rules about mixing character types.', source: NIST_PASSWORDS, check: 'SHALL NOT require subscribers to change passwords periodically' },
     { id: 'passwords-f3', text: 'Multifactor authentication asks for two or more proofs of who you are, so a stolen password alone is not enough to get in.', source: MFA, check: 'combination of two or more authenticators' },
     { id: 'passwords-f4', text: 'The NCSC suggests three random words as one way to make a strong password, and notes that password managers can help protect against phishing.', source: NCSC_PASSWORDS, check: 'three random words is a good method' },
@@ -93,12 +93,12 @@ const steps = [
     { type: 'single', prompt: 'Which way of making a strong password does the NCSC suggest?', choices: ['Three random words', 'Your pet\'s name and a number', 'One password for everything', 'A word with letters swapped for symbols'], answer: 'Three random words', explain: 'Three random words is one good method.', factId: 'passwords-f4' },
   ]),
   lesson('social-engineering', 'Social engineering', [
-    'Social engineering targets people, not computers: a friendly caller, a visitor in a uniform, a message that seems to come from your boss.',
+    'Social engineering targets people, not computers: phishing by message, vishing (phishing by phone), or a visitor in a uniform in person.',
     'It is fine to say no and check. A real colleague or supplier will understand.',
   ], [
     { id: 'social-f1', text: 'In a social engineering attack, someone uses human interaction to get information about an organization or its systems, often posing as a new employee, a repair person or a researcher.', source: SOCIAL, check: 'claiming to be a new employee, repair person, or researcher' },
     { id: 'social-f2', text: 'An attacker may contact several people in the same organization, using what one person told them to seem believable to the next.', source: SOCIAL, check: 'rely on the information from the first source to add to his or her credibility' },
-    { id: 'social-f3', text: 'Phishing is a form of social engineering. Vishing is the same approach by voice, and caller ID can be spoofed.', source: SOCIAL, check: 'Vishing is the social engineering approach that leverages voice communication' },
+    { id: 'social-f3', text: 'Phishing is a form of social engineering. Vishing is phishing by voice, over a phone call, and caller ID can be spoofed.', source: SOCIAL, check: 'Vishing is the social engineering approach that leverages voice communication' },
   ]),
   check('check-social-engineering', 'Check: social engineering', [
     { type: 'truefalse', prompt: 'Caller ID can be spoofed, so a familiar number does not prove who is calling.', answer: true, explain: 'Caller ID can be faked.', factId: 'social-f3' },
@@ -134,7 +134,7 @@ const steps = [
   ]),
   check('check-data-handling', 'Check: data handling', [
     // a flow, not one pick: get to the real site yourself, then check its address, then share; pressure is the decoy
-    slotQuestion('You are about to type sensitive information into a website. Which checks come first?', {
+    slotQuestion('You are about to type sensitive information into a website. In what order do you do these?', {
       slots: [
         { id: 'official', label: 'First', caption: 'Go to the official website yourself, not through a link in a message.' },
         { id: 'secure', label: 'Then', caption: 'Look for a lock or https:// in the address: you are connected safely.' },
@@ -155,7 +155,7 @@ const steps = [
     'Reporting quickly matters more than being sure. A report that turns out to be nothing costs a few minutes.',
     'Clicked something you should not have? Say so straight away. The sooner the team knows, the smaller the problem.',
   ], [
-    { id: 'report-f1', text: 'CISA asks organizations to report unusual cyber activity and incidents any time, day or night, to report@cisa.gov or 1-844-Say-CISA.', source: MFA, check: 'report anomalous cyber activity and or cyber incidents 24/7' },
+    { id: 'report-f1', text: 'CISA, the US Cybersecurity and Infrastructure Security Agency, asks organizations to report unusual cyber activity and incidents any time, day or night, to report@cisa.gov or 1-844-Say-CISA.', source: MFA, check: 'report anomalous cyber activity and or cyber incidents 24/7' },
     { id: 'report-f2', text: 'The NCSC advises a culture where people feel comfortable reporting phishing, including messages they already clicked, so they can act as an early warning.', source: NCSC_PHISHING, check: 'feel comfortable reporting phishing incidents' },
     { id: 'report-f3', text: 'NIST\'s incident response guide (SP 800-61 Revision 3, published April 2025) makes incident response part of an organization\'s wider cybersecurity risk management.', source: NIST_INCIDENTS, check: 'Date Published: April 2025' },
     { id: 'report-f4', text: 'Report a phish to protect yourself and others, often with the report option next to the sender\'s address or a report spam button, then delete it.', source: PHISH, check: 'report the phish to protect yourself and others' },
@@ -174,7 +174,7 @@ const steps = [
         { id: 'p-delete', label: 'Delete it', slot: 'delete', factId: 'report-f4' },
       ],
       decoys: ['Click the link to check it'],
-      explain: 'Recognize, resist and report, then delete.', factId: 'report-f4',
+      explain: 'Recognize the signs, report it instead of clicking, then delete it.', factId: 'report-f4',
     }),
     { type: 'truefalse', prompt: 'If you already clicked a phishing link, it is better not to tell anyone.', answer: false, explain: 'Report it, including messages you clicked: it is an early warning for everyone.', factId: 'report-f2' },
     { type: 'single', prompt: 'In the US, where can an organization report a cyber incident at any hour?', choices: ['CISA, at report@cisa.gov', 'Only its internet provider', 'Nowhere until Monday', 'A social media page'], answer: 'CISA, at report@cisa.gov', explain: 'CISA takes reports 24/7 at report@cisa.gov or 1-844-Say-CISA.', factId: 'report-f1' },

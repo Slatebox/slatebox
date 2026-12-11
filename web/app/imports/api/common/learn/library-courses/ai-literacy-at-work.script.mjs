@@ -110,7 +110,7 @@ export function aiLiteracyScript(path) {
     predict('q-predict-article-4', 'article-4', 'article-4', 'A chatbot tells you, sounding sure, that Article 4 makes every employee pass a certified AI exam. What does Article 4 actually ask?',
       ['Measures that support AI literacy', 'A certified exam for every employee', 'A license to use AI tools', 'Nothing until 2030'],
       'Measures that support AI literacy',
-      'Article 4 asks providers and deployers to take measures that support their staff\'s AI literacy, suited to the people and the context. It names no exam, and since its 2026 rewrite it says no set level has to be guaranteed. Check a confident answer against its source.',
+      'Article 4: providers and deployers of AI systems shall take measures to support the development of AI literacy of their staff and of others who operate or use AI systems on their behalf, suited to the people and the context. It names no exam, and since its 2026 rewrite it says no set level has to be guaranteed. Check a confident answer against its source.',
       'lit-f1', [A.art4.url]),
     X['article-4'], reader('article-4', 'article-4', A.art4, 'Read Article 4'),
     X['when-it-applies'],
@@ -139,7 +139,8 @@ export function aiLiteracyScript(path) {
     // a number to commit to: the floor for keeping a high-risk system's logs
     estimate('q-estimate-logs', 'people-and-data', 'people', 'For at least how many months must a deployer keep a high-risk system\'s logs?', {
       range: [0, 24], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 2 },
-      reveal: 'At least six months, unless other law says otherwise.', factId: 'dep-f3', title: 'Estimate, then see',
+      // the room before this taught six months (deployer duties): recall, not a guess
+      reveal: 'At least six months, unless other law says otherwise.', factId: 'dep-f3', title: 'Recall, then check',
     }),
     X['people-and-data'],
     eraCheck('people', 'check-people-and-data', 'Check: tell people, keep records'),

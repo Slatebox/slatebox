@@ -117,8 +117,8 @@ export function exhibitOperations(step, exhibit, { era, index, total, videos = [
   // the story card: the quote from the source, what changed, why it mattered, and before and after
   const story = []
   if (exhibit.quote) story.push({ text: `\u201C${exhibit.quote.text}\u201D`, size: 27, bold: true, color: p.ink }, { text: `\u2014 ${exhibit.quote.by}`, size: 16, bold: true, color: p.accent }, { text: '', size: 14 })
-  story.push({ text: 'What changed', size: 16, bold: true, color: p.accent }, { text: exhibit.whatChanged, size: 21, color: p.ink }, { text: '', size: 10 })
-  story.push({ text: 'Why it mattered', size: 16, bold: true, color: p.accent2 }, { text: exhibit.whyItMattered, size: 21, color: p.ink })
+  story.push({ text: exhibit.labels?.changed || 'What changed', size: 16, bold: true, color: p.accent }, { text: exhibit.whatChanged, size: 21, color: p.ink }, { text: '', size: 10 })
+  story.push({ text: exhibit.labels?.why || 'Why it mattered', size: 16, bold: true, color: p.accent2 }, { text: exhibit.whyItMattered, size: 21, color: p.ink })
   if (exhibit.beforeAfter) story.push({ text: '', size: 10 }, { text: 'Before and after', size: 16, bold: true, color: p.accent2 }, { text: `${exhibit.beforeAfter.before}  \u2192  ${exhibit.beforeAfter.after}`, size: 21, bold: true, color: p.ink })
   const c = paragraphs(story, 'Lora', LEFT, 30, 1.4, { size: 21, color: p.ink })
   ops.push(add(id('s'), { x: M, y, w: LEFT, h: c.height, text: c.text, shape: 'roundedrectangle', style: { backgroundColor: p.bg2, borderColor: p.accent, borderWidth: 2, ...base('Lora', 21, p.ink, { lineHeight: 1.4 }), textLines: c.textLines, ...(exhibit.quote && { link: exhibit.quote.source }), locked: true } }))

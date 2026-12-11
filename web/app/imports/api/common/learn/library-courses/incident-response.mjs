@@ -41,7 +41,7 @@ const steps = [
       root: 'What happens on your systems',
       parents: [
         { id: 'event', label: 'An ordinary event' },
-        { id: 'adverse', label: 'An adverse event' },
+        { id: 'adverse', label: 'An adverse event that is not an incident' },
         { id: 'incident', label: 'An incident' },
       ],
       cards: [
@@ -51,7 +51,7 @@ const steps = [
         { id: 'fraud', label: 'A phishing email takes over an account used for fraud', under: 'incident', factId: 'inc-f4' },
         { id: 'update', label: 'A software update is installed', under: 'event', factId: 'inc-f1' },
       ],
-      explain: 'Sign-ins and updates are ordinary events; a power failure is an adverse event; ransomware and account takeover for fraud are NIST\'s own examples of incidents.', factId: 'inc-f4',
+      explain: 'Sign-ins and updates are ordinary events. A power failure is adverse, but nothing acts without lawful authority, so on its own it is not an incident. Ransomware and account takeover for fraud are NIST\'s own examples of incidents.', factId: 'inc-f4',
     }),
     { type: 'truefalse', prompt: 'Whether an adverse event is an incident is always obvious at once.', answer: false, explain: 'More analysis is often needed to tell whether adverse events mean an incident has happened.', factId: 'inc-f5' },
     { type: 'single', prompt: 'Which of these puts the confidentiality, integrity or availability of a system at risk without lawful authority?', choices: ['An attacker copying customer files', 'A planned software update', 'A user reading their own email', 'A scheduled backup'], answer: 'An attacker copying customer files', explain: 'An incident jeopardizes confidentiality, integrity or availability without lawful authority.', factId: 'inc-f3' },
@@ -90,7 +90,7 @@ const steps = [
       explain: 'Govern, Identify and Protect are preparation; Detect, Respond and Recover are the incident response itself.', factId: 'life-f2',
     }),
     // a number to commit to, not four options
-    estimateQuestion('How many CSF 2.0 functions play a part in incident response?', {
+    estimateQuestion('How many CSF 2.0 functions does NIST say have a vital role in incident response?', {
       range: [1, 12], unit: 'number', format: 'plain', answer: 6, tolerance: { kind: 'abs', full: 0, half: 1 },
       explain: 'All six have vital roles: Govern, Identify and Protect prepare; Detect, Respond and Recover handle the incident.', factId: 'life-f10',
     }),
@@ -117,7 +117,7 @@ const steps = [
       ],
       cards: [
         { id: 'mssp', label: 'A managed security services provider', under: 'outside', factId: 'roles-f2' },
-        { id: 'legal', label: 'Your legal experts', under: 'inside', factId: 'roles-f3' },
+        { id: 'legal', label: 'Your in-house legal team', under: 'inside', factId: 'roles-f3' },
         { id: 'csp', label: 'Your cloud service provider', under: 'outside', factId: 'roles-f7' },
         { id: 'owners', label: 'The owners of the affected systems', under: 'inside', factId: 'roles-f5' },
         { id: 'police', label: 'A law enforcement agency', under: 'outside', factId: 'roles-f2' },
@@ -133,7 +133,7 @@ const steps = [
     'Tell the right people at the right time: some of that is required by law, and the rules change often.',
   ], [
     { id: 'resp-f1', text: 'An incident is declared when adverse events meet the incident criteria you defined in advance.', source: PDF, check: 'Incidents are declared when adverse events meet the defined incident criteria' },
-    { id: 'resp-f2', text: 'Triage starts with a quick review of a new report to confirm an incident happened, then an estimate of how severe and how urgent it is.', source: PDF, check: 'Perform a preliminary review of a new incident report' },
+    { id: 'resp-f2', text: 'After an incident is declared, triage starts with a quick review of the new report to validate it, then an estimate of how severe and how urgent the incident is, so it can be put in line by risk.', source: PDF, check: 'Perform a preliminary review of a new incident report' },
     { id: 'resp-f3', text: 'Because resources are limited, incidents should not be handled first come, first served. Prioritize by scope, likely impact, time pressure and the people available.', source: PDF, check: 'Because of resource limitations, incidents should not be handled' },
     { id: 'resp-f4', text: 'Containment keeps an incident from spreading, prevents more damage and keeps the response from being overwhelmed. Most incidents need some containment.', source: PDF, check: 'Containment refers to preventing the expansion of an incident' },
     { id: 'resp-f5', text: 'After containment, eradication removes the attacker\'s foothold: deleting malware, disabling breached accounts and fixing every exploited weakness.', source: PDF, check: 'After containment, eradication may be necessary' },
@@ -147,7 +147,7 @@ const steps = [
     slotQuestion('How does the response go, step by step?', {
       slots: [
         { id: 'declare', label: 'First', caption: 'Declare it: the events meet your incident criteria.' },
-        { id: 'triage', label: 'Then', caption: 'Triage it: confirm it happened, then prioritize by severity, impact and urgency.' },
+        { id: 'triage', label: 'Then', caption: 'Triage it: validate the report, then prioritize by severity, impact and urgency.' },
         { id: 'contain', label: 'Next', caption: 'Contain it so it stops spreading.' },
         { id: 'eradicate', label: 'Finally', caption: 'Eradicate: remove malware, disable breached accounts, fix weaknesses.' },
       ],
@@ -158,7 +158,7 @@ const steps = [
         { id: 'p-eradicate', label: 'Eradicate it', slot: 'eradicate', factId: 'resp-f5' },
       ],
       decoys: ['Work on incidents in the order they arrived'],
-      explain: 'Declare, triage and prioritize by risk, contain, then eradicate. Never first come, first served.', factId: 'resp-f3',
+      explain: 'Declare, triage and prioritize by risk, contain, then eradicate. Never first come, first served.', factId: 'resp-f3', factIds: ['resp-f2'],
     }),
     treeQuestion('What kind of incident communication is each message?', {
       root: 'Incident communication',
