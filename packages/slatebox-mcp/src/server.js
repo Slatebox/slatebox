@@ -13,7 +13,7 @@ import {
 import { defaultGenerated } from "./generated.js";
 import { describe } from "./describe.js";
 import { summaryLine, withoutViewTokens } from "./exec/result.js";
-import { DEFAULT_TYPED_TOOLS, clientGuide, matchSlateResource, promptMessages, resourceExecArgs, typedExecArgs, typedToolResult, typedToolsMode } from "./typed-tools.js";
+import { DEFAULT_TYPED_TOOLS, clientGuide, forPerson, forPersonLines, matchSlateResource, promptMessages, resourceExecArgs, typedExecArgs, typedToolResult, typedToolsMode } from "./typed-tools.js";
 import { appMeta, listedApps, toolUiMeta, viewerHtml } from "./apps.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -57,16 +57,21 @@ export function toolDefinitions(generated, { typed = DEFAULT_TYPED_TOOLS } = {})
   ];
 }
 
-/** The MCP rendering of an exec result: structuredContent is the result itself. */
-export function execToolResult(result) {
+/**
+ * The MCP rendering of an exec result: structuredContent is the result itself, plus forPerson (the slate links for the
+ * person) after a run that saved a change. origin: your Slatebox, for a result that names a shareId only.
+ */
+export function execToolResult(result, { origin = null } = {}) {
   let text = summaryLine(result);
+  const next = forPerson(result, { origin, via: "exec" });
+  for (const line of forPersonLines(next)) text += "\n" + line;
   if (result.status === "completed") text += "\nresult: " + DATA_NOTE + "\n" + JSON.stringify(result.result ?? null);
   if (result.confirmation) {
     text += "\nconfirmation_required: show the person these reasons; if they agree, run the same code again with confirm "
       + `"${result.confirmation.id}" and idempotencyKey "${result.idempotencyKey}".\n` + JSON.stringify(result.confirmation.reasons);
   }
   if (result.logs?.length) text += "\nlogs:\n" + result.logs.join("\n");
-  return { content: [{ type: "text", text }], structuredContent: result, isError: result.status === "failed" };
+  return { content: [{ type: "text", text }], structuredContent: next ? { ...result, forPerson: next } : result, isError: result.status === "failed" };
 }
 
 const refusal = (error, prefix = "") => {
@@ -109,7 +114,7 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
         const extra = Object.keys(args).filter((key) => !allowed.has(key));
         if (extra.length) return refusal({ code: "invalid_request", message: `exec does not take ${extra.join(", ")}.` });
         // A script's result reaches the model: no view token in it (show_slate keeps its own in _meta).
-        return execToolResult(withoutViewTokens(await exec(args)));
+        return execToolResult(withoutViewTokens(await exec(args)), { origin });
       }
       if (name === spec.describe.name) {
         const out = await describe(args, { generated, instance });
@@ -118,7 +123,7 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
       const typed = typedByName.get(name);
       if (typed) {
         try {
-          return typedToolResult(typed, await exec(typedExecArgs(typed, args)));
+          return typedToolResult(typed, await exec(typedExecArgs(typed, args)), { origin });
         } catch (error) {
           return refusal(error, `${typed.name}: `);
         }

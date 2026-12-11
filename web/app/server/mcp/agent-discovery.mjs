@@ -3,7 +3,10 @@
 //   /llms.txt                       plain text: this server's MCP endpoint, API, OpenAPI document and
 //                                    where the documentation for agents is (https://llmstxt.org/)
 //   /.well-known/mcp, mcp.json      JSON: the same, as a server card in the MCP registry's server.json
-//                                    shape (name, remotes, packages), plus where the API is
+//                                    shape (name, remotes, packages), plus where the API is, and
+//                                    `install`: the one-click links and setup lines for Cursor, VS Code,
+//                                    Claude Code, Claude, ChatGPT and the local package
+//                                    (imports/api/common/mcp-install-links.mjs), for the site and docs to reuse
 //
 // Until 2026-11-30 these paths answered 200 with the app's HTML page, which an agent reads as a
 // broken file. Every address is this server's own (its baseUrl or ROOT_URL), so a self-hosted
@@ -18,6 +21,8 @@ export const AGENT_DISCOVERY_PATHS = Object.freeze({
   card: '/.well-known/mcp',
   cardJson: '/.well-known/mcp.json',
 })
+
+import { mcpInstallLinks } from '../../imports/api/common/mcp-install-links.mjs'
 
 const clean = (origin) => String(origin || '').trim().replace(/\/+$/, '')
 
@@ -65,6 +70,7 @@ export function serverCard(origin) {
     remotes: [{ type: 'streamable-http', url: a.mcp }],
     packages: [{ registryType: 'npm', registryBaseUrl: 'https://registry.npmjs.org', identifier: 'slatebox-mcp', transport: { type: 'stdio' } }],
     api: { baseUrl: a.api, openapi: a.openapi, oauth: a.oauth },
+    install: mcpInstallLinks(a.origin),
   }
 }
 

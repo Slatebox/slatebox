@@ -2636,7 +2636,7 @@
       "tool": {
         "name": "create_slate",
         "title": "Draw a flowchart, diagram or decision map",
-        "description": "Draw a flowchart, process diagram or decision map on a new private slate (a canvas the team can edit live) and return its link: kind \"diagram\" with the slate's name on the first line (\"Signup flow:\"), then one path of steps per line written as \"A -> B\", a decision as a step ending in ? with its branches \"->|yes|\" and \"->|no|\" (laid out in layers); or a decision map from a one-line question. Mind maps and Gantt project plans are drawn from Mermaid by import_mermaid. show_slate shows it in the conversation.",
+        "description": "Draw a flowchart, process diagram or decision map on a new private slate (a canvas the team can edit live) and return its link: kind \"diagram\" with the slate's name on the first line (\"Signup flow:\"), then one path of steps per line written as \"A -> B\", a decision as a step ending in ? with its branches \"->|yes|\" and \"->|no|\" (laid out in layers); or a decision map from a one-line question. Mind maps and Gantt project plans are drawn from Mermaid by import_mermaid. show_slate shows it in the conversation. The result names the link that opens it in Slatebox.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -11013,7 +11013,7 @@
       "tool": {
         "name": "edit_slate",
         "title": "Edit a diagram, mind map or whiteboard",
-        "description": "Edit a slate (a diagram, mind map, whiteboard or board): add, change, connect, lay out or remove notes and lines, draw or tidy freehand ink, add boards such as a retro, and edit boards (cards, lanes, rules, plan weeks, budgets, presentation order; name the board on a slate with several). One call saves atomically; mode \"preview\" shows the result without saving. Your canvas edits appear live as suggestions people on the slate keep or discard. show_slate shows the result in the conversation.",
+        "description": "Edit a slate (a diagram, mind map, whiteboard or board): add, change, connect, lay out or remove notes and lines, draw or tidy freehand ink, add boards such as a retro, and edit boards (cards, lanes, rules, plan weeks, budgets, presentation order; name the board on a slate with several). One call saves atomically; mode \"preview\" shows the result without saving. Your canvas edits appear live as suggestions people on the slate keep or discard. show_slate shows the result in the conversation. A saved edit's result names the slate's link.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": true,
@@ -12330,7 +12330,7 @@
       "tool": {
         "name": "import_mermaid",
         "title": "Draw a mind map, flowchart, plan or other Mermaid diagram",
-        "description": "Draw an editable flowchart, mind map, Gantt plan, class, state, ER, C4 or architecture diagram on a shared slate from Mermaid text (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, C4Context and the rest, architecture-beta), on a new slate or beside what an existing slate holds. A kanban becomes a team board and a quadrantChart an impact × effort board, with cards people drag. Sequence, pie and journey are not drawn. Returns the slate link, where the team edits it live and can present it; show_slate shows it in the conversation.",
+        "description": "Draw an editable flowchart, mind map, Gantt plan, class, state, ER, C4 or architecture diagram on a shared slate from Mermaid text (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, C4Context and the rest, architecture-beta), on a new slate or beside what an existing slate holds. A kanban becomes a team board and a quadrantChart an impact × effort board, with cards people drag. Sequence, pie and journey are not drawn. Returns the slate link, where the team edits it live and can present it; show_slate shows it in the conversation. The result names the link that opens it in Slatebox.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": true,

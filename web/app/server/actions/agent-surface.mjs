@@ -326,10 +326,83 @@ export function nextStepText(details) {
   return said.length ? `next step for the person (pass these on): ${said.join(' | ')}` : null
 }
 
-export function typedToolText(tool, output) {
+// ---------------------------------------------------------------------------------------
+// For the person (agent-onramps, 2026-12-11): MCP served 388 calls a day while few people followed into the app. A
+// result that saved a change names the slate's address for the person and one line on bringing their team in, as
+// lines the agent passes on (text) and as forPerson (structuredContent; not declared in exec's outputSchema, which an
+// exec-only tools/list keeps under 10,000 characters, and not in a directory tool's lean result, text only there). Only this server's own canvas addresses, or
+// a shareId the result names with this server's origin. Every MCP caller is a signed-up account (a guest has no
+// token: OAuth consent and the device flow refuse guests, and tokens are for people), so the slate is already theirs
+// to keep and there is no claim step to offer.
+
+const CANVAS_LINK = /^https?:\/\/[^\s/?#]+\/canvas\/([A-Za-z0-9_-]{1,80})(?:[?#][^\s]*)?$/
+export const PERSON_LINKS_MAX = 3
+const INVITE_METHOD = 'slates.issueInvite'
+
+/** Whether a run saved a change: completed, with a call that saved (mode save), not a preview. */
+export const savedSomething = (output) =>
+  output?.status === 'completed' && (output.calls || []).some((call) => call?.ok && call.mode === 'save')
+
+/**
+ * The slate addresses in a result, at most PERSON_LINKS_MAX, in the order found: canvas links it names, then (with
+ * this server's origin) the shareId of an object that names no link of its own. Walks at most 4 levels, 20 per list.
+ */
+export function slateLinksIn(result, { origin = null } = {}) {
+  let base = null
+  try { base = origin ? new URL(origin).origin : null } catch { base = null }
+  const links = []
+  const seen = new Set()
+  const add = (key, url) => {
+    if (links.length >= PERSON_LINKS_MAX || seen.has(key)) return
+    seen.add(key)
+    links.push(url)
+  }
+  const shareIds = []
+  const walk = (value, depth) => {
+    if (depth > 4 || value === null || value === undefined) return
+    if (typeof value === 'string') {
+      const match = CANVAS_LINK.exec(value)
+      // With this server's origin, only its own addresses: never another server's link a result happens to carry.
+      if (match && (!base || value.startsWith(`${base}/`))) add(match[1], value)
+      return
+    }
+    if (Array.isArray(value)) return value.slice(0, 20).forEach((item) => walk(item, depth + 1))
+    if (typeof value !== 'object') return
+    const own = Object.values(value).some((item) => typeof item === 'string' && CANVAS_LINK.test(item))
+    if (!own && typeof value.shareId === 'string' && SHARE_ID.test(value.shareId)) shareIds.push(value.shareId)
+    Object.values(value).forEach((item) => walk(item, depth + 1))
+  }
+  walk(result, 0)
+  if (base) shareIds.forEach((id) => add(id, `${base}/canvas/${id}`))
+  return links
+}
+
+/**
+ * What the agent passes on to the person after a run that saved a change, or null: { open: [links], share }.
+ * via: 'tool' (a typed tool names create_slate_invite) or 'exec' (a script names slatebox.slates.issueInvite).
+ */
+export function forPerson(output, { origin = null, via = 'tool' } = {}) {
+  if (!savedSomething(output)) return null
+  const open = slateLinksIn(output.result, { origin })
+  if (!open.length) return null
+  const invited = (output.calls || []).some((call) => call?.ok && call.method === INVITE_METHOD)
+  const how = via === 'exec' ? 'slatebox.slates.issueInvite({ shareId, role: "edit" })' : 'create_slate_invite with role "edit"'
+  const share = invited
+    ? 'Send the invitation link to the team: anyone holding it joins with its role.'
+    : `Offer to bring their team in: ${how} turns on a link teammates open to work on it live (the person agrees first).`
+  return { open, share }
+}
+
+/** forPerson as the lines a host's model reads, or [] for null. */
+export function forPersonLines(next) {
+  if (!next) return []
+  return [`for the person (show them this link): open it in Slatebox: ${next.open.join(' | ')}`, `share: ${next.share}`]
+}
+
+export function typedToolText(tool, output, { origin = null } = {}) {
   const lines = []
   if (output.status === 'completed') {
-    lines.push(`${tool.name}: done.`, `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
+    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via: 'tool' })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
   } else if (output.status === 'confirmation_required') {
     const reasons = (output.confirmation?.reasons || [])
       .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : ''))
@@ -348,13 +421,14 @@ export function typedToolText(tool, output) {
   return lines.join('\n')
 }
 
-export function typedToolResult(tool, output) {
+export function typedToolResult(tool, output, { origin = null } = {}) {
   // A tool with a view: the token and the picture go to the view (_meta), never to the model.
   const withView = tool.ui ? uiToolResult(tool, output) : null
   if (withView) return withView
+  const next = forPerson(output, { origin, via: 'tool' })
   return {
-    content: [{ type: 'text', text: typedToolText(tool, output) }],
-    structuredContent: output,
+    content: [{ type: 'text', text: typedToolText(tool, output, { origin }) }],
+    structuredContent: next ? { ...output, forPerson: next } : output,
     isError: output.status === 'failed',
   }
 }

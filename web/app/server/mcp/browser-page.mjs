@@ -7,6 +7,7 @@
 // answers with 405, as the MCP transport spec allows) or names no type still gets that 405.
 //
 // Static HTML, built once per address: no script, nothing loaded from elsewhere, no cookies.
+import { oneClickInstalls } from '../../imports/api/common/mcp-install-links.mjs'
 
 export const BROWSER_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
@@ -46,6 +47,9 @@ pre code{background:none;padding:0}
 a{color:var(--accent)}
 .try{display:inline-block;margin:16px 0 8px;padding:12px 20px;border-radius:10px;background:var(--brand);color:#16191d;font-weight:700;text-decoration:none}
 .try:hover{filter:brightness(.96)}
+.oneclick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.oneclick a{display:inline-block;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;text-decoration:none}
+.oneclick a:hover{border-color:var(--accent)}
 .more{color:var(--soft);margin-top:20px}
 footer{margin-top:28px;color:var(--soft);font-size:.875rem}
 @media (max-width:480px){section{padding:14px}pre{font-size:.82rem;padding:10px}}
@@ -102,6 +106,7 @@ export function mcpBrowserPage({ origin = '', profile = 'full' } = {}) {
 <code class="url">${u}</code>
 <p>You don't need a key: the first time your agent connects, Slatebox signs you in with OAuth and asks which permissions to give it. Disconnect it any time under <strong>Profile › Developer access</strong>.</p>
 ${editors}
+<nav class="oneclick" aria-label="One-click install">${oneClickInstalls(full).map((item) => `<a href="${escape(item.href)}" data-install="${item.id}">${escape(item.label)}</a>`).join('')}</nav>
 ${steps.join('\n')}
 <a class="try" href="${escape(`${base}/new?ref=mcp`)}">Try Slatebox</a>
 <p class="more">More: <a href="${AGENT_DOCS_URL}">Use Slatebox from your agent</a> · <a href="${COMPARE_URL}">How Slatebox compares as a whiteboard MCP server</a></p>

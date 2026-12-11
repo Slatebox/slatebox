@@ -168,6 +168,13 @@ app release.
   no workflow for a push of more than three tags at once, so a ship releases at most three
   artifacts. `n8n-nodes-slatebox@X.Y.Z` tags publish through
   `.github/workflows/n8n-nodes-slatebox-publish.yml` (see that package's README).
+- **MCP Registry (automatic once its key is set):** after a green `slatebox-mcp@X.Y.Z` npm publish,
+  `.github/workflows/mcp-registry-publish.yml` publishes `packages/slatebox-mcp/server.json` to the
+  official MCP Registry as `com.slatebox/slatebox`, then checks that the registry lists that version
+  as the latest. It signs in with DNS auth for `slatebox.com`, using the Ed25519 private key (hex) in
+  the repository secret `MCP_REGISTRY_KEY`, which the owner adds. Until then it publishes nothing
+  and ends green with a notice. To publish a release again: `gh workflow run
+  mcp-registry-publish.yml --ref main -f tag=slatebox-mcp@X.Y.Z`.
 
 ### Self-host updates
 

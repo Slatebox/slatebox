@@ -48,6 +48,15 @@ export default function ConnectAgentSheet() {
         <Typography variant="body2" sx={{ mb: 2 }}>{sheet.intro}</Typography>
         <Typography variant="subtitle2" component="h3">{CONNECT_AGENT_WORDS.address}</Typography>
         <CopyRow value={sheet.url} label={CONNECT_AGENT_WORDS.address} />
+        <Typography variant="subtitle2" component="h3" sx={{ mt: 2.5 }}>{CONNECT_AGENT_WORDS.oneClick}</Typography>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.75 }} data-connect-agent-one-click="">
+          {sheet.oneClick.map((item) => (
+            <Button key={item.id} variant="contained" disableElevation href={item.href} data-connect-agent-install={item.id} sx={{ minHeight: 44 }}>
+              {item.label}
+            </Button>
+          ))}
+        </Box>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.75 }}>{CONNECT_AGENT_WORDS.oneClickHint}</Typography>
         <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, mt: 2.5, display: 'grid', gap: 2 }}>
           {sheet.steps.map((step) => (
             <Box component="li" key={step.label} data-connect-agent-step={step.label}>

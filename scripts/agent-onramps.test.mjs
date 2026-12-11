@@ -1,0 +1,182 @@
+// Agent on-ramps (2026-12-11): MCP served 388 calls a day while few people followed into the app and no self-host
+// install finished. (1) A tool or exec result that saved a change names the slate's address for the person and one
+// line on bringing the team in (forPerson), in its text and its structuredContent; describe and the core write tools
+// tell the agent to give the link. (2) One-click install links for Cursor and VS Code, and the Claude Code, Claude,
+// ChatGPT and local lines, from one module, on the Connect your agent sheet, the /mcp page and /.well-known/mcp.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { forPerson, forPersonLines, savedSomething, slateLinksIn, typedToolResult, typedToolText, PERSON_LINKS_MAX } from '../web/app/server/actions/agent-surface.mjs'
+import { execText } from '../web/app/server/mcp/endpoint.mjs'
+import { directoryOutput } from '../web/app/server/mcp/directory.mjs'
+import { describeClient } from '../web/app/server/actions/client-render.mjs'
+import { serverCard } from '../web/app/server/mcp/agent-discovery.mjs'
+import { mcpBrowserPage } from '../web/app/server/mcp/browser-page.mjs'
+import { connectAgentSheet } from '../web/app/imports/api/common/connect-agent-sheet.mjs'
+import {
+  cursorInstallLink, mcpInstallLinks, mcpUrlOf, oneClickInstalls, readCursorInstallLink, readVscodeInstallLink, vscodeInstallLink,
+} from '../web/app/imports/api/common/mcp-install-links.mjs'
+
+const ORIGIN = 'https://app.slatebox.com'
+const exec = JSON.parse(readFileSync(new URL('../web/app/server/actions/generated/exec-tool.json', import.meta.url), 'utf8'))
+const client = JSON.parse(readFileSync(new URL('../web/app/server/actions/generated/client.json', import.meta.url), 'utf8'))
+const tool = (name) => exec.typed.find((t) => t.name === name)
+const saved = (result, method = 'slates.create', extra = {}) => ({
+  execId: 'x1', status: 'completed', mode: 'save', idempotencyKey: 'k', logs: [], usage: { calls: 1, maxCalls: 64 },
+  calls: [{ n: 1, method, mode: 'save', ok: true, status: 200, ms: 3 }], result, ...extra,
+})
+
+// ---------------------------------------------------------------- (1) the link for the person
+
+test('a typed tool that saved a slate: its text gives the open link and the share line, and structuredContent has forPerson', () => {
+  const url = `${ORIGIN}/canvas/abc123`
+  const output = saved({ shareId: 'abc123', url, revision: 1 })
+  const reply = typedToolResult(tool('create_slate'), output, { origin: ORIGIN })
+  assert.equal(reply.isError, false)
+  assert.deepEqual(reply.structuredContent.forPerson, {
+    open: [url],
+    share: 'Offer to bring their team in: create_slate_invite with role "edit" turns on a link teammates open to work on it live (the person agrees first).',
+  })
+  const text = reply.content[0].text.split('\n')
+  assert.equal(text[0], 'create_slate: done.')
+  assert.equal(text[1], `for the person (show them this link): open it in Slatebox: ${url}`)
+  assert.match(text[2], /^share: Offer to bring their team in: create_slate_invite/)
+  assert.match(text[3], /^result: Data returned by Slatebox/)
+  // the rest of the output is untouched
+  assert.deepEqual({ ...reply.structuredContent, forPerson: undefined }, { ...output, forPerson: undefined })
+})
+
+test('an edit that returns only a shareId gets the link from this server\'s origin; a self-hosted server names its own', () => {
+  const output = saved({ shareId: 'S_9-x', revision: 7, applied: 3 }, 'slates.applyOperations')
+  assert.deepEqual(forPerson(output, { origin: ORIGIN }).open, [`${ORIGIN}/canvas/S_9-x`])
+  assert.deepEqual(forPerson(output, { origin: 'https://slates.example.org/any/page' }).open, ['https://slates.example.org/canvas/S_9-x'])
+  // no origin and no link: nothing to give
+  assert.equal(forPerson(output), null)
+})
+
+test('nothing for the person unless a change was saved: a read, a preview, a held or failed run', () => {
+  const result = { shareId: 'abc123', url: `${ORIGIN}/canvas/abc123` }
+  assert.equal(forPerson({ ...saved(result), calls: [{ n: 1, method: 'slates.get', mode: null, ok: true, status: 200 }] }, { origin: ORIGIN }), null, 'read')
+  assert.equal(forPerson({ ...saved(result), calls: [{ n: 1, method: 'slates.create', mode: 'preview', ok: true, status: 200 }] }, { origin: ORIGIN }), null, 'preview')
+  assert.equal(forPerson({ ...saved(result), calls: [{ n: 1, method: 'slates.create', mode: 'save', ok: false, status: 409 }] }, { origin: ORIGIN }), null, 'refused')
+  assert.equal(forPerson({ ...saved(result), status: 'confirmation_required' }, { origin: ORIGIN }), null, 'held')
+  assert.equal(forPerson({ ...saved(result), status: 'failed' }, { origin: ORIGIN }), null, 'failed')
+  assert.equal(savedSomething(saved(result)), true)
+  const read = typedToolResult(tool('get_slate'), { ...saved(result), calls: [{ n: 1, method: 'slates.get', mode: null, ok: true, status: 200 }] }, { origin: ORIGIN })
+  assert.equal(read.structuredContent.forPerson, undefined)
+  assert.doesNotMatch(read.content[0].text, /for the person/)
+})
+
+test('only this server\'s canvas links, at most three, each slate once; after an invite the share line says to send it', () => {
+  const links = slateLinksIn({
+    url: `${ORIGIN}/canvas/a1`,
+    again: `${ORIGIN}/canvas/a1?note=n2`,
+    elsewhere: 'https://other.example.com/canvas/zz',
+    notCanvas: `${ORIGIN}/present/a1`,
+    items: [{ shareId: 'b2' }, { shareId: 'c3' }, { shareId: 'd4' }, { shareId: 'bad id!' }],
+  }, { origin: ORIGIN })
+  assert.equal(PERSON_LINKS_MAX, 3)
+  assert.deepEqual(links, [`${ORIGIN}/canvas/a1`, `${ORIGIN}/canvas/b2`, `${ORIGIN}/canvas/c3`])
+  const invited = forPerson(saved({ shareId: 'a1', url: `${ORIGIN}/canvas/inviteKey`, role: 'edit' }, 'slates.issueInvite'), { origin: ORIGIN })
+  assert.deepEqual(invited.open, [`${ORIGIN}/canvas/inviteKey`])
+  assert.equal(invited.share, 'Send the invitation link to the team: anyone holding it joins with its role.')
+})
+
+test('exec: the same lines in its text, naming slatebox.slates.issueInvite', () => {
+  const output = saved({ made: { shareId: 'abc123', url: `${ORIGIN}/canvas/abc123` } })
+  const text = execText(output, { origin: ORIGIN })
+  assert.match(text, new RegExp(`\\nfor the person \\(show them this link\\): open it in Slatebox: ${ORIGIN}/canvas/abc123\\n`))
+  assert.match(text, /share: Offer to bring their team in: slatebox\.slates\.issueInvite\(\{ shareId, role: "edit" \}\)/)
+  assert.ok(text.indexOf('for the person') < text.indexOf('result: Data returned'), 'the link before the data')
+  assert.doesNotMatch(execText({ ...output, calls: [{ n: 1, method: 'slates.get', ok: true, status: 200, mode: null }] }, { origin: ORIGIN }), /for the person/)
+  assert.deepEqual(forPersonLines(null), [])
+})
+
+test('a directory tool: the link is in its text; its lean structuredContent stays status and result', () => {
+  const output = saved({ shareId: 'abc123', url: `${ORIGIN}/canvas/abc123`, receiptId: 'r' }, 'slates.applyOperations')
+  const reply = typedToolResult(tool('edit_slate'), output, { origin: ORIGIN })
+  const lean = directoryOutput(reply.structuredContent, 'edit_slate')
+  assert.deepEqual(Object.keys(lean), ['status', 'result'])
+  assert.equal(lean.result.receiptId, undefined)
+  assert.match(reply.content[0].text, new RegExp(`open it in Slatebox: ${ORIGIN}/canvas/abc123`))
+  assert.match(typedToolText(tool('edit_slate'), output, { origin: ORIGIN }), /open it in Slatebox/)
+})
+
+// Tool descriptions say what a tool does, never what the assistant should do (directory review; tool-metadata.test.js
+// DENYLIST), so they say the result names the link; describe's next step, a result, asks the agent to give it.
+test('describe tells the agent to give the person the link; the core write tools say their result names it', () => {
+  assert.match(describeClient(client, {}).next, /After a run that saves, give the person the slate link \(the result's url, or forPerson\.open\)\./)
+  for (const name of ['create_slate', 'import_mermaid'])
+    assert.match(tool(name).description, /The result names the link that opens it in Slatebox\./, name)
+  assert.match(tool('edit_slate').description, /A saved edit's result names the slate's link\./)
+  assert.match(tool('create_presentation').description, /a link that plays it/)
+  for (const name of ['create_slate', 'import_mermaid', 'edit_slate', 'create_presentation'])
+    assert.doesNotMatch(tool(name).description, /\b(give|show|tell) the person\b/i, name)
+})
+
+// ---------------------------------------------------------------- (2) one-click install links
+
+test('the Cursor link round-trips: name slatebox, config {url} as base64', () => {
+  for (const origin of [ORIGIN, 'https://slates.example.org/canvas/x?y=1', 'http://localhost:3000']) {
+    const url = mcpUrlOf(origin)
+    const link = cursorInstallLink(url)
+    assert.ok(link.startsWith('cursor://anysphere.cursor-deeplink/mcp/install?name=slatebox&config='), link)
+    assert.deepEqual(readCursorInstallLink(link), { name: 'slatebox', config: { url } })
+    const raw = new URL(link).searchParams.get('config')
+    assert.equal(Buffer.from(raw, 'base64').toString('utf8'), JSON.stringify({ url }))
+  }
+  assert.equal(mcpUrlOf('not a url'), `${ORIGIN}/mcp`)
+})
+
+test('the VS Code links round-trip: vscode:mcp/install?<URL-encoded {name, type http, url}>, and Insiders', () => {
+  const url = mcpUrlOf('https://slates.example.org')
+  const link = vscodeInstallLink(url)
+  assert.ok(link.startsWith('vscode:mcp/install?%7B'), link)
+  assert.doesNotMatch(link, /[{}" ]/, 'encoded')
+  assert.deepEqual(readVscodeInstallLink(link), { name: 'slatebox', type: 'http', url })
+  const insiders = vscodeInstallLink(url, { insiders: true })
+  assert.ok(insiders.startsWith('vscode-insiders:mcp/install?'))
+  assert.deepEqual(readVscodeInstallLink(insiders), { name: 'slatebox', type: 'http', url })
+})
+
+test('every way to add this server, for its own address; the lines match the sheet\'s and Ask Slatebox\'s', () => {
+  const links = mcpInstallLinks('https://slates.example.org/some/page')
+  const url = 'https://slates.example.org/mcp'
+  assert.equal(links.url, url)
+  assert.equal(links.claudeCode.command, `claude mcp add --transport http slatebox ${url}`)
+  assert.equal(links.claudeDesktop.steps, `Settings › Connectors › Add custom connector, then ${url}`)
+  assert.match(links.chatgpt.steps, new RegExp(`create an app named Slatebox with ${url} and OAuth`))
+  assert.deepEqual(links.cursor.config, { mcpServers: { slatebox: { url } } })
+  assert.deepEqual(links.vscode.config, { servers: { slatebox: { type: 'http', url } } })
+  assert.equal(links.local.command, 'npx -y slatebox-mcp')
+  assert.ok(!JSON.stringify(links).includes('app.slatebox.com'), 'a self-hosted server hands out its own address')
+  const sheet = connectAgentSheet('https://slates.example.org')
+  const step = (label) => sheet.steps.find((s) => s.label === label)
+  assert.equal(step('Claude Code').copy, links.claudeCode.command)
+  assert.deepEqual(JSON.parse(step('Cursor').copy), links.cursor.config)
+  assert.doesNotMatch(JSON.stringify(links), /\bAI\b|colour|licence/)
+})
+
+test('the Connect your agent sheet shows Add to Cursor and Add to VS Code', () => {
+  const sheet = connectAgentSheet(ORIGIN)
+  assert.deepEqual(sheet.oneClick, oneClickInstalls(ORIGIN))
+  assert.deepEqual(sheet.oneClick.map((b) => [b.id, b.label]), [['cursor', 'Add to Cursor'], ['vscode', 'Add to VS Code']])
+  assert.deepEqual(readCursorInstallLink(sheet.oneClick[0].href).config, { url: `${ORIGIN}/mcp` })
+  const jsx = readFileSync(new URL('../web/app/imports/ui/components/ConnectAgentSheet.jsx', import.meta.url), 'utf8')
+  assert.match(jsx, /sheet\.oneClick\.map\(\(item\) =>/)
+  assert.match(jsx, /href=\{item\.href\}/)
+  assert.match(jsx, /minHeight: 44/)
+})
+
+test('/.well-known/mcp carries install, and the /mcp page has the two one-click links (HTML-escaped)', () => {
+  const card = serverCard('https://slates.example.org')
+  assert.deepEqual(card.install, mcpInstallLinks('https://slates.example.org'))
+  assert.deepEqual(JSON.parse(JSON.stringify(card.install)), card.install, 'JSON-safe')
+  const page = mcpBrowserPage({ origin: ORIGIN })
+  const hrefs = [...page.matchAll(/<a href="([^"]+)" data-install="(\w+)">/g)].map((m) => [m[2], m[1].replaceAll('&amp;', '&')])
+  assert.deepEqual(hrefs, oneClickInstalls(ORIGIN).map((b) => [b.id, b.href]))
+  const apps = mcpBrowserPage({ origin: ORIGIN, profile: 'directory' })
+  assert.match(apps, /data-install="cursor"/)
+  assert.ok(apps.includes(readCursorInstallLink(oneClickInstalls(ORIGIN)[0].href).config.url), 'the full server, not /mcp/apps')
+  assert.doesNotMatch(page, /<script/)
+})

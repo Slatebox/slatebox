@@ -68,7 +68,7 @@ export default defineAction({
     ],
   },
   failure: { code: 'slate_create_failed', message: 'The slate could not be created. Retry with the same key.' },
-  tool: { name: 'create_slate', core: true, title: 'Draw a flowchart, diagram or decision map', description: 'Draw a flowchart, process diagram or decision map on a new private slate (a canvas the team can edit live) and return its link: kind "diagram" with the slate\'s name on the first line ("Signup flow:"), then one path of steps per line written as "A -> B", a decision as a step ending in ? with its branches "->|yes|" and "->|no|" (laid out in layers); or a decision map from a one-line question. Mind maps and Gantt project plans are drawn from Mermaid by import_mermaid. show_slate shows it in the conversation.' },
+  tool: { name: 'create_slate', core: true, title: 'Draw a flowchart, diagram or decision map', description: 'Draw a flowchart, process diagram or decision map on a new private slate (a canvas the team can edit live) and return its link: kind "diagram" with the slate\'s name on the first line ("Signup flow:"), then one path of steps per line written as "A -> B", a decision as a step ending in ? with its branches "->|yes|" and "->|no|" (laid out in layers); or a decision map from a one-line question. Mind maps and Gantt project plans are drawn from Mermaid by import_mermaid. show_slate shows it in the conversation. The result names the link that opens it in Slatebox.' },
   async handler(principal, input, { deps, idempotencyKey }) {
     const { projectId, ...body } = input
     let placement = null

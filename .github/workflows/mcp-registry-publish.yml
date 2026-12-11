@@ -1,0 +1,130 @@
+# Publishes packages/slatebox-mcp/server.json to the official MCP Registry
+# (registry.modelcontextprotocol.io, name com.slatebox/slatebox) once npm serves that version.
+#
+# Until 2026-12-11 every registry publish was by hand (0.3.2 to 0.20.3), so the registry still
+# listed 0.20.3 while npm served 0.22.1. This runs after "Publish slatebox-mcp"
+# (npm-publish-slatebox-mcp.yml) succeeds for a slatebox-mcp@X.Y.Z tag, and can be run again by hand:
+#   gh workflow run mcp-registry-publish.yml --ref main -f tag=slatebox-mcp@X.Y.Z
+#
+# Auth is DNS: slatebox.com carries the TXT record "v=MCPv1; k=ed25519; p=<public key>", and the
+# owner keeps its Ed25519 private key (hex) in the repository secret MCP_REGISTRY_KEY. It reaches
+# mcp-publisher only through the MCP_PRIVATE_KEY environment variable, never the command line.
+# Without the secret the run says so and ends green, publishing nothing.
+#
+# packages/slatebox-mcp/test/registry-publish.test.js holds this file to these rules.
+name: Publish to the MCP Registry
+
+on:
+  workflow_run:
+    workflows: ['Publish slatebox-mcp']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag whose server.json to publish, e.g. slatebox-mcp@0.22.1 (npm must already serve it)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-registry-${{ inputs.tag || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.tag || github.event.workflow_run.head_branch }}
+    # A tag push's workflow_run names the tag as head_branch; only a green npm publish of a release tag goes on.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'slatebox-mcp@'))
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      MCP_PUBLISHER_VERSION: v1.8.26
+      MCP_PUBLISHER_SHA256: 0236fbded8db89b856ac1497158895350e29343e57d6106647ee30cd570af2e6
+    steps:
+      - name: Tag name is a slatebox-mcp release tag
+        run: |
+          [[ "$TAG" =~ ^slatebox-mcp@[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::$TAG is not a slatebox-mcp@X.Y.Z release tag"; exit 1; }
+
+      - name: The key is set
+        id: key
+        env:
+          KEY: ${{ secrets.MCP_REGISTRY_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::MCP_REGISTRY_KEY is not set: nothing published. Add the com.slatebox DNS-auth private key (hex) as that repository secret."
+            echo "set=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.set == 'true'
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: server.json names this version, as the package does
+        if: steps.key.outputs.set == 'true'
+        id: version
+        run: |
+          version="${TAG#slatebox-mcp@}"
+          pkg="$(jq -r .version packages/slatebox-mcp/package.json)"
+          server="$(jq -r .version packages/slatebox-mcp/server.json)"
+          npm_pin="$(jq -r '.packages[0].version' packages/slatebox-mcp/server.json)"
+          name="$(jq -r .name packages/slatebox-mcp/server.json)"
+          mcp_name="$(jq -r .mcpName packages/slatebox-mcp/package.json)"
+          for pair in "package.json:$pkg" "server.json:$server" "server.json packages[0]:$npm_pin"; do
+            [ "${pair##*:}" = "$version" ] || { echo "::error::${pair%:*} says ${pair##*:}, the tag says $version"; exit 1; }
+          done
+          [ "$name" = "$mcp_name" ] || { echo "::error::server.json name $name is not package.json mcpName $mcp_name"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The registry checks the npm package's mcpName, so npm must serve this version first.
+      - name: npm serves slatebox-mcp@${{ steps.version.outputs.version }}
+        if: steps.key.outputs.set == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for _ in $(seq 1 30); do
+            if [ "$(npm view "slatebox-mcp@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::npm does not serve slatebox-mcp@$VERSION after 10 minutes"; exit 1
+
+      - name: Install mcp-publisher ${{ env.MCP_PUBLISHER_VERSION }} (checksum pinned)
+        if: steps.key.outputs.set == 'true'
+        run: |
+          curl -fsSL -o mcp-publisher.tar.gz \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+          ./mcp-publisher --help > /dev/null
+
+      - name: Sign in to the registry (DNS, slatebox.com)
+        if: steps.key.outputs.set == 'true'
+        env:
+          MCP_PRIVATE_KEY: ${{ secrets.MCP_REGISTRY_KEY }}
+        run: ./mcp-publisher login dns --domain slatebox.com
+
+      - name: Publish server.json
+        if: steps.key.outputs.set == 'true'
+        working-directory: packages/slatebox-mcp
+        run: ../../mcp-publisher publish
+
+      - name: The registry lists this version as the latest
+        if: steps.key.outputs.set == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for _ in $(seq 1 10); do
+            latest="$(curl -fsS 'https://registry.modelcontextprotocol.io/v0/servers?search=com.slatebox/slatebox&version=latest' \
+              | jq -r '[.servers[] | select(.server.name == "com.slatebox/slatebox") | .server.version][0] // empty')"
+            [ "$latest" = "$VERSION" ] && { echo "The registry lists com.slatebox/slatebox $VERSION as the latest."; exit 0; }
+            sleep 15
+          done
+          echo "::error::The registry's latest com.slatebox/slatebox is '${latest:-none}', not $VERSION"; exit 1
