@@ -24,7 +24,8 @@ const startOfDay = (at) => Date.parse(`${new Date(at).toISOString().slice(0, 10)
 export async function liveReadout({ views, togetherRows = [], leftOut = async () => new Set(), now = Date.now() }) {
   const today = startOfDay(now)
   const week = today - 6 * DAY
-  const rows = views ? await views.find({ timestamp: { $gte: week } }, { projection: { slateId: 1, userId: 1, guestCollaboratorId: 1, slateOwnerUserId: 1, timestamp: 1 }, limit: LIVE_READ_LIMIT }).toArray() : []
+  // newest first, so a read cut at the limit drops the oldest receipts and today's numbers stay whole
+  const rows = views ? await views.find({ timestamp: { $gte: week } }, { projection: { slateId: 1, userId: 1, guestCollaboratorId: 1, slateOwnerUserId: 1, timestamp: 1 }, sort: { timestamp: -1 }, limit: LIVE_READ_LIMIT }).toArray() : []
   const viewerIds = [...new Set(rows.map((row) => row.userId).filter((id) => typeof id === 'string' && id))]
   const skip = viewerIds.length ? await leftOut(viewerIds) : new Set()
   const opens = (since) => {
