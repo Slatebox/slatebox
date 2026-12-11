@@ -184,10 +184,16 @@ export const ATTEST_WORDS = Object.freeze({
  * Why a course from your own resources is not open to this person (Slatebox Cloud only: on self-host the administrator
  * decides, and no price or plan is ever named). tier: the person's tier; selfHost: a server with no meter.
  */
-export function resourceUpgradeWords({ tier = 'guest', selfHost = false } = {}) {
-  if (selfHost) return 'Your administrator has not turned on courses from your own posts and files on this server.'
-  if (tier === 'guest') return 'Making a course from your own posts and files is part of Slatebox Pro. Get Pro, or save your account for one free try. Taking courses is always free.'
-  return 'Making a course from your own posts and files is part of Slatebox Pro. You have used your free try. Get Pro to keep going. Taking courses is always free.'
+export function resourceUpgradeWords({ tier = 'guest', selfHost = false, slate = false } = {}) {
+  // slate: the course is from a slate (courses.fromSlate, the slate menu, Ask Slatebox), so the words name slates
+  const what = slate ? 'your slates' : 'your own posts and files'
+  if (selfHost) return `Your administrator has not turned on courses from ${what} on this server.`
+  if (tier === 'guest') {
+    return slate
+      ? 'Sign up to turn your slates into courses. Making courses from your slates is part of Slatebox Pro, and a saved account gets one free try. Taking courses is always free.'
+      : 'Making a course from your own posts and files is part of Slatebox Pro. Get Pro, or save your account for one free try. Taking courses is always free.'
+  }
+  return `Making a course from ${what} is part of Slatebox Pro. You have used your free try. Get Pro to keep going. Taking courses is always free.`
 }
 
 /** Why a build, a revision, a publish or a report was refused, in plain words. code: the ledger's refusal code. */

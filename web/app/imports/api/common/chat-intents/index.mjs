@@ -16,6 +16,7 @@
 //              link or a card to hand the person, never the action itself (personOnlyReason says why)
 //   mcpTool    the typed MCP tool an outside agent uses for the same thing
 //   reply      optional (args) → the turn's words above its card (intentReply), also what a voice session hears
+//   guestReason optional: a guest gets no card, only the guest refusal with these words (guestIntentRefusal)
 //   cue        optional: a message that cannot match without vendors unless it starts like this
 //              (needsVendors: the page reads the gallery only when a message might name one)
 // ctx: { vendors: the gallery's cards (integrations.connectables: id, name, say), verbs: PLACE_VERBS,
@@ -116,6 +117,17 @@ export function intentReply(found, rows = ROUTED_ROWS) {
     // a row's words that fail fall back to the plain line
   }
   return 'Here it is.'
+}
+
+/**
+ * A guest's refusal for an intent whose row is for members only (its guestReason): { error: 'guest', reason }, the
+ * shape the server's guest refusal has (guest-save.mjs isGuestRefusal), so the conversation shows Save your work in
+ * place of the card and runs the request again once the guest has saved. null for a member or any other row.
+ */
+export function guestIntentRefusal(found, guest, rows = ROUTED_ROWS) {
+  if (!guest || !found) return null
+  const row = rows.find((r) => r.intent === found.intent)
+  return typeof row?.guestReason === 'string' && row.guestReason ? { error: 'guest', reason: row.guestReason } : null
 }
 
 /** An intent as a conversation keeps it on this device (localStorage): its fields only, checked again when read back. */

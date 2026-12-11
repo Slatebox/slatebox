@@ -33,7 +33,7 @@ import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {DOC_QUESTIONS,GOAL_ANSWER_MAX,goalMessage,infographicStartChipHere,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
-import {intentReply,matchChatIntent,needsVendors,storedIntent} from '../../api/common/chat-intents/index.mjs'
+import {guestIntentRefusal,intentReply,matchChatIntent,needsVendors,storedIntent} from '../../api/common/chat-intents/index.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import {routeImport} from '../../api/common/chat-intents/route.mjs'
 import {matchAgentConnect} from '../../api/common/chat-intents/agent-connect.mjs'
@@ -398,6 +398,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const vendors=!made && needsVendors(message) ? await chatVendors() : []
       if(turn!==asked.current) return
       const intent=made ? null : matchChatIntent(message,{vendors,shareId,integrations:integrationsOpen})
+      // A guest asking for what only a member gets (a course from this slate): Save your work, never a card that ends at a
+      // refusal; the request runs again once they have saved (useRerunWhenSaved).
+      const guestAsk=guestIntentRefusal(intent,Meteor.user()?.isAnonymous===true)
+      if(guestAsk) {
+        forget(id);setText('')
+        setRefusal({...guestAsk,message})
+        return {text:guestAsk.reason,ok:false}
+      }
       if(intent) {
         const reply=intentReply(intent)
         remember({id,message,reply,attach:{type:'intent',intent:storedIntent(intent)}})

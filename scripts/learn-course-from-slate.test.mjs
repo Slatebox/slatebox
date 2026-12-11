@@ -327,6 +327,53 @@ test('Ask Slatebox: "turn this into a training course" on a slate answers with t
   assert.notEqual(matchChatIntent('turn this into a mind map')?.intent, 'courses.fromSlate')
 })
 
+// TEST walk 2026-12-11: a guest was offered the Make it a course card in Ask Slatebox, and pressing it ended at the
+// Pro refusal about "posts and files". A guest now gets Save your work in its place, in words that name slates.
+test('Ask Slatebox, a guest: no Make it a course card; the guest refusal (Save your work) that names slates, the request run again once saved', async () => {
+  const { matchChatIntent, guestIntentRefusal } = await import('../web/app/imports/api/common/chat-intents/index.mjs')
+  const { COURSE_FROM_SLATE_GUEST_REASON } = await import('../web/app/imports/api/common/chat-intents/course.mjs')
+  const { isGuestRefusal } = await import('../web/app/imports/api/common/guest-save.mjs')
+  for (const words of ['turn this into a training course', 'make a course from this slate', 'make this slate a course']) {
+    const found = matchChatIntent(words, { shareId: ARCH_SHARE_ID })
+    const refused = guestIntentRefusal(found, true)
+    assert.ok(isGuestRefusal(refused), words)
+    assert.equal(refused.reason, COURSE_FROM_SLATE_GUEST_REASON)
+    // a member still gets the card
+    assert.equal(guestIntentRefusal(found, false), null, words)
+  }
+  assert.match(COURSE_FROM_SLATE_GUEST_REASON, /\bslates\b/)
+  assert.match(COURSE_FROM_SLATE_GUEST_REASON, /^Sign up\b/)
+  assert.doesNotMatch(COURSE_FROM_SLATE_GUEST_REASON, /\bAI\b|\$|posts and files|[A-Z]{3,}/)
+  // other rows are unchanged for a guest (a course on a topic, connect, and so on)
+  assert.equal(guestIntentRefusal(matchChatIntent('make a course about photosynthesis'), true), null)
+  // the conversation shows the guest refusal before any card, and reruns it once saved
+  const page = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  const refusalAt = page.indexOf('guestIntentRefusal(intent,Meteor.user()?.isAnonymous===true)')
+  assert.ok(refusalAt > 0, 'the conversation asks guestIntentRefusal with the guest state')
+  assert.ok(refusalAt < page.indexOf('const reply=intentReply(intent)'), 'before the card is remembered')
+  assert.match(page.slice(refusalAt, refusalAt + 300), /setRefusal\(\{\.\.\.guestAsk,message\}\)/)
+})
+
+test('courses.fromSlate (builder), a guest: the refusal names slates and asks them to sign up; a post keeps its own words', async () => {
+  const w = slateWorld()
+  const g = { kind: 'guest', userId: 'g1' }
+  await assert.rejects(w.builder.fromSlate(g, { shareId: ARCH_SHARE_ID }), (e) => {
+    assert.equal(e.code, 'course_resource_upgrade')
+    assert.equal(e.details.tier, 'guest')
+    assert.match(e.message, /^Sign up to turn your slates into courses\./)
+    assert.doesNotMatch(e.message, /posts and files|\bAI\b|\$/)
+    return true
+  })
+  await assert.rejects(w.builder.addResource(g, { slateId: ARCH_SHARE_ID }), (e) => /your slates/.test(e.message))
+  assert.equal(w.ai.calls.length, 0)
+  assert.equal(w.reads.length, 0, 'nothing is read before the gate')
+  await assert.rejects(w.builder.addResource(g, { text: 'My own words about onboarding.' }), (e) => /your own posts and files/.test(e.message))
+  // self-host: the administrator, naming slates, no plan
+  const { resourceUpgradeWords } = await import('../web/app/imports/api/common/learn/public-course-caps.mjs')
+  assert.equal(resourceUpgradeWords({ selfHost: true, slate: true }), 'Your administrator has not turned on courses from your slates on this server.')
+  assert.match(resourceUpgradeWords({ tier: 'member', slate: true }), /from your slates is part of Slatebox Pro\. You have used your free try/)
+})
+
 test('the slate menu offers it: in the canvas menu and in a list\'s slate menu, both opening the builder with this slate', () => {
   const toolbar = readFileSync(new URL('../web/app/imports/ui/components/CanvasToolbar.jsx', import.meta.url), 'utf8')
   assert.match(toolbar, /key: 'course', label: 'Make a course from this slate'/)

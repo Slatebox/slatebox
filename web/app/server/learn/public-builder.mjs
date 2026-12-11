@@ -73,7 +73,7 @@ import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 import { GO_PHRASES, isGoNow, sharedIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
-import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
+import { ATTEST_VERSION, ATTEST_WORDS, resourceUpgradeWords } from '../../imports/api/common/learn/public-course-caps.mjs'
 import { slateCourseSource, drillTargets } from './slate-source.mjs'
 import { RESOURCE_BUILD, plainResourceText, basedOnOf, creditsOutlook, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
@@ -2855,11 +2855,15 @@ export function createPublicCourseBuilder({
     url: doc.kind === 'url' ? doc.canonicalUrl || doc.sourceUrl || '' : hosted(doc._id), words: doc.words, truncated: Boolean(doc.truncated),
     credit: normalizeByline(doc.author) || doc.site || '', own: Boolean(doc.own), ...extra,
   })
-  // whether this person may make a course from resources now (Pro on Cloud, or a free try left); throws the upgrade
-  async function resourceGate(person) {
+  // whether this person may make a course from resources now (Pro on Cloud, or a free try left); throws the upgrade.
+  // slate: the resource is one of their slates, so the refusal names slates (resourceUpgradeWords).
+  async function resourceGate(person, { slate = false } = {}) {
     if (!caps.resourceAccess) return { ok: true, via: 'tier' }
     const access = await caps.resourceAccess({ userId: person.userId })
-    if (!access?.ok) throw problem(402, 'course_resource_upgrade', access?.words || 'Making a course from your own posts and files is not open to you here.', { details: { upgrade: access?.upgrade !== false, tier: access?.tier || null } })
+    if (!access?.ok) {
+      const words = slate ? resourceUpgradeWords({ tier: access?.tier || 'guest', selfHost: access?.upgrade === false, slate: true }) : access?.words
+      throw problem(402, 'course_resource_upgrade', words || 'Making a course from your own posts and files is not open to you here.', { details: { upgrade: access?.upgrade !== false, tier: access?.tier || null } })
+    }
     return access
   }
 
@@ -2872,7 +2876,7 @@ export function createPublicCourseBuilder({
   async function addResource(principal, input = {}) {
     const person = await who(principal)
     const { store, reader, readSlate } = resourceStore()
-    const access = await resourceGate(person)
+    const access = await resourceGate(person, { slate: input.slateId !== undefined && input.slateId !== null && input.slateId !== '' })
     const given = ['url', 'text', 'upload', 'slateId'].filter((key) => input[key] !== undefined && input[key] !== null && input[key] !== '')
     if (given.length !== 1) throw problem(400, 'invalid_request', 'Share one thing at a time: a url, pasted text, a file (upload) or one of your slates (slateId).')
     let read

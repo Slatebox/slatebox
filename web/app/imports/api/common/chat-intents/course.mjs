@@ -69,6 +69,10 @@ export function matchCourseFromSlate(text) {
   return found && found.slate && !found.urls.length ? { slate: true, go: found.go } : null
 }
 
+// A guest asks for a course from this slate (TEST walk 2026-12-11: the card led a guest to the Pro refusal): no card,
+// the guest refusal instead (GuestSaveTurn: Save your work), and the request runs again once they have saved.
+export const COURSE_FROM_SLATE_GUEST_REASON = 'Sign up to turn your slates into courses. Your slate comes with you.'
+
 export const COURSE_ROWS = Object.freeze([
   {
     // Make a course from this slate: the Make it a course card opens the course builder with this slate
@@ -81,6 +85,7 @@ export const COURSE_ROWS = Object.freeze([
     actionId: 'courses.fromSlate',
     card: 'course',
     mcpTool: 'make_course_from_slate',
+    guestReason: COURSE_FROM_SLATE_GUEST_REASON,
     reply: (args) => (args.go
       ? 'I can turn this slate into a training course right away. Its frames become the modules and every fact points back at its note.'
       : 'I can turn this slate into a training course. Its frames become the modules and every fact points back at its note. Open the course builder and we will talk it through.'),
