@@ -535,8 +535,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         requestAnimationFrame(()=>input.current?.focus())
         return replyAnswer(reply)
       }
+      // A Keep that added a board (or wrote more than notes): the page draws it in place (Canvas.jsx awaitingOwn), no
+      // reload, so this conversation goes on as it is: the preview is done and the message box is free again.
+      setDraft(null);inFlight.current=false;setBusy(null)
       focusMessageAfterReload(shareId)
       onKeep(null)
+      requestAnimationFrame(()=>input.current?.focus())
       return replyAnswer(reply)
     }
     catch(e){setError(e.reason || e.message);inFlight.current=false;setBusy(null);return {text:e.reason || e.message || 'That could not be kept.',ok:false}}

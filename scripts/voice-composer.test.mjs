@@ -158,12 +158,14 @@ test('no model, provider or voice is chosen in the browser, and no key or prompt
   }
 })
 
-test('a Keep that reloads the page lets voice say what was kept and carry on after it', () => {
+test('a Keep that reloads the page lets voice say what was kept and carry on after it; a Keep on Ask Slatebox draws in place', () => {
   const reload = read('imports/ui/voice/voiceReload.js')
   // every live session on the page (voice, and a listening session) hands itself over, then the page reloads
   assert.match(reload, /Promise\.allSettled\(sessions\.map\(\(session\) => Promise\.resolve\(\)\.then\(\(\) => session\.pauseForReload\(\)\)\)\)\.finally\(\(\) => window\.location\.reload\(\)\)/)
   assert.match(reload, /if \(!sessions\.length\) \{\s*window\.location\.reload\(\)/)
-  assert.match(read('imports/ui/pages/Canvas.jsx'), /reloadPage\(\) \}\} onPreview=\{setDrawingPreview\}/)
+  // posture 12-11: a Keep that added a board is drawn in place (no reload), so a live session just carries on
+  assert.match(read('imports/ui/pages/Canvas.jsx'), /setAwaitingOwn\(true\) \}\} onPreview=\{setDrawingPreview\}/)
+  assert.doesNotMatch(read('imports/ui/pages/Canvas.jsx'), /reloadPage/)
   assert.match(workshop, /setTimeout\(reloadPage, 50\)/)
   assert.doesNotMatch(workshop, /setTimeout\(\(\) => window\.location\.reload\(\), 50\)/)
 })
