@@ -21,7 +21,7 @@ import { sourceFromLocation } from '../web/app/imports/api/common/growth.mjs'
 import { FOUND_US_SHARED_REFS, foundUsGuess } from '../web/app/imports/api/common/found-us.mjs'
 import { certificateFoot, certificatePage, takeCoursePath } from '../web/app/server/attestations/verify-page.mjs'
 import { phonePage } from '../web/app/server/rooms/phone-page.mjs'
-import { linkedInAddUrl, linkedInFields } from '../web/app/imports/api/common/learn/badge-share.mjs'
+import { linkedInAddUrl, linkedInFields } from '../web/app/imports/api/common/learn/badge-share.mjs' // gitleaks:allow (an import, not a secret: the linkedin-client-id rule matches the names)
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const NO_MONEY = /trial|unlock|upgrade|\bPro\b|Business|\$\s?\d|price|pay(ment)?s?\b|stripe|plan\b|plans\b|subscri/i
