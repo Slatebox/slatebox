@@ -255,7 +255,24 @@ Meteor.methods({
     const now = Date.now()
     const since = new Date(now - (weeks + 1) * 7 * 86_400_000).toISOString().slice(0, 10)
     const rows = await days.find({ day: { $gte: since } }).toArray()
-    return { on: true, ...growthSummary(rows, { now, weeks }) }
+    // the live numbers by their honest names (live-readout.mjs): opens of others' slates (not people joining live), and
+    // joined live (a second person on the slate at the same time); `joins` stays one release as the old name of opens
+    const { liveReadout } = await import('./live-readout.mjs')
+    const { GuestViews } = await import('../../imports/api/common/models')
+    const { isStaff } = await import('../metering/staff.mjs')
+    const { meterSettings } = await import('../metering/meteor')
+    const staffDomains = (await meterSettings().catch(() => null))?.staffDomains || []
+    const live = await liveReadout({
+      views: raw(GuestViews),
+      togetherRows: rows,
+      now,
+      leftOut: async (ids) => {
+        const viewers = await Meteor.users.rawCollection().find({ _id: { $in: ids } }, { projection: { emails: 1, isAnonymous: 1, isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1 } }).toArray()
+        return new Set(viewers.filter((user) => user.firstTouch?.probe === true || isStaff(user, staffDomains)
+          || (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || '')))).map((user) => user._id))
+      },
+    }).catch((error) => { console.warn(`growth: live readout not read (${error.message})`); return null })
+    return { on: true, ...growthSummary(rows, { now, weeks }), ...(live && { live }) }
   },
 })
 

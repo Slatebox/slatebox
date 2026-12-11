@@ -15,6 +15,7 @@ import ReplayIcon from '@mui/icons-material/Replay'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import CloseIcon from '@mui/icons-material/Close'
 import libraryApi from '../../../api/client/library'
+import reportLibraryDemand from './libraryDemand'
 import { MAKE_YOUR_OWN, NEXT_WORDS, kindsToRead, listQueryFor, resolveNext } from './nextSteps.mjs'
 
 const CELEBRATED = new Set()
@@ -100,6 +101,8 @@ export function LibraryPlayEnd({ item, onReplay }) {
   const [framed] = useState(() => { try { return window.self !== window.top } catch { return true } })
   const next = useLibraryNext(framed ? null : item)
   const [open, setOpen] = useState(true)
+  // the deck's last step reached: library demand's complete (inside another page's frame too; once per deck in a tab)
+  useEffect(() => { if (item?.id) reportLibraryDemand('complete', item) }, [item?.id])
   useEffect(() => {
     // once per deck while the page is open: playing it again ends without a second burst
     if (framed || !item?.slug || CELEBRATED.has(item.slug)) return

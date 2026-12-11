@@ -57,6 +57,7 @@ import { QUICK_WORDS, fullCoursePath, quickTour } from '../../../api/common/lear
 import CourseBar from './CourseBar'
 import GuestStartAsk from './GuestStartAsk'
 import CheckBar from './CheckBar'
+import reportLibraryDemand from '../library/libraryDemand'
 import AddToLinkedIn from './AddToLinkedIn'
 import BoardKeys from './BoardKeys'
 import useCourseBar from './useCourseBar'
@@ -496,6 +497,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // a certificate earned celebrated, once.
   const landed = useCallback((step) => {
     if (step?.kind !== 'finale' || recalling) return
+    // the course's finale reached: library demand's complete (once per course in a tab)
+    reportLibraryDemand('complete', state.item)
     // the card says how far the learner really is: done, or what is left (never "Course complete" before the badge)
     presenter.current?.fill?.(finaleFill({ stop: step, progress: progressRef.current, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current }))
     const words = nextCourseWords(state.next)

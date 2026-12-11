@@ -17,6 +17,7 @@ import { clientAddress } from '../actions/http.mjs'
 import { createInfographicOg } from '../library/infographic-og.mjs'
 import { libraryInfographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { createPresentationOg } from '../library/presentation-og.mjs'
+import { countSharePicture } from '../library/demand-meteor'
 import { createStills } from '../library/presentation-stills.mjs'
 
 const appOrigin = () => (Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
@@ -67,5 +68,5 @@ const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || (
 export function mountPublicCourseRoutes(app) {
   // the caller's own address behind the proxies in front of the app (as /api/v1 counts it)
   const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-  mountCourseRoutes(app, { og: libraryOg, addressOf: (req) => clientAddress(req, forwardedCount), allowed: createBudget() })
+  mountCourseRoutes(app, { og: libraryOg, addressOf: (req) => clientAddress(req, forwardedCount), allowed: createBudget(), onShared: countSharePicture })
 }

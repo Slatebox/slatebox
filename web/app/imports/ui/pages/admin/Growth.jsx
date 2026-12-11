@@ -286,6 +286,29 @@ function FoundUs({ totals, rows }) {
   )
 }
 
+// Live (admin.growth live, server/growth/live-readout.mjs): opens of others' slates are NOT people joining live; joined
+// live is a second person on the slate at the same time, once per slate
+function Live({ live }) {
+  const tile = (n, label, testid) => (
+    <Box data-growth-live={testid}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(n)}</Typography><Typography variant="body2" color="text.secondary">{label}</Typography></Box>
+  )
+  return (
+    <Section title="Live" detail="Opens of others’ slates count a shared or public slate opened by someone who does not own it, with nobody else needed. Joined live counts slates where a second person was on the slate at the same time as the first.">
+      {[['today', 'Today'], ['week', 'Last 7 days']].map(([id, label]) => (
+        <Box key={id} sx={{ mb: 1.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>{label}</Typography>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(4, minmax(0, 1fr))' } }}>
+            {tile(live[id].joinedLive.slates, `Joined live (${num(live[id].joinedLive.member)} by a member, ${num(live[id].joinedLive.guest)} by a guest)`, `${id}-joined`)}
+            {tile(live[id].opensOfOthers.opens, 'Opens of others’ slates', `${id}-opens`)}
+            {tile(live[id].opensOfOthers.slates, 'Slates opened', `${id}-slates`)}
+            {tile(live[id].opensOfOthers.people, 'People who opened them', `${id}-people`)}
+          </Box>
+        </Box>
+      ))}
+    </Section>
+  )
+}
+
 export default function Growth() {
   const [weeks, setWeeks] = useState(12)
   const [data, setData] = useState(null)
@@ -328,6 +351,7 @@ export default function Growth() {
       {data && data.on && (
         <Box sx={{ display: 'grid', gap: 2 }} data-testid="admin-growth">
           <Funnel totals={data.totals} />
+          {data.live && <Live live={data.live} />}
           <BySource rows={data.bySource} />
           <FoundUs totals={data.totals} rows={data.foundUsBySource} />
           <ByWeek rows={data.byWeek} />

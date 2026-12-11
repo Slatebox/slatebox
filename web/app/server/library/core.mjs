@@ -172,6 +172,9 @@ export function createLibraryCore(deps) {
     // Whether people on a slate paused its agents (agents.control): an agent's call that changes that slate is refused,
     // as its slates.applyOperations is (423 agents_paused).
     agentsPaused = async () => false,
+    // Library demand (demand-meteor.js countLibraryCopy): each copy, add and branch counted for the day's demand, once
+    // per person, item and day (staff, probes and the author left out). Never waited on for long, never fails a copy.
+    countCopy = async () => false,
   } = deps
   const at = () => new Date(now())
   /** A slate's canvas address here. */
@@ -561,7 +564,11 @@ export function createLibraryCore(deps) {
   const boardTitle = (item, version) => version.meta?.title || item.title || version.content.workshop?.title || 'Board'
   const named = (title, topic) => (topic ? `${title}: ${topic.replace(/\s+/g, ' ').trim()}`.slice(0, 120) : title)
   // One use counted per signed-in person and item (uses.mjs): never a guest, never twice.
-  const bump = (item, field, principal) => countUse({ items, counters, itemId: item._id, field, userId: principal?.userId, guest: principal?.kind === 'guest' })
+  const bump = async (item, field, principal) => {
+    const counted = await countUse({ items, counters, itemId: item._id, field, userId: principal?.userId, guest: principal?.kind === 'guest' })
+    await Promise.resolve(countCopy({ item, userId: principal?.userId ?? null })).catch(() => false)
+    return counted
+  }
   const spend = (principal, action) => spendAllowance({ counters, userId: principal?.userId, action, now })
   const allowanceLeft = (principal, action) => checkAllowance({ counters, userId: principal?.userId, action, now })
 

@@ -18,6 +18,7 @@ import { seedSecurityTemplates } from './security-pack.mjs'
 import { seedLibrarySlates } from './slate-pack.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LibraryCounters } from './counters'
+import { countLibraryCopy } from './demand-meteor'
 import { migrateCommunity, retireReplacedTemplates } from './migrate.mjs'
 import { createRefineAI } from './refine-ai.mjs'
 import { infographicsHiddenHere, libraryInfographicsHere, libraryInfographicsOn } from '../../imports/api/common/infographics/flag.mjs'
@@ -124,6 +125,8 @@ export function createAppLibrary(shared) {
     infographicsHidden: infographicsHiddenHere,
     // Library packages: signing, course sources, pictures and the Slatebox library (package-meteor.js, learn/meteor.js).
     packages: libraryPackageHooks,
+    // each copy, add and branch counted for Admin › Library review › Demand (demand-meteor.js)
+    countCopy: countLibraryCopy,
     agentsPaused: async (slateId) => Boolean(shared.suggestions && (await shared.suggestions.controlsOf(slateId))?.paused),
   })
 }
