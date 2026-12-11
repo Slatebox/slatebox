@@ -13,18 +13,18 @@ Meteor server boot routines, core business logic methods, and primary server act
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_3zxk6vts7r4q["Shape library service<br>Shape generation and icon search"]
-    ga_65yqnd6r36cv["Server boot routines<br>Boot, auth, billing and route hooks"]
+    ga_3zxk6vts7r4q["Shapes<br>Shape search generations and icon library"]
+    ga_65yqnd6r36cv["Core server routes<br>Boot routes auth billing and uploads"]
     ga_djsavcbrnuw3["+32 more folders"]
-    ga_hd7f5svoyckn["Growth tracking<br>Funnel, signups and growth events"]
-    ga_johgkfms55ny["Interview talk setup<br>Initial interview, talk and tiles"]
-    ga_la6mwzx64jqz["Slate walkthroughs<br>Walkthrough processing, transcription and…"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared server helpers and utilities"]
-    ga_n52f2xmds7j4["Admin dashboard<br>Admin dashboard and usage tracking"]
-    ga_pqy6vqx2q5ps("Self-host setup<br>Self-hosting guards and state")
-    ga_xezkghfutgyk["Team memberships<br>Team memberships from slates"]
-    ga_yciwpmsgod5l[/"Core business methods<br>Core business logic Meteor methods"/]
-    ga_yzzmkkfehe3i["Server actions<br>Primary server actions and API routes"]
+    ga_hd7f5svoyckn["Growth<br>Growth events signups people and together"]
+    ga_johgkfms55ny["Interview and talk startup<br>Startup for interviews talks and tiles"]
+    ga_la6mwzx64jqz["Walkthroughs<br>Slate walkthrough audio processing and…"]
+    ga_mukiwp2qtj4t["Shared code<br>Common accounts prompts signatures and…"]
+    ga_n52f2xmds7j4["Admin<br>Admin dashboard usage and subscriptions"]
+    ga_pqy6vqx2q5ps("Self-host setup<br>Self-hosting setup guards and state")
+    ga_xezkghfutgyk["Teams<br>Team memberships live slates and cards"]
+    ga_yciwpmsgod5l[/"Core business methods<br>Business canvas email and integrations…"/]
+    ga_yzzmkkfehe3i["Primary server actions<br>Account, agent, agents, export server…"]
   end
   ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t

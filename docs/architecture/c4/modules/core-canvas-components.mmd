@@ -1,4 +1,4 @@
-%% slatebox:125d3c0b16 rev:11 hash:031a9555067d83df
+%% slatebox:125d3c0b16 rev:12 hash:9b74a82c3dc5d370
 %% Modules: Core canvas components
 %% As of Slatebox/slatebox @ 76940f9
 %% Core canvas components: Powers the interactive whiteboard canvas, diagramming tools, node interactions, and presenter voice controls. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
@@ -10,9 +10,9 @@ flowchart LR
     ga_kd7gynruxfuh["Application pages<br>Main views, classroom, and canvas pages"]
     ga_v745qzqienrc["Voice controls<br>Presenter voice sessions and audio controls"]
   end
+  ga_gaxejd7ornmw -->|"shows"| ga_dz7rgpefcdv2
   ga_gaxejd7ornmw <-->|"shows / reads and writes"| ga_v745qzqienrc
   ga_kd7gynruxfuh -->|"reads and writes"| ga_gaxejd7ornmw
-  ga_kd7gynruxfuh -->|"shows"| ga_v745qzqienrc
   click ga_dz7rgpefcdv2 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/delight" _blank
   click ga_gaxejd7ornmw "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
   click ga_kd7gynruxfuh "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/pages" _blank

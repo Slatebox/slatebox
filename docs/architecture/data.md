@@ -16,7 +16,7 @@ flowchart LR
     ga_hynvfngzriqp["Operations and metrics<br>10 collections"]
     ga_ic2khq6ygxg2["Core canvas components<br>3 collections"]
     ga_j6hfhqnwgyf5["Learning and classrooms<br>22 collections"]
-    ga_pu2qklffeqbd["Core server and methods<br>39 collections"]
+    ga_pu2qklffeqbd["Core server and methods<br>40 collections"]
     ga_pxmfl2vyadl6["Authentication and identity<br>29 collections"]
     ga_rjs5hiemx524["Shared core API<br>69 collections"]
     ga_s4nie3j6gogc["+2 more parts<br>5 collections"]
