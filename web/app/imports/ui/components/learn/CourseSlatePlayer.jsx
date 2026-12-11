@@ -89,6 +89,13 @@ const STRIP_ROOM = 72
  * over the badge card (POST-TEST course-checks 2026-12-05).
  */
 const CENTERED_NOTE = Object.freeze({ left: 12, right: 12, mx: 'auto', width: 'fit-content' })
+/**
+ * The room the quick run's finish line takes over the finale (px: its height and a 12px gap), until it has been measured:
+ * it stands under the course bar, where the finale's trophy is framed, so the camera frames the finale below it
+ * (TEST walk 2026-12-11: at 1440 the note covered the trophy). It wraps to two lines and its button on a wide screen,
+ * to more on a phone.
+ */
+const QUICK_ROOM = Object.freeze({ wide: 112, phone: 156 })
 /** The docked strip stands this far up into the course bar's own bottom (it is placed at the bar's height less it). */
 const STRIP_TUCK = 22
 
@@ -148,6 +155,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const [teamCopy, setTeamCopy] = useState({ busy: false, failure: null })
   // the docked check strip's height: the camera frames a graded stop below it
   const stripRef = useRef(STRIP_ROOM)
+  // the quick run's finish line, measured as it shows (null: QUICK_ROOM for the screen until then)
+  const quickRoomRef = useRef(null)
+  const quickDoneRef = useRef(null)
   const [stripHeight, setStripHeight] = useState(0)
   const [gates, setGates] = useState(() => gatesOf(tour, saved0))
   const gatesRef = useRef(gates)
@@ -475,7 +485,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
             const id = step?.gate?.component || step?.boards?.[0]
             const board = id ? specs.current.get(id)?.model : null
             // the strip's own room under the bar (it is tucked STRIP_TUCK up into the bar), and a little more
-            return (board ? isGraded(board) : step?.gate?.need === 'passed') ? stripRef.current - STRIP_TUCK + 8 : 0
+            const stripRoom = (board ? isGraded(board) : step?.gate?.need === 'passed') ? stripRef.current - STRIP_TUCK + 8 : 0
+            // the quick run's finale is framed under its finish line, so the line never stands over the trophy
+            const quickRoom = quickRun && step?.quickFinale ? (quickRoomRef.current ?? (phone ? QUICK_ROOM.phone : QUICK_ROOM.wide)) : 0
+            return stripRoom + quickRoom
           },
         },
       })
@@ -698,6 +711,25 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // the bar's height: the camera keeps every stop clear of it
   useEffect(() => { presenter.current?.setTop?.(barHeight) }, [barHeight, mounted])
 
+  // the quick run's finish line: measured as it shows and wraps; a room other than the one the finale was framed with
+  // refits the stop under it
+  const quickDone = Boolean(quickRun && stop?.quickFinale && mounted && !claimSaid)
+  useEffect(() => {
+    const el = quickDoneRef.current
+    if (!quickDone || !el) return undefined
+    const measure = () => {
+      const room = Math.ceil(el.getBoundingClientRect().height) + 12
+      const was = quickRoomRef.current ?? (playsPhone(window.innerWidth) ? QUICK_ROOM.phone : QUICK_ROOM.wide)
+      quickRoomRef.current = room
+      if (Math.abs(room - was) > 4) presenter.current?.resize?.()
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [quickDone])
+
   // a resize refits the stop
   useEffect(() => {
     const host = hostRef.current
@@ -776,8 +808,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         </Box>
       )}
       {/* the quick run's finish line: on the course's real finale, what the run was worth and the way into the full course */}
-      {quickRun && stop?.quickFinale && mounted && !claimSaid && (
-        <Box role="status" data-course-quick-done="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+      {/* (the camera frames the finale under it: topFor's quickRoom, so it never covers the trophy) */}
+      {quickDone && (
+        <Box ref={quickDoneRef} role="status" data-course-quick-done="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{QUICK_WORDS.finale}</span>
           <Button href={fullCourseHref} size="small" variant="contained" disableElevation data-course-quick-full="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{QUICK_WORDS.continue}</Button>
         </Box>

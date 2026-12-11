@@ -238,6 +238,23 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   assert.match(player, /quickRun && stop\?\.quickFinale && mounted && !claimSaid/)
 })
 
+test('the finish line never stands over the trophy: the finale is framed under it (TEST walk 2026-12-11, 1440 and 390)', () => {
+  const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
+  const compile = read('web/app/imports/api/common/learn/course-compile.mjs')
+  // the finale's trophy is the first thing on its card, framed right under the course bar
+  assert.match(compile, /const trophy = art\('trophy', sceneTokens\(p\)\)\n\s+if \(trophy\) \{ body\.push\(artNote\(id\('badge'\), \(W - 360\) \/ 2, y, 360, 360, trophy\)\)/)
+  // the finish line sits there too (under the bar, centered), so the camera keeps the finale clear of it
+  assert.match(player, /data-course-quick-done="" sx=\{\{ position: 'absolute', top: barHeight \+ 12, \.\.\.CENTERED_NOTE/)
+  assert.match(player, /const QUICK_ROOM = Object\.freeze\(\{ wide: \d+, phone: \d+ \}\)/, 'a room for wide screens and phones until measured')
+  const topFor = player.slice(player.indexOf('topFor: (step) => {'), player.indexOf('},', player.indexOf('topFor: (step) => {')) + 2)
+  assert.match(topFor, /quickRun && step\?\.quickFinale \? \(quickRoomRef\.current \?\? \(phone \? QUICK_ROOM\.phone : QUICK_ROOM\.wide\)\) : 0/, 'the quick finale is framed under the finish line')
+  assert.match(topFor, /return stripRoom \+ quickRoom/, 'the strip\'s room and the finish line\'s add up, never one hiding the other')
+  // measured as it shows and wraps: the note's own height and a 12px gap, and a different room refits the stop
+  assert.match(player, /<Box ref=\{quickDoneRef\} role="status" data-course-quick-done=""/)
+  assert.match(player, /const room = Math\.ceil\(el\.getBoundingClientRect\(\)\.height\) \+ 12/)
+  assert.match(player, /if \(Math\.abs\(room - was\) > 4\) presenter\.current\?\.resize\?\.\(\)/)
+})
+
 test('the deck keeps the quick run: courseTourDeck carries tour.quick, the deck check keeps it on a course tour only', () => {
   const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
   const c = compiled(SEC)
