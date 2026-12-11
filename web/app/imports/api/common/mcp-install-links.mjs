@@ -10,7 +10,7 @@
 //            (https://cursor.com/docs/context/mcp, "Add to Cursor" links)
 //   VS Code  vscode:mcp/install?<URL-encoded JSON {name, type, url}> (vscode-insiders: for Insiders)
 //            (https://code.visualstudio.com/docs/copilot/customization/mcp-servers, install links)
-// MIT, pure, no Meteor and no browser globals: scripts/mcp-install-links.test.mjs.
+// MIT, pure, no Meteor and no browser globals: scripts/agent-onramps.test.mjs.
 
 export const MCP_SERVER_NAME = 'slatebox'
 export const LOCAL_PACKAGE_COMMAND = 'npx -y slatebox-mcp'
@@ -22,9 +22,10 @@ export function mcpUrlOf(origin = 'https://app.slatebox.com') {
   return `${base}/mcp`
 }
 
-// The config is ASCII (URL() punycodes and percent-encodes the address), so btoa takes it as it is.
-const base64 = (text) => (typeof Buffer !== 'undefined' ? Buffer.from(text, 'utf8').toString('base64') : btoa(text))
-const unbase64 = (text) => (typeof Buffer !== 'undefined' ? Buffer.from(text, 'base64').toString('utf8') : atob(text))
+// The config is ASCII (URL() punycodes and percent-encodes the address), so btoa takes it as it is. btoa and atob are
+// globals in browsers and Node 16+; no Buffer reference, so the client bundle pulls in no Buffer shim.
+const base64 = (text) => btoa(text)
+const unbase64 = (text) => atob(text)
 
 /** Cursor's "Add to Cursor" link for the remote server at url. */
 export function cursorInstallLink(url, name = MCP_SERVER_NAME) {

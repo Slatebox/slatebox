@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { forPerson, forPersonLines, savedSomething, slateLinksIn, typedToolResult, typedToolText, PERSON_LINKS_MAX } from '../web/app/server/actions/agent-surface.mjs'
-import { execText } from '../web/app/server/mcp/endpoint.mjs'
+import { createMcpHandler, execText } from '../web/app/server/mcp/endpoint.mjs'
 import { directoryOutput } from '../web/app/server/mcp/directory.mjs'
 import { describeClient } from '../web/app/server/actions/client-render.mjs'
 import { serverCard } from '../web/app/server/mcp/agent-discovery.mjs'
@@ -100,6 +100,49 @@ test('a directory tool: the link is in its text; its lean structuredContent stay
   assert.equal(lean.result.receiptId, undefined)
   assert.match(reply.content[0].text, new RegExp(`open it in Slatebox: ${ORIGIN}/canvas/abc123`))
   assert.match(typedToolText(tool('edit_slate'), output, { origin: ORIGIN }), /open it in Slatebox/)
+})
+
+test('the hosted /mcp names create_slate_invite only where its list shows it: core sends the host to the exec call', async () => {
+  let callHandler
+  let listHandler
+  class Server {
+    setRequestHandler(schema, fn) { if (schema === 'call') callHandler = fn; if (schema === 'list') listHandler = fn }
+    async connect() {}
+    async close() {}
+  }
+  const replies = []
+  class StreamableHTTPServerTransport {
+    async handleRequest(_req, res, body) {
+      if (body.method === 'tools/call') replies.push(await callHandler({ params: body.params }))
+      if (body.method === 'tools/list') replies.push(await listHandler({ params: {} }))
+      res.status(200).json({ jsonrpc: '2.0', id: body.id, result: {} })
+    }
+    async close() {}
+  }
+  const sdk = { Server, StreamableHTTPServerTransport, ListToolsRequestSchema: 'list', CallToolRequestSchema: 'call' }
+  const registry = { get: () => null, run: async () => ({ body: saved({ shareId: 'abc123', revision: 3 }, 'slates.applyOperations') }) }
+  const res = () => {
+    const r = { headers: {}, statusCode: 0, setHeader: (k, v) => { r.headers[k] = v }, status: (c) => { r.statusCode = c; return r }, json: (b) => { r.body = b; return r }, on: () => {}, writeHead: () => {} }
+    return r
+  }
+  const editIn = async (typedTools) => {
+    const handle = createMcpHandler({
+      sdk, registry, manifest: { methods: [] }, tools: exec, version: '1', appOrigin: ORIGIN, typedTools,
+      authenticate: async () => ({ kind: 'agent', userId: 'ann', tokenId: 'tok', scopes: [] }),
+    })
+    replies.length = 0
+    await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} } }, res())
+    await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'edit_slate', arguments: { shareId: 'abc123', plan: { expectedRevision: 2, operations: [] } } } } }, res())
+    return { listed: replies[0].tools.map((t) => t.name), reply: replies[1] }
+  }
+  const core = await editIn('core')
+  assert.ok(!core.listed.includes('create_slate_invite'))
+  assert.deepEqual(core.reply.structuredContent.forPerson.open, [`${ORIGIN}/canvas/abc123`])
+  assert.match(core.reply.content[0].text, /share: Offer to bring their team in: slatebox\.slates\.issueInvite/)
+  assert.doesNotMatch(core.reply.content[0].text, /create_slate_invite/)
+  const all = await editIn('all')
+  assert.ok(all.listed.includes('create_slate_invite'))
+  assert.match(all.reply.content[0].text, /share: Offer to bring their team in: create_slate_invite/)
 })
 
 // Tool descriptions say what a tool does, never what the assistant should do (directory review; tool-metadata.test.js

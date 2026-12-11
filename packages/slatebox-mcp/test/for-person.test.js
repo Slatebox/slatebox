@@ -33,7 +33,7 @@ test("forPerson, its lines and the typed tool text match the hosted server's, ca
         const label = JSON.stringify({ output: output.result, origin, via });
         assert.deepEqual(local.forPerson(output, { origin, via }), hosted.forPerson(output, { origin, via }), label);
         assert.deepEqual(local.forPersonLines(local.forPerson(output, { origin, via })), hosted.forPersonLines(hosted.forPerson(output, { origin, via })), label);
-        assert.equal(local.typedToolText(tool, output, { origin }), hosted.typedToolText(tool, output, { origin }), label);
+        assert.equal(local.typedToolText(tool, output, { origin, via }), hosted.typedToolText(tool, output, { origin, via }), label);
       }
   assert.equal(local.PERSON_LINKS_MAX, hosted.PERSON_LINKS_MAX);
 });
@@ -52,7 +52,23 @@ test("exec and a typed tool on the local server hand the person the link", async
   assert.match(script.content[0].text, /slatebox\.slates\.issueInvite/);
   const typed = await client.callTool({ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } });
   assert.deepEqual(typed.structuredContent.forPerson.open, [`${ORIGIN}/canvas/a1`]);
-  assert.match(typed.content[0].text, /share: Offer to bring their team in: create_slate_invite/);
+  // the core list leaves create_slate_invite out, so the share line names the exec call the host can make
+  assert.match(typed.content[0].text, /share: Offer to bring their team in: slatebox\.slates\.issueInvite/);
+  assert.doesNotMatch(typed.content[0].text, /create_slate_invite/);
   // a run that saved nothing: as before
   assert.equal(execToolResult(saved({ shareId: "a1" }, "slates.get", null), { origin: ORIGIN }).structuredContent.forPerson, undefined);
+});
+
+test("with every typed tool listed, a typed tool's share line names create_slate_invite", async (t) => {
+  const exec = async () => saved({ shareId: "a1", revision: 3 }, "slates.applyOperations");
+  const server = createSlateboxMcpServer({ exec, generated, origin: ORIGIN, typedTools: "all" });
+  const client = new Client({ name: "for-person-test", version: "1.0.0" });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  await client.connect(clientSide);
+  t.after(async () => { await client.close(); await server.close(); });
+  const listed = (await client.listTools()).tools.map((tool) => tool.name);
+  assert.ok(listed.includes("create_slate_invite"));
+  const typed = await client.callTool({ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } });
+  assert.match(typed.content[0].text, /share: Offer to bring their team in: create_slate_invite/);
 });
