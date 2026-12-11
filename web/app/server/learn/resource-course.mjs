@@ -109,6 +109,12 @@ export function creditFor(resource, credit = '', max = 120) {
  * confirmed it). A page from the web is never credited to them: its own author, else its site (creditFor).
  * → { artifacts, spine (the spine's id) }
  */
+/**
+ * A resource's words as the talk and the material judge read them: a slate's source text (slate-source.mjs) without
+ * its note and slate addresses, so a short opening is the slate's own words, not mostly links. Pure. → string
+ */
+export const plainResourceText = (r) => (r?.kind === 'slate' ? withoutNoteAddresses(r?.text) : String(r?.text || ''))
+
 export function providedSources(resources, { now = new Date(), hostedUrl = () => '', credit = '' } = {}) {
   // a slate's source text carries note and slate addresses for the project builder's citations: the writer drafts from
   // its words alone, so no private slate address can reach a course's text
@@ -191,7 +197,7 @@ export const TALK_TOOL = Object.freeze({
 export function talkRequest({ resources, brief = '', message = '', lengths = [], turn = 0 }) {
   const summary = list(resources).map((r, i) => ({
     id: `r${i + 1}`, kind: r.kind, title: words(r.title, 200), by: normalizeByline(r.author) || words(r.site, 120), words: r.words || 0,
-    opening: String(r.text || '').slice(0, RESOURCE_BUILD.talkCharsEach),
+    opening: plainResourceText(r).slice(0, RESOURCE_BUILD.talkCharsEach),
   }))
   return {
     system: promptText('learn.public.talk.system', { lengths: list(lengths).join(', ') || '10', turn }),

@@ -75,7 +75,7 @@ import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from '.
 import { GO_PHRASES, isGoNow, sharedIn } from '../../imports/api/common/learn/course-builder-ui.mjs'
 import { ATTEST_VERSION, ATTEST_WORDS } from '../../imports/api/common/learn/public-course-caps.mjs'
 import { slateCourseSource, drillTargets } from './slate-source.mjs'
-import { RESOURCE_BUILD, basedOnOf, creditsOutlook, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
+import { RESOURCE_BUILD, plainResourceText, basedOnOf, creditsOutlook, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
@@ -409,7 +409,7 @@ export const MATERIAL_OPENING_CHARS = 1_200
 export function materialRequest({ topic, angle = '', asked = '', resources = [] }) {
   const material = JSON.stringify(list(resources).slice(0, RESOURCE_BUILD.maxResources).map((r, i) => ({
     id: `r${i + 1}`, kind: r.kind, title: words(r.title, 200), by: words(r.author || r.site, 120), site: words(r.site, 120), words: r.words || 0,
-    opening: String(r.text || '').slice(0, MATERIAL_OPENING_CHARS),
+    opening: plainResourceText(r).slice(0, MATERIAL_OPENING_CHARS),
   })))
   return { system: promptText('learn.public.material.system'), prompts: userText('learn.public.material.user', { topic, angle, asked: words(asked, ASKED_MAX_CHARS), material }), functions: [withText(MATERIAL_TOOL)], function_call: { name: MATERIAL_TOOL.name } }
 }

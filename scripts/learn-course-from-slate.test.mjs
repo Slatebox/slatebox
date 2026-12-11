@@ -16,7 +16,8 @@ import { outlineRequest, createCourseBuilder } from '../web/app/server/learn/bui
 import { cleanOutline } from '../web/app/imports/api/common/learn/course-build.mjs'
 import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { createResourceReader } from '../web/app/server/learn/resource-reader.mjs'
-import { hostedSourcePage, providedSources } from '../web/app/server/learn/resource-course.mjs'
+import { hostedSourcePage, providedSources, talkRequest } from '../web/app/server/learn/resource-course.mjs'
+import { materialRequest } from '../web/app/server/learn/public-builder.mjs'
 import { resolvePublicCourseCaps } from '../web/app/imports/api/common/learn/public-course-caps.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
 import { DRAFT, world as builderWorld } from './public-builder-fixture.mjs'
@@ -207,6 +208,17 @@ test('resource: a slate read with its source keeps note ids; its words and check
   assert.doesNotMatch(shown, /cite a fact by the address/, 'nor the agent\'s instruction')
   assert.doesNotMatch(withoutNoteAddresses(s.text), /\/canvas\//)
   assert.ok(providedSources([{ _id: 'r1', ...r }], { hostedUrl: (id) => `${ORIGIN}/courses/sources/${id}` }).artifacts.every((a) => !/\/canvas\//.test(a.excerpt)), 'the writer drafts from the words alone')
+})
+
+test('resource: the talk and the material judge read the slate\'s own words in their short opening, not its note addresses', () => {
+  const r = createResourceReader().fromSlate({ slateId: 'slate-db-id', title: 'Checkout architecture', nodes: ARCH_SLATE.nodes, source: source() }).resource
+  const talk = JSON.parse(JSON.parse(JSON.stringify(talkRequest({ resources: [r] }).prompts[0].content[0].text)).match(/\[\{.*\}\]/s)[0])
+  assert.doesNotMatch(talk[0].opening, /\/canvas\/|cite a fact by the address/, 'the talk reads words, not links')
+  assert.match(talk[0].opening, /Checkout API/)
+  const judged = materialRequest({ topic: 'checkout', resources: [r] })
+  const text = JSON.stringify(judged.prompts)
+  assert.doesNotMatch(text, /\/canvas\//, 'the material judge reads words, not links')
+  assert.match(text, /Checkout API/)
 })
 
 const RESOURCE_DRAFT = (() => {
