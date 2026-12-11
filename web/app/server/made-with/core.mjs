@@ -1,6 +1,7 @@
 // The "Made with Slatebox" mark's one server setting, without Meteor (imports/api/common/made-with.mjs
-// says where the mark shows). Slatebox Cloud always shows it; a self-hosted server's administrator
-// may hide it. The choice is one systemSettings row ({ _id: 'madeWithMark', hidden, by, at }).
+// says where the mark shows). Slatebox Cloud always shows it; a self-hosted server shows it only once its administrator
+// turns it on. The choice is one systemSettings row ({ _id: 'madeWithMark', hidden, by, at }): hidden false is on; no
+// row, or one that cannot be read, is off.
 //
 // createMadeWith({ cloud, rows, isServerAdmin, now, ttlMs }):
 // - cloud: whether this server is Slatebox Cloud;
@@ -22,7 +23,7 @@ export function createMadeWith({ cloud = false, rows, isServerAdmin, now = Date.
     if (cloud) return false
     if (cached && now() - cached.at < ttlMs) return cached.hidden
     const row = await rows.read().catch(() => null)
-    cached = { at: now(), hidden: row?.hidden === true }
+    cached = { at: now(), hidden: row?.hidden !== false }
     return cached.hidden
   }
   return {
@@ -32,7 +33,7 @@ export function createMadeWith({ cloud = false, rows, isServerAdmin, now = Date.
       if (userId && policy.canHide && (await isServerAdmin(userId))) return { enabled: policy.enabled, canHide: true }
       return { enabled: policy.enabled }
     },
-    /** A self-hosted server's administrator shows or hides the mark. Cloud refuses. */
+    /** A self-hosted server's administrator turns the mark on (false) or off (true). Cloud refuses. */
     async setHidden(userId, value) {
       if (cloud) throw new MadeWithError('cloud', 'Slatebox Cloud always shows the mark.')
       if (typeof value !== 'boolean') throw new MadeWithError('bad_request', 'Say whether to hide the mark.')

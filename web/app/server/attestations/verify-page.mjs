@@ -4,6 +4,7 @@
 // canonical JSON, and compared with the record. Pure HTML; the page's one script runs under a
 // nonce and reaches no address. data-cfasync="false": Cloudflare's Rocket Loader would otherwise
 // swap it for its own loader, which the page's policy refuses, and the check would never run.
+import { MADE_WITH_REF, madeWithLinkHtml } from '../../imports/api/common/made-with.mjs'
 import { SHARE_CARD_SIZE, linkedInFields, linkedInShareUrl, readmeMarkdown, shareCardUrl, suggestedPost } from '../../imports/api/common/learn/badge-share.mjs'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -82,8 +83,8 @@ a { color: #1f6feb; }
 `
 
 /** The page for a record (core.mjs get), or for a course certificate (server/learn/certificates.mjs publicRecord). */
-export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false } = {}) {
-  if (record?.kind === 'certificate') return certificatePage(record, { nonce, appName, badge, shareCard })
+export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false } = {}) {
+  if (record?.kind === 'certificate') return certificatePage(record, { nonce, appName, badge, shareCard, madeWith })
   const chain = record.chainOk === false
     ? '<span class="badge warn">The chain of sign-offs on this slate does not check out</span>'
     : '<span class="badge good">Unbroken</span>'
@@ -181,6 +182,30 @@ export function shareLinks(record) {
   return [{ id: 'share-linkedin', label: 'Share on LinkedIn', href: linkedIn.href }, { id: 'share-x', label: 'Post on X', href: x.href }]
 }
 
+/**
+ * A library course's own page for whoever checks its certificate ("Take this course"), tagged like the mark
+ * (ref=made-with, from=certificate) so the funnel counts it; null for a course that is not a library item (a project's).
+ */
+export function takeCoursePath(record) {
+  const itemId = (/^lib:(.+)$/.exec(String(record?.course?.projectId || '')) || [])[1]
+  if (!itemId) return null
+  return `/library/${encodeURIComponent(itemId)}?${new URLSearchParams({ ref: MADE_WITH_REF, from: 'certificate' })}`
+}
+
+/**
+ * The certificate's foot for whoever checks it: Take this course (a library course) and "Made with Slatebox · Make your
+ * own" when this server shows the mark (made-with.mjs). '' for a revoked certificate, or with neither.
+ */
+export function certificateFoot(record, { madeWith = false } = {}) {
+  if (record?.revoked) return ''
+  const take = takeCoursePath(record)
+  const parts = [
+    take && `<a id="take-course" href="${esc(take)}" rel="noopener">Take this course</a>`,
+    madeWith && madeWithLinkHtml('certificate'),
+  ].filter(Boolean)
+  return parts.length ? `<p id="made-with" class="made-with">${parts.join('')}</p>` : ''
+}
+
 /** The line under a certificate's heading: the course, who issued it and who verified it ("verified by slatebox.com"). */
 export function issuedByLine(record) {
   return `${record.course?.title} · issued by ${record.issuedBy?.name || record.issuer}${record.issuedBy?.verifiedBy ? ` · verified by ${record.issuedBy.verifiedBy}` : ''}`
@@ -199,7 +224,7 @@ export function linkedInFieldsPanel(record) {
 }
 
 /** A certificate's page. badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline. shareCard: its share card (/verify/<id>/share.png) is served. */
-export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false } = {}) {
+export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false } = {}) {
   const lapsed = record.expired === true
   const status = credentialStatus(record)
   const signed = record.credential && record.credentialCheck
@@ -267,6 +292,8 @@ ${preview}
 .fields { margin: 0 0 1.5rem; }
 .fields summary { cursor: pointer; font-weight: 600; }
 .fields dl { margin: .75rem 0 0; }
+.made-with { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: 2rem 0 0; padding-top: 1rem; border-top: 1px solid rgba(127,127,127,.3); }
+.made-with a { display: inline-block; padding: .5rem 0; }
 </style>
 </head>
 <body data-url="${esc(record.verifyUrl)}">
@@ -281,6 +308,7 @@ ${linkedInFieldsPanel(record)}
 ${readme}
 <p class="small">The record's hash covers who earned it, the course version and its content, the score and the dates. Each certificate for this course is chained to the one before it, and the course team's activity log keeps an entry for each, so a changed or removed certificate shows here.</p>
 ${signed ? `<p class="small">The signed credential is checked on this server against the issuer's published key (<code>${esc(record.credentialCheck.issuer)}</code>, its DID document) and its revocation list. Any Open Badges 3.0 verifier can check the downloaded file, or the badge with the credential baked in, the same way.</p>` : ''}
+${certificateFoot(record, { madeWith })}
 </main>
 <script nonce="${esc(nonce)}" data-cfasync="false">${CERT_SCRIPT}</script>
 </body>

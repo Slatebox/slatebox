@@ -30,7 +30,8 @@ const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.prese
 // loadingLabel: what a screen reader hears while it loads (a library item says what it is: "Loading infographic")
 // ending({ replay }): what the deck's last step shows over the stage once the viewer gets there (a library item's next
 // step, LibraryNext.jsx LibraryPlayEnd); nothing by default.
-export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null }) {
+// copyTo: a library deck's Copy this, beside "Made with Slatebox" (Present.jsx libraryCopyPath); none for a slate's own.
+export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null, copyTo = null }) {
   const refMethods = useRef(null)
   const containerRef = useRef(null)
   const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
@@ -298,7 +299,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       {!(drawn && published) && !stageFailed && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
       <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published)}
-        placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} tone="dark" zIndex={11} />
+        placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} tone="dark" zIndex={11} copyTo={copyTo} />
       <BasePresent
         ref={refMethods}
         containerRef={containerRef}

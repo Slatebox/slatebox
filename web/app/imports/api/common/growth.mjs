@@ -18,6 +18,7 @@
 //   the Growth page's counts.
 
 import { FOUND_US_STEPS } from './found-us.mjs'
+import { MADE_WITH_REF, madeWithSurface } from './made-with.mjs'
 
 export const GROWTH_STORAGE_KEY = 'sb-growth'
 /** The address parameter that marks our own probe and test traffic (?probe=1). */
@@ -580,6 +581,9 @@ export function referrerHost(referrer) {
  * - else a shared slate or presentation opened straight from a link ('shared-link');
  * - else 'direct'.
  * A tag that does not clean is 'other', and still a landing.
+ * "Made with Slatebox · Make your own" (made-with.mjs: ref=made-with&from=<surface>): with no utm_campaign, the surface
+ * it was pressed on is the campaign (share, embed, present, follow, library, course, certificate, room), so the funnel
+ * says which shared surface brings people; an unknown surface is none.
  * With ?probe=1 the result also says probe: true (our own probe and test traffic).
  */
 export function sourceFromLocation({ search = '', path = '/', referrer = '' } = {}) {
@@ -590,7 +594,7 @@ export function sourceFromLocation({ search = '', path = '/', referrer = '' } = 
     params = new URLSearchParams()
   }
   const raw = params.get('ref') ?? params.get('utm_source')
-  const campaign = cleanLabel(params.get('utm_campaign') ?? '') || null
+  const campaign = cleanLabel(params.get('utm_campaign') ?? '') || (raw === MADE_WITH_REF ? madeWithSurface(params.get('from')) : null) || null
   const probe = params.get(PROBE_PARAM) === '1' ? { probe: true } : {}
   if (raw !== null && raw.trim()) return { source: cleanLabel(raw) || OTHER, campaign, tagged: true, ...probe }
   const host = referrerHost(referrer)

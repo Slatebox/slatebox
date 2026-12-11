@@ -1,35 +1,66 @@
-// The "Made with Slatebox" mark on what people share (owner, 2026-11-27), without Meteor:
-// - the words and the link (slatebox.com, ref=made-with, from=<surface>, a new tab, rel noopener);
-// - who sees it: an embed always; a share link, a published presentation, a live follow and a library
-//   item for anyone outside the slate's team; never the owner or their team on their own canvas;
-// - Cloud always shows it; a self-hosted server's administrator may hide it, nobody else may, and
-//   the admin copy says nothing about prices, plans or payments;
-// - every shared surface draws it.
+// The "Made with Slatebox · Make your own" mark on what people share (owner, 2026-11-27; the loop, 2026-12-11), without
+// Meteor:
+// - the words and the link (this server's /new, ref=made-with, from=<surface>; a new tab, or the whole tab from inside
+//   a frame; rel noopener);
+// - who sees it: an embed always; a share link, a published presentation, a live follow, a library item and a course
+//   for anyone outside the slate's team; never the owner or their team on their own canvas, nor a course's author;
+// - Cloud always shows it; a self-hosted server only once its administrator turns it on, nobody else may, and the
+//   admin copy says nothing about prices, plans or payments;
+// - every shared surface draws it: the canvas, presentations, follow, library items and their full view, courses,
+//   certificates (/verify) and Join by phone (/j);
+// - the funnel counts it: source 'made-with', campaign the surface; the found-us card guesses "A shared slate";
+//   admin.growth live.madeWith readout counts by surface.
 // Run: node --test scripts/made-with.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import * as made from '../web/app/imports/api/common/made-with.mjs'
 import { createMadeWith, MadeWithError } from '../web/app/server/made-with/core.mjs'
+import { madeWithReadout } from '../web/app/server/made-with/readout.mjs'
+import { sourceFromLocation } from '../web/app/imports/api/common/growth.mjs'
+import { FOUND_US_SHARED_REFS, foundUsGuess } from '../web/app/imports/api/common/found-us.mjs'
+import { certificateFoot, certificatePage, takeCoursePath } from '../web/app/server/attestations/verify-page.mjs'
+import { phonePage } from '../web/app/server/rooms/phone-page.mjs'
+import { linkedInAddUrl, linkedInFields } from '../web/app/imports/api/common/learn/badge-share.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const NO_MONEY = /trial|unlock|upgrade|\bPro\b|Business|\$\s?\d|price|pay(ment)?s?\b|stripe|plan\b|plans\b|subscri/i
+const ORIGIN = 'https://app.example'
 
-test('the words and the link', () => {
-  assert.equal(made.MADE_WITH_TEXT, 'Made with Slatebox · free and open source')
+test('the words and the link: this server\'s /new, tagged with where it was pressed', () => {
+  assert.equal(made.MADE_WITH_TEXT, 'Made with Slatebox · Make your own')
+  assert.deepEqual([...made.MADE_WITH_SURFACES], ['share', 'embed', 'present', 'follow', 'library', 'course', 'certificate', 'room'])
   for (const surface of made.MADE_WITH_SURFACES) {
-    const url = new URL(made.madeWithHref(surface))
-    assert.equal(url.origin, 'https://slatebox.com')
-    assert.equal(url.pathname, '/')
+    const href = made.madeWithHref(surface)
+    assert.ok(href.startsWith('/new?'), 'a path on this server, never another origin')
+    const url = new URL(href, ORIGIN)
+    assert.equal(url.origin, ORIGIN)
+    assert.equal(url.pathname, '/new')
     assert.equal(url.searchParams.get('ref'), 'made-with')
     assert.equal(url.searchParams.get('from'), surface)
   }
-  assert.equal(made.madeWithHref('share'), 'https://slatebox.com/?ref=made-with&from=share')
-  assert.equal(new URL(made.madeWithHref('anything else')).searchParams.get('from'), 'share', 'an unknown surface never reaches the link')
-  assert.deepEqual([...made.MADE_WITH_SURFACES], ['share', 'embed', 'present', 'follow', 'library'])
+  assert.equal(made.madeWithHref('share'), '/new?ref=made-with&from=share')
+  assert.equal(new URL(made.madeWithHref('anything else'), ORIGIN).searchParams.get('from'), 'share', 'an unknown surface never reaches the link')
+  assert.equal(made.madeWithHref('<script>'), '/new?ref=made-with&from=share')
+  assert.equal(made.madeWithSurface('course'), 'course')
+  assert.equal(made.madeWithSurface('admin'), null)
 })
 
-test('who sees it: outsiders and embeds; never the owner or their team on their own canvas', () => {
+test('the link opens the whole tab from inside a frame, else a new tab', () => {
+  assert.equal(made.madeWithTarget(true), '_top')
+  assert.equal(made.madeWithTarget(false), '_blank')
+  const top = {}
+  top.self = top
+  top.top = top
+  assert.equal(made.inFrame(top), false, 'a page of its own')
+  assert.equal(made.inFrame({ self: {}, top: {} }), true, 'framed by another page')
+  const hidden = { self: {} }
+  Object.defineProperty(hidden, 'top', { get() { throw new Error('cross-origin') } })
+  assert.equal(made.inFrame(hidden), true, 'a frame that hides its top is a frame')
+  assert.equal(made.inFrame(undefined), false, 'no window (the server)')
+})
+
+test('who sees it: a viewer who is not a member; never the owner, their team, an editor or a course\'s author', () => {
   const show = made.showMadeWith
   assert.equal(show({ surface: 'share' }), true, 'a guest on a share link')
   assert.equal(show({ surface: 'share', isOwner: true }), false, 'the owner editing their slate')
@@ -40,20 +71,25 @@ test('who sees it: outsiders and embeds; never the owner or their team on their 
   assert.equal(show({ surface: 'follow', sameTeam: true }), false, 'following a teammate')
   assert.equal(show({ surface: 'follow' }), true, 'following someone from another team')
   assert.equal(show({ surface: 'library' }), true)
-  assert.equal(show({ surface: 'share', enabled: false }), false, 'hidden by a self-hosted admin')
+  assert.equal(show({ surface: 'course' }), true, 'a learner')
+  assert.equal(show({ surface: 'course', isOwner: true }), false, 'the course\'s author')
+  assert.equal(show({ surface: 'share', enabled: false }), false, 'a self-hosted server that has not turned it on')
   assert.equal(show({ surface: 'embed', enabled: false }), false)
   assert.equal(show({ surface: 'editor' }), false, 'no surface outside the list')
-  assert.equal(show({ surface: 'share', editing: true }), false, 'someone from another team editing through an edit link')
+  assert.equal(show({ surface: 'share', editing: true }), false, 'a member of the slate editing through an edit link')
   assert.equal(show({ surface: 'follow', loading: true }), false, 'the viewer\'s account not loaded yet: could be a teammate')
   assert.equal(show({ surface: 'share', loading: true }), false)
   assert.equal(made.canvasSurface({ embedded: true }), 'embed')
   assert.equal(made.canvasSurface({}), 'share')
 })
 
-test('Cloud always shows it; a self-hosted server shows it until its administrator hides it', () => {
+test('Cloud always shows it; a self-hosted server only once its administrator turns it on', () => {
   assert.deepEqual(made.madeWithPolicy({ cloud: true, hidden: true }), { enabled: true, canHide: false })
-  assert.deepEqual(made.madeWithPolicy({ cloud: false }), { enabled: true, canHide: true })
+  assert.deepEqual(made.madeWithPolicy({ cloud: true }), { enabled: true, canHide: false })
+  assert.deepEqual(made.madeWithPolicy({ cloud: false }), { enabled: false, canHide: true }, 'off by default on a self-hosted server')
   assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: true }), { enabled: false, canHide: true })
+  assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: false }), { enabled: true, canHide: true }, 'turned on')
+  assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: 'no' }), { enabled: false, canHide: true }, 'only false turns it on')
 })
 
 function memoryRows(start = null) {
@@ -75,22 +111,30 @@ test('the server: Cloud refuses to hide it, whoever asks', async () => {
   assert.equal(store.row.hidden, true, 'nothing written')
 })
 
-test('the server: a self-hosted administrator hides and shows it; members, guests and the signed-out cannot', async () => {
+test('the server: a self-hosted administrator turns it on and off; members, guests and the signed-out cannot', async () => {
   const store = memoryRows()
   let clock = 1_000
   const service = createMadeWith({ cloud: false, rows: store.rows, isServerAdmin: admins(['root']), now: () => clock })
-  assert.deepEqual(await service.status(null), { enabled: true }, 'shown by default')
-  assert.deepEqual(await service.status('root'), { enabled: true, canHide: true }, 'the administrator learns it can be hidden')
-  assert.deepEqual(await service.status('member'), { enabled: true }, 'a member does not')
+  assert.deepEqual(await service.status(null), { enabled: false }, 'off by default')
+  assert.deepEqual(await service.status('root'), { enabled: false, canHide: true }, 'the administrator learns it can be turned on')
+  assert.deepEqual(await service.status('member'), { enabled: false }, 'a member does not')
   for (const who of [null, 'member', 'guest'])
-    await assert.rejects(service.setHidden(who, true), (error) => error.code === 'forbidden', String(who))
+    await assert.rejects(service.setHidden(who, false), (error) => error.code === 'forbidden', String(who))
+  assert.equal(store.row, null, 'nothing written')
   await assert.rejects(service.setHidden('root', 'yes'), (error) => error.code === 'bad_request')
-  assert.deepEqual(await service.setHidden('root', true), { enabled: false, canHide: true })
-  assert.equal(store.row.hidden, true)
+  assert.deepEqual(await service.setHidden('root', false), { enabled: true, canHide: true })
+  assert.equal(store.row.hidden, false)
   assert.equal(store.row.by, 'root')
-  assert.deepEqual(await service.status(null), { enabled: false }, 'every shared page now leaves it out')
-  await service.setHidden('root', false)
-  assert.deepEqual(await service.status(null), { enabled: true })
+  assert.deepEqual(await service.status(null), { enabled: true }, 'every shared page now shows it')
+  await service.setHidden('root', true)
+  assert.deepEqual(await service.status(null), { enabled: false })
+})
+
+test('the server: a server turned on before keeps it on (a stored hidden: false); one hidden before stays hidden', async () => {
+  const on = createMadeWith({ cloud: false, rows: memoryRows({ hidden: false }).rows, isServerAdmin: admins([]) })
+  assert.deepEqual(await on.status(null), { enabled: true })
+  const off = createMadeWith({ cloud: false, rows: memoryRows({ hidden: true }).rows, isServerAdmin: admins([]) })
+  assert.deepEqual(await off.status(null), { enabled: false })
 })
 
 test('the server: status reads the row at most once per 30 seconds (every shared page asks)', async () => {
@@ -104,9 +148,10 @@ test('the server: status reads the row at most once per 30 seconds (every shared
   assert.equal(store.reads, 2)
 })
 
-test('the server: an unreadable row still shows the mark', async () => {
-  const service = createMadeWith({ cloud: false, rows: { read: async () => { throw new Error('down') }, write: async () => {} }, isServerAdmin: admins([]) })
-  assert.deepEqual(await service.status(null), { enabled: true })
+test('the server: an unreadable row is the default (off on a self-hosted server, on for Cloud)', async () => {
+  const down = { read: async () => { throw new Error('down') }, write: async () => {} }
+  assert.deepEqual(await createMadeWith({ cloud: false, rows: down, isServerAdmin: admins([]) }).status(null), { enabled: false })
+  assert.deepEqual(await createMadeWith({ cloud: true, rows: down, isServerAdmin: admins([]) }).status(null), { enabled: true })
 })
 
 test('the admin copy (self-host only) says nothing about money', () => {
@@ -114,15 +159,19 @@ test('the admin copy (self-host only) says nothing about money', () => {
   assert.doesNotMatch(read('imports/ui/pages/admin/MadeWithCard.jsx'), NO_MONEY)
 })
 
-test('the mark: a link to slatebox.com in a new tab, rel noopener, with the words and an accessible name', () => {
+test('the mark: a link to /new, the whole tab in a frame, rel noopener, with the words and an accessible name', () => {
   const src = read('imports/ui/components/MadeWithSlatebox.jsx')
-  assert.match(src, /href=\{madeWithHref\(surface\)\}/)
-  assert.match(src, /target="_blank"/)
-  assert.match(src, /rel="noopener"/)
+  assert.match(src, /href=\{madeWithHref\(surface\)\} target=\{target\} rel="noopener"/)
+  assert.match(src, /const target = madeWithTarget\(framed\)/)
+  assert.match(src, /useState\(\(\) => inFrame\(\)\)/)
   assert.match(src, /aria-label=\{MADE_WITH_LABEL\}/)
   assert.match(src, /\{MADE_WITH_TEXT\}/)
   assert.match(src, /enabled !== true\) return null/, 'drawn only once the server says it is on')
+  assert.match(src, /\(answer\) => answer\?\.enabled === true,\n\s+\(\) => \{ asked = null; return false \},/, 'only an answer that says on draws it; a failed ask leaves it off')
   assert.match(src, /dark \?/, 'its own light and dark colors')
+  assert.match(src, /'@media print': \{ display: 'none' \}/, 'never on a print or a PDF made by printing')
+  assert.match(src, /\{copyTo && \(/, 'Copy this only where the surface hands in a copy address')
+  assert.match(src, /data-made-with-copy=\{surface\}/)
 })
 
 test('every shared surface draws it', () => {
@@ -131,28 +180,149 @@ test('every shared surface draws it', () => {
   assert.match(canvas, /isOwner: Boolean\(viewer\.userId && viewer\.userId === /, 'the canvas knows its owner')
   assert.match(canvas, /sameTeam: Boolean\(viewer\.orgId && viewer\.orgId === slateOrgId\.current\)/, 'and the team')
   assert.match(canvas, /canvasSurface\(\{ embedded: embeddedView \}\)/)
-  assert.match(read('imports/ui/components/PresentPublishedSlate.jsx'), /<MadeWithSlatebox surface=\{curPresentation\.isEmbedded \? 'embed' : 'present'\}/)
-  assert.doesNotMatch(read('imports/ui/components/PresentPublishedSlate.jsx'), /Built with/, 'one mark, not two')
+  const published = read('imports/ui/components/PresentPublishedSlate.jsx')
+  assert.match(published, /<MadeWithSlatebox surface=\{curPresentation\.isEmbedded \? 'embed' : 'present'\}/)
+  assert.match(published, /copyTo=\{copyTo\} \/>/, 'a library deck has Copy this beside it')
+  assert.doesNotMatch(published, /Built with/, 'one mark, not two')
   assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /<MadeWithSlatebox surface="follow" show=\{madeWith\}/)
   assert.match(read('imports/ui/pages/LibraryItem.jsx'), /<MadeWithSlatebox surface="library"/)
+  assert.match(read('imports/ui/pages/LibrarySlateView.jsx'), /\{content && <MadeWithSlatebox surface="library" \/>\}/, 'the full view too')
+  assert.match(read('imports/ui/components/learn/CourseSlatePlayer.jsx'), /<MadeWithSlatebox surface="course" show=\{Boolean\(mounted && !failed && !state\.item\.byYou\)\}/, 'a course, for everyone but its author')
+  assert.match(read('server/learn/enrollments.mjs'), /item\.authorId === learner\.userId && \{ byYou: true \}/, 'the player learns who wrote it')
   assert.match(read('imports/ui/pages/AdminTools.jsx'), /<MadeWithCard \/>/)
   assert.match(read('server/main.js'), /import '\.\/made-with\/meteor'/)
+  assert.match(read('server/attestations/meteor.js'), /madeWith: \(\) => madeWith\.status\(\)\.then\(\(answer\) => answer\?\.enabled === true\)/)
+  assert.match(read('server/rooms/meteor.js'), /madeWith: \(\) => madeWith\.status\(\)\.then\(\(answer\) => answer\?\.enabled === true\)/)
   const constants = read('imports/api/common/constants.js')
   assert.match(constants, /madeWith: \{\s+status: 'madeWith\.status',\s+setHidden: 'madeWith\.setHidden',/)
+})
+
+test('a library deck\'s Copy this: its page\'s ?copy=1 (Open a copy), never for a course or no item', async () => {
+  const src = read('imports/ui/pages/Present.jsx')
+  assert.match(src, /export const libraryCopyPath = \(item\) => \(item && item\.kind !== 'course' \? `\/library\/\$\{encodeURIComponent\(item\.slug \|\| item\.id\)\}\?copy=1` : null\)/)
+  assert.match(src, /copyTo=\{libraryCopyPath\(libraryItem\)\}/)
 })
 
 test('the presenter\'s own player (PresentSlate) has no mark: it is the owner\'s view', () => {
   assert.doesNotMatch(read('imports/ui/components/PresentSlate.jsx'), /MadeWithSlatebox/)
 })
 
-test('a self-hosted server\'s own embed page (/embed/<shareId>) has the mark in a strip under the picture, unless hidden', () => {
+test('a self-hosted server\'s own embed page (/embed/<shareId>) has the mark in a strip under the picture, once turned on', () => {
   const strip = made.madeWithStripHtml('embed')
-  assert.match(strip, /href="https:\/\/slatebox\.com\/\?ref=made-with&amp;from=embed"/)
-  assert.match(strip, /target="_blank" rel="noopener"/)
-  assert.match(strip, />Made with Slatebox · free and open source<\/a>/)
+  assert.match(strip, /href="\/new\?ref=made-with&amp;from=embed"/)
+  assert.match(strip, /target="_top" rel="noopener"/, 'an embed opens the whole tab, not the small frame')
+  assert.match(strip, />Made with Slatebox · Make your own<\/a>/)
   assert.match(made.MADE_WITH_STRIP_STYLE, /prefers-color-scheme:dark/, 'readable in light and dark')
   const hooks = read('server/apiHooks.js')
-  assert.match(hooks, /const mark = \(await madeWith\.status\(\)/)
+  assert.match(hooks, /const mark = \(await madeWith\.status\(\)\.catch\(\(\) => \(\{ enabled: false \}\)\)\)\.enabled/, 'an unreadable setting is the default: off')
   assert.match(hooks, /calc\(100vh - \$\{MADE_WITH_STRIP_PX\}px\)/, 'the picture leaves the strip its room: the mark covers none of it')
   assert.match(hooks, /\$\{mark \? madeWithStripHtml\('embed'\) : ''\}/)
+})
+
+test('the server-drawn link escapes and keeps only known surfaces', () => {
+  const link = made.madeWithLinkHtml('room')
+  assert.match(link, /^<a href="\/new\?ref=made-with&amp;from=room" target="_blank" rel="noopener" aria-label="Made with Slatebox\. Make your own slate\." data-made-with="room">Made with Slatebox · Make your own<\/a>$/)
+  assert.match(made.madeWithLinkHtml('"><img>'), /from=share" target="_blank"/)
+  assert.doesNotMatch(made.madeWithLinkHtml('"><img>'), /<img>/)
+  assert.match(made.madeWithLinkHtml('embed', { target: '_top' }), /target="_top"/)
+  assert.match(made.madeWithLinkHtml('embed', { target: 'javascript:' }), /target="_blank"/)
+})
+
+const certificate = (over = {}) => ({
+  kind: 'certificate', certificateId: 'c1', verifyUrl: 'https://app.example/verify/c1', issuedAt: '2026-12-01T00:00:00Z', issuer: 'Slatebox',
+  learner: { name: 'Ada' }, course: { projectId: 'lib:intro-to-maps', title: 'Intro to maps', version: 3 }, badge: { name: 'Map reader' },
+  score: { score: 3, max: 3, percent: 100 }, badgeUrls: { svg: '/b.svg', png: '/b.png' }, linkedInUrl: 'https://www.linkedin.com/profile/add?x=1',
+  ...over,
+})
+
+test('a certificate\'s page: Take this course and the mark for whoever checks it', () => {
+  assert.equal(takeCoursePath(certificate()), '/library/intro-to-maps?ref=made-with&from=certificate')
+  assert.equal(takeCoursePath(certificate({ course: { projectId: 'p123', title: 'A project course' } })), null, 'a project\'s course has no public page')
+  const on = certificateFoot(certificate(), { madeWith: true })
+  assert.match(on, /<a id="take-course" href="\/library\/intro-to-maps\?ref=made-with&amp;from=certificate" rel="noopener">Take this course<\/a>/)
+  assert.match(on, /<a href="\/new\?ref=made-with&amp;from=certificate" target="_blank" rel="noopener"/)
+  const off = certificateFoot(certificate(), { madeWith: false })
+  assert.match(off, /Take this course/)
+  assert.doesNotMatch(off, /data-made-with/, 'a self-hosted server that has not turned it on')
+  assert.equal(certificateFoot(certificate({ revoked: true }), { madeWith: true }), '', 'never on a revoked certificate')
+  assert.equal(certificateFoot(certificate({ course: { projectId: 'p1' } }), { madeWith: false }), '')
+  const page = certificatePage(certificate(), { nonce: 'n', madeWith: true })
+  assert.match(page, /<p id="made-with" class="made-with">/)
+  assert.match(page, /\.made-with a \{ display: inline-block; padding: \.5rem 0; \}/, 'a finger-sized target')
+  assert.doesNotMatch(certificatePage(certificate(), { nonce: 'n' }), /data-made-with=/, 'off unless the server says on')
+})
+
+test('a certificate\'s Add to LinkedIn: the profile address with its certUrl back to the verify page', () => {
+  const view = certificate({ expiresAt: '2027-12-01T00:00:00Z' })
+  const url = new URL(linkedInAddUrl(view, { organizationId: '10812745' }))
+  assert.equal(url.origin + url.pathname, 'https://www.linkedin.com/profile/add')
+  assert.equal(url.searchParams.get('startTask'), 'CERTIFICATION_NAME')
+  assert.equal(url.searchParams.get('certUrl'), 'https://app.example/verify/c1')
+  assert.equal(url.searchParams.get('certId'), 'c1')
+  assert.equal(url.searchParams.get('name'), 'Map reader')
+  assert.equal(url.searchParams.get('organizationId'), '10812745')
+  assert.equal(url.searchParams.get('issueYear'), '2026')
+  assert.equal(url.searchParams.get('issueMonth'), '12')
+  assert.equal(linkedInFields(url.href).find((f) => f.key === 'url').value, 'https://app.example/verify/c1')
+  const page = certificatePage({ ...view, linkedInUrl: url.href }, { nonce: 'n' })
+  assert.match(page, /<a id="linkedin" href="https:\/\/www\.linkedin\.com\/profile\/add\?[^"]*certUrl=https%3A%2F%2Fapp\.example%2Fverify%2Fc1/)
+  assert.match(page, /id="share-linkedin"/, 'and Share on LinkedIn')
+  assert.match(page, /id="share-x"/, 'and Post on X')
+})
+
+test('Join by phone: the mark at the page\'s foot when this server shows it, a path on this server only', () => {
+  const on = phonePage({ nonce: 'n', script: '', madeWith: true })
+  assert.match(on, /<p class="made-with"><a href="\/new\?ref=made-with&amp;from=room" target="_blank" rel="noopener"/)
+  assert.doesNotMatch(on.replace(/https?:\/\/[^"\s]*w3\.org[^"\s]*/g, ''), /href="https?:/, 'no other origin')
+  assert.doesNotMatch(phonePage({ nonce: 'n', script: '' }), /data-made-with/, 'off by default')
+  const src = read('server/rooms/phone-page.mjs')
+  assert.match(src, /const mark = await Promise\.resolve\(\)\.then\(madeWith\)\.then\(\(shown\) => shown === true, \(\) => false\)/, 'a failed read leaves it off')
+})
+
+test('the funnel counts it: source made-with, campaign the surface it was pressed on', () => {
+  for (const surface of made.MADE_WITH_SURFACES) {
+    const url = new URL(made.madeWithHref(surface), ORIGIN)
+    assert.deepEqual(sourceFromLocation({ search: url.search, path: url.pathname }), { source: 'made-with', campaign: surface, tagged: true })
+  }
+  assert.deepEqual(sourceFromLocation({ search: '?ref=made-with&from=nope', path: '/new' }), { source: 'made-with', campaign: null, tagged: true }, 'an unknown surface is no campaign')
+  assert.deepEqual(sourceFromLocation({ search: '?ref=made-with&from=share&utm_campaign=launch', path: '/new' }).campaign, 'launch', 'utm_campaign still wins')
+  assert.equal(sourceFromLocation({ search: '?ref=hn&from=share', path: '/new' }).campaign, null, 'from means nothing on another tag')
+  const take = new URL(takeCoursePath(certificate()), ORIGIN)
+  assert.deepEqual(sourceFromLocation({ search: take.search, path: take.pathname }), { source: 'made-with', campaign: 'certificate', tagged: true })
+})
+
+test('the found-us card starts with "A shared slate or invite" for someone the mark brought', () => {
+  assert.deepEqual([...FOUND_US_SHARED_REFS], [made.MADE_WITH_REF])
+  assert.equal(foundUsGuess('made-with'), 'shared')
+  assert.equal(foundUsGuess('Made-With'), 'shared')
+  assert.equal(foundUsGuess('hn'), 'hn', 'the launch guesses are unchanged')
+  assert.equal(foundUsGuess('direct'), null)
+})
+
+test('the readout (admin.growth live.madeWith, the launch watch): counts by surface, today and the week, made-with only', () => {
+  const now = Date.parse('2026-12-11T15:00:00Z')
+  const rows = [
+    { day: '2026-12-11', source: 'made-with', campaign: 'share', step: 'landing', n: 4 },
+    { day: '2026-12-11', source: 'made-with', campaign: 'share', step: 'signup', n: 1 },
+    { day: '2026-12-11', source: 'made-with', campaign: 'present', step: 'landing', n: 2 },
+    { day: '2026-12-08', source: 'made-with', campaign: 'certificate', step: 'visit', n: 3 },
+    { day: '2026-12-01', source: 'made-with', campaign: 'share', step: 'landing', n: 50 },
+    { day: '2026-12-11', source: 'hn', campaign: 'share', step: 'landing', n: 9 },
+    { day: '2026-12-11', source: 'made-with', campaign: null, step: 'slate', n: 1 },
+    { day: '2026-12-11', source: 'made-with', campaign: 'share', step: 'agent', n: 7 },
+  ]
+  const out = madeWithReadout(rows, { now })
+  assert.deepEqual(out.today, {
+    landing: 6, visit: 0, slate: 1, signup: 1, share: 0,
+    bySurface: {
+      share: { landing: 4, visit: 0, slate: 0, signup: 1, share: 0 },
+      present: { landing: 2, visit: 0, slate: 0, signup: 0, share: 0 },
+      other: { landing: 0, visit: 0, slate: 1, signup: 0, share: 0 },
+    },
+  })
+  assert.equal(out.week.landing, 6)
+  assert.equal(out.week.visit, 3)
+  assert.deepEqual(out.week.bySurface.certificate, { landing: 0, visit: 3, slate: 0, signup: 0, share: 0 })
+  assert.deepEqual(madeWithReadout([], { now }).today, { landing: 0, visit: 0, slate: 0, signup: 0, share: 0, bySurface: {} })
+  assert.match(read('server/growth/meteor.js'), /if \(live\) live\.madeWith = madeWithReadout\(rows, \{ now \}\)/, 'beside the live numbers the launch watch reads')
 })

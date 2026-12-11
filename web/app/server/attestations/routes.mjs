@@ -45,7 +45,8 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
  * { record, credential } | null, forPicture(id) → { record, name } | null }: server/learn/certificates.mjs),
  * badgePng?(svg) → Buffer (render-svg), sharePng?(svg) → Buffer (the share card's renderer), coverFor?(record) → the
  * course's catalog card or null (the share card's cover art), faces? (course-og.mjs
- * loadFaces: loaded on the first card when not given)
+ * loadFaces: loaded on the first card when not given), madeWith?() → whether a certificate's page shows "Made with
+ * Slatebox" (made-with.mjs; a promise too; off when it fails)
  */
 export function mountAttestationRoutes(app, deps) {
   const { attestations, addressOf } = deps
@@ -173,7 +174,9 @@ export function mountAttestationRoutes(app, deps) {
       const certificate = await certificateOf(req.params.id)
       if (certificate) {
         res.set(verifyHeaders(nonce))
-        return res.status(200).send(verifyPage(certificate, { nonce, badge: badgeOf(certificate), shareCard: Boolean(cards) }))
+        // "Made with Slatebox · Make your own" at the certificate's foot, as this server shows it (off when unreadable)
+        const madeWith = deps.madeWith ? await Promise.resolve().then(deps.madeWith).then((on) => on === true, () => false) : false
+        return res.status(200).send(verifyPage(certificate, { nonce, badge: badgeOf(certificate), shareCard: Boolean(cards), madeWith }))
       }
       const record = await attestations.get(visitor(req), { attestationId: req.params.id })
       res.set(verifyHeaders(nonce))

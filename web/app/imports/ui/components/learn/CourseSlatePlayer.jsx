@@ -62,6 +62,7 @@ import AddToLinkedIn from './AddToLinkedIn'
 import BoardKeys from './BoardKeys'
 import useCourseBar from './useCourseBar'
 import useComponentTaking from './useComponentTaking'
+import MadeWithSlatebox from '../MadeWithSlatebox'
 
 // The delight kit loads the first time something celebrates, never with the page.
 const cheer = (event) => import('../../delight').then(({ playDelight }) => playDelight(delightFor('course', event), { reason: event })).catch(() => {})
@@ -774,6 +775,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           This course could not be drawn just now. Close it and open it again; your place is kept.
         </Box>
       )}
+      {/* "Made with Slatebox · Make your own" (made-with.mjs) for everyone but the course's author, once the stop is drawn:
+          top right under the course bar (and the check strip), below every note (they sit at zIndex 6), clear of Back and Next */}
+      <MadeWithSlatebox surface="course" show={Boolean(mounted && !failed && !state.item.byYou)} zIndex={5}
+        at={{ top: barHeight + (strip ? stripHeight : 0) + 12, right: { xs: 8, sm: 12 } }} />
       {/* the stage comes last in the page's order, so Tab goes top to bottom: the course bar (Close, the steps), the
           check strip and the keyboard row, then the stop and its Back and Next (K6: Tab went Back, Next, then Close).
           Its own layer (zIndex 0) keeps it under the chrome drawn before it. */}

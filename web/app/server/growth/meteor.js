@@ -291,6 +291,10 @@ Meteor.methods({
           || (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || '')))).map((user) => user._id))
       },
     }).catch((error) => { console.warn(`growth: live readout not read (${error.message})`); return null })
+    // what "Made with Slatebox · Make your own" brings, by the surface it was pressed on (made-with/readout.mjs), with
+    // the live numbers the launch watch reads (live.madeWith)
+    const { madeWithReadout } = await import('../made-with/readout.mjs')
+    if (live) live.madeWith = madeWithReadout(rows, { now })
     return { on: true, ...growthSummary(rows, { now, weeks }), ...(live && { live }) }
   },
 })

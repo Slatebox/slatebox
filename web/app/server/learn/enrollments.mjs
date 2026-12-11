@@ -575,7 +575,8 @@ export function createEnrollments({
       if (paired) components[c.id] = { ...(components[c.id] || { stopId: c.stepId, kind: c.kind, component: c.component, correct: null }), paired }
     }
     return {
-      item: { id: item._id, slug: item.slug || item._id, title: item.title, license: item.license || '' },
+      // byYou: the course's own author taking it (the player leaves "Made with Slatebox" off for them: made-with.mjs)
+      item: { id: item._id, slug: item.slug || item._id, title: item.title, license: item.license || '', ...(learner?.userId && item.authorId && item.authorId === learner.userId && { byYou: true }) },
       enrollment: {
         id: enrollment._id, version: enrollment.version, latestVersion: item.publishedVersion, at: enrollment.at || null,
         atStep: enrollment.atStep ?? (script.steps.some((s) => s.id === enrollment.at) ? enrollment.at : null), cam: cleanCam(enrollment.cam), beat: cleanBeat(enrollment.beat),

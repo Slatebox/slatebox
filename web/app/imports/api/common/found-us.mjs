@@ -137,6 +137,10 @@ export const FOUND_US_LAUNCH_SOURCES = Object.freeze({
   producthunt: { refs: ['producthunt', 'product-hunt', 'ph'], hosts: ['producthunt.com', 'www.producthunt.com'] },
 })
 
+// Tags that mean "A shared slate or invite": the "Made with Slatebox · Make your own" mark on everything people share
+// (made-with.mjs MADE_WITH_REF; a test keeps the two the same).
+export const FOUND_US_SHARED_REFS = Object.freeze(['made-with'])
+
 /**
  * The choice the card starts with, from where this browser first came from (growth.mjs readRemembered s, the first-touch
  * source), or null. The HN walk on PROD (2026-12-06): a visit that came with ref=hn still asked from scratch, with no
@@ -146,6 +150,7 @@ export const FOUND_US_LAUNCH_SOURCES = Object.freeze({
 export function foundUsGuess(source) {
   const value = typeof source === 'string' ? source.trim().toLowerCase() : ''
   if (!value) return null
+  if (FOUND_US_SHARED_REFS.includes(value)) return 'shared'
   for (const [choice, { refs, hosts }] of Object.entries(FOUND_US_LAUNCH_SOURCES)) {
     if (refs.includes(value) || hosts.includes(value) || hosts.includes(`www.${value}`)) return FOUND_US_CHOICES.includes(choice) ? choice : null
   }
