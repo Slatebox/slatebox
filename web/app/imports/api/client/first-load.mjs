@@ -7,10 +7,16 @@
 export const SLATE_PATH = /^\/(new|start|canvas)(\/|$)/
 export const opensSlate = (pathname = '') => SLATE_PATH.test(pathname)
 
-// The chunks a first slate asks for, in four rounds, after it opens: Ask Slatebox, a board's conversation and
-// its chat grammar, the live-editing link (yjs, y-websocket), the boards and their rules, Undo/Redo and the
-// board controls, and the library. Paths are relative to client/canvas-prefetch.js.
+// The chunks a first slate asks for: first the start page's question (/new), the canvas page itself, its toolbar and
+// a slate made from a brief (all four load with import() since public routes stopped carrying the engine,
+// 2026-12-11), then, in four rounds once it opens, Ask Slatebox, a board's conversation and its chat grammar, the
+// live-editing link (yjs, y-websocket), the boards and their rules, Undo/Redo and the board controls, and the library. Paths are relative to
+// client/canvas-prefetch.js.
 export const SLATE_CHUNKS = Object.freeze([
+  '../imports/ui/pages/FirstSlate',
+  '../imports/ui/pages/Canvas',
+  '../imports/ui/components/CanvasToolbar',
+  '../imports/ui/pages/NewCreativeSlate',
   '../imports/ui/components/NativeCanvasConversation',
   '../imports/ui/components/workshop/WorkshopConversation',
   '../imports/api/common/board-chat.mjs',
@@ -22,6 +28,20 @@ export const SLATE_CHUNKS = Object.freeze([
   'slateboxjs/workshops/behaviour',
   'slateboxjs/workshops/controls',
 ])
+
+// My Slates (/) for someone signed in: the list, and the canvas a slate opens on from it. Never for someone signed
+// out (/ sends them to sign in), so a visitor's first page fetches no engine.
+export const HOME_CHUNKS = Object.freeze([
+  '../imports/ui/pages/MySlates',
+  '../imports/ui/pages/Canvas',
+  '../imports/ui/components/CanvasToolbar',
+])
+/** Whether this page is My Slates for someone with a session (Meteor keeps its login token in localStorage). */
+export function opensHome(pathname = '', storage = null) {
+  if (pathname !== '/' && pathname !== '') return false
+  // a getter: reading window.localStorage itself throws where storage is blocked
+  try { return Boolean((typeof storage === 'function' ? storage() : storage)?.getItem('Meteor.loginToken')) } catch { return false }
+}
 
 /**
  * Downloads and installs the slate's chunks without running them (Meteor's module.prefetch): nothing changes for

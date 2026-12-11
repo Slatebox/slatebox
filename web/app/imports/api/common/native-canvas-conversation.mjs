@@ -79,12 +79,8 @@ export function drawsRequestAsNote(message) {
 // Cloud it is the meter's own reason (`meter`: sign in, no Slatebox Pro or own AI, today's or
 // this month's included AI used up, a paused budget), with its code; on a self-hosted install it
 // needs AI turned on, and where it is on, a member who has signed in.
-// The refusals the pay sheet or the profile's Credits page answers (Get Pro, own AI, top up;
-// imports/api/billing/pay-route.mjs says which pane).
-export const CREDIT_REFUSALS = Object.freeze([
-  'ai-today', 'ai-month', 'ai-paused', 'calls-today', 'calls-month', 'calls-paused', 'video-stage', 'balance',
-  'unverified', 'frozen', 'free-stopped', 'pro', 'pro-images', 'pro-calls', 'pro-voice', 'pro-past-due',
-])
+// The refusals the pay sheet or the profile's Credits page answers (credit-refusals.mjs, which needs no engine).
+export {CREDIT_REFUSALS} from './credit-refusals.mjs'
 export function draftingRefusal({selfHosted,aiOn=false,guest=false,meter=null}) {
   if(!selfHosted) {
     // Today's free agent requests used up (the meter's allowance 'used-up'): it says so, with the next step as links (next-step.mjs).

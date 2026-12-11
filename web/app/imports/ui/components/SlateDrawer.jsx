@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { Suspense, lazy, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Box, IconButton, Paper, Tooltip } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
@@ -9,13 +9,16 @@ import Typography from '@mui/material/Typography'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { useAtom } from 'jotai'
 import SlateSettings from './slate/SlateSettings'
-import SlateStyle from './slate/SlateStyle'
 import ImportedFrom from './slate/ImportedFrom'
 import {
   whichSlatePanelIsExpanded,
   registrationDetails,
   isSlateDrawerOpen,
 } from '../jotai/atoms'
+
+// Slate style carries the presentation composer (presentationBake, presentationCompose): it loads when the settings
+// panel first opens, never with the slate.
+const SlateStyle = lazy(() => import('./slate/SlateStyle'))
 
 /**
  * The slate's settings: a panel beside the canvas under the header (under it on a narrow screen),
@@ -123,7 +126,7 @@ export default function SlateDrawer({
         </AccordionSummary>
         <AccordionDetails sx={{ margin: (theme) => theme.spacing(1) }}>
         {/* The slate's style (it replaces the old themes), its background and its way back to the original. */}
-        <SlateStyle slate={slate} />
+        <Suspense fallback={null}><SlateStyle slate={slate} /></Suspense>
         </AccordionDetails>
       </Accordion>
     </Paper> : null

@@ -13,7 +13,7 @@
 //   'blank'    a blank slate (GetStarted): they answered before, a member, ?empty=1, or an old template link; or, on a
 //              screen wide enough to listen, ?live=start or ?live=zoom (liveLink): a fresh slate that opens Listen to a
 //              call by itself (growth tick 46: the site's and the agents' "bring the agent to your call" links)
-import { nativeDiagramSources, readCreationBrief } from './native-diagram-brief.mjs'
+import { nativeDiagramSources, readCreationBrief } from './creation-brief.mjs'
 import { FIRST_TEXT_LIMIT, hasStarted, textRoute } from './first-slate.mjs'
 
 const knownSources = new Set([...nativeDiagramSources, 'pilot-budget'])

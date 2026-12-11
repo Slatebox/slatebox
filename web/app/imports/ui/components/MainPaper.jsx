@@ -1,16 +1,22 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
 import { useTheme } from '@mui/material/styles'
 import Paper from '@mui/material/Paper'
 import SBRoutes from '../SBRoutes'
 import Register from '../common/Register'
 import VideoHelpGuides from '../common/VideoHelpGuides'
-import GuestSaveNudge from './GuestSaveNudge'
-import TeammateNudge from './TeammateNudge'
-import TogetherCardDock from './TogetherCardDock'
-import FoundUsCard from './FoundUsCard'
+
+// A slate's nudges (Save your work, a teammate, working together) and the "how did you find us" card show only to
+// someone with an account or a guest session: each loads then, never for a visitor reading the library or a course.
+const GuestSaveNudge = lazy(() => import('./GuestSaveNudge'))
+const TeammateNudge = lazy(() => import('./TeammateNudge'))
+const TogetherCardDock = lazy(() => import('./TogetherCardDock'))
+const FoundUsCard = lazy(() => import('./FoundUsCard'))
 
 function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
   const theme = useTheme()
+  const someone = useTracker(() => Boolean(Meteor.userId()), [])
   return (
     <Paper
       component="main"
@@ -28,10 +34,14 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
       <SBRoutes />
       <Register user={loadedUser} />
       <VideoHelpGuides />
-      <GuestSaveNudge />
-      <TeammateNudge />
-      <TogetherCardDock />
-      <FoundUsCard />
+      {someone && (
+        <Suspense fallback={null}>
+          <GuestSaveNudge />
+          <TeammateNudge />
+          <TogetherCardDock />
+          <FoundUsCard />
+        </Suspense>
+      )}
     </Paper>
   )
 }

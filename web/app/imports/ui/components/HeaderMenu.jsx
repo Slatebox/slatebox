@@ -1,5 +1,8 @@
 import React from 'react'
-import { Box, Drawer, MenuList, Popover } from '@mui/material'
+import Box from '@mui/material/Box'
+import Drawer from '@mui/material/Drawer'
+import MenuList from '@mui/material/MenuList'
+import Popover from '@mui/material/Popover'
 
 // A header menu: a dropdown on a wide screen, a sheet from the bottom of the screen below 1000px.
 // Both are the same `menu` with the same items, so keyboard and screen readers get one behaviour.

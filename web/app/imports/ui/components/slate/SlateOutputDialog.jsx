@@ -1,10 +1,12 @@
-import React, { useState } from 'react'
+import React, { Suspense, lazy, useState } from 'react'
 import { useAtom } from 'jotai'
 import { Dialog, DialogContent, DialogTitle, IconButton, Tooltip } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
-import SlateExport from './SlateExport'
 import SlateEmbed from './SlateEmbed'
 import { slateOutputOpen } from '../../jotai/atoms'
+
+// Export (PDF, PowerPoint, images, diagram files) loads when the dialog first opens on it: a slate opening never needs it.
+const SlateExport = lazy(() => import('./SlateExport'))
 
 const titles = { export: 'Export', embed: 'Embed' }
 
@@ -20,7 +22,7 @@ export default function SlateOutputDialog({ slate, getOrientation, onExport }) {
     <DialogTitle id="sb-slate-output-title" sx={{ pr: 6 }}>{titles[open]}</DialogTitle>
     <Tooltip title="Close"><IconButton aria-label="Close" onClick={close} sx={{ position: 'absolute', right: 8, top: 8 }}><CloseIcon /></IconButton></Tooltip>
     <DialogContent>
-      {open === 'export' && <SlateExport slate={slate} onExport={onExport} />}
+      {open === 'export' && <Suspense fallback={null}><SlateExport slate={slate} onExport={onExport} /></Suspense>}
       {open === 'embed' && <SlateEmbed slate={slate} getOrientation={getOrientation} />}
     </DialogContent>
   </Dialog>

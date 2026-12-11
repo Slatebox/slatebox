@@ -1,5 +1,5 @@
 // What a first visit downloads: the modules reachable from the browser's entry (client/main.jsx) by static
-// imports. Heavy tools a first visit never opens load with import() when first used (perf/client-bundle),
+// imports, and on a slate the chunks fetched at start (client/canvas-prefetch.js). Heavy tools a first visit never opens load with import() when first used (perf/client-bundle),
 // and this keeps them there: the JSON editor of the AI conversation editor, the template editor's Markdown
 // editor, the uploader, and the pages a slate's first paint never shows. scripts/check-client-bundle.mjs
 // measures the built bundle; this says why it stays small.
@@ -13,10 +13,13 @@ const app = resolve(dirname(fileURLToPath(import.meta.url)), "../web/app");
 const extensions = ["", ".js", ".jsx", ".mjs", ".ts", ".tsx", "/index.js", "/index.jsx"];
 const file = (base) => extensions.map((ext) => base + ext).find((path) => existsSync(path) && statSync(path).isFile());
 
-/** Every module statically reachable from `entry`: the app's own files, and the packages they name. */
+/** Every module statically reachable from `entry`: the app's own files, the packages they name, and each bare spec
+ * as written (`slateboxjs` itself is the whole engine; `slateboxjs/boards/still` and the like are its small parts).
+ * A stylesheet (`slateboxjs/dist/slateboxjs.css`) is no script, so it counts as neither. */
 function reachable(entry) {
   const files = new Set();
   const packages = new Set();
+  const specs = new Set();
   const queue = [entry];
   while (queue.length) {
     const at = queue.pop();
@@ -25,25 +28,121 @@ function reachable(entry) {
     const source = readFileSync(at, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     // Static imports and re-exports only: import('…') is what loads later.
     for (const [, spec] of source.matchAll(/^\s*(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/gm)) {
-      if (spec.startsWith(".")) {
-        const found = file(join(dirname(at), spec));
+      // "/imports/…" is the app's own root (enterprise/ names the app's files that way)
+      if (spec.startsWith(".") || spec.startsWith("/imports/")) {
+        const found = file(spec.startsWith("/") ? join(app, spec) : join(dirname(at), spec));
         if (found && /\.(m?js|jsx|tsx?)$/.test(found)) queue.push(found);
-      } else if (!spec.startsWith("meteor/") && !spec.startsWith("/")) {
+      } else if (!spec.startsWith("meteor/") && !spec.startsWith("/") && !spec.endsWith(".css")) {
+        specs.add(spec);
         packages.add(spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0]);
       }
     }
   }
-  return { files, packages };
+  return { files, packages, specs };
 }
 
-const { files, packages } = reachable(join(app, "client/main.jsx"));
+// The shell: what every page loads first, the library and a course included.
+const shell = reachable(join(app, "client/main.jsx"));
+// A slate's first load: the shell, and the chunks fetched at start where a slate opens (client/canvas-prefetch.js: the
+// start page's question, the canvas, its toolbar, a brief's slate; My Slates for someone signed in). What a slate's
+// first paint never shows stays out of this whole set, as it stayed out of the one eager bundle before the canvas left it.
+const slateLoad = [join(app, "imports/ui/pages/Canvas.jsx"), join(app, "imports/ui/components/CanvasToolbar.jsx"), join(app, "imports/ui/pages/NewCreativeSlate.jsx"),
+  join(app, "imports/ui/pages/MySlates.jsx"), join(app, "imports/ui/pages/FirstSlate.jsx")].map(reachable).reduce((all, part) => ({
+  files: new Set([...all.files, ...part.files]), packages: new Set([...all.packages, ...part.packages]), specs: new Set([...all.specs, ...part.specs]),
+}), shell);
+const { files, packages } = slateLoad;
 const own = (path) => files.has(join(app, path));
 
-test("the first load reaches the canvas, the start page and My Slates", () => {
-  assert.ok(own("imports/ui/pages/Canvas.jsx"));
-  assert.ok(own("imports/ui/pages/MySlates.jsx") || own("imports/ui/pages/MySlates.js"));
-  assert.ok(own("imports/ui/pages/GetStarted.jsx"));
-  assert.ok(packages.has("slateboxjs"));
+// Public routes (2026-12-11, posture plan Wave 2 item 3): the library, a course, the course catalog and the sign-in page
+// load the shell, never the canvas. The canvas, My Slates, the slate's toolbar, a slate made from a brief and the start
+// page's question load with import(), and where a slate opens (/new, /canvas/<id>) they are fetched at start
+// (client/canvas-prefetch.js). /new's question reads at once from the served page (server/first-load/new-shell.mjs).
+test("the first load is the shell: neither the start page, the canvas, My Slates nor any of the engine", () => {
+  for (const page of ["imports/ui/pages/GetStarted.jsx", "imports/ui/App.jsx", "imports/ui/Main.jsx", "imports/ui/SBRoutes.jsx"]) {
+    assert.ok(shell.files.has(join(app, page)), page + " is in the first load");
+  }
+  for (const page of ["imports/ui/pages/Canvas.jsx", "imports/ui/pages/MySlates.jsx", "imports/ui/components/CanvasToolbar.jsx", "imports/ui/pages/NewCreativeSlate.jsx",
+    "imports/ui/pages/FirstSlate.jsx", "imports/ui/pages/Login.jsx", "imports/ui/components/start/StartInterview.jsx",
+    "imports/ui/components/AgentPresenceListener.jsx", "imports/api/common/native-diagram-brief.mjs", "imports/api/common/native-canvas-conversation.mjs"]) {
+    assert.ok(existsSync(join(app, page)), page + " exists");
+    assert.ok(!shell.files.has(join(app, page)), page + " is in the first load");
+  }
+  // no part of the engine at all, not even a small one: the stylesheet only
+  assert.ok(!shell.packages.has("slateboxjs"), "slateboxjs is reached by a static import from client/main.jsx: " + [...shell.specs].filter((spec) => spec.startsWith("slateboxjs")).join(", "));
+  assert.match(readFileSync(join(app, "client/main.jsx"), "utf8"), /^import 'slateboxjs\/dist\/slateboxjs\.css'$/m);
+  for (const heavy of ["mermaid/", "presentations/presentationCompose", "presentations/presentationBake", "presentations/presentationStyles", "export-pptx", "slate/slatePdf", "diagram-export/"]) {
+    const found = [...shell.files].find((path) => path.includes(heavy));
+    assert.ok(!found, `${heavy} is in the first load (${found})`);
+  }
+});
+
+// The bundler keeps every file a module names, so one `import { Box } from '@mui/material'` in the shell carries all of
+// Material UI (sliders, ratings, speed dials, pagination...): the shell names each component by its own path.
+test("the shell imports each Material UI component and icon by its own path, never the whole library", () => {
+  const whole = [...shell.files].filter((path) => /from ['"]@mui\/(material|icons-material)['"]/.test(readFileSync(path, "utf8")));
+  assert.deepEqual(whole.map((path) => path.slice(app.length + 1)), [], "these shell files import the whole of @mui/material or @mui/icons-material");
+});
+
+test("the canvas, My Slates, the toolbar and a brief's slate load with import(), fetched at start where a slate opens", () => {
+  const routes = readFileSync(join(app, "imports/ui/SBRoutes.jsx"), "utf8");
+  assert.match(routes, /^const MySlates = lazy\(\(\) => import\('\.\/pages\/MySlates'\)\)$/m);
+  assert.match(routes, /^const Canvas = lazy\(\(\) => import\('\.\/pages\/Canvas'\)\)$/m);
+  assert.doesNotMatch(routes, /^import (MySlates|Canvas) from/m);
+  const main = readFileSync(join(app, "imports/ui/Main.jsx"), "utf8");
+  assert.match(main, /^const CanvasToolbarChunk = lazy\(\(\) => import\('\.\/components\/CanvasToolbar'\)\)$/m);
+  assert.match(main, /^const CanvasToolbar = \(props\) => <Suspense fallback=\{null\}><CanvasToolbarChunk \{\.\.\.props\} \/><\/Suspense>$/m);
+  const entry = readFileSync(join(app, "client/main.jsx"), "utf8");
+  assert.match(entry, /^const NewCreativeSlate = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/NewCreativeSlate'\)\)$/m);
+  assert.match(entry, /^const FirstSlate = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/FirstSlate'\)\)$/m);
+  assert.match(entry, /^const Login = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/Login'\)\)$/m);
+  // routes are drawn inside a Suspense boundary (the page waits under the boot splash, which hides once something draws)
+  assert.match(entry, /<Suspense fallback=\{null\}>\s*<Routes>/);
+  assert.match(routes, /<Suspense fallback=\{null\}>\s*<Routes>/);
+  const prefetch = readFileSync(join(app, "client/canvas-prefetch.js"), "utf8");
+  for (const id of ["../imports/ui/pages/FirstSlate", "../imports/ui/pages/Canvas", "../imports/ui/components/CanvasToolbar", "../imports/ui/pages/NewCreativeSlate", "../imports/ui/pages/MySlates"]) {
+    assert.ok(prefetch.includes(`'${id}': () => import('${id}')`), id + " is prefetched by name");
+  }
+});
+
+// Each public page's own chunk, as its route loads it: none reaches the whole engine, the canvas or Mermaid. (A
+// library card's still picture uses the engine's small parts, slateboxjs/boards/still and slateboxjs/workshops/model.)
+test("the library, an item's page, the course catalog and Sign in reach no engine, canvas or Mermaid", () => {
+  for (const page of ["imports/ui/pages/Library.jsx", "imports/ui/pages/LibraryItem.jsx", "imports/ui/pages/Courses.jsx", "imports/ui/pages/LibraryPlay.jsx",
+    "imports/ui/pages/Login.jsx", "imports/ui/pages/SignUp.jsx"]) {
+    const route = reachable(join(app, page));
+    assert.ok(!route.specs.has("slateboxjs"), page + " reaches the whole engine (slateboxjs) by a static import");
+    for (const heavy of ["imports/ui/pages/Canvas.jsx", "imports/ui/components/CanvasToolbar.jsx", "/mermaid/", "presentations/presentationCompose", "export-pptx"]) {
+      const found = [...route.files].find((path) => path.includes(heavy));
+      assert.ok(!found, `${page} reaches ${heavy} (${found})`);
+    }
+  }
+});
+
+// The enterprise chunk loads right after start where it runs (Slatebox Cloud), on a library page too
+// (client/enterprise.js): what draws a slate inside it loads when first shown.
+test("the enterprise chunk reaches no engine, canvas or Mermaid: its slate pictures and the agents' listener load when shown", () => {
+  const enterprise = resolve(app, "../../enterprise/client/index.jsx");
+  assert.ok(existsSync(enterprise));
+  const chunk = reachable(enterprise);
+  assert.ok(!chunk.specs.has("slateboxjs"), "the enterprise chunk reaches the whole engine (slateboxjs) by a static import");
+  for (const heavy of ["imports/ui/pages/Canvas.jsx", "imports/ui/components/AgentPresenceListener.jsx", "imports/ui/components/SnapSlate.jsx", "slate/slatePdf", "/mermaid/"]) {
+    const found = [...chunk.files].find((path) => path.includes(heavy));
+    assert.ok(!found, `the enterprise chunk reaches ${heavy} (${found})`);
+  }
+});
+
+// Inside the canvas's own chunk: Export (PDF, PowerPoint, diagram files) and the slate style's presentation composer
+// load when first opened (speed audit P2-7), never with a slate.
+test("the canvas's chunk leaves Export and the presentation composer until they are opened", () => {
+  const canvas = reachable(join(app, "imports/ui/pages/Canvas.jsx"));
+  assert.ok(canvas.specs.has("slateboxjs"), "the canvas draws with the engine");
+  for (const heavy of ["imports/ui/components/slate/SlateExport.jsx", "slate/slatePdf", "export-pptx", "presentations/presentationCompose", "presentations/presentationBake", "imports/ui/components/slate/SlateStyle.jsx"]) {
+    const found = [...canvas.files].find((path) => path.includes(heavy));
+    assert.ok(!found, `the canvas's chunk reaches ${heavy} (${found})`);
+  }
+  assert.match(readFileSync(join(app, "imports/ui/components/slate/SlateOutputDialog.jsx"), "utf8"), /const SlateExport = lazy\(\(\) => import\('\.\/SlateExport'\)\)/);
+  assert.match(readFileSync(join(app, "imports/ui/components/SlateDrawer.jsx"), "utf8"), /const SlateStyle = lazy\(\(\) => import\('\.\/slate\/SlateStyle'\)\)/);
+  assert.match(readFileSync(join(app, "imports/ui/components/slate/placeDraw.js"), "utf8"), /const pdfMaker = \(\) => import\('\.\/slatePdf'\)/);
 });
 
 test("heavy tools a first visit never opens are not in the first load", () => {
@@ -90,8 +189,13 @@ test("the presenter, the infographic compiler and the Facts and sources panel lo
     assert.ok(existsSync(join(app, heavy)), heavy + " exists");
     assert.ok(!own(heavy), heavy + " is in the first load");
   }
-  for (const wrapper of ["imports/ui/components/LazyPresentSlate.jsx", "imports/ui/components/infographics/LazyFactsPanel.jsx", "imports/ui/components/infographics/factsModel.mjs",
-    "imports/ui/components/infographics/LazyInfographicExportCard.jsx"]) assert.ok(own(wrapper), wrapper + " is what the page carries");
+  for (const wrapper of ["imports/ui/components/LazyPresentSlate.jsx", "imports/ui/components/infographics/LazyFactsPanel.jsx", "imports/ui/components/infographics/factsModel.mjs"]) {
+    assert.ok(own(wrapper), wrapper + " is what the page carries");
+  }
+  // the Export dialog itself loads when first opened (SlateOutputDialog), and carries the card's small wrapper only
+  const exportDialog = reachable(join(app, "imports/ui/components/slate/SlateExport.jsx")).files;
+  assert.ok(exportDialog.has(join(app, "imports/ui/components/infographics/LazyInfographicExportCard.jsx")), "the Export dialog carries the card's wrapper");
+  assert.ok(!exportDialog.has(join(app, "imports/ui/components/infographics/InfographicExportCard.jsx")), "the Export dialog carries the card itself");
 });
 
 // Course and learn code loads when a course is in play (first load, 2026-12-06): the course bar (a slate opened from a

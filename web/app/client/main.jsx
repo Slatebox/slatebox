@@ -18,9 +18,7 @@ import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import sbTheme from '../imports/ui/common/muiThemes'
 import App from '../imports/ui/App'
-import NewCreativeSlate from '../imports/ui/pages/NewCreativeSlate'
 import GetStarted from '../imports/ui/pages/GetStarted'
-import FirstSlate from '../imports/ui/pages/FirstSlate'
 import StartSaveReturn from '../imports/ui/pages/StartSaveReturn'
 import SlateLoading from '../imports/ui/components/SlateLoading'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -28,7 +26,6 @@ import { WELCOMED_KEY, creationRoute, hasStartSave } from '../imports/api/common
 import { STORAGE_KEY } from '../imports/api/common/first-slate.mjs'
 import { rememberProjectForNew } from '../imports/api/client/pendingProject.mjs'
 import CONSTANTS from '../imports/api/common/constants'
-import Login from '../imports/ui/pages/Login'
 import GuestStartGate from '../imports/ui/components/GuestStartGate'
 import PhoneViewGate from '../imports/ui/components/PhoneViewGate'
 import { readBuildHash } from '../imports/ui/components/library/build/buildTurns.mjs'
@@ -50,6 +47,14 @@ import './enterprise'
 // On /new and /canvas/<id>: the slate's chunks are fetched at start, together (imports/api/client/first-load.mjs).
 import './canvas-prefetch'
 
+// A slate made from a brief or a source (/new#…, /new/<kind>): it reaches the engine and the Mermaid planner, so it
+// loads with its route (prefetched at start on /new, client/canvas-prefetch.js), never on the library or a course.
+const NewCreativeSlate = lazy(() => import('../imports/ui/pages/NewCreativeSlate'))
+// The start page's question (/new for a first-time visitor): the server sends its words and jobs in the page itself
+// (server/first-load/new-shell.mjs), so it reads at once while this loads (prefetched at start on /new).
+const FirstSlate = lazy(() => import('../imports/ui/pages/FirstSlate'))
+// Sign in: its own page, loaded when opened (the library, a course and /new never need it first).
+const Login = lazy(() => import('../imports/ui/pages/Login'))
 // Pages a first visit to a slate never opens: each loads when its route is first opened.
 const Present = lazy(() => import('../imports/ui/pages/Present'))
 const LibraryPlay = lazy(() => import('../imports/ui/pages/LibraryPlay'))

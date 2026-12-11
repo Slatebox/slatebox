@@ -4,7 +4,9 @@
 // which entries ask for which is data from the server.
 import { Meteor } from 'meteor/meteor'
 import { slatePng } from '../../common/slatePicture.mjs'
-import { deckSlideImages, presentationSteps, slatePdfBytes } from './slatePdf'
+// The PDF and slide makers (and the engine's camera sums they use) load when an entry first draws one: the places
+// that hold this drawer show on pages that never load the engine (public routes, 2026-12-11).
+const pdfMaker = () => import('./slatePdf')
 
 /**
  * draw(format) for a place entry: 'png' (a data URL), 'pdf' (a data URL), 'slides' ([{ title, image }]).
@@ -30,6 +32,7 @@ export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = n
       return data
     }
     if (format === 'pdf') {
+      const { slatePdfBytes } = await pdfMaker()
       const made = await slatePdfBytes(engine, { layout: pdf.layout || 'fit', paper: pdf.paper || 'letter', title })
       const bytes = made.bytes instanceof Uint8Array ? made.bytes : new Uint8Array(made.bytes)
       let text = ''
@@ -37,6 +40,7 @@ export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = n
       return `data:application/pdf;base64,${btoa(text)}`
     }
     if (format === 'slides') {
+      const { deckSlideImages, presentationSteps } = await pdfMaker()
       const steps = await presentationSteps({ shareId, slateJSON: json(engine), call: (...args) => Meteor.callAsync(...args) })
       if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
       return deckSlideImages(engine, steps)

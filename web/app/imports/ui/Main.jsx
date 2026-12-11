@@ -1,7 +1,7 @@
 /* eslint-disable react/jsx-no-useless-fragment */
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-nested-ternary */
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation } from './router'
@@ -49,7 +49,6 @@ import FeedbackDialog from './components/feedback/FeedbackDialog'
 import ConnectAgentSheet from './components/ConnectAgentSheet'
 import { CONNECT_AGENT_WORDS } from '../api/common/connect-agent-sheet.mjs'
 import FeedbackButton from './components/feedback/FeedbackButton'
-import CanvasToolbar from './components/CanvasToolbar'
 import ConnectionStatus from './components/ConnectionStatus'
 import MessageListener from './components/MessageListener'
 import CONSTANTS from '../api/common/constants'
@@ -88,7 +87,6 @@ import { enterpriseState } from '../api/common/edition.mjs'
 import MoveToCloudButton from './components/selfhost/MoveToCloudButton'
 import ReasonsSheetHost from './components/selfhost/ReasonsSheetHost'
 import MovedBanner from './components/selfhost/MovedBanner'
-import ProjectsNav from './components/projects/ProjectsNav'
 import { HeaderTeamSwitcher } from './components/teams/TeamSwitcher'
 import { educationActive } from '../api/education/entitlement.mjs'
 import { classesNavShown } from '../api/education/classroom-scope.mjs'
@@ -97,6 +95,14 @@ import { isStudentAccount } from '../api/common/classroom.mjs'
 import useCoursesInFlight from '../api/client/coursesInFlight'
 import { inFlightNav } from '../api/common/learn/in-flight.mjs'
 // logo color: #0F4C75
+// The slate's toolbar (title, share, presence, the huddle): only on a slate, so it loads with the slate (prefetched at
+// start on /new and /canvas/<id>, client/canvas-prefetch.js), never on the library, a course or a presentation.
+const CanvasToolbarChunk = lazy(() => import('./components/CanvasToolbar'))
+const CanvasToolbar = (props) => <Suspense fallback={null}><CanvasToolbarChunk {...props} /></Suspense>
+// The projects list in the side menu: for someone signed in only, so it loads then.
+const ProjectsNavChunk = lazy(() => import('./components/projects/ProjectsNav'))
+const ProjectsNav = (props) => <Suspense fallback={null}><ProjectsNavChunk {...props} /></Suspense>
+
 const shrunkDrawerWidth = '50px !important'
 
 export default function Main() {

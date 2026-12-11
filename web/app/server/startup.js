@@ -14,6 +14,7 @@ import { libraryInfographicsHere } from '../imports/api/common/infographics/flag
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
+import { newShellHtml, servesNewShell } from './first-load/new-shell.mjs'
 import { libraryCrawlEntries, libraryItemOutline } from './seo/meteor'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { publishedDeckOf } from './methods/presentations'
@@ -374,6 +375,9 @@ onPageLoad(async (sink) => {
     }
   } else {
     appendDefaults(sink)
+    // /new: the start page's question in the HTML itself, for a first-time visitor (shown before any script runs;
+    // hidden the moment the app draws): server/first-load/new-shell.mjs
+    if (servesNewShell(pathname)) sink.appendToBody(newShellHtml())
     // /plans: the app's page, kept for the app's own flows, is not indexed; the pricing page is slatebox.com/plans/.
     const marketingHead = marketingCanonicalHead(pathname, Meteor.settings)
     if (marketingHead) sink.appendToHead(marketingHead)

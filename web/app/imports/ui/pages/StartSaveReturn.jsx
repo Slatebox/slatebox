@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Box } from '@mui/material'
+import Box from '@mui/material/Box'
 import { useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
 import SlateLoading from '../components/SlateLoading'

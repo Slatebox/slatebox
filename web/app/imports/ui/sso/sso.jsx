@@ -9,7 +9,10 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Navigate, useLocation, useNavigate, useSearchParams } from '../router'
-import { Box, Button, TextField, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 
 const REFUSALS = {
   denied: 'Single sign-on was canceled.',

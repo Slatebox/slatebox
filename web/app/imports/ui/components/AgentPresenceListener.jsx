@@ -12,7 +12,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { atom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import Popover from '@mui/material/Popover'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
@@ -20,7 +20,7 @@ import Button from '@mui/material/Button'
 import Switch from '@mui/material/Switch'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Snackbar from '@mui/material/Snackbar'
-import { visibleAgents, agentStepText, agentChecklist, agentOrigin, AGENT_PALETTE, compat } from 'slateboxjs'
+import { visibleAgents, agentStepText, agentChecklist, agentOrigin, compat } from 'slateboxjs'
 import { AgentPresence, AgentSuggestions } from '../../api/common/models'
 import { clockOffset, onScreenClock } from '../../api/common/agent-clock.mjs'
 import { chromeFootInset } from '../../api/common/corner-dock.mjs'
@@ -31,22 +31,9 @@ import Hexagon from './AgentMark'
 import { expectOwnRuns } from '../../api/client/ownRuns.mjs'
 import { suggestionView } from '../../api/common/suggestion-view.mjs'
 
-// Whether this person may edit the slate (Canvas sets it): Keep, Discard, Undo and Pause show only then.
-export const agentControlsAtom = atom(false)
-// Agents that stay on the roster while they are on the slate, working or not: invited agents
-// (enterprise/ fills it; empty where enterprise code is locked). Each is one chip, like every agent.
-export const rosterExtrasAtom = atom([])
-// Open one agent's details (its agentId), e.g. right after it was invited: from its row in the corner's
-// agents menu when that is open, else from the agent trigger on the corner's pill (CornerPresence).
-export const openAgentAtom = atom(null)
-// "+ Invite agent" in the corner's agents menu: the element to open the invite panel at, or null. The
-// menu sets it; enterprise/ (AgentsOnSlate) opens its quick panel or walkthrough there.
-export const inviteRequestAtom = atom(null)
-// Whether this page can invite agents (enterprise/ sets it while AgentsOnSlate offers invites); the
-// menu shows + Invite agent only then, so it is never an item that does nothing.
-export const inviteAvailableAtom = atom(false)
-// An agent's colour, from its colorIndex, as its chip, pointer and ghosts draw it.
-export const agentColor = (colorIndex) => AGENT_PALETTE[(Number(colorIndex) || 0) % AGENT_PALETTE.length]
+// The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
+import { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterExtrasAtom } from './agentPresenceAtoms.mjs'
+export { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterExtrasAtom }
 
 // The records of this slate, newest per agent, as the engine would show them now. Re-read every
 // second while any is shown, so a silent or ended run leaves on time: the server's time, carried

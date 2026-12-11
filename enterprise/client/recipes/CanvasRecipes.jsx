@@ -10,7 +10,7 @@
 // (useCanvasReserve), so a fitted diagram is never under it. Then the Undo
 // after Stop updating in the note bar (StoppedUndo) and, right after the person a recipe runs for keeps
 // its suggestions, "Apply future updates automatically?" once (AutoApplyAsk).
-import React, { useEffect } from 'react'
+import React, { Suspense, lazy, useEffect } from 'react'
 import Box from '@mui/material/Box'
 import { useSetAtom } from 'jotai'
 import { maintainedNoteIds } from '/imports/ui/jotai/atoms'
@@ -19,8 +19,11 @@ import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
 import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerDock'
 import MaintainedNotes from './MaintainedNotes'
 import SyncedWithRepo from './SyncedWithRepo'
-import AutoApplyAsk from './AutoApplyAsk'
 import StoppedUndo from './StoppedUndo'
+
+// The ask reads the slate's live suggestions (AgentPresenceListener, with the engine): it loads with the slate, never
+// with the enterprise chunk, which also loads on pages without a slate.
+const AutoApplyAsk = lazy(() => import('./AutoApplyAsk'))
 
 export const DOCK_PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 184px)', zIndex: 1200 }
 
@@ -50,7 +53,7 @@ export default function CanvasRecipes(props) {
         </Box>
       </CornerDockItem>
       <StoppedUndo slate={props.slate} />
-      <AutoApplyAsk slate={props.slate} canEdit={props.canEdit} />
+      <Suspense fallback={null}><AutoApplyAsk slate={props.slate} canEdit={props.canEdit} /></Suspense>
     </>
   )
 }

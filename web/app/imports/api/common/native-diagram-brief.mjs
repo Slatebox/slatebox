@@ -5,38 +5,17 @@ import { cardOptions } from './note-look.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { diagramPlans } from './mermaid/plan.mjs'
 
-const maxBriefLength = 1200
-const invalidText = /[<>\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u
-const playableRequest = /^(?:create|build|make|draw) (?:me )?an? (?:interactive|playable) (?:map|flow|slate)\b/i
+import { nativeDiagramSources, normalizeBrief, readCreationBrief } from './creation-brief.mjs'
+
+// Reading a brief needs no engine (creation-brief.mjs, what /new's routing reads); building its slate does.
+export { nativeDiagramSources, readCreationBrief }
 const sources = new Map([
   ['sign-in-outage', signInOutage],
   ['call-status', callStatus],
   ['interview-notes', interviews],
 ])
-
-export const nativeDiagramSources = Object.freeze([...sources.keys()])
-
-function normalizeBrief(input) {
-  const brief = typeof input === 'string' ? input.trim() : ''
-  if (!brief || brief.length > maxBriefLength || invalidText.test(brief.replaceAll('->', '→'))) {
-    throw new Error('Use a question or a few lines of steps, up to 1,200 characters.')
-  }
-  return brief
-}
-
-export function readCreationBrief(hash) {
-  const params = new URLSearchParams(hash.replace(/^#/, ''))
-  const brief = normalizeBrief(params.get('brief'))
-  for (const key of params.keys()) {
-    if (!['brief', 'source', 'play'].includes(key) || params.getAll(key).length !== 1) {
-      throw new Error('This slate link has unknown or duplicate options.')
-    }
-  }
-  const source = params.get('source')
-  if (source !== null && source !== 'pilot-budget' && !sources.has(source)) throw new Error('Unknown source for this slate.')
-  const play = params.get('play')
-  if (play !== null && (play !== '1' || source)) throw new Error('Invalid interactive slate link.')
-  return { brief, source, play: play === '1' || (!source && playableRequest.test(brief)) }
+if (nativeDiagramSources.length !== sources.size || nativeDiagramSources.some((name) => !sources.has(name))) {
+  throw new Error('creation-brief.mjs and native-diagram-brief.mjs name different source boards')
 }
 
 // An arrow between two steps, optionally carrying the words on its line: "A -> B", "A → B",
