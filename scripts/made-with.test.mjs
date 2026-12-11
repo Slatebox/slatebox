@@ -347,3 +347,14 @@ test('the readout (admin.growth live.madeWith, the launch watch): counts by surf
   assert.deepEqual(madeWithReadout([], { now }).today, { landing: 0, visit: 0, slate: 0, signup: 0, share: 0, bySurface: {} })
   assert.match(read('server/growth/meteor.js'), /if \(live\) live\.madeWith = madeWithReadout\(rows, \{ now \}\)/, 'beside the live numbers the launch watch reads')
 })
+
+// posture 2026-12-11, edges B14: a framed library play's "Create your own" navigated the iframe.
+test('a presentation\'s end link opens the whole tab from inside another site\'s frame', () => {
+  assert.deepEqual(made.frameLinkProps(true), { target: '_top', rel: 'noopener' })
+  assert.deepEqual(made.frameLinkProps(false), {})
+  const top = {}
+  assert.equal(made.inFrame({ self: {}, top }), true)
+  assert.equal(made.inFrame({ self: top, top }), false)
+  const present = readFileSync(new URL('../web/app/imports/ui/components/presentations/BasePresent.jsx', import.meta.url), 'utf8')
+  assert.match(present, /href=\{baseUrl\}\n\s+\{\.\.\.frameLinkProps\(inFrame\(\)\)\}/)
+})

@@ -63,6 +63,13 @@ export function inFrame(win = globalThis.window) {
 export const madeWithTarget = (framed) => (framed ? '_top' : '_blank')
 
 /**
+ * A link that leaves Slatebox's page for another of its pages (a presentation's "Create your own" end link): inside
+ * another site's frame (slatebox.com's /enterprise/ embeds /library/self-host/play) it opens in the whole tab, never in
+ * the small frame (posture 2026-12-11, edges B14); elsewhere it stays an ordinary link.
+ */
+export const frameLinkProps = (framed) => (framed ? { target: '_top', rel: 'noopener' } : {})
+
+/**
  * Whether this server shows the mark at all. Cloud: always. A self-hosted server: unless its administrator hid it
  * (hidden === true). → { enabled, canHide }
  */

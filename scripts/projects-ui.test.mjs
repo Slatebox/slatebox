@@ -126,15 +126,18 @@ test('paths: the project page, its link, and a slate opened through a link carri
   assert.equal(newSlatePath('f2'), '/new?empty=1&projectId=f2')
 })
 
-test('deleting a drive says how many of your slates go and how many go back to their owners', () => {
+test('deleting a drive says how many of your slates go to the trash and how many go back to their owners', () => {
   const slates = [{ userId: 'ana' }, { userId: 'ana' }, { userId: 'bo' }, { userId: 'cy' }, { userId: 'cy' }, { userId: 'cy' }]
   const copy = deleteDriveCopy(slates, 'ana')
-  assert.match(copy.body, /^2 of your slates will be deleted\. 4 slates owned by others go back to them\./)
+  // posture 2026-12-11, edges B13: the owner's slates go to the 30-day trash (deleteOwnedSlate), so the dialog says so
+  assert.match(copy.body, /^2 of your slates move to the trash, where you can restore them for 30 days\. 4 slates owned by others go back to them\./)
+  assert.match(deleteDriveCopy([{ userId: 'ana' }], 'ana').body, /^1 of your slates moves to the trash, where you can restore it for 30 days\./)
+  assert.doesNotMatch(copy.body, /will be deleted|cannot be undone/, 'never more lost than is')
   assert.equal(copy.mine, 2)
   assert.equal(copy.others, 4)
   assert.match(deleteDriveCopy([{ userId: 'bo' }], 'ana').body, /^1 slate owned by others goes back to its owner\./)
   assert.match(deleteDriveCopy([], 'ana').body, /^The project has no slates\./)
-  assert.match(copy.body, /cannot be undone/)
+  assert.match(copy.body, /The project's folders and sharing are removed for good\.$/, 'what does not come back is said plainly')
 })
 
 test('deleting a folder moves what is in it up a level; an empty one just goes', () => {

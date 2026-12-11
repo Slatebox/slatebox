@@ -91,6 +91,26 @@ export const leaveCounts = ({ edits = 0, kept = false, filled = false, openedMs 
 export const leavingByTop = ({ related = null, clientY = 1 } = {}) => related === null && Number(clientY) <= 0
 /** A pointer out by the top counts this long: a later change does not turn an old way out into leaving now. */
 export const LEAVE_FRESH_MS = 3000
+
+// The save card's outcome 'left' (posture 2026-12-11, edges B15): a tab switch hid the page and counted 'left' even when
+// the guest came back, overcounting it and losing a later google or passkey outcome on that card. Now the page leaving
+// (pagehide) counts at once; hidden counts only once it has stayed hidden LEFT_HIDDEN_MS.
+export const LEFT_HIDDEN_MS = 30_000
+
+/** The leave watch: hidden(), shown(), pageHide(), stop(); onLeft() runs once per hide that turned into leaving. */
+export function createLeaveWatch({ onLeft, graceMs = LEFT_HIDDEN_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  let timer = null
+  const cancel = () => { if (timer !== null) clearTimer(timer); timer = null }
+  return {
+    hidden() {
+      if (timer !== null) return
+      timer = setTimer(() => { timer = null; onLeft?.() }, graceMs)
+    },
+    shown: cancel,
+    pageHide() { cancel(); onLeft?.() },
+    stop: cancel,
+  }
+}
 // counted in the growth funnel as its own moment (growth.mjs PROMPT_MOMENTS)
 export const SAVE_ON_LEAVE_MOMENT = 'save-on-leave'
 // the slates the leaving rule asked on, in this browser (localStorage): once per slate, not once per page load, so a

@@ -20,6 +20,7 @@
 //     what it has at once, instead of making every list and copy wait out the fetch's timeout.
 // No Meteor here: tested over fakes in scripts/library-cloud-source.test.mjs.
 import { libraryError } from '../../imports/api/common/library-model.mjs'
+import { matchesSearch } from '../../imports/api/common/library-search-words.mjs'
 
 export const CLOUD_LIBRARY_ORIGIN = 'https://app.slatebox.com'
 export const CLOUD_SOURCE_LIMITS = Object.freeze({ listBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, timeoutMs: 15000, maxAgeMs: 7 * 24 * 3600 * 1000, retryAfterMs: 60 * 1000, memoryLists: 64, keptPages: 40 })
@@ -65,8 +66,8 @@ const lasting = (query) => !query.q && (!query.kind || BROWSE_KINDS.has(query.ki
 /** The snapshot's list for a query, as the catalog answers it (its own paging: 50 at a time). */
 export function snapshotList(index, query = {}) {
   const items = Array.isArray(index?.items) ? index.items : []
-  const q = String(query.q || '').toLowerCase()
-  const kept = items.filter((entry) => (!query.kind || entry.kind === query.kind) && (!q || `${entry.title} ${entry.summary}`.toLowerCase().includes(q)))
+  // a kanban, a postmortem, an org chart, an OKR: the words of the item meant too (library-search-words.mjs)
+  const kept = items.filter((entry) => (!query.kind || entry.kind === query.kind) && matchesSearch(query.q, [entry.title, entry.summary, entry.synonyms]))
   const start = Number(query.cursor || 0)
   const page = kept.slice(start, start + 50)
   return { items: page, ...(start + 50 < kept.length && { next: String(start + 50) }) }

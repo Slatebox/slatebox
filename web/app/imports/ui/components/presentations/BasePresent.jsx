@@ -38,6 +38,7 @@ import LiveStage from './LiveStage'
 import { stepSlateLoader } from './stepSlate'
 import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
+import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 
 const BasePresent = forwardRef(
@@ -946,6 +947,7 @@ const BasePresent = forwardRef(
                   <Box sx={{ display: 'flex', alignItems: 'center', whiteSpace: 'nowrap', flexShrink: 0, ...(chrome && { fontSize: { xs: 14, sm: 'inherit' } }) }}>
                     <a
                       href={baseUrl}
+                      {...frameLinkProps(inFrame())}
                       style={{
                         color:
                           curPresentation?.presentationControlsColorKey ||

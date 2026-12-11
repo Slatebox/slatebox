@@ -164,7 +164,7 @@ export default function TeammateNudge() {
 
   const words = result?.state === 'copied' ? TEAMMATE_COPY.copied : result?.state === 'sent' ? TEAMMATE_COPY.sent
     : result?.state === 'manual' ? TEAMMATE_COPY.selectToCopy : result?.state === 'failed' ? TEAMMATE_COPY.failed : TEAMMATE_COPY.body
-  return <CornerDockItem order={DOCK_ORDER.teammate} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.teammate} growth="teammate" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
   <Paper elevation={4} role="region" aria-label={TEAMMATE_COPY.title} data-teammate-nudge={result?.state || ''}
     sx={{ width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>

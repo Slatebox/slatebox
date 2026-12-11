@@ -142,7 +142,7 @@ export function slatePathInProject(shareId, linkKey = null) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /**
- * The delete-project dialog's sentence. Slates the drive's owner owns are deleted; slates others own go back to them.
+ * The delete-project dialog's sentence. Slates the drive's owner owns go to the trash; slates others own go back to them.
  * @param {Array<{userId: string}>} slates every slate in the drive and its folders
  */
 export function deleteDriveCopy(slates, userId) {
@@ -150,12 +150,14 @@ export function deleteDriveCopy(slates, userId) {
   const mine = list.filter((s) => s.userId === userId).length
   const others = list.length - mine
   const parts = []
-  if (mine) parts.push(`${mine} of your slates will be deleted.`)
+  // the owner's slates go to the trash (the Slates page's delete, server/methods/slates.js deleteOwnedSlate), restorable
+  // for 30 days: the dialog never says more is lost than is (posture 2026-12-11, edges B13)
+  if (mine) parts.push(`${mine === 1 ? '1 of your slates moves' : `${mine} of your slates move`} to the trash, where you can restore ${mine === 1 ? 'it' : 'them'} for 30 days.`)
   if (others) parts.push(`${plural(others, 'slate owned by others goes', 'slates owned by others go')} back to ${others === 1 ? 'its owner' : 'them'}.`)
   if (!parts.length) parts.push('The project has no slates.')
   return {
     title: 'Delete this project?',
-    body: `${parts.join(' ')} Its folders and sharing are removed. This cannot be undone.`,
+    body: `${parts.join(' ')} The project's folders and sharing are removed for good.`,
     confirm: 'Delete project',
     mine,
     others,

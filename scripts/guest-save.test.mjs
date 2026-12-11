@@ -11,7 +11,7 @@ import {
   SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, editTally, pendingSave, quietNow, readPendingSave, sessionShowing,
   GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey, opensFilled,
   savedSince, slateNoteCount,
-  LEAVE_FRESH_MS, LEAVE_LOOKED_MS, leaveAskedKey, SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_ON_LEAVE_MOMENT, TITLE_MAX, cardSlateName, leaveCounts, leavingByTop, saveCardWords,
+  LEAVE_FRESH_MS, LEAVE_LOOKED_MS, LEFT_HIDDEN_MS, createLeaveWatch, leaveAskedKey, SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_ON_LEAVE_MOMENT, TITLE_MAX, cardSlateName, leaveCounts, leavingByTop, saveCardWords,
 } from '../web/app/imports/api/common/guest-save.mjs'
 import { COPY, OWN_KEY_COPY, route } from '../web/app/server/metering/policy.mjs'
 import { draftingRefusal } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
@@ -529,9 +529,12 @@ test('save-v2: no press lands as it appears; Not now, Escape or being ignored fo
 test('save-v2: what became of the card is counted: later, ignored, left, reopened or the button chosen', () => {
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
   assert.match(nudge, /const outcome = \(name, about = cardNow\.current\) => \{\n\s*if \(!about \|\| answered\.current\.has\(about\)\) return\n\s*answered\.current\.add\(about\)\n\s*reportSaveCard\('outcome', saveCardOutcomeKind\(about\.reason, name, about\.screen\)\)/)
-  // left: the page hidden or closed with the card up, or another slate opened
-  assert.match(nudge, /const onHide = \(\) => \{ if \(document\.visibilityState === 'hidden'\) outcome\('left'\) \}/)
+  // left: the page closed with the card up, hidden for 30 s (a tab switch and back is not leaving), or another slate opened
+  assert.match(nudge, /const leave = createLeaveWatch\(\{ onLeft: \(\) => outcome\('left'\) \}\)/)
+  assert.match(nudge, /const onHide = \(\) => \{ if \(document\.visibilityState === 'hidden'\) leave\.hidden\(\); else leave\.shown\(\) \}/)
+  assert.match(nudge, /const onPageHide = \(\) => leave\.pageHide\(\)/)
   assert.match(nudge, /window\.addEventListener\('pagehide', onPageHide\)/)
+  assert.match(nudge, /clearTimeout\(pause\)\n\s+leave\.stop\(\)/, 'the wait goes with the page')
   assert.match(nudge, /edits\.current = \{ shareId, count: 0, lastAt: 0 \}\n\s*outcome\('left'\)/)
   // the buttons
   assert.match(nudge, /clicked\('google'\); outcome\('google'\)/)
@@ -540,4 +543,29 @@ test('save-v2: what became of the card is counted: later, ignored, left, reopene
   // and nothing about the person: the kinds are names from fixed lists
   const report = read('web/app/imports/ui/components/billing/report-prompt.js')
   assert.match(report, /Meteor\.callAsync\('growth\.saveCard', \{ step, kind \}\)/)
+})
+
+// posture 2026-12-11, edges B15: a tab switch counted 'left' even when the guest came back.
+test('save card: hidden then shown within 5 s is not left; hidden 30 s is; pagehide is at once; once each time', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let left = 0
+  const leave = createLeaveWatch({ onLeft: () => { left += 1 } })
+  assert.equal(LEFT_HIDDEN_MS, 30_000)
+  leave.hidden()
+  t.mock.timers.tick(5000)
+  leave.shown()
+  t.mock.timers.tick(60_000)
+  assert.equal(left, 0, 'a tab switch and back: no left')
+  leave.hidden()
+  leave.hidden()
+  t.mock.timers.tick(29_999)
+  assert.equal(left, 0)
+  t.mock.timers.tick(1)
+  assert.equal(left, 1, 'hidden for 30 s: left, once')
+  leave.pageHide()
+  assert.equal(left, 2, 'the page closing: left at once')
+  leave.hidden()
+  leave.stop()
+  t.mock.timers.tick(60_000)
+  assert.equal(left, 2, 'stopped with the page: nothing later')
 })

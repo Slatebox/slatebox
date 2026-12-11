@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { matchesSearch, searchPattern, searchPhrases } from "../web/app/imports/api/common/library-search-words.mjs";
 import { CLOUD_SIGN_IN_WORDS, CLOUD_SOURCE_LIMITS, createCloudSource, librarySyncState, listQuery, snapshotList } from "../web/app/server/library/cloud-source.mjs";
 
 const INDEX = { builtAt: "2026-12-05T00:00:00.000Z", items: [
@@ -85,6 +86,37 @@ test("the switch: the operator's environment wins, then settings, then Admin ›
   assert.deepEqual(librarySyncState({}), { on: true, locked: false, by: "default" });
   assert.deepEqual(listQuery({ kind: "course", q: "x".repeat(200), cursor: "abc", other: 1 }), { kind: "course", q: "x".repeat(100) });
   assert.deepEqual(snapshotList(INDEX, { q: "phish" }).items.map((entry) => entry.id), ["builtin-course-security-awareness"]);
+});
+
+// Library search synonyms (posture 2026-12-11): the words people type for an item by its other name find it on a
+// self-hosted server's snapshot too, whose index holds only titles and summaries.
+test("snapshot search: kanban, postmortem, org chart and okr find the Team board, Incident review, Reorg sandbox and OKR items", () => {
+  const shipped = JSON.parse(readFileSync(new URL("../self-host/rootfs/opt/slatebox/library-snapshot/index.json", import.meta.url), "utf8"));
+  const ids = (q) => snapshotList(shipped, { q }).items.map((entry) => entry.id);
+  for (const [q, id] of [["kanban", "builtin-team-board"], ["Kanban board", "builtin-team-board"], ["postmortem", "builtin-incident-review"],
+    ["post-mortem", "builtin-incident-review"], ["org chart", "builtin-reorg-sandbox"], ["orgchart", "builtin-reorg-sandbox"],
+    ["okr", "builtin-goals-owners"], ["OKRs", "builtin-slatepack-okr-health-check"]]) {
+    assert.ok(ids(q).includes(id), `"${q}" finds ${id}: ${ids(q).join(", ")}`);
+  }
+  // a word that is no alias searches titles and summaries as before
+  assert.deepEqual(ids("phish"), shipped.items.filter((entry) => `${entry.title} ${entry.summary}`.toLowerCase().includes("phish")).map((entry) => entry.id).slice(0, 50));
+  assert.equal(ids("zzzz-nothing").length, 0);
+});
+
+test("search words: one alias table widens the query on every path (library.list, Cloud's catalog, the snapshot)", () => {
+  assert.deepEqual(searchPhrases("  Kanban "), ["kanban", "team board"]);
+  assert.deepEqual(searchPhrases("retro"), ["retro"]);
+  assert.deepEqual(searchPhrases(""), []);
+  const pattern = searchPattern("org chart");
+  assert.equal(pattern.$options, "i");
+  assert.ok(new RegExp(pattern.$regex, "i").test("Reorg & hiring sandbox"));
+  assert.ok(new RegExp(searchPattern("a.b").$regex, "i").test("a.b") && !new RegExp(searchPattern("a.b").$regex, "i").test("axb"), "typed words are escaped");
+  assert.equal(matchesSearch("okr", ["Goals & owners", "Objectives, key results and the teams that own them"]), true);
+  assert.equal(matchesSearch(undefined, ["anything"]), true);
+  for (const file of ["core.mjs", "package-import.mjs"]) {
+    const source = readFileSync(new URL(`../web/app/server/library/${file}`, import.meta.url), "utf8");
+    assert.match(source, /const pattern = searchPattern\(q\)\n\s+selector\.\$and\.push\(\{ \$or: \[\{ title: pattern \}, \{ summary: pattern \}, \{ synonyms: pattern \}, \{ description: pattern \}\] \}\)/, `${file}: the alias pattern over titles, summaries, synonyms and descriptions`);
+  }
 });
 
 test("the Meteor side reaches only Slatebox's own origin through the guarded fetch, sends only a User-Agent, and the enterprise pull obeys the switch", () => {

@@ -56,7 +56,8 @@ export const TEAMMATE_COPY = Object.freeze({
   copy: 'Copy edit link',
   later: 'Not now',
   copied: 'Edit link copied. Paste it in a chat or an email.',
-  sent: 'Sent. They can open it and edit with you.',
+  // the share sheet's promise resolves when a target is chosen, not when anything is sent (fun P2-5): never "Sent."
+  sent: 'Shared. When they open it, they can edit with you.',
   selectToCopy: 'Select the link and copy it.',
   settings: 'Sharing settings',
   failed: 'Could not make the link. Try again from Share.',

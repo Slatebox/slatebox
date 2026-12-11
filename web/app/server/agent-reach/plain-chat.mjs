@@ -57,6 +57,12 @@ export function responsesSearches(json) {
   return (Array.isArray(json?.output) ? json.output : []).filter((item) => item?.type === 'web_search_call').length
 }
 
+/** How many web searches an Anthropic Messages reply ran (its web search server tool, each one billed). */
+export function anthropicSearches(json) {
+  const n = Number(json?.usage?.server_tool_use?.web_search_requests)
+  return Number.isInteger(n) && n > 0 ? n : 0
+}
+
 /** The Responses search's limit, said in the instructions (neither OpenAI's nor Meta's web_search tool takes max_uses). */
 export function searchLimitLine(maxUses) {
   return `Run at most ${maxUses} web ${maxUses === 1 ? 'search' : 'searches'} for this answer.`
@@ -118,6 +124,11 @@ export async function plainChat({ connection, system, user, fetchImpl = fetch, t
           ? (json?.content || []).filter((c) => c?.type === 'text').map((c) => c.text).join('')
           : json?.choices?.[0]?.message?.content ?? ''
       const out = { text: typeof text === 'string' ? text : '', usage: json?.usage ?? null }
+      // Anthropic's web search tool bills per search too: its count is usage.server_tool_use.web_search_requests (edges B17)
+      if (kind === 'anthropic') {
+        const searches = anthropicSearches(json)
+        return searches ? { ...out, searches } : out
+      }
       if (kind !== 'responses') return out
       return { ...out, citations: responsesCitations(json), searches: responsesSearches(json), incomplete: json?.status === 'incomplete' }
     } catch (error) {

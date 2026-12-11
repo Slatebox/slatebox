@@ -63,7 +63,7 @@ export default function TogetherCardDock() {
     else write(guestAwayKey(shareId), '1')
     setData(null)
   }
-  return <CornerDockItem order={DOCK_ORDER.together} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.together} growth="together" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
     <TogetherTeamCard shareId={shareId} data={data} onDismiss={dismiss} />
   </CornerDockItem>
 }

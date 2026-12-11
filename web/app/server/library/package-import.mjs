@@ -20,6 +20,7 @@ import { PACKAGE_KINDS, buildPackage, inlineAssets, rehostAssets, signPackage, v
 import { checkSize, contentHash, snapshotDeck, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkAllowance, spendAllowance } from './uses.mjs'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { searchPattern } from '../../imports/api/common/library-search-words.mjs'
 
 const fail = libraryError
 const CATALOG_PAGE = 50
@@ -84,8 +85,9 @@ export function createLibraryPackages(deps) {
     }
     const q = typeof input.q === 'string' ? input.q.trim().slice(0, 100) : ''
     if (q) {
-      const pattern = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
-      selector.$and.push({ $or: [{ title: pattern }, { summary: pattern }, { description: pattern }] })
+      // a kanban, a postmortem, an org chart, an OKR: the words of the item meant too (library-search-words.mjs)
+      const pattern = searchPattern(q)
+      selector.$and.push({ $or: [{ title: pattern }, { summary: pattern }, { synonyms: pattern }, { description: pattern }] })
     }
     const skip = input.cursor ? Number.parseInt(String(input.cursor), 10) : 0
     if (!Number.isSafeInteger(skip) || skip < 0) throw fail(400, 'invalid_request', 'cursor is the next value a listing gave.', { field: 'cursor' })

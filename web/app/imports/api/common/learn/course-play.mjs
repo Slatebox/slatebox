@@ -360,7 +360,9 @@ export function teamExerciseNote(stop, path = []) {
  * walked ("You walked the whole of...", "You finished the course") is the course's title until then; an author's own
  * headline stays. [] when there is no finale stop or no progress yet.
  */
-export function finaleFill({ stop, progress, path = [], script = null, title = '', noteId } = {}) {
+// quickCompact (posture 2026-12-11, edges B11): the quick run's finale on a phone. Its finish line already says the badge
+// needs the full course, so the card drops its "Still to do" list there rather than stack two notes saying the same.
+export function finaleFill({ stop, progress, path = [], script = null, title = '', noteId, quickCompact = false } = {}) {
   if (stop?.kind !== 'finale' || !stop.id || typeof noteId !== 'function' || !progress) return []
   const own = (script?.steps || []).find((s) => s.id === stop.id) || {}
   const headline = String(own.headline || own.title || stop.title || '')
@@ -373,7 +375,7 @@ export function finaleFill({ stop, progress, path = [], script = null, title = '
   }
   const percent = Math.max(0, Math.min(99, Math.round(Number(progress.percent) || 0)))
   return [{ id: id('kicker'), text: `${percent}% of the badge` }, { id: id('claim'), text: FINALE_WORDS.left },
-    ...(claimed && title ? [{ id: id('headline'), text: String(title) }] : []), ...(body ? [{ id: id('body'), text: leftWords(progress, path) }] : [])]
+    ...(claimed && title ? [{ id: id('headline'), text: String(title) }] : []), ...(body ? [{ id: id('body'), text: quickCompact ? '' : leftWords(progress, path) }] : [])]
 }
 
 /** The stop where what is left for the badge starts (the first stop of progress.next), or null once complete. */

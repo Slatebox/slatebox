@@ -52,6 +52,7 @@ import { MAIN_BOARD, MAX_BOARDS, slateBoards } from '../../imports/api/common/sl
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { applyWorkshopEdits, validateWorkshop, rulebook } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
+import { searchPattern } from '../../imports/api/common/library-search-words.mjs'
 
 // Events only reviewers read: the refine chat's turns. The kept result reaches the author as refine_kept (its diff, no chat).
 const REVIEWER_ONLY_EVENTS = new Set(['refine_proposed'])
@@ -64,7 +65,6 @@ const fail = libraryError
 export const SELF_REVIEW_SENTENCE = 'You sent this one. Ask another administrator to review it, or review it yourself if you are the only one.'
 const notFound = () => fail(404, 'not_found', 'There is no such item in the library.')
 export const ITEM_CHECKING_WORDS = 'This item is being checked.'
-const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const readCursor = (cursor) => {
   if (cursor === undefined || cursor === null || cursor === '') return 0
   const n = Number.parseInt(String(cursor), 10)
@@ -433,7 +433,8 @@ export function createLibraryCore(deps) {
     if (input.origin) selector.origin = input.origin
     const q = typeof input.q === 'string' ? input.q.trim().slice(0, 100) : ''
     if (q) {
-      const pattern = { $regex: escapeRegex(q), $options: 'i' }
+      // a kanban, a postmortem, an org chart, an OKR: the words of the item meant too (library-search-words.mjs)
+      const pattern = searchPattern(q)
       selector.$and.push({ $or: [{ title: pattern }, { summary: pattern }, { synonyms: pattern }, { description: pattern }] })
     }
     const sort = input.sort === 'popular' ? { popularity: -1, publishedAt: -1, _id: 1 } : { publishedAt: -1, _id: 1 }

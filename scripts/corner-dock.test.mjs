@@ -139,3 +139,23 @@ test('the dock is as wide as its widest item, never a fixed 380px column that sq
   assert.match(dock, /maxWidth: 'calc\(100vw - var\(--sb-canvas-right, 0px\) - 32px\)'/)
   assert.match(dock, /'& > \[data-corner-dock-item\]': \{ pointerEvents: 'auto', maxWidth: '100%' \}/)
 })
+
+// posture 2026-12-11, fun P2-7: at 390 two growth cards covered most of the canvas. A phone shows one at a time.
+test('on a phone at most one growth card shows (guest save, then together, then teammate); wide screens show all', async () => {
+  const { GROWTH_CARDS, visibleCards } = await import('../web/app/imports/api/common/corner-dock.mjs')
+  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'together', 'teammate'])
+  const all = ['teammate', 'live', 'guestSave', 'together', 'recipes']
+  const phone = visibleCards({ phone: true, cards: all })
+  assert.equal(phone.filter((card) => GROWTH_CARDS.includes(card)).length, 1)
+  assert.deepEqual(phone, ['live', 'guestSave', 'recipes'], 'the guest save card first; Listen and recipes are not growth cards')
+  assert.deepEqual(visibleCards({ phone: true, cards: ['teammate', 'together'] }), ['together'])
+  assert.deepEqual(visibleCards({ phone: true, cards: ['teammate'] }), ['teammate'], 'the next one shows once the first goes')
+  assert.deepEqual(visibleCards({ phone: false, cards: all }), all)
+  assert.deepEqual(visibleCards({ phone: true }), [])
+  const dock = readFileSync(new URL('../web/app/imports/ui/components/CanvasCornerDock.jsx', import.meta.url), 'utf8')
+  assert.match(dock, /const waiting = Boolean\(growth\) && !visibleCards\(\{ phone, cards: up \}\)\.includes\(growth\)/)
+  for (const [file, kind] of [['GuestSaveNudge.jsx', 'guestSave'], ['TeammateNudge.jsx', 'teammate'], ['TogetherCardDock.jsx', 'together']]) {
+    const source = readFileSync(new URL(`../web/app/imports/ui/components/${file}`, import.meta.url), 'utf8')
+    assert.match(source, new RegExp(`<CornerDockItem order=\\{DOCK_ORDER\\.${kind}\\} growth="${kind}"`), `${file} is a growth card`)
+  }
+})

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { ORIGIN, ARCH_SLATE, COMPONENTS_SLATE, SECRET_SLATE, ARCH_SHARE_ID, COMPONENTS_SHARE_ID, SECRET_SHARE_ID, archOutline } from './fixtures/course-from-slate.mjs'
 import {
-  SLATE_SOURCE_LIMITS, citeNoteFacts, drillTargets, noteLink, noteOfLink, noteVisible, slateCourseSource, slateModules, withoutNoteAddresses,
+  SLATE_SOURCE_LIMITS, citeNoteFacts, drillTargets, noteLink, noteOfLink, noteVisible, serverOrigin, slateCourseSource, slateModules, withoutNoteAddresses,
 } from '../web/app/server/learn/slate-source.mjs'
 import { outlineRequest, createCourseBuilder } from '../web/app/server/learn/builder.mjs'
 import { cleanOutline } from '../web/app/imports/api/common/learn/course-build.mjs'
@@ -22,6 +22,7 @@ import { resolvePublicCourseCaps } from '../web/app/imports/api/common/learn/pub
 import { memoryMongo } from './memory-mongo.mjs'
 import { DRAFT, world as builderWorld } from './public-builder-fixture.mjs'
 import { fakeCollection } from './project-test-stores.mjs'
+import { NOTE_FOCUS_FILL, focusNote, noteFromSearch } from '../web/app/imports/ui/common/note-focus.mjs'
 
 const deepFreeze = (value) => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -381,4 +382,46 @@ test('the slate menu offers it: in the canvas menu and in a list\'s slate menu, 
   const menu = readFileSync(new URL('../web/app/imports/ui/components/SlateMenu.jsx', import.meta.url), 'utf8')
   assert.match(menu, /Make a course from this slate/)
   assert.match(menu, /courseBuilderLink\(\{ slate: true \}, slate\.shareId\)/)
+})
+
+// posture 2026-12-11, edges B10: a self-hosted server with no settings.public.baseUrl answered '' for its own address,
+// so the slates its notes drill into were silently left out of a course built from a slate.
+test('a server without a baseUrl uses its own address: drill-linked child slates are still read', () => {
+  assert.equal(serverOrigin({ baseUrl: '', absoluteUrl: `${ORIGIN}/` }), ORIGIN)
+  assert.equal(serverOrigin({ baseUrl: 'https://boards.example.com/', absoluteUrl: `${ORIGIN}/` }), 'https://boards.example.com')
+  assert.equal(serverOrigin({ baseUrl: undefined, absoluteUrl: undefined }), '')
+  assert.equal(serverOrigin({ baseUrl: 'not a url', absoluteUrl: `${ORIGIN}/` }), ORIGIN)
+  assert.deepEqual(drillTargets({ nodes: ARCH_SLATE.nodes, viewerId: 'ada', origin: '' }), [], 'with no address no drill link is ours (the bug)')
+  assert.deepEqual(drillTargets({ nodes: ARCH_SLATE.nodes, viewerId: 'ada', origin: serverOrigin({ absoluteUrl: `${ORIGIN}/` }) }), [COMPONENTS_SHARE_ID, SECRET_SHARE_ID])
+  const glue = readFileSync(new URL('../web/app/server/learn/public-builder-meteor.js', import.meta.url), 'utf8')
+  assert.match(glue, /const origin = \(\) => serverOrigin\(\{ baseUrl: Meteor\.settings\.public\?\.baseUrl, absoluteUrl: Meteor\.absoluteUrl\(\) \}\)/)
+  assert.match(glue, /appOrigin: origin,/)
+})
+
+// posture 2026-12-11, edges B9: an exhibit's link (/canvas/<id>?note=<noteId>) opens the slate at that note.
+test('a note link opens the slate at that note: selected, the camera flies to it, lit once', async () => {
+  const at = noteOfLink(link(ARCH_SHARE_ID, 'gateway'), ORIGIN)
+  assert.equal(noteFromSearch(new URL(link(ARCH_SHARE_ID, 'gateway')).searchParams), at.noteId)
+  assert.equal(noteFromSearch('?note=abc-123&p=key'), 'abc-123')
+  assert.equal(noteFromSearch('?note=%3Cscript%3E'), null, 'only a note id')
+  assert.equal(noteFromSearch(''), null)
+  const calls = []
+  const v2 = {
+    getNode: (id) => (id === 'gateway' ? { options: { id } } : null),
+    selectNodes: (nodes) => calls.push(['select', nodes.map((n) => n.options.id)]),
+    camera: { flyTo: async (target, opts) => { calls.push(['fly', target, opts]) } },
+  }
+  let lit = null
+  assert.equal(focusNote(v2, 'gateway', { pulse: (id) => { lit = id } }), true)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(calls, [['select', ['gateway']], ['fly', { nodeIds: ['gateway'], fill: NOTE_FOCUS_FILL }, { arc: 'direct', reduced: false }]])
+  assert.equal(lit, 'gateway')
+  calls.length = 0
+  focusNote(v2, 'gateway', { reduced: true })
+  assert.deepEqual(calls[1][2], { arc: 'cut', reduced: true }, 'reduced motion: a cut')
+  assert.equal(focusNote(v2, 'gone'), false, 'a note no longer on the slate: the slate opens as usual')
+  assert.equal(focusNote(null, 'gateway'), false)
+  const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
+  assert.match(canvas, /const askedNote = noteFromSearch\(searchparams\)/)
+  assert.match(canvas, /focusNote\(slate\.current\?\.v2, askedNote, \{ reduced: reducedMotion\(\), pulse: \(noteId\) => pulseNote\(canvas, noteId\) \}\)/)
 })

@@ -30,6 +30,7 @@ import { migrateInfographicSlates } from './migrations/infographic-native.mjs'
 import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureDeclaredIndexes } from './indexes/meteor'
 import { isStopping } from './shutdown.mjs'
+import { createHeartbeat, createMongoWatch, readinessAnswer } from './readiness.mjs'
 import { bundleBuild, createStartupLease, seedOnce } from './startup-lease.mjs'
 import { statSync } from 'fs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
@@ -404,23 +405,27 @@ async function runLibraryMigration() {
   }
 }
 
+// The event loop's heartbeat and the database watch /readyz reads (readiness.mjs). An outage past 20 s is logged as
+// "[alert] mongo unreachable" (launch-watch reads pod logs) and, when it ends, raised once to the administrators.
+const heartbeat = createHeartbeat()
+const mongoWatch = createMongoWatch({
+  ping: () => Slates.rawCollection().findOne({}, { projection: { _id: 1 } }),
+  log: (line) => console.error(line), // eslint-disable-line no-console
+  alert: (input) => import('./metering/meteor').then((meter) => meter.alert(input)),
+})
+
 Meteor.startup(async () => {
   // setup mail
   await setup()
 
-  app.get('/readyz', async (req, res) => {
+  // Readiness (readiness.mjs): the event loop alive and not stopping (a rollout's SIGTERM, shutdown.mjs). The database
+  // is watched on its own and alerted on, never a reason to take every pod out of the Service at once (speed P1-5).
+  heartbeat.start()
+  mongoWatch.start()
+  app.get('/readyz', (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
-    // Stopping (a rollout's SIGTERM, shutdown.mjs): not ready, so the cluster sends no new browsers here.
-    if (isStopping()) {
-      res.status(503).json({ ok: false, stopping: true, service: 'slatebox-app' })
-      return
-    }
-    try {
-      await Slates.rawCollection().findOne({}, { projection: { _id: 1 } })
-      res.status(200).json({ ok: true, service: 'slatebox-app' })
-    } catch {
-      res.status(503).json({ ok: false, service: 'slatebox-app' })
-    }
+    const { status, body } = readinessAnswer({ stopping: isStopping(), now: Date.now(), lastTickAt: heartbeat.lastAt(), mongo: mongoWatch.state() })
+    res.status(status).json(body)
   })
 
   // Join by phone: the phones' routes (server/rooms/http.mjs), 404 ROOMS_OFF while the switch is off.
