@@ -67,11 +67,11 @@ function photoService() {
 
 // ---- an invited agent whose search answers what the test sets --------------------------------------
 
-function makeWorld({ photos = photoService(), applyOperations = null } = {}) {
+function makeWorld({ photos = photoService(), applyOperations = null, gallery = null, planTools = ['search'] } = {}) {
   const slate = { _id: 'slate1', shareId: 'share1', userId: 'ada', revision: 1, nodes: [{ options: { id: 'n0', text: 'Checkout', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } }] }
   const live = connectorSuggestions(slate)
   const prompts = []
-  const world = { slate, live, prompts, photos, answer: null }
+  const world = { slate, live, prompts, photos, answer: null, searches: 0 }
   const service = createConnectorService({
     connections: memoryStore(),
     suggestions: live.suggestions,
@@ -81,12 +81,16 @@ function makeWorld({ photos = photoService(), applyOperations = null } = {}) {
       discover,
       callTool: async (...args) => {
         const raw = await callTool(...args)
-        return args[2]?.name === 'search' && world.answer ? world.answer : raw
+        if (!planTools.includes(args[2]?.name) || !world.answer) return raw
+        world.searches++
+        return typeof world.answer === 'function' ? world.answer(world.searches) : world.answer
       },
     },
     model: async ({ tool, system, user }) => {
       prompts.push({ tool: tool.name, system, user })
-      if (tool.name === 'plan_calls') return prompts.filter((p) => p.tool === 'plan_calls').length > 1 ? { calls: [], done: true } : { calls: [{ tool: 'search', arguments: { query: 'logo' } }] }
+      // Each planning round calls the next of planTools (search: { query }, create_view: { elements }), then is done.
+      const round = prompts.filter((p) => p.tool === 'plan_calls').length
+      if (tool.name === 'plan_calls') return round > planTools.length ? { calls: [], done: true } : { calls: [{ tool: planTools[round - 1], arguments: planTools[round - 1] === 'search' ? { query: 'logo' } : { elements: '[]' } }] }
       return { groups: [{ label: 'Found', notes: [{ key: 'a', text: 'The new logo' }] }] }
     },
     applyOperations: applyOperations || live.applyOperations,
@@ -100,6 +104,7 @@ function makeWorld({ photos = photoService(), applyOperations = null } = {}) {
     devOrigins: [servers.origin],
     sleep: async () => {},
     ...(photos && { photos: photos.service }),
+    ...(gallery && { gallery: async () => gallery }),
   })
   world.service = service
   world.ada = { kind: 'person', userId: 'ada', scopes: ['slates:read', 'slates:write'] }
@@ -232,4 +237,21 @@ test('settleAgentPictures: past 12 pictures or 16 MB in one answer, the rest is 
   assert.equal(settled.notes.length, 12)
   assert.deepEqual(settled.left, [AGENT_LEFT_OUT.count(2)])
   assert.equal(photos.stored.size, 12)
+})
+
+test('pictures land from the answers the notes are made from: an earlier round\'s pictures do not', async () => {
+  // An agent whose plan reads in two rounds: the first round's search answers a picture, the second
+  // only words. The notes are made from the second; so are the pictures (none).
+  const world = makeWorld({ gallery: [{ id: 'brand', name: 'Brand', url: servers.url('/open/mcp'), recipe: { rounds: 2 } }], planTools: ['search', 'create_view'] })
+  const bytes = await png(64, 48)
+  const answer = await world.ask((n) => (n === 1 ? { content: [{ type: 'text', text: 'Thumbnails' }, image(bytes)] } : { content: [{ type: 'text', text: 'The new logo' }] }))
+  assert.equal(world.searches, 2, 'both rounds ran')
+  assert.equal(world.photoOps().length, 0, 'no photo note from the earlier round')
+  assert.equal(world.photos.stored.size, 0, 'nothing stored')
+  assert.ok(answer.items >= 1, 'the words still land')
+  // The same picture in the last round's answer lands.
+  const last = makeWorld({ gallery: [{ id: 'brand', name: 'Brand', url: servers.url('/open/mcp'), recipe: { rounds: 2 } }], planTools: ['search', 'create_view'] })
+  await last.ask((n) => (n === 1 ? { content: [{ type: 'text', text: 'Thumbnails' }] } : { content: [{ type: 'text', text: 'The new logo' }, image(bytes)] }))
+  assert.equal(last.searches, 2)
+  assert.equal(last.photoOps().length, 1)
 })

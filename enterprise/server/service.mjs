@@ -1286,14 +1286,17 @@ export function createConnectorService({
         const notice = entries.find((entry) => entry.notice)?.notice
         if (notice) say = notice
         else if (!trimmed.groups.length && errors.length) say = say || `${doc.name} couldn't find results for that.`
-        return { groups: trimmed.groups, say, entries, left, proposals }
+        // Pictures come from the same answers the notes do: the last step's (an earlier step's search
+        // thumbnails never land beside notes made from what came after).
+        return { groups: trimmed.groups, say, entries, shown: finalStep || entries, left, proposals }
       }, { userId: principal.userId, shareId: slate.shareId })
       const left = [...new Set([...result.entries.flatMap((entry) => entry.result.left), ...(result.left || [])])]
       // Pictures the answer carried (image blocks, never an address fetched): cleaned and stored as
       // photos, one photo note each, in their own group before any action cards. Left out ones are said.
       let pictureGroup = null
-      if (anyPictures(result.entries)) {
-        const settled = await settleAgentPictures(result.entries.filter((entry) => !entry.notice), { photos, userId: principal.userId })
+      const shown = result.shown || result.entries
+      if (anyPictures(shown)) {
+        const settled = await settleAgentPictures(shown.filter((entry) => !entry.notice), { photos, userId: principal.userId })
         storedPictures = settled.stored
         for (const sentence of settled.left) if (!left.includes(sentence)) left.push(sentence)
         if (settled.notes.length) pictureGroup = { label: 'Pictures', layout: 'grid', notes: settled.notes, lines: [] }
