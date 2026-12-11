@@ -5,7 +5,7 @@ import { connectionInput, requireLevelScope } from './ai-schemas.mjs'
 // and may carry a key, so it is a POST.
 export default defineAction({
   id: 'ai.check',
-  title: 'Test AI',
+  title: 'Test a model connection',
   description:
     'Tests your own or your team\'s saved connection (name) or one not yet saved (connection): whether Slatebox can reach it, whether it accepts the key, which models it lists, whether the model answers and whether it calls tools (which conversation, drafts and presentations need). Saves nothing. A saved key is only sent to the address it was saved for. A token needs ai:admin as well for level team. The server\'s keys are tested with ai.keys.test. On Slatebox Cloud an address must be public https; on a self-hosted Slatebox a model on the host is at host.docker.internal, not localhost.',
   toolset: 'account',

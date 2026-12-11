@@ -796,12 +796,18 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
 // rule). The AI's request is counted like Present's, for the person behind the token. Always a
 // new plan: the person asked for one. `style` and `palette` play it in that style (the AI's art
 // direction composed again, as presentations.setStyle does). A preview plans and composes the
-// deck and saves nothing. → { row, empty?, tooMany?, reason? }
-export async function createPresentationFor({ userId, shareId, brief = '', style = null, palette = null, preview = false }) {
+// deck and saves nothing. `content` (a preview of create_presentation from a topic or outline): the
+// slate that would be drawn, { options, nodes }, planned as it is and never stored (no shareId yet).
+// → { row, empty?, tooMany?, reason? }
+export async function createPresentationFor({ userId, shareId, brief = '', style = null, palette = null, preview = false, content = null }) {
   const user = userId ? await Meteor.users.findOneAsync(userId) : null
   if (!user) throw new Meteor.Error('sign_in', 'Sign in to present this slate.')
-  const stored = await guardPresentation(shareId, user._id)
-  const slate = await Slates.findOneAsync({ _id: stored._id }, { fields: { _id: 1, shareId: 1, options: 1, nodes: 1, creative: 1, boards: 1 } })
+  if (content && !preview) throw new Meteor.Error('invalid-presentation', 'Only a preview plans a slate that is not saved.')
+  // A draft has no address yet: '' matches no stored deck or conversation of this person's.
+  const stored = content ? { _id: null, shareId: '', options: content.options } : await guardPresentation(shareId, user._id)
+  const slate = content
+    ? { _id: null, shareId: '', options: content.options, nodes: content.nodes }
+    : await Slates.findOneAsync({ _id: stored._id }, { fields: { _id: 1, shareId: 1, options: 1, nodes: 1, creative: 1, boards: 1 } })
   const { layout, count, tooMany } = sanitizeLayout(storedSlateLayout(slate))
   if (tooMany) return { tooMany: true, reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, reason: EMPTY_SLATE }
@@ -814,7 +820,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
     },
   }
   const counted = (estimateMicros) => (fn) => runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, fn)
-  const made = await singleFlight(`${user._id}:${slate.shareId}:create`, () =>
+  const made = await singleFlight(`${user._id}:${slate.shareId || 'draft'}:create`, () =>
     analyzePresentation(args, user, stored, layout, counted, { brief, persist: !preview, keyed: false }))
   let row = { _id: made.presentationId, version: made.version, name: made.name, isPublished: false,
     viewpoints: made.viewpoints, direction: made.direction, style: made.style, speakerNotes: made.speakerNotes || [], presentationData: layout, userId: user._id, quality: made.quality ?? null }

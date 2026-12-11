@@ -12,6 +12,7 @@
 // record keeps the code with secret fields replaced (exec/redact.mjs). typedExecArgs below is that mapping; the MCP package carries a copy
 // (packages/slatebox-mcp/src/typed-tools.js) and a parity test holds the two equal.
 
+import { SLATEBOX_DESCRIPTION_SERVER } from '../../imports/api/common/slatebox-description.mjs'
 import { toolUiMeta, uiToolResult } from '../mcp/slate-view.mjs'
 
 export const CLIENT_DOCS_URL = 'https://docs.slatebox.com/developers/slateboxapi/exec/'
@@ -73,7 +74,7 @@ export const MCP_INSTRUCTIONS = [
 // Every area of Slatebox past the canvas kinds MCP_INTRO names, in plain words, so an agent shown only a few tools
 // (core, or off) still sees the whole menu. The exec description's lead and the core and exec-only instructions carry it.
 export const MCP_AREAS =
-  'presentations, smart components, comments, sharing, projects, the library, shapes and icons, courses, classes, rooms, ideas and votes, versions and trash, exports, AI settings and integrations'
+  'presentations, smart components, comments, sharing, projects, the library, shapes and icons, courses, classes, rooms, ideas and votes, versions and trash, exports, model settings and integrations'
 
 export const MCP_INSTRUCTIONS_EXEC_ONLY = [
   MCP_INTRO,
@@ -101,10 +102,10 @@ export function coreInstructions(names) {
 
 // What initialize names the server as (serverInfo, beside name and version): the same words on the
 // hosted /mcp and in slatebox-mcp, through exec-tool.json. Sent to agents, so no promotional words.
+// The one-line description every card carries, as the server says it: no promotional words (slatebox-description.mjs).
 export const MCP_SERVER_INFO = Object.freeze({
   title: 'Slatebox',
-  description:
-    'Open-source (MIT) team canvas for people and agents: diagrams, mind maps, flowcharts, whiteboards, retro boards, Gantt plans and presentations that a team and its agents build together, live.',
+  description: SLATEBOX_DESCRIPTION_SERVER,
   websiteUrl: 'https://slatebox.com',
 })
 
@@ -122,7 +123,7 @@ export const DESCRIBE_DESCRIPTION = `The typed Slatebox client that exec scripts
 export const AREA_PURPOSES = Object.freeze({
   account: 'Your account, allowance and links',
   agentTasks: 'Tasks people hand to agents',
-  ai: 'AI settings, providers, keys, models, bindings and prompts (admins)',
+  ai: 'Model settings: providers, keys, models, bindings and prompts (admins)',
   attestations: 'Signed-off versions of slates',
   brand: 'The team brand kit: read it, apply it to a slate',
   classes: 'A teacher\'s classes and students',
@@ -230,7 +231,9 @@ export function typedToolFor(method, input) {
   if (typeof tool.description !== 'string' || !tool.description)
     throw new Error(`Method ${method.name}: its action needs tool.description in the words a person would use`)
   const describePointer = `in describe, methods ["${method.name}"]`
-  const full = `${tool.description}\n\n${method.title}. ${method.summary}`
+  // the reference paragraph is the method's summary alone: its catalog title ("Present", "List slates") is the tool's
+  // title already, and as a lead-in it read as a stray label ("Present. Create a presentation ...")
+  const full = `${tool.description}\n\n${method.summary}`
   const description =
     full.length <= TYPED_DESCRIPTION_BUDGET ? full : `${tool.description} The full reference is ${describePointer}.`
   const title = tool.title || method.title

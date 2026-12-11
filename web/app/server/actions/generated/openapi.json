@@ -19,8 +19,8 @@
     "/ai": {
       "get": {
         "operationId": "getAISettings",
-        "summary": "AI settings",
-        "description": "The AI connections you, your team and this server have (never their keys), which one each feature uses (chat, generation, presentation, vision, images, shape, and the default), and which connection serves each feature for you now (effective), with what it cannot do. ownProviders false means this server uses only the AI its operator set up.",
+        "summary": "Model settings",
+        "description": "The model connections you, your team and this server have (never their keys), which one each feature uses (chat, generation, presentation, vision, images, shape, and the default), and which connection serves each feature for you now (effective), with what it cannot do. ownProviders false means this server uses only the models its operator set up.",
         "x-required-scope": "ai:settings",
         "x-slatebox": {
           "action": "ai.get",
@@ -115,8 +115,8 @@
       },
       "put": {
         "operationId": "updateAISettings",
-        "summary": "Set AI",
-        "description": "Your own or your team's AI: adds or changes connections (a cloud provider with its key, or any OpenAI-compatible endpoint with its address, optional key and model), removes some, and chooses which connection each feature uses. level me changes yours, team your team's (team admins); level server only turns own AI on or off for everyone (ownProviders, administrators). A choice names me:<name>, team:<name>, or builtin for this server's model (set in Admin → AI control). Keys are stored encrypted and never returned. Returns the settings as ai.get does. A token needs ai:admin as well for level team or server. Own AI is optional, on Slatebox Cloud and self-hosted alike. On Slatebox Cloud requests it serves spend no Slatebox credits, and an address must be public https.",
+        "summary": "Set models",
+        "description": "Your own or your team's model connections: adds or changes connections (a cloud provider with its key, or any OpenAI-compatible endpoint with its address, optional key and model), removes some, and chooses which connection each feature uses. level me changes yours, team your team's (team admins); level server only turns own models on or off for everyone (ownProviders, administrators). A choice names me:<name>, team:<name>, or builtin for this server's model (set by its administrator). Keys are stored encrypted and never returned. Returns the settings as ai.get does. A token needs ai:admin as well for level team or server. Your own models are optional, on Slatebox Cloud and self-hosted alike. On Slatebox Cloud requests it serves spend no Slatebox credits, and an address must be public https.",
         "x-required-scope": "ai:settings",
         "x-slatebox": {
           "action": "ai.update",
@@ -262,7 +262,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "chat": {
                         "type": [
@@ -270,7 +270,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "chat.route": {
                         "type": [
@@ -278,7 +278,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "generation": {
                         "type": [
@@ -286,7 +286,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "generation.notes": {
                         "type": [
@@ -294,7 +294,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "presentation": {
                         "type": [
@@ -302,7 +302,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "walkthrough": {
                         "type": [
@@ -310,7 +310,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "vision": {
                         "type": [
@@ -318,7 +318,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "vision.diagram": {
                         "type": [
@@ -326,7 +326,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "vision.roster": {
                         "type": [
@@ -334,7 +334,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "images": {
                         "type": [
@@ -342,7 +342,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "infographic": {
                         "type": [
@@ -350,7 +350,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "infographic.critique": {
                         "type": [
@@ -358,7 +358,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "images.accent": {
                         "type": [
@@ -366,7 +366,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "shape": {
                         "type": [
@@ -374,7 +374,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "workshop": {
                         "type": [
@@ -382,7 +382,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "workshop.draft": {
                         "type": [
@@ -390,7 +390,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "canvas": {
                         "type": [
@@ -398,7 +398,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "agent.slatebox": {
                         "type": [
@@ -406,7 +406,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "library": {
                         "type": [
@@ -414,7 +414,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "connectors": {
                         "type": [
@@ -422,7 +422,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "projects.organize": {
                         "type": [
@@ -430,7 +430,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "learn": {
                         "type": [
@@ -438,7 +438,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "recipes": {
                         "type": [
@@ -446,7 +446,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "interview": {
                         "type": [
@@ -454,7 +454,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "personal.suggest": {
                         "type": [
@@ -462,7 +462,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "profile.sources": {
                         "type": [
@@ -470,7 +470,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "profile.import": {
                         "type": [
@@ -478,7 +478,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "start.interview": {
                         "type": [
@@ -486,7 +486,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "voice": {
                         "type": [
@@ -494,7 +494,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "voice.chat": {
                         "type": [
@@ -502,7 +502,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       },
                       "voice.interview": {
                         "type": [
@@ -510,7 +510,7 @@
                           "null"
                         ],
                         "maxLength": 48,
-                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (set by its administrator), null to clear."
                       }
                     },
                     "additionalProperties": false,
@@ -613,7 +613,7 @@
     "/ai/check": {
       "post": {
         "operationId": "checkAIConnection",
-        "summary": "Test AI",
+        "summary": "Test a model connection",
         "description": "Tests your own or your team's saved connection (name) or one not yet saved (connection): whether Slatebox can reach it, whether it accepts the key, which models it lists, whether the model answers and whether it calls tools (which conversation, drafts and presentations need). Saves nothing. A saved key is only sent to the address it was saved for. A token needs ai:admin as well for level team. The server's keys are tested with ai.keys.test. On Slatebox Cloud an address must be public https; on a self-hosted Slatebox a model on the host is at host.docker.internal, not localhost.",
         "x-required-scope": "ai:settings",
         "x-slatebox": {
@@ -31105,7 +31105,7 @@
       "post": {
         "operationId": "refineLibraryItem",
         "summary": "Refine by chat",
-        "description": "For administrators: ask for a change to an item in review in plain words (\"rename it to Weekly retro\", \"put it in Meetings\", \"Write a clearer one-line summary\", \"What should I check?\"). Preview answers the proposal (metadata from and to, rule lines for a component's board, things to check) and its previewId; save with that previewId keeps exactly it, on the item and on the review copy. Simple renames, categories and summaries are read without AI.",
+        "description": "For administrators: ask for a change to an item in review in plain words (\"rename it to Weekly retro\", \"put it in Meetings\", \"Write a clearer one-line summary\", \"What should I check?\"). Preview answers the proposal (metadata from and to, rule lines for a component's board, things to check) and its previewId; save with that previewId keeps exactly it, on the item and on the review copy. Simple renames, categories and summaries are read without a model.",
         "x-required-scope": "library:review",
         "x-slatebox": {
           "action": "library.review.refine",
@@ -31180,7 +31180,7 @@
                   "previewId": {
                     "type": "string",
                     "maxLength": 64,
-                    "description": "Save: the previewId a preview answered. Keeps exactly that proposal (no second AI answer)."
+                    "description": "Save: the previewId a preview answered. Keeps exactly that proposal (no second model answer)."
                   },
                   "history": {
                     "type": "array",
@@ -34263,7 +34263,7 @@
       "get": {
         "operationId": "getAccount",
         "summary": "Account",
-        "description": "Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. A verified teacher or staff member has everything in Slatebox Pro at no cost (educator.active): their links carry no pay or top-up, and past the month's amount only their own key works. education is null on a self-hosted instance, and educator.available is false there.",
+        "description": "Your name, address and whether it is verified, team and claims, agent drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. A verified teacher or staff member has everything in Slatebox Pro at no cost (educator.active): their links carry no pay or top-up, and past the month's amount only their own key works. education is null on a self-hosted instance, and educator.available is false there.",
         "x-slatebox": {
           "action": "account.get",
           "toolset": "account",
@@ -35357,6 +35357,699 @@
                   "required": [
                     "ideaId",
                     "dismissed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/presentations": {
+      "post": {
+        "operationId": "createPresentation",
+        "summary": "Present",
+        "description": "Make a presentation from a slate, a topic or an outline, with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points: they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "presentations.create",
+          "toolset": "slates",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "preview"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "shareId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "The slate to present (you need edit access). Or leave it out and give topic or outline."
+                  },
+                  "topic": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points)."
+                  },
+                  "outline": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "Instead of shareId: the points, one per line, indented (or # headings) for detail, each kept as written. Drawn as a mind map on a new private slate of yours, then presented."
+                  },
+                  "style": {
+                    "type": "string",
+                    "enum": [
+                      "voyage",
+                      "stage",
+                      "editorial",
+                      "neon",
+                      "sketch",
+                      "blueprint",
+                      "journey",
+                      "calm"
+                    ],
+                    "description": "The style to play it in. Left out, the Slatebox agent chooses."
+                  },
+                  "palette": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 6,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "description": "Your own colors, with a style: the first three lead, the background stays the style's."
+                  },
+                  "brief": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "What the presentation should focus on or bring out, in plain words."
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "With topic or outline: make the new slate in this project or folder (you need to be an editor of it)."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "preview"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentationId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The new presentation (null in a preview, which saves nothing)."
+                    },
+                    "version": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "published": {
+                      "type": "boolean"
+                    },
+                    "style": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "voyage",
+                        "stage",
+                        "editorial",
+                        "neon",
+                        "sketch",
+                        "blueprint",
+                        "journey",
+                        "calm",
+                        null
+                      ],
+                      "description": "The style it plays in."
+                    },
+                    "styles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Every style it can play in."
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "integer"
+                          },
+                          "layout": {
+                            "type": "string",
+                            "enum": [
+                              "title",
+                              "overview",
+                              "dive",
+                              "hero",
+                              "treeBuild",
+                              "trace",
+                              "sweep",
+                              "group",
+                              "bigNumber",
+                              "quote",
+                              "split",
+                              "compare",
+                              "focus",
+                              "cover",
+                              "finale"
+                            ]
+                          },
+                          "kicker": {
+                            "type": "string"
+                          },
+                          "caption": {
+                            "type": "string"
+                          },
+                          "notes": {
+                            "type": "integer",
+                            "description": "How many of the slate's notes the step shows."
+                          },
+                          "nodeIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The notes the step shows (their ids on the slate)."
+                          },
+                          "box": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now).",
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              },
+                              "width": {
+                                "type": "number"
+                              },
+                              "height": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "fill": {
+                            "type": "number",
+                            "description": "How much of the screen the box fills (0 to 1)."
+                          },
+                          "hide": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Notes of the style hidden on this step (a caption or card of another step)."
+                          },
+                          "duration": {
+                            "type": "integer",
+                            "description": "How long the step usually shows, in milliseconds."
+                          },
+                          "speakerNotes": {
+                            "type": "string",
+                            "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "layout",
+                          "caption"
+                        ]
+                      }
+                    },
+                    "checklist": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id.",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "description": "True when the deck meets every item."
+                        },
+                        "passed": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "recomposed": {
+                          "type": "boolean",
+                          "description": "True when Slatebox recomposed the deck once to meet more of the bar."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "pass": {
+                                "type": "boolean"
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "fixHint": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "pass"
+                            ]
+                          }
+                        },
+                        "coaching": {
+                          "type": "array",
+                          "description": "What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard).",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "step": {
+                                "type": "integer",
+                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                              },
+                              "ask": {
+                                "type": "string"
+                              },
+                              "item": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "ask"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Opens the slate and plays this presentation (null in a preview)."
+                    },
+                    "shareId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate presented: the one named, or the new slate drawn from the topic or outline (null in a preview of one)."
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate presented, in Slatebox (null in a preview of a new one)."
+                    },
+                    "drawn": {
+                      "type": "object",
+                      "description": "With a topic or an outline: what was drawn on the new slate before it was presented.",
+                      "properties": {
+                        "notes": {
+                          "type": "integer"
+                        },
+                        "lines": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "notes",
+                        "lines"
+                      ]
+                    },
+                    "automatic": {
+                      "type": "boolean",
+                      "description": "True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why."
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "presentationId",
+                    "style",
+                    "steps",
+                    "link",
+                    "automatic"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "presentationId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The new presentation (null in a preview, which saves nothing)."
+                    },
+                    "version": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "published": {
+                      "type": "boolean"
+                    },
+                    "style": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "voyage",
+                        "stage",
+                        "editorial",
+                        "neon",
+                        "sketch",
+                        "blueprint",
+                        "journey",
+                        "calm",
+                        null
+                      ],
+                      "description": "The style it plays in."
+                    },
+                    "styles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Every style it can play in."
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "integer"
+                          },
+                          "layout": {
+                            "type": "string",
+                            "enum": [
+                              "title",
+                              "overview",
+                              "dive",
+                              "hero",
+                              "treeBuild",
+                              "trace",
+                              "sweep",
+                              "group",
+                              "bigNumber",
+                              "quote",
+                              "split",
+                              "compare",
+                              "focus",
+                              "cover",
+                              "finale"
+                            ]
+                          },
+                          "kicker": {
+                            "type": "string"
+                          },
+                          "caption": {
+                            "type": "string"
+                          },
+                          "notes": {
+                            "type": "integer",
+                            "description": "How many of the slate's notes the step shows."
+                          },
+                          "nodeIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The notes the step shows (their ids on the slate)."
+                          },
+                          "box": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now).",
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              },
+                              "width": {
+                                "type": "number"
+                              },
+                              "height": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "fill": {
+                            "type": "number",
+                            "description": "How much of the screen the box fills (0 to 1)."
+                          },
+                          "hide": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Notes of the style hidden on this step (a caption or card of another step)."
+                          },
+                          "duration": {
+                            "type": "integer",
+                            "description": "How long the step usually shows, in milliseconds."
+                          },
+                          "speakerNotes": {
+                            "type": "string",
+                            "description": "What the presenter says on this step (your own deck only; never shown to the audience)."
+                          }
+                        },
+                        "required": [
+                          "step",
+                          "layout",
+                          "caption"
+                        ]
+                      }
+                    },
+                    "checklist": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id.",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "description": "True when the deck meets every item."
+                        },
+                        "passed": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "recomposed": {
+                          "type": "boolean",
+                          "description": "True when Slatebox recomposed the deck once to meet more of the bar."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "pass": {
+                                "type": "boolean"
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "fixHint": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "pass"
+                            ]
+                          }
+                        },
+                        "coaching": {
+                          "type": "array",
+                          "description": "What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard).",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "step": {
+                                "type": "integer",
+                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                              },
+                              "ask": {
+                                "type": "string"
+                              },
+                              "item": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "ask"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "link": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Opens the slate and plays this presentation (null in a preview)."
+                    },
+                    "shareId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate presented: the one named, or the new slate drawn from the topic or outline (null in a preview of one)."
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate presented, in Slatebox (null in a preview of a new one)."
+                    },
+                    "drawn": {
+                      "type": "object",
+                      "description": "With a topic or an outline: what was drawn on the new slate before it was presented.",
+                      "properties": {
+                        "notes": {
+                          "type": "integer"
+                        },
+                        "lines": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "notes",
+                        "lines"
+                      ]
+                    },
+                    "automatic": {
+                      "type": "boolean",
+                      "description": "True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why."
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "presentationId",
+                    "style",
+                    "steps",
+                    "link",
+                    "automatic"
                   ]
                 }
               }
@@ -51980,7 +52673,7 @@
       "post": {
         "operationId": "generateShapes",
         "summary": "Draw shapes",
-        "description": "Draw 1 to 4 outlines for notes from a description (\"a rocket\", \"a speech bubble with the tail on the left\"), using the AI feature shape (counted like other AI use). Each candidate is one checked SVG path: shapes.apply takes its candidateId (good for 30 days), and an applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. The same description again returns the same candidates at no cost unless fresh is true. At most 20 drawings per person per hour.",
+        "description": "Draw 1 to 4 outlines for notes from a description (\"a rocket\", \"a speech bubble with the tail on the left\"), using the Slatebox agent's shape feature (counted like other agent use). Each candidate is one checked SVG path: shapes.apply takes its candidateId (good for 30 days), and an applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. The same description again returns the same candidates at no cost unless fresh is true. At most 20 drawings per person per hour.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "shapes.generate",
@@ -52353,7 +53046,7 @@
       "get": {
         "operationId": "searchIcons",
         "summary": "Icons",
-        "description": "Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind \"picture\" and src, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
+        "description": "Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind \"picture\" and src, each with its pack and id \"pack:<pack>/<key>\"; these need no key), then The Noun Project's icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape's id. Not counted as agent use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.",
         "x-required-scope": "slates:read",
         "x-slatebox": {
           "action": "shapes.searchIcons",
@@ -64902,12 +65595,12 @@
     },
     "/slates/{shareId}/presentation": {
       "post": {
-        "operationId": "createPresentation",
-        "summary": "Present",
-        "description": "Create a presentation of a slate with the planner the Present button uses: the AI (feature presentation, counted like other AI use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Needs edit access to the slate. Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Returns the presentation id, its steps and a link that opens the slate and plays it.",
+        "operationId": "createSlatePresentation",
+        "summary": "Present a slate",
+        "description": "Make a presentation of the slate the route names (presentations.create with a shareId), with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Needs edit access to the slate. Returns the presentation id, its steps and a link that opens the slate and plays it.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
-          "action": "presentations.create",
+          "action": "presentations.createForSlate",
           "toolset": "slates",
           "readOnly": false,
           "destructive": false,
@@ -65240,9 +65933,39 @@
                       ],
                       "description": "Opens the slate and plays this presentation (null in a preview)."
                     },
+                    "shareId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate presented: the one named, or the new slate drawn from the topic or outline (null in a preview of one)."
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate presented, in Slatebox (null in a preview of a new one)."
+                    },
+                    "drawn": {
+                      "type": "object",
+                      "description": "With a topic or an outline: what was drawn on the new slate before it was presented.",
+                      "properties": {
+                        "notes": {
+                          "type": "integer"
+                        },
+                        "lines": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "notes",
+                        "lines"
+                      ]
+                    },
                     "automatic": {
                       "type": "boolean",
-                      "description": "True when Slatebox grouped the notes itself because the AI could not plan the slate; reason says why."
+                      "description": "True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why."
                     },
                     "reason": {
                       "type": "string"
@@ -65487,9 +66210,39 @@
                       ],
                       "description": "Opens the slate and plays this presentation (null in a preview)."
                     },
+                    "shareId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate presented: the one named, or the new slate drawn from the topic or outline (null in a preview of one)."
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate presented, in Slatebox (null in a preview of a new one)."
+                    },
+                    "drawn": {
+                      "type": "object",
+                      "description": "With a topic or an outline: what was drawn on the new slate before it was presented.",
+                      "properties": {
+                        "notes": {
+                          "type": "integer"
+                        },
+                        "lines": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "notes",
+                        "lines"
+                      ]
+                    },
                     "automatic": {
                       "type": "boolean",
-                      "description": "True when Slatebox grouped the notes itself because the AI could not plan the slate; reason says why."
+                      "description": "True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why."
                     },
                     "reason": {
                       "type": "string"
@@ -67241,7 +67994,7 @@
       "post": {
         "operationId": "setPresentationStyle",
         "summary": "Restyle",
-        "description": "Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No AI is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly.",
+        "description": "Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No model is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "presentations.setStyle",
@@ -73626,7 +74379,7 @@
       "post": {
         "operationId": "exportTeam",
         "summary": "Export team",
-        "description": "For a team admin: a one-time address (15 minutes) to download everything the team owns as one archive, in the open team export format: slates with their boards and smart components, recent versions and events, comments, presentations, files, people and roles, published-link settings, AI connections (never keys) and the names and scopes of API tokens (never secrets). A POST to downloadUrl downloads it; a passphrase (form or JSON field \"passphrase\", the Slatebox-Export-Passphrase-Base64 header as base64url of its UTF-8 bytes, or the Slatebox-Export-Passphrase header when it is plain ASCII; at least 12 characters, not starting or ending with a space) encrypts the archive. The archive is signed and checked; teamImports.start imports it on any Slatebox server.",
+        "description": "For a team admin: a one-time address (15 minutes) to download everything the team owns as one archive, in the open team export format: slates with their boards and smart components, recent versions and events, comments, presentations, files, people and roles, published-link settings, model connections (never keys) and the names and scopes of API tokens (never secrets). A POST to downloadUrl downloads it; a passphrase (form or JSON field \"passphrase\", the Slatebox-Export-Passphrase-Base64 header as base64url of its UTF-8 bytes, or the Slatebox-Export-Passphrase header when it is plain ASCII; at least 12 characters, not starting or ending with a space) encrypts the archive. The archive is signed and checked; teamImports.start imports it on any Slatebox server.",
         "x-required-scope": "team:export",
         "x-slatebox": {
           "action": "team.export",
@@ -74141,7 +74894,7 @@
                     },
                     "report": {
                       "type": "object",
-                      "description": "What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links, board rules switched off, AI connections (without keys) and the tokens to make again.",
+                      "description": "What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links, board rules switched off, model connections (without keys) and the tokens to make again.",
                       "properties": {
                         "team": {
                           "type": "object"
@@ -75052,7 +75805,7 @@
                     },
                     "report": {
                       "type": "object",
-                      "description": "What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links, board rules switched off, AI connections (without keys) and the tokens to make again.",
+                      "description": "What the import made: the team, the source (instance, team, when, and whether a key this server knows signed it), counts per section with each skip and its reason, the people (placeholders until invited), the slates with their content hashes, the files, rewritten links, board rules switched off, model connections (without keys) and the tokens to make again.",
                       "properties": {
                         "team": {
                           "type": "object"

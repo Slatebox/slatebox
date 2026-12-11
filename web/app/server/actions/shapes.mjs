@@ -51,7 +51,7 @@ export const shapesGenerate = defineAction({
   id: 'shapes.generate',
   title: 'Draw shapes',
   description:
-    'Draw 1 to 4 outlines for notes from a description ("a rocket", "a speech bubble with the tail on the left"), using the AI feature shape (counted like other AI use). Each candidate is one checked SVG path: shapes.apply takes its candidateId (good for 30 days), and an applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. The same description again returns the same candidates at no cost unless fresh is true. At most 20 drawings per person per hour.',
+    'Draw 1 to 4 outlines for notes from a description ("a rocket", "a speech bubble with the tail on the left"), using the Slatebox agent\'s shape feature (counted like other agent use). Each candidate is one checked SVG path: shapes.apply takes its candidateId (good for 30 days), and an applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape. The same description again returns the same candidates at no cost unless fresh is true. At most 20 drawings per person per hour.',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
@@ -127,7 +127,7 @@ export const shapesSearchIcons = defineAction({
   id: 'shapes.searchIcons',
   title: 'Icons',
   description:
-    'Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind "picture" and src, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project\'s icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape\'s id. Not counted as AI use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.',
+    'Search icons by words: the technical shape packs first (cloud, Kubernetes, UML, ERD, BPMN and sequence shapes, and the official AWS, Azure, Google Cloud and Kubernetes icons as pictures with kind "picture" and src, each with its pack and id "pack:<pack>/<key>"; these need no key), then The Noun Project\'s icons. Each result is one checked outline in a 0..100 box (icons that cannot be one outline are left out) with credit: the text and link The Noun Project asks to show with the icon. An applyOperations update_nodes or add_nodes plan takes {name, d, fillRule} as the shape, and shapes.apply takes a pack shape\'s id. Not counted as agent use. Answers 503 icons_not_set_up on a server without a Noun Project key when no pack shape matches.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',

@@ -15,6 +15,13 @@ import { storedSlateLayout } from '../web/app/server/methods/presentationLayout.
 import { deckRecord } from '../web/app/server/methods/presentationDeck.mjs'
 import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { whatIsSlatebox } from './presentation-fixtures.mjs'
+import { createRequire } from 'node:module'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
+import { principalFromToken } from '../web/app/server/actions/principal.mjs'
+import { memoryDriverCollection, memoryMeteorCollection, serve } from './action-test-stores.mjs'
+
+const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
 
 const note = (id, text, x, y, links = []) => ({ options: { id, text, xPos: x, yPos: y, width: 100, height: 60 }, relationships: { associations: links } })
 
@@ -57,12 +64,17 @@ function world({ createPresentation } = {}) {
   return { registry, agent, asked }
 }
 
-test('the action is on every surface: create_presentation, slatebox.presentations.create, POST /slates/{shareId}/presentation', () => {
+test('the action is on every surface: create_presentation, slatebox.presentations.create, POST /presentations (and POST /slates/{shareId}/presentation)', () => {
   const registry = createAppRegistry()
   const action = registry.get('presentations.create')
   assert.equal(action.tool.name, 'create_presentation')
   assert.equal(action.tool.title, 'Create a presentation')
-  assert.deepEqual([action.mounts.http.method, action.mounts.http.path, action.scope], ['POST', '/slates/{shareId}/presentation', 'slates:write'])
+  assert.deepEqual([action.mounts.http.method, action.mounts.http.path, action.scope], ['POST', '/presentations', 'slates:write'])
+  // the route the Zapier and Make apps call stays, as the same planner, never a second client method or tool
+  const route = registry.get('presentations.createForSlate')
+  assert.deepEqual([route.mounts.http.method, route.mounts.http.path, route.scope, route.tool], ['POST', '/slates/{shareId}/presentation', 'slates:write', null])
+  assert.deepEqual(route.input.required, ['shareId'])
+  assert.deepEqual(Object.keys(route.input.properties), ['shareId', 'style', 'palette', 'brief'])
   assert.deepEqual([action.readOnly, action.destructive, action.idempotent, action.openWorld, action.idempotency], [false, false, false, true, 'optional'])
   assert.deepEqual(action.modes, ['save', 'preview'])
   assert.deepEqual(action.input.properties.style.enum, STYLE_IDS)
@@ -73,8 +85,16 @@ test('the action is on every surface: create_presentation, slatebox.presentation
   const typed = tools.typed.find((tool) => tool.method === 'presentations.create')
   assert.equal(typed.name, 'create_presentation')
   assert.deepEqual(typed.annotations, { title: 'Create a presentation', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true })
-  assert.ok(tools.exec.description.includes('presentations.create({shareId,style?,palette?,brief?})'))
-  assert.equal(buildOpenApi(registry).paths['/slates/{shareId}/presentation'].post['x-slatebox'].action, 'presentations.create')
+  assert.ok(tools.exec.description.includes('presentations.create({shareId?,topic?,outline?,…})'))
+  assert.ok(!manifest.methods.some((method) => method.name === 'presentations.createForSlate'))
+  assert.ok(!tools.typed.some((tool) => tool.method === 'presentations.createForSlate'))
+  const openapi = buildOpenApi(registry)
+  assert.equal(openapi.paths['/presentations'].post['x-slatebox'].action, 'presentations.create')
+  assert.equal(openapi.paths['/slates/{shareId}/presentation'].post['x-slatebox'].action, 'presentations.createForSlate')
+  // topic or outline instead of shareId, each up to 4,000 characters
+  for (const field of ['topic', 'outline']) assert.equal(action.input.properties[field].maxLength, 4000, field)
+  assert.equal(action.input.required, undefined)
+  assert.match(action.tool.description, /from a topic, an outline or a slate/)
   // Factual: what it does and returns, no instructions to the assistant.
   for (const text of [action.description, action.tool.description]) assert.doesNotMatch(text, /\b(you (must|should)|always|never|use when|tell the|show the)\b/i)
 })
@@ -172,4 +192,162 @@ test('the server plan is Present\'s: its permission check, its planner and the A
   const toolbar = readFileSync(new URL('../web/app/imports/ui/components/CanvasToolbar.jsx', import.meta.url), 'utf8')
   assert.match(toolbar, /search\.get\('present'\) === '1'/)
   assert.match(toolbar, /if \(!presentAsked \|\| !slate \|\| !manage\) return/)
+})
+
+// ─── From a topic or an outline (agents A5, 2026-12-11): drawn on a new slate first, then presented, in one call ───
+
+// The registry on in-memory stores with the real outline planner, engine applier and save core; the planner the Present
+// button uses is the stand-in createPresentation, which records what it was asked (and the draft it was shown).
+function drawingWorld({ createPresentation } = {}) {
+  const users = memoryMeteorCollection('user')
+  users.docs.push({ _id: 'ana' }, { _id: 'guest', isAnonymous: true })
+  const tokens = memoryMeteorCollection('token')
+  const slates = [{ _id: 's1', shareId: 'mine', userId: 'ana', revision: 0, options: { id: 's1', name: 'Launch', isPrivate: true }, nodes: [note('a', 'Goal', 0, 0)] }]
+  const byShareId = (shareId) => slates.find((s) => s.shareId === shareId) ?? null
+  const service = createApiTokenService({
+    apiTokens: tokens,
+    users,
+    slates: { findOneAsync: async ({ shareId }) => byShareId(shareId) },
+    slateAccess: memoryMeteorCollection('grant'),
+    now: () => 5000,
+  })
+  const saveCore = createSlateSaveCore({
+    slates: {
+      findOne: async (selector) => structuredClone(slates.find((s) => s._id === selector._id) ?? null),
+      updateOne: async () => ({ matchedCount: 0 }),
+      insertOne: async (row) => {
+        slates.push(structuredClone(row))
+        return { insertedId: row._id }
+      },
+    },
+    events: { insertOne: async () => {} },
+    now: () => 2000,
+  })
+  const asked = []
+  const row = { _id: 'deck9', version: 1, name: 'Deck', presentationData: whatIsSlatebox(), ...deckRecord({ layout: whatIsSlatebox(), name: 'Deck' }) }
+  let ids = 0
+  const deps = {
+    authorizeTokenForSlate: service.authorizeTokenForSlate,
+    applySlateOperationPlanToJSON: applyPlanToJSON,
+    saveCore,
+    loadUser: (userId) => users.findOneAsync({ _id: userId }),
+    generateShareId: async () => `new${(ids += 1)}`,
+    newId: () => `id-${(ids += 1)}`,
+    appOrigin: () => 'https://app.example',
+    createPresentation: createPresentation ?? (async (request) => {
+      // what a saved slate holds when it is planned (the server reads it from the store, as Present's guard does)
+      asked.push({ ...request, stored: request.shareId ? structuredClone(byShareId(request.shareId)) : null })
+      return { row: { ...row, _id: request.preview ? null : row._id, version: request.preview ? null : row.version }, automatic: false, reason: '' }
+    }),
+  }
+  const idempotencyRows = memoryDriverCollection()
+  const registry = createAppRegistry({ deps, now: () => 7000, idempotency: createIdempotencyStore({ collection: idempotencyRows, now: () => 7000 }) })
+  const agent = (userId, scopes = ['slates:read', 'slates:write']) => ({ kind: 'agent', userId, tokenId: `t-${userId}`, tokenName: 'Agent', scopes })
+  const authenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req))
+  const mint = (userId = 'ana') => service.createApiToken({ userId, name: 'Agent', scopes: ['slates:read', 'slates:write'] })
+  return { registry, agent, asked, slates, byShareId, authenticate, mint }
+}
+
+const texts = (slate) => slate.nodes.map((n) => n.options.text).sort()
+
+test('an outline is drawn as a mind map on a new private slate of the caller\'s and presented, in one call', async () => {
+  const { registry, agent, asked, byShareId } = drawingWorld()
+  const outline = '- Why now\n  - Costs fell\n- What we build\n- Risks [vendor]'
+  const made = await registry.run(agent('ana'), 'presentations.create', { topic: 'Q3 launch', outline, style: 'calm', brief: 'for the board' })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  const { body } = made
+  assert.equal(body.shareId, 'new1')
+  assert.deepEqual([body.url, body.link], ['https://app.example/canvas/new1', 'https://app.example/canvas/new1?present=1'])
+  assert.deepEqual([body.presentationId, body.version, body.drawn], ['deck9', 1, { notes: 5, lines: 4 }])
+  const slate = byShareId('new1')
+  assert.equal(slate.userId, 'ana')
+  assert.equal(slate.options.name, 'Q3 launch', 'the topic names the slate')
+  assert.equal(slate.options.mindMapMode, true)
+  assert.deepEqual(texts(slate), ['Costs fell', 'Q3 launch', 'Risks [vendor]', 'What we build', 'Why now'], 'each point kept as written, around the topic')
+  // the slate is saved first, then Present's planner reads it like any slate: no draft content passed
+  assert.equal(asked.length, 1)
+  assert.deepEqual([asked[0].shareId, asked[0].style, asked[0].brief, asked[0].preview, asked[0].content], ['new1', 'calm', 'for the board', false, undefined])
+  assert.equal(asked[0].stored.nodes.length, 5)
+})
+
+test('a topic alone: its lines are the points (its first line the title); a topic with nothing to show is refused before anything is drawn', async () => {
+  const { registry, agent, asked, slates } = drawingWorld()
+  const made = await registry.run(agent('ana'), 'presentations.create', { topic: 'Remote work\n  - Focus time\n  - Fewer meetings' })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  assert.deepEqual(texts(made.body.shareId ? slates.find((s) => s.shareId === made.body.shareId) : null), ['Fewer meetings', 'Focus time', 'Remote work'])
+  assert.equal(slates.find((s) => s.shareId === made.body.shareId).options.name, 'Remote work')
+  // an outline of several points with no topic goes around "Presentation"
+  const plain = await registry.run(agent('ana'), 'presentations.create', { outline: 'Scope\nDates\nOwners' })
+  assert.deepEqual(texts(slates.find((s) => s.shareId === plain.body.shareId)), ['Dates', 'Owners', 'Presentation', 'Scope'])
+  const before = slates.length
+  for (const topic of ['Why Slatebox', 'Why Slatebox\n- one point'])
+    await assert.rejects(registry.run(agent('ana'), 'presentations.create', { topic }), (error) => error.status === 422 && error.code === 'needs_points' && /outline/.test(error.message) && error.details.needed === 3, topic)
+  assert.equal(slates.length, before, 'nothing drawn')
+  assert.equal(asked.length, 2, 'nothing more planned')
+})
+
+test('a preview of a topic or outline plans the draft as it would be drawn and saves nothing: no slate, no deck, no link', async () => {
+  const { registry, agent, asked, slates } = drawingWorld()
+  const before = slates.length
+  const tried = await registry.run(agent('ana'), 'presentations.create', { outline: 'Plan\n  - Build\n  - Ship', mode: 'preview' })
+  assert.equal(tried.status, 200)
+  assert.deepEqual([tried.body.presentationId, tried.body.link, tried.body.shareId, tried.body.url, tried.body.mode], [null, null, null, null, 'preview'])
+  assert.deepEqual(tried.body.drawn, { notes: 3, lines: 2 })
+  assert.ok(tried.body.steps.length > 0)
+  assert.equal(slates.length, before)
+  assert.equal(asked[0].preview, true)
+  assert.equal(asked[0].shareId, null)
+  assert.deepEqual(asked[0].content.nodes.map((n) => n.options.text).sort(), ['Build', 'Plan', 'Ship'])
+})
+
+test('exactly one source: shareId, or topic/outline; projectId only for a new slate; a guest account draws nothing', async () => {
+  const { registry, agent, asked, slates } = drawingWorld()
+  const before = slates.length
+  await assert.rejects(registry.run(agent('ana'), 'presentations.create', {}), (error) => error.code === 'invalid_request' && /shareId/.test(error.message))
+  await assert.rejects(registry.run(agent('ana'), 'presentations.create', { shareId: 'mine', outline: 'A\n- b\n- c' }), (error) => error.code === 'invalid_request' && /not both/.test(error.message))
+  await assert.rejects(registry.run(agent('ana'), 'presentations.create', { shareId: 'mine', topic: 'A' }), { code: 'invalid_request' })
+  await assert.rejects(registry.run(agent('ana'), 'presentations.create', { shareId: 'mine', projectId: 'p1' }), { code: 'invalid_request' })
+  await assert.rejects(registry.run(agent('ana'), 'presentations.create', { outline: 'x'.repeat(4001) }), { code: 'invalid_request' })
+  await assert.rejects(registry.run(agent('ana'), 'presentations.create', { topic: 'x'.repeat(4001) }), { code: 'invalid_request' })
+  await assert.rejects(registry.run(agent('guest'), 'presentations.create', { outline: 'A\n- b\n- c' }), (error) => error.status === 403 && error.code === 'registration_required')
+  await assert.rejects(registry.run(agent('ana', ['slates:read']), 'presentations.create', { outline: 'A\n- b\n- c' }), { code: 'insufficient_scope' })
+  assert.equal(slates.length, before)
+  assert.deepEqual(asked, [])
+})
+
+test('a retried topic call with the same Idempotency-Key draws one slate and plans once', async () => {
+  const { registry, agent, asked, slates } = drawingWorld()
+  const before = slates.length
+  const input = { outline: 'Plan\n  - Build\n  - Ship' }
+  const first = await registry.run(agent('ana'), 'presentations.create', input, { idempotencyKey: 'k1' })
+  const again = await registry.run(agent('ana'), 'presentations.create', input, { idempotencyKey: 'k1' })
+  assert.deepEqual(again.body, first.body)
+  assert.equal(slates.length, before + 1)
+  assert.equal(asked.length, 1)
+})
+
+test('over HTTP: POST /presentations takes a topic or a slate; POST /slates/{shareId}/presentation still presents the slate it names', async (t) => {
+  const world = drawingWorld()
+  const call = await serve(t, world.registry, world.authenticate)
+  const { token } = await world.mint()
+  const drawn = await call('/api/v1/presentations', { token, key: 'h1', method: 'POST', body: { topic: 'Pilot', outline: '- Scope\n- Dates\n- Owners' } })
+  assert.equal(drawn.status, 201, JSON.stringify(drawn.body))
+  assert.match(drawn.body.link, /^https:\/\/app\.example\/canvas\/new\d+\?present=1$/)
+  const byBody = await call('/api/v1/presentations', { token, key: 'h2', method: 'POST', body: { shareId: 'mine' } })
+  assert.equal(byBody.status, 201, JSON.stringify(byBody.body))
+  assert.equal(byBody.body.link, 'https://app.example/canvas/mine?present=1')
+  const byRoute = await call('/api/v1/slates/mine/presentation', { token, key: 'h3', method: 'POST', body: { style: 'calm' } })
+  assert.equal(byRoute.status, 201, JSON.stringify(byRoute.body))
+  assert.deepEqual([byRoute.body.shareId, byRoute.body.link], ['mine', 'https://app.example/canvas/mine?present=1'])
+  // the slate's own route never draws: a topic there is refused as a field it does not take
+  const refused = await call('/api/v1/slates/mine/presentation', { token, method: 'POST', body: { topic: 'Pilot\n- a\n- b' } })
+  assert.equal(refused.status, 400)
+  assert.deepEqual(world.asked.map((a) => a.shareId), [drawn.body.shareId, 'mine', 'mine'])
+})
+
+test('preview content is planned on the server as a draft, never stored and never passed for a save', () => {
+  const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
+  const create = source.slice(source.indexOf('export async function createPresentationFor'), source.indexOf('method[CONSTANTS.methods.presentations.update]'))
+  assert.match(create, /if \(content && !preview\) throw/)
+  assert.match(create, /content \? \{ _id: null, shareId: '', options: content\.options \} : await guardPresentation\(shareId, user\._id\)/)
 })

@@ -22,6 +22,7 @@ export const AGENT_DISCOVERY_PATHS = Object.freeze({
   cardJson: '/.well-known/mcp.json',
 })
 
+import { SLATEBOX_DESCRIPTION_SHORT } from '../../imports/api/common/slatebox-description.mjs'
 import { mcpInstallLinks } from '../../imports/api/common/mcp-install-links.mjs'
 
 const clean = (origin) => String(origin || '').trim().replace(/\/+$/, '')
@@ -64,7 +65,8 @@ export function serverCard(origin) {
   return {
     name: 'com.slatebox/slatebox',
     title: 'Slatebox',
-    description: 'A free, open-source (MIT) team canvas for people and agents: diagrams, plans and presentations. exec runs scripts against the typed Slatebox client; describe lists its methods.',
+    // the same one line as server.json and the site's card (imports/api/common/slatebox-description.mjs)
+    description: SLATEBOX_DESCRIPTION_SHORT,
     websiteUrl: 'https://slatebox.com',
     repository: { url: 'https://github.com/Slatebox/slatebox', source: 'github', subfolder: 'packages/slatebox-mcp' },
     remotes: [{ type: 'streamable-http', url: a.mcp }],

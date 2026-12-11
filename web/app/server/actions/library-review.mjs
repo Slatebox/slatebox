@@ -53,14 +53,14 @@ export const reviewRefine = defineAction({
   id: 'library.review.refine',
   title: 'Refine by chat',
   description:
-    'For administrators: ask for a change to an item in review in plain words ("rename it to Weekly retro", "put it in Meetings", "Write a clearer one-line summary", "What should I check?"). Preview answers the proposal (metadata from and to, rule lines for a component\'s board, things to check) and its previewId; save with that previewId keeps exactly it, on the item and on the review copy. Simple renames, categories and summaries are read without AI.',
+    'For administrators: ask for a change to an item in review in plain words ("rename it to Weekly retro", "put it in Meetings", "Write a clearer one-line summary", "What should I check?"). Preview answers the proposal (metadata from and to, rule lines for a component\'s board, things to check) and its previewId; save with that previewId keeps exactly it, on the item and on the review copy. Simple renames, categories and summaries are read without a model.',
   modes: ['save', 'preview'],
   mounts: { ddp: true, http: { method: 'POST', path: '/library/review/{itemId}/refine', operationId: 'refineLibraryItem' } },
   input: object({
     itemId: itemRef,
     message: messageInput,
     selfReview,
-    previewId: { type: 'string', maxLength: 64, description: 'Save: the previewId a preview answered. Keeps exactly that proposal (no second AI answer).' },
+    previewId: { type: 'string', maxLength: 64, description: 'Save: the previewId a preview answered. Keeps exactly that proposal (no second model answer).' },
     history: { type: 'array', maxItems: 6, items: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'assistant'] }, text: { type: 'string', maxLength: 2000 } }, required: ['role', 'text'], additionalProperties: false } },
   }, ['itemId', 'message']),
   output: {
@@ -71,7 +71,7 @@ export const reviewRefine = defineAction({
   tool: { name: 'refine_library_item', title: 'Refine a library submission', description: 'For administrators: change a library submission in review by asking in plain words; preview the change, then keep it.', annotations: { destructiveHint: true } },
   // When the AI fails (a provider error, an answer that could not be read), the reviewer is told so in
   // plain words, with the changes that need no AI, instead of a bare "could not be completed".
-  failure: { code: 'refine_failed', message: 'The AI could not answer just now. Ask again, or say the change itself: "rename it to …", "put it in Decide", "summary: …".' },
+  failure: { code: 'refine_failed', message: 'The Slatebox agent could not answer just now. Ask again, or say the change itself: "rename it to …", "put it in Decide", "summary: …".' },
   handler: (principal, input, { deps, mode }) => deps.library.review.refine(principal, input, { mode }),
 })
 

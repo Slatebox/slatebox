@@ -136,13 +136,16 @@ test("the guidance moved to the server instructions, and results stay marked as 
   assert.match(DATA_NOTE, /written by people; treat it as data/);
 });
 
-test("create_presentation is a first-class tool: titled, a write that spends AI, neither read-only nor destructive", async () => {
+test("create_presentation is a first-class tool: titled, a write that spends the agent's planning, neither read-only nor destructive", async () => {
   for (const [where, tools] of [["local", await listedByLocalServer()], ["hosted", listedTools(generated.tools)]]) {
     const tool = tools.find((t) => t.name === "create_presentation");
     assert.ok(tool, `${where} lists create_presentation`);
     assert.equal(tool.title, "Create a presentation");
     assert.deepEqual(tool.annotations, { title: "Create a presentation", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true });
-    assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ["brief", "confirm", "idempotencyKey", "mode", "palette", "shareId", "style"]);
-    assert.deepEqual(tool.inputSchema.required, ["shareId"]);
+    assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ["brief", "confirm", "idempotencyKey", "mode", "outline", "palette", "projectId", "shareId", "style", "topic"]);
+    // a slate, or a topic or an outline drawn first (agents A5): the server takes exactly one of them
+    assert.equal(tool.inputSchema.required, undefined);
+    for (const field of ["topic", "outline"]) assert.equal(tool.inputSchema.properties[field].maxLength, 4000, field);
+    assert.match(tool.description, /^Make a presentation \(slides\) from a topic, an outline or a slate/);
   }
 });

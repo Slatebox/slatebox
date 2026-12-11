@@ -20,6 +20,18 @@
     "memberPerDay": 15,
     "sentence": "Free on Slatebox Cloud every day, with no Pro: 15 agent requests once you confirm your email, 13 once you save your work, 10 as a guest. Past them, Slatebox Pro, a balance or your own key."
   },
+  "agentsEditDirectly": false,
+  "classroom": {
+    "enabled": false,
+    "gradePassback": false
+  },
+  "live": {
+    "tryMinutes": 0
+  },
+  "mobile": {
+    "appStoreUrl": null,
+    "playStoreUrl": null
+  },
   "business": {
     "monthCentsPerSeat": 800,
     "yearCentsPerSeat": 8000,

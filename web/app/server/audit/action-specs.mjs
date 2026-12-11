@@ -59,7 +59,9 @@ export const ACTION_AUDIT = Object.freeze({
   'suggestions.decide': { inside: SAVE_CORE },
   'presentations.setStyle': { inside: SAVE_CORE },
   'presentations.coach.keep': { inside: SAVE_CORE },
+  // a slate drawn from a topic or outline first is made through the save core, which records it as created
   'presentations.create': { off: 'a presentation stays private until it is published (presentations.publish is recorded)' },
+  'presentations.createForSlate': { off: 'a presentation stays private until it is published (presentations.publish is recorded)' },
   'presence.plan': { off: "an agent's pointer and plan on the canvas; it changes no slate", agentWrite: false },
   'presence.step': { off: "an agent's pointer and plan on the canvas; it changes no slate", agentWrite: false },
   'agents.control': { off: 'pauses or resumes agents on a slate; their changes are recorded as theirs' },

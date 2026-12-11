@@ -395,13 +395,13 @@ const ACTION_OF = {
 	'POST /slates/{shareId}/comments': 'comments.add',
 	'GET /slates/{shareId}/agent-tasks': 'agentTasks.list',
 	'POST /slates/{shareId}/agent-tasks': 'agentTasks.create',
-	'POST /slates/{shareId}/presentation': 'presentations.create',
+	'POST /slates/{shareId}/presentation': 'presentations.createForSlate',
 	'GET /projects': 'projects.list',
 	'GET /projects/{projectId}/recipes': 'recipes.list',
 	'POST /recipes/hooks': 'recipes.hooks.add',
 	'DELETE /recipes/hooks/{hookId}': 'recipes.hooks.remove',
 };
-const CONTRACT_ACTIONS = ['account.get', 'slates.list', 'slates.get', 'slates.importMermaid', 'slates.applyOperations', 'comments.list', 'comments.add', 'agentTasks.list', 'agentTasks.create', 'presentations.create', 'projects.list', 'recipes.mine', 'recipes.list', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove'];
+const CONTRACT_ACTIONS = ['account.get', 'slates.list', 'slates.get', 'slates.importMermaid', 'slates.applyOperations', 'comments.list', 'comments.add', 'agentTasks.list', 'agentTasks.create', 'presentations.create', 'presentations.createForSlate', 'projects.list', 'recipes.mine', 'recipes.list', 'recipes.runs', 'recipes.hooks.add', 'recipes.hooks.remove'];
 const CONTRACT_SCOPES = ['slates:read', 'slates:write', 'projects:read', 'recipes:read', 'recipes:write'];
 const integrationsPath = join(REPO, 'web/app/server/oauth/integrations.mjs');
 // Read from the source, not imported: the module pulls in the server's token code.

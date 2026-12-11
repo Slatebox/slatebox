@@ -276,3 +276,34 @@ test('pro-figures.json is what the meter and the catalogues give (run node scrip
   assert.deepEqual([f.pro.credits.draftsPerMonth, f.pro.credits.draftsPerDay, f.pro.credits.voiceHours, f.pro.credits.videoHours], [180, 30, 5.5, 1])
   assert.equal(f.business.contactUrl, BUSINESS_CONTACT_URL)
 })
+
+// claims gaps 2 (2026-12-11): the switches a public claim depends on travel with the figures, so the site's and the docs'
+// pricing tests can refuse copy the settings contradict (edits that save at once, Classroom rosters and grades, the
+// Live try, the phone app stores), each read the way the app reads it.
+test('pro-figures carries the switches claims depend on: edit directly, Classroom, the Live try, the store pages', () => {
+  const f = figures()
+  assert.deepEqual(
+    [f.agentsEditDirectly, f.classroom, f.live, f.mobile],
+    [false, { enabled: false, gradePassback: false }, { tryMinutes: 0 }, { appStoreUrl: null, playStoreUrl: null }],
+    'off (and no store page) until the settings turn each on'
+  )
+  const cloud = figures(undefined, {
+    settings: {
+      public: { agents: { editDirectly: true }, mobile: { appStoreUrl: 'https://apps.apple.com/app/slatebox/id1', playStoreUrl: 'http://play.example/not-https' } },
+      classroom: { enabled: true, gradePassback: true },
+      live: { allowances: { tryMinutes: 10 } },
+    },
+  })
+  assert.equal(cloud.agentsEditDirectly, true)
+  assert.deepEqual(cloud.classroom, { enabled: true, gradePassback: true })
+  assert.equal(cloud.live.tryMinutes, 10)
+  // the store pages as the phone banner and /mobile read them: https only
+  assert.deepEqual(cloud.mobile, { appStoreUrl: 'https://apps.apple.com/app/slatebox/id1', playStoreUrl: null })
+  // only a real true turns a switch on; a try past the 120-minute bound is not a figure
+  assert.equal(figures(undefined, { settings: { public: { agents: { editDirectly: 'yes' } } } }).agentsEditDirectly, false)
+  assert.equal(figures(undefined, { settings: { classroom: { enabled: 1 } } }).classroom.enabled, false)
+  assert.ok(figures(undefined, { settings: { live: { allowances: { tryMinutes: 500 } } } }).live.tryMinutes <= 120)
+  // the committed file carries them, so the site's and the docs' copies do once they copy it again
+  const committed = JSON.parse(readFileSync(FIGURES_FILE, 'utf8'))
+  for (const key of ['agentsEditDirectly', 'classroom', 'live', 'mobile']) assert.ok(Object.hasOwn(committed, key), key)
+})

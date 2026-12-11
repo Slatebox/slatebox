@@ -19,8 +19,8 @@ const readme = await read("../README.md");
 const packScript = await read("../../../scripts/pack-agent-tools.py");
 const registrySchema = await read("./registry-server.schema.json");
 
-const DESCRIPTION =
-  "Slatebox is a free, open-source (MIT) team canvas for people and agents: diagrams, flowcharts, mind maps, whiteboards, Gantt plans and presentations you build together live, with any agent connected over MCP.";
+// One description everywhere (agents A9): the app's constants, written here by scripts/sync-descriptions.mjs.
+const { SLATEBOX_DESCRIPTION: DESCRIPTION, SLATEBOX_DESCRIPTION_SHORT, SLATEBOX_DESCRIPTION_SERVER } = await import("../../../web/app/imports/api/common/slatebox-description.mjs");
 const KEYWORDS = [
   "mcp", "mcp-server", "modelcontextprotocol", "mind-map", "mindmap", "diagram", "flowchart", "whiteboard",
   "brainstorming", "retrospective", "project-planning", "gantt", "timeline", "presentation", "mermaid", "collaboration",
@@ -76,7 +76,8 @@ test("server.json is valid for the MCP Registry and matches the package", () => 
   assert.equal(server.$schema, "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json");
   assert.equal(server.name, manifest.mcpName, "the registry checks mcpName in the npm package against this name");
   assert.equal(server.title, "Slatebox");
-  assert.equal(server.description, "Free, open-source (MIT) team canvas for people and agents: diagrams, mind maps, boards, slides.");
+  assert.equal(server.description, SLATEBOX_DESCRIPTION_SHORT);
+  assert.equal(server.description, "Free, open-source (MIT) team canvas for people and agents: an online whiteboard and diagram canvas.");
   assert.ok(server.description.length <= 100);
   assert.equal(server.version, manifest.version);
   assert.equal(server.websiteUrl, "https://slatebox.com");
@@ -100,7 +101,7 @@ test("server.json is valid for the MCP Registry and matches the package", () => 
 
 test("Miro is named only in the README's opening, beside the not-affiliated line", async () => {
   const opening = readme.split(/^## /m)[0];
-  assert.match(opening, /\*\*Slatebox is a free, open-source \(MIT\) team canvas for people and agents\.\*\*/);
+  assert.ok(opening.startsWith(`# slatebox-mcp: Slatebox MCP server and CLI\n\n**${DESCRIPTION}**`), "the README opens with the one description, in bold");
   assert.match(opening, /An open-source alternative to whiteboard tools such as Miro\./);
   assert.match(opening, /Not affiliated with or endorsed by Miro\. Miro is a trademark of its owner\./);
   assert.ok(readme.indexOf("Miro") < readme.indexOf("no sandbox"), "the product opening sits above the no-sandbox warning");
@@ -172,4 +173,19 @@ test("the repository README opens with the positioning line and the not-affiliat
   assert.match(opening, /A free, open-source alternative to whiteboard tools such as Miro, for teams and classrooms\./);
   assert.match(opening, /Not affiliated with or endorsed by Miro\. Miro is a trademark of its owner\./);
   assert.equal(root.match(/Miro/g).length, opening.match(/Miro/g).length, "Miro appears only in the opening");
+});
+
+// agents A9: the registry, npm, both READMEs and the app's cards say the same thing, from one constant. The app's cards
+// (/.well-known/mcp, the MCP server card and serverInfo) import it; the files here are written by sync-descriptions.mjs.
+test("one description: server.json, the npm manifest, both READMEs and the app's cards come from slatebox-description.mjs", async () => {
+  const { drift } = await import("../../../scripts/sync-descriptions.mjs");
+  assert.deepEqual(await drift(), [], "run node scripts/sync-descriptions.mjs");
+  assert.ok(DESCRIPTION.startsWith("Slatebox is the free, open-source (MIT) team canvas for people and agents"));
+  assert.ok(SLATEBOX_DESCRIPTION_SHORT.length <= 100);
+  const { serverCard } = await import("../../../web/app/server/mcp/agent-discovery.mjs");
+  assert.equal(serverCard("https://app.slatebox.com").description, SLATEBOX_DESCRIPTION_SHORT);
+  const generated = JSON.parse(await read("../generated/exec-tool.json"));
+  // what the server sends an agent carries no promotional word: the same sentence without "Free"
+  assert.equal(generated.server.description, SLATEBOX_DESCRIPTION_SERVER);
+  assert.equal(SLATEBOX_DESCRIPTION_SERVER, SLATEBOX_DESCRIPTION_SHORT.replace("Free, open-source", "Open-source"));
 });
