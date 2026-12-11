@@ -20,6 +20,42 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.17.17] - 2026-12-11
+
+### Added
+
+- **guest-save:** save prompt v2: ask at moments of investment, name the slate, measure what happens ([44a2944a](https://github.com/Slatebox/slatebox/commit/44a2944a77beffe4eab9f3ba9d71392c6f61cbe9))
+- **learn:** ask guests to sign in just before the first badge check ([3549640c](https://github.com/Slatebox/slatebox/commit/3549640c08b1a709ccf717e9a0ec0ecc027cf280))
+- **courses:** quick run, about 10 minutes, and a finish line people reach ([4c42b31d](https://github.com/Slatebox/slatebox/commit/4c42b31d7b13e0ebe3b888bbea3a017927ff92f2))
+- **teams:** team from a shared slate: worked-together card, team.fromSlate, Ask Slatebox parity ([5dacafde](https://github.com/Slatebox/slatebox/commit/5dacafdea7af5b2abdfb378eefece94860b90181))
+- **presentations:** quality bar for agent-made decks (coach, never refuse) ([39f4efe9](https://github.com/Slatebox/slatebox/commit/39f4efe969dac340617ecc2e653c3dd2b15ae1c5))
+- **learn:** make a course from a slate (team training from your own slates) ([5d95a09d](https://github.com/Slatebox/slatebox/commit/5d95a09d232de2303bc9cacaae3c23d098ce20df))
+- **places:** agent places slice 3: Import, Make a picture, Note menu, Library recipes ([dbc5bcc5](https://github.com/Slatebox/slatebox/commit/dbc5bcc5594b064e08a0d1d861010f6090b634c2))
+- **library:** demand counters per item and honest live numbers ([df8d9eab](https://github.com/Slatebox/slatebox/commit/df8d9eabce9da177df5dca419fd698da012ae368))
+
+### Fixed
+
+- **slatebox:** install the signed 2.17.16 image, with the install-count settings ([11c0b957](https://github.com/Slatebox/slatebox/commit/11c0b95744fbc9fad6d74f524b7c0cecf13fe14f))
+- **guest-save:** ask once per slate as the guest leaves, in this browser; unarmed before the card paints ([5b24babe](https://github.com/Slatebox/slatebox/commit/5b24babe7ef1e335a385aba48134621c34ba9741))
+- **build:** the committed lock decides every version in the image ([86c81863](https://github.com/Slatebox/slatebox/commit/86c81863f3f08d1ff7e471ec8b432815ac27195d))
+- **library:** seed log says what happens; print the courses verdict ([30072620](https://github.com/Slatebox/slatebox/commit/3007262088bd58c72196b1c91d1bf4183155d60c))
+- **courses:** teach before you test, from the 2026-12-10 learner replays ([0ca0a3ae](https://github.com/Slatebox/slatebox/commit/0ca0a3aedf60358c5f73ca07ab79e0141227f871))
+- **learn:** the published-course teach audit reads courses made before a compiler change ([6c8d3c26](https://github.com/Slatebox/slatebox/commit/6c8d3c265c0661f34acc98ee8724f0f93fa70504))
+- **courses:** play and offer only the stored quick run, never an unmeasured pick ([a9a8a9e3](https://github.com/Slatebox/slatebox/commit/a9a8a9e3fb4cc9b7d35869e0426c2cb94d49f441))
+- **mobile:** /mobile asks phones without the app to install it ([82d87987](https://github.com/Slatebox/slatebox/commit/82d87987c0db9ba5694b2a8afab98e72b030e79a))
+- **mobile:** close a dot-segment open redirect on /mobile ?to=, name the visitor's own store ([46e1dbbd](https://github.com/Slatebox/slatebox/commit/46e1dbbdbc4a40a9481e2b676924a31d28c42d69))
+- **teams:** team-from-slate review fixes ([30a733a4](https://github.com/Slatebox/slatebox/commit/30a733a48493bd4daedfdf2b0fed4b59abc7bb5a))
+- **teams:** never offer an Add to my team that always fails ([7434e0f3](https://github.com/Slatebox/slatebox/commit/7434e0f3604454015ebd172c75d1cd601ba55bf4))
+- **presentations:** trust a stored quality checklist only while the deck is as checked ([6a1c58c4](https://github.com/Slatebox/slatebox/commit/6a1c58c44536dfd92f0a4219a57c13bfcf13dd73))
+- **presentations:** never coach a workshop or a one-or-two-note plan to compose ([f26e8225](https://github.com/Slatebox/slatebox/commit/f26e82255a1c8a25e447b2d15397bfbc43115d60))
+- **learn:** course from a slate keeps slate addresses off public pages; a drilled-in slate that is not theirs needs attest ([726843c6](https://github.com/Slatebox/slatebox/commit/726843c6e569d413dbcb7106310290d403140e4b))
+- **learn:** course from a slate: the talk and the material judge read the slate's words, not its note addresses ([c79fcf19](https://github.com/Slatebox/slatebox/commit/c79fcf19d9e4cb17d5024535c06780c82d2b227b))
+- **places:** review of slice 3: note menu says what it sends, no invite before a selection, keep place lists briefly ([8a26d8b8](https://github.com/Slatebox/slatebox/commit/8a26d8b8bc94ec6ea3ce9449864d611ecfa10683))
+- **places:** slice 3 skeptical review: a recipe's places.run ignores the slate, import rows need a picker, Library connect skips the slate step ([0371aa06](https://github.com/Slatebox/slatebox/commit/0371aa06247086efa1a3e8ba0378c2204d0fece4))
+- **library:** demand plays cannot pump the public popular order ([e36b907d](https://github.com/Slatebox/slatebox/commit/e36b907d4c34623eb2254501287788b56a3a44ba))
+- **growth:** live readout reads newest receipts first so a capped read keeps today whole ([150ddcb0](https://github.com/Slatebox/slatebox/commit/150ddcb0f35c80cc3f141456ae4ca663133055d7))
+- **train:** round-1210 union fixes: presentations.coach.keep namespace + audit, combined counts ([6f33d344](https://github.com/Slatebox/slatebox/commit/6f33d34479ae407849e4d66fcd73434856399935))
+
 ## [2.17.16] - 2026-12-09
 
 ### Added
@@ -3230,7 +3266,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.16...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.17.17...HEAD
+[2.17.17]: https://github.com/Slatebox/slatebox/compare/v2.17.16...v2.17.17
 [2.17.16]: https://github.com/Slatebox/slatebox/compare/v2.17.15...v2.17.16
 [2.17.15]: https://github.com/Slatebox/slatebox/compare/v2.17.14...v2.17.15
 [2.17.14]: https://github.com/Slatebox/slatebox/compare/v2.17.13...v2.17.14
