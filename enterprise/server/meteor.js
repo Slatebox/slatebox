@@ -864,6 +864,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     },
     outside: outsideStore,
     placeMemory,
+    // An answer's pictures: cleaned and stored as a phone's photos are, under the asker's upload names.
+    photos: deps.photos,
   })
   // Community cards: this server's approved suggestions (the library's review queue), then Slatebox
   // Cloud's on a self-hosted install (cloud-library.mjs), each checked again as a card.

@@ -203,7 +203,7 @@ function walkTopics(topic, visit, depth = 0) {
 const refusedAs = (error) => (error?.code === 'photo_too_large' ? (/pixel/i.test(error.message) ? 'pixels' : 'large') : error?.code === 'unsupported_photo' ? 'unreadable' : null)
 
 /**
- * The model's pictures stored as photos. → { model, stored: [keys], photos: n, warnings }
+ * The model's pictures stored as photos. → { model, stored: [keys], photos: n, warnings, counts: { reason: n } }
  * photos: the app's photo service (cleanPicture or clean, store, remove; server/actions/mount.js). fetchLink(url, { via })
  * → { bytes } for a linked picture (the app's SSRF-safe fetcher); left out without one. dryRun: preview,
  * nothing stored. A failure part way removes what this call stored before it throws.
@@ -212,7 +212,7 @@ export async function settlePictures(model, { photos, userId, fetchLink = null, 
   const holders = []
   if (model?.type === 'graph') for (const note of model.notes || []) if (note?.picture) holders.push(note)
   if (model?.type === 'mindmap') walkTopics(model.root, (topic) => topic.picture && holders.push(topic))
-  if (!holders.length) return { model, stored: [], photos: 0, warnings: [] }
+  if (!holders.length) return { model, stored: [], photos: 0, warnings: [], counts: {} }
   const counts = {}
   const leave = (holder, reason) => {
     counts[reason] = (counts[reason] || 0) + 1
@@ -303,5 +303,5 @@ export async function settlePictures(model, { photos, userId, fetchLink = null, 
     throw error
   }
   const placed = holders.filter((holder) => holder.photo).length
-  return { model: { ...model, warnings: [...(model.warnings || []), ...leftOutWarnings(counts)] }, stored, photos: placed, warnings: leftOutWarnings(counts) }
+  return { model: { ...model, warnings: [...(model.warnings || []), ...leftOutWarnings(counts)] }, stored, photos: placed, warnings: leftOutWarnings(counts), counts }
 }
