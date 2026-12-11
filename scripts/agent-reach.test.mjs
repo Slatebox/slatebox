@@ -477,3 +477,26 @@ test('the copy: server words carry the positioning, tool text stays free of prom
   assert.match(pkg.description, /free, open-source \(MIT\) team canvas for people and agents/)
   assert.equal(pkg.description.match(/\bfree\b/gi).length, 1, 'free, once')
 })
+
+// Wave-3 walk 2026-12-11: initialize's serverInfo.description and /.well-known/mcp read differently ("Free," missing).
+// That one difference is the rule, not drift: the Claude and ChatGPT directories refuse promotional words in what a
+// server sends an agent, so serverInfo and the server card say SLATEBOX_DESCRIPTION_SERVER (the short sentence
+// without "Free, "), and every machine card that is not sent to an agent says SLATEBOX_DESCRIPTION_SHORT. Pin both,
+// and that nothing else may differ between them, so the two can never drift into different sentences.
+test('one sentence: serverInfo is the short description without "Free, ", every other card is the short description', async () => {
+  const { SLATEBOX_DESCRIPTION_SHORT: SHORT, SLATEBOX_DESCRIPTION_SERVER: SERVER } = await import('../web/app/imports/api/common/slatebox-description.mjs')
+  const { MCP_SERVER_INFO } = await import('../web/app/server/actions/agent-surface.mjs')
+  const { serverCard } = await import('../web/app/server/mcp/agent-discovery.mjs')
+  const { buildServerCard } = await import('../web/app/server/mcp/endpoint.mjs')
+  assert.equal(`Free, ${SERVER[0].toLowerCase()}${SERVER.slice(1)}`, SHORT, 'the server sentence is the short one with only "Free, " dropped')
+  assert.deepEqual(promotionalWords(SERVER), [])
+  assert.equal(MCP_SERVER_INFO.description, SERVER)
+  const tools = JSON.parse(read('server/actions/generated/exec-tool.json'))
+  assert.equal(tools.server.description, SERVER, 'initialize serverInfo (hosted /mcp and slatebox-mcp)')
+  const card = buildServerCard({ tools, version: '0.0.0', appOrigin: 'https://app.slatebox.com' })
+  assert.equal(card.serverInfo.description, SERVER)
+  assert.equal(card.description, SERVER)
+  assert.equal(serverCard('https://app.slatebox.com').description, SHORT, '/.well-known/mcp')
+  const registry = JSON.parse(readFileSync(new URL('../packages/slatebox-mcp/server.json', import.meta.url), 'utf8'))
+  assert.equal(registry.description, SHORT, 'the MCP Registry server.json')
+})

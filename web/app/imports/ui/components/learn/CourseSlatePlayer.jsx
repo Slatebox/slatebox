@@ -18,7 +18,7 @@
 // place is left as it was.
 //
 // A guest (owner 2026-12-10) plays the lessons with no ask; just before their first badge check the sign-in ask comes
-// over the stop (course-start.mjs checkAsk, GuestStartAsk), and the course bar carries a small guest line the whole way
+// beside the stop, above Back and Next (course-start.mjs checkAsk, GuestStartAsk), and the course bar carries a small guest line the whole way
 // (progress saved in this browser only; Create account, back to the same stop).
 //
 // The quick run (`quick`, course-quick.mjs quickTour; 2026-12-10): the opening, a few core exhibits and two badge checks
@@ -825,9 +825,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           <Button href={fullCourseHref} size="small" variant="contained" disableElevation data-course-quick-full="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{QUICK_WORDS.continue}</Button>
         </Box>
       )}
-      {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a modal over the stop */}
+      {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a card beside the stop,
+          under the course bar and the check strip, above Back and Next (never over them) */}
       {guestAsk && mounted && (
-        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
+        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} top={barHeight + (strip ? stripHeight : 0)} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
       )}
       {/* the Slatebox mark on the course's own ground until the first stop is drawn (under the course bar: Close works) */}
       {!mounted && !failed && <PlayLoading label="Loading course" bg={palette.bg} ink={palette.ink} fixed={false} />}

@@ -72,6 +72,7 @@ const { createRoot } = await import('app:react-dom/client')
 const { act } = await import('app:react')
 const { default: CertificateToast } = await import(new URL('../web/app/imports/ui/components/learn/CertificateToast.jsx', import.meta.url).href)
 const { default: CourseUpdatedNote } = await import(new URL('../web/app/imports/ui/components/learn/CourseUpdatedNote.jsx', import.meta.url).href)
+const { default: GuestStartAsk } = await import(new URL('../web/app/imports/ui/components/learn/GuestStartAsk.jsx', import.meta.url).href)
 
 /** The component rendered in jsdom over the chrome (its boxes as measured), settled: the markup and MUI's styles. */
 async function rendered(width, height, boxes, element) {
@@ -102,10 +103,12 @@ async function measured(width, height, { styles, body }) {
       back: box(document.querySelector('[data-learn-back]')), next: box(document.querySelector('[data-learn-next]')), controls: box(document.querySelector('[data-learn-controls]')),
       toast: box(document.querySelector('[data-certificate-toast]')), close: box(document.querySelector('[data-certificate-toast-close]')), view: box(view), viewLines: lines(view),
       note: box(document.querySelector('[data-course-updated-note] .MuiSnackbarContent-root') || document.querySelector('[data-course-updated-note]')),
+      ask: box(document.querySelector('[data-course-guest-ask]')),
+      askButtons: [...document.querySelectorAll('[data-course-guest-ask] a, [data-course-guest-ask] button')].map(box),
     }
   })
   // SHOT_DIR keeps a picture of each (none by default)
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/learn-chrome-clear-${width}-${out.toast ? 'toast' : 'note'}.png` })
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/learn-chrome-clear-${width}-${out.toast ? 'toast' : out.ask ? 'ask' : 'note'}.png` })
   await page.close()
   return out
 }
@@ -134,6 +137,26 @@ for (const [width, height] of SIZES) {
     assert.equal(meet(got.note, got.back), false, `the note covers Back: ${JSON.stringify([got.note, got.back])}`)
     assert.equal(meet(got.note, got.next), false, `the note covers Next: ${JSON.stringify([got.note, got.next])}`)
     assert.ok(got.note.y >= 0 && got.note.b <= height, `on screen: ${JSON.stringify(got.note)}`)
+  })
+
+  // wave-3 walk 2026-12-11: the guest's sign-in ask at the first badge check was a full-screen modal over Next until
+  // dismissed. It is a card beside the stop now: clear of Back and Next, under the course bar and check strip (`top`).
+  test(`${width}: the guest sign-in ask sits clear of Back and Next, under the course bar, every button on screen`, async () => {
+    const boxes = await chromeBoxes(width, height)
+    const top = 120
+    const got = await measured(width, height, await rendered(width, height, boxes, React.createElement(GuestStartAsk, {
+      title: 'Agent literacy at work', signInTo: '/login?course=x', createTo: '/signup?course=x', onGuest: () => {}, top })))
+    assert.ok(got.ask && got.back && got.next, JSON.stringify(got))
+    assert.equal(meet(got.ask, got.back), false, `the ask covers Back: ${JSON.stringify([got.ask, got.back])}`)
+    assert.equal(meet(got.ask, got.next), false, `the ask covers Next: ${JSON.stringify([got.ask, got.next])}`)
+    assert.equal(meet(got.ask, got.controls), false, `the ask covers the controls: ${JSON.stringify([got.ask, got.controls])}`)
+    assert.ok(got.ask.y >= top && got.ask.b <= height && got.ask.x >= 0 && got.ask.r <= width, `on screen, under the bar: ${JSON.stringify(got.ask)}`)
+    assert.ok(width < 600 || got.ask.w <= width / 2, `beside the stop on a wide screen, not across it: ${JSON.stringify(got.ask)}`)
+    assert.equal(got.askButtons.length, 3, 'Sign in, Create account, Continue as guest')
+    for (const b of got.askButtons) {
+      assert.ok(b.h >= 44, `a finger's 44px: ${JSON.stringify(b)}`)
+      assert.ok(b.x >= got.ask.x && b.r <= got.ask.r && b.y >= got.ask.y && b.b <= got.ask.b, `inside the card, not scrolled out of it: ${JSON.stringify([b, got.ask])}`)
+    }
   })
 }
 
