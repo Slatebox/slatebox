@@ -75,7 +75,7 @@ test('before setup: every page says it isn\'t set up yet, with no sign-up form; 
     assert.match(html, /slatebox setup-link/, path)
     assert.doesNotMatch(html, /__meteor_runtime_config__|<form|<input/, path)
   }
-  assert.deepEqual(await (await get(`${box.url}/readyz`)).json(), { ok: true, service: 'slatebox-app' })
+  assert.deepEqual(await (await get(`${box.url}/readyz`)).json(), { ok: true, service: 'slatebox-app', mongo: 'up' })
   assert.equal((await docker(['exec', box.id, 'slatebox', 'health', '--deep'])).code, 0)
   assert.deepEqual(JSON.parse(await ok(['exec', box.id, 'slatebox', 'setup-link', '--check'])), { setUp: false, linkExpiresAt: null })
 })

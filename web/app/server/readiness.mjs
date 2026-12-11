@@ -7,7 +7,7 @@
 //   - the database is watched on its own (createMongoWatch): its state goes in /readyz's body for people and
 //     scripts to read, and an outage past alertMs is an alert (a log line launch-watch reads, and one admin
 //     notification when it ends), never a reason to take the server out of the Service.
-// Pure: no Meteor (startup.js wires it). Unit-tested in scripts/readiness.test.mjs.
+// Pure: no Meteor (startup.js wires it). Unit-tested in scripts/server-shutdown.test.mjs.
 
 export const READINESS = Object.freeze({
   // the heartbeat: a timer every tickMs; a beat older than loopStallMs means the loop was starved that long

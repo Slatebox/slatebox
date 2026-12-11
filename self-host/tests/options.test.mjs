@@ -385,7 +385,7 @@ test('an https address turns on built-in HTTPS with an automatically issued cert
     return /Pebble Intermediate CA/.test(seen.issuer) ? seen : null
   }, { timeout: 180, every: 2000, what: 'a certificate from the ACME authority' })
   assert.equal(probe.names, `DNS:${host}`)
-  assert.deepEqual(probe.ready, { ok: true, service: 'slatebox-app' })
+  assert.deepEqual(probe.ready, { ok: true, service: 'slatebox-app', mongo: 'up' })
   assert.deepEqual(probe.redirect, [308, `https://${host}/start`])
   assert.equal(probe.live, 'synced')
   // The certificate is kept on the data volume, so a new container does not ask for another.

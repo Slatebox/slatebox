@@ -196,3 +196,23 @@ test('the Mongo watch: a ping slower than its timeout counts as a failure', asyn
   clock = READINESS.mongoAlertMs
   assert.equal(await watch.check(), 'down')
 })
+
+// review 2026-12-11: /readyz no longer fails on the database, so the self-hosted checks that promised "the app with its
+// database" (slatebox health: the installer's gate and the image's HEALTHCHECK; the Compose kit's healthcheck) read its
+// mongo state themselves: 'up' or 'slow' passes, 'down' or 'unknown' fails.
+test('self-hosted health still wants the database: /readyz ok with mongo down or unknown is not healthy', () => {
+  const health = readFileSync(new URL('../self-host/rootfs/opt/slatebox/lib/health.mjs', import.meta.url), 'utf8')
+  assert.match(health, /if \('mongo' in body && body\.mongo !== 'up' && body\.mongo !== 'slow'\) throw new Plain/)
+  const compose = readFileSync(new URL('../self-host/compose.yaml', import.meta.url), 'utf8')
+  const probe = compose.match(/fetch\('http:\/\/127\.0\.0\.1:3000\/readyz'\)\.then\(async r=>process\.exit\((.+?) \? 0 : 1\)\)/)
+  assert.ok(probe, 'the Compose app healthcheck reads /readyz')
+  const passes = new Function('r', 'body', `return (async () => ${probe[1].replace('await r.json()', 'body')})()`) // eslint-disable-line no-new-func
+  const r = { ok: true }
+  return Promise.all([
+    passes(r, { ok: true, service: 'slatebox-app', mongo: 'up' }).then((v) => assert.equal(v, true)),
+    passes(r, { ok: true, service: 'slatebox-app', mongo: 'slow' }).then((v) => assert.equal(v, true)),
+    passes(r, { ok: true, service: 'slatebox-app', mongo: 'down' }).then((v) => assert.equal(v, false)),
+    passes(r, { ok: true, service: 'slatebox-app', mongo: 'unknown' }).then((v) => assert.equal(v, false)),
+    passes(r, { ok: false, stopping: true }).then((v) => assert.equal(v, false)),
+  ])
+})
