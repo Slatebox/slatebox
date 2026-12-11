@@ -41,6 +41,8 @@ test('a click is the entry\'s own data: a recipe opens its install wizard, an im
   assert.equal(evil.href, null)
   assert.equal(placeClick(evil), 'card')
   assert.equal(readEntry({ entryId: 'a.b', place: 'import.from', label: 'X', pick: 'javascript:alert(1)' }).pick, null)
+  // an import with nothing to pick from has no picker to open: its card, never Import a diagram reopening itself
+  assert.equal(placeClick({ ...canva, pick: null }), 'card')
 })
 
 test('the note menu shows only what can run on the notes selected now; a host leaves out what it draws itself', () => {

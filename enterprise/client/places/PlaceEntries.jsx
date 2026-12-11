@@ -182,9 +182,11 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   // a short-lived token bound to this person, slate and entry). The tab opens inside the click with the
   // app's own steps page (a tab opened after waiting is blocked as a pop-up), then goes on.
   async function connect(entry) {
-    const tab = openExportWindow({ title: rowLabel(entry), steps: ['Keeping your place on this slate', 'Opening Integrations'] })
+    // Library > Recipes is not on a slate: no place to keep, Integrations only.
+    const tab = openExportWindow({ title: rowLabel(entry), steps: shareId ? ['Keeping your place on this slate', 'Opening Integrations'] : ['Opening Integrations'] })
     let href
     try {
+      if (!shareId) throw new Error('no slate')
       const back = await placesApi.resumeStart({ shareId, entryId: entry.id })
       href = connectHref(entry, back?.token)
     } catch {

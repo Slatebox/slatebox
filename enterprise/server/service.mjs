@@ -1590,6 +1590,10 @@ export function createConnectorService({
    */
   async function placesRun(principal, { shareId, entryId, selection = [], format = null, sees = null, view = null }) {
     if (principal?.connector) refuse(403, 'not_allowed', 'An outside agent cannot run Slatebox\'s menus.')
+    // A catalog recipe (Library > Recipes) is not on a slate: its answer is the install wizard's link, whatever the
+    // slate named here allows (agents paused or outside agents off there say nothing about a recipe).
+    const early = parseEntryId(entryId)
+    if (early && (await placeCards()).find((c) => c.id === early.cardId)?.places.find((e) => e.key === early.key)?.recipe) return recipeInstall(principal, entryId)
     const slate = await requireEditor(principal, shareId)
     await checkOutsideAgents(principal, slate)
     if (await suggestions.paused?.(slate)) refuse(423, 'agents_paused', 'Agents are paused on this slate. Resume agents first.')
@@ -1603,9 +1607,7 @@ export function createConnectorService({
       if (!person) refuse(403, 'person_required', 'Only a person chooses what an agent may see.')
       if (!['selection', 'slate'].includes(sees)) refuse(400, 'invalid_request', 'Choose selection or slate.')
     }
-    // A catalog recipe (Library > Recipes): nothing runs here. It is added and turned on only by its person, in its
-    // install wizard (or by recipes.create, then recipes.activate): the answer is that wizard's link to hand over.
-    if (entry.recipe) return recipeInstall(principal, entryId)
+    // A catalog recipe (Library > Recipes) was answered above, before the slate: its install wizard's link.
     const write = writeOf(card, entry)
     // A built-in action with no card (Docs, Slides) draws the slate's pictures in the browser: it runs
     // from a person's own click in the app, never as a waiting card.

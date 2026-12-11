@@ -16,7 +16,8 @@
 //           file, notes, linked-notes, image-note, recipe ('*': anything)
 //   max     at most this many entries shown there
 //   discover  at most this many "Connect X" rows when nothing is connected (0: none)
-//   slateless  the place is not on a slate (Library > Recipes): places.list and places.run take no shareId there
+//   slateless  the place is not on a slate (Library > Recipes): places.listLibrary lists it with no shareId, and
+//           places.run answers its install wizard's link before looking at the slate it was given
 //   connectMore  the place keeps its Connect rows behind one Connect more menu (Export > Send to), so it offers
 //           every tool not connected yet, one row each, up to max, and discover does not cut them (TEST, small train
 //           5: Gamma and Google took both rows and Canva, the third, never showed)

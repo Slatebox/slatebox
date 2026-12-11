@@ -87,7 +87,7 @@ export function placeClick(entry) {
   if (entry.state === 'unset') return 'unset'
   if (entry.state === 'connect') return 'connect'
   if (entry.recipe && entry.href) return 'install'
-  if (entry.verb === 'import' && entry.action) return 'import'
+  if (entry.verb === 'import' && entry.action && entry.pick) return 'import'
   if (entry.oneClick && entry.state === 'ready') return 'oneClick'
   return 'card'
 }

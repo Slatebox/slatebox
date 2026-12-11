@@ -767,6 +767,10 @@ test('places.run on a recipe entry adds and sends nothing: it answers the instal
   assert.match(ran.say, /Nothing is added until its person turns it on/)
   const person = await w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'linear.linear-roadmap' })
   assert.equal(person.url, ran.url)
+  // a recipe is not on a slate: the slate named does not decide it (one the person cannot edit, or agents paused there)
+  assert.equal((await w.service.placesRun(w.ada, { shareId: 'no-such-slate', entryId: 'linear.linear-roadmap' })).url, ran.url)
+  // every other entry still needs a slate the person edits
+  await assert.rejects(w.service.placesRun(w.ada, { shareId: 'no-such-slate', entryId: 'gamma.gamma-deck' }))
   assert.deepEqual(w.calls, [])
   assert.equal(w.outside.rows.length, 0, 'no card')
   assert.ok(w.audits.some((a) => a.kind === 'place_install' && a.entryId === 'linear.linear-roadmap'))
