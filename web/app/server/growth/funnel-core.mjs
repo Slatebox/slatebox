@@ -36,7 +36,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, COURSE_STOP_STEPS, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   SAVE_CARD_STEPS, readSaveCardKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
@@ -297,6 +297,14 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
       const course = courseStepKind(kind)
       if (!course || !(await markOnce(person, courseMark(step, course)))) return false
       await bump({ step, kind: course, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
+    // a course stop reached (the n-th different stop of a course): once per account per course and mark, its kind the
+    // mark alone ('stop-3'), never the course
+    if (COURSE_STOP_STEPS.includes(step)) {
+      const stop = readCourseStop(kind)
+      if (!stop || !(await markOnce(person, courseMark(step, stop.mark)))) return false
+      await bump({ step, kind: stop.kind, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
     }
     // a library item opened or copied (growth tick 56): once per account per step and kind ('<screen>-<item kind>')

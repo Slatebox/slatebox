@@ -5,7 +5,8 @@
 // it exploring; explore() saves the camera on an explore pause (learn mode); Close saves the camera too when it is away
 // from the stop. The place is the server's (learn.courseStep), so it follows the learner to a second device.
 //
-//   const course = useCourseBar({ tour, eras, title, start: { at, atStep, seen, cam, beat }, isMet, percent, left, onSave, onClose })
+//   const course = useCourseBar({ tour, eras, title, start: { at, atStep, seen, cam, beat }, isMet, percent, left, onSave, onClose, minutes })
+//   (minutes: the course's, for the bar's "Stop 1 of 47 · about 50 min" line)
 //   (camera journeys: each settled beat is saved with its stop, and attach cuts to the saved beat; the bar fills the
 //   current stop's segment by the beats played)
 //   (left: course-play.mjs stopsLeft, what the badge still needs: those stops are drawn unfinished)
@@ -19,7 +20,7 @@ const ALWAYS_MET = () => true
 const NO_START = Object.freeze({})
 const seedOf = (tour, start) => `${tour?.steps?.length || 0}|${start?.at || ''}|${start?.atStep || ''}|${(start?.seen || []).length}|${start?.cam ? JSON.stringify(start.cam.viewbox || null) : ''}|${start?.beat || ''}`
 
-export default function useCourseBar({ tour, eras, title, start = NO_START, isMet = ALWAYS_MET, percent = null, left = null, onSave = null, onClose = null }) {
+export default function useCourseBar({ tour, eras, title, start = NO_START, isMet = ALWAYS_MET, percent = null, left = null, onSave = null, onClose = null, minutes = null }) {
   const [state, setState] = useState(() => startState(tour, start))
   const live = useRef(state)
   live.current = state
@@ -109,8 +110,8 @@ export default function useCourseBar({ tour, eras, title, start = NO_START, isMe
     hooks.current.onClose?.()
   }, [])
 
-  const bar = useMemo(() => courseBarModel({ beat: beatOn.beat, beats: beatOn.beats, title, eras, tour, index: state.index, reached: state.reached, visited: state.visited, isMet, percent, left }),
-    [title, eras, tour, state, isMet, percent, left, beatOn])
+  const bar = useMemo(() => courseBarModel({ beat: beatOn.beat, beats: beatOn.beats, minutes, title, eras, tour, index: state.index, reached: state.reached, visited: state.visited, isMet, percent, left }),
+    [title, eras, tour, state, isMet, percent, left, beatOn, minutes])
 
   // beatNow: where the camera is in the current stop's beats right now (read by the saver as a move settles)
   const beatNow = useCallback(() => beatRef.current, [])

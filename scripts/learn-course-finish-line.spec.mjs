@@ -6,6 +6,11 @@
 //      finished the quick run…" with Continue the full course: no badge yet;
 //   3. Continue the full course opens the first stop the badge still needs; the rest of the course is walked the
 //      same way, the finale says the course is done, and the certificate (the end screen) opens.
+//   0. (2026-12-11, 79% of starts left by step 1) the first stop as a fresh visitor meets it, at 1440 and 390: the
+//      course's poster (its title) at once, then the warm-up board on the slate, answerable with no sign-in, within the
+//      time-to-first-interaction budget (SLATEBOX_FIRST_TOUCH_MS, default 5000 ms from the address being opened); the
+//      bar says "Stop 1 of N · about 50 min" and offers the quick run; the board is answered from its keyboard row (the
+//      same answer a drag makes) and the server has it.
 // The answers are worked out here from the course's own compile (the server compiles the same script the same way);
 // they go through the app's real methods (learn.courseStep, learn.respond) from the page, as the player calls them.
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test learn-course-finish-line.spec.mjs
@@ -15,6 +20,7 @@ import { expect, test } from '@playwright/test'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { QUICK_WORDS, quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
+import { openingFirst } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { savePoint } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { READ_DWELL_SECONDS } from '../web/app/imports/api/common/learn/course-model.mjs'
@@ -95,6 +101,55 @@ async function walk(page, { itemId, tour, stepIds, answered, read }) {
   }
   return progress
 }
+
+// the time-to-first-interaction budget: the warm-up board answerable this soon after the address is opened (a local
+// build serves an unminified bundle: the budget holds there too)
+const FIRST_TOUCH_MS = Number(process.env.SLATEBOX_FIRST_TOUCH_MS) || 5_000
+
+test('the first stop: the poster at once, then the warm-up board to answer within the budget, no sign-in (1440 and 390)', async ({ browser }) => {
+  const opening = openingFirst(COMPILED.tour)
+  const first = opening.steps[0]
+  const boardId = stopComponent(opening, 0)
+  const board = BOARDS.get(boardId)
+  expect(board, `the warm-up ${first.id} has its board`).toBeTruthy()
+  for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['390', { width: 390, height: 844 }]]) {
+    // a fresh visitor: Playwright's own new context, no login token (AGENTS.md session-reuse hazard)
+    const context = await browser.newContext({ viewport })
+    const page = await context.newPage()
+    await page.goto(`${ORIGIN}/robots.txt`)
+    expect(await page.evaluate(() => localStorage.getItem('Meteor.loginToken'))).toBe(null)
+    // the course page warms the app's bundle as a learner's visit does (they press Full course from it)
+    await page.goto(`${ORIGIN}/library/security-awareness`)
+    await expect(page.locator('[data-course-start]')).toBeVisible({ timeout: 60_000 })
+    const t0 = Date.now()
+    await page.locator('[data-course-start]').click()
+    // the poster: the course's title over the Slatebox mark while the slate loads
+    await expect(page.locator('[data-course-poster-title]').first()).toHaveText(SEC.item?.title || SEC.course.title, { timeout: FIRST_TOUCH_MS })
+    const poster = Date.now() - t0
+    // the first stop is the warm-up board, its keyboard row live (the board is on screen and answerable)
+    const chip = page.locator('[data-board-keys] [data-round2-key-chip], [data-board-keys] [data-check-key-chip]').first()
+    await expect(chip).toBeAttached({ timeout: 60_000 })
+    const touch = Date.now() - t0
+    console.log(`first stop ${name}: poster ${poster} ms, board answerable ${touch} ms (budget ${FIRST_TOUCH_MS} ms)`)
+    await expect(page.locator(`[data-bar-segment="${first.id}"][data-state="current"]`)).toHaveCount(1)
+    await expect(page.locator('[data-course-poster]')).toHaveCount(0)
+    await expect(page.locator('[data-course-guest-ask]')).toHaveCount(0)
+    await expect(page.locator('[data-bar-place]')).toContainText(`Stop 1 of ${opening.steps.length} · about ${SEC.course.minutes} min`)
+    await expect(page.locator('[data-course-quick-offer]')).toHaveAttribute('href', '/library/security-awareness/play?run=quick')
+    await shot(page, `step1-01-warm-up-${name}`)
+    expect(touch, `the warm-up board answerable within ${FIRST_TOUCH_MS} ms (took ${touch} ms)`).toBeLessThanOrEqual(FIRST_TOUCH_MS)
+    // one answer from the keyboard row: pick the marker up (it starts mid-line), put it down
+    await chip.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => {
+      const course = await call(page, 'learn.course', { itemId: 'security-awareness' }).catch(() => null)
+      return Boolean(course?.components?.[boardId])
+    }, { timeout: 20_000 }).toBe(true)
+    await shot(page, `step1-02-answered-${name}`)
+    await context.close()
+  }
+})
 
 test('the course page offers Full course and Quick run side by side (1440 and 390)', async ({ browser }) => {
   for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['390', { width: 390, height: 844 }]]) {

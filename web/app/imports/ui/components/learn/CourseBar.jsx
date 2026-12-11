@@ -5,6 +5,8 @@
 // are not buttons (nothing on the bar looks clickable and does nothing). The picture comes from course-bar.mjs; the
 // moves and saving from useCourseBar. A guest's bar carries one small line under the segments (`guest`: course-start.mjs
 // GUEST_BAR_WORDS): their progress is saved in this browser only, with Create account back to the same stop.
+// Under the segments, where the learner is in words (bar.line: "Stop 1 of 47 · about 50 min", course-opening.mjs
+// placeWords), and on a full course's opening the quick run offered beside it (`offer`: { label, href }).
 import React, { useEffect, useRef } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
@@ -17,7 +19,7 @@ const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matc
 
 // contained: the bar sits in a box of the page instead (the course builder's preview plays beside the builder).
 // guest: { line, action, to } for a guest, else null.
-export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, closeLabel = 'Leave the course (your place is kept)', contained = false, guest = null }) {
+export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, closeLabel = 'Leave the course (your place is kept)', contained = false, guest = null, offer = null }) {
   const f = barFaces(type)
   const vars = paletteVars(bar.palette)
   const reduced = reducedMotion()
@@ -108,6 +110,20 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
           )
         })}
       </Box>
+      {bar.line && (
+        <Typography component="p" data-bar-place="" sx={{ m: 0, fontFamily: f.mono, fontSize: 12, letterSpacing: '0.06em', lineHeight: 1.5, color: 'var(--sb-ink)', justifySelf: 'start' }}>
+          {bar.line}
+          {offer && (
+            <>
+              <Box component="span" aria-hidden="true" sx={{ color: 'var(--sb-muted)' }}>{' · '}</Box>
+              <Box component="a" href={offer.href} data-course-quick-offer=""
+                sx={{ fontFamily: f.ui, fontSize: 13, color: 'var(--sb-accent)', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3, whiteSpace: 'nowrap', '&:focus-visible': { outline: '2px solid var(--sb-ink)', outlineOffset: 2, borderRadius: 2 } }}>
+                {offer.label}
+              </Box>
+            </>
+          )}
+        </Typography>
+      )}
       {guest && (
         <Typography component="p" data-course-guest-line="" sx={{ m: 0, fontSize: 13, lineHeight: 1.4, color: 'var(--sb-muted)', justifySelf: 'start' }}>
           {`${guest.line} `}

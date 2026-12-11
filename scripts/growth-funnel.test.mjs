@@ -6,6 +6,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   INVITE_SOURCES, SHARE_SOURCES, stepSource, COURSE_STEPS, COURSE_STEP_LABELS, PROJECT_COURSE_KIND, SIDE_STEPS, certificateCourseKind, courseStepKind,
+  COURSE_STOP_STEPS, COURSE_STOP_LABELS, COURSE_STOP_MARKS, courseStopReport, readCourseStop,
   DIRECT, EXISTING, HUMAN_STEPS, automatedBrowser, automatedFromHeaders, crawlerUserAgent, probeBrowser, uncountedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
   privacySignal, privacySignalFromHeaders, probeFromHeaders, probeUserAgent, rate, readRemembered, referrerHost, remember, sourceFromLocation, weekOf,
 } from '../web/app/imports/api/common/growth.mjs'
@@ -712,6 +713,49 @@ test('course steps are hooked where they happen: enroll, completion, the certifi
   const learn = read('web/app/server/learn/meteor.js')
   assert.match(learn, /onIssued: \(\{ drive, userId \}\) => growthStep\(userId, 'certificate-issued', certificateCourseKind\(drive\)\)/)
   assert.match(learn, /funnel: \(accountId, step, itemId\) => growthStep\(accountId, step, itemId\)/)
+})
+
+// --- course stops (2026-12-11: 79% of course starts left by step 1; how far do the rest get?) ------------------------
+test('course stops: a side step with a label, reported as <course>:<stops reached> on a mark, kept as stop-<n> alone', () => {
+  assert.deepEqual(COURSE_STOP_STEPS, ['course-stop'])
+  assert.ok(SIDE_STEPS.includes('course-stop') && !STEPS.includes('course-stop'))
+  assert.ok(COURSE_STOP_LABELS['course-stop'])
+  assert.doesNotMatch(COURSE_STOP_LABELS['course-stop'], /\bAI\b/)
+  assert.deepEqual(COURSE_STOP_MARKS.slice(0, 10), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 'every one of the first ten stops')
+  assert.equal(courseStopReport('ai-2010-2026', 3), 'ai-2010-2026:3')
+  assert.equal(courseStopReport('ai-2010-2026', 11), null, 'not a mark')
+  assert.equal(courseStopReport('ana@example.com', 3), null)
+  assert.equal(courseStopReport(PROJECT_COURSE_KIND, 3), null, 'a project course is a team\'s own: never')
+  assert.deepEqual(readCourseStop('ai-2010-2026:3'), { course: 'ai-2010-2026', kind: 'stop-3', mark: 'ai-2010-2026~3' })
+  for (const bad of [null, 3, '', 'ai-2010-2026', 'ai-2010-2026:11', 'ai-2010-2026:-1', 'ai-2010-2026:3.0', ':3', 'a.b:3', 'project:3', 'x:1e1']) assert.equal(readCourseStop(bad), null, String(bad))
+})
+
+test('course stops: once per account, course and mark, under the account\'s source, the kind never naming the course', async () => {
+  const { funnel, stores, count } = setup({ accounts: { u1: { createdAt: new Date(T0), isAnonymous: true } } })
+  await funnel.visit({ userId: 'u1', input: { source: 'show-hn', first: true, since: '2026-11-27' } })
+  for (const n of [1, 2, 3]) {
+    assert.equal(await funnel.step({ userId: 'u1', step: 'course-stop', kind: courseStopReport('ai-2010-2026', n) }), true, `stop ${n}`)
+    assert.equal(await funnel.step({ userId: 'u1', step: 'course-stop', kind: courseStopReport('ai-2010-2026', n) }), false, `stop ${n} once`)
+  }
+  // another course counts its own stops: the drop is summed over courses
+  assert.equal(await funnel.step({ userId: 'u1', step: 'course-stop', kind: courseStopReport('Xy7pQ', 1) }), true)
+  assert.equal(count('course-stop', 'show-hn', 'stop-1'), 2)
+  assert.equal(count('course-stop', 'show-hn', 'stop-3'), 1)
+  // a kind that is no report: not counted, no mark taken
+  assert.equal(await funnel.step({ userId: 'u1', step: 'course-stop', kind: 'stop-4' }), false)
+  assert.equal(await funnel.step({ userId: 'u1', step: 'course-stop', kind: 'ai-2010-2026:11' }), false)
+  const marks = Object.keys(stores.people.rows.get('u1').steps).filter((k) => k.startsWith('course-stop'))
+  assert.deepEqual(marks.sort(), ['course-stop:Xy7pQ~1', 'course-stop:ai-2010-2026~1', 'course-stop:ai-2010-2026~2', 'course-stop:ai-2010-2026~3'])
+  for (const row of stores.events.rows.values()) {
+    assert.ok(!JSON.stringify(row).includes('u1'), 'no account id in a raw event')
+    if (row.step === 'course-stop') assert.match(row.kind, /^stop-\d+$/, 'the kind is the mark alone')
+  }
+})
+
+test('course stops are hooked where a learner opens a stop (learn.courseStep), never for an agent', () => {
+  const enrollments = read('web/app/server/learn/enrollments.mjs')
+  assert.match(enrollments, /if \(event === 'open' && principal\.kind !== 'agent'\) countStops\(learner, item, reached\.before, reached\.after\)/)
+  assert.match(enrollments, /funnel\(learner\.userId \|\| learner\.guestId, 'course-stop', report\)/)
 })
 
 // --- growth tick 42: crawlers that run the page, and people's first input ----------------------------------------

@@ -42,6 +42,7 @@ import { cleanBeat, cleanCam, continuePlace, mergeEnrollment, nearestStop, pickA
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
 import { relatedCourseSlugs } from '../../imports/api/common/learn/library-courses/related.mjs'
 import { COURSE_PACK_PREFIX } from './course-pack.mjs'
+import { COURSE_STOP_MARKS, courseStopReport } from '../../imports/api/common/growth.mjs'
 import { badgeView, CERTIFICATE_POLICY, heldOf, policyHeldMessage } from './certificates.mjs'
 import { assessmentPolicy, assessmentView, attemptWindow, isAssessment, passedWithinRules, untilWords } from '../../imports/api/common/learn/assessment.mjs'
 
@@ -99,6 +100,18 @@ export function createEnrollments({
     try {
       Promise.resolve(funnel(learner.userId || learner.guestId, step, item._id)).catch(() => {})
     } catch { /* the funnel never stops the course */ }
+  }
+  // the funnel's course-stop (growth.mjs COURSE_STOP_STEPS): each mark of different stops reached in (before, after]
+  function countStops(learner, item, before, after) {
+    if (typeof funnel !== 'function' || !(after > before)) return
+    for (const n of COURSE_STOP_MARKS) {
+      if (n <= before || n > after) continue
+      const report = courseStopReport(item._id, n)
+      if (!report) continue
+      try {
+        Promise.resolve(funnel(learner.userId || learner.guestId, 'course-stop', report)).catch(() => {})
+      } catch { /* the funnel never stops the course */ }
+    }
   }
   function take(key) {
     const at = now()
@@ -775,6 +788,9 @@ export function createEnrollments({
       const at = now()
       let spent = 0
       let left = null
+      // different stops of the tour reached, before and after this move (the funnel's course-stop)
+      const inTour = new Set(order)
+      const reached = { before: 0, after: 0 }
       const saved = await change(doc._id, (mine) => {
         const times = { ...(mine.times || {}) }
         const seen = new Set(mine.seen || [])
@@ -787,10 +803,14 @@ export function createEnrollments({
         if (event === 'leave') return { times, open: null, ...place }
         // still on screen (the player's heartbeat): the open step keeps its clock running from now; the place stays
         if (event === 'stay') return { times, open: left?.stepId ? { stepId: left.stepId, at: new Date(at) } : null }
+        reached.before = [...seen].filter((id) => inTour.has(id)).length
         seen.add(stop)
         if (timed) seen.add(timed)
+        reached.after = [...seen].filter((id) => inTour.has(id)).length
         return { times, seen: [...seen], open: timed ? { stepId: timed, at: new Date(at) } : null, ...place }
       })
+      // a learner's own move (never an agent's) into stops they had not reached: how far into the course they get
+      if (event === 'open' && principal.kind !== 'agent') countStops(learner, item, reached.before, reached.after)
       // the facts deriveProgress reads, on the path steps the script stands for
       const course = libraryCourse(item, version)
       const leftStep = left?.stepId ? script.steps.find((s) => s.id === left.stepId) : null
