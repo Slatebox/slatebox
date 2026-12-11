@@ -83,6 +83,7 @@ import { connectGoogle, preloadGoogle } from './google'
 import SuggestIntegration from './SuggestIntegration'
 import { SheetContext } from './sheet'
 import { placesApi } from './places/places-api'
+import { IntegrationPlaces } from './places/CustomPlaces'
 import { resumeTokenOf, slateResumeHref } from './places/place-model.mjs'
 import IntegrationSheet, { SheetSection } from './IntegrationSheet'
 import { IntegrationTile, OverviewStrip, TileGrid, TileSkeletons } from './IntegrationsOverview'
@@ -292,6 +293,8 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
         </Typography>
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
+      {/* An agent added by its address: where its tools may show in Slatebox, kept or not by this person. */}
+      {integration.kind === 'mcp' && !integration.galleryId && integration.status === 'active' && <IntegrationPlaces integrationId={integration.integrationId} />}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1.25 }}>
         {integration.kind === 'mcp' && <Button size="small" variant={integration.status === 'paused' ? 'contained' : 'outlined'} data-integration-review-open="" onClick={() => onReview(integration)}>Review tools</Button>}
         {offer && integration.status === 'active' && (

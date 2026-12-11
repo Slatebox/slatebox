@@ -115,6 +115,18 @@ export const placesApi = {
   settlePending({ cardId, outcome }) {
     return call('places.settlePending', { cardId, outcome })
   },
+  /** This person's custom agents and the places suggested for their tools ({ servers }); pending: only ones to answer. */
+  suggested({ integrationId, pending = false } = {}) {
+    return call('places.suggested', { ...(integrationId && { integrationId }), ...(pending && { pending: true }) })
+  },
+  /** Keep exactly these suggested places (rest: the card's other pending ones, notNow or leave). */
+  keepSuggested({ integrationId, keys, rest }) {
+    return call('places.keepSuggested', { integrationId, keys, ...(rest && { rest }) }).then((answer) => { forgetPlaceLists(); return answer })
+  },
+  /** Not now for these suggested places (default: every pending one); a kept one given here is removed. */
+  notNowSuggested({ integrationId, keys }) {
+    return call('places.notNowSuggested', { integrationId, ...(keys && { keys }) }).then((answer) => { forgetPlaceLists(); return answer })
+  },
   /** A note on this slate as one more step of its presentation. */
   addAsStep({ shareId, nodeId }) {
     return call('places.addStep', { shareId, nodeId })

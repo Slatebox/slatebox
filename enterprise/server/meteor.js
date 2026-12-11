@@ -224,6 +224,9 @@ const outsideStore = {
 // registry's agent limits do not cover them. Each start makes a row for a quarter of an hour: at most 30 a minute.
 export const PLACE_MEMORY_METHODS = Object.freeze(['places.hide', 'places.restore', 'places.resumeStart', 'places.resumeTake', 'places.pending', 'places.settlePending'])
 DDPRateLimiter.addRule({ type: 'method', name: (name) => PLACE_MEMORY_METHODS.includes(name), userId: () => true }, 30, 60_000)
+// A custom agent's suggested places, kept or answered Not now by its person (the confirm card): people only too.
+export const CUSTOM_PLACE_METHODS = Object.freeze(['places.suggested', 'places.keepSuggested', 'places.notNowSuggested'])
+DDPRateLimiter.addRule({ type: 'method', name: (name) => CUSTOM_PLACE_METHODS.includes(name), userId: () => true }, 30, 60_000)
 
 const placeMemory = createPlaceMemory({
   hidden: {

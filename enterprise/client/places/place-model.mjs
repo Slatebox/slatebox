@@ -10,7 +10,8 @@
 //     formats, runs, action, oneClick, client }
 //   state: 'ready' | 'needs-see' | 'invite' | 'connect' | 'paused' | 'unset'
 //   runs: 'card' (places.run makes a card that waits for Approve), 'action' (a built-in action into the
-//     person's own account, run from their own click: action names it), 'person' (only a person's click)
+//     person's own account, run from their own click: action names it), 'person' (only a person's click),
+//     'ask' (a custom agent's place its person kept: opens Ask Slatebox replying to that agent, agentId)
 //   oneClick: the person's own save to their own account (owner decision 1): runs on the click, with an
 //     audit row on the server, no card. Every other entry opens a card and waits for Approve: a 'card'
 //     entry's card is the server's record; an 'action' entry's card is shown here, and Approve runs it.
@@ -23,7 +24,7 @@ export const STATES = Object.freeze(['ready', 'needs-see', 'invite', 'connect', 
 // and have no control here yet, so they do not show (no dead controls). 'unset' rows (a built-in
 // integration this server has not set up, such as Canva) say so in their hint and lead nowhere.
 export const SHOWN = Object.freeze(['ready', 'needs-see', 'invite', 'connect', 'unset'])
-export const RUNS = Object.freeze(['card', 'action', 'person'])
+export const RUNS = Object.freeze(['card', 'action', 'person', 'ask'])
 const ORDER = { ready: 0, 'needs-see': 1, invite: 2, connect: 3, unset: 3, paused: 4 }
 export const LABEL_MAX = 40
 export const SEES = Object.freeze(['selection', 'slate'])
@@ -41,6 +42,8 @@ export function readEntry(raw) {
   const place = text(raw.place, 60)
   const label = text(raw.label, LABEL_MAX)
   if (!id || !place || !label) return null
+  // A custom agent's kept place asks that agent: without the agent on this slate (agentId), or not ready, it is no row.
+  if (raw.runs === 'ask' && (!text(raw.agentId, 60) || (raw.state ?? 'ready') !== 'ready')) return null
   const state = STATES.includes(raw.state) ? raw.state
     : raw.needsConnect ? 'connect'
       : raw.needsInvite ? 'invite'
@@ -81,11 +84,14 @@ export function readEntry(raw) {
  *   install  a catalog recipe's install wizard (Library > Recipes; the person turns it on there)
  *   import   an import that picks from a connected tool: the host's picker (Import a diagram, focused on it)
  *   oneClick the person's own one-click save              card     the entry's card, which waits for Approve
+ *   ask      a custom agent's kept place: Ask Slatebox, replying to that agent (agentId)
  */
 export function placeClick(entry) {
   if (!entry) return null
   if (entry.state === 'unset') return 'unset'
   if (entry.state === 'connect') return 'connect'
+  // A custom agent's place its person kept: Ask Slatebox, replying to that agent (nothing runs from the row).
+  if (entry.runs === 'ask') return 'ask'
   if (entry.recipe && entry.href) return 'install'
   if (entry.verb === 'import' && entry.action && entry.pick) return 'import'
   if (entry.oneClick && entry.state === 'ready') return 'oneClick'
