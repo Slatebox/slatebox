@@ -70,8 +70,23 @@ export const openUrl = (item, appOrigin) =>
   item.kind === 'course' ? `${clean(appOrigin)}/library/${item.slug}/play` : `${clean(appOrigin)}/library/${item.slug}?copy=1`
 const openWords = (item) => (item.kind === 'course' ? 'Start course' : item.kind === 'component' ? 'Add to a slate' : 'Open a copy')
 
+/**
+ * The page search engines should list for an item: its page here, except where the item page names the marketing
+ * site's copy as canonical (item-meta.mjs: Slatebox's own items and courses on Cloud; never a person's item or an
+ * infographic). `siteOrigin` is null on a self-hosted server.
+ */
+export function canonicalUrl(item, { appOrigin, siteOrigin = null }) {
+  const page = `${clean(appOrigin)}/library/${item.slug}`
+  const site = siteOrigin && item.origin !== 'user' ? clean(siteOrigin) : null
+  if (!site) return page
+  if (item.kind === 'course') return `${site}/courses/${item.slug}/`
+  return item.kind === 'infographic' ? page : `${site}/gallery/${item.slug}/`
+}
+/** Whether an entry's canonical page is this server's own (what this server's sitemap and IndexNow may list). */
+export const canonicalHere = (entry) => !entry?.canonical || entry.canonical === entry.url
+
 /** One crawlable item as the sitemap, index.json and llms.txt list it. */
-export function crawlEntry(item, { appOrigin }) {
+export function crawlEntry(item, { appOrigin, siteOrigin = null }) {
   const app = clean(appOrigin)
   return {
     slug: item.slug,
@@ -82,6 +97,7 @@ export function crawlEntry(item, { appOrigin }) {
     summary: clip(item.summary || item.description || '', 400),
     author: authorOf(item),
     url: `${app}/library/${item.slug}`,
+    canonical: canonicalUrl(item, { appOrigin: app, siteOrigin }),
     open: openUrl(item, app),
     updatedAt: iso(item.updatedAt) || iso(item.publishedAt),
     // what IndexNow compares: a new version, new words or a new place in the index is news to a search engine
@@ -90,8 +106,8 @@ export function crawlEntry(item, { appOrigin }) {
 }
 
 /** The crawlable items among `items`, as entries, newest first. */
-export function crawlEntries(items, { appOrigin }) {
-  return (items || []).filter(isCrawlable).map((item) => crawlEntry(item, { appOrigin }))
+export function crawlEntries(items, { appOrigin, siteOrigin = null }) {
+  return (items || []).filter(isCrawlable).map((item) => crawlEntry(item, { appOrigin, siteOrigin }))
     .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || a.slug.localeCompare(b.slug))
 }
 
@@ -249,7 +265,7 @@ export function libraryIndexMainHtml(entries, { appOrigin }) {
   const sections = [...byType].map(([type, list]) => `<section><h2>${esc(type)}</h2><ul>${list.map((entry) =>
     `<li><a href="${esc(entry.url)}">${esc(entry.title)}</a>${entry.summary ? ` · ${esc(entry.summary)}` : ''}</li>`).join('')}</ul></section>`)
   return `${SSR_STYLE}<main id="sb-ssr"><p class="sb-ssr-kind">Slatebox library</p><h1>The Slatebox library</h1>`
-    + '<p>Free slates, smart components, presentations, infographics and courses. Open a copy of any of them and make it yours.</p>'
+    + '<p>Free slates, smart components, presentations, infographics and courses. Copy any slate, component, presentation or infographic and make it yours.</p>'
     + sections.join('')
     + `<p><a href="${esc(app)}${CRAWL_PATHS.index}">Every item as JSON</a></p></main>`
 }
@@ -288,16 +304,20 @@ export function itemJsonLd(item, { appOrigin, canonical = null, outline = null }
 
 // ---- sitemap, robots, index.json, llms.txt -------------------------------------------------------------------------
 
-/** /sitemap.xml: /library and each crawlable item's page. */
-export function sitemapXml(entries, { appOrigin }) {
+/**
+ * /sitemap.xml: /library and each crawlable item's page whose canonical page is here (a sitemap lists canonical pages
+ * only; the marketing site's sitemap lists its own copies).
+ */
+export function sitemapXml(all, { appOrigin }) {
   const app = clean(appOrigin)
-  const newest = (entries || []).reduce((max, entry) => (entry.updatedAt && entry.updatedAt > max ? entry.updatedAt : max), '')
+  const entries = (all || []).filter(canonicalHere)
+  const newest = entries.reduce((max, entry) => (entry.updatedAt && entry.updatedAt > max ? entry.updatedAt : max), '')
   const url = (loc, lastmod) => `  <url><loc>${esc(loc)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     url(`${app}/library`, newest || null),
-    ...(entries || []).map((entry) => url(entry.url, entry.updatedAt)),
+    ...entries.map((entry) => url(entry.url, entry.updatedAt)),
     '</urlset>',
     '',
   ].join('\n')
@@ -324,7 +344,7 @@ export function llmsLibrarySection(entries, { appOrigin }) {
   return [
     '## Library',
     '',
-    `Free slates, smart components, presentations, infographics and courses anyone can open and copy. Each page reads without JavaScript. All of them: ${app}${CRAWL_PATHS.index} (JSON) and ${app}${CRAWL_PATHS.sitemap}.`,
+    `Free slates, smart components, presentations, infographics and courses anyone can open; all but courses can be copied. Each page reads without JavaScript. All of them: ${app}${CRAWL_PATHS.index} (JSON) and ${app}${CRAWL_PATHS.sitemap}.`,
     '',
     ...list.map((entry) => `- [${plainLine(entry.title) || 'An item'}](${entry.url}): ${plainLine(entry.summary) || plainLine(entry.title)} (${entry.type})`),
     '',

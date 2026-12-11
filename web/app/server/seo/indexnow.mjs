@@ -99,7 +99,9 @@ export function createIndexNow({ fetch, rows, entries, key, origin, holder = 'se
     try {
       const row = await rows.findOne({ _id: INDEXNOW_ROW })
       const before = new Map((Array.isArray(row?.sent) ? row.sent : []).map((entry) => [entry.u, entry.s]))
+      // only pages whose canonical page is here (a page that names the marketing site's copy is that site's to send)
       const current = (await entries()).filter((entry) => {
+        if (entry.canonical && entry.canonical !== entry.url) return false
         try { return new URL(entry.url).host === host } catch { return false }
       })
       const after = new Map(current.map((entry) => [entry.url, entry.stamp]))

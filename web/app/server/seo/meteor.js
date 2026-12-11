@@ -11,6 +11,8 @@ import { CRAWL_FIELDS, OUTLINE_FIELDS, crawlCandidates, crawlEntries, itemOutlin
 import { createIndexNow, ensureIndexNowKey, indexNowOn, mountIndexNowKey } from './indexnow.mjs'
 
 const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
+// the marketing site whose copies are some items' canonical pages (startup.js's rule): none on a self-hosted server
+const siteOrigin = () => (Meteor.settings.public?.env === 'selfhost' ? null : (Meteor.settings.public?.marketingOrigin || 'https://slatebox.com'))
 const ENTRIES_MS = 5 * 60_000
 
 // The crawlable entries, read at most once per five minutes per server (sitemap, index.json, llms.txt, /library and
@@ -22,7 +24,7 @@ export async function libraryCrawlEntries({ fresh = false } = {}) {
   if (!reading) {
     reading = LibraryItems.rawCollection().find(crawlCandidates(), { projection: CRAWL_FIELDS }).toArray()
       .then((items) => {
-        const list = crawlEntries(items, { appOrigin: appOrigin() })
+        const list = crawlEntries(items, { appOrigin: appOrigin(), siteOrigin: siteOrigin() })
         cached = { until: Date.now() + ENTRIES_MS, list }
         return list
       })
