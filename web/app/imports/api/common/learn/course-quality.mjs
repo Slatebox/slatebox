@@ -11,8 +11,11 @@ import { JOURNEY_LIMITS, JOURNEY_REASONS, approachMs, beatsOf, restIndex } from 
 import { holdsMiddle, iou, regionMap } from './course-regions.mjs'
 import { DISCLAIMER_TEXT, REPUTABLE_SOURCES, SENSITIVE_KINDS, sourceTier } from './course-policy.mjs'
 import { teachBeforeTest, teachProblemLine } from './course-teach.mjs'
-import { QUICK_LIMITS, markedQuick, quickSteps, wantsQuick } from './course-quick.mjs'
+import { QUICK_LIMITS, markedQuick, quickSteps, quickTour, wantsQuick } from './course-quick.mjs'
 import { quickTeachProblems, taughtQuick } from './course-quick-teach.mjs'
+import { openingFirst, warmUpStop } from './course-opening.mjs'
+import { isAssessment } from './assessment.mjs'
+import { delightFor, delightKindOf } from '../delight.mjs'
 
 export const COURSE_LENGTHS = Object.freeze([10, 15, 30])
 /** The least a course of each length holds. */
@@ -735,6 +738,59 @@ export function quickItem(script, { compiled = null, path = [], eraCheckQuestion
   }
 }
 
+// ---- the opening beat: something to do in the first stops ---------------------------------------------------------
+
+/** The stops (as played: the warm-up first, course-opening.mjs openingFirst) that must hold the opening beat. */
+export const OPENING_BEAT_WITHIN = 2
+
+/** What a placement on a board plays first (delight.mjs dropDelight): a rank's swap, every other board's drop. */
+const placeEvent = (kind) => (kind === 'rank' ? 'swap' : 'drop')
+
+/**
+ * Whether a played stop is an opening beat: a board anyone can answer (course-opening.mjs warmUpStop: never a scored
+ * gate, a badge check, a drill or another slate), not a badge check's board, that ripples where the learner puts their
+ * answer (delight.mjs: the board's own celebrate map may turn it off, and then it is no beat). `boards` the compiled
+ * boards by id. → the board's delight kind, or null.
+ */
+export function openingBeatOf(stop, boards, slate = null) {
+  if (!warmUpStop(stop, slate)) return null
+  const id = stop.gate?.component ? String(stop.gate.component) : Array.isArray(stop.boards) ? String(stop.boards.find(Boolean) || '') : ''
+  const board = boards.get(id)
+  if (!board || isAssessment(board) || isAssessment(board.model)) return null
+  const kind = delightKindOf(board.model)
+  const plan = delightFor(kind, placeEvent(kind), board.model?.celebrate)
+  return plan && (plan.node === 'ripple' || plan.lane === 'ripple') ? kind : null
+}
+
+/**
+ * The opening beat (2026-12-11, from the learner data: 79% of course starts left by step 1, 0 completions): the course
+ * and its quick run each give the learner one unscored thing to do, that ripples as they do it, within their first
+ * OPENING_BEAT_WITHIN stops as they play (the warm-up first; a quick run with no board of its own borrows the course's).
+ * Measured on the compiled tour. → the item, as courseQuality's.
+ */
+export function openingBeatItem(compiled, { script = null, severity = 'error' } = {}) {
+  const label = `The course and its quick run give the learner something to do in their first ${OPENING_BEAT_WITHIN} stops`
+  const full = compiled?.tour
+  const boards = new Map((Array.isArray(compiled?.slates) ? compiled.slates : []).flatMap((s) => (Array.isArray(s?.boards) ? s.boards : []).map((b) => [b.id, b])))
+  const quick = full ? quickTour(full, script) : null
+  const runs = [['The course', full ? openingFirst(full) : null], ...(quick ? [['The quick run', openingFirst(quick, { from: full })]] : [])]
+  const missing = []
+  const found = []
+  for (const [name, tour] of runs) {
+    const steps = Array.isArray(tour?.steps) ? tour.steps : []
+    const slate = steps[0]?.slate ?? null
+    const at = steps.slice(0, OPENING_BEAT_WITHIN).findIndex((stop) => openingBeatOf(stop, boards, slate))
+    if (at < 0) missing.push(name)
+    else found.push(`${name.toLowerCase()} at stop ${at + 1} (${steps[at].id})`)
+  }
+  const pass = runs.length > 0 && runs.every(([, tour]) => tour) && missing.length === 0
+  return {
+    id: 'opening-beat', label, pass, severity,
+    detail: missing.length ? `Nothing to do in the first ${OPENING_BEAT_WITHIN} stops: ${missing.join(' and ').toLowerCase()}.` : `Opens on a board: ${found.join('; ')}.`,
+    ...(!pass && { fixHint: 'Open with one board anyone can answer before the first lesson: a "Before we start" spectrum (where do you stand?) or a "Your guess" prediction, never scored. Put it in the opening, before any exhibit or check.' }),
+  }
+}
+
 // ---- the checklist ------------------------------------------------------------------------------------------------
 
 /**
@@ -824,6 +880,8 @@ export function courseQuality(input = {}) {
   if (input.compiled?.tour) items.push(...journeyItems(input.compiled))
   // and every question comes after what teaches it (teach before you test), on the same compiled tour
   if (input.compiled?.tour) items.push(teachItem(input.compiled, { script, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [] }))
+  // something to do in the first stops of the course and of its quick run (the opening beat), as they play
+  if (input.compiled?.tour) items.push(openingBeatItem(input.compiled, { script }))
   // a quick run under 12 stops for every course over 20 steps (2026-12-10: 77 starts, 0 completions), taught first too
   items.push(quickItem(script, { compiled: input.compiled || null, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [], eraCheckQuestions }))
 
@@ -946,6 +1004,7 @@ export const failingItems = (result) => (result?.items || []).filter((entry) => 
 export const LISTING_ITEMS = Object.freeze([
   'rubric', 'rubric_current', 'length', 'steps', 'exhibits', 'sections', 'engagement', 'finale', 'time',
   'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful', 'teach-before-test',
+  'opening-beat',
 ])
 /** Whether a checklist item is part of the catalog's bar (LISTING_ITEMS, and every canvas.* journey item). */
 export const isListingItem = (id) => LISTING_ITEMS.includes(id) || String(id || '').startsWith('canvas.')

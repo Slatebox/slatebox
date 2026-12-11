@@ -206,8 +206,10 @@ test('the social engineering tree is a real tree: vishing is placed under phishi
   assert.deepEqual(tree.parents.find((p) => p.id === 'vishing'), { id: 'vishing', label: 'Vishing (by voice)', under: 'phishing', place: true })
   assert.equal(tree.cards.find((c) => c.id === 'call').under, 'vishing')
   const out = compileCourse(SECURITY_AWARENESS.script, { path: SECURITY_AWARENESS.steps })
-  const slate = out.slates.find((sl) => sl.boards.some((b) => b.model.kind === 'nest'))
-  const board = slate.boards.find((b) => b.model.kind === 'nest')
+  // the social engineering check's tree (lesson 1's practice tree, spot the tells, is a nest board too)
+  const ofCheck = (b) => b.model.kind === 'nest' && String(b.stepId || '').includes('social-engineering')
+  const slate = out.slates.find((sl) => sl.boards.some(ofCheck))
+  const board = slate.boards.find(ofCheck)
   const keys = out.keys[slate.key][board.id]
   const right = keys.tree.parent
   assert.ok(board.model.cards.some((c) => c.label === 'Vishing (by voice)' && c.laneId === 'tray'), 'vishing waits in the tray to be placed')

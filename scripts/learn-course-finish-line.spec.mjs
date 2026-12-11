@@ -102,6 +102,23 @@ async function walk(page, { itemId, tour, stepIds, answered, read }) {
   return progress
 }
 
+/**
+ * Where the words of the board are drawn on screen: every SVG text (and HTML text) whose words start with one of
+ * `words`, with its box. The marker's own label ("My answer") and the tray's ("Your marker") are read the same way.
+ */
+const textBoxes = (page, words) => page.evaluate((want) => {
+  const out = []
+  for (const el of document.querySelectorAll('svg text, svg tspan')) {
+    const said = (el.textContent || '').trim()
+    const hit = want.find((w) => said.startsWith(w))
+    if (!hit || el.tagName.toLowerCase() === 'text' && el.querySelector('tspan')) continue
+    const r = el.getBoundingClientRect()
+    if (r.width > 0 && r.height > 0) out.push({ word: hit, said, left: r.left, right: r.right, top: r.top, bottom: r.bottom })
+  }
+  return out
+}, words)
+const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
 // the time-to-first-interaction budget: the warm-up board answerable this soon after the address is opened (a local
 // build serves an unminified bundle: the budget holds there too)
 const FIRST_TOUCH_MS = Number(process.env.SLATEBOX_FIRST_TOUCH_MS) || 5_000
@@ -146,6 +163,15 @@ test('the first stop: the poster at once, then the warm-up board to answer withi
       return Boolean(course?.components?.[boardId])
     }, { timeout: 20_000 }).toBe(true)
     await shot(page, `step1-02-answered-${name}`)
+    // the answered marker stands on the line at its value, clear of the tray's label (2026-12-11: at 390 the marker
+    // stayed over "Your marker" after a keyboard answer)
+    await expect.poll(async () => {
+      const boxes = await textBoxes(page, ['My answer', 'Your marker'])
+      const marker = boxes.filter((b) => b.word === 'My answer')
+      const tray = boxes.filter((b) => b.word === 'Your marker')
+      if (process.env.SLATEBOX_WALK_LOG) console.log(name, JSON.stringify(boxes))
+      return marker.length > 0 && !marker.some((m) => tray.some((t) => overlaps(m, t)))
+    }, { timeout: 10_000, message: `${name}: the answered marker is clear of the tray label` }).toBe(true)
     await context.close()
   }
 })
