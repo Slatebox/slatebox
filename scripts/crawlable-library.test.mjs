@@ -188,6 +188,39 @@ test('/sitemap.xml lists /library and every crawlable item, never a private, lin
   assert.ok(!crawlEntries(await world.items.find(crawlCandidates()).toArray(), { appOrigin: APP }).some((e) => e.slug === AI.slug))
 })
 
+test('on Cloud the sitemap and IndexNow list only pages whose canonical is here; index.json names each canonical page', async () => {
+  const world = await makeWorld()
+  const items = await world.items.find(crawlCandidates()).toArray()
+  const entries = crawlEntries(items, { appOrigin: APP, siteOrigin: SITE })
+  // each entry's canonical is the one its own page's <link rel="canonical"> names (item-meta.mjs)
+  for (const entry of entries) {
+    const { head } = await servePage(world, entry.slug)
+    assert.ok(head.includes(`<link rel="canonical" href="${entry.canonical}">`), entry.slug)
+  }
+  const byslug = Object.fromEntries(entries.map((entry) => [entry.slug, entry]))
+  assert.equal(byslug['launch-war-room'].canonical, `${SITE}/gallery/launch-war-room/`)
+  assert.equal(byslug[AI.slug].canonical, `${SITE}/courses/${AI.slug}/`)
+  assert.equal(byslug['sprint-retro'].canonical, `${APP}/library/sprint-retro`)
+  const xml = sitemapXml(entries, { appOrigin: APP })
+  assert.ok(xml.includes(`<loc>${APP}/library/sprint-retro</loc>`))
+  assert.ok(xml.includes(`<loc>${APP}/library/indexed-deck</loc>`))
+  assert.ok(!xml.includes(`/library/launch-war-room<`))
+  assert.ok(!xml.includes(`/library/${AI.slug}<`))
+  // agents still see every crawlable item, with where its canonical page is
+  const json = libraryIndexJson(entries, { appOrigin: APP })
+  assert.equal(json.items.find((entry) => entry.slug === 'launch-war-room').canonical, `${SITE}/gallery/launch-war-room/`)
+  // IndexNow sends only this server's canonical pages
+  const calls = []
+  const indexNow = createIndexNow({
+    fetch: async (_url, init) => { calls.push(JSON.parse(init.body)); return { status: 200 } },
+    rows: libraryCollection(), entries: async () => entries, key: async () => 'k3y-0123456789', origin: () => APP, now: () => NOW,
+  })
+  await indexNow.run()
+  assert.ok(calls[0].urlList.includes(`${APP}/library/sprint-retro`))
+  assert.ok(!calls[0].urlList.includes(`${APP}/library/launch-war-room`))
+  assert.ok(!calls[0].urlList.includes(`${APP}/library/${AI.slug}`))
+})
+
 async function listen(t, app) {
   app.use((_req, res) => res.type('html').send('<!doctype html><p>app</p>'))
   const listening = app.listen(0, '127.0.0.1')
