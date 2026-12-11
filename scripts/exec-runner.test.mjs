@@ -27,7 +27,7 @@ test("the runner child is sealed: no environment, no file reads, no processes, n
   assert.equal(info.selftest.childProcessDenied, true);
   assert.equal(info.selftest.addonsDenied, true);
   assert.equal(info.selftest.workerAllowed, true);
-  assert.equal(info.run, "2.1.13");
+  assert.equal(info.run, "2.1.14");
   assert.equal(info.node, process.env.EXEC_RUNNER_NODE ? info.node : process.version);
   // The network is denied by flags only from Node 25 on; the script has no network API either way.
   assert.equal(info.selftest.netDeniedByFlags, Number(info.node.slice(1).split(".")[0]) >= 25);

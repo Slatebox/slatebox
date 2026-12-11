@@ -33,7 +33,7 @@ const mentions = renderToStaticMarkup(
 assert.match(mentions, /<strong[^>]*>Ann<\/strong>/)
 assert.match(mentions, /<textarea[^>]*>hi Ann<\/textarea>/)
 assert.equal(nanoidPackage.version, '3.3.20')
-assert.equal(babelRuntimePackage.version, '7.29.16')
+assert.equal(babelRuntimePackage.version, '7.29.19')
 assert.equal(underscorePackage.version, '1.13.8')
 
 const oauth = new google.auth.OAuth2(
