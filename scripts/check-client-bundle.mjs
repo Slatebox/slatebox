@@ -44,12 +44,15 @@ const walk = dir => readdirSync(dir).flatMap(name => {
 
 const eagerFiles = readdirSync(browser).filter(name => name.endsWith('.js')).map(name => join(browser, name))
 const dynamicFiles = existsSync(join(browser, 'dynamic')) ? walk(join(browser, 'dynamic')).filter(path => /\.[cm]?js$/.test(path)) : []
-const engineFile = (path, entry) => relative(browser, path).includes(`node_modules/slateboxjs/dist/${entry}`)
+// The engine's entries as the bundle holds them: .cjs from a linked checkout's older builds, .mjs from the packed engine
+// the ship installs (4.x: dist/boards.mjs, dist/workshop-rules.mjs). Either counts; a check for .cjs alone found no
+// boards in the ship's own image (wave3-1211 bundle gate) though they were there, dynamic.
+const engineFile = (path, entry) => [`${entry}.cjs`, `${entry}.mjs`].some(name => relative(browser, path).includes(`node_modules/slateboxjs/dist/${name}`))
 const sum = files => files.reduce((total, file) => total + gz(file), 0)
 const now = {
   eager: sum(eagerFiles),
-  boards: sum(dynamicFiles.filter(path => engineFile(path, 'boards.cjs'))),
-  rules: sum(dynamicFiles.filter(path => engineFile(path, 'workshop-rules.cjs'))),
+  boards: sum(dynamicFiles.filter(path => engineFile(path, 'boards'))),
+  rules: sum(dynamicFiles.filter(path => engineFile(path, 'workshop-rules'))),
 }
 // A board's kit or rules in the eager scripts: a plain slate would download them.
 const eagerText = eagerFiles.map(file => readFileSync(file, 'utf8')).join('\n')

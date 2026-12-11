@@ -224,3 +224,26 @@ test("the course bar, a check's strip, courses left part way and a followed deck
   assert.match(readFileSync(join(app, "imports/ui/components/learn/CheckBar.jsx"), "utf8"), /if \(!check\?\.taking\) return null/)
   assert.match(readFileSync(join(app, "imports/ui/components/learn/LearnBar.jsx"), "utf8"), /if \(!place\) return earned \?/)
 })
+
+// The ship's bundle gate runs check-client-bundle.mjs on web.browser copied out of the ship's own image, where the
+// packed engine's entries are .mjs (dist/boards.mjs, dist/workshop-rules.mjs). wave3-1211: a check for .cjs alone said
+// "No slateboxjs/boards module" though both were there, dynamic. A built folder of that shape passes the board checks.
+test("check-client-bundle finds the packed engine's .mjs boards and rules among the dynamic modules", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { execFileSync } = await import("node:child_process");
+  const out = mkdtempSync(join(tmpdir(), "client-bundle-shape-"));
+  const browser = join(out, "bundle/programs/web.browser");
+  const put = (path, body) => { mkdirSync(dirname(join(browser, path)), { recursive: true }); writeFileSync(join(browser, path), body); };
+  put("app.js", "console.log('shell')\n");
+  for (const name of ["imports/ui/pages/Canvas.jsx", "imports/ui/pages/MySlates.jsx", "imports/ui/components/CanvasToolbar.jsx", "imports/ui/pages/FirstSlate.jsx", "node_modules/slateboxjs/dist/slateboxjs.mjs"])
+    put(join("dynamic", name), "export default 1\n");
+  put("dynamic/node_modules/slateboxjs/dist/boards.mjs", "export const kits = 'boards'\n");
+  put("dynamic/node_modules/slateboxjs/dist/workshop-rules.mjs", "export const rules = 'rules'\n");
+  let said = "";
+  try { said = execFileSync(process.execPath, [join(app, "../../scripts/check-client-bundle.mjs"), "--out", out], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); }
+  catch (error) { said = String(error.stdout ?? "") + String(error.stderr ?? ""); }
+  assert.doesNotMatch(said, /No slateboxjs\/boards module/);
+  assert.doesNotMatch(said, /No slateboxjs\/workshops\/rules module/);
+  assert.doesNotMatch(said, /In the eager bundle, so every public page downloads it/);
+});
