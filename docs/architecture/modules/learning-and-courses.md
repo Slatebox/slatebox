@@ -24,3 +24,5 @@ flowchart LR
 As of Slatebox/slatebox @ 76940f9.
 
 Learning and courses: Supports classroom activities, course curation, lesson plan builders, and academic integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
+
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, code by BlockSurvey.
