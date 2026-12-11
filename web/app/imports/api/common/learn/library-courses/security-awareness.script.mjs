@@ -15,7 +15,7 @@ import { rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'x-phishing', 'c-check-phishing', 'x-passwords-mfa', 'c-check-passwords-mfa', 'x-social-engineering'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-phishing', 'q-spot-tells', 'c-check-phishing', 'x-passwords-mfa', 'c-check-passwords-mfa', 'x-social-engineering'])
 
 const VERIFIED = '2026-12-04'
 
@@ -58,6 +58,31 @@ function lessonExhibit(lesson, era, hero, alt, titles) {
 const chapter = (id, era, pathStepId, kicker, headline, hero, body) => ({ id, kind: 'chapter', era, title: headline, pathStepId, kicker, headline, hero, ...(body && { body }) })
 const eraCheck = (era, stepId, title) => ({ id: `c-${stepId}`, pathStepId: stepId, era, kind: 'eraCheck', title, slateRef: stepId })
 
+/**
+ * The practice tree of lesson 1: spot the tells (practice: unlimited tries, a hint, never counted). Each card is
+ * something a message shows; it goes under a warning sign, or under what looks reassuring but proves nothing. Its own
+ * cards, never the badge check's questions word for word.
+ */
+const spotTells = (era) => ({
+  id: 'q-spot-tells', pathStepId: 'phishing', era, kind: 'tree', title: 'Practice: spot the tells', interactionId: 'q-spot-tells', teaches: 'is-a',
+  prompt: 'A message lands in your inbox. Which of these are warning signs, and which only look safe?',
+  root: 'What the message shows',
+  parents: [
+    { id: 'sign', label: 'A warning sign' },
+    { id: 'not-proof', label: 'Looks safe, proves nothing' },
+  ],
+  cards: [
+    { id: 'rush', label: '"Act within the hour or lose your account"', under: 'sign', factId: 'phishing-f2' },
+    { id: 'details', label: 'It asks you to confirm your card number', under: 'sign', factId: 'phishing-f2' },
+    { id: 'address', label: 'The sender\'s address is one letter off', under: 'sign', factId: 'phishing-f2' },
+    { id: 'short-link', label: 'A shortened link you cannot read', under: 'sign', factId: 'phishing-f2' },
+    { id: 'grammar', label: 'Perfect spelling and a polished tone', under: 'not-proof', factId: 'phishing-f3' },
+    { id: 'trusted', label: 'It looks like it is from someone you trust', under: 'not-proof', factId: 'phishing-f1' },
+  ],
+  hint: 'Pressure, a request for your details and an address or link that is slightly wrong are the signs. Good writing and a familiar name can be faked.',
+  factId: 'phishing-f2',
+})
+
 /** The pages' titles as the learner sees them on an artifact card. */
 const TITLES = {
   'https://www.cisa.gov/secure-our-world/recognize-and-report-phishing': 'Recognize and report phishing',
@@ -88,6 +113,9 @@ export function securityScript(path) {
     lessonExhibit(lesson('phishing'), 'phishing', 'magnifier', 'A magnifying glass over a message: look before you click.', TITLES),
     // a ranking with the class view: where your team should look hardest
     rank('q-phish-channels', 'phishing', 'phishing', 'Where do suspicious messages reach you most?', ['Email', 'Text message', 'Phone call', 'Social media message'], { title: 'Rank it, then see the class', direction: 'most often first' }),
+    // practice before the badge check (2026-12-11: the phishing check averaged 31% over its first attempts, with no
+    // practice before it): sort what a message shows into warning signs and things that only look reassuring
+    spotTells('phishing'),
     eraCheck('phishing', 'check-phishing', 'Check: phishing'),
     // ---- lesson 2: passwords and multifactor sign-in
     chapter('ch-passwords', 'passwords', 'passwords-mfa', 'Lesson 2', 'Passwords and multifactor sign-in', { scene: 'data-cloud', alt: 'Servers linked to a cloud, behind a lock.' }),

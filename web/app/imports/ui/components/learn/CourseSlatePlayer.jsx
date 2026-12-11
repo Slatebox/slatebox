@@ -59,7 +59,7 @@ import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mj
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
 import { checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
-import { QUICK_WORDS, fullCoursePath, offersQuick, quickRunPath, quickTour } from '../../../api/common/learn/course-quick.mjs'
+import { QUICK_WORDS, fullCoursePath, offersQuick, quickResume, quickRunPath, quickTour } from '../../../api/common/learn/course-quick.mjs'
 import { QUICK_MINUTES, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
 import CourseBar from './CourseBar'
 import CoursePoster from './CoursePoster'
@@ -219,8 +219,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       const own = tour.steps.find((s) => s.id === e.at && !s.quickFinale)
       return own ? { at: own.id, atStep: e.atStep, seen: e.seen || [], cam: e.cam, beat: e.beat || null } : { at: tour.steps[0]?.id || null, seen: e.seen || [] }
     }
-    return at ? { at, seen: e.seen || [] } : { at: e.at, atStep: e.atStep, seen: e.seen || [], cam: e.cam, beat: e.beat || null }
-  }, [tour, asked, state.enrollment, recalling, quickRun])
+    if (at) return { at, seen: e.seen || [] }
+    // a place the quick run left (Continue where you left off, no ?step): the first stop the badge still needs, as the
+    // quick run's own Continue the full course opens (quickResume = finaleJump's stop), never the run's last check again
+    const after = quickResume(state.slates.tour, script, e, state.progress)
+    if (after) return { at: after, seen: e.seen || [] }
+    return { at: e.at, atStep: e.atStep, seen: e.seen || [], cam: e.cam, beat: e.beat || null }
+  }, [tour, asked, state.enrollment, recalling, quickRun, state.slates.tour, script, state.progress])
   // what the badge still needs, as the server's progress says: the bar draws those stops unfinished, and the finale
   // counts the same steps (stopsLeft and leftWords both read stepsLeft), so the two always agree
   const left = useMemo(() => (recalling ? null : stopsLeft({ tour, script, progress, path: state.course?.path })), [recalling, tour, script, progress, state.course])

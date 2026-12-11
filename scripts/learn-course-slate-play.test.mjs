@@ -347,10 +347,11 @@ for (const entry of [AI, SEC]) {
       answered += 1
       if (out.progress) last = { progress: out.progress }
     }
-    // every interactive step, and every question of every era check (a board each): AI 20 + 12, Security 10 + 16
+    // every interactive step, and every question of every era check (a board each): AI 20 + 12, Security 11 + 16 (the
+    // practice tree before the phishing check, 2026-12-11)
     const expected = entry.script.steps.filter((s) => s.interactionId).length + entry.steps.filter((s) => s.kind === 'check').reduce((sum, s) => sum + s.questions.length, 0)
     assert.equal(answered, expected, `${answered} components answered`)
-    assert.equal(expected, entry === AI ? 32 : 26)
+    assert.equal(expected, entry === AI ? 32 : 27)
     const after = await w.svc.state(ann, { itemId })
     assert.equal(after.progress.complete, true, 'the course is complete')
     assert.equal(after.enrollment.at, tour.steps.at(-1).id, 'the place is the last stop (resume on any device)')

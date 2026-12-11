@@ -809,8 +809,9 @@ test('live courses: every board is a valid engine workshop, and every key grades
       }
     }
   }
-  // AI: 3 estimates, 3 practice timelines, 2 pipelines, 3 graded timelines; Security: an estimate, 4 pipelines, a tree
-  assert.equal(graded, 17)
+  // AI: 3 estimates, 3 practice timelines, 2 pipelines, 3 graded timelines; Security: an estimate, 4 pipelines, a tree,
+  // and the practice tree before the phishing check (spot the tells, 2026-12-11)
+  assert.equal(graded, 18)
   // the password length: exactly 16 is full marks, one off is half, two off is nothing
   const sec = LIVE_BUILT[1].out
   const pw = sec.slates.flatMap((s) => s.boards.map((b) => ({ ...b, slate: s }))).find((b) => b.kind === 'estimate')
