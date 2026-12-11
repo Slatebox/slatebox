@@ -1866,8 +1866,11 @@ export function createConnectorService({
    * so a built-in action becomes a pending card for the person and Gamma's change a card that waits.
    */
   async function placesSaveTo(principal, { shareId, to, format = null, check = false, selection = [] }) {
-    const rows = await placeRows(principal, { shareId, place: 'export.saveTo', discover: true })
-    if (!rows) refuse(403, 'not_allowed', 'Save to is not offered to you on this slate.')
+    const all = await placeRows(principal, { shareId, place: 'export.saveTo', discover: true })
+    if (!all) refuse(403, 'not_allowed', 'Save to is not offered to you on this slate.')
+    // A custom agent's kept place saves nothing itself (it opens Ask Slatebox replying to that agent): never a
+    // Save to answer, or the chat would draw a card with nothing to click.
+    const rows = all.filter((row) => row.runs !== 'ask')
     const names = [...new Set(rows.map((row) => row.label))]
     const match = matchSaveTo(rows, to)
     if (!match) refuse(404, 'not_found', names.length ? `Slatebox can save this slate to ${names.join(', ')}.` : 'Nothing is set up to save to from this slate yet.', { offered: names })
