@@ -34,7 +34,7 @@ const manifestPath = join(privateDir, STILLS_MANIFEST)
 mkdirSync(join(privateDir, STILLS_DIR), { recursive: true })
 const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {}
 const faces = loadFaces(join(here, '..', 'web', 'app', 'public', 'fonts'))
-const HIDE = '[data-made-with], .sb-presentation-controls, a[aria-label="Slatebox"], :has(> a[aria-label="Slatebox"]), .sbp-credit, [data-library-play-end] { visibility: hidden !important }'
+const HIDE = '[data-made-with], [data-made-with-copy], .sb-presentation-controls, a[aria-label="Slatebox"], :has(> a[aria-label="Slatebox"]), .sbp-credit, [data-library-play-end] { visibility: hidden !important }'
 
 const browser = await chromium.launch({ executablePath, args: ['--enable-unsafe-swiftshader'] })
 let failed = 0

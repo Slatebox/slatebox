@@ -4,7 +4,7 @@
     "title": "The 41-minute checkout outage"
   },
   "eleven-design-principles-govuk": {
-    "source": "84a34c10bacc9955f1fb0035fa240ab8",
+    "source": "223d9aab98d36c42b1c246d32e090e0a",
     "title": "Eleven design principles from GOV.UK"
   },
   "first-month": {
@@ -12,7 +12,7 @@
     "title": "Your first month"
   },
   "formative-assessment-in-10-minutes": {
-    "source": "6a4a8f76e38db860f6253817821a4cfb",
+    "source": "633b22788e3547b759e506acf311d5a4",
     "title": "Where are they now? Formative assessment in 10 minutes"
   },
   "investor-update": {
@@ -20,7 +20,7 @@
     "title": "Q3 investor update"
   },
   "lapsus-how-a-breach-happens": {
-    "source": "7e371cd84779c86427dc6320726b9193",
+    "source": "b0030b370dc08bc6e950f5dc6533ec99",
     "title": "How a breach happens: the Lapsus$ story"
   },
   "launch-war-room": {
@@ -40,11 +40,11 @@
     "title": "What night nurses told us"
   },
   "nist-csf-2-in-10-minutes": {
-    "source": "7aa9526bf7d6fc27acec3e01e6169a74",
+    "source": "9e264c57e7f74377fd547eed086a3504",
     "title": "NIST CSF 2.0 in 10 minutes"
   },
   "passkeys-explained": {
-    "source": "188a6d84a6dfe5843901aedc516fa119",
+    "source": "2b03d19db3272a4343ec12694904a33a",
     "title": "Passkeys explained: the end of phishable passwords"
   },
   "retrieval-practice-in-10-minutes": {
@@ -56,15 +56,15 @@
     "title": "2027: three bets"
   },
   "running-a-blameless-postmortem": {
-    "source": "6fce4e03090aadc85569f2ecfbd24e7b",
+    "source": "45d4a6a735a1ca8088d587256a537554",
     "title": "Running a blameless postmortem"
   },
   "running-a-team-retrospective": {
-    "source": "7e774bb6c17a1e5d3d3acf832352a869",
+    "source": "d1d94bf335388d260556b6f382aef1d9",
     "title": "Run a retrospective that changes something"
   },
   "scrum-guide-in-10-minutes": {
-    "source": "33beb8ef5f532cd518f042e1106976af",
+    "source": "480d8c800ef585274f09942aff315ff3",
     "title": "The Scrum Guide in 10 minutes"
   },
   "self-host": {
@@ -80,11 +80,11 @@
     "title": "Why trials stall: 212 answers"
   },
   "web-app-security-risks-2025": {
-    "source": "96597d133a89fd0acdb09dbdd2c395e4",
+    "source": "e779cbc1585e83cc4ddb246158e31f91",
     "title": "Top 10 web app security risks of 2025, at a glance"
   },
   "zero-trust-explained": {
-    "source": "e9e8d458240d6b204f5b35d46aaa06c8",
+    "source": "68bc7ada70ded66d0fc315eef8569cf7",
     "title": "Zero trust, explained"
   }
 }
