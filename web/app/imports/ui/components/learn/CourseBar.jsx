@@ -114,11 +114,15 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
         <Typography component="p" data-bar-place="" sx={{ m: 0, fontFamily: f.mono, fontSize: 12, letterSpacing: '0.06em', lineHeight: 1.5, color: 'var(--sb-ink)', justifySelf: 'start' }}>
           {bar.line}
           {offer && (
+            // the separator wraps with the link (at 390 the offer drops to its own line, never leaving a dangling " · ")
             <>
-              <Box component="span" aria-hidden="true" sx={{ color: 'var(--sb-muted)' }}>{' · '}</Box>
-              <Box component="a" href={offer.href} data-course-quick-offer=""
-                sx={{ fontFamily: f.ui, fontSize: 13, color: 'var(--sb-accent)', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3, whiteSpace: 'nowrap', '&:focus-visible': { outline: '2px solid var(--sb-ink)', outlineOffset: 2, borderRadius: 2 } }}>
-                {offer.label}
+              {' '}
+              <Box component="span" sx={{ whiteSpace: 'nowrap' }}>
+                <Box component="span" aria-hidden="true" sx={{ color: 'var(--sb-muted)' }}>{'· '}</Box>
+                <Box component="a" href={offer.href} data-course-quick-offer=""
+                  sx={{ fontFamily: f.ui, fontSize: 13, color: 'var(--sb-accent)', fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3, whiteSpace: 'nowrap', '&:focus-visible': { outline: '2px solid var(--sb-ink)', outlineOffset: 2, borderRadius: 2 } }}>
+                  {offer.label}
+                </Box>
               </Box>
             </>
           )}
