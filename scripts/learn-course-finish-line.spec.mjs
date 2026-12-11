@@ -162,9 +162,9 @@ test('the first stop: the poster at once, then the warm-up board to answer withi
       const course = await call(page, 'learn.course', { itemId: 'security-awareness' }).catch(() => null)
       return Boolean(course?.components?.[boardId])
     }, { timeout: 20_000 }).toBe(true)
-    await shot(page, `step1-02-answered-${name}`)
-    // the answered marker stands on the line at its value, clear of the tray's label (2026-12-11: at 390 the marker
-    // stayed over "Your marker" after a keyboard answer)
+    // the answered marker stands on the line at its value, clear of the tray's label. It glides there from the tray
+    // (180 ms; settled within about 270 ms at 1440 and 390, measured 2026-12-11): the 12-11 shot that showed it over
+    // "Your marker" at 390 was taken 30 ms after the answer, mid-glide, so the shot now waits for it to settle
     await expect.poll(async () => {
       const boxes = await textBoxes(page, ['My answer', 'Your marker'])
       const marker = boxes.filter((b) => b.word === 'My answer')
@@ -172,6 +172,7 @@ test('the first stop: the poster at once, then the warm-up board to answer withi
       if (process.env.SLATEBOX_WALK_LOG) console.log(name, JSON.stringify(boxes))
       return marker.length > 0 && !marker.some((m) => tray.some((t) => overlaps(m, t)))
     }, { timeout: 10_000, message: `${name}: the answered marker is clear of the tray label` }).toBe(true)
+    await shot(page, `step1-02-answered-${name}`)
     await context.close()
   }
 })
