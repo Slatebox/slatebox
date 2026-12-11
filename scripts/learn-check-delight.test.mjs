@@ -7,6 +7,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { catalogList, catalogPreset } from 'slateboxjs/catalog'
 import { answerArrived } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
+import { askNoteIds } from '../web/app/imports/api/common/rooms/layout.mjs'
 import {
   COMPONENT_DELIGHT, CONTRIBUTION_EDITS, LANE_DROP_KINDS, QUIET_BOARD_KINDS, isPlacement, workshopDelightKind,
   BEAT_MS, BURSTS, DELIGHT_EVENTS, INTERACTION_DELIGHT_KINDS, NODE_EFFECTS, PATH_EFFECTS, SOUNDS, STILL_COLOR, attemptPassed, classOrderOf, delightContext, rankNeed, RANK_MIN_CLASS,
@@ -359,11 +360,13 @@ test('a card placed on a board is a contribution; a rename, a rule edit or a car
 })
 
 test('a phone answer pulses the question\'s note on the host\'s slate: more answers to the same open question, never the first look', () => {
-  const asks = [{ askId: 'q1', noteIds: { question: 'n-q', results: 'n-r' } }]
+  // the ask as rooms.asks lists it: its notes as Ask the room drew them (the question card and the results area)
+  const asks = [{ askId: 'q1', noteIds: askNoteIds('q1') }]
+  const card = askNoteIds('q1').card
   const open = { activity: { id: 'q1', status: 'open' } }
   const first = answerArrived(null, open, { counts: { responders: 2 } }, asks)
   assert.deepEqual(first, { seen: { activityId: 'q1', responders: 2 }, noteId: null }, 'opening the panel pulses nothing')
-  assert.deepEqual(answerArrived(first.seen, open, { counts: { responders: 3 } }, asks), { seen: { activityId: 'q1', responders: 3 }, noteId: 'n-q' })
+  assert.deepEqual(answerArrived(first.seen, open, { counts: { responders: 3 } }, asks), { seen: { activityId: 'q1', responders: 3 }, noteId: card }, 'the question card pulses')
   assert.equal(answerArrived(first.seen, open, { counts: { responders: 2 } }, asks).noteId, null, 'the same count')
   assert.equal(answerArrived(first.seen, { activity: { id: 'q1', status: 'revealed' } }, { counts: { responders: 3 } }, asks).noteId, null, 'closed')
   assert.equal(answerArrived(first.seen, { activity: { id: 'q2', status: 'open' } }, { counts: { responders: 5 } }, asks).noteId, null, 'a new question')

@@ -116,5 +116,6 @@ export function answerArrived(seen, room, tally, asks) {
   const now = { activityId: activity?.id ?? null, responders: Number(tally?.counts?.responders) || 0 }
   if (!activity?.id || activity.status !== 'open' || seen?.activityId !== activity.id || now.responders <= seen.responders) return { seen: now, noteId: null }
   const ask = (asks || []).find((each) => each?.askId === activity.id)
-  return { seen: now, noteId: ask?.noteIds?.question ?? ask?.noteIds?.results ?? null }
+  // an ask's notes (api/common/rooms/layout.mjs askNoteIds): its question card, and the results area under it
+  return { seen: now, noteId: ask?.noteIds?.card ?? ask?.noteIds?.results ?? null }
 }
