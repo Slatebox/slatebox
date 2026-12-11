@@ -10,7 +10,7 @@ import { LibraryItems, LibraryVersions } from '../../imports/api/common/models'
 import { SCENES } from '../../imports/api/common/infographics/kit/index.mjs'
 import { LearnCertificates, LearnEnrollments, LearnProgress, learn, linkedInOrganizationId } from './meteor'
 import { createPublicCatalog } from './public-catalog.mjs'
-import { createCourseOg, mountCourseRoutes } from './course-og.mjs'
+import { cachedPublished, createCourseOg, mountCourseRoutes } from './course-og.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { createBudget } from '../attestations/routes.mjs'
 import { clientAddress } from '../actions/http.mjs'
@@ -68,5 +68,7 @@ const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || (
 export function mountPublicCourseRoutes(app) {
   // the caller's own address behind the proxies in front of the app (as /api/v1 counts it)
   const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-  mountCourseRoutes(app, { og: libraryOg, addressOf: (req) => clientAddress(req, forwardedCount), allowed: createBudget(), onShared: countSharePicture })
+  // /c/<slug> redirects only a published library item; anything else (a class code) is the app's ClassJoin
+  const published = cachedPublished((slug) => LibraryItems.rawCollection().findOne({ slug, status: 'published' }, { projection: { _id: 1 } }))
+  mountCourseRoutes(app, { og: libraryOg, published, addressOf: (req) => clientAddress(req, forwardedCount), allowed: createBudget(), onShared: countSharePicture })
 }

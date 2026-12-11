@@ -220,11 +220,16 @@ export function createCourseOg({ catalog, render, faces = null, keep = 120 }) {
 }
 
 /**
- * The routes: GET /library/<slug>/og.png (the share picture) and GET /c/<slug> (the short share link: a 301 to
- * /library/<slug>, its query kept). og: createCourseOg; allowed(address, cost): a per-address budget; addressOf(req).
+ * The routes: GET /library/<slug>/og.png (the share picture), GET /c/<slug> (a course's short share link: a 301 to
+ * /library/<slug>, its query kept, only for a published library item) and GET /i/<slug> (an infographic's).
+ * og: createCourseOg; allowed(address, cost): a per-address budget; addressOf(req); published(slug) → whether a library
+ * item is published at that slug (cached by the caller).
+ *
+ * /c/ is also the class link (server/roster/class-codes.mjs classLink: /c/K7Q4MZ#k=…, and /c/card/<id>): anything that is
+ * not a published item's slug goes on to the app (next()), where ClassJoin answers it.
  */
 // onShared({ slug, userAgent }): a share picture was answered (library demand counts it as a share; never waited on)
-export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowed = () => true, onShared = () => {}, log = (m, d) => console.error(m, d) }) { // eslint-disable-line no-console
+export function mountCourseRoutes(app, { og, published = async () => false, addressOf = () => 'unknown', allowed = () => true, onShared = () => {}, log = (m, d) => console.error(m, d) }) { // eslint-disable-line no-console
   app.get('/library/:slug/og.png', async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const slug = String(req.params.slug || '')
@@ -244,13 +249,42 @@ export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowe
     }
   })
   // /c/<slug> (a course) and /i/<slug> (an infographic): short share links to the item's page
-  const shortLink = (req, res) => {
-    const slug = String(req.params.slug || '')
-    if (!/^[a-z0-9][a-z0-9-]{0,119}$/.test(slug)) return res.status(404).type('text/plain').send('Not found.')
+  const toItem = (req, res, slug) => {
     const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''
     res.setHeader('Cache-Control', 'public, max-age=86400')
     return res.redirect(301, `/library/${slug}${query}`)
   }
-  app.get('/c/:slug', shortLink)
-  app.get('/i/:slug', shortLink)
+  // /c/ is shared with class links: a class code (upper case, K7Q4MZ, or one typed in lower case) and anything that is not
+  // a published item's lower-kebab slug go on to the app's ClassJoin; never a 404 or a 301 to a page that is not there.
+  app.get('/c/:slug', async (req, res, next) => {
+    const slug = String(req.params.slug || '')
+    if (!SHORT_SLUG.test(slug)) return next()
+    let found = false
+    try { found = await published(slug) } catch (error) { log('[courses] short link lookup', error?.message) }
+    return found ? toItem(req, res, slug) : next()
+  })
+  app.get('/i/:slug', (req, res) => {
+    const slug = String(req.params.slug || '')
+    if (!SHORT_SLUG.test(slug)) return res.status(404).type('text/plain').send('Not found.')
+    return toItem(req, res, slug)
+  })
+}
+
+const SHORT_SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/
+
+/**
+ * published(slug) for mountCourseRoutes: findOne(slug) → a published item or null, each answer kept `ttlMs` (the newest
+ * `keep` slugs), so a class link or a shared course link costs at most one read a minute per slug.
+ */
+export function cachedPublished(findOne, { ttlMs = 60_000, keep = 2000, now = () => Date.now() } = {}) {
+  const kept = new Map() // slug → { at, yes }
+  return async (slug) => {
+    const hit = kept.get(slug)
+    if (hit && now() - hit.at < ttlMs) return hit.yes
+    const yes = Boolean(await findOne(slug))
+    kept.delete(slug)
+    kept.set(slug, { at: now(), yes })
+    if (kept.size > keep) kept.delete(kept.keys().next().value)
+    return yes
+  }
 }

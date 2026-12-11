@@ -80,15 +80,17 @@ export function slateInviteMail({ inviterName, slateName, role, url, logoUrl }) 
  *          countPending(shareId, at), countSent({ ownerId, since }), countToAddress({ key, since }), ownedSlate(shareId, ownerId) → { _id, name } | null }
  * manageInvite: the invitation link operation (server/slate-invite-api.mjs), as slates.issueInvite calls it
  * sendMail({ to, subject, html, text }); mailBlock(email) → reason | null; userName(userId) → text; appOrigin() → url
- * accountOf(userId) → the account with its classroom field, for the one sharing rule (sharing-refusal.mjs)
+ * accountOf(userId) → the account with its classroom and emails fields, for the one sharing rule (sharing-refusal.mjs)
+ * cloud() → whether this is Slatebox Cloud (there, an account with no confirmed address sends no invitation email)
  */
-export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, userName = async () => '', accountOf = async () => null, appOrigin, now = Date.now, newId, limits = EMAIL_INVITE_LIMITS }) {
+export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, userName = async () => '', accountOf = async () => null, cloud = () => false, appOrigin, now = Date.now, newId, limits = EMAIL_INVITE_LIMITS }) {
   const pendingUrl = (shareId) => new URL(`/canvas/${shareId}?invites=pending`, appOrigin()).href
 
-  // a student account (Slatebox Classes) invites nobody: refused before anything is stored, linked or mailed, whatever
-  // the server's mail rules say (the link operation refuses it too, and last term's class)
+  // a student account (Slatebox Classes) invites nobody, and on Slatebox Cloud an account with no confirmed address has
+  // no invitation emailed: refused before anything is stored, linked or mailed, whatever the server's mail rules say
+  // (the link operation refuses a student too, and last term's class; a link needs no confirmation)
   async function refuseSharing(userId) {
-    const refusal = sharingRefusal({ user: await accountOf(userId), kind: 'outsideInvite' })
+    const refusal = sharingRefusal({ user: await accountOf(userId), kind: 'outsideInvite', emailed: true, cloud: cloud() === true })
     if (refusal) throw problem(refusal.status, refusal.code, refusal.message)
   }
 

@@ -1,12 +1,13 @@
 // A public course's share picture (Slatebox Learn, public courses u10): GET /library/<slug>/og.png, 1200 by 630, drawn
 // from the course card in the app's self-hosted faces (as paths) over its palette and kit scene, kept per version, and
-// the short share link /c/<slug> (a 301 to /library/<slug>).
+// the short share link /c/<slug> (a 301 to /library/<slug> for a published item; anything else, a class code, is the app's).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { existsSync } from 'node:fs'
 import { SCENES } from '../web/app/imports/api/common/infographics/kit/index.mjs'
-import { courseOgSvg, createCourseOg, factsLine, loadFaces, measure, mountCourseRoutes, OG_SIZE, svgTag, wrapTitle } from '../web/app/server/learn/course-og.mjs'
+import { cachedPublished, courseOgSvg, createCourseOg, factsLine, loadFaces, measure, mountCourseRoutes, OG_SIZE, svgTag, wrapTitle } from '../web/app/server/learn/course-og.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
+import { classLink, newClassCode } from '../web/app/server/roster/class-codes.mjs'
 
 const faces = loadFaces()
 const card = (over = {}) => ({
@@ -99,7 +100,9 @@ function fakeApp() {
         end() { return this },
         redirect(code, to) { this.statusCode = code; this.location = to; return this },
       }
-      await route.handler({ params, originalUrl: url, headers }, res)
+      let passed = false
+      await route.handler({ params, originalUrl: url, headers }, res, () => { passed = true })
+      res.passed = passed
       return res
     },
   }
@@ -117,12 +120,71 @@ test('the routes: og.png answers a PNG with its ETag (304 when it matches), 404 
   assert.equal((await app.call('/library/nothing/og.png')).statusCode, 404)
   assert.equal((await app.call('/library/black-holes/og.png')).statusCode, 429, 'past the per-address budget')
   const app2 = fakeApp()
-  mountCourseRoutes(app2, { og: { picture: async () => { throw Object.assign(new Error('busy'), { code: 'busy' }) } }, log: () => {} })
+  mountCourseRoutes(app2, { og: { picture: async () => { throw Object.assign(new Error('busy'), { code: 'busy' }) } }, published: async (slug) => slug === 'black-holes', log: () => {} })
   assert.equal((await app2.call('/library/black-holes/og.png')).statusCode, 503)
   assert.equal((await app2.call('/library/Bad_Slug/og.png')).statusCode, 404)
   const short = await app2.call('/c/black-holes', '/c/black-holes?ref=share')
-  assert.deepEqual([short.statusCode, short.location], [301, '/library/black-holes?ref=share'])
-  assert.equal((await app2.call('/c/..')).statusCode, 404)
+  assert.deepEqual([short.statusCode, short.location, short.passed], [301, '/library/black-holes?ref=share', false])
+  // anything that is not a published item's slug goes on to the app (ClassJoin), never a 404 here
+  const odd = await app2.call('/c/..')
+  assert.deepEqual([odd.passed, odd.statusCode, odd.location], [true, 200, null])
+})
+
+test('/c/ is also the class link: a class code (/c/K7Q4MZ, /c/234567) and an unknown slug reach the app (next), no 404 and no 301', async () => {
+  const app = fakeApp()
+  const asked = []
+  mountCourseRoutes(app, { og: { picture: async () => null }, published: async (slug) => { asked.push(slug); return slug === 'black-holes' }, log: () => {} })
+  for (const path of ['/c/K7Q4MZ', '/c/234567', '/c/k7q4mz', '/c/no-such-course', '/c/Black-Holes']) {
+    const res = await app.call(path)
+    assert.deepEqual([res.passed, res.statusCode, res.location, res.body], [true, 200, null, null], path)
+  }
+  assert.ok(!asked.includes('K7Q4MZ') && !asked.includes('Black-Holes'), 'upper case is never a library slug: no lookup')
+  // the link a class QR carries (class-codes.mjs classLink): its path, whatever code is drawn
+  for (let i = 0; i < 20; i += 1) {
+    const path = new URL(classLink('https://app.example', newClassCode())).pathname
+    assert.equal((await app.call(path)).passed, true, path)
+  }
+  const course = await app.call('/c/black-holes')
+  assert.deepEqual([course.statusCode, course.location, course.passed], [301, '/library/black-holes', false])
+  // a lookup that fails is never a 500 on a class link
+  const app2 = fakeApp()
+  mountCourseRoutes(app2, { og: { picture: async () => null }, published: async () => { throw new Error('db down') }, log: () => {} })
+  assert.equal((await app2.call('/c/black-holes')).passed, true)
+  // with no lookup given, nothing redirects
+  const app3 = fakeApp()
+  mountCourseRoutes(app3, { og: { picture: async () => null } })
+  assert.equal((await app3.call('/c/black-holes')).passed, true)
+  // /i/ (infographics) is unchanged: a 301 for a slug, a 404 for anything else
+  assert.deepEqual([(await app.call('/i/how-mcp-works')).statusCode, (await app.call('/i/Bad_Slug')).statusCode], [301, 404])
+})
+
+test('cachedPublished: one read per slug per minute, the answer kept (yes and no alike), the oldest slugs let go', async () => {
+  let reads = 0
+  let clock = 0
+  const published = cachedPublished(async (slug) => { reads += 1; return slug === 'black-holes' ? { _id: 'x' } : null }, { ttlMs: 60_000, keep: 2, now: () => clock })
+  assert.equal(await published('black-holes'), true)
+  assert.equal(await published('black-holes'), true)
+  assert.equal(await published('nope'), false)
+  assert.equal(await published('nope'), false)
+  assert.equal(reads, 2)
+  clock = 61_000
+  assert.equal(await published('black-holes'), true)
+  assert.equal(reads, 3, 'read again after a minute')
+  await published('a'); await published('b')
+  assert.equal(reads, 5)
+  await published('nope')
+  assert.equal(reads, 6, 'let go past keep')
+})
+
+test('the app\'s own routes: /c/* is ClassJoin only; no dead /c/:slug route inside the app', async () => {
+  const { readFileSync } = await import('node:fs')
+  const routes = readFileSync(new URL('../web/app/imports/ui/SBRoutes.jsx', import.meta.url), 'utf8')
+  const main = readFileSync(new URL('../web/app/client/main.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(routes, /path="\/c\/:slug"/)
+  assert.match(main, /<Route path="\/c\/\*" element=\{<ClassJoin \/>\} \/>/)
+  const meteor = readFileSync(new URL('../web/app/server/learn/public-catalog-meteor.js', import.meta.url), 'utf8')
+  assert.match(meteor, /cachedPublished\(\(slug\) => LibraryItems\.rawCollection\(\)\.findOne\(\{ slug, status: 'published' \}/)
+  assert.match(meteor, /mountCourseRoutes\(app, \{ og: libraryOg, published,/)
 })
 
 test('drawn with sharp: a 1200 by 630 PNG, the same bytes for the same version', { skip: !existsSync(new URL('../web/app/node_modules/sharp/package.json', import.meta.url)) && 'sharp is not installed here' }, async () => {

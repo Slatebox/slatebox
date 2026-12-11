@@ -16,12 +16,16 @@ import { createChatActionRunner } from '../web/app/server/chat-actions/run.mjs'
 import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
 import { memoryDriverCollection } from './action-test-stores.mjs'
 import { CARD_ACTIONS, openCard, press } from '../web/app/imports/api/common/chat-intents/share-present-cards.mjs'
+import { emailInviteRefusal, hasVerifiedEmail, sharingRefusal } from '../web/app/server/sharing/sharing-refusal.mjs'
+import { UNVERIFIED_REFUSALS } from '../web/app/imports/ui/components/teams/team-verify.mjs'
+import { createTeamTransfer } from '../web/app/server/team-export/transfer.mjs'
+import { readFileSync } from 'node:fs'
 
 const SCOPES = ['slates:read', 'slates:write', 'slates:share']
 const person = (userId) => ({ kind: 'person', userId, tokenId: null, tokenName: null, scopes: SCOPES })
 const agent = (userId, scopes = SCOPES) => ({ kind: 'agent', userId, tokenId: 'tok-' + userId, tokenName: 'Claude', scopes })
 
-function world({ block = null, now = 1_000_000, accounts = {}, manageInvite: linkOperation = null, extraActions = [], extraDeps = {} } = {}) {
+function world({ block = null, now = 1_000_000, accounts = {}, cloud = false, manageInvite: linkOperation = null, extraActions = [], extraDeps = {} } = {}) {
   let clock = now
   let seq = 0
   const docs = new Map()
@@ -55,6 +59,7 @@ function world({ block = null, now = 1_000_000, accounts = {}, manageInvite: lin
     mailBlock: () => block,
     userName: async () => 'Olivia Owner',
     ...(accounts !== null && { accountOf: async (userId) => accounts[userId] || { _id: userId } }),
+    cloud: () => cloud,
     appOrigin: () => 'https://app.example',
     now: () => clock,
     newId: () => `invite${String(++seq).padStart(4, '0')}`,
@@ -252,4 +257,109 @@ test('the chat share card path: a student pressing Send invite or Create link ge
   assert.deepEqual(link.writes, [])
   assert.equal(w.mail.length, 0)
   assert.equal(w.docs.size, 0)
+})
+
+// ---- an unconfirmed Slatebox Cloud account: Slatebox emails no invitation for it (edges B3), as team invites ----
+
+const UNVERIFIED = { _id: 'owner', emails: [{ address: 'olivia@example.com', verified: false }] }
+const VERIFIED = { _id: 'owner', emails: [{ address: 'olivia@example.com', verified: true }] }
+
+test('on Cloud, an account with no confirmed address gets 403 unverified with the team invites\' words: nothing stored, linked or sent', async () => {
+  for (const owner of [UNVERIFIED, { _id: 'owner' }, { _id: 'owner', emails: [] }]) {
+    const w = world({ cloud: true, accounts: { owner } })
+    for (const who of [person('owner'), agent('owner')]) {
+      await assert.rejects(
+        w.registry.run(who, 'invites.email', { shareId: 'share1', email: 'outside@example.com', role: 'edit' }),
+        (e) => e.status === 403 && e.code === 'unverified' && e.message === UNVERIFIED_REFUSALS.invite,
+      )
+    }
+    assert.equal(w.docs.size + w.links.length + w.mail.length, 0)
+  }
+  assert.match(UNVERIFIED_REFUSALS.invite, /Confirm your email address/)
+})
+
+test('on Cloud, a confirmed account sends as before (any of its addresses confirmed)', async () => {
+  for (const owner of [VERIFIED, { _id: 'owner', emails: [{ address: 'a@example.com', verified: false }, { address: 'b@example.com', verified: true }] }]) {
+    const w = world({ cloud: true, accounts: { owner } })
+    const { body } = await w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' })
+    assert.equal(body.status, 'sent')
+    assert.deepEqual(w.mail.map((m) => m.to), ['ana@example.com'])
+  }
+})
+
+test('on Cloud, a pending invite waits for a confirmed owner: Send refuses unverified until the address is confirmed', async () => {
+  const accounts = { owner: VERIFIED }
+  const w = world({ cloud: true, accounts })
+  const { body } = await w.registry.run(agent('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' })
+  accounts.owner = UNVERIFIED
+  await assert.rejects(w.registry.run(person('owner'), 'invites.approveEmail', { inviteId: body.inviteId }), (e) => e.code === 'unverified')
+  assert.equal(w.docs.get(body.inviteId).state, 'pending')
+  assert.equal(w.mail.length, 0)
+  accounts.owner = VERIFIED
+  assert.equal((await w.registry.run(person('owner'), 'invites.approveEmail', { inviteId: body.inviteId })).body.status, 'sent')
+})
+
+test('a self-hosted server is unaffected: an unconfirmed account sends (its own mail rules decide)', async () => {
+  const w = world({ cloud: false, accounts: { owner: UNVERIFIED } })
+  const { body } = await w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'edit' })
+  assert.equal(body.status, 'sent')
+  assert.equal(w.mail.length, 1)
+})
+
+test('the chat share card shows the verify words to an unconfirmed Cloud account', async () => {
+  // (the idempotency store comes with extraActions: a card's press is a keyed write)
+  const w = world({ cloud: true, accounts: { owner: UNVERIFIED }, extraActions: [issueInviteAction] })
+  const run = createChatActionRunner({ registry: w.registry, allowed: CARD_ACTIONS, scopes: SCOPES, currentInvite: async () => null, newKey: () => 'chat-key' })
+  const email = openCard({ intent: 'share.email', params: { email: 'outside@example.com', role: 'edit' } }, { shareId: 'share1' })
+  const after = await press(email, 'send', { run: (actionId, input) => run({ user: UNVERIFIED, connectionId: 'c1', actionId, input }) })
+  assert.equal(after.error, UNVERIFIED_REFUSALS.invite)
+  assert.notEqual(after.done, true)
+  assert.equal(w.mail.length, 0)
+})
+
+test('the one rule: sharingRefusal refuses only what Slatebox would email, only on Cloud; a link needs no confirmation', () => {
+  assert.equal(hasVerifiedEmail(VERIFIED), true)
+  assert.equal(hasVerifiedEmail(UNVERIFIED), false)
+  assert.equal(hasVerifiedEmail(null), false)
+  assert.deepEqual(emailInviteRefusal({ user: UNVERIFIED, cloud: true }), { status: 403, code: 'unverified', message: UNVERIFIED_REFUSALS.invite })
+  assert.equal(emailInviteRefusal({ user: UNVERIFIED, cloud: false }), null)
+  assert.equal(emailInviteRefusal({ user: VERIFIED, cloud: true }), null)
+  assert.equal(sharingRefusal({ user: UNVERIFIED, kind: 'outsideInvite', cloud: true }), null, 'an invite that sends no email')
+  assert.equal(sharingRefusal({ user: UNVERIFIED, kind: 'publicLink', cloud: true }), null, 'a link')
+  assert.equal(sharingRefusal({ user: UNVERIFIED, kind: 'outsideInvite', emailed: true, cloud: true }).code, 'unverified')
+  // a student is still refused as a student first
+  assert.equal(sharingRefusal({ user: { ...UNVERIFIED, classroom: { student: true, ageBand: '13-17', source: 'roster' } }, kind: 'outsideInvite', emailed: true, cloud: true }).code, 'classroom_blocked')
+  // the real wiring: the account's emails are read, and Cloud is the payments switch users.invite reads
+  const meteor = readFileSync(new URL('../web/app/server/sharing/email-invites-meteor.js', import.meta.url), 'utf8')
+  assert.match(meteor, /projection: \{ _id: 1, classroom: 1, emails: 1 \}/)
+  assert.match(meteor, /cloud: \(\) => Meteor\.settings\.public\?\.payments\?\.cloud === true/)
+  assert.match(readFileSync(new URL('../web/app/server/team-export/meteor.js', import.meta.url), 'utf8'), /cloud: \(\) => Meteor\.settings\.public\?\.payments\?\.cloud === true/)
+})
+
+test('a moved team (team-export transfer): on Cloud an unconfirmed mover confirms without invitations but cannot have them emailed', async () => {
+  const users = { mover: { _id: 'mover', emails: [{ address: 'm@example.com', verified: false }] } }
+  const calls = []
+  const importer = {
+    get: async (importId) => ({ _id: importId, state: calls.some((c) => c[0] === 'confirm') ? 'confirmed' : 'pending', move: { actorUserId: 'mover', intoOrgId: null } }),
+    confirmMove: async (importId, { invite }) => { calls.push(['confirm', invite]); return { teamId: 't1', merged: false, invited: { sent: invite ? 2 : 0 } } },
+    inviteRest: async () => { calls.push(['inviteRest']); return { invited: { sent: 2 } } },
+    inviteAddress: async (_id, email) => { calls.push(['inviteAddress', email]); return { outcome: 'sent' } },
+  }
+  const transfer = (cloud) => createTeamTransfer({
+    exporter: {}, importer, tickets: {}, loadUser: async (id) => users[id], isTeamAdmin: async () => false, isServerAdmin: async () => false,
+    instance: { origin: 'https://app.example', name: 'Test' }, cloud: () => cloud,
+  })
+  const cloud = transfer(true)
+  await assert.rejects(cloud.confirmMove('mover', 'imp1', { invite: true }), (e) => e.status === 403 && e.code === 'unverified' && e.message === UNVERIFIED_REFUSALS.invite)
+  assert.deepEqual(calls, [], 'refused before the move is confirmed')
+  assert.equal((await cloud.confirmMove('mover', 'imp1', { invite: false })).teamId, 't1')
+  await assert.rejects(cloud.inviteMoved('mover', 'imp1'), (e) => e.code === 'unverified')
+  await assert.rejects(cloud.inviteMoved('mover', 'imp1', { email: 'x@example.com' }), (e) => e.code === 'unverified')
+  assert.deepEqual(calls, [['confirm', false]])
+  users.mover.emails[0].verified = true
+  assert.equal((await cloud.inviteMoved('mover', 'imp1')).invited.sent, 2)
+  // a self-hosted server: unconfirmed movers invite as before
+  users.mover.emails[0].verified = false
+  assert.equal((await transfer(false).inviteMoved('mover', 'imp1', { email: 'x@example.com' })).outcome, 'sent')
+  assert.deepEqual(calls.slice(1), [['inviteRest'], ['inviteAddress', 'x@example.com']])
 })
