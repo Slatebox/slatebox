@@ -132,10 +132,11 @@ const agentSlates = createAgentSlates({
   on,
   ownerOf: async (slateId) => (await raw(Slates).findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null,
 })
-export function growthArrive(arrival) {
-  together.arrive(arrival)
+export function growthArrive({ slateId, personKey, member = false, userId = null } = {}) {
+  // the together signal stays identity-free: the slate and the key only, never the account
+  together.arrive({ slateId, personKey, member })
   // { slateId, userId }: the slate's owner or someone else opened an agent-made slate on the canvas
-  agentSlates.opened(arrival)
+  agentSlates.opened({ slateId, userId })
 }
 
 /** An agent made a slate (slate-save.js, after the save core stored it): { slateId, via }. Never throws, never waits the caller. */

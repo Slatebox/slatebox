@@ -303,7 +303,12 @@ test('privacy: growthTogether is not widened; live presence is its own short-liv
   assert.doesNotMatch(code(together), /userId|profile|slateLive/)
   // the room token calls feed both: the growth signal with the key only, the presence with the account
   const collaborators = read('web/app/server/methods/collaborators.js')
-  assert.match(collaborators, /growthArrive\(\{ slateId: String\(access\.slateId\), personKey, member: Boolean\(user && !user\.isAnonymous\) \}\)/)
+  assert.match(collaborators, /growthArrive\(\{ slateId: String\(access\.slateId\), personKey, member: Boolean\(user && !user\.isAnonymous\)(, userId: user\?\._id \|\| null)? \}\)/)
+  // the account (for adoption's agent-made slates opened) never reaches the together signal: it gets the key only
+  const growthGlue = code(read('web/app/server/growth/meteor.js'))
+  const arrive = growthGlue.slice(growthGlue.indexOf('export function growthArrive'), growthGlue.indexOf('export function growthAgentSlateMade'))
+  assert.match(arrive, /together\.arrive\(\{ slateId, personKey, member \}\)/)
+  assert.doesNotMatch(arrive, /together\.arrive\(arrival\)|together\.arrive\([^)]*userId/)
   assert.match(collaborators, /slateLive\.note\(\{ slateId: String\(access\.slateId\), personKey, userId: user\?\._id \|\| null, guest: !\(user && !user\.isAnonymous\) \}\)/)
   // rate-limited
   assert.match(glue, /DDPRateLimiter\.addRule\(\{ type: 'method', name: togetherCard, connectionId/)

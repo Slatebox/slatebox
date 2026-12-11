@@ -8,7 +8,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
 import { copyDocument } from '../web/app/server/actions/slate-copy.mjs'
 import { slatePreview } from '../web/app/imports/api/common/slate-preview.mjs'
 import { isUserSelectableTemplate, userSelectableTemplateSelector } from '../web/app/imports/api/common/template-policy.mjs'
@@ -92,52 +93,69 @@ test('a slate that still carries theme fields is a template, a copy and a previe
   assert.deepEqual(preview.nodes.map((n) => n.options.id), ['parent', 'child_1'])
 })
 
-test('a slate that still carries theme fields loads, draws and saves on the canvas without errors', async () => {
-  // jsdom is the web app's dependency: read it from there, wherever the root's packages are.
-  const webRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+// The canvas half runs in a worker thread: a module graph of its own, so the engine's modules are evaluated with the DOM
+// already in place, as in a browser. (Since the engine shares one chunk between slateboxjs and its subpaths, the
+// imports above, through slateboxjs/workshops/model, would otherwise evaluate that chunk here with no document.)
+const CANVAS_WORKER = `
+const { parentPort, workerData } = require('node:worker_threads')
+const { createRequire } = require('node:module')
+const { pathToFileURL } = require('node:url')
+;(async () => {
+  const webRequire = createRequire(workerData.webPackage)
   const { JSDOM } = webRequire('jsdom')
-  // The engine the web app builds with (its file: dependency), as the browser loads it: its ES module.
-  let engineDir = dirname(webRequire.resolve('slateboxjs'))
-  while (!existsSync(join(engineDir, 'package.json'))) engineDir = dirname(engineDir)
-  const engineModule = join(engineDir, JSON.parse(readFileSync(join(engineDir, 'package.json'), 'utf8')).module)
   const dom = new JSDOM('<!doctype html><div id="slateCanvas" style="width:800px;height:600px"></div>', { pretendToBeVisual: true })
-  const saved = {}
   for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'getComputedStyle',
-    'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver', 'DOMParser', 'Event', 'KeyboardEvent', 'MouseEvent', 'CustomEvent']) {
-    saved[key] = Object.getOwnPropertyDescriptor(globalThis, key)
+    'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver', 'DOMParser', 'Event', 'KeyboardEvent', 'MouseEvent', 'CustomEvent'])
     Object.defineProperty(globalThis, key, { value: dom.window[key], configurable: true, writable: true })
-  }
-  saved.ResizeObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver')
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
   dom.window.SVGElement.prototype.getBBox = () => ({ x: 0, y: 0, width: 100, height: 40 })
   dom.window.SVGElement.prototype.getComputedTextLength = () => 50
   // jsdom draws no text: words measure 7px a character, as a stand-in for the browser's canvas.
   dom.window.HTMLCanvasElement.prototype.getContext = () => ({ font: '', measureText: (text) => ({ width: String(text).length * 7 }) })
   const errors = []
-  const quiet = { log: console.log, warn: console.warn, error: console.error }
   console.log = () => {}
   console.warn = () => {}
   console.error = (...args) => errors.push(args.map(String).join(' '))
-  const onError = (error) => errors.push(String(error?.stack ?? error))
-  process.on('unhandledRejection', onError)
+  process.on('unhandledRejection', (error) => errors.push(String(error?.stack ?? error)))
   try {
-    const { Slatebox } = await import(pathToFileURL(engineModule).href)
+    const { Slatebox } = await import(pathToFileURL(workerData.engineModule).href)
     const slate = await new Slatebox.slate({ container: 'slateCanvas', id: 'old1', viewPort: { allowDrag: true } }, {}).init()
-    await slate.loadJSON(JSON.stringify(oldSlate()))
-    assert.deepEqual(slate.nodes.allNodes.map((n) => n.options.id).sort(), ['child_1', 'parent'])
-    assert.equal(dom.window.document.querySelectorAll('#slateCanvas [data-node-id]').length, 2, 'both notes are drawn')
-    assert.equal(slate.options.containerStyle.backgroundColor, '#ffffff')
+    await slate.loadJSON(workerData.slate)
     const exported = JSON.parse(slate.exportJSON())
-    assert.equal(exported.nodes.length, 2, 'the slate saves its notes')
+    const result = {
+      ids: slate.nodes.allNodes.map((n) => n.options.id).sort(),
+      drawn: dom.window.document.querySelectorAll('#slateCanvas [data-node-id]').length,
+      background: slate.options.containerStyle.backgroundColor,
+      saved: exported.nodes.length,
+    }
     await new Promise((resolve) => setTimeout(resolve, 50))
     slate.destroy?.()
-  } finally {
-    process.off('unhandledRejection', onError)
-    Object.assign(console, quiet)
-    for (const [key, descriptor] of Object.entries(saved)) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
-      else delete globalThis[key]
-    }
+    parentPort.postMessage({ result, errors })
+  } catch (error) {
+    parentPort.postMessage({ failed: String(error?.stack ?? error), errors })
   }
+})()
+`
+
+test('a slate that still carries theme fields loads, draws and saves on the canvas without errors', async () => {
+  // jsdom is the web app's dependency: read it from there, wherever the root's packages are.
+  const webPackage = fileURLToPath(new URL('../web/app/package.json', import.meta.url))
+  const webRequire = createRequire(webPackage)
+  // The engine the web app builds with (its file: dependency), as the browser loads it: its ES module.
+  let engineDir = dirname(webRequire.resolve('slateboxjs'))
+  while (!existsSync(join(engineDir, 'package.json'))) engineDir = dirname(engineDir)
+  const engineModule = join(engineDir, JSON.parse(readFileSync(join(engineDir, 'package.json'), 'utf8')).module)
+  const worker = new Worker(CANVAS_WORKER, { eval: true, workerData: { webPackage, engineModule, slate: JSON.stringify(oldSlate()) } })
+  const answer = await new Promise((resolve, reject) => {
+    worker.once('message', resolve)
+    worker.once('error', reject)
+  })
+  await worker.terminate()
+  assert.equal(answer.failed, undefined, answer.failed)
+  const { result, errors } = answer
+  assert.deepEqual(result.ids, ['child_1', 'parent'])
+  assert.equal(result.drawn, 2, 'both notes are drawn')
+  assert.equal(result.background, '#ffffff')
+  assert.equal(result.saved, 2, 'the slate saves its notes')
   assert.deepEqual(errors, [])
 })
