@@ -118,7 +118,9 @@ export function researchUsageOf(answer) {
   const inputTokens = usage?.input_tokens ?? usage?.prompt_tokens ?? 0
   const outputTokens = usage?.output_tokens ?? usage?.completion_tokens ?? 0
   const tokens = inputTokens || outputTokens ? { inputTokens, outputTokens, totalTokens: usage.total_tokens ?? inputTokens + outputTokens } : null
-  const webSearches = Number.isInteger(answer?.searches) && answer.searches > 0 ? answer.searches : 0
+  // plainChat's count, or an Anthropic reply's own (usage.server_tool_use.web_search_requests: edges B17)
+  const counted = Number.isInteger(answer?.searches) && answer.searches > 0 ? answer.searches : Number(usage?.server_tool_use?.web_search_requests)
+  const webSearches = Number.isInteger(counted) && counted > 0 ? counted : 0
   if (!webSearches) return tokens
   return { ...(tokens || { inputTokens: 0, outputTokens: 0, totalTokens: 0 }), webSearches }
 }

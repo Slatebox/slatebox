@@ -309,9 +309,10 @@ test('the start page: the talk\'s card under their own words, then Yours, Made f
   // its Back goes back in history when the card opened it (no second /new entry), and the talk's visible title is the h1
   assert.match(page, /if \(pushedTalk\.current\) \{ pushedTalk\.current = false; navigate\(-1\) \}/)
   assert.doesNotMatch(page, /visuallyHidden/)
-  // their words, the talk, Yours, Made for you (For you's own component and data), then "Or start from a job" and the jobs
-  const words = page.indexOf('label="Or say it in your own words"')
-  const talkCard = page.indexOf('<ButtonBase data-start-talk=""')
+  // their words, the talk (where the words do not already open it: fun P2-1), Yours, Made for you (For you's own component
+  // and data), then "Or start from a job" and the jobs
+  const words = page.indexOf('label="Tell Slatebox what you need"')
+  const talkCard = page.indexOf('{!oneDoor && <ButtonBase data-start-talk=""')
   const yours = page.indexOf('<YourTiles ')
   const forYou = page.indexOf('<ForYou variant="start" />')
   const jobsHeading = page.indexOf("'Or start from a job'")
@@ -331,7 +332,7 @@ test('the start page: the talk\'s card under their own words, then Yours, Made f
   assert.match(page, /onBuild=\{tile => buildTile\(tile\)\} onRebuild=\{tile => buildTile\(tile, \{ fresh: true \}\)\} onRename=\{renameTile\} onRemove=\{removeTile\}/)
   assert.match(page, /Meteor\.callAsync\(fresh \? T\.rebuild : T\.build, \{ tileId: tile\.id, \.\.\.\(!fresh && fromTalk && \{ auto: fromTalk\.auto === true, talkMs: fromTalk\.talkMs \}\) \}\)/)
   // the existing page keeps working: own words, Skip, the empty slate, browse, the deep links, step two
-  for (const kept of ['label="Or say it in your own words"', ">Skip</Button>", "startEmpty('/new?empty=1')", "startEmpty('/new?empty=1&library=1')", 'Start with an empty slate', 'Browse all boards', "create({ ...linked, via: 'deeplink' })", 'Step 2 of 2'])
+  for (const kept of ['label="Tell Slatebox what you need"', ">Show me an example board</Button>", "startEmpty('/new?empty=1')", "startEmpty('/new?empty=1&library=1')", 'Start with an empty slate', 'Browse all boards', "create({ ...linked, via: 'deeplink' })", 'Step 2 of 2'])
     assert.ok(page.includes(kept), kept)
   // arrow keys still move between the job cards
   assert.match(page, /ArrowDown: rowNeighbor\(buttons, index, 1\), ArrowUp: rowNeighbor\(buttons, index, -1\)/)

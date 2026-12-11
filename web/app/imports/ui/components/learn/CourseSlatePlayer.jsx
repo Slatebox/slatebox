@@ -522,25 +522,29 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   }, [tour, rootKey])
 
   // Landing on the finale: the learner's next course drawn into its slot (a link, theirs alone), and the course done or
+  // the quick run's finale on a phone (edges B11): the finish line alone says what is left there
+  const quickOnPhone = (at) => Boolean(at?.quickFinale && playsPhone(hostRef.current?.clientWidth || window.innerWidth))
   // a certificate earned celebrated, once.
   const landed = useCallback((step) => {
     if (step?.kind !== 'finale' || recalling) return
     // the course's finale reached: library demand's complete (once per course in a tab)
     reportLibraryDemand('complete', state.item)
     // the card says how far the learner really is: done, or what is left (never "Course complete" before the badge)
-    presenter.current?.fill?.(finaleFill({ stop: step, progress: progressRef.current, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current }))
+    // the quick run's finale on a phone: its finish line says what is left, so the card's list and the burst stay off (B11)
+    const quickCompact = quickOnPhone(step)
+    presenter.current?.fill?.(finaleFill({ stop: step, progress: progressRef.current, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current, quickCompact }))
     const words = nextCourseWords(state.next)
     const slots = [...nexts.current].filter(([, stopId]) => stopId === step.id).map(([id]) => ({ id, text: words }))
     if (words && slots.length) { presenter.current?.fill?.(slots); markClaims() }
     // the quick run's finish line is celebrated too (a medium burst: the full course keeps the big one)
-    const event = finaleDelightEvent(progressRef.current) || (step.quickFinale ? 'pass' : null)
+    const event = finaleDelightEvent(progressRef.current) || (step.quickFinale && !quickCompact ? 'pass' : null)
     if (event && !celebrated.current) { celebrated.current = true; cheer(event) }
   }, [recalling, state.next, state.course, script, state.item.title])
   // On the finale, the card follows the progress as it comes back (the move onto the finale times the last stop): it
   // says what the bar shows, never a count from before the last lesson was read
   useEffect(() => {
     if (stop?.kind !== 'finale' || recalling || !mounted) return
-    presenter.current?.fill?.(finaleFill({ stop, progress, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current }))
+    presenter.current?.fill?.(finaleFill({ stop, progress, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current, quickCompact: quickOnPhone(stop) }))
   }, [progress, stop?.id, mounted])
   // the recall's last answer: how it went, and a pass celebrated
   useEffect(() => { if (recallRound?.done && recallDelight(recallRound)) cheer(recallDelight(recallRound)) }, [recallRound?.done])

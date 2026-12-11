@@ -43,6 +43,16 @@ const list = (value) => (Array.isArray(value) ? value : [])
 const oneLine = (value, max) => String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) // eslint-disable-line no-control-regex
 const firstLine = (value, max) => oneLine(String(value ?? '').split('\n').map((l) => l.trim()).find(Boolean) || '', max).replace(/\s*›\s*$/, '')
 
+/**
+ * This server's address for note links and drill links (posture 2026-12-11, edges B10): settings.public.baseUrl, else
+ * Meteor's own absolute URL. A self-hosted server without a baseUrl used to answer '', so the slates its notes drill into
+ * were silently left out of a course built from a slate. → 'https://host' (no trailing slash) or ''
+ */
+export function serverOrigin({ baseUrl = '', absoluteUrl = '' } = {}) {
+  const pick = [baseUrl, absoluteUrl].map((value) => String(value ?? '').trim()).find((value) => /^https?:\/\//i.test(value))
+  return pick ? pick.replace(/\/+$/, '') : ''
+}
+
 /** The address of one note on this app: the slate, opened at that note. */
 export function noteLink(origin, shareId, noteId) {
   const base = String(origin || '').replace(/\/+$/, '')

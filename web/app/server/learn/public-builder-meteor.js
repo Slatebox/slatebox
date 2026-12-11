@@ -18,6 +18,7 @@ import { searchModeOf } from '../agent-reach/sov-core.mjs'
 import { problem } from '../actions/errors.mjs'
 import { callerAddress } from '../metering/meteor'
 import { publicCourseCaps } from './public-caps-meteor'
+import { serverOrigin } from './slate-source.mjs'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
 import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, researchUsageOf, searchPlanOf } from './public-builder.mjs'
 import { coursePublisher } from './meteor'
@@ -28,7 +29,8 @@ import { AIAudit, LibraryItems } from '../../imports/api/common/models'
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
 // courses from the person's own resources (owner 2026-12-05): what they shared, read and kept 30 days (resource-reader.mjs)
 export const CourseResources = new Mongo.Collection('courseResources')
-const origin = () => String(Meteor.settings.public?.baseUrl || '').replace(/\/$/, '')
+// settings.public.baseUrl, else Meteor's own address (a self-hosted server without one: slate-source.mjs serverOrigin)
+const origin = () => serverOrigin({ baseUrl: Meteor.settings.public?.baseUrl, absoluteUrl: Meteor.absoluteUrl() })
 /** The Slatebox page a resource with no public address of its own (pasted text, a file, a slate) is cited at. */
 export const hostedSourceUrl = (resourceId) => `${origin()}/courses/sources/${resourceId}`
 
@@ -102,7 +104,7 @@ export const publicCourseBuilder = createPublicCourseBuilder({
   now: () => new Date(),
   // the preview as real private slates (courses.build.slates): the same slate publisher a published course uses
   slatePreview: { publish: (input) => coursePublisher.publish(input), removeSlates: (ids) => coursePublisher.removeSlates(ids) },
-  appOrigin: () => Meteor.settings.public?.baseUrl || '',
+  appOrigin: origin,
   resources: {
     store: CourseResources.rawCollection(),
     reader: createResourceReader(),

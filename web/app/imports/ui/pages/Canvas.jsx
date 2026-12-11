@@ -93,6 +93,7 @@ import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } from '../components/SlateTrail'
+import { focusNote, noteFromSearch } from '../common/note-focus.mjs'
 import useLearnMode from '../components/learn/useLearnMode'
 // The course bar and a knowledge check's strip load when a slate is opened from a course or a check is taken, not with
 // every canvas (first load, 2026-12-06): most slates are neither.
@@ -223,6 +224,8 @@ export function visibleCanvasArea(slate, area) {
 // What the engine takes away from a note a recipe keeps up to date (events.nodeCapabilities): it is locked
 // to people while it updates (owner 2026-12-03: a dragged frame covered the routes it held). The recipe still
 // changes it; Stop updating gives it back.
+// ?note=: the wait after the slate is drawn, so the engine's fit (and the trail's arrival) land first
+const NOTE_FOCUS_DELAY_MS = 450
 const MAINTAINED_NOTE = Object.freeze({ canMove: false, canDelete: false, canEditText: false, canResize: false, canRotate: false })
 
 export default function Canvas() {
@@ -1889,6 +1892,17 @@ export default function Canvas() {
     }))
     return () => { live = false; cancelAnimationFrame(frame) }
   }, [boardLoaded, trailOn, id, trailHere, slateTrail.dir, slateTrail.pulse]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A note's own address (?note=<id>: a course's exhibit, a cited fact; note-focus.mjs): once the slate is drawn and
+  // its fit has settled, that note is selected and the camera flies to it, lit once. Once per slate and note.
+  const askedNote = noteFromSearch(searchparams)
+  React.useEffect(() => {
+    if (!boardLoaded || !askedNote) return undefined
+    const canvas = canvasRef.current
+    const timer = setTimeout(() => {
+      focusNote(slate.current?.v2, askedNote, { reduced: reducedMotion(), pulse: (noteId) => pulseNote(canvas, noteId) })
+    }, NOTE_FOCUS_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [boardLoaded, askedNote, id]) // eslint-disable-line react-hooks/exhaustive-deps
   // The browser's Back and Forward to a slate of the trail: the veil goes up in the same task, before the next slate
   // (the router mounts a new Canvas per slate, SBRoutes) paints its loading screen, and that slate's arrival takes the
   // zoom. The popstate listener is drillVeil's, for the page's life: React Router's own listener runs first and

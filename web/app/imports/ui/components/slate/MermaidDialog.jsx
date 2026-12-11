@@ -14,6 +14,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy'
 import Download from '@mui/icons-material/Download'
 import UploadFile from '@mui/icons-material/UploadFile'
 import { slateToMermaid, parseMermaid, diagramPlans, KIND_NAME } from '../../../api/common/mermaid/index.mjs'
+import { withArticle } from '../../../api/common/a-or-an.mjs'
 import { mermaidNewSlateRoom, mermaidNewSlateNote } from '../../common/accountCopy.mjs'
 import { useSaveYourWork } from '../AccountMenu'
 import { expectOwnRuns } from '../../../api/client/ownRuns.mjs'
@@ -22,6 +23,8 @@ const FORMAT_NAMES = { auto: 'Automatic', flowchart: 'Flowchart', mindmap: 'Mind
 const KIND_NAMES = KIND_NAME
 const BOARD_NAMES = { 'team-board': 'team board', 'impact-effort': 'impact × effort board' }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+// the names take "a" or "an" by how they sound (withArticle: an impact × effort board, an ER diagram)
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const fileName = (name, ext) => `${(name || 'slate').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'slate'}.${ext}`
 
@@ -172,7 +175,7 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
             {exported?.ok && (
               <>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                  {`A ${KIND_NAMES[exported.format]}: ${plural(exported.notes, 'note')}, ${plural(exported.lines, 'line')}${exported.subgraphs ? `, ${plural(exported.subgraphs, 'subgraph')}` : ''}.`}
+                  {`${capital(withArticle(KIND_NAMES[exported.format]))}: ${plural(exported.notes, 'note')}, ${plural(exported.lines, 'line')}${exported.subgraphs ? `, ${plural(exported.subgraphs, 'subgraph')}` : ''}.`}
                 </Typography>
                 {exported.warnings.map((warning) => <Alert key={warning} severity="warning" sx={{ py: 0 }}>{warning}</Alert>)}
                 <Box component="pre" tabIndex={0} aria-label="Mermaid text" data-testid="mermaid-text"
@@ -213,8 +216,8 @@ export default function MermaidDialog({ open, onClose, slate, row, canEdit, init
             {reading?.ok && (
               <Alert severity="success" role="status">
                 {reading.drawn.board
-                  ? `Ready: a ${BOARD_NAMES[reading.drawn.board.component]} of ${reading.drawn.lanes ? `${plural(reading.drawn.lanes, 'lane')} and ` : ''}${plural(reading.drawn.cards, 'card')}.`
-                  : `Ready: a ${KIND_NAMES[reading.drawn.kind]} of ${plural(reading.drawn.notes, 'note')} and ${plural(reading.drawn.lines, 'line')}${reading.drawn.frames ? `, in ${plural(reading.drawn.frames, 'frame')}` : ''}.`}
+                  ? `Ready: ${withArticle(BOARD_NAMES[reading.drawn.board.component])} of ${reading.drawn.lanes ? `${plural(reading.drawn.lanes, 'lane')} and ` : ''}${plural(reading.drawn.cards, 'card')}.`
+                  : `Ready: ${withArticle(KIND_NAMES[reading.drawn.kind])} of ${plural(reading.drawn.notes, 'note')} and ${plural(reading.drawn.lines, 'line')}${reading.drawn.frames ? `, in ${plural(reading.drawn.frames, 'frame')}` : ''}.`}
               </Alert>
             )}
             {reading && !reading.ok && <Alert severity="info">{reading.message}</Alert>}

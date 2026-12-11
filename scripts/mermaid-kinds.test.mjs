@@ -6,6 +6,7 @@
 // (which Mermaid reads), read again, the same structure.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { diagramPlans, parseMermaid, slateToMermaid, MermaidError } from '../web/app/imports/api/common/mermaid/index.mjs'
 import { MARK_STYLE, STICKY_STYLE, readEnds } from '../web/app/imports/api/common/mermaid/kinds.mjs'
@@ -466,4 +467,20 @@ test('a mistake in each new kind names its line', () => {
       return true
     })
   }
+})
+
+// posture 2026-12-11, edges B12: the Mermaid dialog said "Ready: a impact × effort board".
+test('the Mermaid dialog names each kind with the right article', async () => {
+  const { aOrAn, withArticle } = await import('../web/app/imports/api/common/a-or-an.mjs')
+  const { KIND_NAME } = await import('../web/app/imports/api/common/mermaid/plan.mjs')
+  assert.equal(withArticle('impact × effort board'), 'an impact × effort board')
+  assert.equal(withArticle('team board'), 'a team board')
+  assert.equal(withArticle(KIND_NAME.er), 'an ER diagram')
+  assert.equal(withArticle(KIND_NAME.c4), 'a C4 diagram')
+  assert.equal(withArticle(KIND_NAME.architecture), 'an architecture diagram')
+  assert.equal(withArticle(KIND_NAME.mindmap), 'a mind map')
+  for (const [word, want] of [['hour-long plan', 'an'], ['user map', 'a'], ['SVG file', 'an'], ['one-pager', 'a'], ['outline', 'an'], ['', 'a']]) assert.equal(aOrAn(word), want, word)
+  const dialog = readFileSync(new URL('../web/app/imports/ui/components/slate/MermaidDialog.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(dialog, /Ready: a \$\{|`A \$\{KIND_NAMES/, 'no hardcoded article before a name')
+  assert.match(dialog, /Ready: \$\{withArticle\(BOARD_NAMES\[reading\.drawn\.board\.component\]\)\}/)
 })

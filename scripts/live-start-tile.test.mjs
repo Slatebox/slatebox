@@ -101,10 +101,12 @@ test('a start from the tile is counted as new-tile, and live.open takes it', () 
   assert.match(actions['live.open'].input.properties.entry.description, /new-tile: the start page/)
 })
 
-test('the wiring: the start page holds the slot under the talk, the tile asks for the next slate, the canvas uses it once', () => {
+test('the wiring: the start page holds the slot under More ways to start, the tile asks for the next slate, the canvas uses it once', () => {
   const page = read('web/app/imports/ui/pages/FirstSlate.jsx')
   assert.match(page, /<EnterpriseSlot name="start\.live" onOpen=\{\(\) => startEmpty\('\/new\?empty=1'\)\}/)
-  assert.ok(page.indexOf('data-start-talk') < page.indexOf('name="start.live"'), 'under the talk card')
+  // fun P2-1 (posture 2026-12-11): Live is folded into More ways to start, after the jobs, not a third door by the field
+  assert.ok(page.indexOf('>More ways to start<') < page.indexOf('name="start.live"'), 'under More ways to start')
+  assert.ok(page.indexOf('{JOBS.map(') < page.indexOf('name="start.live"'), 'after the jobs')
   const index = read('enterprise/client/live/index.js')
   assert.match(index, /'start\.live': StartListenTile/)
   assert.match(index, /LIVE_SLOTS = Object\.freeze\(\[[^\]]*'start\.live'/)

@@ -25,7 +25,7 @@ import {
 import { quickTeachProblems, taughtQuick } from '../web/app/imports/api/common/learn/course-quick-teach.mjs'
 import { validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { courseSaver, savePoint } from '../web/app/imports/api/common/learn/course-bar.mjs'
-import { claimAction, componentGate, finaleJump, slateShareOf, stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
+import { claimAction, componentGate, finaleFill, finaleJump, slateShareOf, stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { courseActions } from '../web/app/imports/ui/components/learn/coursePage/coursePageModel.mjs'
 import { COURSE_PACK_PREFIX, compiledCourse, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { courseTourDeck, createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
@@ -428,4 +428,25 @@ test('the finish line: Security awareness\'s quick run to its finale (no badge),
   assert.equal(after.progress.credential?.certificateId, row._id)
   const claim = claimAction({ progress: after.progress, criteria: after.course.badge.criteria, path: after.course.path })
   assert.match(String(claim.open || ''), /^https?:\/\//, 'Claim your badge opens the certificate')
+})
+
+// posture 2026-12-11, edges B11: at 390 the quick run's finale stacked confetti, the finish line and "Still to do: 2
+// lessons and 3 knowledge checks". On a phone the finish line alone says what is left.
+test('the quick run finale on a phone: no "Still to do" list under the finish line, no burst; wide screens keep both', () => {
+  const noteId = (stopId, part) => `${stopId}__${part}`
+  const stop = { id: 'finale', kind: 'finale', quickFinale: true }
+  const script = { steps: [{ id: 'finale', kind: 'finale', headline: 'Phishing', body: 'Pass the checks.' }] }
+  const progress = { complete: false, percent: 40, next: 'l2', steps: [{ stepId: 'l1', done: true }, { stepId: 'l2', done: false }, { stepId: 'c1', done: false }] }
+  const path = [{ stepId: 'l1', kind: 'read' }, { stepId: 'l2', kind: 'read' }, { stepId: 'c1', kind: 'check' }]
+  const wide = finaleFill({ stop, progress, path, script, title: 'Phishing', noteId })
+  assert.match(wide.find((f) => f.id === 'finale__body').text, /^Still to do: /)
+  const phone = finaleFill({ stop, progress, path, script, title: 'Phishing', noteId, quickCompact: true })
+  assert.equal(phone.find((f) => f.id === 'finale__body').text, '', 'the list is cleared, not left as the compiled words')
+  assert.equal(phone.find((f) => f.id === 'finale__kicker').text, '40% of the badge', 'the rest of the card stays')
+  const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
+  assert.match(player, /const quickOnPhone = \(at\) => Boolean\(at\?\.quickFinale && playsPhone\(hostRef\.current\?\.clientWidth \|\| window\.innerWidth\)\)/)
+  assert.match(player, /const quickCompact = quickOnPhone\(step\)/)
+  assert.match(player, /finaleDelightEvent\(progressRef\.current\) \|\| \(step\.quickFinale && !quickCompact \? 'pass' : null\)/, 'no burst on the phone quick finale')
+  assert.match(player, /noteId: noteIdOf\.current, quickCompact \}\)\)/, 'on landing')
+  assert.match(player, /noteId: noteIdOf\.current, quickCompact: quickOnPhone\(stop\) \}\)\)/, 'and as progress comes back')
 })

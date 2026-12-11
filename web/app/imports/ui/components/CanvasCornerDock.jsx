@@ -17,7 +17,8 @@
 import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
-import { DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, dockReserve } from '../../api/common/corner-dock.mjs'
+import { DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, dockReserve, visibleCards } from '../../api/common/corner-dock.mjs'
+import usePhoneView from '../common/usePhoneView'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 
 export { DOCK_ORDER }
@@ -108,12 +109,41 @@ export default function CanvasCornerDock({ hidden = false }) {
   )
 }
 
+// The growth cards up now (guestSave, together, teammate: corner-dock.mjs GROWTH_CARDS), for the phone's one-at-a-time.
+const growthUp = new Map()
+const growthListeners = new Set()
+let growthSnapshot = []
+const growthChanged = () => {
+  growthSnapshot = [...growthUp.keys()].filter((kind) => growthUp.get(kind) > 0)
+  for (const listener of growthListeners) listener()
+}
+const subscribeGrowth = (listener) => {
+  growthListeners.add(listener)
+  return () => growthListeners.delete(listener)
+}
+const useGrowthUp = () => useSyncExternalStore(subscribeGrowth, () => growthSnapshot, () => growthSnapshot)
+
 /**
  * One item in the dock, at its place in the stack (DOCK_ORDER: lower is nearer Undo/Redo). Where
  * no canvas shows the dock (another page), it sits where it always did: fallback, a fixed place.
+ * growth: a growth card's kind (corner-dock.mjs GROWTH_CARDS): on a phone only the first one up shows; the others
+ * stay mounted, hidden, until it goes (fun P2-7).
  */
-export function CornerDockItem({ order, fallback = null, children }) {
+export function CornerDockItem({ order, fallback = null, growth = null, children }) {
   const dock = useDock()
-  if (dock) return createPortal(<Box data-corner-dock-item="" sx={{ order }}>{children}</Box>, dock)
-  return fallback ? <Box sx={fallback}>{children}</Box> : <>{children}</>
+  const phone = usePhoneView()
+  const up = useGrowthUp()
+  useLayoutEffect(() => {
+    if (!growth) return undefined
+    growthUp.set(growth, (growthUp.get(growth) || 0) + 1)
+    growthChanged()
+    return () => {
+      growthUp.set(growth, (growthUp.get(growth) || 1) - 1)
+      growthChanged()
+    }
+  }, [growth])
+  const waiting = Boolean(growth) && !visibleCards({ phone, cards: up }).includes(growth)
+  const hide = waiting ? { display: 'none' } : null
+  if (dock) return createPortal(<Box data-corner-dock-item="" data-growth-card={growth || undefined} sx={{ order, ...hide }}>{children}</Box>, dock)
+  return fallback ? <Box sx={{ ...fallback, ...hide }}>{children}</Box> : <>{children}</>
 }

@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { exitOnTerminate, isStopping, ROLLOUT } from '../web/app/server/shutdown.mjs'
+import { READINESS, createHeartbeat, createMongoWatch, mongoState, readinessAnswer } from '../web/app/server/readiness.mjs'
 
 // 2026-11-25 (v2.0.0 ship): the image runs `node main.js` as PID 1, which ignores an unhandled SIGTERM.
 // The old pod served on for the 30 s grace period after the rollout, then SIGKILL dropped the
@@ -106,5 +107,92 @@ test('the Meteor server installs the handler on its own HTTP server, with the ro
   assert.match(main, /connections: \(\) => \[\.\.\.\(Meteor\.server\?\.sessions\?\.values\?\.\(\) \?\? \[\]\)\]\.map\(session => \(\) => session\.socket\?\.close\?\.\(\)\)/)
   const startup = readFileSync(fileURLToPath(new URL('../web/app/server/startup.js', import.meta.url)), 'utf8')
   const readyz = startup.slice(startup.indexOf("app.get('/readyz'"), startup.indexOf("app.get('/readyz'") + 600)
-  assert.match(readyz, /if \(isStopping\(\)\) \{\n\s+res\.status\(503\)\.json\(\{ ok: false, stopping: true, service: 'slatebox-app' \}\)\n\s+return\n\s+\}/, 'stopping: not ready')
+  // readiness is the decision table below (readiness.mjs): stopping is not ready, the database never decides it
+  assert.match(readyz, /readinessAnswer\(\{ stopping: isStopping\(\), now: Date\.now\(\), lastTickAt: heartbeat\.lastAt\(\), mongo: mongoWatch\.state\(\) \}\)/, 'stopping: not ready')
+  assert.match(readyz, /res\.status\(status\)\.json\(body\)/)
+  assert.doesNotMatch(readyz, /findOne/, 'no database read on the probe: a Mongo stall must not drain every pod at once')
+  assert.match(startup, /ping: \(\) => Slates\.rawCollection\(\)\.findOne\(\{\}, \{ projection: \{ _id: 1 \} \}\)/, 'the database is watched on its own')
+})
+
+// Readiness decoupled from Mongo (posture 2026-12-11, speed P1-5): the decision table.
+test('readiness decision table: stopping 503; Mongo slow or down 200 with its state; a starved event loop 503', () => {
+  const now = 1_000_000
+  const fresh = now - 500
+  // stopping wins over everything
+  assert.deepEqual(readinessAnswer({ stopping: true, now, lastTickAt: fresh, mongo: { lastOkAt: now, failingSince: null } }),
+    { status: 503, body: { ok: false, stopping: true, service: 'slatebox-app' } })
+  // healthy
+  assert.deepEqual(readinessAnswer({ now, lastTickAt: fresh, mongo: { lastOkAt: now - 1000, failingSince: null } }),
+    { status: 200, body: { ok: true, service: 'slatebox-app', mongo: 'up' } })
+  // Mongo failing for 5 s (a hiccup): still ready
+  assert.deepEqual(readinessAnswer({ now, lastTickAt: fresh, mongo: { lastOkAt: now - 6000, failingSince: now - 5000 } }),
+    { status: 200, body: { ok: true, service: 'slatebox-app', mongo: 'slow' } })
+  // Mongo down for 60 s: still ready (alerting, not readiness), the body says so
+  assert.deepEqual(readinessAnswer({ now, lastTickAt: fresh, mongo: { lastOkAt: now - 61_000, failingSince: now - 60_000 } }),
+    { status: 200, body: { ok: true, service: 'slatebox-app', mongo: 'down' } })
+  // not pinged yet
+  assert.equal(readinessAnswer({ now, lastTickAt: fresh, mongo: null }).body.mongo, 'unknown')
+  // the heartbeat 9 s old: ready; 11 s old: the loop was starved, not ready
+  assert.equal(readinessAnswer({ now, lastTickAt: now - READINESS.loopStallMs + 1000 }).status, 200)
+  assert.deepEqual(readinessAnswer({ now, lastTickAt: now - READINESS.loopStallMs - 1000 }),
+    { status: 503, body: { ok: false, stalled: true, service: 'slatebox-app' } })
+  assert.equal(mongoState({ lastOkAt: null, failingSince: now - READINESS.mongoAlertMs }, now), 'down', 'down from alertMs on')
+})
+
+test('the heartbeat beats on its timer', () => {
+  let clock = 0
+  let tick = null
+  const beat = createHeartbeat({ now: () => clock, setTimer: (fn) => { tick = fn; return 1 }, clearTimer: () => { tick = null } })
+  beat.start()
+  clock = 5000
+  tick()
+  assert.equal(beat.lastAt(), 5000)
+  beat.stop()
+  assert.equal(tick, null)
+})
+
+test('the Mongo watch: a hiccup is quiet, an outage past 20 s is alerted once, and its end is raised to the admins once', async () => {
+  let clock = 0
+  let up = true
+  const lines = []
+  const alerts = []
+  const watch = createMongoWatch({ ping: async () => { if (!up) throw new Error('connection reset') }, now: () => clock,
+    log: (line) => lines.push(line), alert: async (input) => alerts.push(input), wait: () => new Promise(() => {}) })
+  assert.equal(await watch.check(), 'up')
+  up = false
+  clock = 5000
+  assert.equal(await watch.check(), 'slow')
+  clock = 15_000
+  assert.equal(await watch.check(), 'slow')
+  assert.deepEqual(lines, [], 'a short stall says nothing')
+  up = true
+  clock = 16_000
+  assert.equal(await watch.check(), 'up')
+  assert.deepEqual(alerts, [], 'a hiccup that ended raises nothing')
+  up = false
+  clock = 20_000
+  await watch.check()
+  clock = 41_000
+  assert.equal(await watch.check(), 'down')
+  clock = 46_000
+  await watch.check()
+  assert.equal(lines.length, 1, 'one alert line per outage')
+  assert.match(lines[0], /^\[alert\] mongo unreachable for 21 s: connection reset$/)
+  up = true
+  clock = 50_000
+  assert.equal(await watch.check(), 'up')
+  assert.match(lines[1], /^\[alert\] mongo reachable again after 30 s$/)
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0].key, 'mongo-unreachable', 'keyed: every pod reporting the same outage is one notification')
+  assert.match(alerts[0].text, /^The database was unreachable for 30 seconds\./)
+  assert.doesNotMatch(alerts[0].text, /\bAI\b/)
+  assert.deepEqual(watch.state(), { lastOkAt: 50_000, failingSince: null })
+})
+
+test('the Mongo watch: a ping slower than its timeout counts as a failure', async () => {
+  let clock = 0
+  const watch = createMongoWatch({ ping: () => new Promise(() => {}), now: () => clock, wait: () => Promise.reject(new Error('timeout')) })
+  assert.equal(await watch.check(), 'slow')
+  clock = READINESS.mongoAlertMs
+  assert.equal(await watch.check(), 'down')
 })

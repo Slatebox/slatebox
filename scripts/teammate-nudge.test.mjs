@@ -255,3 +255,19 @@ test('TEST path: a guest saves, then builds the start plan; after the reload the
   // no mark: the notes rule's minute, as before
   assert.equal(teammateWaitMs({ sinceMs: 10_000, keptAt: null, now: NOW }), 50_000)
 })
+
+// posture 2026-12-11, fun P2-4 and P2-5: the Share dialog in plain words, and the share sheet never claims "Sent."
+test('the Share dialog says who can open it in plain words, and a shared link never says Sent', () => {
+  const sharing = readFileSync(new URL('../web/app/imports/ui/components/slate/SlateSharing.jsx', import.meta.url), 'utf8')
+  for (const banned of ['· current', 'Define team access', 'no team members defined', 'Waiting for your team', 'Start building your team now']) {
+    assert.ok(!sharing.includes(banned), `no "${banned}" in the Share dialog`)
+  }
+  assert.match(sharing, /'Only people you add \(chosen\)' : 'Only people you add'/)
+  assert.match(sharing, /secondary="Choose who on your team can open it"/)
+  assert.match(sharing, /No one on your team yet\./)
+  assert.match(sharing, />\s*Invite someone\s*</)
+  assert.match(sharing, /Ask your team&apos;s admin to add people\./)
+  // the Web Share promise resolves when a target is chosen, not when a message went out
+  assert.equal(TEAMMATE_COPY.sent, 'Shared. When they open it, they can edit with you.')
+  assert.doesNotMatch(TEAMMATE_COPY.sent, /\bSent\b/)
+})

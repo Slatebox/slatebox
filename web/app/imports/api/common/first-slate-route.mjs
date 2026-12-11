@@ -146,3 +146,25 @@ export function forgetStartSave(storage) {
 export function startSaveReturn({ lastShareId = null } = {}) {
   return typeof lastShareId === 'string' && /^[A-Za-z0-9]{1,40}$/.test(lastShareId) ? `/canvas/${lastShareId}` : '/new?again=1'
 }
+
+// The start page's two other ways in (posture 2026-12-11, fun P2-6): visitors from slatebox.com/courses/ or
+// /presentations/ landed on eight business boards. "Learn something" opens the library's courses; "Make a presentation"
+// opens an empty slate, whose first turn offers Make a presentation (start-goals.mjs: "What's it about?… I'll lay it out
+// on the slate, then turn it into a presentation").
+export const START_EXTRAS = Object.freeze({
+  learn: Object.freeze({ id: 'learn', title: 'Learn something', line: 'Short courses you play on a slate, with a badge at the end.', to: '/library?kind=course' }),
+  present: Object.freeze({ id: 'present', title: 'Make a presentation', line: 'Opens a slate. Pick Make a presentation, name the topic, and Slatebox lays it out, then makes the slides.', to: '/new?empty=1' }),
+})
+
+/**
+ * The order of the two extra tiles: the one a visitor came for first (?ref=courses or ?ref=presentations, or a
+ * referrer on those pages), else learn then present. → ['learn', 'present'] | ['present', 'learn']
+ */
+export function startExtras({ search = '', referrer = '' } = {}) {
+  let ref = ''
+  try { ref = String(new URLSearchParams(search).get('ref') || '').toLowerCase() } catch { /* a bad query: no ref */ }
+  let from = ''
+  try { from = referrer ? new URL(referrer).pathname.toLowerCase() : '' } catch { /* not a URL */ }
+  const presenting = /^present/.test(ref) || /^\/(?:product\/)?presentations?(?:\/|$)/.test(from)
+  return presenting ? ['present', 'learn'] : ['learn', 'present']
+}

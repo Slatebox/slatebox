@@ -406,8 +406,8 @@ export default function SlateSharing({ slate }) {
                     <VpnKeyIcon />
                   </ListItemIcon>
                   <ListItemText
-                    primary={visibility === 'private' ? 'Private · current' : 'Private'}
-                    secondary="Define team access to this private slate"
+                    primary={visibility === 'private' ? 'Only people you add (chosen)' : 'Only people you add'}
+                    secondary="Choose who on your team can open it"
                   />
                 </ListItem>
               </List>
@@ -421,7 +421,7 @@ export default function SlateSharing({ slate }) {
                       <TableRow>
                         <TableCell colSpan={6} align="center">
                           <Typography>
-                            You have no team members defined.
+                            No one on your team yet.
                             {memberPermissions.canInvite ? (
                               <Button
                                 component={RouterLink}
@@ -429,13 +429,10 @@ export default function SlateSharing({ slate }) {
                                 endIcon={<NavigateNext />}
                                 sx={{ ml: 1 }}
                               >
-                                Start building your team now
+                                Invite someone
                               </Button>
                             ) : (
-                              <>
-                                (Waiting for your team&apos;s administrator to
-                                add more team members.)
-                              </>
+                              <> Ask your team&apos;s admin to add people.</>
                             )}
                           </Typography>
                         </TableCell>
@@ -538,7 +535,7 @@ export default function SlateSharing({ slate }) {
                     <HttpsIcon />
                   </ListItemIcon>
                   <ListItemText
-                    primary={visibility === 'private' ? 'Private · current' : 'Private'}
+                    primary={visibility === 'private' ? 'Private (chosen)' : 'Private'}
                     secondary="Keep this slate to yourself"
                   />
                 </ListItem>
@@ -563,7 +560,7 @@ export default function SlateSharing({ slate }) {
                   <InsertLinkIcon />
                 </ListItemIcon>
                 <ListItemText
-                  primary={visibility === 'unlisted' ? 'Unlisted · current' : 'Unlisted'}
+                  primary={visibility === 'unlisted' ? 'Unlisted (chosen)' : 'Unlisted'}
                   secondary="Anyone with this link can join."
                 />
               </ListItem>
@@ -590,7 +587,7 @@ export default function SlateSharing({ slate }) {
                   <PublicIcon />
                 </ListItemIcon>
                 <ListItemText
-                  primary={visibility === 'public' ? 'Public · current' : 'Public'}
+                  primary={visibility === 'public' ? 'Public (chosen)' : 'Public'}
                   secondary="Make the slate publicly accessible"
                 />
               </ListItem>

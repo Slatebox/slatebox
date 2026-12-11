@@ -11,6 +11,18 @@ export const DOCK_ORDER = Object.freeze({
   recipes: 30, // the recipe row (CanvasRecipes): the Synced chip and "Kept up to date by N recipes", side by side
 })
 
+// The growth cards (fun P2-7, posture 2026-12-11): on a phone two of them covered most of a 390px canvas. There at most
+// one shows, in this order; the rest wait (mounted, kept as they are) until it goes.
+export const GROWTH_CARDS = Object.freeze(['guestSave', 'together', 'teammate'])
+
+/** The dock items that show: every item, but on a phone only the first growth card of GROWTH_CARDS that is up. */
+export function visibleCards({ phone = false, cards = [] } = {}) {
+  const up = [...new Set(Array.isArray(cards) ? cards : [])]
+  if (!phone) return up
+  const first = GROWTH_CARDS.find((card) => up.includes(card))
+  return up.filter((card) => !GROWTH_CARDS.includes(card) || card === first)
+}
+
 /**
  * A huddle's row of call tiles spans the canvas's foot just above Undo/Redo: while it shows, it keeps
  * its top (px from the window's bottom) in this variable and the dock sits above it, never over it.

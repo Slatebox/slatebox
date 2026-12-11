@@ -8,7 +8,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { SEARCH_MODES, plainChat, responsesCitations, responsesSearches, responsesText, searchLimitLine } from '../web/app/server/agent-reach/plain-chat.mjs'
+import { SEARCH_MODES, anthropicSearches, plainChat, responsesCitations, responsesSearches, responsesText, searchLimitLine } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { expandTargets, searchModeOf } from '../web/app/server/agent-reach/sov-core.mjs'
 import { PROVIDER_PRESETS } from '../web/app/server/ai-control/provider-presets.mjs'
 import { RESEARCH_MAX_TOKENS, SEARCH_USES, parseCandidates, researchRequest, researchUsageOf, searchPlanOf } from '../web/app/server/learn/public-builder.mjs'
@@ -190,4 +190,23 @@ test('share of voice asks Meta a second time with web search, under its own swit
   assert.match(glue, /const webSearchOn = \(\) => !\/\^off\$\/i\.test\(String\(process\.env\.SLATEBOX_SHARE_OF_VOICE_WEB/)
   assert.match(glue, /maxTokens: search \? SEARCH_MAX_TOKENS : 1200/)
   assert.match(glue, /const SEARCH_MAX_TOKENS = 4000/)
+})
+
+// posture 2026-12-11, edges B17: Anthropic-provider research ran web searches the meter never counted (searches was
+// set only for a Responses reply), so those builds under-metered their search fees.
+test('an Anthropic web search reply carries its searches to the meter', async () => {
+  const reply = { content: [{ type: 'server_tool_use' }, { type: 'web_search_tool_result', content: [] }, { type: 'text', text: 'Sources: ...' }],
+    usage: { input_tokens: 1200, output_tokens: 300, server_tool_use: { web_search_requests: 4 } } }
+  assert.equal(anthropicSearches(reply), 4)
+  assert.equal(anthropicSearches({ usage: { input_tokens: 1 } }), 0)
+  assert.equal(anthropicSearches(null), 0)
+  const { fetchImpl } = recorder(reply)
+  const out = await plainChat({ connection: { type: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', apiKey: 'anthropic-test-key-not-real', model: 'c' }, system: 's', user: 'u', fetchImpl, search: 'anthropic-tool', maxUses: 6 })
+  assert.equal(out.searches, 4)
+  assert.deepEqual(researchUsageOf(out), { inputTokens: 1200, outputTokens: 300, totalTokens: 1500, webSearches: 4 })
+  // the usage alone (a caller that kept only it) is read the same way
+  assert.deepEqual(researchUsageOf({ usage: reply.usage }), { inputTokens: 1200, outputTokens: 300, totalTokens: 1500, webSearches: 4 })
+  // a reply with no search: no searches key, the tokens as before
+  const plain = await plainChat({ connection: { type: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', apiKey: 'anthropic-test-key-not-real', model: 'c' }, system: 's', user: 'u', fetchImpl: recorder({ content: [{ type: 'text', text: 'hi' }], usage: { input_tokens: 3, output_tokens: 1 } }).fetchImpl })
+  assert.equal('searches' in plain, false)
 })

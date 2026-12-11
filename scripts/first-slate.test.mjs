@@ -551,3 +551,36 @@ test('a fallback board: the job their words name, titled with their words, built
   assert.equal(fallbackPlanOf({ key: 'fallback.nope' }), null)
   assert.equal(fallbackPlanOf({ key: 'fallback.__proto__' }), null)
 })
+
+// posture 2026-12-11, fun P2-1, P2-2 and P2-6: one text door, Skip says what it makes, and courses and presentations on
+// the start page, the one a visitor came for first.
+test('the start page: one text entry, an example board instead of Skip, and Learn something / Make a presentation', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { START_EXTRAS, startExtras } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/FirstSlate.jsx', import.meta.url), 'utf8')
+  assert.equal((page.match(/<TextField /g) || []).length, 1, 'exactly one text entry')
+  assert.match(page, /label="Tell Slatebox what you need"/)
+  assert.match(page, /const oneDoor = Meteor\.settings\.public\?\.start\?\.textTalk === true && !talkNeedsAccount/)
+  assert.match(page, /\{!oneDoor && <ButtonBase data-start-talk=""/, 'no second door to the same talk when the field opens it')
+  assert.match(page, /\.\.\.\(oneDoor && \{ 'data-start-talk': '' \}\)/, 'the field keeps the talk marker (first-load, focus return)')
+  assert.doesNotMatch(page, />Skip</)
+  assert.match(page, /data-start-example="">Show me an example board<\/Button>/)
+  assert.ok(page.indexOf('{JOBS.map(') < page.indexOf('<EnterpriseSlot name="start.live"'), 'Live folded into More ways to start')
+  // the extras: ref-aware order
+  assert.deepEqual(startExtras({}), ['learn', 'present'])
+  assert.deepEqual(startExtras({ search: '?ref=courses' }), ['learn', 'present'])
+  assert.deepEqual(startExtras({ search: '?ref=presentations' }), ['present', 'learn'])
+  assert.deepEqual(startExtras({ referrer: 'https://slatebox.com/presentations/' }), ['present', 'learn'])
+  assert.deepEqual(startExtras({ referrer: 'https://slatebox.com/product/presentations/' }), ['present', 'learn'])
+  assert.deepEqual(startExtras({ referrer: 'https://slatebox.com/courses/' }), ['learn', 'present'])
+  assert.deepEqual(startExtras({ search: '%%%', referrer: 'not a url' }), ['learn', 'present'])
+  assert.equal(START_EXTRAS.learn.to, '/library?kind=course')
+  assert.equal(START_EXTRAS.present.to, '/new?empty=1', 'the empty slate, whose first turn offers Make a presentation')
+  const { startGoal } = await import('../web/app/imports/api/common/start-goals.mjs')
+  assert.equal(startGoal('presentation')?.label, 'Make a presentation', 'the tile names the goal the empty slate offers')
+  for (const extra of Object.values(START_EXTRAS)) assert.doesNotMatch(`${extra.title} ${extra.line}`, /\bAI\b|[A-Z]{4,}/)
+  assert.match(page, /data-start-extra=\{extra\.id\} onClick=\{\(\) => openExtra\(extra\)\}/)
+  // starters above the jobs at most 10: the field's Make it, the talk card or not, the two extras, the empty slate at the top
+  const aboveJobs = page.slice(page.indexOf('<Typography component="h1"'), page.indexOf('<YourTiles '))
+  assert.ok((aboveJobs.match(/<Button |<ButtonBase /g) || []).length + 1 <= 10)
+})

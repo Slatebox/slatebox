@@ -23,7 +23,7 @@ import usePhoneView from '../common/usePhoneView'
 import {
   AGENT_KEPT_EVENT, EDIT_PAUSE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_SESSION_KEY, ONE_CLICK_COPY,
   SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
-  LEAVE_FRESH_MS, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
+  LEAVE_FRESH_MS, createLeaveWatch, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
   pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount,
 } from '../../api/common/guest-save.mjs'
 
@@ -203,9 +203,11 @@ export default function GuestSaveNudge() {
       leftNow.current = { shareId: opened.current.shareId, at: Date.now() }
       again()
     }
-    // the page hidden (another tab, the app closed) with the card up: left
-    const onHide = () => { if (document.visibilityState === 'hidden') outcome('left') }
-    const onPageHide = () => outcome('left')
+    // the page left with the card up: at once on pagehide; hidden (another tab) only once it stays hidden 30 s, so a guest
+    // who switches tabs and comes back keeps the card's later outcome (createLeaveWatch)
+    const leave = createLeaveWatch({ onLeft: () => outcome('left') })
+    const onHide = () => { if (document.visibilityState === 'hidden') leave.hidden(); else leave.shown() }
+    const onPageHide = () => leave.pageHide()
     const down = () => { hands.current.pressed = true }
     const up = () => { if (hands.current.pressed) { hands.current.pressed = false; clearTimeout(pause); pause = setTimeout(again, EDIT_PAUSE_MS + 50) } }
     const key = () => { hands.current.lastKeyAt = Date.now() }
@@ -222,6 +224,7 @@ export default function GuestSaveNudge() {
     window.addEventListener('keydown', key, true)
     return () => {
       clearTimeout(pause)
+      leave.stop()
       window.removeEventListener('resize', again); window.removeEventListener(AGENT_KEPT_EVENT, onKept); window.removeEventListener(SHARE_ATTEMPT_EVENT, onShare)
       window.removeEventListener(GUEST_EDIT_EVENT, onEdit)
       document.removeEventListener('mouseout', onOut); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onPageHide)
@@ -417,8 +420,8 @@ export default function GuestSaveNudge() {
   const touch = () => { touched.current = true }
 
   // On a canvas it sits in the corner dock (CanvasCornerDock.jsx), nearest Undo/Redo, below Listen to a call;
-  // elsewhere in its own fixed place.
-  return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  // elsewhere in its own fixed place. On a phone it is the one growth card shown (growth: CanvasCornerDock.jsx).
+  return <CornerDockItem order={DOCK_ORDER.guestSave} growth="guestSave" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
   <Paper elevation={6} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''} data-guest-save-moment={moment || ''}
     data-guest-save-reason={card.reason} data-guest-save-one-click={oneClick ? '' : undefined} data-guest-save-armed={armed ? '' : undefined}
     onPointerEnter={touch} onFocus={touch} onKeyDown={(event) => { if (event.key === 'Escape') fold() }}

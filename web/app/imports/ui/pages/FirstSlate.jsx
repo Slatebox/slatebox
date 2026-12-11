@@ -32,11 +32,13 @@ import EmojiEventsOutlined from '@mui/icons-material/EmojiEventsOutlined'
 import GroupsOutlined from '@mui/icons-material/GroupsOutlined'
 import ChecklistOutlined from '@mui/icons-material/ChecklistOutlined'
 import SpaOutlined from '@mui/icons-material/SpaOutlined'
+import SchoolOutlined from '@mui/icons-material/SchoolOutlined'
+import SlideshowOutlined from '@mui/icons-material/SlideshowOutlined'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
-import { WELCOMED_KEY, launchWelcome, linkedWords } from '../../api/common/first-slate-route.mjs'
+import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras } from '../../api/common/first-slate-route.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -53,7 +55,8 @@ const ImportDiagramDialog = React.lazy(() => import('../components/slate/ImportD
 // agent, which picks one for each tile it plans), and the talk's.
 const icons = { ship: RocketLaunchOutlined, week: ViewKanbanOutlined, deals: TrendingUpOutlined, golive: HandshakeOutlined,
   feedback: FormatQuoteOutlined, lookback: HistoryOutlined, money: AccountBalanceWalletOutlined, plan: EventNoteOutlined,
-  trophy: EmojiEventsOutlined, group: GroupsOutlined, checklist: ChecklistOutlined, leaf: SpaOutlined, talk: ForumOutlined }
+  trophy: EmojiEventsOutlined, group: GroupsOutlined, checklist: ChecklistOutlined, leaf: SpaOutlined, talk: ForumOutlined,
+  learn: SchoolOutlined, present: SlideshowOutlined }
 // The card under their own words: the use-case interview, in place. Where no meter runs (a self-hosted server), a guest
 // gets no agent turns, so the card says so and opens saving the account instead (server/start/meteor.js guestOnly).
 const TALK = { id: 'talk', title: 'Talk it through with Slatebox', line: 'Say what you want to make. Slatebox asks a few questions, then builds it, and keeps it here for next time.' }
@@ -140,6 +143,7 @@ export default function FirstSlate() {
   const ran = useRef(false)
   const legendId = useId()
   const textId = useId()
+  const moreId = useId()
   // The person's own tiles (start.tiles.list): a guest's too, once the guest exists.
   const [tiles, setTiles] = useState([])
   const [tileBusy, setTileBusy] = useState(null)
@@ -277,7 +281,7 @@ export default function FirstSlate() {
       onClick={() => { const again = requests.current.lastAnswer; setError(''); if (again) create(again) }}>Try again</Button>
   </Box>
 
-  const skipButton = <Button onClick={skip} sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }}>Skip</Button>
+  const skipButton = <Button onClick={skip} sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }} data-start-example="">Show me an example board</Button>
   const page = { minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', boxSizing: 'border-box',
     px: { xs: space.group, sm: space.block, md: space.page }, py: { xs: space.block, md: space.page } }
   const column = { maxWidth: 1120, mx: 'auto' }
@@ -331,6 +335,12 @@ export default function FirstSlate() {
   const returning = member || tiles.length > 0
   const TalkIcon = icons.talk
   const talkLine = talkNeedsAccount ? TALK_SAVE_FIRST : TALK.line
+  // One text door (fun P2-1): where their own words already open a conversation (textTalk) and this visitor may talk
+  // here, the field is the talk's door and the separate talk card goes; it keeps the talk's marker for focus and
+  // first-load (data-start-talk). Elsewhere the card stays: it is the only way to talk it through.
+  const oneDoor = Meteor.settings.public?.start?.textTalk === true && !talkNeedsAccount
+  const extras = startExtras({ search: `?${params.toString()}`, referrer: document.referrer }).map(id => START_EXTRAS[id])
+  const openExtra = extra => navigate(extra.to)
   return <Box component="main" sx={page}>
     <Box sx={column}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group } }}>
@@ -345,26 +355,35 @@ export default function FirstSlate() {
       </Typography>
 
       <Box component="form" onSubmit={submitText} sx={{ display: 'flex', gap: space.tight, alignItems: 'flex-end', mt: space.section, mb: space.block, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
-        <TextField id={textId} label="Or say it in your own words" value={text} autoFocus={Boolean(said)} onChange={event => setText(event.target.value)} fullWidth multiline maxRows={4}
+        <TextField id={textId} label="Tell Slatebox what you need" value={text} autoFocus={Boolean(said)} onChange={event => setText(event.target.value)} fullWidth multiline maxRows={4}
           placeholder="e.g. Plan a launch for day 20: Design 4 days, Build 8 days after Design, QA 3 days after Build"
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submitText(event) }}
-          slotProps={{ htmlInput: { enterKeyHint: 'go', maxLength: 1200, 'data-first-text': '' } }}
+          slotProps={{ htmlInput: { enterKeyHint: 'go', maxLength: 1200, 'data-first-text': '', ...(oneDoor && { 'data-start-talk': '' }) } }}
           sx={{ '& .MuiInputBase-root': { minHeight: 56, borderRadius: 3 } }} />
         <Button type="submit" variant="contained" disableElevation disabled={!text.trim()}
           sx={{ minHeight: 56, px: 3, borderRadius: 7, textTransform: 'none', fontWeight: 700, fontSize: 16, flex: 'none', width: { xs: '100%', sm: 'auto' }, '&:focus-visible': ring }}>Make it</Button>
       </Box>
 
-      {/* the talk: its own card, right under their own words, not one of the jobs; then, where Slatebox Live runs and
-          can listen or offer its free try, "Turn a call into a slate" (enterprise code; nothing elsewhere) */}
-      <Box sx={{ display: 'grid', gap: space.text, mb: space.section }}>
-        <ButtonBase data-start-talk="" onClick={openTalk} aria-label={TALK.title + '. ' + talkLine} sx={rowCardSx}>
+      {/* the talk: its own card right under their own words, only where those words do not already open it (oneDoor);
+          then Learn something and Make a presentation, the one a visitor came for first (fun P2-6) */}
+      <Box sx={{ display: 'grid', gap: space.text, mb: space.section, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
+        {!oneDoor && <ButtonBase data-start-talk="" onClick={openTalk} aria-label={TALK.title + '. ' + talkLine} sx={{ ...rowCardSx, gridColumn: '1 / -1' }}>
           <Box aria-hidden="true" sx={iconBox}><TalkIcon /></Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography component="span" sx={cardTitle}>{TALK.title}</Typography>
             <Typography component="span" sx={cardLine}>{talkLine}</Typography>
           </Box>
-        </ButtonBase>
-        <EnterpriseSlot name="start.live" onOpen={() => startEmpty('/new?empty=1')} sx={{ card: rowCardSx, icon: iconBox, title: cardTitle, line: cardLine }} />
+        </ButtonBase>}
+        {extras.map(extra => {
+          const Icon = icons[extra.id]
+          return <ButtonBase key={extra.id} data-start-extra={extra.id} onClick={() => openExtra(extra)} aria-label={extra.title + '. ' + extra.line} sx={rowCardSx}>
+            <Box aria-hidden="true" sx={iconBox}><Icon /></Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography component="span" sx={cardTitle}>{extra.title}</Typography>
+              <Typography component="span" sx={cardLine}>{extra.line}</Typography>
+            </Box>
+          </ButtonBase>
+        })}
       </Box>
 
       <YourTiles tiles={tiles} icons={icons} busy={Boolean(tileBusy)} error={tileError}
@@ -397,7 +416,11 @@ export default function FirstSlate() {
         </Box>
       </Box>
 
-      <Box component="nav" aria-label="Other ways to start" sx={{ display: 'flex', flexWrap: 'wrap', gap: space.block, mt: space.section }}>
+      {/* More ways to start: where Slatebox Live runs and can listen or offer its free try, "Turn a call into a slate"
+          (enterprise code; nothing elsewhere), then the empty slate, all boards and an import (fun P2-1: Live folded here) */}
+      <Typography id={moreId} component="h2" sx={{ ...sectionHeading, mt: space.section, mb: space.text }}>More ways to start</Typography>
+      <EnterpriseSlot name="start.live" onOpen={() => startEmpty('/new?empty=1')} sx={{ card: rowCardSx, icon: iconBox, title: cardTitle, line: cardLine }} />
+      <Box component="nav" aria-labelledby={moreId} sx={{ display: 'flex', flexWrap: 'wrap', gap: space.block, mt: space.text }}>
         <Button variant="text" onClick={() => startEmpty('/new?empty=1')} sx={{ minHeight: 48, textTransform: 'none', color: 'text.secondary', '&:focus-visible': ring }}>Start with an empty slate</Button>
         <Button variant="text" onClick={() => startEmpty('/new?empty=1&library=1')} sx={{ minHeight: 48, textTransform: 'none', color: 'text.secondary', '&:focus-visible': ring }}>Browse all boards</Button>
         {/* A diagram from draw.io, Visio, Lucidchart, Miro and more, as a new slate (an account's own: a guest saves first). */}
