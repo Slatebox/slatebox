@@ -169,6 +169,8 @@ export const teamTransfer = createTeamTransfer({
   isTeamAdmin: async (user) =>
     Boolean(user?.orgId && (await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } }))),
   isServerAdmin,
+  // Slatebox Cloud emails a moved team's invitations only for a mover with a confirmed address
+  cloud: () => Meteor.settings.public?.payments?.cloud === true,
   signer: () => transferSigner,
   instance: {
     get origin() {

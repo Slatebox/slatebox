@@ -2,13 +2,13 @@
 /* eslint-disable no-undef */
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
-import { WebApp } from 'meteor/webapp'
+import { WebApp, WebAppInternals } from 'meteor/webapp'
 import { MongoInternals } from 'meteor/mongo'
 import { onPageLoad } from 'meteor/server-render'
 import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
-import { coursesAppHead, infographicsIndexHead, libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
+import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitle, librarySlugOf, withPageTitle } from './library/item-meta.mjs'
 import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
 import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { publicCatalog } from './learn/public-catalog-meteor'
@@ -224,6 +224,19 @@ function appendDefaults(sink) {
   }
 }
 
+// A page's own <title> (a library item's: libraryItemTitle), set by onPageLoad below for its request. server-render can
+// only append to the head, and the first <title> is the one that counts, so the static head's generic <title>
+// (client/main.html) is rewritten here, after server-render's own callback (a package's, registered first) has run.
+const pageTitles = new WeakMap()
+WebAppInternals.registerBoilerplateDataCallback('slatebox/page-title', (request, data) => {
+  const title = pageTitles.get(request)
+  if (!title) return false
+  const head = withPageTitle(data.head, title)
+  if (head === data.head) return false
+  data.head = head
+  return true
+})
+
 onPageLoad(async (sink) => {
   const { url } = sink.request
 
@@ -270,6 +283,9 @@ onPageLoad(async (sink) => {
           .then((row) => (Array.isArray(row?.content?.sources) && row.content.sources.length ? row.content.sources : publicSources(row?.content?.slate?.options?.infographic))).catch(() => [])
         : []
       sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: libraryInfographicsHere(), coursePage, sources }))
+      // the document's <title> names the item too (search results, an agent's citation), the same words as its og:title
+      const title = libraryItemTitle(item)
+      if (title && sink.request) pageTitles.set(sink.request, title)
     } catch {
       sink.appendToHead('<meta name="robots" content="noindex">')
     }

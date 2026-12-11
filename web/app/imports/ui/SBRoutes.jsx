@@ -91,7 +91,8 @@ const LibraryReview = lazy(() => import('./pages/LibraryReview'))
 const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
 const Credits = lazy(() => import('./pages/Credits'))
 
-// /c/<slug>: a course's short share link. The server answers it with a 301 to /library/<slug>; inside the app, the same.
+// /i/<slug>: an infographic's short share link. The server answers it with a 301 to /library/<slug>; inside the app, the
+// same. (/c/<slug>, a course's, is answered by the server alone: inside the app /c/* is the class link, ClassJoin.)
 function CourseShortLink() {
   const { slug } = useParams()
   return <Navigate to={`/library/${encodeURIComponent(slug || '')}`} replace />
@@ -315,7 +316,6 @@ export default function SBRoutes() {
       {/* The older address for building one from words: the wizard, with its words */}
       <Route path="/recipes/new" element={<RecipeNewRedirect />} />
       <Route path="/courses" element={<Courses />} />
-      <Route path="/c/:slug" element={<CourseShortLink />} />
       <Route path="/infographics" element={<InfographicsCatalog />} />
       <Route path="/i/:slug" element={<CourseShortLink />} />
       <Route path="/library" element={<Library />} />

@@ -20,6 +20,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { readArchive, writeArchive, checkPassphrase, MIN_PASSPHRASE } from './archive.mjs'
 import { LIMITS } from './format.mjs'
 import { ImportError } from './import-core.mjs'
+import { emailInviteRefusal } from '../sharing/sharing-refusal.mjs'
 
 // A passphrase that is not plain ASCII cannot travel in a header as text: this header carries it
 // as base64url of its UTF-8 bytes (routes.mjs).
@@ -63,7 +64,9 @@ export function createTicketStore({ collection, now = Date.now, random = randomB
  * signer: { privateKey, publicKey } for the archive's signature, or a function giving it. instance: { origin, name }.
  * audit(entry): one row of the administrators' audit trail ({ type, userId, ... }); movesPerDay: the daily limit.
  */
-export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, signer = null, instance, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
+// cloud() → whether this is Slatebox Cloud: there a mover with no confirmed address has no invitations emailed
+// (sharing/sharing-refusal.mjs emailInviteRefusal, as users.invite and invite by email).
+export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
   const auditRow = (entry) => Promise.resolve(audit(entry)).catch((error) => log('team move audit failed', { type: entry.type, error: error?.message }))
   async function teamAdmin(userId) {
     const user = userId && (await loadUser(userId))
@@ -156,6 +159,11 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     const first = Array.isArray(user?.emails) ? user.emails.find((email) => email?.verified && typeof email.address === 'string') : null
     return first ? first.address : null
   }
+  // the moved people's invitations are emailed by this server: on Slatebox Cloud, only for a confirmed mover
+  const refuseInviteMail = (user) => {
+    const refusal = emailInviteRefusal({ user, cloud: cloud() === true })
+    if (refusal) throw refused(refusal.status, refusal.code, refusal.message)
+  }
   async function ownMove(userId, importId) {
     const found = await importer.get(importId)
     if (!found || !found.move || found.move.actorUserId !== userId) throw refused(404, 'not_found', 'There is no such move.')
@@ -215,6 +223,7 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     const found = await ownMove(userId, importId)
     const user = await mover(userId)
     if ((user.orgId || null) !== (found.move.intoOrgId || null)) throw refused(409, 'team_changed', 'Your team changed since this move was uploaded. Discard it and move again.')
+    if (invite) refuseInviteMail(user)
     const result = await importer.confirmMove(importId, { actor: { userId: user._id, email: verifiedEmail(user) }, invite })
     log('team move confirmed', { importId, by: user._id, merged: result.merged })
     await auditRow({ type: 'team-move-confirmed', userId: user._id, importId, teamId: result.teamId, merged: Boolean(result.merged), invited: result.invited?.sent ?? 0, library: result.library?.submitted ?? 0 })
@@ -226,6 +235,7 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
   async function inviteMoved(userId, importId, { email = null } = {}) {
     const found = await ownMove(userId, importId)
     if (found.state !== 'confirmed') throw refused(409, 'not_confirmed', 'Confirm the move before inviting its people.')
+    refuseInviteMail(await loadUser(userId))
     const result = email ? await importer.inviteAddress(importId, email) : await importer.inviteRest(importId)
     await auditRow({ type: 'team-move-invited', userId, importId, ...(email ? { outcome: result.outcome } : { sent: result.invited?.sent ?? 0 }) })
     return result

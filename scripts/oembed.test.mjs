@@ -23,6 +23,7 @@ import {
   CACHE_AGE, OEMBED_PATH, createOembed, embedKeyOf, embedTarget, fitSize, frameUrl, iframeHtml, oembedUrl, originOf, pageUrl,
 } from "../web/app/server/oembed/core.mjs";
 import { memoryDriverCollection, memoryMeteorCollection, serve } from "./action-test-stores.mjs";
+import { libraryItemHead, libraryItemTitle, withPageTitle } from "../web/app/server/library/item-meta.mjs";
 
 const ORIGIN = "https://app.example";
 const link = (path) => `${ORIGIN}${path}`;
@@ -486,6 +487,48 @@ test("discovery: a slate or presentation page that embeds names the endpoint; a 
   assert.match(startup, /oembed\.discoveryHead\(urlPath, pathType === 'present' \? \{ deck: presentation \} : \{\}\)/);
   assert.match(startup, /publishedDeckOf\(row\)/);
   assert.equal(/SlatePresentations\.findOneAsync\(\s*\{ slateShareId: slateId, isPublished: true \}/.test(startup), false);
+});
+
+// A library item's page (/library/<slug>): the document <title> names the item, the same words as its og:title, for
+// one course, one deck and one infographic; the static head's generic <title> is the one rewritten.
+test("a library item's page: its <title> is its og:title (a course, a deck, an infographic); anything else keeps the app's", () => {
+  const html = readFileSync(new URL("../web/app/client/main.html", import.meta.url), "utf8");
+  const staticHead = /<head>([\s\S]*?)<\/head>/.exec(html)[1];
+  assert.match(staticHead, /<title>Slatebox \| The free, open-source team canvas with agents<\/title>/);
+  const at = { appOrigin: "https://app.slatebox.com", siteOrigin: "https://slatebox.com" };
+  const items = {
+    course: { _id: "c1", slug: "gpt-from-scratch", kind: "course", status: "published", publishedVersion: 2, origin: "builtin", title: "GPT from scratch", summary: "Build one." },
+    deck: { _id: "d1", slug: "passkeys-explained", kind: "presentation", status: "published", publishedVersion: 1, origin: "builtin", title: "Passkeys, explained", summary: "No passwords." },
+    infographic: { _id: "i1", slug: "how-mcp-works", kind: "slate", format: "infographic", status: "published", publishedVersion: 1, origin: "builtin", title: 'How MCP works <for "teams"> & agents', summary: "One page." },
+  };
+  const unescape = (v) => v.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&#39;", "'").replaceAll("&amp;", "&");
+  const expected = {
+    course: "GPT from scratch · Free course · Slatebox",
+    deck: "Passkeys, explained · Presentation · Slatebox library",
+    infographic: 'How MCP works <for "teams"> & agents · Infographic · Slatebox',
+  };
+  for (const [kind, item] of Object.entries(items)) {
+    const head = libraryItemHead(item, at);
+    const ogTitle = unescape(/<meta property="og:title" content="([^"]*)">/.exec(head)[1]);
+    const title = libraryItemTitle(item);
+    assert.equal(title, ogTitle, `${kind}: <title> is its og:title`);
+    assert.equal(title, expected[kind], kind);
+    const page = withPageTitle(staticHead, title);
+    const titles = [...page.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => unescape(m[1]));
+    assert.deepEqual(titles, [ogTitle], `${kind}: one <title>, the item's`);
+    assert.equal(page.replace(/<title>[^<]*<\/title>/, ""), staticHead.replace(/<title>[^<]*<\/title>/, ""), `${kind}: the rest of the head as it was`);
+  }
+  assert.match(withPageTitle(staticHead, libraryItemTitle(items.infographic)), /<title>How MCP works &lt;for "teams"&gt; &amp; agents · Infographic · Slatebox<\/title>/);
+  // not published, a hidden course, nothing: the app's own title
+  for (const item of [null, { ...items.deck, status: "unpublished" }, { ...items.course, publishedVersion: null }, { ...items.course, course: { reports: { hiddenAt: new Date() } } }])
+    assert.equal(libraryItemTitle(item), null);
+  assert.equal(withPageTitle(staticHead, null), staticHead);
+  assert.equal(withPageTitle("<meta charset=\"utf-8\">", "X"), "<meta charset=\"utf-8\">", "no <title> added where there was none");
+  // the page wires it: onPageLoad keeps the item's title for its request, a boilerplate callback rewrites the static head
+  const startup = readFileSync(new URL("../web/app/server/startup.js", import.meta.url), "utf8");
+  assert.match(startup, /WebAppInternals\.registerBoilerplateDataCallback\('slatebox\/page-title'/);
+  assert.match(startup, /const head = withPageTitle\(data\.head, title\)/);
+  assert.match(startup, /const title = libraryItemTitle\(item\)\s+if \(title && sink\.request\) pageTitles\.set\(sink\.request, title\)/);
 });
 
 // ---------------------------------------------------------------------------------------

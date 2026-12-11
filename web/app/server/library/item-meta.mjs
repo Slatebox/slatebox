@@ -34,6 +34,36 @@ const KIND_NAME = { component: 'Smart component', slate: 'Slate', presentation: 
 const APP_CANONICAL = new Set(['infographic'])
 
 /**
+ * An item page's title, the one its document <title> and its og:title both carry (search results and an agent's citation
+ * name the item, never the app's generic title): "<title> · <Kind> · Slatebox library" for a slate, component or
+ * presentation, "<title> · Infographic · Slatebox" and "<title> · Free course · Slatebox" for the kinds with their own
+ * head. Null for anything not published (an open course only): the page keeps the app's own title.
+ */
+export function libraryItemTitle(item) {
+  if (!item || item.status !== 'published' || !item.title) return null
+  if (item.kind === 'course' && !isOpenCourse(item)) return null
+  return headTitle(item)
+}
+// the title each head below names in og:title (the published check is libraryItemTitle's)
+function headTitle(item) {
+  if (item.kind === 'course') return `${item.title} · Free course · Slatebox`
+  if (item.format === 'infographic' || item.kind === 'infographic') return `${item.title} · Infographic · Slatebox`
+  return `${item.title} · ${KIND_NAME[item.kind] ?? 'Library'} · Slatebox library`
+}
+
+const TITLE_TAG = /<title\b[^>]*>[\s\S]*?<\/title>/i
+const titleText = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
+/**
+ * The page's static head (client/main.html's, with its generic <title>) with its <title> rewritten to `title`; the head
+ * as it was when there is no title or no <title> in it. A head with no <title> gets none added (only the first counts).
+ */
+export function withPageTitle(head, title) {
+  if (typeof head !== 'string' || !title || !TITLE_TAG.test(head)) return head
+  return head.replace(TITLE_TAG, () => `<title>${titleText(title)}</title>`)
+}
+
+/**
  * The tags for an item page. `item` is the published row or null; `appOrigin` the app's address; `siteOrigin` the
  * marketing site's (null on a self-hosted install).
  */
@@ -47,7 +77,7 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = 
   const held = isIndexedItem(item) ? [] : [NOT_INDEXED]
   const app = String(appOrigin || '').replace(/\/$/, '')
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
-  const title = `${item.title} · ${KIND_NAME[item.kind] ?? 'Library'} · Slatebox library`
+  const title = headTitle(item)
   const description = item.summary || ''
   // (a public course not yet indexable has no gallery page on the site: its own page is the canonical one)
   const site = sitePageFor(item, siteOrigin)
@@ -113,7 +143,7 @@ export function infographicHead(item, { appOrigin, siteOrigin, sources = [] }) {
     ...(indexed ? [] : [NOT_INDEXED]),
     presentationMeta({ description, author, 'twitter:card': 'summary_large_image', 'twitter:image': image, 'twitter:title': item.title }, 'name'),
     presentationMeta({
-      'og:title': `${item.title} · Infographic · Slatebox`, 'og:description': description, 'og:type': 'article', 'og:url': page,
+      'og:title': headTitle(item), 'og:description': description, 'og:type': 'article', 'og:url': page,
       'og:site_name': 'Slatebox', 'og:locale': 'en_US', 'og:image': image, 'og:image:width': '1200', 'og:image:height': '630',
       'og:image:alt': `${item.title}, an infographic on Slatebox`,
       ...(item.publishedAt && { 'article:published_time': new Date(item.publishedAt).toISOString() }),
@@ -156,7 +186,7 @@ export function courseHead(item, { appOrigin, siteOrigin, coursePage = null }) {
     ...(indexable ? [] : [NOINDEX]),
     presentationMeta({ description, author, 'twitter:card': 'summary_large_image', 'twitter:image': image, 'twitter:title': item.title }, 'name'),
     presentationMeta({
-      'og:title': `${item.title} · Free course · Slatebox`, 'og:description': description, 'og:type': 'website', 'og:url': `${app}/library/${slug}`,
+      'og:title': headTitle(item), 'og:description': description, 'og:type': 'website', 'og:url': `${app}/library/${slug}`,
       'og:site_name': 'Slatebox', 'og:locale': 'en_US', 'og:image': image, 'og:image:width': '1200', 'og:image:height': '630',
       'og:image:alt': `${item.title}${minutes ? `, a ${minutes}-minute course` : ', a course'} on Slatebox`,
     }),
