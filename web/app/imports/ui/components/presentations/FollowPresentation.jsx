@@ -10,6 +10,7 @@ import { workshopScenes } from './workshopScenes.mjs'
 import { stageCopy } from './stageCopy.mjs'
 import { currentPresentation } from '../../jotai/atoms'
 import { isBakedDeck, playableDeck } from './presentationBake.mjs'
+import { boardStyleOf, isTrivialLayout } from './presentationPlan.mjs'
 import MadeWithSlatebox from '../MadeWithSlatebox'
 import { showMadeWith } from '../../../api/common/made-with.mjs'
 
@@ -59,11 +60,13 @@ export default function FollowPresentation({ slate, deck, step, workshop }) {
         deckLook: styled && copy ? { deck: styled } : null,
         // The deck as the presenter plays it; cards that moved since are framed where they are now.
         viewpoints: styled && copy ? styled.steps : reconcileViewpoints(deck.viewpoints, surface.layout, scenes, { keep: true }),
+        // A board's deck over the drawing is dressed in its deck's style, as the presenter's is (BasePresent boardDress).
+        boardStyle: !(styled && copy) && scenes.length && !isTrivialLayout(surface.layout) ? boardStyleOf(slate?.options?.style) : null,
       }))
     }, () => { if (active) setFailed(true) })
     return () => {
       active = false
-      setPresentation(previous => ({ ...previous, slateSVG: null, slateJSON: null, deckLook: null, orientData: null, presentationData: null, viewpoints: [], currentView: -1 }))
+      setPresentation(previous => ({ ...previous, slateSVG: null, slateJSON: null, deckLook: null, boardStyle: null, orientData: null, presentationData: null, viewpoints: [], currentView: -1 }))
     }
   }, [slate, deck])
 

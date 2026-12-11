@@ -622,6 +622,12 @@ export function boardDress(style) {
   return { id, ground: ref.overrides?.bg || found.bg, chrome, caption }
 }
 
+/** The style a board's deck is dressed in: the style the slate wears (its options.style), else WORKSHOP_STYLE. */
+export function boardStyleOf(style) {
+  const worn = styleIdOf(style)
+  return STYLE_IDS.includes(worn) ? worn : WORKSHOP_STYLE
+}
+
 /**
  * A workshop's plan as a styled deck that keeps the host's lanes in their order (presentations must be striking,
  * never a walk of grey lanes under one caption bar): a title step over the whole board, a push-in on each lane (a
@@ -636,8 +642,7 @@ export function boardDress(style) {
 export function workshopDeck(viewpoints, layout, { name = '', scenes = [], style = null } = {}) {
   const notes = layoutNotes(layout)
   const all = [...notes.keys()]
-  const worn = styleIdOf(style)
-  const styleId = STYLE_IDS.includes(worn) ? worn : WORKSHOP_STYLE
+  const styleId = boardStyleOf(style)
   const points = (Array.isArray(viewpoints) ? viewpoints : []).filter((point) => point && typeof point === 'object')
   if (!all.length || isTrivialLayout(layout)) return { viewpoints: points, style: styleId }
   const isWhole = (point) => all.every((id) => idList(point).includes(id))

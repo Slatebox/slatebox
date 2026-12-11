@@ -18,7 +18,7 @@
 // focus (everything else dimmed, never hidden); the matte frames only a stop whose boards take answers, at its rest.
 import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
-import { stepForScreen, stepTarget } from './presentationCamera.mjs'
+import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
@@ -313,6 +313,14 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // A phone frames a step's phone box when the deck gives one (stepForScreen); every other screen, the step's box. In
   // present mode a phone frame never cuts one of the step's notes (it grows to hold them); learn mode frames its stops.
   const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size(), { boxes: learning ? null : notes.boxes }), { inset, calm })
+  // The deck as this screen lights step `index`: on a phone a lit note the camera does not show whole is dimmed like a
+  // neighbor (litOnScreen), so a hand-written phone frame never shows a half-lit note at its edge. Learn mode lights its
+  // own beats.
+  const deckOnScreen = (index) => {
+    const step = deck.steps[index]
+    const lighted = learning ? step : litOnScreen(step, size(), notes.boxes, { inset })
+    return lighted === step ? deck : { ...deck, steps: deck.steps.map((one, k) => (k === index ? lighted : one)) }
+  }
 
   // Each note's and line's opacity as last written: a step writes only what changes, so a flight
   // repaints a few notes, not every one on the slate.
@@ -327,7 +335,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     el.style.opacity = text
   }
   function paint(index, { hideOwn = false, override = null } = {}) {
-    const levels = emphasis(deck, index, ids, notes, override)
+    const levels = emphasis(override ? deck : deckOnScreen(index), index, ids, notes, override)
     const own = new Set(override ? (override.reveal || []) : (deck.steps[index]?.own || []))
     levels.forEach((level, id) => {
       const el = nodeEl(id)
@@ -336,7 +344,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       if (shown.get(id) !== String(value)) el.style.transitionDelay = '0ms'
       setOpacity(el, id, value)
     })
-    const step = deck.steps[index]
+    const step = (override ? deck : deckOnScreen(index)).steps[index]
     const litList = override ? override.lit : (!step || step.lit === 'all' ? null : step.lit)
     const set = litList ? new Set(litList) : null
     const { dim } = motionOf(deck)
@@ -363,7 +371,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   // The step's own notes (a worn style's cards and captions) come in once the camera lands.
   function reveal(index, own, override = null) {
-    const levels = emphasis(deck, index, ids, notes, override)
+    const levels = emphasis(override ? deck : deckOnScreen(index), index, ids, notes, override)
     ;[...own].forEach((id, k) => {
       const el = nodeEl(id)
       if (!el) return

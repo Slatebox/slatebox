@@ -50,22 +50,55 @@ function holdNotes(frame, step, boxes) {
   }
 }
 
+const isPhone = ({ w, h } = {}) => w > 0 && h > 0 && w < PHONE_SCREEN.maxWidth && w / h <= PHONE_SCREEN.maxAspect
+
 /**
  * The step a screen of `w` by `h` pixels frames: on a phone (PHONE_SCREEN) a step that names a phone frame
- * (step.phone: { box, fill? }, what a narrow screen can read) frames that instead of its wide box; anything else frames
- * the step as it is. Exports never pass a screen, so a slide stays the wide frame.
+ * (step.phone: { box, fill? }, what a narrow screen can read) frames that, as the deck wrote it, instead of its wide
+ * box; anything else frames the step as it is. Exports never pass a screen, so a slide stays the wide frame.
+ * A step with no phone frame never cuts a note it is about on a phone: its box grows to hold the step's notes
+ * (`boxes`: each note's box on the slate, by id; a note hidden on the step is not framed). A hand-written phone frame
+ * is kept as written (a title or an overview stays big); the notes it leaves out are not lit there (litOnScreen).
  */
-export function stepForScreen(step, { w, h } = {}, { boxes = null } = {}) {
-  if (!(w > 0 && h > 0) || w >= PHONE_SCREEN.maxWidth || w / h > PHONE_SCREEN.maxAspect) return step
+export function stepForScreen(step, screen = {}, { boxes = null } = {}) {
+  if (!isPhone(screen)) return step
   const phone = step?.phone && validBox(step.phone.box) ? step.phone : null
-  const frame = phone ? phone.box : step?.box
-  if (!validBox(frame)) return step
-  // A phone never cuts a note the step is about: a phone frame (or a step's box) that leaves part of one of the step's
-  // notes off the screen grows to hold all of them (`boxes`: each note's box on the slate, by id). A note hidden on the
-  // step is not framed.
-  const fitted = holdNotes(frame, step, boxes)
-  if (!phone && fitted === frame) return step
-  return { ...step, box: fitted, camera: { ...(step.camera || {}), fill: phone?.fill ?? 0.94, roll: 0 } }
+  if (phone) return { ...step, box: phone.box, camera: { ...(step.camera || {}), fill: phone.fill ?? 0.94, roll: 0 } }
+  if (!validBox(step?.box)) return step
+  const fitted = holdNotes(step.box, step, boxes)
+  if (fitted === step.box) return step
+  return { ...step, box: fitted, camera: { ...(step.camera || {}), fill: 0.94, roll: 0 } }
+}
+
+/**
+ * The step as a phone lights it: on a phone (PHONE_SCREEN) a lit note that the landed camera does not show whole
+ * (between the caption band and the controls) is dimmed like any neighbor, so a hand-written phone frame never shows a
+ * half-lit note at its edge. `lit: 'all'` becomes the notes on screen. Wide screens and exports keep the step's lit.
+ * boxes: each note's box on the slate, by id. inset: the pixels the host's controls cover along the bottom.
+ */
+export function litOnScreen(step, screen = {}, boxes = null, { inset = 0 } = {}) {
+  if (!isPhone(screen) || !step || !boxes || typeof boxes.get !== 'function') return step
+  const every = step.lit === 'all' || step.lit == null
+  if (!every && !Array.isArray(step.lit)) return step
+  const lit = every ? [...boxes.keys()] : step.lit
+  const target = stepTarget(stepForScreen(step, screen, { boxes }), { inset })
+  const cam = cameraFor(target.bbox, screen, target)
+  const turn = ((cam.roll || 0) * Math.PI) / 180
+  const onScreen = (x, y) => {
+    const dx = (x - cam.cx) * cam.scale
+    const dy = (y - cam.cy) * cam.scale
+    const sx = dx * Math.cos(turn) - dy * Math.sin(turn) + screen.w / 2
+    const sy = dx * Math.sin(turn) + dy * Math.cos(turn) + screen.h / 2 + (cam.dy || 0)
+    return sx >= -1 && sx <= screen.w + 1 && sy >= target.top - 1 && sy <= screen.h - target.bottom + 1
+  }
+  const whole = (id) => {
+    const b = boxes.get(String(id))
+    if (!validBox(b)) return true
+    return onScreen(b.x, b.y) && onScreen(b.x + b.width, b.y) && onScreen(b.x, b.y + b.height) && onScreen(b.x + b.width, b.y + b.height)
+  }
+  const kept = lit.filter(whole)
+  if (!every && kept.length === lit.length) return step
+  return { ...step, lit: kept }
 }
 
 /** The stage for an aspect ratio (width / height), DECK_STAGE_HEIGHT pixels high. */

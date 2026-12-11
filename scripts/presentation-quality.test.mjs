@@ -16,9 +16,9 @@ import { wearStyle } from '../web/app/imports/ui/components/presentations/presen
 import { cleanStyleRef } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { composeDeck, deckQuality, deckRecord } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from '../web/app/imports/ui/components/presentations/presentationPushIns.mjs'
-import { WORKSHOP_DECK_ASK, WORKSHOP_STYLE, boardDress, normalizePresentationPlan, planQuality, targetsKey, workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+import { WORKSHOP_DECK_ASK, WORKSHOP_STYLE, boardDress, boardStyleOf, normalizePresentationPlan, planQuality, targetsKey, workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
-import { stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { litOnScreen, stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { cameraFor } from 'slateboxjs'
 import { readFileSync } from 'node:fs'
@@ -458,6 +458,16 @@ test('a board that wears no style is presented as a styled deck: the deck wears 
   assert.match(read('jotai/atoms.js'), /boardStyle: null,/)
 })
 
+test('a follower sees a board deck dressed as the presenter does: the slate\'s style, else the workshop style', () => {
+  assert.equal(boardStyleOf(null), WORKSHOP_STYLE)
+  assert.equal(boardStyleOf('no-such-style'), WORKSHOP_STYLE)
+  assert.equal(workshopDeck([], null, { style: null }).style, boardStyleOf(null))
+  const read = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
+  const follow = read('components/presentations/FollowPresentation.jsx')
+  assert.match(follow, /boardStyle: !\(styled && copy\) && scenes\.length && !isTrivialLayout\(surface\.layout\) \? boardStyleOf\(slate\?\.options\?\.style\) : null/)
+  assert.match(follow, /deckLook: null, boardStyle: null,/, 'leaving the follow view takes the dress off')
+})
+
 const PHONE = { w: 390, h: 844 }
 /**
  * The notes of `step` a phone does not show whole once the camera lands (the live player's own target: stepForScreen,
@@ -482,35 +492,54 @@ function cutOnPhone(step, boxes, { fit = true } = {}) {
   })
 }
 
-test('every catalog deck step fits a 390 by 844 phone: no note it is about runs off the screen', () => {
+test('every catalog deck step reads on a 390 by 844 phone: a written phone frame is kept, nothing it cuts is lit, and a step without one never cuts its notes', () => {
+  let written = 0
   for (const entry of CATALOG_DECKS) {
     const content = catalogDeckContent(entry, applyPlanToJSON)
     const slate = typeof content.deck.slateJSON === 'string' ? JSON.parse(content.deck.slateJSON) : content.deck.slateJSON
     const { boxes } = slateNoteBoxes(slate.nodes)
     content.deck.deck.steps.forEach((step, at) => {
-      assert.deepEqual(cutOnPhone(step, boxes), [], `${entry.slug} step ${at}`)
+      if (step.phone && step.phone.box) {
+        written += 1
+        // the deck's own phone frame (a title or an overview stays big) ...
+        assert.deepEqual(stepForScreen(step, PHONE, { boxes }).box, step.phone.box, `${entry.slug} step ${at} keeps its phone frame`)
+        // ... and a note it leaves part of off the screen is a dimmed neighbor, never lit
+        const lit = new Set(litOnScreen(step, PHONE, boxes).lit.map(String))
+        assert.deepEqual(cutOnPhone(step, boxes).filter((id) => lit.has(id)), [], `${entry.slug} step ${at} lights no cut note`)
+      } else {
+        assert.deepEqual(cutOnPhone(step, boxes), [], `${entry.slug} step ${at}`)
+      }
     })
   }
+  assert.ok(written > 0, 'the catalog has steps with written phone frames')
 })
 
-test('a phone frame that would cut a step\'s notes grows to hold them; one that holds them, and a wide screen, are kept', () => {
+test('a written phone frame is kept on a phone and the notes it cuts are not lit; a step with no phone frame grows to hold its notes', () => {
   // three cards in a row, a phone frame on the first (the scrum guide's pillars)
   const boxes = new Map([['a', { x: 0, y: 0, width: 1000, height: 800 }], ['b', { x: 1100, y: 0, width: 1000, height: 800 }], ['c', { x: 2200, y: 0, width: 1000, height: 800 }]])
-  const step = { box: { x: -40, y: -40, width: 3280, height: 880 }, camera: { fill: 0.9, roll: 2 }, nodeIds: ['a', 'b', 'c'], phone: { box: { x: -24, y: -24, width: 1048, height: 848 }, fill: 0.94 } }
-  assert.deepEqual(cutOnPhone(step, boxes, { fit: false }), ['b', 'c'], 'as the deck names it, the phone frame cuts two cards')
-  assert.deepEqual(cutOnPhone(step, boxes), [])
-  const fitted = stepForScreen(step, PHONE, { boxes })
-  assert.deepEqual(fitted.box, { x: -24, y: -24, width: 3224, height: 848 })
-  assert.equal(fitted.camera.roll, 0)
-  assert.equal(fitted.camera.fill, 0.94)
-  // a phone frame that holds the step's notes is the phone frame; a note hidden on the step is not framed
-  const one = { ...step, nodeIds: ['a'] }
-  assert.deepEqual(stepForScreen(one, PHONE, { boxes }).box, step.phone.box)
-  assert.deepEqual(stepForScreen({ ...step, hide: ['b', 'c'] }, PHONE, { boxes }).box, step.phone.box)
-  // a wide screen and an export frame the step as it is
+  const step = { box: { x: -40, y: -40, width: 3280, height: 880 }, camera: { fill: 0.9, roll: 2 }, nodeIds: ['a', 'b', 'c'], lit: ['a', 'b', 'c'], phone: { box: { x: -24, y: -24, width: 1048, height: 848 }, fill: 0.94 } }
+  const framed = stepForScreen(step, PHONE, { boxes })
+  assert.deepEqual(framed.box, step.phone.box, 'the hand-written phone frame wins over a computed fit')
+  assert.equal(framed.camera.roll, 0)
+  assert.equal(framed.camera.fill, 0.94)
+  assert.deepEqual(cutOnPhone(step, boxes), ['b', 'c'], 'the phone frame shows the first card, as the deck wrote it')
+  assert.deepEqual(litOnScreen(step, PHONE, boxes).lit, ['a'], 'the cut neighbors are dimmed at 390')
+  assert.deepEqual(litOnScreen({ ...step, lit: 'all' }, PHONE, boxes).lit, ['a'], "'all' lights only what the phone shows whole")
+  // a wide screen and an export frame and light the step as it is
   assert.equal(stepForScreen(step, { w: 1440, h: 900 }, { boxes }), step)
   assert.equal(stepForScreen(step, undefined, { boxes }), step)
-  // a step with no phone frame whose box holds its notes is kept as it is on a phone
-  const plain = { box: step.box, camera: step.camera, nodeIds: ['a', 'b', 'c'] }
-  assert.equal(stepForScreen(plain, PHONE, { boxes }), plain)
+  assert.equal(litOnScreen(step, { w: 1440, h: 900 }, boxes), step)
+  assert.equal(litOnScreen(step, undefined, boxes), step)
+  // a step with no phone frame grows on a phone to hold its notes (a hidden note is not framed) ...
+  const plain = { box: { x: -24, y: -24, width: 1048, height: 848 }, camera: step.camera, nodeIds: ['a', 'b', 'c'], lit: ['a', 'b', 'c'] }
+  assert.deepEqual(cutOnPhone(plain, boxes, { fit: false }), ['b', 'c'], 'unfitted, the box cuts two cards')
+  const fitted = stepForScreen(plain, PHONE, { boxes })
+  assert.deepEqual(fitted.box, { x: -24, y: -24, width: 3224, height: 848 })
+  assert.equal(fitted.camera.roll, 0)
+  assert.deepEqual(cutOnPhone(plain, boxes), [])
+  assert.deepEqual(litOnScreen(plain, PHONE, boxes), plain, 'every note it is about is whole, so all stay lit')
+  assert.deepEqual(stepForScreen({ ...plain, hide: ['b', 'c'] }, PHONE, { boxes }), { ...plain, hide: ['b', 'c'] })
+  // ... and one whose box already holds its notes is kept as it is
+  const held = { ...plain, box: step.box }
+  assert.equal(stepForScreen(held, PHONE, { boxes }), held)
 })

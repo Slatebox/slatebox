@@ -120,7 +120,7 @@ test('each slide is the frame the live player shows once its camera lands: the r
 
 test('the player asks the camera for the same target the slides are taken from (one place, no copy)', () => {
   const live = app('imports/ui/components/presentations/livePresenter.mjs')
-  assert.match(live, /import \{ stepForScreen, stepTarget \} from '\.\/presentationCamera\.mjs'/)
+  assert.match(live, /import \{ litOnScreen, stepForScreen, stepTarget \} from '\.\/presentationCamera\.mjs'/)
   // a phone frames the step's phone box (stepForScreen, in presentationCamera.mjs too): still the one target
   // (learn mode first takes a stop's closer phone framing, learnMode stopBox: onScreen; course train c11)
   assert.match(live, /const targetFor = \(index\) => stepTarget\(stepForScreen\(onScreen\(deck\.steps\[index\]\), size\(\), \{ boxes: learning \? null : notes\.boxes \}\), \{ inset, calm \}\)/)
