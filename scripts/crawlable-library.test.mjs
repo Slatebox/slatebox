@@ -1,0 +1,380 @@
+// The crawlable library (server/seo/library-crawl.mjs, server/seo/indexnow.mjs; crawlable library 2026-12-11): every
+// public library page readable without JavaScript (its <main>: title, description, outline, author, kind, updated date,
+// Open a copy; its JSON-LD and canonical), /sitemap.xml, /robots.txt, /library/index.json, /llms.txt's Library section,
+// and IndexNow told when a page is published or taken down, never about a private item. Before this, a crawler or an
+// agent that read /library/<slug> without running the app found an empty <div id="react-target"> and nothing else.
+// Run: node --test scripts/crawlable-library.test.mjs
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import express from 'express'
+import { libraryCollection } from './library-test-stores.mjs'
+import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
+import { createPublicCatalog } from '../web/app/server/learn/public-catalog.mjs'
+import { SCENES } from '../web/app/imports/api/common/infographics/kit/index.mjs'
+import { seedShowcase } from '../web/app/server/library/showcase.mjs'
+import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
+import { llmsText, mountAgentDiscovery } from '../web/app/server/mcp/agent-discovery.mjs'
+import {
+  CRAWL_PATHS, crawlCandidates, crawlEntries, isCrawlable, itemMainHtml, itemOutline, libraryIndexJson, libraryIndexMainHtml,
+  llmsLibrarySection, mountLibraryCrawl, robotsText, sitemapXml,
+} from '../web/app/server/seo/library-crawl.mjs'
+import {
+  INDEXNOW_ENDPOINT, INDEXNOW_ROW, configuredKey, createIndexNow, ensureIndexNowKey, indexNowOn, keyFilePath, mountIndexNowKey,
+} from '../web/app/server/seo/indexnow.mjs'
+
+const APP = 'https://app.example'
+const SITE = 'https://slatebox.com'
+const DAY = 86_400_000
+const NOW = Date.parse('2026-12-11T12:00:00.000Z')
+const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const jsonLdOf = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]))
+
+// A world: Slatebox's AI course, the six-plus showcase decks, and a person's items in every state that must stay out.
+async function makeWorld() {
+  const items = libraryCollection(); const versions = libraryCollection(); const events = libraryCollection(); const secrets = libraryCollection()
+  let n = 0
+  const newId = () => 'e' + (n += 1)
+  await seedCoursePack({ items, versions, events, secrets, newId, now: () => NOW - 30 * DAY, courses: [AI] })
+  await seedShowcase({ items, versions, events, newId })
+  const userItem = async (fields, content = null) => {
+    await items.insertOne({ kind: 'slate', origin: 'user', authorId: 'ada', authorName: 'Ada Lovelace', publishedVersion: 1, publishedAt: new Date(NOW - DAY), updatedAt: new Date(NOW - DAY), ...fields })
+    if (content) await versions.insertOne({ _id: `${fields._id}:1`, itemId: fields._id, n: 1, content })
+  }
+  const notes = (...texts) => ({ kind: 'slate', slate: { nodes: texts.map((text, i) => ({ options: { id: `n${i}`, text } })) } })
+  // approved and published: crawlable
+  await userItem({ _id: 'u-open', slug: 'sprint-retro', title: 'Sprint retro', summary: 'What went well, what did not.', status: 'published' }, notes('Went well', 'Did not go well', 'Went well', '<b>Try next</b>'))
+  // a draft, a team item, a rejected and an unpublished one: never
+  await userItem({ _id: 'u-draft', slug: 'secret-draft', title: 'Secret draft', status: 'draft' })
+  await userItem({ _id: 'u-team', slug: 'team-only', title: 'Team only', status: 'draft', team: { orgId: 'o1' } })
+  await userItem({ _id: 'u-gone', slug: 'taken-down', title: 'Taken down', status: 'unpublished' })
+  // a presentation published at once: public by link, not indexed until an administrator indexes it
+  await userItem({ _id: 'u-deck-new', kind: 'presentation', slug: 'my-new-deck', title: 'My new deck', status: 'published', listing: { visibility: 'public', catalog: 'listed', indexable: false } })
+  // link only (failed a check, waiting in review), and unlisted
+  await userItem({ _id: 'u-deck-link', kind: 'presentation', slug: 'link-only-deck', title: 'Link only deck', status: 'published', listing: { visibility: 'unlisted', catalog: 'in_review', indexable: false } })
+  await userItem({ _id: 'u-deck-kept', kind: 'presentation', slug: 'kept-link-only', title: 'Kept link only', status: 'published', listing: { visibility: 'public', catalog: 'link_only', indexable: true } })
+  // indexed by an administrator: crawlable
+  await userItem({ _id: 'u-deck-indexed', kind: 'presentation', slug: 'indexed-deck', title: 'Indexed deck', status: 'published', listing: { visibility: 'public', catalog: 'listed', indexable: true } })
+  // a user course not yet indexable, and an integration (a card in Connect, not a page)
+  await userItem({ _id: 'u-course', kind: 'course', slug: 'black-holes', title: 'Black holes', status: 'published', course: { visibility: 'public', indexable: false } })
+  await userItem({ _id: 'u-int', kind: 'integration', slug: 'some-mcp', title: 'Some MCP', status: 'published' })
+  const catalog = createPublicCatalog({ items, versions, scenes: SCENES, appOrigin: () => APP, siteOrigin: () => SITE, now: () => NOW, cacheMs: 0 })
+  return { items, versions, catalog }
+}
+
+// The page as server/startup.js serves /library/<slug>: the head it appends and the <main> it appends to the body.
+async function servePage(world, slug) {
+  const item = await world.items.findOne({ slug, status: 'published' })
+  const coursePage = item?.kind === 'course' ? await world.catalog.page(null, { slug }).catch(() => null) : null
+  const version = item ? await world.versions.findOne({ itemId: item._id, n: item.pinnedVersion || item.publishedVersion }) : null
+  const outline = item ? itemOutline(item, version?.content) : null
+  const head = libraryItemHead(item, { appOrigin: APP, siteOrigin: SITE, coursePage, outline })
+  const body = item ? itemMainHtml(item, { appOrigin: APP, outline }) : ''
+  return { item, head, body, outline }
+}
+
+const OFF_LIMITS = ['secret-draft', 'team-only', 'taken-down', 'my-new-deck', 'link-only-deck', 'kept-link-only', 'black-holes', 'some-mcp']
+
+test('a seeded course page carries its stops, author, Start course link and Course JSON-LD (free, online) without JavaScript', async () => {
+  const world = await makeWorld()
+  const { item, head, body, outline } = await servePage(world, AI.slug)
+  assert.equal(outline.label, 'Course stops')
+  const stops = outline.groups.flatMap((group) => group.entries)
+  assert.ok(stops.length >= 5, `stops: ${stops.length}`)
+  for (const stop of stops.slice(0, 5)) assert.ok(body.includes(stop.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')), stop)
+  assert.match(body, /^<style>[\s\S]*<main id="sb-ssr">/)
+  assert.equal(item.title, 'AI from 2010 to 2026')
+  assert.ok(body.includes('<h1>AI from 2010 to 2026</h1>'), 'title')
+  assert.ok(body.includes('<h3>Transformers and scale</h3>'), 'a section title')
+  assert.match(body, /Free course · Slatebox library/)
+  assert.match(body, /By Slatebox/)
+  assert.match(body, /Updated <time datetime="\d{4}-\d\d-\d\dT/)
+  assert.ok(body.includes(`href="${APP}/library/${AI.slug}/play">Start course</a>`))
+  const [ld] = jsonLdOf(head)
+  assert.equal(ld['@type'], 'Course')
+  assert.equal(ld.hasCourseInstance['@type'], 'CourseInstance')
+  assert.equal(ld.hasCourseInstance.courseMode, 'online')
+  assert.equal(ld.offers.price, 0)
+  assert.equal(ld.isAccessibleForFree, true)
+  assert.match(head, new RegExp(`<link rel="canonical" href="${SITE}/courses/${AI.slug}/">`))
+})
+
+test('a seeded deck page carries its step titles, Open a copy and PresentationDigitalDocument JSON-LD', async () => {
+  const world = await makeWorld()
+  const { head, body, outline } = await servePage(world, 'launch-war-room')
+  assert.equal(outline.label, 'Steps')
+  const steps = outline.groups[0].entries
+  assert.ok(steps.length >= 3)
+  assert.ok(steps.every((step) => step && step.length <= 200))
+  for (const step of steps) assert.ok(body.includes(`<li>${step.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')}</li>`), step)
+  assert.ok(body.includes(`href="${APP}/library/launch-war-room?copy=1">Open a copy</a>`))
+  assert.match(body, /Presentation · Slatebox library/)
+  const [ld] = jsonLdOf(head)
+  assert.equal(ld['@type'], 'PresentationDigitalDocument')
+  assert.equal(ld.author.name, 'Slatebox')
+  assert.equal(ld.isAccessibleForFree, true)
+  assert.deepEqual(ld.hasPart.map((part) => part.name), steps.slice(0, 40))
+  assert.equal(ld.potentialAction.target, `${APP}/library/launch-war-room?copy=1`)
+  assert.match(head, /<link rel="canonical" href="https:\/\/slatebox\.com\/gallery\/launch-war-room\/">/)
+})
+
+test("a person's slate lists its notes once, in plain words; its JSON-LD is a CreativeWork; nothing it says can break the page", async () => {
+  const world = await makeWorld()
+  const { head, body, outline } = await servePage(world, 'sprint-retro')
+  assert.deepEqual(outline, { label: 'Notes', groups: [{ title: null, entries: ['Went well', 'Did not go well', 'Try next'] }] })
+  assert.match(body, /By Ada Lovelace/)
+  const [ld] = jsonLdOf(head)
+  assert.equal(ld['@type'], 'CreativeWork')
+  assert.equal(ld.author['@type'], 'Person')
+  const evil = { _id: 'x', kind: 'slate', origin: 'user', status: 'published', slug: 'x', title: '</main><script>alert(1)</script>', summary: '"><img src=x onerror=alert(1)>', authorName: '<b>me</b>' }
+  const html = itemMainHtml(evil, { appOrigin: APP, outline: itemOutline(evil, { kind: 'slate', slate: { nodes: [{ options: { text: '<script>x</script>&' } }] } }) })
+  assert.ok(!html.includes('<script>'), html)
+  assert.ok(!html.includes('<img'), html)
+  assert.equal(html.match(/<\/main>/g).length, 1)
+})
+
+test('the page is hidden the moment the app draws, under the splash while it loads, and a page of its own with scripts off', async () => {
+  const world = await makeWorld()
+  const { body } = await servePage(world, 'launch-war-room')
+  assert.ok(body.includes('#react-target:not(:empty)~#sb-ssr{display:none}'))
+  assert.ok(body.includes('<noscript><style>#sb-boot{display:none}#sb-ssr{position:static;height:auto;overflow:visible}</style></noscript>'))
+  // it follows #react-target in the body (Meteor writes the dynamic body after the static one) and the splash covers it
+  const main = read('web/app/client/main.html')
+  assert.ok(main.indexOf('<div id="react-target"></div>') < main.indexOf('<div id="sb-boot"'))
+  assert.match(main, /#sb-boot \{ position: fixed; inset: 0; z-index: 1;/)
+  // the server appends it to the body (after the static body), never into #react-target (React would meet foreign nodes)
+  const startup = read('web/app/server/startup.js')
+  assert.match(startup, /sink\.appendToBody\(main\)/)
+  assert.doesNotMatch(startup, /renderIntoElementById/)
+})
+
+test('anything not public has no <main>, and a page not indexed carries no JSON-LD', async () => {
+  const world = await makeWorld()
+  for (const slug of ['secret-draft', 'team-only', 'taken-down']) {
+    const item = await world.items.findOne({ slug })
+    assert.equal(itemMainHtml(item, { appOrigin: APP }), '', slug)
+  }
+  // public by its link (published at once, link only): readable, but noindex and no JSON-LD
+  for (const slug of ['my-new-deck', 'link-only-deck']) {
+    const { head, body } = await servePage(world, slug)
+    assert.match(body, /<main id="sb-ssr">/, slug)
+    assert.match(head, /noindex/, slug)
+    assert.deepEqual(jsonLdOf(head), [], slug)
+  }
+})
+
+test('/sitemap.xml lists /library and every crawlable item, never a private, link-only, unindexed or hidden one', async () => {
+  const world = await makeWorld()
+  const candidates = await world.items.find(crawlCandidates()).toArray()
+  const entries = crawlEntries(candidates, { appOrigin: APP })
+  const slugs = entries.map((entry) => entry.slug)
+  for (const slug of [AI.slug, 'launch-war-room', 'sprint-retro', 'indexed-deck']) assert.ok(slugs.includes(slug), slug)
+  for (const slug of OFF_LIMITS) assert.ok(!slugs.includes(slug), slug)
+  // the candidates' selector already leaves out what is not published and the kinds without a page
+  const all = await world.items.find({}).toArray()
+  assert.deepEqual(crawlEntries(all, { appOrigin: APP }).map((e) => e.slug), slugs)
+  for (const item of all.filter((row) => OFF_LIMITS.includes(row.slug))) assert.equal(isCrawlable(item), false, item.slug)
+  const xml = sitemapXml(entries, { appOrigin: APP })
+  assert.match(xml, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/)
+  assert.match(xml, new RegExp(`<url><loc>${APP}/library</loc><lastmod>`))
+  assert.ok(xml.includes(`<loc>${APP}/library/${AI.slug}</loc>`))
+  assert.ok(xml.includes(`<loc>${APP}/library/indexed-deck</loc><lastmod>2026-12-10T12:00:00.000Z</lastmod>`))
+  for (const slug of OFF_LIMITS) assert.ok(!xml.includes(`/library/${slug}<`), slug)
+  // a course hidden while reports are checked leaves at once
+  await world.items.updateOne({ slug: AI.slug }, { $set: { 'course.reports': { hiddenAt: new Date(NOW) } } })
+  assert.ok(!crawlEntries(await world.items.find(crawlCandidates()).toArray(), { appOrigin: APP }).some((e) => e.slug === AI.slug))
+})
+
+async function listen(t, app) {
+  app.use((_req, res) => res.type('html').send('<!doctype html><p>app</p>'))
+  const listening = app.listen(0, '127.0.0.1')
+  await new Promise((resolve) => listening.once('listening', resolve))
+  t.after(() => new Promise((resolve) => listening.close(resolve)))
+  return `http://127.0.0.1:${listening.address().port}`
+}
+
+test('/robots.txt, /sitemap.xml and /library/index.json answer ahead of the app page; a failed read is a 503, never an empty sitemap', async (t) => {
+  const world = await makeWorld()
+  const entries = crawlEntries(await world.items.find(crawlCandidates()).toArray(), { appOrigin: APP })
+  let broken = false
+  const app = express()
+  mountLibraryCrawl(app, { origin: () => APP + '/', entries: async () => { if (broken) throw new Error('down'); return entries } })
+  const base = await listen(t, app)
+  const robots = await fetch(base + CRAWL_PATHS.robots)
+  assert.match(robots.headers.get('content-type'), /^text\/plain/)
+  const robotsBody = await robots.text()
+  assert.equal(robotsBody, robotsText({ appOrigin: APP }))
+  assert.match(robotsBody, /^User-agent: \*\nAllow: \/\n/)
+  assert.ok(robotsBody.includes(`Sitemap: ${APP}/sitemap.xml`))
+  const sitemap = await fetch(base + CRAWL_PATHS.sitemap)
+  assert.equal(sitemap.status, 200)
+  assert.match(sitemap.headers.get('content-type'), /^application\/xml/)
+  assert.equal(await sitemap.text(), sitemapXml(entries, { appOrigin: APP }))
+  const index = await fetch(base + CRAWL_PATHS.index)
+  assert.equal(index.headers.get('access-control-allow-origin'), '*')
+  const json = await index.json()
+  assert.deepEqual(json, JSON.parse(JSON.stringify(libraryIndexJson(entries, { appOrigin: APP }))))
+  assert.equal(json.total, entries.length)
+  const course = json.items.find((entry) => entry.slug === AI.slug)
+  assert.equal(course.type, 'Free course')
+  assert.equal(course.open, `${APP}/library/${AI.slug}/play`)
+  assert.ok(!('stamp' in course))
+  broken = true
+  const down = await fetch(base + CRAWL_PATHS.sitemap)
+  assert.equal(down.status, 503)
+  assert.equal(down.headers.get('cache-control'), 'no-store')
+  // the library page itself (/library) lists each one as a link for a crawler
+  const page = libraryIndexMainHtml(entries, { appOrigin: APP })
+  assert.ok(page.includes(`<a href="${APP}/library/indexed-deck">Indexed deck</a>`))
+  for (const slug of OFF_LIMITS) assert.ok(!page.includes(`/library/${slug}"`), slug)
+})
+
+test("/llms.txt gains the Library section when the library reads, and is the same file as before when it can't", async (t) => {
+  const world = await makeWorld()
+  const entries = crawlEntries(await world.items.find(crawlCandidates()).toArray(), { appOrigin: APP })
+  const section = llmsLibrarySection(entries, { appOrigin: APP })
+  assert.match(section, /^## Library\n/)
+  assert.ok(section.includes(`- [Indexed deck](${APP}/library/indexed-deck): Indexed deck (Presentation)`))
+  assert.ok(section.includes(`${APP}/library/index.json`))
+  for (const slug of OFF_LIMITS) assert.ok(!section.includes(`/library/${slug})`), slug)
+  // a person's words never add a link or Markdown of their own
+  const sneaky = llmsLibrarySection([{ title: 'Hi](https://evil.example) [x', summary: 'see https://evil.example now', url: `${APP}/library/a`, type: 'Slate' }], { appOrigin: APP })
+  assert.ok(!sneaky.includes('evil.example'))
+  let fail = false
+  const app = express()
+  mountAgentDiscovery(app, { origin: () => APP, library: async (at) => { if (fail) throw new Error('down'); return llmsLibrarySection(entries, { appOrigin: at }) } })
+  const base = await listen(t, app)
+  const text = await (await fetch(base + '/llms.txt')).text()
+  assert.equal(text, llmsText(APP, { library: section }))
+  assert.ok(text.startsWith(llmsText(APP).trimEnd()))
+  fail = true
+  assert.equal(await (await fetch(base + '/llms.txt')).text(), llmsText(APP))
+})
+
+// ---- IndexNow ------------------------------------------------------------------------------------------------------
+
+test('IndexNow is on for Cloud production only, unless settings say otherwise; off on a self-hosted server unless set', () => {
+  assert.equal(indexNowOn({ public: { env: 'prod' } }), true)
+  assert.equal(indexNowOn({ public: { env: 'prod' }, seo: { indexNow: { enabled: false } } }), false)
+  for (const env of ['selfhost', 'test', 'stage', 'dev', undefined]) assert.equal(indexNowOn({ public: { env } }), false, env)
+  assert.equal(indexNowOn({ public: { env: 'selfhost' }, seo: { indexNow: { enabled: true } } }), true)
+  assert.equal(configuredKey({ seo: { indexNow: { key: 'abc' } } }), null)
+  assert.equal(configuredKey({ seo: { indexNow: { key: 'test-key-1234' } } }), 'test-key-1234')
+})
+
+test('the key: made once at startup and kept in the settings row, the same for every server; served at /<key>.txt', async (t) => {
+  const rows = libraryCollection()
+  let made = 0
+  const randomBytes = (n) => { made += 1; return Uint8Array.from({ length: n }, (_, i) => (i * 17 + made) % 256) }
+  const [a, b] = await Promise.all([ensureIndexNowKey({ rows, settings: {}, randomBytes }), ensureIndexNowKey({ rows, settings: {}, randomBytes })])
+  assert.match(a, /^[0-9a-f]{32}$/)
+  assert.equal(a, b)
+  assert.equal(rows.docs.filter((row) => row._id === INDEXNOW_ROW).length, 1)
+  assert.equal(await ensureIndexNowKey({ rows, settings: {}, randomBytes }), a)
+  assert.equal(await ensureIndexNowKey({ rows, settings: { seo: { indexNow: { key: 'fixed-key-123' } } }, randomBytes }), 'fixed-key-123')
+  const app = express()
+  mountIndexNowKey(app, { key: async () => a })
+  const base = await listen(t, app)
+  const answer = await fetch(base + keyFilePath(a))
+  assert.equal(answer.status, 200)
+  assert.match(answer.headers.get('content-type'), /^text\/plain/)
+  assert.equal(await answer.text(), a)
+  // any other name goes on to the app
+  assert.match(await (await fetch(base + '/0123456789abcdef.txt')).text(), /<p>app<\/p>/)
+})
+
+test('IndexNow: told about every crawlable page once, then only what was published, changed or taken down; never a private item', async () => {
+  const world = await makeWorld()
+  const rows = libraryCollection()
+  const calls = []
+  let status = 202
+  const fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body), method: init.method }); return { status } }
+  let clock = NOW
+  const entries = async () => crawlEntries(await world.items.find(crawlCandidates()).toArray(), { appOrigin: APP })
+  const indexNow = createIndexNow({ fetch, rows, entries, key: async () => 'k3y-0123456789', origin: () => APP, holder: 'pod-a', now: () => clock })
+  const urlsOf = (call) => call.body.urlList
+
+  // the first round: everything crawlable now
+  const first = await indexNow.run()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, INDEXNOW_ENDPOINT)
+  assert.equal(calls[0].method, 'POST')
+  assert.deepEqual({ ...calls[0].body, urlList: undefined }, { host: 'app.example', key: 'k3y-0123456789', keyLocation: `${APP}/k3y-0123456789.txt`, urlList: undefined })
+  assert.ok(urlsOf(calls[0]).includes(`${APP}/library/indexed-deck`))
+  assert.ok(urlsOf(calls[0]).includes(`${APP}/library/${AI.slug}`))
+  for (const slug of OFF_LIMITS) assert.ok(!urlsOf(calls[0]).includes(`${APP}/library/${slug}`), slug)
+  assert.equal(first.sent, urlsOf(calls[0]).length)
+
+  // nothing changed: nothing sent
+  assert.deepEqual(await indexNow.run(), { sent: 0, urls: [] })
+  assert.equal(calls.length, 1)
+
+  // a person's draft saved, a team item edited, a link-only deck published again: still nothing
+  await world.items.updateOne({ slug: 'secret-draft' }, { $set: { updatedAt: new Date(NOW + 1000), title: 'Secret draft 2' } })
+  await world.items.updateOne({ slug: 'team-only' }, { $set: { updatedAt: new Date(NOW + 1000) } })
+  await world.items.updateOne({ slug: 'link-only-deck' }, { $set: { publishedVersion: 2, updatedAt: new Date(NOW + 1000) } })
+  assert.equal((await indexNow.run()).sent, 0)
+  assert.equal(calls.length, 1)
+
+  // published (approved): sent, with the library page
+  await world.items.updateOne({ slug: 'secret-draft' }, { $set: { status: 'published', publishedAt: new Date(NOW + 2000), updatedAt: new Date(NOW + 2000) } })
+  await indexNow.run()
+  assert.equal(calls.length, 2)
+  assert.deepEqual(urlsOf(calls[1]).sort(), [`${APP}/library`, `${APP}/library/secret-draft`].sort())
+
+  // unpublished: sent once more (the engine reads it again and drops it), then never again
+  await world.items.updateOne({ slug: 'indexed-deck' }, { $set: { status: 'unpublished', updatedAt: new Date(NOW + 3000) } })
+  await indexNow.run()
+  assert.deepEqual(urlsOf(calls[2]).sort(), [`${APP}/library`, `${APP}/library/indexed-deck`].sort())
+  await indexNow.run()
+  assert.equal(calls.length, 3)
+
+  // not accepted (the engine is down): tried again next round, nothing lost
+  await world.items.updateOne({ slug: 'sprint-retro' }, { $set: { publishedVersion: 2, updatedAt: new Date(NOW + 4000) } })
+  status = 503
+  assert.equal((await indexNow.run()).sent, 0)
+  status = 200
+  await indexNow.run()
+  assert.equal(calls.length, 5)
+  assert.deepEqual(urlsOf(calls[4]), urlsOf(calls[3]))
+  assert.ok(urlsOf(calls[4]).includes(`${APP}/library/sprint-retro`))
+
+  // one server at a time: another holds the lease, this one skips; once it lapses, this one goes on
+  await rows.updateOne({ _id: INDEXNOW_ROW }, { $set: { leaseHolder: 'pod-b', leaseUntil: clock + 60_000 } })
+  await world.items.updateOne({ slug: 'sprint-retro' }, { $set: { updatedAt: new Date(NOW + 5000) } })
+  assert.deepEqual(await indexNow.run(), { sent: 0, skipped: 'lease' })
+  clock += 120_000
+  assert.equal((await indexNow.run()).sent, 2)
+})
+
+test('wired: the routes mount ahead of the app page, the page server-renders the item, and every library event nudges IndexNow', () => {
+  const hooks = read('web/app/server/apiHooks.js')
+  assert.match(hooks, /mountAgentDiscovery\(app, \{ origin: [^\n]*library: llmsLibrary \}\)/)
+  assert.match(hooks, /mountSeo\(app\)/)
+  const seo = read('web/app/server/seo/meteor.js')
+  assert.match(seo, /indexNowOn\(Meteor\.settings\)/)
+  assert.match(seo, /mountIndexNowKey\(app/)
+  assert.match(read('web/app/server/library/meteor.js'), /events: nudgingEvents\(raw\(LibraryEvents\)\)/)
+  const startup = read('web/app/server/startup.js')
+  assert.match(startup, /libraryItemHead\(item, \{[^}]*outline \}\)/)
+  assert.match(startup, /if \(pathname === '\/library'\)/)
+})
+
+test('no new client bytes: nothing the browser loads imports the crawl or IndexNow code, and the boot page is unchanged', () => {
+  // every file the client bundle can reach lives under client/ or imports/: none of them names the server-only modules
+  const roots = ['web/app/client', 'web/app/imports']
+  const seen = []
+  for (const root of roots) {
+    for (const entry of readdirSync(new URL(`../${root}`, import.meta.url), { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !/\.(m?jsx?|tsx?)$/.test(entry.name)) continue
+      const text = readFileSync(join(entry.parentPath ?? entry.path, entry.name), 'utf8')
+      if (/from ['"][^'"]*(seo\/library-crawl|seo\/indexnow|seo\/meteor|library\/item-meta)[^'"]*['"]/.test(text)) seen.push(entry.name)
+    }
+  }
+  assert.deepEqual(seen, [])
+  // the <main> and its style are appended by the server to a library page only; the static page gains nothing
+  assert.doesNotMatch(read('web/app/client/main.html'), /sb-ssr/)
+})

@@ -20,6 +20,7 @@ import { mountMobileDiscovery } from './mobile/discovery-meteor'
 import { mountDomainChallenges } from './mcp/domain-challenge.mjs'
 import { mountAgentDiscovery } from './mcp/agent-discovery.mjs'
 import { mountMarketingRedirects } from './seo/marketing-redirects.mjs'
+import { llmsLibrary, mountSeo } from './seo/meteor'
 import { madeWith } from './made-with/meteor'
 import { MADE_WITH_STRIP_PX, MADE_WITH_STRIP_STYLE, madeWithStripHtml } from '../imports/api/common/made-with.mjs'
 import { mountScimRoutes } from './scim/meteor'
@@ -35,7 +36,11 @@ mountMobileDiscovery(app)
 mountDomainChallenges(app, { settings: () => Meteor.settings })
 // /llms.txt and /.well-known/mcp(.json): this server's MCP endpoint and API for an agent that lands
 // here, at this server's own address; ahead of the app's page (which answered them with HTML).
-mountAgentDiscovery(app, { origin: () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl() })
+// Its Library section lists the library's crawlable items (seo/library-crawl.mjs).
+mountAgentDiscovery(app, { origin: () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(), library: llmsLibrary })
+// /robots.txt, /sitemap.xml and /library/index.json: the public library for crawlers and agents, and IndexNow's key file
+// where IndexNow is on (server/seo); ahead of the app's page, which answered them with HTML.
+mountSeo(app)
 // /plans, /pricing, /about and the other marketing addresses: on Cloud a 301 to the slatebox.com page that answers
 // them (the app's page answered 200 with "This page isn't here": soft 404s in Search Console); none on self-host.
 mountMarketingRedirects(app, { settings: () => Meteor.settings })

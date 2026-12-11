@@ -33,6 +33,7 @@ import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
+import { nudgingEvents } from '../seo/meteor'
 
 const raw = (collection) => collection.rawCollection()
 
@@ -92,7 +93,8 @@ export function createAppLibrary(shared) {
   return createLibraryCore({
     items: raw(LibraryItems),
     versions: raw(LibraryVersions),
-    events: raw(LibraryEvents),
+    // every publish, unpublish and index decision writes an event: the sitemap's cache is dropped and IndexNow told soon
+    events: nudgingEvents(raw(LibraryEvents)),
     counters: raw(LibraryCounters),
     slates: raw(Slates),
     saveCore: shared.saveCore,

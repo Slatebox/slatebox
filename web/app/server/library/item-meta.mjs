@@ -11,12 +11,15 @@
 import { presentationMeta } from '../common/presentationMeta.mjs'
 import { courseAuthor, courseCanonical, isIndexable, isOpenCourse, jsonLdText } from '../../imports/api/common/learn/public-catalog.mjs'
 import { isIndexedItem } from '../../imports/api/common/library-model.mjs'
+import { itemJsonLd } from '../seo/library-crawl.mjs'
 
 // A person's item (origin user) has no page on the marketing site (the site keeps pages for Slatebox's own items only),
 // so its canonical is the app's own /library/<slug>; Slatebox's own items keep the site's page (owner 2026-12-06).
 const sitePageFor = (item, siteOrigin) => (siteOrigin && item?.origin !== 'user' ? siteOrigin : null)
 // A presentation or infographic published at once is noindex, nofollow until an administrator indexes it.
 const NOT_INDEXED = '<meta name="robots" content="noindex, nofollow">'
+// the kinds whose page carries itemJsonLd (a course and an infographic have their own; a recipe or an integration none)
+const LD_KINDS = new Set(['slate', 'component', 'presentation'])
 
 export const LIBRARY_PATH = /^\/library\/([^/]+)$/
 
@@ -67,7 +70,7 @@ export function withPageTitle(head, title) {
  * The tags for an item page. `item` is the published row or null; `appOrigin` the app's address; `siteOrigin` the
  * marketing site's (null on a self-hosted install).
  */
-export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = false, coursePage = null, sources = [] }) {
+export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = false, coursePage = null, sources = [], outline = null }) {
   if (!item || item.status !== 'published') return '<meta name="robots" content="noindex">'
   if (item.kind === 'course') return courseHead(item, { appOrigin, siteOrigin, coursePage })
   // An infographic is a slate in the infographic format (§12): its own head (share picture, sources), whatever the
@@ -94,6 +97,9 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = 
       ...(item.publishedAt && { 'article:published_time': new Date(item.publishedAt).toISOString() }),
     }),
     `<link rel="canonical" href="${canonical.replaceAll('"', '&quot;')}">`,
+    // an indexed slate, component or presentation names itself to search engines and agents as a course and an
+    // infographic do: PresentationDigitalDocument or CreativeWork (seo/library-crawl.mjs itemJsonLd), its parts the outline's
+    ...(held.length || !LD_KINDS.has(item.kind) ? [] : [`<script type="application/ld+json">${jsonLdText(itemJsonLd(item, { appOrigin: app, canonical, outline }))}</script>`]),
   ].join('\n')
 }
 

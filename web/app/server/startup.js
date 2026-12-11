@@ -13,6 +13,8 @@ import { publicSources } from '../imports/api/common/infographics/public-sources
 import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
+import { itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
+import { libraryCrawlEntries, libraryItemOutline } from './seo/meteor'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { publishedDeckOf } from './methods/presentations'
 import { LibraryItems, LibraryVersions } from '../imports/api/common/models'
@@ -263,6 +265,14 @@ onPageLoad(async (sink) => {
     return
   }
 
+  // /library: the crawlable items as links, for a crawler or an agent that never runs the app (hidden once it draws)
+  if (pathname === '/library') {
+    appendDefaults(sink)
+    const entries = await libraryCrawlEntries().catch(() => null)
+    if (entries) sink.appendToBody(libraryIndexMainHtml(entries, { appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }))
+    return
+  }
+
   // A library item's page: its title, summary and author for share previews, and the marketing site's copy as the
   // canonical page (server/library/item-meta.mjs). Unpublished or unknown items are noindex.
   const librarySlug = librarySlugOf(pathname)
@@ -270,7 +280,7 @@ onPageLoad(async (sink) => {
     appendDefaults(sink)
     try {
       const item = await LibraryItems.findOneAsync({ slug: librarySlug, status: 'published' },
-        { fields: { slug: 1, status: 1, kind: 1, format: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1, publishedVersion: 1, pinnedVersion: 1, course: 1, listing: 1, license: 1 } })
+        { fields: { slug: 1, status: 1, kind: 1, format: 1, origin: 1, title: 1, summary: 1, description: 1, authorName: 1, publishedAt: 1, updatedAt: 1, publishedVersion: 1, pinnedVersion: 1, course: 1, listing: 1, license: 1 } })
       const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
       const siteOrigin = Meteor.settings.public.env === 'selfhost' ? null : (Meteor.settings.public.marketingOrigin || 'https://slatebox.com')
       // a course's page also carries its Course JSON-LD when indexable (courses.page, the same answer the site renders)
@@ -282,7 +292,12 @@ onPageLoad(async (sink) => {
         ? await LibraryVersions.findOneAsync({ itemId: item._id, n: served }, { fields: { 'content.sources': 1, 'content.slate.options.infographic': 1 } })
           .then((row) => (Array.isArray(row?.content?.sources) && row.content.sources.length ? row.content.sources : publicSources(row?.content?.slate?.options?.infographic))).catch(() => [])
         : []
-      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: libraryInfographicsHere(), coursePage, sources }))
+      // what it holds in plain words (a course's stops, a deck's steps, a slate's notes): its JSON-LD's parts and the page
+      // a crawler or an agent reads without running the app (seo/library-crawl.mjs); hidden once the app draws
+      const outline = item ? await libraryItemOutline(item).catch(() => null) : null
+      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: libraryInfographicsHere(), coursePage, sources, outline }))
+      const main = item ? itemMainHtml(item, { appOrigin, outline }) : ''
+      if (main) sink.appendToBody(main)
       // the document's <title> names the item too (search results, an agent's citation), the same words as its og:title
       const title = libraryItemTitle(item)
       if (title && sink.request) pageTitles.set(sink.request, title)
