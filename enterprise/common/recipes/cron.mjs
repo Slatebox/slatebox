@@ -164,7 +164,22 @@ export function nextAfter(expression, tz = 'UTC', from = Date.now()) {
       t += (60 - p.minute) * MINUTE
       continue
     }
-    if (!cron.minute.has(p.minute) || secondTime(cron, t, p, tz)) {
+    if (!cron.minute.has(p.minute)) {
+      // straight to the next minute it names in this hour, else to the top of the next hour, when the clock reads
+      // exactly that there (no change of the clocks between, so no minute skipped could be one the walk stops at);
+      // else one minute, as before (Chatham's clocks change at :45). 2026-12-11: walking minute by minute cost a phone
+      // 0.6 s at each page's start, checking the recipes' schedules.
+      let m = p.minute + 1
+      while (m < 60 && !cron.minute.has(m)) m += 1
+      const to = t + (m - p.minute) * MINUTE
+      const q = localParts(to, tz)
+      const landed = m < 60
+        ? q.day === p.day && q.hour === p.hour && q.minute === m
+        : q.minute === 0 && q.hour === (p.hour + 1) % 24
+      t = landed ? to : t + MINUTE
+      continue
+    }
+    if (secondTime(cron, t, p, tz)) {
       t += MINUTE
       continue
     }

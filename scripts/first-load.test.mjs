@@ -10,6 +10,9 @@ import { HOME_CHUNKS, SLATE_CHUNKS, afterFirstSlate, opensHome, opensSlate, pref
 import { JOBS, STORAGE_KEY } from '../web/app/imports/api/common/first-slate.mjs'
 import { START_SAVE_KEY, creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
 import { NEW_SHELL_WORDS, newShellHtml, newShellScript, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
+import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
+import { PAINT_BUDGET, firstPaintOf, paintBudget } from './public-paint-budget.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
@@ -213,7 +216,11 @@ function fakeWindow(pathname) {
     drawn: false,
     svgOnly: false,
     picker: false,
+    ssr: false,
+    classes: new Set(),
     document: {
+      getElementById: (id) => (id === 'sb-ssr' && win.ssr ? {} : null),
+      documentElement: { classList: { add: (c) => win.classes.add(c), contains: (c) => win.classes.has(c) } },
       querySelector: (sel) => {
         if (sel === '[data-start-talk]') return win.picker ? {} : null
         return sel === '#slateCanvas svg' && (win.drawn || win.svgOnly) ? { querySelectorAll: () => ({ length: win.drawn ? 200 : 3 }) } : null
@@ -309,6 +316,156 @@ test('a key or a click before the slate draws loads it at once; without a slate 
   slow.advance(2000)
   slow.restore()
   assert.equal(late, 1)
+})
+
+// ---------- Public pages served with their words (public pages first paint, 2026-12-11) ----------
+
+test('the library, an item page or /courses with the server page: the enterprise chunk waits until the app has drawn the page', () => {
+  const win = fakeWindow('/library/your-first-week-here')
+  win.ssr = true
+  let runs = 0
+  afterFirstSlate(win, () => runs++)
+  win.advance(5000)
+  assert.equal(runs, 0, 'the page has not drawn: its own chunk has the link to itself')
+  markPageDrawn(win.document)
+  win.advance(300)
+  win.press('keydown')
+  win.advance(20000)
+  win.restore()
+  assert.equal(runs, 1)
+  assert.equal(win.listening(), 0)
+})
+
+test('a server page that never says it drew still gets the chunk after the wait, and a key or click loads it at once', () => {
+  const slow = fakeWindow('/courses')
+  slow.ssr = true
+  let late = 0
+  afterFirstSlate(slow, () => late++, { wait: 15000 })
+  slow.advance(14000)
+  assert.equal(late, 0)
+  slow.advance(2000)
+  slow.restore()
+  assert.equal(late, 1)
+  const pressed = fakeWindow('/library')
+  pressed.ssr = true
+  let runs = 0
+  afterFirstSlate(pressed, () => runs++)
+  pressed.advance(500)
+  pressed.press('pointerdown')
+  pressed.restore()
+  assert.equal(runs, 1)
+})
+
+test('a page drawn already, or one without the server page, loads the chunk at once', () => {
+  const drawn = fakeWindow('/library')
+  drawn.ssr = true
+  markPageDrawn(drawn.document)
+  let runs = 0
+  afterFirstSlate(drawn, () => runs++)
+  drawn.restore()
+  assert.equal(runs, 1)
+  const plain = fakeWindow('/courses/mine')
+  afterFirstSlate(plain, () => runs++)
+  plain.restore()
+  assert.equal(runs, 2)
+})
+
+test('page-drawn: the class on <html>, idempotent, and the 12 s safety net', () => {
+  const win = fakeWindow('/library/x')
+  win.ssr = true
+  assert.equal(hasServerPage(win.document), true)
+  assert.equal(hasServerPage({ getElementById: () => null }), false)
+  assert.equal(pageDrawn(win.document), false)
+  const cancel = handOffAfter(win)
+  win.advance(11000)
+  assert.equal(pageDrawn(win.document), false)
+  win.advance(1500)
+  assert.equal(pageDrawn(win.document), true)
+  assert.deepEqual([...win.classes], [DRAWN_CLASS])
+  markPageDrawn(win.document)
+  assert.equal(win.classes.size, 1)
+  cancel()
+  const kept = fakeWindow('/library/y')
+  handOffAfter(kept)()
+  kept.advance(20000)
+  kept.restore()
+  win.restore()
+  assert.equal(pageDrawn(kept.document), false, 'cancelled: the page itself decides')
+  // nothing breaks without a document (server, tests)
+  markPageDrawn(null)
+  assert.equal(pageDrawn(null), false)
+})
+
+test('the app hands off from the server page: leaving the first address or 12 s, and the root renders in a transition', () => {
+  const main = read('client/main.jsx')
+  assert.match(main, /function ServerPageHandOff\(\) \{[\s\S]*?useEffect\(\(\) => handOffAfter\(window\), \[\]\)[\s\S]*?if \(pathname !== first\.current\) markPageDrawn\(\)/)
+  assert.match(main, /startTransition\(\(\) => \{\s+root\.render\(/)
+})
+
+test('a visitor with no session subscribes to nothing the server would answer with nothing (slate access, system messages)', () => {
+  assert.match(read('imports/ui/Main.jsx'), /if \(Meteor\.userId\(\)\) Meteor\.subscribe\(CONSTANTS\.publications\.slateAccess, \{\}\)/)
+  assert.match(read('imports/ui/components/MessageListener.jsx'), /if \(Meteor\.userId\(\)\) \{\s+Meteor\.subscribe\(CONSTANTS\.publications\.messages,/)
+  // and the server indeed answers a visitor with nothing (so skipping is no change for them)
+  const pubs = read('server/publications.js')
+  assert.match(pubs, /publications\.slateAccess, function \(\) \{\s+if \(this\.userId\) \{[\s\S]*?\}\s+this\.ready\(\)/)
+  assert.match(pubs, /publications\.messages, async function \(opts\) \{\s+if \(!this\.userId \|\|/)
+})
+
+// ---------- The first-paint budget of the public pages (scripts/public-paint-budget.mjs) ----------
+
+// The page as Meteor serves it: its stylesheet first in the head, then client/main.html's head and anything the server
+// appends; the static body, what onPageLoad appends, then the runtime config and the app's one script at the end.
+function served(appended) {
+  const head = /<head>([\s\S]*?)<\/head>/.exec(html)[1]
+  const body = /<body>([\s\S]*?)<\/body>/.exec(html)[1]
+  return '<!DOCTYPE html>\n<html>\n<head>\n<link rel="stylesheet" type="text/css" class="__meteor-css__" href="/app.css?meteor_css_resource=true">'
+    + head + '</head>\n<body>' + body + appended
+    + '<script type="text/javascript">__meteor_runtime_config__ = {}</script><script type="text/javascript" src="/app.js?meteor_js_resource=true"></script></body></html>'
+}
+const APP_ORIGIN = 'https://app.example'
+const ITEM = { _id: 'i1', kind: 'slate', origin: 'builtin', status: 'published', slug: 'sprint-retro', title: 'Sprint retro', summary: 'What went well, what did not, and what to try next.', publishedAt: new Date('2026-12-01'), updatedAt: new Date('2026-12-02') }
+const ENTRIES = [
+  { kind: 'course', type: 'Free course', url: `${APP_ORIGIN}/library/ai-2010-2026`, title: 'AI from 2010 to 2026', summary: 'Sixteen years in twelve stops.' },
+  { kind: 'slate', type: 'Slate', url: `${APP_ORIGIN}/library/sprint-retro`, title: 'Sprint retro', summary: 'What went well.' },
+]
+
+test('budget: the library, an item page and /courses paint their words from the HTML, over the splash, with 2 blocking requests', () => {
+  const pages = {
+    item: served(itemMainHtml(ITEM, { appOrigin: APP_ORIGIN }) + SSR_SCRIPT),
+    library: served(libraryIndexMainHtml(ENTRIES, { appOrigin: APP_ORIGIN }) + SSR_SCRIPT),
+    courses: served(coursesMainHtml(ENTRIES) + SSR_SCRIPT),
+  }
+  for (const [name, page] of Object.entries(pages)) {
+    const paint = firstPaintOf(page)
+    assert.equal(paint.lcpInHtml, true, name)
+    assert.equal(paint.coversSplash, true, name)
+    // the app's stylesheet and the fonts, nothing else: the app's script comes after the words
+    assert.deepEqual(paint.blocking, ['/app.css?meteor_css_resource=true', '/fonts/fonts.css'], name)
+    const verdict = paintBudget(page, { '/fonts/fonts.css': 1400, '/app.css?meteor_css_resource=true': 600 })
+    assert.deepEqual(verdict.problems, [], name)
+    assert.ok(verdict.criticalBytesBr <= PAINT_BUDGET.criticalBytesBr, `${name}: ${verdict.criticalBytesBr} B`)
+  }
+})
+
+test('budget: it fails a page whose words wait for the app, sit under the splash, or wait behind a script', () => {
+  // no server page (how /courses was served before 2026-12-11): the words come from the app's 540 KB script
+  const bare = paintBudget(served(''), { '/app.js?meteor_js_resource=true': 542_317 })
+  assert.equal(bare.ok, false)
+  assert.ok(bare.problems.some((p) => /not in the HTML/.test(p)))
+  assert.ok(bare.problems.some((p) => /on the first paint's path/.test(p)), bare.problems.join('; '))
+  // the page as it was: under the splash, hidden as soon as the app's shell drew
+  const under = itemMainHtml(ITEM, { appOrigin: APP_ORIGIN })
+    .replace(/#sb-ssr\{position:fixed;inset:0;z-index:2;/, '#sb-ssr{position:absolute;inset:0;')
+    .replace('html.sb-drawn #sb-ssr{display:none}', '#react-target:not(:empty)~#sb-ssr{display:none}')
+  assert.ok(paintBudget(served(under)).problems.some((p) => /under the boot splash/.test(p)))
+  // a script in the head that holds the parser, or one more stylesheet past the budget
+  const scripted = served(itemMainHtml(ITEM, { appOrigin: APP_ORIGIN })).replace('</head>', '<script src="/slow.js"></script><link rel="stylesheet" href="/b.css"></head>')
+  const verdict = paintBudget(scripted)
+  assert.deepEqual(verdict.blocking, ['/app.css?meteor_css_resource=true', '/fonts/fonts.css', '/b.css', '/slow.js'])
+  assert.ok(verdict.problems.some((p) => /4 requests block the first paint/.test(p)))
+  // async, defer, module and print stylesheets do not block
+  const fine = served(itemMainHtml(ITEM, { appOrigin: APP_ORIGIN })).replace('</head>', '<script async src="/a.js"></script><script defer src="/d.js"></script><script type="module" src="/m.js"></script><link rel="stylesheet" media="print" href="/p.css"></head>')
+  assert.equal(paintBudget(fine).blocking.length, 2)
 })
 
 test('client/enterprise.js defers only where enterprise code is unlocked', () => {

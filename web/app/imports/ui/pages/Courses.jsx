@@ -19,6 +19,7 @@ import BadgesEarned from '../components/learn/catalog/BadgesEarned'
 import {
   EMPTY_ALL, PAGE_LINE, PAGE_TITLE, SEARCH_LABEL, catalogInput, catalogQuery, countLine, emptyFiltered, filteredHeading, isFiltered, readCatalogQuery,
 } from '../components/learn/catalog/catalogCopy.mjs'
+import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 
 const GRID = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', xl: 'repeat(4, minmax(0, 1fr))' } }
 
@@ -39,6 +40,9 @@ export default function Courses() {
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
   const key = catalogQuery(filters)
+  // the server's list of courses (its words in the HTML) gives way once the shelves or a list are here (page-drawn.mjs)
+  const shown = Boolean(home || list || error)
+  useEffect(() => { if (shown) markPageDrawn() }, [shown])
 
   const setFilters = useCallback((next) => {
     navigate({ search: catalogQuery({ ...filters, ...next }) }, { replace: false })

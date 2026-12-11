@@ -19,6 +19,8 @@ import {
   COURSE_TABS, courseActions, coursePlayerPath, enrollmentProgress, overviewChapters, pathBands, pathTrack, resumePlace, tabA11y, tabFromHash, tabHash,
 } from '../web/app/imports/ui/components/learn/coursePage/coursePageModel.mjs'
 import { COURSE_COPY, forkErrorText } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
+import { inlineHeroArt } from '../web/app/imports/ui/components/learn/coursePage/heroArt.mjs'
+import { SCENES, paintTokens } from '../web/app/imports/api/common/infographics/kit/index.mjs'
 
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const AI = entryOf('ai-2010-2026')
@@ -299,11 +301,33 @@ test('on a phone the page stacks (hero, tabs, content) and Start course is there
 test('the hero art is our own illustration kit, loaded after the page, decorative, in the era\'s colors; no font host', () => {
   const art = page('CourseHeroArt.jsx')
   assert.match(art, /import\('\.\.\/\.\.\/\.\.\/\.\.\/api\/common\/infographics\/kit\/index\.mjs'\)/)
-  assert.match(art, /alt="" aria-hidden="true"/)
+  // decorative, and drawn inline, never as an image (an <img> painted this late was the page's largest paint: LCP 9-10 s)
+  assert.match(art, /aria-hidden="true"/)
+  assert.doesNotMatch(art, /component="img"|data:image|<img/)
+  assert.match(art, /dangerouslySetInnerHTML=\{\{ __html: markup \}\}/)
+  assert.match(art, /setMarkup\(inlineHeroArt\(svg, prefix\)\)/)
+  assert.match(art, /const prefix = useId\(\)/)
   // a picker scene or one drawn for the courses (kit sceneById)
   assert.match(art, /paintTokens\(kit\.sceneById\(id\)\.svg, artTokens\(palette\)\)/)
   for (const file of ['CoursePage.jsx', 'CourseHero.jsx', 'CourseOverviewStage.jsx', 'CoursePathTrack.jsx', 'CourseAbout.jsx', 'courseTheme.mjs']) {
     assert.doesNotMatch(page(file), /fonts\.googleapis|fonts\.gstatic|use\.typekit|<link /, `${file}: faces from /fonts only`)
+  }
+})
+
+test('inline hero art: each copy has its own ids, every reference stays inside it, no title, hidden, and it covers its box', () => {
+  for (const scene of Object.values(SCENES)) {
+    const painted = paintTokens(scene.svg, {})
+    const a = inlineHeroArt(painted, ':r1:')
+    const b = inlineHeroArt(painted, ':r2:')
+    const ids = (svg) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])
+    const refs = (svg) => [...svg.matchAll(/url\(#([^)]+)\)|href="#([^"]+)"/g)].map((m) => m[1] || m[2])
+    assert.equal(ids(a).length, ids(painted).length, scene.id)
+    for (const ref of refs(a)) assert.ok(ids(a).includes(ref), `${scene.id}: ${ref} is its own`)
+    assert.ok(ids(a).every((id) => id.startsWith('ar1-')), scene.id)
+    assert.ok(!ids(a).some((id) => ids(b).includes(id)), `${scene.id}: two copies on one page share no id`)
+    assert.doesNotMatch(a, /<title>/, scene.id)
+    assert.match(a, /^<svg width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"/, scene.id)
+    assert.doesNotMatch(a, /<script|<foreignObject|\son[a-z]+=/i, `${scene.id}: our own art, nothing that runs`)
   }
 })
 

@@ -5,7 +5,7 @@ import './arch-pin'
 // the line is hovered or selected, a culled note is out of paint, shadows rest while the view moves. Without it every
 // line's ends showed and caught the pointer (owner report 2026-12-07, group-edit).
 import 'slateboxjs/dist/slateboxjs.css'
-import React, { Suspense, lazy, useEffect, useRef } from 'react'
+import React, { Suspense, lazy, startTransition, useEffect, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { createRoot } from 'react-dom/client'
 import { Provider, useAtom } from 'jotai'
@@ -39,6 +39,7 @@ import GrowthBeacon from '../imports/ui/components/GrowthBeacon'
 // Continue with Google / GitHub / Microsoft: its login hooks load with the page, before a redirect's login ends
 import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
+import { handOffAfter, markPageDrawn } from '../imports/api/client/page-drawn.mjs'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
 // Loads the enterprise/ browser chunk after start where the server says it runs (Cloud, and every
@@ -123,6 +124,17 @@ function CreationEntry({ alias = false }) {
   return <GuestStartGate>{route === 'first' ? <FirstSlate /> : <GetStarted />}</GuestStartGate>
 }
 
+// The server's own page (/library, an item's page, /courses: server/seo/library-crawl.mjs) stays on screen until the
+// app has drawn that page (each marks it, page-drawn.mjs). This is the safety net: leaving the first address hands
+// off at once, and nothing keeps it longer than 12 s.
+function ServerPageHandOff() {
+  const { pathname } = useLocation()
+  const first = useRef(pathname)
+  useEffect(() => handOffAfter(window), [])
+  useEffect(() => { if (pathname !== first.current) markPageDrawn() }, [pathname])
+  return null
+}
+
 // New AppWrapper component
 function AppWrapper() {
   const [message, setGlobalMessage] = useAtom(globalMessage)
@@ -187,6 +199,7 @@ function AppWrapper() {
         </Alert>
       </Snackbar>
       <Router>
+        <ServerPageHandOff />
         <SsoGate />
         {/* On a phone: viewing only, and the app is where slates are made (once, until dismissed). */}
         <PhoneAppBanner />
@@ -230,14 +243,18 @@ Meteor.startup(() => {
   //   hostUrl: `${Meteor.settings.public.baseUrl}/`,
   // })
   const root = createRoot(document.querySelector('#react-target'))
-  root.render(
-    <Provider>
-      <ThemeProvider theme={sbTheme} defaultMode="light">
-        <CssBaseline />
-        <AppWrapper />
-      </ThemeProvider>
-    </Provider>
-  )
+  // The first render as a transition: React draws the app in slices that yield to the browser (a phone's main thread
+  // was blocked for one long task here), and the page the server sent stays readable meanwhile.
+  startTransition(() => {
+    root.render(
+      <Provider>
+        <ThemeProvider theme={sbTheme} defaultMode="light">
+          <CssBaseline />
+          <AppWrapper />
+        </ThemeProvider>
+      </Provider>
+    )
+  })
   registerOffline()
 
   // swallow debug messages

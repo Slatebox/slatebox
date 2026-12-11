@@ -13,7 +13,7 @@ import { publicSources } from '../imports/api/common/infographics/public-sources
 import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
-import { itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
+import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
 import { newShellHtml, servesNewShell } from './first-load/new-shell.mjs'
 import { libraryCrawlEntries, libraryItemOutline } from './seo/meteor'
 import { deckSlateFields, oembed } from './oembed/meteor'
@@ -266,11 +266,22 @@ onPageLoad(async (sink) => {
     return
   }
 
-  // /library: the crawlable items as links, for a crawler or an agent that never runs the app (hidden once it draws)
+  // /library: the crawlable items as links, for a crawler or an agent that never runs the app, and what a person reads
+  // while the app loads (hidden once it has drawn the page: seo/library-crawl.mjs SSR_STYLE)
   if (pathname === '/library') {
     appendDefaults(sink)
     const entries = await libraryCrawlEntries().catch(() => null)
-    if (entries) sink.appendToBody(libraryIndexMainHtml(entries, { appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }))
+    if (entries) sink.appendToBody(libraryIndexMainHtml(entries, { appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }) + SSR_SCRIPT)
+    return
+  }
+
+  // /courses: the public courses as links, read while the catalog loads (not indexed: coursesAppHead's noindex stays)
+  if (pathname === '/courses') {
+    appendDefaults(sink)
+    sink.appendToHead(coursesAppHead(pathname))
+    const entries = await libraryCrawlEntries().catch(() => null)
+    const main = entries ? coursesMainHtml(entries) : ''
+    if (main) sink.appendToBody(main + SSR_SCRIPT)
     return
   }
 
@@ -298,7 +309,7 @@ onPageLoad(async (sink) => {
       const outline = item ? await libraryItemOutline(item).catch(() => null) : null
       sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: libraryInfographicsHere(), coursePage, sources, outline }))
       const main = item ? itemMainHtml(item, { appOrigin, outline }) : ''
-      if (main) sink.appendToBody(main)
+      if (main) sink.appendToBody(main + SSR_SCRIPT)
       // the document's <title> names the item too (search results, an agent's citation), the same words as its og:title
       const title = libraryItemTitle(item)
       if (title && sink.request) pageTitles.set(sink.request, title)
