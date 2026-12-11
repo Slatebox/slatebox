@@ -8,8 +8,8 @@
 //   pending  suggested, not answered yet: it shows on the confirm card (the Integrations page and Ask Slatebox) only
 //   kept     the person kept it: the place shows a row for it, on slates where they invited that agent
 //   notNow   the person said Not now (or removed it later): never offered again unless the tool changes
-// A kept row runs nothing by itself: it opens Ask Slatebox replying to that agent (runs 'ask'), where its changes
-// wait on cards like any ask. A tool whose definition changed since it was kept is not kept any more (its hash is
+// A kept row runs nothing by itself: it opens Ask Slatebox replying to that agent (runs 'ask'), where that agent
+// is asked like any ask. A tool whose definition changed since it was kept is not kept any more (its hash is
 // part of the choice): the person looks at it again. Destructive tools are never suggested (suggestPlaces).
 // Pure: shared by the server (places.suggested, places.keepSuggested, places.notNowSuggested, places.list) and the
 // app (the confirm card).
@@ -146,7 +146,7 @@ export function confirmWords(name, pending) {
     about: places === 1
       ? `${who} has ${n === 1 ? 'a tool that fits' : 'tools that fit'} one place in Slatebox. Nothing shows there until you keep ${n === 1 ? 'it' : 'them'}.`
       : `${who} has tools that fit ${places} places in Slatebox. Nothing shows there until you keep them.`,
-    how: `A kept place opens Ask Slatebox, replying to ${who}, on slates where you invited it. Its changes still wait for your approval.`,
+    how: `A kept place opens Ask Slatebox, replying to ${who}, on slates where you invited it. Nothing runs until you ask.`,
     keep: (count) => (count === 0 ? 'Keep' : count === n ? (n === 1 ? 'Keep' : 'Keep all') : `Keep ${count}`),
     notNow: 'Not now',
   }

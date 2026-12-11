@@ -198,6 +198,8 @@ test('Not now is remembered on the integration: the chat card does not ask again
   const again = await w.service.placesKeepSuggested(w.ada, { integrationId: 'iAcme', keys: ['export.saveTo|upload_file'], rest: 'leave' })
   assert.deepEqual(again.suggestions.map((s) => s.state), ['notNow', 'notNow', 'kept', 'notNow'])
   assert.deepEqual((await customRows(w, 'export.saveTo')).map((r) => r.label), ['Ask Acme: upload file'])
+  // Save to by name (Ask Slatebox's "save to Acme") never answers with it: it saves nothing itself
+  await assert.rejects(w.service.placesSaveTo(w.ada, { shareId: 'shareP', to: 'Acme', check: true }), refusal('not_found'))
   // Remove: back to Not now, gone from the place
   await w.service.placesNotNowSuggested(w.ada, { integrationId: 'iAcme', keys: ['export.saveTo|upload_file'] })
   assert.deepEqual(await customRows(w, 'export.saveTo'), [])
