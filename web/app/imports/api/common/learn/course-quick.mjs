@@ -113,8 +113,10 @@ export function withQuick(script, ids = deriveQuick(script)) {
  * null (the course has no quick run, or no finale to end it on).
  */
 export function quickTour(tour, script) {
-  // the compiler's pick (tour.quick: the marks, or the run it picked and taught first), else the script's own
-  const ids = new Set(list(tour?.quick).length ? tour.quick : quickSteps(script))
+  // the compiler's pick (tour.quick: the marks, or the run it picked and taught first), else the script's own marks.
+  // Never a fresh deriveQuick here: that pick was not measured for teach before you test (course-quick-teach.mjs), so a
+  // course published before quick runs existed (no tour.quick, no marks) plays no quick run rather than an untaught one.
+  const ids = new Set(list(tour?.quick).length ? tour.quick : markedQuick(script))
   if (!ids.size) return null
   const stops = list(tour?.steps)
   const finale = [...stops].reverse().find((s) => s?.kind === 'finale')
@@ -129,6 +131,13 @@ export const quickStopCount = (script) => {
   const ids = quickSteps(script)
   return ids.length ? ids.length + (list(script?.steps).some((s) => s?.kind === 'finale') ? 1 : 0) : 0
 }
+
+/**
+ * Whether a published course offers its quick run: the run is stored with it (quick: true on its script's steps, which
+ * the library scripts mark and the publisher writes from the compiler's taught pick). A course published before quick
+ * runs marks none and offers none until it is published again (quickTour plays nothing for it either).
+ */
+export const offersQuick = (script) => markedQuick(script).length > 0
 
 /** Where a course's quick run plays (the player's ?run=quick). */
 export const quickRunPath = (slug) => `/library/${encodeURIComponent(String(slug ?? ''))}/play?run=quick`

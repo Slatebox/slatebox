@@ -20,7 +20,7 @@ import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-cou
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { courseQuality, estimateMinutes, quickItem, quickMinutes } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
-  QUICK_LIMITS, QUICK_WORDS, asksQuick, deriveQuick, fullCoursePath, markedQuick, quickRun, quickRunPath, quickRunUrl, quickStopCount, quickSteps, quickTour, wantsQuick, withQuick,
+  QUICK_LIMITS, QUICK_WORDS, asksQuick, deriveQuick, fullCoursePath, markedQuick, offersQuick, quickRun, quickRunPath, quickRunUrl, quickStopCount, quickSteps, quickTour, wantsQuick, withQuick,
 } from '../web/app/imports/api/common/learn/course-quick.mjs'
 import { quickTeachProblems, taughtQuick } from '../web/app/imports/api/common/learn/course-quick-teach.mjs'
 import { validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
@@ -246,6 +246,18 @@ test('the deck keeps the quick run: courseTourDeck carries tour.quick, the deck 
   const { learn: _learn, ...plainDeck } = deck
   assert.equal(sanitizeBakedDeck(structuredClone(plainDeck)).quick, undefined, 'a deck that is no course tour never gains it')
   assert.deepEqual(quickTour({ ...c.tour, quick: deck.quick }, unmarked(SEC)).steps.map((s) => s.id), quickTour(c.tour, SEC.script).steps.map((s) => s.id), 'the tour\'s pick plays where the script marks none')
+})
+
+test('a course published before quick runs (no tour.quick, no marks) offers and plays none: never an unmeasured pick', () => {
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const c = compiled(SEC)
+  const old = unmarked(SEC)
+  assert.ok(deriveQuick(old).length > 0, 'a fresh pick exists, but it was never measured for teach before you test')
+  assert.equal(quickTour({ ...c.tour, quick: undefined }, old), null, 'the player plays the full course instead')
+  assert.equal(offersQuick(old), false, 'the course page offers no quick run it would not play')
+  assert.equal(offersQuick(SEC.script), true)
+  const page = read('web/app/imports/ui/components/learn/coursePage/CoursePage.jsx')
+  assert.match(page, /const quick = useMemo\(\(\) => offersQuick\(script\), \[script\]\)/)
 })
 
 // ---- 4. the publish answer and the CLI name the link -----------------------------------------------------------------

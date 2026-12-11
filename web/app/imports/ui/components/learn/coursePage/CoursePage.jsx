@@ -12,7 +12,7 @@ import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import CourseReportDialog from './CourseReportDialog'
 import { canReport } from './courseModeration.mjs'
 import CourseHero from './CourseHero'
-import { quickRunPath, quickSteps } from '../../../../api/common/learn/course-quick.mjs'
+import { offersQuick, quickRunPath } from '../../../../api/common/learn/course-quick.mjs'
 import { CourseTabList, CourseTabPanel } from './CourseTabs'
 import CourseOverviewStage from './CourseOverviewStage'
 import CoursePathTrack from './CoursePathTrack'
@@ -69,8 +69,9 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
   const track = useMemo(() => pathTrack({ content, script, progress }), [content, script, progress])
   const chapters = useMemo(() => overviewChapters({ content, script, item }), [content, script, item])
   const place = progress && !progress.complete ? resumePlace(content, progress, script) : null
-  // a course over 20 steps offers its quick run beside the full course (course-quick.mjs)
-  const quick = useMemo(() => quickSteps(script).length > 0, [script])
+  // a course over 20 steps offers its quick run beside the full course (course-quick.mjs): the run stored with it, the
+  // same one the player plays (never a fresh pick the player would not play)
+  const quick = useMemo(() => offersQuick(script), [script])
   const actions = courseActions({ progress, place, signedIn, guest, phone, quick })
 
   const [reporting, setReporting] = useState(false)
