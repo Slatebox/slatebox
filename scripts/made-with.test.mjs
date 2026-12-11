@@ -4,8 +4,8 @@
 //   a frame; rel noopener);
 // - who sees it: an embed always; a share link, a published presentation, a live follow, a library item and a course
 //   for anyone outside the slate's team; never the owner or their team on their own canvas, nor a course's author;
-// - Cloud always shows it; a self-hosted server only once its administrator turns it on, nobody else may, and the
-//   admin copy says nothing about prices, plans or payments;
+// - Cloud always shows it; a self-hosted server until its administrator hides it (owner 2026-11-27, kept 2026-12-11),
+//   nobody else may, and the admin copy says nothing about prices, plans or payments;
 // - every shared surface draws it: the canvas, presentations, follow, library items and their full view, courses,
 //   certificates (/verify) and Join by phone (/j);
 // - the funnel counts it: source 'made-with', campaign the surface; the found-us card guesses "A shared slate";
@@ -92,7 +92,7 @@ test('who sees it: a viewer who is not a member; never the owner, their team, an
   assert.equal(show({ surface: 'library' }), true)
   assert.equal(show({ surface: 'course' }), true, 'a learner')
   assert.equal(show({ surface: 'course', isOwner: true }), false, 'the course\'s author')
-  assert.equal(show({ surface: 'share', enabled: false }), false, 'a self-hosted server that has not turned it on')
+  assert.equal(show({ surface: 'share', enabled: false }), false, 'a self-hosted server whose administrator hid it')
   assert.equal(show({ surface: 'embed', enabled: false }), false)
   assert.equal(show({ surface: 'editor' }), false, 'no surface outside the list')
   assert.equal(show({ surface: 'share', editing: true }), false, 'a member of the slate editing through an edit link')
@@ -102,13 +102,13 @@ test('who sees it: a viewer who is not a member; never the owner, their team, an
   assert.equal(made.canvasSurface({}), 'share')
 })
 
-test('Cloud always shows it; a self-hosted server only once its administrator turns it on', () => {
+test('Cloud always shows it; a self-hosted server shows it until its administrator hides it (owner decision 2026-12-11)', () => {
   assert.deepEqual(made.madeWithPolicy({ cloud: true, hidden: true }), { enabled: true, canHide: false })
   assert.deepEqual(made.madeWithPolicy({ cloud: true }), { enabled: true, canHide: false })
-  assert.deepEqual(made.madeWithPolicy({ cloud: false }), { enabled: false, canHide: true }, 'off by default on a self-hosted server')
-  assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: true }), { enabled: false, canHide: true })
-  assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: false }), { enabled: true, canHide: true }, 'turned on')
-  assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: 'no' }), { enabled: false, canHide: true }, 'only false turns it on')
+  assert.deepEqual(made.madeWithPolicy({ cloud: false }), { enabled: true, canHide: true }, 'on by default on a self-hosted server')
+  assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: true }), { enabled: false, canHide: true }, 'hidden by the administrator')
+  assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: false }), { enabled: true, canHide: true }, 'shown again')
+  assert.deepEqual(made.madeWithPolicy({ cloud: false, hidden: 'no' }), { enabled: true, canHide: true }, 'only true hides it')
 })
 
 function memoryRows(start = null) {
@@ -130,26 +130,28 @@ test('the server: Cloud refuses to hide it, whoever asks', async () => {
   assert.equal(store.row.hidden, true, 'nothing written')
 })
 
-test('the server: a self-hosted administrator turns it on and off; members, guests and the signed-out cannot', async () => {
+test('the server: a self-hosted administrator hides and shows it; members, guests and the signed-out cannot', async () => {
   const store = memoryRows()
   let clock = 1_000
   const service = createMadeWith({ cloud: false, rows: store.rows, isServerAdmin: admins(['root']), now: () => clock })
-  assert.deepEqual(await service.status(null), { enabled: false }, 'off by default')
-  assert.deepEqual(await service.status('root'), { enabled: false, canHide: true }, 'the administrator learns it can be turned on')
-  assert.deepEqual(await service.status('member'), { enabled: false }, 'a member does not')
+  assert.deepEqual(await service.status(null), { enabled: true }, 'on by default (no row: a fresh install shows it)')
+  assert.deepEqual(await service.status('root'), { enabled: true, canHide: true }, 'the administrator learns it can be hidden')
+  assert.deepEqual(await service.status('member'), { enabled: true }, 'a member does not')
   for (const who of [null, 'member', 'guest'])
-    await assert.rejects(service.setHidden(who, false), (error) => error.code === 'forbidden', String(who))
+    await assert.rejects(service.setHidden(who, true), (error) => error.code === 'forbidden', String(who))
   assert.equal(store.row, null, 'nothing written')
   await assert.rejects(service.setHidden('root', 'yes'), (error) => error.code === 'bad_request')
-  assert.deepEqual(await service.setHidden('root', false), { enabled: true, canHide: true })
-  assert.equal(store.row.hidden, false)
+  assert.deepEqual(await service.setHidden('root', true), { enabled: false, canHide: true })
+  assert.equal(store.row.hidden, true)
   assert.equal(store.row.by, 'root')
-  assert.deepEqual(await service.status(null), { enabled: true }, 'every shared page now shows it')
-  await service.setHidden('root', true)
-  assert.deepEqual(await service.status(null), { enabled: false })
+  assert.deepEqual(await service.status(null), { enabled: false }, 'every shared page now leaves it off')
+  await service.setHidden('root', false)
+  assert.deepEqual(await service.status(null), { enabled: true })
 })
 
-test('the server: a server turned on before keeps it on (a stored hidden: false); one hidden before stays hidden', async () => {
+test('the server: an install that never chose keeps it on (no row, or a stored hidden: false); one hidden before stays hidden', async () => {
+  const fresh = createMadeWith({ cloud: false, rows: memoryRows().rows, isServerAdmin: admins([]) })
+  assert.deepEqual(await fresh.status(null), { enabled: true }, 'an existing install never loses the mark silently')
   const on = createMadeWith({ cloud: false, rows: memoryRows({ hidden: false }).rows, isServerAdmin: admins([]) })
   assert.deepEqual(await on.status(null), { enabled: true })
   const off = createMadeWith({ cloud: false, rows: memoryRows({ hidden: true }).rows, isServerAdmin: admins([]) })
@@ -167,9 +169,9 @@ test('the server: status reads the row at most once per 30 seconds (every shared
   assert.equal(store.reads, 2)
 })
 
-test('the server: an unreadable row is the default (off on a self-hosted server, on for Cloud)', async () => {
+test('the server: an unreadable row is the default (on, self-hosted or Cloud)', async () => {
   const down = { read: async () => { throw new Error('down') }, write: async () => {} }
-  assert.deepEqual(await createMadeWith({ cloud: false, rows: down, isServerAdmin: admins([]) }).status(null), { enabled: false })
+  assert.deepEqual(await createMadeWith({ cloud: false, rows: down, isServerAdmin: admins([]) }).status(null), { enabled: true })
   assert.deepEqual(await createMadeWith({ cloud: true, rows: down, isServerAdmin: admins([]) }).status(null), { enabled: true })
 })
 
@@ -226,14 +228,14 @@ test('the presenter\'s own player (PresentSlate) has no mark: it is the owner\'s
   assert.doesNotMatch(read('imports/ui/components/PresentSlate.jsx'), /MadeWithSlatebox/)
 })
 
-test('a self-hosted server\'s own embed page (/embed/<shareId>) has the mark in a strip under the picture, once turned on', () => {
+test('a self-hosted server\'s own embed page (/embed/<shareId>) has the mark in a strip under the picture, unless hidden', () => {
   const strip = made.madeWithStripHtml('embed')
   assert.match(strip, /href="https:\/\/app\.slatebox\.com\/new\?ref=made-with&amp;from=embed"/, 'a self-hosted server: Slatebox Cloud')
   assert.match(strip, /target="_top" rel="noopener"/, 'an embed opens the whole tab, not the small frame')
   assert.match(strip, />Made with Slatebox · Make your own<\/a>/)
   assert.match(made.MADE_WITH_STRIP_STYLE, /prefers-color-scheme:dark/, 'readable in light and dark')
   const hooks = read('server/apiHooks.js')
-  assert.match(hooks, /const mark = \(await madeWith\.status\(\)\.catch\(\(\) => \(\{ enabled: false \}\)\)\)\.enabled/, 'an unreadable setting is the default: off')
+  assert.match(hooks, /const mark = \(await madeWith\.status\(\)\.catch\(\(\) => \(\{ enabled: false \}\)\)\)\.enabled/, 'a failed status call leaves it off')
   assert.match(hooks, /calc\(100vh - \$\{MADE_WITH_STRIP_PX\}px\)/, 'the picture leaves the strip its room: the mark covers none of it')
   assert.match(hooks, /\$\{mark \? madeWithStripHtml\('embed'\) : ''\}/)
 })
@@ -262,7 +264,7 @@ test('a certificate\'s page: Take this course and the mark for whoever checks it
   assert.match(on, /<a href="\/new\?ref=made-with&amp;from=certificate" target="_blank" rel="noopener"/)
   const off = certificateFoot(certificate(), { madeWith: false })
   assert.match(off, /Take this course/)
-  assert.doesNotMatch(off, /data-made-with/, 'a self-hosted server that has not turned it on')
+  assert.doesNotMatch(off, /data-made-with/, 'a self-hosted server whose administrator hid it')
   assert.equal(certificateFoot(certificate({ revoked: true }), { madeWith: true }), '', 'never on a revoked certificate')
   assert.equal(certificateFoot(certificate({ course: { projectId: 'p1' } }), { madeWith: false }), '')
   const page = certificatePage(certificate(), { nonce: 'n', madeWith: true })
@@ -293,7 +295,7 @@ test('Join by phone: the mark at the page\'s foot when this server shows it, a p
   const on = phonePage({ nonce: 'n', script: '', madeWith: true })
   assert.match(on, /<p class="made-with"><a href="\/new\?ref=made-with&amp;from=room" target="_blank" rel="noopener"/)
   assert.doesNotMatch(on.replace(/https?:\/\/[^"\s]*w3\.org[^"\s]*/g, ''), /href="https?:/, 'no other origin')
-  assert.doesNotMatch(phonePage({ nonce: 'n', script: '' }), /data-made-with/, 'off by default')
+  assert.doesNotMatch(phonePage({ nonce: 'n', script: '' }), /data-made-with/, 'off unless the caller says this server shows it')
   const src = read('server/rooms/phone-page.mjs')
   assert.match(src, /const mark = await Promise\.resolve\(\)\.then\(madeWith\)\.then\(\(shown\) => shown === true, \(\) => false\)/, 'a failed read leaves it off')
 })

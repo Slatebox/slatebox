@@ -1,6 +1,6 @@
 // Admin › Overview › Made with Slatebox mark (a self-hosted server only): whether shared slates,
 // embeds, presentations, library items, courses, certificates and Join by phone here show the small
-// "Made with Slatebox · Make your own" link (off until the administrator turns it on). Slatebox Cloud
+// "Made with Slatebox · Make your own" link (shown until the administrator hides it). Slatebox Cloud
 // always shows it, so the server answers canHide only on a self-hosted server and this card draws
 // nothing elsewhere.
 import React from 'react'

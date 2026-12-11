@@ -17,7 +17,7 @@ let asked = null
 /** Whether this server shows the mark: asked once per page load (forget() after an admin change). */
 export function madeWithEnabled() {
   if (!asked) {
-    // only an answer that says on draws it (a self-hosted server is off until turned on); a failed ask is asked again
+    // only an answer that says on draws it (a self-hosted server whose administrator hid it says off); a failed ask is asked again
     asked = Meteor.callAsync(CONSTANTS.methods.madeWith.status).then(
       (answer) => answer?.enabled === true,
       () => { asked = null; return false },

@@ -13,8 +13,8 @@
 // - certificate: a course certificate's public page (/verify/<id>), server-drawn;
 // - room: Join by phone (/j), server-drawn.
 //
-// Slatebox Cloud always shows it. A self-hosted server shows it only once its administrator turns it on (Admin ›
-// Overview). Its link goes to Slatebox Cloud's /new (MADE_WITH_CLOUD_ORIGIN): a self-hosted server's own /new is behind
+// Slatebox Cloud always shows it. A self-hosted server shows it until its administrator hides it (Admin › Overview;
+// owner decision 2026-12-11: as shipped 2026-11-27, so no install loses the mark silently). Its link goes to Slatebox Cloud's /new (MADE_WITH_CLOUD_ORIGIN): a self-hosted server's own /new is behind
 // its sign-in, a dead end for someone outside that company. Never on a PDF or a print (no export policy
 // puts it there: the chip is display: none in print, and the exports draw the slate alone).
 
@@ -26,13 +26,13 @@ export const MADE_WITH_PATH = '/new'
 export const MADE_WITH_CLOUD_ORIGIN = 'https://app.slatebox.com'
 export const MADE_WITH_REF = 'made-with'
 export const MADE_WITH_SURFACES = Object.freeze(['share', 'embed', 'present', 'follow', 'library', 'course', 'certificate', 'room'])
-// The systemSettings row a self-hosted server keeps the administrator's choice in ({ hidden: false } once turned on).
+// The systemSettings row a self-hosted server keeps the administrator's choice in ({ hidden: true } once hidden).
 export const MADE_WITH_ROW = 'madeWithMark'
 
 // What the admin card says (self-host only: no price, plan or payment words).
 export const MADE_WITH_ADMIN = Object.freeze({
   title: 'Made with Slatebox mark',
-  detail: 'A small "Made with Slatebox · Make your own" link in a corner of shared slates, embeds, presentations, library items, courses, certificates and Join by phone. It opens a new slate on Slatebox Cloud. It is never on a slate someone edits. Off until you turn it on.',
+  detail: 'A small "Made with Slatebox · Make your own" link in a corner of shared slates, embeds, presentations, library items, courses, certificates and Join by phone. It opens a new slate on Slatebox Cloud. It is never on a slate someone edits.',
   on: 'Shown on shared slates',
   off: 'Hidden on shared slates',
 })
@@ -63,12 +63,12 @@ export function inFrame(win = globalThis.window) {
 export const madeWithTarget = (framed) => (framed ? '_top' : '_blank')
 
 /**
- * Whether this server shows the mark at all. Cloud: always. A self-hosted server: only once its administrator turned
- * it on (hidden === false). → { enabled, canHide }
+ * Whether this server shows the mark at all. Cloud: always. A self-hosted server: unless its administrator hid it
+ * (hidden === true). → { enabled, canHide }
  */
-export function madeWithPolicy({ cloud = false, hidden = true } = {}) {
+export function madeWithPolicy({ cloud = false, hidden = false } = {}) {
   if (cloud) return { enabled: true, canHide: false }
-  return { enabled: hidden === false, canHide: true }
+  return { enabled: hidden !== true, canHide: true }
 }
 
 /**
