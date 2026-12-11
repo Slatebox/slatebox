@@ -590,6 +590,14 @@ const handoffOut = {
   description: 'One pending card: cardId, shareId, entryId, place, format, by (who asked: an agent\'s token name, or You), createdAt, expiresAt, and entry (the place entry, as list_place_actions gives it).',
 }
 
+// A custom agent's suggested places (places.suggested, keepSuggested, notNowSuggested).
+const suggestedIntegrationId = { type: 'string', minLength: 1, maxLength: 64, description: 'The integration\'s id, as integrations.list gives it.' }
+const suggestionKeys = { type: 'array', minItems: 1, maxItems: 24, items: { type: 'string', minLength: 3, maxLength: 160, pattern: '^[a-z]+\\.[A-Za-z]+\\|[^|\\s]{1,128}$' }, description: 'Suggestion keys, as places.suggested gives them ("present.menu|create_presentation").' }
+const suggestedServerOut = {
+  type: 'object',
+  description: 'One custom agent: integrationId, name, status, title/about/how (the confirm card\'s words) and suggestions: [{ key, tool, toolTitle, verb, place, where, kind, state: pending | kept | notNow }].',
+}
+
 /** places.list and places.run, over a getter for the running service: the same entries on every surface. */
 export function placeActions(service) {
   const run = (name) => async (principal, input) => ({ status: 200, body: await service()[name](principal, input) })
@@ -726,6 +734,57 @@ export function placeActions(service) {
       input: { type: 'object', properties: { entryId: { type: 'string', minLength: 3, maxLength: 81, pattern: '^[a-z0-9]{1,40}\\.[a-z0-9-]{1,40}$', description: 'The entry, as places.list gives it (gamma.gamma-deck).' } }, required: ['entryId'], additionalProperties: false },
       output: obj({ hidden: { type: 'boolean' } }),
       handler: run('placesHide'),
+    }),
+    // A custom server's suggested places (added by its address, so no gallery card says where it shows): its person
+    // keeps or answers Not now, in the app only. Nothing binds until kept; an agent never keeps one for them.
+    defineAction({
+      id: 'places.suggested',
+      title: 'List the places suggested for your custom agents',
+      description: 'Your agents added by their address (no gallery card) and the Slatebox places suggested for their allowed tools, each pending (not answered yet), kept (it shows there) or notNow. Destructive tools are never suggested. pending: true lists only agents with something still to answer.',
+      toolset: 'connectors',
+      kind: 'read',
+      scope: 'slates:read',
+      principals: ['person'],
+      mounts: { ddp: true },
+      input: { type: 'object', properties: { integrationId: suggestedIntegrationId, pending: { type: 'boolean', default: false } }, additionalProperties: false },
+      output: obj({ servers: { type: 'array', items: suggestedServerOut } }),
+      handler: run('placesSuggested'),
+    }),
+    defineAction({
+      id: 'places.keepSuggested',
+      title: 'Keep suggested places for a custom agent',
+      description: 'Show a custom agent in exactly these suggested places (keys, as places.suggested gives them). The other places still pending on its card are answered Not now. A kept place opens Ask Slatebox replying to that agent, on slates where you invited it.',
+      toolset: 'connectors',
+      kind: 'write',
+      idempotent: true,
+      idempotency: 'optional',
+      changesNoSlate: true,
+      scope: 'slates:write',
+      principals: ['person'],
+      audit: { action: 'integration.changed', target: (input, output) => ({ type: 'integration', id: input.integrationId, name: output?.name }), details: (input) => ({ actionId: 'places.keepSuggested', count: Array.isArray(input.keys) ? input.keys.length : 0 }) },
+      successStatus: 200,
+      mounts: { ddp: true },
+      input: { type: 'object', properties: { integrationId: suggestedIntegrationId, keys: suggestionKeys, rest: { type: 'string', enum: ['notNow', 'leave'], default: 'notNow', description: 'The other pending places on its card: notNow (answered, the card does not ask again) or leave (they wait).' } }, required: ['integrationId', 'keys'], additionalProperties: false },
+      output: suggestedServerOut,
+      handler: run('placesKeepSuggested'),
+    }),
+    defineAction({
+      id: 'places.notNowSuggested',
+      title: 'Answer Not now to suggested places for a custom agent',
+      description: 'Not now for a custom agent\'s suggested places: these keys, or every pending one. They are not offered again unless the tool changes. A kept key given here is removed from its place.',
+      toolset: 'connectors',
+      kind: 'write',
+      idempotent: true,
+      idempotency: 'optional',
+      changesNoSlate: true,
+      scope: 'slates:write',
+      principals: ['person'],
+      audit: { off: 'a person\'s own menu choice; nothing leaves Slatebox and no slate changes' },
+      successStatus: 200,
+      mounts: { ddp: true },
+      input: { type: 'object', properties: { integrationId: suggestedIntegrationId, keys: suggestionKeys }, required: ['integrationId'], additionalProperties: false },
+      output: suggestedServerOut,
+      handler: run('placesNotNowSuggested'),
     }),
     defineAction({
       id: 'places.restore',

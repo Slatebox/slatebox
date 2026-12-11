@@ -68,6 +68,7 @@ import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
 import { entriesFor, entryTitle, matchSaveTo, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACE_STATES, PLACES, recipeInstallHref } from '../common/places.mjs'
 import { hrefFor, tileIdOf } from '../common/integrations-overview.mjs'
+import { confirmWords, customEntryId, isCustomEntryId, isCustomServer, keepChoices, keptLabel, keptSuggestions, notNowChoices, placeSuggestions } from '../common/custom-places.mjs'
 import { createPlaceMemory, hiddenMemoryStore } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
 import { promptText } from '/server/ai-control/prompts/index.mjs'
@@ -1526,7 +1527,105 @@ export function createConnectorService({
         ...(integration && { integrationId: integration._id }),
       })
     }
+    // A custom server's places its person kept (the confirm card: places.keepSuggested). Never one only suggested.
+    // Its row opens Ask Slatebox replying to that agent (runs 'ask'), so it shows only where the agent is on this
+    // slate and can be asked, and only to the person in the app (an agent token asks the agent itself).
+    if (!slateless && person) {
+      const cards = await gallery()
+      for (const integration of mine) {
+        if (!isCustomServer(customView(integration, cards))) continue
+        const kept = keptSuggestions(customView(integration, cards)).filter((s) => s.place === place)
+        if (!kept.length) continue
+        if (await policy(principal.userId, { feature: 'outsideAgents', server: integration.address }).catch(() => null)) continue
+        const doc = live.find((d) => d.integrationId === integration._id || canonicalAddress(d.address) === canonicalAddress(integration.address)) || null
+        if (!doc || doc.status !== 'active' || !doc.agentId) continue
+        // Only a tool it may still use on this slate.
+        const allowedHere = new Set((doc.tools || []).filter((tool) => tool.policy === 'allow' && !tool.destructive).map((tool) => tool.name))
+        for (const s of kept) {
+          if (!allowedHere.has(s.tool)) continue
+          rows.push({
+            entryId: customEntryId(integration._id, s.key),
+            place,
+            cardId: null,
+            system: plainText(integration.name, 40),
+            label: keptLabel(integration.name, s),
+            icon: null,
+            verb: s.verb,
+            kind: s.kind,
+            state: 'ready',
+            runs: 'ask',
+            agentId: doc.agentId,
+            custom: true,
+            tool: s.tool,
+            sends: 'none',
+            sendsWords: `What you ask ${plainText(integration.name, 32)}, and the notes it may see here`,
+            costWords: '',
+            lands: PLACES[place].lands[0],
+            connectionId: doc._id,
+            sees: doc.contextLevel || 'request',
+            integrationId: integration._id,
+          })
+        }
+      }
+    }
     return rows
+  }
+
+  // An integration as the custom-places model reads it: its gallery card found by address too (one added by the
+  // address of a gallery agent is that agent, with its card's own places).
+  const customView = (doc, cards) => ({ ...doc, galleryId: doc.galleryId || cardFor(doc.address, cards)?.id || null })
+
+  // ---------- custom servers: the places suggested for their tools, kept or not by their person ----------
+
+  /**
+   * places.suggested: this person's custom servers (added by address) and the places suggested for their allowed
+   * tools, each pending, kept or notNow. pending: true lists only servers with something still to answer (the
+   * confirm card in Ask Slatebox). Nothing here binds anything.
+   */
+  async function placesSuggested(principal, { integrationId = null, pending = false } = {}) {
+    requireOwnPerson(principal)
+    const cards = await gallery()
+    const rows = integrationId ? [await ownIntegration(principal, integrationId)] : await integrations.find({ ownerId: principal.userId })
+    const servers = []
+    for (const doc of rows) {
+      const view = customView(doc, cards)
+      if (!isCustomServer(view)) continue
+      const suggestions = placeSuggestions(view)
+      const open = suggestions.filter((s) => s.state === 'pending')
+      if (pending && !open.length) continue
+      if (!suggestions.length && !integrationId) continue
+      const words = confirmWords(doc.name, open)
+      servers.push({ integrationId: doc._id, name: plainText(doc.name, 40), status: doc.status, suggestions: suggestions.map((s) => ({ ...s })), title: words.title, about: words.about, how: words.how })
+    }
+    return { servers }
+  }
+
+  /** places.keepSuggested: binds exactly the places asked for; the other pending ones on its card become Not now (rest 'leave': they wait). */
+  async function placesKeepSuggested(principal, { integrationId, keys, rest = 'notNow' }) {
+    requireOwnPerson(principal)
+    const doc = await ownIntegration(principal, integrationId)
+    const view = customView(doc, await gallery())
+    if (!isCustomServer(view)) refuse(400, 'invalid_request', `${plainText(doc.name, 40)} is from the gallery: its card says where it shows.`)
+    if (doc.status !== 'active') refuse(409, 'not_active', `${plainText(doc.name, 40)} needs attention first (Review tools or Sign in again).`)
+    if (!['notNow', 'leave'].includes(rest)) refuse(400, 'invalid_request', 'rest is notNow or leave.')
+    const made = keepChoices(view, keys, new Date(now()), { rest })
+    if (made.empty) refuse(400, 'invalid_request', 'Choose at least one place to keep, or choose Not now.')
+    if (made.unknown) refuse(404, 'not_found', 'That place is not suggested for this agent now. Open its card again.', { keys: made.unknown.slice(0, 12) })
+    await integrations.update(doc._id, { placeChoices: made.choices, updatedAt: new Date(now()) })
+    audit({ kind: 'integration_places_kept', userId: principal.userId, host: doc.host, integrationId: doc._id, kept: made.kept, notNow: made.notNow })
+    return { ...(await placesSuggested(principal, { integrationId: doc._id })).servers[0], kept: made.kept, notNow: made.notNow }
+  }
+
+  /** places.notNowSuggested: these places (default: every pending one) are answered Not now; a kept one is removed. */
+  async function placesNotNowSuggested(principal, { integrationId, keys = null }) {
+    requireOwnPerson(principal)
+    const doc = await ownIntegration(principal, integrationId)
+    const view = customView(doc, await gallery())
+    if (!isCustomServer(view)) refuse(400, 'invalid_request', `${plainText(doc.name, 40)} is from the gallery: its card says where it shows.`)
+    const made = notNowChoices(view, keys, new Date(now()))
+    if (made.unknown) refuse(404, 'not_found', 'That place is not suggested for this agent now. Open its card again.', { keys: made.unknown.slice(0, 12) })
+    await integrations.update(doc._id, { placeChoices: made.choices, updatedAt: new Date(now()) })
+    return { ...(await placesSuggested(principal, { integrationId: doc._id })).servers[0], notNow: made.notNow }
   }
 
   // The agent notes for cards an agent's run made: placed on the slate as one suggestion, so the
@@ -1628,6 +1727,8 @@ export function createConnectorService({
     const parsed = parseEntryId(entryId)
     const card = parsed ? (await placeCards()).find((c) => c.id === parsed.cardId) : null
     const entry = card?.places.find((e) => e.key === parsed.key) || null
+    // A custom server's kept place runs nothing from here: it opens Ask Slatebox replying to that agent.
+    if (!entry && isCustomEntryId(entryId)) refuse(409, 'runs_in_ask', 'That place opens Ask Slatebox, replying to your agent: ask it there.')
     if (!entry) refuse(404, 'not_found', 'That is not something Slatebox offers here.')
     await checkPolicy(principal, card.url)
     const person = principal.kind === 'person'
@@ -3112,6 +3213,9 @@ export function createConnectorService({
     placesPending,
     placesSettlePending,
     placesSaveTo,
+    placesSuggested,
+    placesKeepSuggested,
+    placesNotNowSuggested,
     lookAround,
     readOwnTools,
     disconnectRef,

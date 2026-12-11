@@ -13,7 +13,8 @@
 //   variant 'bar':   the note menu (note.menu): small buttons on the note's stylebar, only while notes are selected,
 //                    each opening its card with the selection (it sends the selected notes only).
 // What a click does is the entry's own data (placeClick): a catalog recipe opens its install wizard; an import that
-// picks from a connected tool opens the host's picker (onImport, else Import a diagram focused on it).
+// picks from a connected tool opens the host's picker (onImport, else Import a diagram focused on it); a custom
+// agent's place its person kept (custom-places.mjs) opens Ask Slatebox replying to that agent.
 // omit: entry ids the host already draws with its own component (Import a diagram's own pickers).
 // The Present menu's renderer (on every slate a person edits) also opens a pending card an agent asked for
 // when the slate is opened from its link (?place-pending=<cardId>, places.run's url): the same card, in a dialog.
@@ -27,7 +28,7 @@ import Button from '@mui/material/Button'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined'
-import { currentSlate, globalMessage, importDiagramDialog } from '/imports/ui/jotai/atoms'
+import { conversationOpen, currentSlate, globalMessage, importDiagramDialog, openChatWithAtom } from '/imports/ui/jotai/atoms'
 import { useNavigate } from '/imports/ui/router'
 import { placeDrawer } from '/imports/ui/components/slate/placeDraw'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
@@ -165,8 +166,15 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   const reported = useRef('')
 
   const setMessage = useSetAtom(globalMessage)
+  const setChatOpen = useSetAtom(conversationOpen)
+  const setChatWith = useSetAtom(openChatWithAtom)
   const pick = (entry, anchorEl, format) => {
     const click = placeClick(entry)
+    // A custom agent's place its person kept: Ask Slatebox, replying to that agent (as its chip's Ask in chat).
+    if (click === 'ask') {
+      setChatOpen(true)
+      return setChatWith({ agentId: entry.agentId, nonce: Date.now() })
+    }
     // Not set up on this server (Canva with no integration entered): say so, and go nowhere.
     if (click === 'unset') return setMessage({ visible: true, severity: 'info', autoHide: 8000, text: `${rowHint(entry)}.`, line2: 'An admin sets it up in Admin › AI control › Integration apps.' })
     if (click === 'connect') return connect(entry)
