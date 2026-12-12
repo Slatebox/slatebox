@@ -4,7 +4,7 @@
 // an administrator: it must refuse with its denial and write nothing. ADMIN_METHODS lists them with an input
 // that passes each method's own argument checks, so the refusal is the guard's and no other; a method that
 // gains an administrator check must be added here. Each guard has a mutation in meteor-mutations.test.mjs
-// that takes it out and must turn this file red. Then behaviour cases for owner-scoped methods: users.delete,
+// that takes it out and must turn this file red. Then behavior cases for owner-scoped methods: users.delete,
 // excalidraw.fetchShare, workshops.restore, workshops.saveCanvas, nativeCanvas.recipe and chatWoot.identifyUser.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'

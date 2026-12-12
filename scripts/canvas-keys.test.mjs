@@ -2,7 +2,7 @@
 // page (posture-1213 coverage P2-7: no test named it). Delete, Backspace, the arrows and Escape reach the canvas
 // only while the keyboard is on it or nowhere, so a press that leaves the keyboard on a button, a tab or a pane
 // control hands it back (blur); a field, a dialog, an open menu, the side panels and anything reached with the
-// keyboard keep it. A person who picks a colour in the note pane and presses Delete still deletes the note.
+// keyboard keep it. A person who picks a color in the note pane and presses Delete still deletes the note.
 import { strict as assert } from 'node:assert'
 import { registerHooks } from 'node:module'
 import { afterEach, beforeEach, test } from 'node:test'
@@ -90,7 +90,7 @@ test('watchCanvasKeys: a press on a button beside the canvas leaves the keyboard
   stop = keys.watchCanvasKeys(canvas)
   await press($('plain'))
   assert.equal(document.activeElement, document.body)
-  // a colour picked in the note pane: the keyboard comes back, so Delete still means the note
+  // a color picked in the note pane: the keyboard comes back, so Delete still means the note
   await press($('swatch'))
   assert.equal(document.activeElement, document.body)
 })
