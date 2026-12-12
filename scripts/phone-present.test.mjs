@@ -104,12 +104,15 @@ test('the owner\'s presenter bar fits a phone at 360, 390 and 414: no control ou
       }
       await context.close()
     }
-    // Revert check: without the phone rules the styled deck's bar runs off a 390 screen, as the walk found.
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+    // Revert check: without the phone rules the styled deck's bar runs off the screen, as the walk found: the everyday
+    // bar at 360, and at 390 once the plan's status joins it.
+    const context = await browser.newContext({ viewport: { width: 360, height: 844 }, isMobile: true, hasTouch: true })
     const tab = await context.newPage()
     await tab.setContent(page(ownerBar({ chrome: { ink: '#fff' }, phoneRules: false })))
-    const before = await measure(tab)
-    assert.ok(before.outside.length > 0, 'the bar without its phone rules overflows a 390 screen')
+    assert.ok((await measure(tab)).outside.length > 0, 'the bar without its phone rules overflows a 360 screen')
+    await tab.setViewportSize({ width: 390, height: 844 })
+    await tab.setContent(page(ownerBar({ chrome: { ink: '#fff' }, planning: true, phoneRules: false })))
+    assert.ok((await measure(tab)).outside.length > 0, 'the planning bar without its phone rules overflows a 390 screen')
     // and a wide screen keeps its full-size bar
     await tab.setViewportSize({ width: 1280, height: 800 })
     await tab.setContent(page(ownerBar({ chrome: { ink: '#fff' } })))
