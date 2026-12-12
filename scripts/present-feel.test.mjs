@@ -4,6 +4,9 @@
 //    stagger of 120 ms a note. Now each step, from the press until it is still, takes at most 1.5 s at 1440 and at
 //    390: the flight is capped (livePresenter.mjs flightMs, homecomingMs), the fade is 300 ms and the stagger spreads
 //    over 180 ms at most (revealDelayMs). A near move still glides (a floor, no snap); reduced motion cuts.
+//    2026-12-13: the TEST walk measured the slowest step at 1,522 ms (the homecoming at the full budget plus a real
+//    browser's frames). The settle below counts the real worst case: each flight leg starts a frame late, and the
+//    landed notes' fade starts a frame after the landing, so the flight cap keeps SETTLE_FRAMES frames.
 // 2. The presenter's Refine wand was a 4px square beside the bar's round icons (its hover and the "your slate has
 //    changed" glow were square). It is round, and on a touch phone it takes the bar's 44px tap (presenterBar.mjs).
 // Run: node --import ./scripts/one-engine.mjs --test scripts/present-feel.test.mjs
@@ -15,7 +18,7 @@ import { JSDOM } from 'jsdom'
 import { Camera } from 'slateboxjs'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
 import {
-  FADE_MS, FLIGHT_MAX_MS, FLIGHT_MIN_MS, REVEAL_SPREAD_MS, STEP_SETTLE_MS, flightMs, homecomingMs, mountLiveDeck, revealDelayMs,
+  FADE_MS, FLIGHT_MAX_MS, FLIGHT_MIN_MS, FRAME_MS, REVEAL_SPREAD_MS, SETTLE_FRAMES, STEP_SETTLE_MS, flightMs, homecomingMs, mountLiveDeck, revealDelayMs,
 } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { PHONE_TAP, TAP, phoneBarSx, refineButtonSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
@@ -29,9 +32,12 @@ const PACES = [1, ...Object.values(STYLES).map((s) => s.motion?.pace || 1)]
 
 // ---- 1. the camera settles within 1.5 s --------------------------------------------------------------------------------
 
-test('the step budget: the longest flight plus the fade-in is 1.5 s', () => {
+test('the step budget: the longest flight, a browser\'s frames and the fade-in are 1.5 s', () => {
   assert.equal(STEP_SETTLE_MS, 1500)
-  assert.equal(FLIGHT_MAX_MS + REVEAL_SPREAD_MS + FADE_MS, STEP_SETTLE_MS)
+  assert.ok(FRAME_MS >= 1000 / 60, 'a whole 60 Hz frame')
+  assert.ok(SETTLE_FRAMES >= 3, 'the press, the frame between the homecoming\'s legs, the reveal')
+  assert.equal(FLIGHT_MAX_MS + SETTLE_FRAMES * FRAME_MS + REVEAL_SPREAD_MS + FADE_MS, STEP_SETTLE_MS)
+  assert.ok(FLIGHT_MAX_MS + 22 + REVEAL_SPREAD_MS + FADE_MS <= STEP_SETTLE_MS, 'the walk\'s measured 22 ms over fits')
   assert.ok(FLIGHT_MIN_MS >= 400 && FLIGHT_MIN_MS < FLIGHT_MAX_MS, 'a near move still glides')
 })
 
@@ -76,7 +82,8 @@ test('the reveal stagger never spreads past 180 ms, however many notes; calm is 
 })
 
 // The live presenter on a stand-in engine (the real Camera): every flight a step asks for is recorded and cut at once,
-// and the step's settle is its flights plus its own notes' latest fade-in start plus the fade.
+// and the step's settle is its flights, a frame before each leg and one for the reveal, its own notes' latest fade-in
+// start and the fade (the real worst case a browser adds to the flights' own durations).
 const NS = 'http://www.w3.org/2000/svg'
 const OWN = Array.from({ length: 12 }, (_, i) => `own${i}`)
 function slateOf() {
@@ -137,7 +144,8 @@ async function stage({ w, h, style = null, reduced = false }) {
     const fly = flights.reduce((sum, f) => sum + f.duration, 0)
     const own = DECK(style).steps[index].own
     const reveal = own.length ? Math.max(...own.map(delayOf)) + FADE_MS : 0
-    return { flights: [...flights], fly, settle: fly + reveal }
+    const frames = (flights.length + 1) * FRAME_MS
+    return { flights: [...flights], fly, settle: fly + frames + reveal }
   }
   return { player, press }
 }
@@ -152,6 +160,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
         const { flights, fly, settle } = await s.press(index)
         const label = `${style || 'plain'} at ${w}: step ${index}`
         assert.ok(flights.length >= 1, `${label}: it moves`)
+        assert.ok(flights.length + 1 <= SETTLE_FRAMES, `${label}: ${flights.length} legs, more frames than the budget keeps`)
         // the Calm style cuts by design ("cuts, no flights"); every other style glides
         if (STYLES[style]?.motion?.arc === 'cut') assert.ok(flights.every((f) => f.arc === 'cut' && !f.duration), `${label}: a cut`)
         else for (const f of flights) assert.ok(f.duration >= 200, `${label}: no leg is a snap (${f.duration} ms)`)
@@ -170,7 +179,7 @@ test('reduced motion: every step is a cut (no flight to wait for)', async () => 
     for (const index of [1, 2, 3, 4, 0]) {
       const { flights, settle } = await s.press(index)
       assert.ok(flights.every((f) => f.arc === 'cut' && !f.duration), `step ${index} at ${w}: a cut`)
-      assert.ok(settle <= FADE_MS, 'its notes are on at once')
+      assert.ok(settle <= 2 * FRAME_MS + FADE_MS, 'its notes are on at once (the cut and the reveal a frame each)')
     }
     s.player.destroy()
   }
