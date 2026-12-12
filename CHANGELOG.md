@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.25.1] - 2026-12-12
+
+### Fixed
+
+- **new:** the question sits where the heading does on a phone with a finger (44 px tap row) ([3e30dc9d](https://github.com/Slatebox/slatebox/commit/3e30dc9d467cffa5c30a0ed08f50fde68df03cf0))
+
 ## [2.25.0] - 2026-12-12
 
 ### Changed
@@ -3419,7 +3425,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.25.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.25.1...HEAD
+[2.25.1]: https://github.com/Slatebox/slatebox/compare/v2.25.0...v2.25.1
 [2.25.0]: https://github.com/Slatebox/slatebox/compare/v2.24.0...v2.25.0
 [2.24.0]: https://github.com/Slatebox/slatebox/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/Slatebox/slatebox/compare/v2.22.0...v2.23.0
