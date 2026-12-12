@@ -54,6 +54,9 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // settings.infographics.heroRegenerations, server/infographics/config.mjs).
 // 'course-build' (Slatebox Learn, 2026-12-03): the agent proposing a course outline or drafting one of its steps.
 export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'roster-picture', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero', 'course-build'])
+// A TEST probe (probe.mjs, person.probe: only where the TEST probe allowance is on) may also ask an
+// outside agent ('connectors'), so the TEST walks can prove that path end to end.
+export const PROBE_FEATURES = Object.freeze([...AGENT_FEATURES, 'connectors'])
 
 // The one place the defaults live. The operator changes them with settings.metering.agentAllowance
 // (checked at start) and an administrator in Admin → AI control → Free agent allowance (stored in the
@@ -182,7 +185,7 @@ export const agentUsage = (day = {}) => ({
  * usedUp is only ever the day's uses, so "You've used today's N" is said only when they were.
  */
 export function agentAllowanceCheck({ kind, feature, person, usage = {}, settings, level = 0, taken = null, countsAsDraft = true }) {
-  if (kind !== 'ai' || !person || !AGENT_FEATURES.includes(feature) || !withoutIncluded(person)) return null
+  if (kind !== 'ai' || !person || !(person.probe === true ? PROBE_FEATURES : AGENT_FEATURES).includes(feature) || !withoutIncluded(person)) return null
   const tier = agentTier(person)
   const perDay = agentPerDay(tier, settings, level)
   // turned off for this tier: the meter decides as it did before the allowance
