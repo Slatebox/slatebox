@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>Slatebox</Name>
-  <Repository>ghcr.io/slatebox/slatebox:2.19.0</Repository>
+  <Repository>ghcr.io/slatebox/slatebox:2.20.0</Repository>
   <Registry>https://github.com/Slatebox/slatebox/pkgs/container/slatebox</Registry>
   <Network>bridge</Network>
   <Shell>bash</Shell>

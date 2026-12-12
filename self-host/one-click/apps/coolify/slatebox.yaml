@@ -7,7 +7,7 @@
 
 services:
   slatebox:
-    image: ghcr.io/slatebox/slatebox:2.19.0
+    image: ghcr.io/slatebox/slatebox:2.20.0
     environment:
       - SERVICE_URL_SLATEBOX_7070
       - SLATEBOX_URL=${SERVICE_URL_SLATEBOX}
