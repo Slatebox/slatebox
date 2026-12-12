@@ -38,8 +38,15 @@ export const STEP_SETTLE_MS = 1500
 export const FADE_MS = 300
 /** The latest a step's own note starts its fade after the camera lands (the stagger's whole spread), in ms. */
 export const REVEAL_SPREAD_MS = 180
-/** The longest a step's flight may take: the rest of the step's budget after the fade-in. */
-export const FLIGHT_MAX_MS = STEP_SETTLE_MS - REVEAL_SPREAD_MS - FADE_MS
+// A real browser adds a frame here and there (the walk of 2026-12-12 measured the slowest step at 1,522 ms against
+// 1,500 with flights at the full 1,020 ms): the press's first flight frame, the frame between the homecoming's two legs,
+// and the frame the landed notes' fade starts on. The budget keeps those frames.
+/** One frame at 60 Hz, rounded up, in ms. */
+export const FRAME_MS = 17
+/** The frames a step's settle spends outside its flights and fade: the press, one between two legs, the reveal. */
+export const SETTLE_FRAMES = 3
+/** The longest a step's flight may take: the rest of the step's budget after its frames and the fade-in. */
+export const FLIGHT_MAX_MS = STEP_SETTLE_MS - SETTLE_FRAMES * FRAME_MS - REVEAL_SPREAD_MS - FADE_MS
 /** The shortest flight: a near move still glides rather than snaps. */
 export const FLIGHT_MIN_MS = 480
 

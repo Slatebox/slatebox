@@ -11,6 +11,10 @@ import { createRoot } from 'react-dom/client'
 import { Provider, useAtom } from 'jotai'
 import { BrowserRouter as Router, Navigate, Routes, Route, useLocation } from '../imports/ui/router'
 import { ThemeProvider, useColorScheme } from '@mui/material/styles'
+import { CacheProvider } from '@emotion/react'
+// The app's styles go through its own copy of Emotion's cache, which runs stylis without Meteor's live-binding setters
+// (115 ms of a phone's first draw of /courses: scripts/emotion-cache-vendor.mjs says why).
+import createEmotionCache from '../imports/ui/common/emotionCache.mjs'
 import CssBaseline from '@mui/material/CssBaseline'
 import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
@@ -243,16 +247,20 @@ Meteor.startup(() => {
   //   hostUrl: `${Meteor.settings.public.baseUrl}/`,
   // })
   const root = createRoot(document.querySelector('#react-target'))
+  // key 'css': the class names stay as Emotion's default cache makes them
+  const emotionCache = createEmotionCache({ key: 'css' })
   // The first render as a transition: React draws the app in slices that yield to the browser (a phone's main thread
   // was blocked for one long task here), and the page the server sent stays readable meanwhile.
   startTransition(() => {
     root.render(
-      <Provider>
-        <ThemeProvider theme={sbTheme} defaultMode="light">
-          <CssBaseline />
-          <AppWrapper />
-        </ThemeProvider>
-      </Provider>
+      <CacheProvider value={emotionCache}>
+        <Provider>
+          <ThemeProvider theme={sbTheme} defaultMode="light">
+            <CssBaseline />
+            <AppWrapper />
+          </ThemeProvider>
+        </Provider>
+      </CacheProvider>
     )
   })
   registerOffline()
