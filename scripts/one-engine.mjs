@@ -11,7 +11,12 @@
 // execArgv on to each test file's child process, so one flag per suite covers every file.
 // scripts/check-suites.test.mjs keeps that true, and scripts/one-engine.test.mjs runs first in the
 // suites that load board rules so a split shows up as one clear failure.
-import { createRequire, registerHooks } from 'node:module'
+//
+// module.registerHooks arrived in Node 22.15. The published packages promise Node 22.13 (llms.txt),
+// and their CI jobs run there, so the hook is read off the namespace (a named import is a
+// SyntaxError on 22.13). Without it there is nothing to unify when the app has no engine of its own
+// or both copies are the same file; two different copies stop the run with the fix.
+import * as nodeModule from 'node:module'
 import { existsSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -36,11 +41,37 @@ function appEngineDir() {
 
 export const isEngineSpecifier = specifier => specifier === 'slateboxjs' || specifier.startsWith('slateboxjs/')
 
-if (!globalThis[marker]) {
+const { createRequire } = nodeModule
+const registerHooks = nodeModule.registerHooks
+
+// The realpath of the root node_modules engine (what a test under scripts/ resolves), or null.
+function rootEngineDir() {
+  const link = join(root, 'node_modules/slateboxjs')
+  try {
+    return existsSync(link) ? realpathSync(link) + sep : null
+  } catch {
+    return null
+  }
+}
+
+// What to do on a Node without registerHooks: 'none' (no app engine), 'same' (one copy) or 'split'.
+export function withoutHooks({ engineDir = appEngineDir(), rootEngine = rootEngineDir() } = {}) {
+  if (!engineDir) return 'none'
+  const appCopy = engineDir.startsWith('file:') ? fileURLToPath(engineDir) : engineDir
+  if (!rootEngine || rootEngine === appCopy) return 'same'
+  return 'split'
+}
+
+export const NEEDS_HOOKS = 'Node >= 22.15 needed to unify two slateboxjs copies; run npm run engine:link'
+
+if (!globalThis[marker] && typeof registerHooks !== 'function') {
+  if (withoutHooks() === 'split') throw new Error(NEEDS_HOOKS)
+  globalThis[marker] = { appParent, engineDir: appEngineDir(), hooks: false }
+} else if (!globalThis[marker]) {
   const engineDir = appEngineDir()
   const appRequire = createRequire(appParent)
   let resolvingForApp = false
-  globalThis[marker] = { appParent, engineDir }
+  globalThis[marker] = { appParent, engineDir, hooks: true }
   registerHooks({
     resolve(specifier, context, next) {
       if (isEngineSpecifier(specifier) && !resolvingForApp) {

@@ -18,6 +18,7 @@ import { isApiPath } from "../web/app/server/actions/http.mjs";
 import { createClient } from "../packages/slatebox-mcp/src/client/index.js";
 import { memoryDriverCollection, memoryMeteorCollection, serve } from "./action-test-stores.mjs";
 import { createSlateReader } from "../web/app/server/slate-read.mjs";
+import { openReplicaSet, replicaSetUnavailable } from "./mongo-replset.mjs";
 
 // slateboxjs is the app's dependency (web/app), not the repository root's.
 const { applyPlanToJSON: applySlateOperationPlanToJSON } = createRequire(
@@ -690,20 +691,19 @@ test("an edit that can delete notes or connections is declared destructive", () 
   assert.equal(buildOpenApi(registry).paths["/slates/{shareId}/operations"].post["x-slatebox"].destructive, true);
 });
 
-// Optional, against a loopback replica set: the registry's stores on the real driver.
+// The registry's stores on the real driver: SLATEBOX_TEST_WORKSHOP_MONGO_PORT when it names a running
+// replica set, else a throwaway one started here (scripts/mongo-replset.mjs), so this runs on the Mac and
+// in the post-ship suite. Skips only without a mongod or driver (a failure with SUITE_REQUIRE_MONGO=1).
 test(
   "Mongo: idempotency records and rate windows behave the same on the real driver",
-  { skip: !process.env.SLATEBOX_TEST_WORKSHOP_MONGO_PORT },
+  { skip: replicaSetUnavailable("SLATEBOX_TEST_WORKSHOP_MONGO_PORT") },
   async (t) => {
-    const { createRequire } = await import("node:module");
     const { randomUUID } = await import("node:crypto");
-    const require = createRequire(new URL("../web/app/package.json", import.meta.url));
-    const { MongoClient } = require(process.env.SLATEBOX_TEST_MONGODB_DRIVER || "mongodb");
-    const client = new MongoClient("mongodb://127.0.0.1:" + process.env.SLATEBOX_TEST_WORKSHOP_MONGO_PORT);
-    const db = client.db("slatebox_actions_test_" + randomUUID().replaceAll("-", ""));
+    const set = await openReplicaSet("SLATEBOX_TEST_WORKSHOP_MONGO_PORT");
+    const db = set.client.db("slatebox_actions_test_" + randomUUID().replaceAll("-", ""));
     t.after(async () => {
       await db.dropDatabase();
-      await client.close();
+      await set.close();
     });
     let time = 1000;
     await ensureIdempotencyIndexes(db.collection("idempotency"));

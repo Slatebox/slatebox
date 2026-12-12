@@ -226,7 +226,10 @@ import { capsPlaceholders } from '../web/app/server/ai-control/lint.mjs'
 
 const here = (path) => new URL(path, import.meta.url)
 const recorder = here('./ai-request-golden.mjs').pathname
-const run = (...args) => execFileSync(process.execPath, ['--no-deprecation', recorder, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+// The recorder loads app code, so it runs with one engine too (scripts/one-engine.mjs): a linked engine
+// checkout finds its peers (react, …) through the app, as in every suite.
+const oneEngine = here('./one-engine.mjs').href
+const run = (...args) => execFileSync(process.execPath, ['--no-deprecation', '--import', oneEngine, recorder, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
 
 test('every prompt site sends the same bytes as before the prompts moved', () => {
   const golden = readFileSync(here('./fixtures/ai-request/prompt-sites.golden.json'), 'utf8')

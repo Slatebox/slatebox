@@ -8,6 +8,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createSlateboxMcpServer } from "../src/server.js";
@@ -33,13 +36,29 @@ const { createRosterService } = await import(new URL("server/roster/service.mjs"
 const { readOneRosterZip } = await import(new URL("server/roster/oneroster-csv.mjs", app));
 const rosterStores = await import(new URL("../../scripts/fixtures/roster/memory-store.mjs", app));
 const { sampleZip } = await import(new URL("../../scripts/fixtures/roster/oneroster-sample.mjs", app));
+// Engine specifiers resolve through the app, so this file and the app's server code read one slateboxjs
+// copy: the root node_modules copy can be a different build on a dev machine, and the engine keeps
+// per-copy state (the rulebook a server module loads is the one gradeQuiz reads). importApp is the ESM
+// entry the app's server imports; requireApp is the CommonJS one (state-free calls only).
+const requireApp = createRequire(new URL("package.json", app));
+async function importApp(specifier) {
+  const sub = specifier === "slateboxjs" ? "." : "./" + specifier.slice("slateboxjs/".length);
+  for (let dir = dirname(requireApp.resolve(specifier)); dir !== dirname(dir); dir = dirname(dir)) {
+    const manifest = join(dir, "package.json");
+    if (!existsSync(manifest)) continue;
+    const pkg = JSON.parse(readFileSync(manifest, "utf8"));
+    if (pkg.name !== "slateboxjs") continue;
+    const entry = pkg.exports[sub];
+    return import(pathToFileURL(join(dir, typeof entry === "string" ? entry : entry.import)).href);
+  }
+  throw new Error(`the app resolves no slateboxjs for ${specifier}: run npm ci in web/app`);
+}
 // Every engine catalogue entry is a built-in library component (server/library/builtins.mjs).
-const { catalog: builtinCatalog } = await import("slateboxjs/catalog");
+const { catalog: builtinCatalog } = await importApp("slateboxjs/catalog");
 const { createSlateReader } = await import(new URL("server/slate-read.mjs", app));
 const { createOembed } = await import(new URL("server/oembed/core.mjs", app));
 const { createPrivateSlateOperation } = await import(new URL("server/create-slate-api.mjs", app));
 const { createSlateSaveCore } = await import(new URL("server/slate-save-core.mjs", app));
-const requireApp = createRequire(new URL("package.json", app));
 const { applyPlanToJSON, describeOperations, LIMITS } = requireApp("slateboxjs/operations");
 const { default: express } = await import(requireApp.resolve("express"));
 const { createWorkshopMap, validateWorkshop, describeWorkshopEdits } = requireApp("slateboxjs/workshops/model");
@@ -82,7 +101,7 @@ const { createCompiledFallback } = await import(new URL("server/learn/course-com
 const { libraryCollection } = await import(new URL("../../scripts/library-test-stores.mjs", app));
 // The public course catalog (courses.*; its rules: scripts/learn-public-catalog.test.mjs) over the course pack's items.
 const { createPublicCatalog } = await import(new URL("server/learn/public-catalog.mjs", app));
-const { gradeQuiz, readPlacements } = await import("slateboxjs/workshops/model");
+const { gradeQuiz, readPlacements } = await importApp("slateboxjs/workshops/model");
 // Certificates, assignments and the learners report (Learn U4; their rules: scripts/learn-credentials.test.mjs).
 const { createCertificateStore, createCertificates } = await import(new URL("server/learn/certificates.mjs", app));
 const { createLearnAssignments } = await import(new URL("server/learn/assignments.mjs", app));

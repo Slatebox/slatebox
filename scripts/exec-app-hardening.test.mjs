@@ -116,25 +116,33 @@ test("scripts that wait on nothing give their slot back, and a full runner queue
   world.users.docs.push({ _id: "third" });
   const { token: other } = await world.mint(["slates:read", "slates:write"], "other");
   const { token: third } = await world.mint(["slates:read", "slates:write"], "third");
-  const started = Date.now();
-  const hogs = [exec("await new Promise(() => {})"), exec("await new Promise(() => {})", other)];
+  // Settling order, not elapsed time (which a loaded host stretches): the queued run answers only after a
+  // hog has given its slot back.
+  const settled = [];
+  const hogs = [exec("await new Promise(() => {})"), exec("await new Promise(() => {})", other)].map((run) => run.then((out) => { settled.push("hog"); return out; }));
   await new Promise((resolve) => setTimeout(resolve, 200));
   const victim = await exec('return (await slatebox.slates.get({shareId:"theirs"})).shareId', third);
+  settled.push("queued run");
+  assert.equal(settled[0], "hog", `a hog gave its slot back before the queued run answered (${settled.join(", ")})`);
   assert.equal(victim.status, 200, JSON.stringify(victim.body));
   assert.equal(victim.body.status, "completed");
   assert.equal(victim.body.result, "theirs");
   for (const hog of await Promise.all(hogs)) {
     assert.equal(hog.body.status, "failed");
+    // "idle", not "timeout": the slot came back on the idle limit, not on the 8 s wall clock.
     assert.equal(hog.body.error.code, "idle");
   }
-  assert.ok(Date.now() - started < 6000, "well before the 8 s wall clock");
   void call;
 });
 
+// The CPU budget here is the production one (EXEC_LIMITS.cpuMs): the runner's CPU clock is guest wall time,
+// and a 1.5 s budget let the loop be stopped as cpu_timeout on a loaded host (the post-ship suite beside a
+// build), which is not what this test is about. The idle limit it checks is unchanged.
 test("a script that computes between calls is not taken for idle", async (t) => {
-  const { exec } = await remoteWorld(t, { ...fast, idleMs: 1000, cpuMs: 5000 });
+  const { exec } = await remoteWorld(t, { ...fast, idleMs: 1000, cpuMs: EXEC_LIMITS.cpuMs });
   const answer = await exec(
     'await slatebox.slates.get({shareId:"demo"}); let x = 0; for (let i = 0; i < 4e7; i++) x = (x + i) % 9973; await slatebox.slates.get({shareId:"demo"}); return x'
   );
   assert.equal(answer.body.status, "completed", JSON.stringify(answer.body.error));
+  assert.deepEqual(answer.body.calls.map((c) => [c.n, c.ok]), [[1, true], [2, true]], "both calls ran, the second after the computing");
 });

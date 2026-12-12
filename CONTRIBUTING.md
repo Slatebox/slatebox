@@ -104,12 +104,18 @@ Run the tests for what you changed before you open a pull request. Most suites a
 | The self-host image (`self-host`) | `npm run test:self-host` |
 | Slate operations, the API, exec | `npm run test:slate-operations`, `npm run test:exec` |
 | Release tooling or a changelog | `npm run test:release` |
+| The Zapier app or the n8n nodes | `npm run test:zapier`, `npm run test:n8n` |
 | Something risky in the app | `npm run test:port-container` (builds the image, runs a two-client suite) |
+
+Use the Node version in [`.nvmrc`](.nvmrc) (the one the app and self-host images run). The
+published packages (`slatebox`, `slatebox-mcp`) also run on Node 22.13. `npm run doctor` checks that
+your checkout has its own installs and one engine. `npm run doctor -- <file>` prints the command
+that runs one test file with its suite's flags.
 
 `npm run test:mcp` runs the MCP server's whole suite, including
 `tools-against-app.integration.test.js`, which loads the app's server code and the engine: run it
 once the app's dependencies (`web/app`, `meteor npm install`) and the engine (the sibling
-`slateboxjs-v2` build) are installed, as in the setup above.
+`slateboxjs` build, linked with `npm run engine:link -- <engineDir>`) are installed, as in the setup above.
 
 A failing test is fixed in the code, or in the test only when the test itself is wrong. Never
 loosen a test to make it pass.

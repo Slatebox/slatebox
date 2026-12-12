@@ -23,6 +23,7 @@ import { BUILTIN_PROVIDERS } from '../web/app/server/ai-control/providers.mjs'
 import { createConnectionStore } from '../web/app/server/methods/ai/connection-store.mjs'
 import { createAISettings } from '../web/app/server/methods/ai/ai-settings-core.mjs'
 import { loadMasterKey, seal, last4 } from '../web/app/server/metering/vault.mjs'
+import { mongoSkip } from './rooms-mongo.mjs'
 
 function findMongod() {
   if (process.env.SLATEBOX_TEST_MONGOD) return process.env.SLATEBOX_TEST_MONGOD
@@ -60,7 +61,8 @@ const freePort = () => new Promise((ok, fail) => {
 
 const mongod = process.env.SLATEBOX_TEST_MONGO_PORT ? null : findMongod()
 const driver = findDriver()
-const skip = !driver || (!process.env.SLATEBOX_TEST_MONGO_PORT && !mongod) ? 'no MongoDB available' : false
+// SUITE_REQUIRE_MONGO=1 turns the skip into a failure (scripts/rooms-mongo.mjs mongoSkip).
+const skip = mongoSkip(!driver || (!process.env.SLATEBOX_TEST_MONGO_PORT && !mongod) ? 'no MongoDB available' : false)
 
 async function database(t) {
   let port = Number(process.env.SLATEBOX_TEST_MONGO_PORT)

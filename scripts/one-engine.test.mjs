@@ -11,6 +11,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { SINGLE_FILE, diagnose, diagnoseInstall } from './doctor.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const FIX = 'two slateboxjs copies: run `npm run engine:link -- <engineDir>` and run node --test with --import ./scripts/one-engine.mjs'
@@ -39,6 +40,15 @@ const stamp = dir => {
     return 'no BUILD.json'
   }
 }
+
+// A worktree with a shadow or partial install fails here once, with the fix, instead of as scattered
+// "cannot find package" and "does not provide an export" errors in the files after it (scripts/doctor.mjs).
+test('this checkout has its own installs and an engine for the app (npm run doctor)', () => {
+  const { app } = diagnose(root)
+  const { problems } = diagnoseInstall(root)
+  assert.ok(app.real, 'the app has no slateboxjs: run `npm run engine:link -- <engineDir>`')
+  assert.deepEqual(problems, [], `npm run doctor lists what to fix; ${SINGLE_FILE}`)
+})
 
 test('the one-engine resolve hook is loaded', () => {
   assert.ok(globalThis[Symbol.for('slatebox.oneEngine')], `${FIX} (this run has no one-engine hook)`)

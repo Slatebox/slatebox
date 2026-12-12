@@ -17,15 +17,23 @@ import { pathToFileURL } from 'node:url'
 
 const stub = (source) => ({ url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true })
 const h = 'globalThis.__playLoad'
+// The router is stubbed by what it resolves to, not by who imports it: LibraryPlay's children (LibraryNext,
+// LibraryNextSteps, LibraryView) import it too, and each gets the same stand-in, which is the app's router with
+// useParams driven by the test.
+const ROUTER = /\/imports\/ui\/router(\.browser)?\.js$/
 registerHooks({
   resolve(specifier, context, next) {
     const parent = context.parentURL || ''
+    if (/router/.test(specifier) && !parent.startsWith('data:')) {
+      const resolved = next(specifier, context)
+      if (ROUTER.test(resolved.url)) return stub(`export * from ${JSON.stringify(resolved.url)}\nexport const useParams = () => ({ slug: ${h}.slug })`)
+      return resolved
+    }
     if (parent.endsWith('/LibraryLiveSlate.jsx') && specifier === 'slateboxjs') return stub(`export const Slate = function (canvas, options) { return ${h}.slate(canvas, options) }`)
     if (parent.endsWith('/LibraryLiveSlate.jsx') && specifier === '../workshop/boardRender') return stub('export const drawSlateBoards = async () => {}')
     if (parent.endsWith('/LiveStage.jsx') && specifier === 'slateboxjs') return stub('export const Slatebox = {}')
     if (parent.endsWith('/LiveStage.jsx') && specifier === './liveDeckStack.mjs') return stub(`export const mountPresentation = (options) => ${h}.mount(options)`)
     if (parent.endsWith('/LibraryPlay.jsx')) {
-      if (specifier === '../router') return stub(`export const useParams = () => ({ slug: ${h}.slug })`)
       if (specifier === '../components/library/libraryItemRead') return stub(`export default (slug) => ${h}.read(slug)`)
       if (specifier === './CoursePlayer') return stub(`export default (props) => ${h}.course(props)`)
       if (specifier === './Present') return stub(`export default (props) => ${h}.present(props)`)

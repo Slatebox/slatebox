@@ -220,7 +220,11 @@ test('checkImagePin refuses an installer release whose image lags by more than o
   assert.throws(() => checkImagePin('2.9.1', '3.0.0'), /more than one minor behind/)
 })
 
-test('the repository\'s installer pin is within one minor of the app version', () => {
+// The repository's own pin, checked where a stale pin could ship: publishing the installer
+// (SLATEBOX_PUBLISH=1, as packages/slatebox prepublishOnly sets it). An app release moves the
+// version before its image is signed, so a per-commit check reads red between the two.
+const publishing = process.env.SLATEBOX_PUBLISH === '1'
+test('publishing: the repository\'s installer pin is within one minor of the app version', { skip: !publishing && 'not publishing (SLATEBOX_PUBLISH=1 runs it)' }, () => {
   const pin = readPinnedTag(readFileSync(new URL('../packages/slatebox/src/image.mjs', import.meta.url), 'utf8'))
   const app = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   assert.ok(imagePinLag(pin, app) <= 1, `the installer pins ${pin}, the app is ${app}`)
