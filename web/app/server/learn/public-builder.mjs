@@ -1693,7 +1693,8 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
   dropped.push(...overview.dropped)
   const disclaimer = disclaimerChapter(sensitive)
   // the overview opens on a board (withWarmUp: the agent's own, else the warm-up), so the length and every fix count it
-  parts.push({ sectionId: 'overview', kind: 'overview', title: 'Overview', era: { id: 'opening', title: words(input?.title, SCRIPT_LIMITS.title) || 'The course', span: '', palette: { ...ERA_PALETTES.opening } }, steps: withWarmUp([...(disclaimer ? [disclaimer] : []), ...overview.steps]) })
+  const overviewEra = { id: 'opening', title: words(input?.title, SCRIPT_LIMITS.title) || 'The course', span: '', palette: { ...ERA_PALETTES.opening } }
+  parts.push({ sectionId: 'overview', kind: 'overview', title: 'Overview', era: overviewEra, steps: withWarmUp([...(disclaimer ? [disclaimer] : []), ...overview.steps], overviewEra) })
   list(input?.sections).slice(0, PUBLIC_BUILD_LIMITS.sections[1]).forEach((raw, i) => {
     if (!plain(raw)) return
     const sectionId = `s${i + 1}`
