@@ -550,6 +550,30 @@ export function needsPlan(deck, layout = null, { prompts } = {}) {
 }
 
 /**
+ * Whether the slate has changed since a kept deck was planned: what the Refine wand's "your slate has changed" glow
+ * says (PresentSlate.jsx). A deck Present plans again on its own (needsPlan) is never behind: it was just made from
+ * the slate as it is. A kept deck (published, edited by hand, a library copy) is behind when the slate's plan key moved
+ * on from the one it was planned for (`layout`: the slate as Present measured it now); a deck saved without a key, by
+ * the notes it shows (slateMovedOn).
+ */
+export function deckBehindSlate(deck, layout) {
+  if (!deck?.viewpoints?.length || !layout) return false
+  if (deck.layoutKey) return deck.layoutKey !== planKey(layout)
+  return slateMovedOn(deck, layout)
+}
+
+/**
+ * The glow the Refine wand shows. `analyzed`: what Present's own plan call said of the deck it opened with
+ * (deckBehindSlate on the server, or false for a deck it just planned), null until it answers. `stored`: the
+ * presentation list's older answer (the deck's time against the slate's last save), used only until then: a save that
+ * changed nothing moved that time, and a deck planned on open made it false although the slate had changed (wave-9
+ * walk, 2026-12-12: the glow could not be made to fire after an edit).
+ */
+export function refineGlow(analyzed, stored) {
+  return typeof analyzed === 'boolean' ? analyzed : Boolean(stored)
+}
+
+/**
  * A kept deck (published, or edited by hand) played over the slate as it is now: its overviews
  * frame every note, and notes added since it was made are shown in their groups before it closes.
  * `viewpoints` are already reconciled (see reconcileViewpoints): notes that are gone are out.

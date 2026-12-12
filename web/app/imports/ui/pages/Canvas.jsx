@@ -166,6 +166,7 @@ import SlateLoading from '../components/SlateLoading'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
 import { mergeNoteLimits, roleNoteLimits } from '../../api/common/group-edit.mjs'
+import { PHONE_CONNECT_COPY, connectNotes, connectableNote, phoneConnectStep } from '../common/phoneConnect.mjs'
 import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, phoneOpensWelcome, phoneStartsEditing, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
 import PhoneModeButton from '../components/PhoneModeButton'
 import addNote from '../components/node/addNote'
@@ -494,6 +495,10 @@ export default function Canvas() {
   React.useEffect(() => { slate.current?.v2?.updateSelectionResizeRotate?.() }, [maintainedKey])
   // The line tool is drawing (see LineToolStatus).
   const [drawingLine, setDrawingLine] = React.useState(false)
+  // Connect to… on a phone (phoneConnect.mjs): { fromId } while it waits for the note to connect to, else null.
+  const [phoneConnect, setPhoneConnect] = React.useState(null)
+  // True only while Connect to… adds its one line: the phone's own limit (PHONE_NOTE_LIMITS) is left out for that add.
+  const phoneLineLifted = React.useRef(false)
   // The Pen (InkTools): what the engine says is on ({tool, color, size}), null when off; and a phone's "+ Add" → Draw.
   const [inkTool, setInkTool] = React.useState(null)
   const [drawAsked, setDrawAsked] = React.useState(false)
@@ -1067,11 +1072,12 @@ export default function Canvas() {
       linkHitRadius: () => (window.matchMedia?.('(pointer: coarse)').matches ? 22 : 12),
       // A note a recipe keeps is not moved, deleted or edited here (words, size, turn) until a person chooses
       // Stop updating in its bar; it still selects, copies, connects, takes comments and opens (owner 2026-12-03).
-      // On a phone no note grows a line from its handles or turns (PHONE_NOTE_LIMITS): lines and turning are larger-screen tools.
+      // On a phone no note grows a line from its handles or turns (PHONE_NOTE_LIMITS): lines and turning are larger-screen tools
+      // (Connect to… lifts it for its one plain line: phoneLineLifted).
       // The paper under other notes (a section's card, a frame, the page, artwork) shows no plug dots (group-edit.mjs).
       nodeCapabilities: (node) => {
         const maintained = maintainedRef.current.has(node?.options?.id ?? node?.id) ? MAINTAINED_NOTE : null
-        return mergeNoteLimits(roleNoteLimits(node), onPhoneRef.current && PHONE_NOTE_LIMITS, maintained)
+        return mergeNoteLimits(roleNoteLimits(node), onPhoneRef.current && !phoneLineLifted.current && PHONE_NOTE_LIMITS, maintained)
       },
       // A click on such a note that drills to another slate here opens it (a part's "10 containers ›"), as
       // the nested-slate trail does; Shift or Cmd/Ctrl still select it (drill-links.mjs opensOnClick).
@@ -2131,6 +2137,23 @@ export default function Canvas() {
   React.useLayoutEffect(() => { sheetBefore.current = { open: nativeChatOpen, minimised } })
   // The style bar edits only for someone who may edit; the tool dock (on a phone, "+ Add") likewise.
   const barEditable = Boolean(!viewOnly && !commentOnly && !asEmbed)
+  // Connect to… on a phone: the note's bar starts it; the next tap on another note makes one plain line to it (the
+  // page's limits but the phone's own: a note's role, a kept note), and the chip's Cancel ends it without a line.
+  const connectLimitsOf = (node) => mergeNoteLimits(roleNoteLimits(node), maintainedRef.current.has(node?.options?.id ?? node?.id) ? MAINTAINED_NOTE : null)
+  const phoneConnectable = (node) => connectableNote(slate.current?.v2, node, connectLimitsOf)
+  const startPhoneConnect = (node) => { if (node?.id) setPhoneConnect({ fromId: node.id }) }
+  React.useEffect(() => {
+    if (!phoneConnect) return
+    // Leaving the phone's editing (Done, a turn to a larger screen, the slate closing) ends it.
+    if (!onPhone || !barEditable || !slate.current?.v2?.getNode?.(phoneConnect.fromId)) { setPhoneConnect(null); return }
+    const step = phoneConnectStep(phoneConnect, selectionFrame)
+    if (step.action !== 'connect') return
+    const v2 = slate.current.v2
+    setPhoneConnect(null)
+    const lift = (add) => { phoneLineLifted.current = true; try { return add() } finally { phoneLineLifted.current = false } }
+    const made = connectNotes(v2, v2.getNode(phoneConnect.fromId), v2.getNode(step.toId), { limitsOf: connectLimitsOf, lift })
+    if (!made.ok) setGlobalMessage({ visible: true, text: PHONE_CONNECT_COPY.refused, severity: 'info', autoHide: 5000 })
+  }, [phoneConnect, selectionFrame, onPhone, barEditable]) // eslint-disable-line react-hooks/exhaustive-deps
   // Custom Shape with notes selected shapes them (one change, one undo step); with none, adds a note.
   const selectedOwnNotes = () => {
     const v2 = slate.current?.v2
@@ -2212,15 +2235,18 @@ export default function Canvas() {
               </Box>
             )}
             {/* The bar over the selection, inside the canvas's own area: never under the panel beside it. */}
-            {boardLoaded && !overlayKind && !asEmbed && slate.current && (
+            {boardLoaded && !overlayKind && !asEmbed && slate.current && !phoneConnect && (
               <StyleBar slate={slate.current} frame={selectionFrame} editable={barEditable} simple={onPhone}
                 conversation={canShowConversation} author={Boolean(Meteor.userId() && Meteor.userId() === nativeBoard?.userId)}
                 updateNode={updateNode} updateLine={updateLine} onAsk={askAbout} tick={barTick} enteredGroup={enteredGroup}
                 workshop={workshopSlate ? boards.find(board => board.selection) ?? current : null} boards={boards}
-                onChangeBoard={workshopSlate && canShowConversation ? changeBoard : null} />
+                onChangeBoard={workshopSlate && canShowConversation ? changeBoard : null}
+                onConnect={onPhone && barEditable ? startPhoneConnect : null} connectable={phoneConnectable} />
             )}
             {drawingLine && !overlayKind && !asEmbed &&
               <LineToolStatus phone={phone} onCancel={() => slate.current?.v2?.cancelLineTool?.()} />}
+            {phoneConnect && !overlayKind && !asEmbed &&
+              <LineToolStatus phone title={PHONE_CONNECT_COPY.title} hint={PHONE_CONNECT_COPY.status} label="Connecting notes" onCancel={() => setPhoneConnect(null)} />}
             {/* The Pen: draw freehand, highlight, erase and tidy ink into shapes (free for everyone who may edit). */}
             {boardLoaded && showTools && !commentOnly && slate.current?.v2 &&
               <InkTools engine={slate.current.v2} current={inkTool} phone={phone} open={drawAsked} onClosed={() => setDrawAsked(false)} />}

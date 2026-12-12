@@ -25,6 +25,7 @@ import './bar.css'
  */
 export default function StyleBar({
   slate, frame, editable, simple = false, conversation, author, updateNode, updateLine, onAsk, workshop, boards, tick, onBarTick, onChangeBoard: changeBoard,
+  onConnect = null, connectable = null,
   enteredGroup = null,
 }) {
   const theme = useTheme()
@@ -242,7 +243,8 @@ export default function StyleBar({
         <div style={{ position: 'absolute', ...style }} className="sb-style-anchor" data-placement-ready={at ? 'true' : 'false'}>
           {what === 'note' && (
             <NoteBar slate={slate} nodes={nodes} mode={mode} simple={simple && mode === 'phone'} send={send} onAsk={onAsk} canAsk={conversation}
-              layer={layerRef.current} barRef={barRef} noteRect={noteRect} phoneSheet={phoneSheet} setPhoneSheet={setPhoneSheet} />
+              layer={layerRef.current} barRef={barRef} noteRect={noteRect} phoneSheet={phoneSheet} setPhoneSheet={setPhoneSheet}
+              onConnect={onConnect} connectable={connectable} />
           )}
           {what === 'line' && (
             <LineBar slate={slate} line={line} mode={mode} sendLine={sendLine} layer={layerRef.current} barRef={barRef} noteRect={noteRect} />

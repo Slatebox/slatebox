@@ -7,7 +7,7 @@ import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presen
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import buildFallbackPresentation from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
-import { needsPlan, planKey, PLAN_VERSION } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+import { deckBehindSlate, needsPlan, planKey, PLAN_VERSION, refineGlow } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { planArrival, startView, stepOf } from '../web/app/imports/ui/components/presentations/presentationSteps.mjs'
 import { fitFrame, inSvgPixels, unionFrame, wholeSlateFrame } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
 import {
@@ -259,4 +259,43 @@ test("the presenter hands its deck over when it has a look: styledDeck reads isB
   const source = readFileSync(new URL("../web/app/imports/ui/components/PresentSlate.jsx", import.meta.url), "utf8")
   const imported = source.match(/^import \{([^}]*)\} from .\.\/presentations\/presentationBake\.mjs./m)?.[1] || ""
   assert.ok(imported.split(",").map((name) => name.trim()).includes("isBakedDeck"), "a saved or planned deck with a look threw ReferenceError, so Present fell back to an automatic grouping and a live or walkthrough deck never arrived")
+})
+
+// wave-9 walk (2026-12-12): the Refine wand's "your slate has changed" glow could not be made to fire after an edit.
+// It read only the deck's time against the slate's last save (presentations.forPlayer), which a deck planned on open
+// had just passed, and which a save that changed nothing moved. Now Present's own plan call answers it for a kept
+// deck (published, edited by hand): the slate's plan key against the one the deck was planned for.
+test('the Refine wand glows when the slate changed since a kept deck was planned, and not before', () => {
+  const layout = threeClusters()
+  const key = planKey(layout)
+  const kept = { viewpoints: [{ nodeIds: ['a-root'] }], planVersion: PLAN_VERSION, layoutKey: key, isPublished: true }
+  assert.equal(deckBehindSlate(kept, layout), false, 'the slate it was planned for')
+  const redrawn = JSON.parse(JSON.stringify(layout))
+  redrawn.nodes[0].metrics.bbox.x += 0.4
+  assert.equal(deckBehindSlate(kept, redrawn), false, 'drawn again a fraction apart: no change')
+  const edited = JSON.parse(JSON.stringify(layout))
+  edited.nodes[0].description = 'Goals for next year'
+  assert.equal(needsPlan(kept, edited), false, 'a published deck is kept...')
+  assert.equal(deckBehindSlate(kept, edited), true, '...and the wand says the slate changed')
+  // a deck saved without a key: by the notes it shows (a note added that it does not show)
+  const unkeyed = { viewpoints: [{ nodeIds: ['a-root', 'a-left', 'a-right', 'b-one', 'c-two'] }], isPublished: true }
+  const added = JSON.parse(JSON.stringify(layout))
+  added.nodes.push(note('d-one', 2000, 2000, 'New'))
+  assert.equal(deckBehindSlate(unkeyed, added), true)
+  assert.equal(deckBehindSlate(null, layout), false)
+  assert.equal(deckBehindSlate(kept, null), false)
+  // the glow: Present's answer once it has one, the list's older answer until then
+  assert.equal(refineGlow(null, true), true)
+  assert.equal(refineGlow(null, undefined), false)
+  assert.equal(refineGlow(true, false), true, 'an edit since the kept deck: glows though the list said no')
+  assert.equal(refineGlow(false, true), false, 'a deck planned on open (or refined) is up to date')
+})
+
+test('Present wires the glow: the kept deck answers slateChanged, the presenter shows it and a refine clears it', () => {
+  const server = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
+  assert.match(server, /const kept = await loadPresentation\(args\)\n[^\n]*\n\s*return kept && \{ \.\.\.kept, slateChanged: deckBehindSlate\(current, layout\) \}/)
+  const present = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
+  assert.match(present, /refineGlow\(analyzedChange\.current, getPrezis\.slateHasChangedSincePresentationWasCreated\)/)
+  assert.match(present, /const result = await analyze\(\)\n\n\s*if \(result && isMounted\) \{\n[^\n]*\n\s*analyzedChange\.current = result\.slateChanged === true\n\s*setSlateHasChangedSincePresentationWasCreated\(analyzedChange\.current\)/)
+  assert.match(present, /keptDeck\.current = true\n\s*analyzedChange\.current = false\n\s*setSlateHasChangedSincePresentationWasCreated\(false\)/)
 })

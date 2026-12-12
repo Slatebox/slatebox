@@ -9,6 +9,9 @@ import { createTrash, PURGE_ALL_FAILURES, PURGE_LEASE_MS, purgeSelectors, TRASH_
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { memoryCollection, runOnce } from './sharing-test-stores.mjs'
+import { createApiTokenService, API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
+import { principalFromUser } from '../web/app/server/actions/principal.mjs'
+import { NOT_DELETABLE, removeSlates } from '../web/app/server/methods/slates-remove.mjs'
 
 const DAY = 86400000
 const T0 = Date.UTC(2026, 10, 30, 12)
@@ -381,4 +384,108 @@ test('empty the trash: a slate whose removals fail stops nothing else, is counte
   for (let i = 0; i < 8; i += 1) await w.slates.insertOne({ _id: `z${i}`, shareId: `z${i}`, userId: 'bo', options: { name: `z${i}` } })
   for (const doc of w.slates.docs()) if (/^z\d$/.test(doc._id)) await many.put(doc)
   assert.deepEqual(await many.purgeAll({ userId: 'bo', kind: 'user' }), { purged: 0, failed: PURGE_ALL_FAILURES, more: true })
+})
+
+// ---- guests ----------------------------------------------------------------------------------------------------
+// A guest cleans up its own slates (posture audit 2026-12-11: "Guests get 403 deleting their own slates"). The
+// Slates page's and the menus' Delete (slates.remove → methods/slates-remove.mjs) runs the slates.delete action
+// for a guest by the rule a member's delete follows: the slate's owner, or the owner of its project. Here over
+// the real pieces a delete goes through: the session principal (principal.mjs), the registry, the slate rule
+// (api-token-core.mjs authorizeTokenForSlate) and the trash (trash/core.mjs): the slate goes to the trash for 30
+// days, the guest's Trash lists it and restore brings it back; nobody else's slate is touched.
+const G0 = Date.UTC(2026, 11, 12, 12)
+
+function guestWorld() {
+  const slates = memoryCollection([
+    { _id: 'g1', shareId: 'guestOwn1', userId: 'guest-a', options: { id: 'g1', name: 'My first board', isPrivate: true }, nodes: [{ options: { id: 'n1', text: 'idea' } }] },
+    { _id: 'g2', shareId: 'guestOwn2', userId: 'guest-a', options: { id: 'g2', name: 'Second board', isPrivate: true }, nodes: [] },
+    { _id: 'm1', shareId: 'memberOne', userId: 'member-b', orgId: 't1', options: { id: 'm1', name: 'Team plan', isPublic: true }, nodes: [] },
+    { _id: 'o1', shareId: 'otherGuest', userId: 'guest-c', options: { id: 'o1', name: 'Another guest', isPublic: true }, nodes: [] },
+  ])
+  const grants = memoryCollection([
+    // anyone with the link may edit the member's and the other guest's slates: editing is not deleting
+    { _id: 'a1', slateId: 'm1', type: 'public', userId: null, slateAccessPermissionId: 'EDIT' },
+    { _id: 'a2', slateId: 'o1', type: 'public', userId: null, slateAccessPermissionId: 'EDIT' },
+  ])
+  const trash = memoryCollection()
+  const bin = createTrash({ slates, trash, withTransaction: runOnce, now: () => G0 })
+  const tokens = createApiTokenService({
+    apiTokens: { findOneAsync: async () => null, updateAsync: async () => 0 },
+    users: { findOneAsync: async () => null },
+    slates: { findOneAsync: (query) => slates.findOne(query) },
+    slateAccess: { find: (query) => ({ fetchAsync: () => grants.find({ slateId: query.slateId, type: query.type }).toArray() }) },
+    now: () => G0,
+  })
+  const trashed = []
+  const registry = createAppRegistry({
+    deps: {
+      authorizeTokenForSlate: tokens.authorizeTokenForSlate,
+      // a member's session rule (mount.js resolveSlateForUser), read here through the same slate rule
+      resolveSlateForUser: async (shareId, userId) => {
+        const { slate, access } = await tokens.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)
+        return slate ? { slate, canRead: Boolean(access?.role), canEdit: Boolean(access?.canEdit) } : null
+      },
+      trash: bin,
+      // methods/slates.js deleteOwnedSlate: into the trash, by whoever asked
+      deleteSlate: async (slate) => { const row = await bin.put(slate, { by: 'session' }); if (row) trashed.push(row.shareId); return { deleted: Boolean(row) } },
+    },
+    now: () => G0,
+  })
+  // the web's batch (methods/slates.js): rows by the ids the page holds
+  const slateRows = (ids) => slates.find({ _id: { $in: ids } }, { projection: { _id: 1, shareId: 1 } }).toArray()
+  const guest = (id) => principalFromUser({ _id: id, isAnonymous: true }, API_TOKEN_SCOPES)
+  const member = (id) => principalFromUser({ _id: id }, API_TOKEN_SCOPES)
+  return { slates, trash, bin, registry, slateRows, guest, member, trashed }
+}
+
+test('a guest moves its own slate to the trash from the Slates page, and restores it', async () => {
+  const w = guestWorld()
+  const ana = w.guest('guest-a')
+  assert.equal(ana.kind, 'guest')
+  assert.deepEqual(await removeSlates({ registry: w.registry, slateRows: w.slateRows }, ana, ['g1']), { deleted: 1 })
+  assert.equal(await w.slates.findOne({ _id: 'g1' }), null, 'out of the slates collection')
+  const row = await w.trash.findOne({ _id: 'g1' })
+  assert.equal(row.userId, 'guest-a')
+  assert.equal(row.purgeAt.getTime(), G0 + TRASH_DAYS * DAY, 'kept 30 days')
+  // the guest's Trash page lists it, and Restore brings it back whole
+  const listed = await w.registry.run(ana, 'trash.list', {})
+  assert.deepEqual(listed.body.slates.map((s) => s.shareId), ['guestOwn1'])
+  const restored = await w.registry.run(ana, 'trash.restore', { shareId: 'guestOwn1' })
+  assert.equal(restored.body.restored, true)
+  assert.equal((await w.slates.findOne({ _id: 'g1' })).nodes[0].options.text, 'idea')
+})
+
+test('a guest deletes several of its own slates at once; the canvas menu deletes by the same rule', async () => {
+  const w = guestWorld()
+  const ana = w.guest('guest-a')
+  assert.deepEqual(await removeSlates({ registry: w.registry, slateRows: w.slateRows }, ana, ['g1', 'g2']), { deleted: 2 })
+  assert.deepEqual(w.trashed.sort(), ['guestOwn1', 'guestOwn2'])
+})
+
+test('a guest cannot delete someone else\'s slate, even one it may edit by its link: 403, nothing moved', async () => {
+  const w = guestWorld()
+  const ana = w.guest('guest-a')
+  for (const id of ['m1', 'o1']) {
+    // the page shows why, not "not deletable"
+    await assert.rejects(removeSlates({ registry: w.registry, slateRows: w.slateRows }, ana, [id]), { status: 403, message: NOT_DELETABLE })
+  }
+  await assert.rejects(w.registry.run(ana, 'slates.delete', { shareId: 'memberOne' }), { status: 403 })
+  assert.ok(await w.slates.findOne({ _id: 'm1' }))
+  assert.ok(await w.slates.findOne({ _id: 'o1' }))
+  assert.deepEqual(w.trashed, [])
+  // a mixed batch deletes the guest's own and leaves the rest (the page says how many it left)
+  assert.deepEqual(await removeSlates({ registry: w.registry, slateRows: w.slateRows }, ana, ['g1', 'm1', 'o1']), { deleted: 1 })
+  assert.deepEqual(w.trashed, ['guestOwn1'])
+  // nor restore another's slate from the trash
+  await w.registry.run(w.member('member-b'), 'slates.delete', { shareId: 'memberOne' })
+  await assert.rejects(w.registry.run(ana, 'trash.restore', { shareId: 'memberOne' }), { status: 403 })
+  assert.deepEqual((await w.registry.run(ana, 'trash.list', {})).body.slates.map((s) => s.shareId), ['guestOwn1'])
+})
+
+test('the same ownership check as a member: a member deletes only its own slate too', async () => {
+  const w = guestWorld()
+  await assert.rejects(removeSlates({ registry: w.registry, slateRows: w.slateRows }, w.member('member-b'), ['g1']), { status: 403 })
+  assert.deepEqual(await removeSlates({ registry: w.registry, slateRows: w.slateRows }, w.member('member-b'), ['m1']), { deleted: 1 })
+  // signed out: nothing
+  await assert.rejects(removeSlates({ registry: w.registry, slateRows: w.slateRows }, null, ['g1']), { status: 403 })
 })

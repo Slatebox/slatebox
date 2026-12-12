@@ -4,6 +4,9 @@
 // Runs without Meteor: methods/slates.js passes the registry, the session's principal and the rows.
 import { problem } from '../actions/errors.mjs'
 
+// What the page shows when nothing was deleted: who may delete, in the words the mixed-batch warning uses.
+export const NOT_DELETABLE = 'Only a slate\'s owner, or the owner of its project, can delete it.'
+
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 
 // slateRows(ids) -> [{ _id, shareId }]: the slates those ids name. Answers { deleted: n } when at
@@ -24,6 +27,6 @@ export async function removeSlates({ registry, slateRows }, principal, slateIds)
       }
     }
   }
-  if (deleted === 0) throw problem(403, 'forbidden', 'Slate(s) are not deletable')
+  if (deleted === 0) throw problem(403, 'forbidden', NOT_DELETABLE)
   return { deleted }
 }

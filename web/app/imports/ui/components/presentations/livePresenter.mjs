@@ -20,7 +20,7 @@ import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
 import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
+import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 import { composeCamera } from '../../common/gpuCamera.mjs'
@@ -989,8 +989,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     nextButton.setAttribute('aria-disabled', String(held || last))
     nextButton.textContent = held ? 'Answer to continue' : LEARN_WORDS.next
     nextButton.setAttribute('aria-label', held ? `${LEARN_WORDS.next}: ${gateWords(step, state)}` : LEARN_WORDS.next)
-    skipButton.hidden = !(b < rest)
-    skipButton.textContent = step?.gate || stopBoards(step).length ? LEARN_WORDS.skipQuestion : LEARN_WORDS.skipMoment
+    const chip = skipChip(step, { beat: b, rest })
+    skipButton.hidden = chip.hidden
+    skipButton.textContent = chip.words
     return !held
   }
   function refresh() {
