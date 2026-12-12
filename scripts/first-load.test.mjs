@@ -491,3 +491,22 @@ test('the canvas loads nothing for an infographic slate until Facts and sources 
   assert.equal(slateCarriesFacts({ options: { [SLATE_KEY]: { v: 2, provenance: {} } }, nodes: [] }), true, 'the same slate key as the contract')
   assert.equal(slateCarriesFacts({ options: {}, nodes: [{ options: { [CITE_KEY]: { facts: [{ id: 'f' }] } } }] }), true, 'the same note key as the contract')
 })
+
+test('/library holds still after the hand-off: the stats are in before it, the count line and the search box keep their place', () => {
+  // TEST walk 2026-12-11: Lighthouse mobile /library CLS 0.103, the MUI search box moving once the counts and the
+  // category chips landed. Nothing that arrives late may move what is already drawn.
+  const page = read('imports/ui/pages/Library.jsx')
+  // the server's page gives way only once both the list and library.stats have answered (or failed)
+  assert.match(page, /const listed = \(!loading \|\| Boolean\(error\)\) && statsSettled/)
+  assert.match(page, /libraryApi\.stats\(\)\.then\(setStats, \(\) => setStats\(null\)\)\.finally\(\(\) => setStatsSettled\(true\)\)/)
+  // the count line is always drawn, a blank line of the same height until the counts come
+  assert.match(page, /<Typography variant="body2"[^>]*minHeight: '1\.43em'[^>]*data-library-count-line[^>]*>\{stats \? countLine\(stats\) : '\\u00a0'\}<\/Typography>/)
+  assert.doesNotMatch(page, /\{stats && <Typography[^>]*data-library-count-line/)
+  // the filter row: the search box is above the chips on a phone and held to the row's top on a wide screen
+  const filters = page.slice(page.indexOf('data-library-filters'), page.indexOf('</Stack>\n\n      {error'))
+  assert.match(page, /<Stack direction=\{\{ xs: 'column', md: 'row' \}\} useFlexGap spacing=\{2\} sx=\{\{ mb: 2\.5, alignItems: \{ md: 'flex-start' \} \}\} data-library-filters="">/)
+  assert.match(filters, /aria-label="Category" sx=\{\{[^}]*order: \{ xs: 2, md: 0 \}/)
+  assert.match(filters, /<TextField[\s\S]*?minHeight: 40, flexShrink: 0[\s\S]*?data-library-search=""/)
+  assert.match(filters, /<ToggleButtonGroup sx=\{\{ order: \{ xs: 1, md: 0 \}/)
+  assert.doesNotMatch(filters, /alignItems: \{ md: 'center' \}/)
+})
