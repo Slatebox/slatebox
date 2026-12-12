@@ -36,6 +36,36 @@ export function subscribePhoneView(win, cb) {
   }
 }
 
+/**
+ * The answer kept for a window (usePhoneView's store): read once, then kept fresh by the window's own resize, turn and
+ * pointer events, so a render never asks the browser again. Each read was a media query and the window's size, which
+ * makes the browser bring its styles up to date first; with some twenty components asking on every render, a page's
+ * first render paid for it each time (public pages TBT 4, 2026-12-13). read() → the answer; subscribe(cb) → unsubscribe.
+ */
+export function phoneViewStore(win) {
+  const listeners = new Set()
+  let value = null
+  const refresh = () => {
+    const next = readPhoneView(win)
+    if (next === value) return
+    value = next
+    Array.from(listeners).forEach((cb) => cb())
+  }
+  return {
+    read() {
+      if (value === null) {
+        value = readPhoneView(win)
+        subscribePhoneView(win, refresh)
+      }
+      return value
+    },
+    subscribe(cb) {
+      listeners.add(cb)
+      return () => { listeners.delete(cb) }
+    },
+  }
+}
+
 export const PHONE_BANNER_KEY = 'slatebox:phone-banner'
 
 const STORES = [

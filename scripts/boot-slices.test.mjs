@@ -234,10 +234,13 @@ test('library pictures draw one at a time, each in a task of its own', async () 
   const still = readFileSync(join(app, 'imports/ui/components/library/gallery/LibraryStill.jsx'), 'utf8')
   assert.match(still, /const inTurn = oneTaskEach\(\)/)
   assert.match(still, /still = await inTurn\(\(\) => \(gone \? null : drawStill\(el, slate, \{ slice: STILL_SLICE \}\)\)\)/)
-  assert.match(still, /export const STILL_SLICE = 24\n/)
+  assert.match(still, /export const STILL_SLICE = 2\n/)
 })
 
-test('a library picture asks the engine for slices of 24 notes, and the engine cuts a big slate that way', async () => {
+test('a library picture asks the engine for two notes a slice (a line is ~13 ms at 4x CPU), and the engine cuts a big slate that way', async () => {
+  // public pages TBT 4 (2026-12-13): at 24 notes a slice, one slice of a slate with lines was a 0.1-0.25 s task.
+  const { STILL_SLICE } = { STILL_SLICE: Number(/export const STILL_SLICE = (\d+)\n/.exec(read('imports/ui/components/library/gallery/LibraryStill.jsx'))[1]) }
+  assert.ok(STILL_SLICE >= 1 && STILL_SLICE <= 3, `a picture draws at most 3 notes a task (STILL_SLICE ${STILL_SLICE})`)
   // The engine's renderStill({ slice }) loads stillSlices(slate, slice) one after another, yielding between them.
   const { stillSlices, yieldToPage } = await import('slateboxjs/boards/still')
   assert.equal(typeof yieldToPage, 'function')
@@ -248,6 +251,55 @@ test('a library picture asks the engine for slices of 24 notes, and the engine c
   assert.equal(new Set(slices.flatMap((piece) => piece.nodes.map((node) => node.options.id))).size, 60, 'every note is in a slice')
   assert.equal(slices[0].options?.name, 'big', 'the first slice carries the slate options')
   assert.equal(stillSlices({ options: {}, nodes: nodes.slice(0, 10) }, 24).length, 1, 'a small slate stays one slice')
+  const pairs = stillSlices({ options: { name: 'big' }, nodes }, STILL_SLICE)
+  assert.ok(pairs.every((piece) => piece.nodes.length <= STILL_SLICE))
+  assert.equal(new Set(pairs.flatMap((piece) => piece.nodes.map((node) => node.options.id))).size, 60, 'every note is in a slice at the app\'s size too')
+})
+
+test('every library still is drawn by LibraryStill (renderStill in slices): My library, the review queue and the publish dialog too', () => {
+  const preview = read('imports/ui/components/library/LibraryPreview.jsx')
+  assert.match(preview, /import LibraryStill from '\.\/gallery\/LibraryStill'/)
+  assert.match(preview, /<LibraryStill itemId=\{[^}]+\}[^>]*content=\{shown\}/)
+  assert.doesNotMatch(preview, /import SnapSlate|<SnapSlate/, 'no whole interactive canvas drawn in one go for a picture')
+  assert.match(preview, /structuredClone\(loaded\)/, 'the slate being published is copied, never drawn in place')
+  for (const page of ['pages/MyLibrary.jsx', 'pages/LibraryReview.jsx', 'components/library/PublishDialog.jsx']) assert.match(read('imports/ui/' + page), /<LibraryPreview /, page)
+  assert.match(read('imports/ui/components/library/gallery/LibraryCard.jsx'), /<LibraryStill /)
+  assert.match(read('imports/ui/pages/LibraryItem.jsx'), /<LibraryStill /)
+})
+
+// The @mui/material barrel (its index) evaluates every MUI component the app has not run yet: on /new that was 0.13 s of
+// one 0.2 s task at 4x CPU, the first-run page's chunk importing { Box, Button, ... } from '@mui/material'. The first
+// page and the public pages import each component by its own path (public pages TBT 4, 2026-12-13).
+function staticReach(entries) {
+  const exts = ['', '.js', '.jsx', '.mjs', '/index.js', '/index.jsx', '/index.mjs']
+  const resolveLocal = (from, spec) => {
+    if (!spec.startsWith('.') && !spec.startsWith('/')) return null
+    const base = spec.startsWith('/') ? join(app, spec) : resolve(dirname(from), spec)
+    for (const ext of exts) if (existsSync(base + ext) && statSync(base + ext).isFile()) return base + ext
+    return null
+  }
+  const seen = new Set()
+  const stack = entries.map((entry) => join(app, entry))
+  while (stack.length) {
+    const file = stack.pop()
+    if (seen.has(file)) continue
+    seen.add(file)
+    const src = readFileSync(file, 'utf8')
+    for (const m of src.matchAll(/(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|(?:^|\n)\s*import\s+['"]([^'"]+)['"]/g)) {
+      const to = resolveLocal(file, m[1] || m[2])
+      if (to) stack.push(to)
+    }
+  }
+  return [...seen]
+}
+
+test('the first page and the public pages never import the @mui/material barrel', () => {
+  const entries = ['client/main.jsx', 'imports/ui/pages/FirstSlate.jsx', 'imports/ui/pages/Library.jsx', 'imports/ui/pages/LibraryItem.jsx', 'imports/ui/pages/Courses.jsx', 'imports/ui/pages/CoursePlayer.jsx']
+  const reached = staticReach(entries)
+  assert.ok(reached.length > 150, `the walk reaches the pages' files (${reached.length})`)
+  assert.ok(reached.some((file) => file.endsWith('components/ConversationPanel.jsx')), 'the first page reaches the conversation panel')
+  const barrel = reached.filter((file) => /from\s+['"]@mui\/material['"]/.test(readFileSync(file, 'utf8'))).map((file) => file.slice(app.length + 1))
+  assert.deepEqual(barrel, [], 'import each component from @mui/material/<Name>')
 })
 
 // ---------- A page's chunk and the enterprise chunk evaluated in slices (public pages TBT 3, 2026-12-12) ----------

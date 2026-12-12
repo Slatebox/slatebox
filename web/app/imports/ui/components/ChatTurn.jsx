@@ -4,7 +4,8 @@
 // screen reader hears who said it ("You:", "Slatebox:", "GitHub:"), as the old captions said.
 // Theme tokens only, so it reads the same in light and dark.
 import React from 'react'
-import { Box, Typography } from '@mui/material'
+import Box from '@mui/material/Box'
+import Typography from '@mui/material/Typography'
 import { alpha, keyframes } from '@mui/material/styles'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import { SPACE } from '../common/AccountLayout'
