@@ -20,6 +20,7 @@ import {
   DOC_TITLE, EMPTY_ALL, PAGE_LINE, PAGE_TITLE, SEARCH_LABEL, catalogInput, catalogQuery, countLine, emptyFiltered, filteredHeading, isFiltered, readCatalogQuery,
 } from '../components/learn/catalog/catalogCopy.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
+import useInTurns from '../common/useInTurns'
 
 const GRID = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', xl: 'repeat(4, minmax(0, 1fr))' } }
 
@@ -44,6 +45,9 @@ export default function Courses() {
   const shown = Boolean(home || list || error)
   useEffect(() => { if (shown) markPageDrawn() }, [shown])
   useEffect(() => { document.title = DOC_TITLE }, [])
+  // the first screen's shelves (or cards of a list) at once, the rest a few a task (api/client/in-turns.mjs)
+  const shelvesShown = useInTurns(home?.shelves?.length ?? 0, 'shelves', { first: 2, step: 1 })
+  const cardsShown = useInTurns(list?.courses?.length ?? 0, key)
 
   const setFilters = useCallback((next) => {
     navigate({ search: catalogQuery({ ...filters, ...next }) }, { replace: false })
@@ -122,7 +126,7 @@ export default function Courses() {
         </Box>
       )}
 
-      {!filtered && home && home.shelves.map((shelf) => (
+      {!filtered && home && home.shelves.slice(0, shelvesShown).map((shelf) => (
         <Shelf key={shelf.id} id={shelf.id} title={shelf.title} line={shelf.line} courses={shelf.courses} onSeeAll={() => setFilters({ shelf: shelf.id, topic: null, q: '' })} />
       ))}
 
@@ -141,7 +145,7 @@ export default function Courses() {
             </Box>
           )}
           <Box sx={GRID}>
-            {(list?.courses || []).map((course) => <CourseCard key={course.id} course={course} />)}
+            {(list?.courses || []).slice(0, cardsShown).map((course) => <CourseCard key={course.id} course={course} />)}
           </Box>
           {list?.next && (
             <Box sx={{ textAlign: 'center', mt: 3 }}>

@@ -3,14 +3,16 @@
 // it) it requests the enterprise chunk after start; elsewhere it requests nothing.
 // On a page that opens a slate, "after start" means once the slate has drawn (or at the first key or click):
 // the chunk is large and no first slate needs it, so it never shares a slow link with the canvas
-// (imports/api/client/first-load.mjs afterFirstSlate).
+// (imports/api/client/first-load.mjs afterFirstSlate). Its modules are evaluated in slices (imports/api/client/sliced-import.mjs):
+// one go was 0.5 s of a phone's main thread on the public pages.
 import { Meteor } from 'meteor/meteor'
 import { loadEnterpriseClient } from '../imports/api/client/enterprise-slots.mjs'
 import { enterpriseState } from '../imports/api/common/edition.mjs'
 import { afterFirstSlate } from '../imports/api/client/first-load.mjs'
+import { slicedImport } from '../imports/api/client/sliced-import-meteor'
 
 Meteor.startup(() => {
-  const load = () => loadEnterpriseClient({ settings: Meteor.settings, load: () => import('/enterprise/client') }).catch((error) =>
+  const load = () => loadEnterpriseClient({ settings: Meteor.settings, load: () => slicedImport(module, '/enterprise/client', () => import('/enterprise/client')) }).catch((error) =>
     console.warn('[enterprise]', error)
   )
   // Where it is locked nothing is fetched, so the slots settle at once.

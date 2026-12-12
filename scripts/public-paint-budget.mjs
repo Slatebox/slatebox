@@ -38,7 +38,11 @@ export function firstPaintOf(html) {
   }
   for (const m of before.matchAll(/<script\b[^>]*>/gi)) {
     const tag = m[0]
-    if (!attr(tag, 'src') || hasAttr(tag, 'async') || hasAttr(tag, 'defer') || (attr(tag, 'type') || '').toLowerCase() === 'module') continue
+    // a module waits like defer; a type that is no JavaScript (text/plain: the app's bundle named before it is asked
+    // for, server/first-load/bundle-after-paint.mjs) is never fetched at all
+    const type = (attr(tag, 'type') || '').toLowerCase()
+    const runs = !type || /^(text|application)\/(x-)?(java|ecma)script$/.test(type)
+    if (!attr(tag, 'src') || hasAttr(tag, 'async') || hasAttr(tag, 'defer') || !runs) continue
     blocking.push(attr(tag, 'src'))
   }
   // drawn over the boot splash (z-index 1, client/main.html), hidden only once the app has drawn the page

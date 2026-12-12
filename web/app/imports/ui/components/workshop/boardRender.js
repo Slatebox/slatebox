@@ -1,5 +1,6 @@
 import { componentSlate, createStillRenderer, holdsBoards, KIT_KINDS } from 'slateboxjs/boards/still'
 import { ensureBoardChromeStyles } from './boardChromeStyles'
+import { browserPause } from '../../../api/client/boot-slices.mjs'
 
 /*
  * One renderer for a board, wherever it shows (owner, 2026-11-23: "the preview should match the final view"):
@@ -14,14 +15,19 @@ import { ensureBoardChromeStyles } from './boardChromeStyles'
 // The renderer imports nothing itself: the app hands it each engine module as a loader, so the kits, the rulebook and
 // the canvas stay chunks of their own, fetched the first time a board needs them, and the app keeps one copy of the
 // model and of the rule registry.
+// Each chunk is run in a task of its own, apart from the drawing that needs it: the canvas (slateboxjs) alone is about
+// 0.1 s of a phone's main thread, and /library's first picture ran it and drew the picture in one long task
+// (public pages TBT 3, 2026-12-12).
+const pause = typeof window !== 'undefined' ? browserPause(window) : null
+const apart = (load) => () => load().then((module) => (pause ? pause().then(() => module) : module))
 const renderer = createStillRenderer({
-  model: () => import('slateboxjs/workshops/model'),
-  boards: () => import('slateboxjs/boards'),
-  nest: () => import('slateboxjs/boards/nest'),
-  grid: () => import('slateboxjs/boards/grid'),
-  axis: () => import('slateboxjs/boards/axis'),
-  behaviour: () => import('slateboxjs/workshops/behaviour'),
-  Slate: () => import('slateboxjs').then((module) => module.Slate),
+  model: apart(() => import('slateboxjs/workshops/model')),
+  boards: apart(() => import('slateboxjs/boards')),
+  nest: apart(() => import('slateboxjs/boards/nest')),
+  grid: apart(() => import('slateboxjs/boards/grid')),
+  axis: apart(() => import('slateboxjs/boards/axis')),
+  behaviour: apart(() => import('slateboxjs/workshops/behaviour')),
+  Slate: apart(() => import('slateboxjs').then((module) => module.Slate)),
 })
 export const { loadBoardKit } = renderer
 

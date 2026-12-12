@@ -38,6 +38,8 @@ import './dynamic-import-arch'
 import './launch/meteor'
 // The build's brotli quality-11 bundles, before Meteor compresses on the fly (precompressed-static.mjs).
 import './precompressed-static'
+// The page first, then the app: the bundle is asked for once the server's page has painted (first-load/bundle-after-paint.mjs).
+import './first-load/bundle-after-paint-meteor'
 
 // refuse Mongo operators and unsafe field names in every method and publication argument
 import './argument-guard'

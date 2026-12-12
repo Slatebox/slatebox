@@ -21,6 +21,7 @@ import CourseKeepGoing from './CourseKeepGoing'
 import { CourseRecall } from '../ContinueCourses'
 import { courseLook, courseThemeOptions, scriptOf } from './courseTheme.mjs'
 import { courseCounts } from './courseCounts.mjs'
+import useInTurns from '../../../common/useInTurns'
 import {
   courseActions, coursePlayerPath, enrollmentProgress, overviewChapters, pathBands, pathTrack, resumePlace, tabFromHash, tabHash,
 } from './coursePageModel.mjs'
@@ -75,6 +76,8 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
   const actions = courseActions({ progress, place, signedIn, guest, phone, quick })
 
   const [reporting, setReporting] = useState(false)
+  // below the first screen: drawn a turn after the hero, the tabs and the open tab (api/client/in-turns.mjs)
+  const belowFold = useInTurns(2, item.id, { first: 1, step: 1 }) > 1
   const choose = (key) => navigate({ search: location.search, hash: tabHash(key) }, { replace: true })
 
   return (
@@ -101,7 +104,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
         <CourseTabPanel tab="path" value={tab}><CoursePathTrack item={item} track={track} look={look} /></CourseTabPanel>
         <CourseTabPanel tab="about" value={tab}><CourseAbout item={item} version={version} content={content} script={script} look={look} /></CourseTabPanel>
         {/* the next step from here: related courses, presentations and infographics, and make your own */}
-        <CourseKeepGoing item={item} look={look} />
+        {belowFold && <CourseKeepGoing item={item} look={look} />}
         {/* a person's public course: anyone but its author can report it (courses.report; a visitor becomes a guest) */}
         {canReport(item) && <>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>

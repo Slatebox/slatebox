@@ -28,6 +28,7 @@ import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '.
 import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
+import useInTurns from '../common/useInTurns'
 
 /**
  * The shared library (library spec §7.1), open to everyone, signed in or not: the smart components, slates and
@@ -78,6 +79,8 @@ export default function Library() {
   }, [location.search, navigate])
 
   const key = galleryQuery(filters)
+  // the first screen's cards at once, the rest a few a task (api/client/in-turns.mjs)
+  const cardsShown = useInTurns(list.items.length, key)
   useEffect(() => {
     const ask = ++asked.current
     setLoading(true)
@@ -212,7 +215,7 @@ export default function Library() {
         aria-busy={loading}
         sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', xl: 'repeat(4, minmax(0, 1fr))' } }}
       >
-        {list.items.map(item => <LibraryCard key={item.id} item={item} onAddToProject={addToProject && canAddToProject(item.kind) ? addToProject : null} />)}
+        {list.items.slice(0, cardsShown).map(item => <LibraryCard key={item.id} item={item} onAddToProject={addToProject && canAddToProject(item.kind) ? addToProject : null} />)}
       </Box>
 
       {list.next && (
