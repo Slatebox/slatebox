@@ -75,6 +75,9 @@ jobs:
       - name: actionlint
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -color
 
+  # Node versions: the app jobs run the production Node (.nvmrc, the version the app and
+  # self-host images run). The installer and MCP jobs stay on 22.13.0, the floor the published
+  # packages promise (engines, llms.txt).
   release-tooling:
     name: Release tooling and changelog
     runs-on: ubuntu-24.04
@@ -82,7 +85,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.13.0
+          node-version-file: .nvmrc
       - name: Release script and changelog tests
         run: npm run test:release
       - name: Every test file is in a group
@@ -95,7 +98,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.13.0
+          node-version-file: .nvmrc
       # Every link (and #section) the repository README and the Compose kit send people to
       # must answer. The kit once linked a release-tools archive and docs sections that 404ed.
       - name: Links answer
@@ -158,7 +161,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.13.0
+          node-version-file: .nvmrc
       # sso, server-admin, license-issuer and selfhost-options load the app's server code and its
       # packages (slateboxjs, express, openid-client, node-fetch), which this job does not install;
       # maintainers run the whole group (npm run test:self-host) with the app installed, and the
@@ -180,7 +183,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.13.0
+          node-version-file: .nvmrc
       # Lints only the JavaScript files this pull request changes, with the app's own
       # ESLint config. The lint tools install on their own (the Meteor app and its
       # dependencies are not installed, so rules that resolve imports are off).

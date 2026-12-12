@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { findDriver, findMongod } from './rooms-mongo.mjs'
+import { findDriver, findMongod, mongoSkip } from './rooms-mongo.mjs'
 
 const freePort = () => new Promise((ok, fail) => {
   const server = createServer()
@@ -20,10 +20,10 @@ const freePort = () => new Promise((ok, fail) => {
   server.on('error', fail)
 })
 
-/** Why no replica set can be had here, or false. */
+/** Why no replica set can be had here, or false (a failure instead with SUITE_REQUIRE_MONGO=1). */
 export function replicaSetUnavailable(envPort) {
-  if (!findDriver()) return 'no MongoDB driver (set SLATEBOX_TEST_MONGODB_DRIVER)'
-  if (!process.env[envPort] && !findMongod()) return `no MongoDB (set ${envPort} or SLATEBOX_TEST_MONGOD)`
+  if (!findDriver()) return mongoSkip('no MongoDB driver (set SLATEBOX_TEST_MONGODB_DRIVER)')
+  if (!process.env[envPort] && !findMongod()) return mongoSkip(`no MongoDB (set ${envPort} or SLATEBOX_TEST_MONGOD)`)
   return false
 }
 
@@ -41,6 +41,12 @@ export async function openReplicaSet(envPort) {
   const port = await freePort()
   const dir = mkdtempSync(join(tmpdir(), 'slatebox-replset-'))
   const child = spawn(findMongod(), ['--dbpath', dir, '--port', String(port), '--bind_ip', '127.0.0.1', '--replSet', 'rs0', '--quiet'], { stdio: 'ignore' })
+  // A mongod that cannot start (a wrong SLATEBOX_TEST_MONGOD) fails now, not after the 20 s server selection.
+  const exited = new Promise((_, fail) => {
+    child.once('error', error => fail(new Error(`the test mongod did not start (${findMongod()}): ${error.message}`)))
+    child.once('exit', code => fail(new Error(`the test mongod exited (${code}) before it served`)))
+  })
+  exited.catch(() => {})
   const stop = () => {
     child.kill('SIGTERM')
     rmSync(dir, { recursive: true, force: true })
@@ -48,7 +54,7 @@ export async function openReplicaSet(envPort) {
   try {
     const url = `mongodb://127.0.0.1:${port}/?directConnection=true`
     const client = new MongoClient(url, { serverSelectionTimeoutMS: 20000 })
-    await client.connect()
+    await Promise.race([client.connect(), exited])
     const admin = client.db('admin')
     await admin.command({ replSetInitiate: { _id: 'rs0', members: [{ _id: 0, host: `127.0.0.1:${port}` }] } })
     for (let i = 0; !(await admin.command({ hello: 1 })).isWritablePrimary; i++) {

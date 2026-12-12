@@ -3,8 +3,8 @@
 // put /courses, /library and an item's page at TBT 0.8 s, most of it one task: Meteor evaluating every module of the app
 // inside the bundle's own script. The same modules now run a few at a time, and Meteor's start waits for the last.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { builtinModules } from 'node:module'
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { builtinModules, createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -180,11 +180,27 @@ test('the warm list: modules client/main.jsx loads anyway, in its order, none br
       assert.ok(!below.files.has(join(app, shellPart)), `${id} reaches ${shellPart}`)
     }
   }
-  // where the app's packages are installed, every package module named is there too
-  if (existsSync(join(app, 'node_modules/react-dom/package.json'))) {
-    for (const id of BOOT_WARM.filter((x) => x.startsWith('/node_modules/'))) assert.ok(existsSync(join(app, id)), `${id} is installed`)
-  }
+  // every package module named is installed in the app (the paths are the app bundle's, so they are read from
+  // web/app/node_modules only: a react-dom found further up is another copy, and proves nothing about the app)
+  assert.equal(appPackageDir('react-dom'), join(appModules(), 'react-dom'), 'react-dom resolves outside web/app/node_modules: run npm ci in web/app')
+  for (const id of BOOT_WARM.filter((x) => x.startsWith('/node_modules/'))) assert.ok(existsSync(join(app, id)), `${id} is installed (run npm ci in web/app)`)
 })
+
+// The app's node_modules (its real path), and the directory of a package as the app resolves it, or null.
+function appModules() {
+  try {
+    return realpathSync(join(app, 'node_modules'))
+  } catch {
+    return join(app, 'node_modules')
+  }
+}
+function appPackageDir(name) {
+  try {
+    return dirname(createRequire(join(app, 'package.json')).resolve(`${name}/package.json`))
+  } catch {
+    return null
+  }
+}
 
 // The budget, counted without a browser: each warmed module costs what it cost in the profile the list was made from
 // (at most 26 ms at 4x CPU, about 7 ms on a laptop), so no slice of the start runs much past SLICE_MS on a laptop, and

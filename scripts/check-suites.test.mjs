@@ -6,7 +6,14 @@
 //    package.json;
 // 2. every file a test:* script names exists (a glob matches at least one file);
 // 3. every root `node --test` run (from the repo root) loads `--import ./scripts/one-engine.mjs`;
-// 4. the suites that load board rules run scripts/one-engine.test.mjs first.
+//    a package test (packages/*/test, integrations/*/test) that imports the app's server code
+//    (web/app/server/**) resolves its slateboxjs specifiers through the app (createRequire on
+//    web/app/package.json) or loads one-engine, since its own `node --test` has no --import;
+// 4. the suites that load board rules run scripts/one-engine.test.mjs first;
+// 5. scripts/one-engine.mjs never names registerHooks in a static import (Node 22.13, the floor the
+//    published packages promise and their CI jobs run, lacks it: a named import is a SyntaxError
+//    that fails every root suite before one test runs, as GitHub CI did 34 of 40 runs to 2026-12-12);
+// 6. every package or integration with a test/ directory is run by a root test:* suite.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, globSync, readFileSync } from 'node:fs'
@@ -70,6 +77,47 @@ test('every root node --test run loads one engine', () => {
   assert.deepEqual(lacking, [], `add ${IMPORT} after \`node\` (two slateboxjs copies otherwise split the board rules)`)
 })
 
+// A package test file that loads the app's server modules, and the bare slateboxjs imports in it.
+export const IMPORTS_APP_SERVER = /(?:import\s*\(|from\s)[^\n;]*(?:web\/app\/server\/|["'`]server\/)/
+export const BARE_ENGINE_IMPORT = /(?:from\s*|import\s*\(\s*)["'`]slateboxjs(?:\/[^"'`]*)?["'`]/g
+export function engineSplitRisk(text) {
+  if (!text.includes('web/app') || !IMPORTS_APP_SERVER.test(text) || text.includes('one-engine.mjs')) return []
+  return [...text.matchAll(BARE_ENGINE_IMPORT)].map(m => m[0])
+}
+
+test('package tests that load the app server resolve slateboxjs through the app', () => {
+  const files = globSync('{packages,integrations}/*/test/**/*.{js,mjs,cjs}', { cwd: root, exclude: name => name.includes('node_modules') })
+  const risky = files.flatMap(file => engineSplitRisk(readFileSync(join(root, file), 'utf8')).map(spec => `${file}: ${spec}`))
+  assert.deepEqual(risky, [], 'use createRequire(web/app/package.json) for slateboxjs here (the root copy can be a different build than the app server reads)')
+})
+
+// The registerHooks names a module may import statically from node:module.
+export const STATIC_REGISTER_HOOKS = /import\s*\{[^}]*\bregisterHooks\b[^}]*\}\s*from\s*["'](?:node:)?module["']/
+test('one-engine.mjs loads on Node 22.13 (no static registerHooks import)', () => {
+  assert.doesNotMatch(readFileSync(join(root, 'scripts/one-engine.mjs'), 'utf8'), STATIC_REGISTER_HOOKS,
+    "read registerHooks off `import * as nodeModule from 'node:module'`: Node 22.13 has no such export")
+})
+
+// Every package or integration test directory, and whether a root suite runs it.
+export function unrunPackages(dirs, rootScripts) {
+  const text = Object.values(rootScripts).join('\n')
+  const names = (pattern) => new RegExp(pattern).test(text)
+  const esc = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return dirs
+    .filter(({ dir, name }) => !names(`(^|[\\s/'"=])${esc(dir)}([\\s/'"]|$)`) && !(name && names(`--workspace[= ]${esc(name)}(\\s|$)`)))
+    .map(d => d.dir)
+}
+
+test('every package and integration with tests is run by a root suite', () => {
+  const dirs = globSync('{packages,integrations}/*/test', { cwd: root }).map(test => {
+    const dir = test.replace(/\/test$/, '')
+    const manifest = join(root, dir, 'package.json')
+    return { dir, name: existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).name : null }
+  })
+  const tests = Object.fromEntries(scriptsOf('.'))
+  assert.deepEqual(unrunPackages(dirs, tests), [], 'add a root test:* script that runs it (the post-ship runner runs only root suites)')
+})
+
 test('the suites that load board rules run the one-engine guard first', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts
   for (const name of RULES_SUITES) {
@@ -79,6 +127,22 @@ test('the suites that load board rules run the one-engine guard first', () => {
 })
 
 test('the checks catch what they claim to', () => {
+  // 3: a package test loading the app server through a bare slateboxjs import is a split risk.
+  const appTest = 'const app = new URL("../../../web/app/", import.meta.url)\nconst x = await import(new URL("server/a.mjs", app))\n'
+  assert.deepEqual(engineSplitRisk(appTest + 'const { c } = await import("slateboxjs/catalog")'), ['import("slateboxjs/catalog"'])
+  assert.deepEqual(engineSplitRisk(appTest + "import { c } from 'slateboxjs/operations'"), ["from 'slateboxjs/operations'"])
+  assert.deepEqual(engineSplitRisk(appTest + 'const { c } = requireApp("slateboxjs/catalog")'), [])
+  assert.deepEqual(engineSplitRisk('// spec: web/app/server/actions/generated/openapi.json\nimport x from "slateboxjs"'), [])
+  // 5: a named registerHooks import fails; reading it off the namespace passes.
+  assert.match("import { createRequire, registerHooks } from 'node:module'", STATIC_REGISTER_HOOKS)
+  assert.match('import {registerHooks} from "module"', STATIC_REGISTER_HOOKS)
+  assert.doesNotMatch("import * as nodeModule from 'node:module'\nconst registerHooks = nodeModule.registerHooks", STATIC_REGISTER_HOOKS)
+  // 6: a package is run when a root script names its directory or its workspace.
+  const dirs = [{ dir: 'integrations/zapier', name: 'zapier-slatebox' }, { dir: 'packages/slatebox-mcp', name: 'slatebox-mcp' }]
+  assert.deepEqual(unrunPackages(dirs, { 'test:mcp': 'npm test --workspace slatebox-mcp' }), ['integrations/zapier'])
+  assert.deepEqual(unrunPackages(dirs, { 'test:mcp': 'npm test --workspace slatebox-mcp-x' }), ['integrations/zapier', 'packages/slatebox-mcp'])
+  assert.deepEqual(unrunPackages([{ dir: 'packages/slatebox', name: 'slatebox' }], { 'test:mcp': 'npm test --prefix packages/slatebox-mcp' }), ['packages/slatebox'])
+  assert.deepEqual(unrunPackages(dirs, { 'test:zapier': 'npm test --prefix integrations/zapier', 'test:mcp': 'npm test --workspace=slatebox-mcp' }), [])
   // A suite run from a package directory is that package's business; only root runs need the import.
   assert.deepEqual(steps('cd packages/x && node --test $(ls test/*.test.js)', '/r').map(s => s.cwd), ['/r/packages/x'])
   assert.deepEqual(namedFiles(`node ${IMPORT} --test --test-concurrency=1 scripts/a.test.mjs $(ls test/*.test.js | grep -v b)`), [

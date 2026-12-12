@@ -17,6 +17,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { createAuditStore, ensureAuditIndexes, GAP_AFTER_MS } from '../web/app/server/audit/store.mjs'
+import { mongoSkip } from './rooms-mongo.mjs'
 
 function findMongod() {
   if (process.env.SLATEBOX_TEST_MONGOD) return process.env.SLATEBOX_TEST_MONGOD
@@ -54,7 +55,8 @@ const freePort = () => new Promise((ok, fail) => {
 
 const mongod = process.env.SLATEBOX_TEST_MONGO_PORT ? null : findMongod()
 const driver = findDriver()
-const skip = !driver || (!process.env.SLATEBOX_TEST_MONGO_PORT && !mongod) ? 'no MongoDB available' : false
+// SUITE_REQUIRE_MONGO=1 turns the skip into a failure (scripts/rooms-mongo.mjs mongoSkip).
+const skip = mongoSkip(!driver || (!process.env.SLATEBOX_TEST_MONGO_PORT && !mongod) ? 'no MongoDB available' : false)
 
 let shared = null
 async function server(t) {

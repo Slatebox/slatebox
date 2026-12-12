@@ -5,16 +5,26 @@
 //   SLATEBOX_API_TOKEN=<a staff token, from the ship's credentials loader> \
 //   SLATEBOX_MCP_ORIGIN=https://app.slatebox.com node --test scripts/mcp-deployed.live.test.mjs
 //
-// Without SLATEBOX_API_TOKEN every test is skipped. The token goes only into the Authorization header and is never printed
+// Without SLATEBOX_API_TOKEN every test is skipped, except in the post-ship suite: there SUITE_PROMISE_ORIGIN names the
+// deployed build (it is the origin when SLATEBOX_MCP_ORIGIN is unset), and a missing token is a failure, so the
+// promise:mcp line reads FAIL, never a quiet skip. The token goes only into the Authorization header and is never printed
 // or written. Nothing here saves anything: import_mermaid runs as a preview, exec only reads, and no call reaches a model.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { SLATEBOX_DESCRIPTION_SERVER } from '../web/app/imports/api/common/slatebox-description.mjs'
 
-const token = process.env.SLATEBOX_API_TOKEN || ''
-const origin = (process.env.SLATEBOX_MCP_ORIGIN || 'https://app.slatebox.com').replace(/\/+$/, '')
-const live = { skip: token ? false : 'set SLATEBOX_API_TOKEN (a staff token) to probe a deployed /mcp' }
+/** The run's origin and skip, from the environment; throws when the post-ship suite asks for a probe it cannot make. */
+export function liveGate(env) {
+  const token = env.SLATEBOX_API_TOKEN || ''
+  const origin = (env.SLATEBOX_MCP_ORIGIN || env.SUITE_PROMISE_ORIGIN || 'https://app.slatebox.com').replace(/\/+$/, '')
+  if (!token && env.SUITE_PROMISE_ORIGIN)
+    throw new Error(`SUITE_PROMISE_ORIGIN=${env.SUITE_PROMISE_ORIGIN} but no SLATEBOX_API_TOKEN: the deployed /mcp promise was not checked`)
+  return { token, origin, skip: token ? false : 'set SLATEBOX_API_TOKEN (a staff token) to probe a deployed /mcp' }
+}
+
+const { token, origin, skip } = liveGate(process.env)
+const live = { skip }
 // Each call answers within this, as a person waiting on an agent would expect.
 export const CALL_BUDGET_MS = Number(process.env.SLATEBOX_MCP_BUDGET_MS) || 5000
 const generated = JSON.parse(readFileSync(new URL('../web/app/server/actions/generated/exec-tool.json', import.meta.url), 'utf8'))
@@ -100,4 +110,13 @@ test('report: each call and how long it took', live, () => {
   // one line the ship's log keeps (no token, no content)
   console.log(JSON.stringify({ probe: 'mcp-deployed', origin, calls: timings }))
   assert.ok(timings.length >= 6)
+})
+
+test('the post-ship suite cannot skip the deployed /mcp check', () => {
+  assert.throws(() => liveGate({ SUITE_PROMISE_ORIGIN: 'https://test.slatebox.com' }), /no SLATEBOX_API_TOKEN/)
+  assert.equal(liveGate({ SUITE_PROMISE_ORIGIN: 'https://test.slatebox.com/', SLATEBOX_API_TOKEN: 't' }).origin, 'https://test.slatebox.com')
+  assert.equal(liveGate({ SUITE_PROMISE_ORIGIN: 'https://test.slatebox.com', SLATEBOX_MCP_ORIGIN: 'https://x.test', SLATEBOX_API_TOKEN: 't' }).origin, 'https://x.test')
+  assert.equal(liveGate({ SUITE_PROMISE_ORIGIN: 'https://test.slatebox.com', SLATEBOX_API_TOKEN: 't' }).skip, false)
+  assert.match(liveGate({}).skip, /SLATEBOX_API_TOKEN/)
+  assert.equal(liveGate({}).origin, 'https://app.slatebox.com')
 })

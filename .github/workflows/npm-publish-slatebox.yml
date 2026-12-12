@@ -92,9 +92,10 @@ jobs:
       - name: Install the package workspaces
         run: npm ci --ignore-scripts --no-audit --no-fund --workspace slatebox --workspace slatebox-mcp
 
-      # prepublishOnly runs these again with SLATEBOX_PUBLISH=1 (the image pin) at publish.
+      # SLATEBOX_PUBLISH=1 runs the publishing checks (the image pin within one minor of the app);
+      # prepublishOnly runs them again at publish.
       - name: Test
-        run: npm run test:installer
+        run: SLATEBOX_PUBLISH=1 npm run test:installer
 
       # A ship that releases both pushes slatebox-mcp@X and slatebox@Y together, and slatebox pins
       # slatebox-mcp exactly: wait for that version to be on npm so no install of the new

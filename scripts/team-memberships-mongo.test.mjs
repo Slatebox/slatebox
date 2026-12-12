@@ -20,6 +20,7 @@ import {
 } from '../web/app/server/teams/memberships.mjs'
 import { createTeamsCore } from '../web/app/server/teams/teams-core.mjs'
 import { addTeamMemberships } from '../web/app/server/migrations/team-memberships-001.mjs'
+import { mongoSkip } from './rooms-mongo.mjs'
 
 function findMongod() {
   if (process.env.SLATEBOX_TEST_MONGOD) return process.env.SLATEBOX_TEST_MONGOD
@@ -57,7 +58,8 @@ const freePort = () => new Promise((ok, fail) => {
 
 const mongod = process.env.SLATEBOX_TEST_MONGO_PORT ? null : findMongod()
 const driver = findDriver()
-const skip = !driver || (!process.env.SLATEBOX_TEST_MONGO_PORT && !mongod) ? 'no MongoDB available' : false
+// SUITE_REQUIRE_MONGO=1 turns the skip into a failure (scripts/rooms-mongo.mjs mongoSkip).
+const skip = mongoSkip(!driver || (!process.env.SLATEBOX_TEST_MONGO_PORT && !mongod) ? 'no MongoDB available' : false)
 
 async function database(t) {
   let port = Number(process.env.SLATEBOX_TEST_MONGO_PORT)

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
 import express from 'express'
 import { createSlateInviteOperation } from '../web/app/server/slate-invite-api.mjs'
@@ -14,6 +13,7 @@ import { memoryDriverCollection } from './action-test-stores.mjs'
 const slateOpenApi = buildOpenApi(createAppRegistry())
 import { configureGeneralLink } from '../web/app/server/methods/general-slate-link.mjs'
 import { sharingRefusal, ARCHIVE_SHARING } from '../web/app/server/sharing/sharing-refusal.mjs'
+import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 
 const key = 'grant-1',
   shareId = 'synthetic',
@@ -162,24 +162,20 @@ test('a token with read and write only cannot reach invite handling; DELETE reje
 test(
   'Mongo invitation lifecycle remains consistent across UI changes, active retries, replacement, named access and mixed historical grants',
   {
-    skip: !process.env.SLATEBOX_TEST_WORKSHOP_MONGO_PORT,
+    // A running replica set on SLATEBOX_TEST_WORKSHOP_MONGO_PORT, else a throwaway one started here
+    // (scripts/mongo-replset.mjs; withTransaction refuses a standalone mongod). Skips only without a
+    // mongod or driver, and SUITE_REQUIRE_MONGO=1 makes that a failure.
+    skip: replicaSetUnavailable('SLATEBOX_TEST_WORKSHOP_MONGO_PORT'),
   },
   async (t) => {
-    const port = Number(process.env.SLATEBOX_TEST_WORKSHOP_MONGO_PORT)
-    assert.ok(Number.isInteger(port) && port > 0 && port < 65536)
-    const require = createRequire(
-      new URL('../web/app/package.json', import.meta.url)
-    )
-    const { MongoClient } = require(
-      process.env.SLATEBOX_TEST_MONGODB_DRIVER || 'mongodb'
-    )
-    const client = new MongoClient('mongodb://127.0.0.1:' + port)
+    const set = await openReplicaSet('SLATEBOX_TEST_WORKSHOP_MONGO_PORT')
+    const client = set.client
     const db = client.db(
       'slatebox_invite_test_' + randomUUID().replaceAll('-', '')
     )
     t.after(async () => {
       await db.dropDatabase()
-      await client.close()
+      await set.close()
     })
     const users = db.collection('users'),
       slates = db.collection('slates'),

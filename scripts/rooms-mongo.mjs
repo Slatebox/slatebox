@@ -46,10 +46,20 @@ const freePort = () => new Promise((ok, fail) => {
   server.on('error', fail)
 })
 
+/**
+ * A "no MongoDB" skip reason, passed through; with SUITE_REQUIRE_MONGO=1 (the build box, where a mongod is
+ * always there) it throws instead, so a Mongo proof that cannot run is a failure, never a quiet skip.
+ */
+export function mongoSkip(reason, env = process.env) {
+  if (reason && env.SUITE_REQUIRE_MONGO === '1')
+    throw new Error(`SUITE_REQUIRE_MONGO=1, but ${reason}: this MongoDB proof cannot run here`)
+  return reason
+}
+
 /** Why a MongoDB cannot be had here, or false. */
 export function mongoUnavailable() {
-  if (!findDriver()) return 'no MongoDB driver (set SLATEBOX_TEST_MONGODB_DRIVER)'
-  if (!process.env.SLATEBOX_TEST_MONGO_PORT && !findMongod()) return 'no MongoDB (set SLATEBOX_TEST_MONGO_PORT or SLATEBOX_TEST_MONGOD)'
+  if (!findDriver()) return mongoSkip('no MongoDB driver (set SLATEBOX_TEST_MONGODB_DRIVER)')
+  if (!process.env.SLATEBOX_TEST_MONGO_PORT && !findMongod()) return mongoSkip('no MongoDB (set SLATEBOX_TEST_MONGO_PORT or SLATEBOX_TEST_MONGOD)')
   return false
 }
 

@@ -28,7 +28,14 @@ test('publishing: PINNED_DIGEST is sha256:<64 hex> and PINNED_TAG is a version, 
 // slatebox@0.5.5 went to npm pinning 2.2.1 while Slatebox 2.9.1 was live, so `npx slatebox install`
 // set up a server without invite-only sign-up. The pin may trail the newest app release by one minor
 // (the image is built after the app tag, and the installer pins what Slatebox Cloud runs), never more.
-test('the pinned image is at most one minor behind the app version', { skip: !existsSync(new URL('../../../package.json', import.meta.url)) && 'no repository around the package' }, () => {
+// It is a publishing check: an app release moves the version before the image it builds is signed,
+// so every commit between the two would read red. `npm publish` (prepublishOnly) and the installer
+// release in scripts/release.mjs (checkImagePin) are the actions that ship a stale pin, and both
+// refuse it.
+test('publishing: the pinned image is at most one minor behind the app version', {
+  skip: (!publishing && 'not publishing (SLATEBOX_PUBLISH=1 runs it)') ||
+    (!existsSync(new URL('../../../package.json', import.meta.url)) && 'no repository around the package'),
+}, () => {
   const app = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version
   const [pin, now] = [PINNED_TAG, app].map(v => /^(\d+)\.(\d+)\.(\d+)/.exec(v).slice(1).map(Number))
   assert.equal(pin[0], now[0], `the installer pins ${PINNED_TAG}, the app is ${app}: pin an image of the app's major`)
