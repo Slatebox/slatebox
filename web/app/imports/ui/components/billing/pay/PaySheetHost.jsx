@@ -14,6 +14,7 @@ import { payTransitions } from './pay-funnel.mjs'
 import ProNudge, { proSheetClosed } from './ProNudge'
 import { preconnectStripe } from './stripe-hints.mjs'
 import { ACCOUNT_FIRST_ACTIONS, dropPendingPay, isGuestAccount, takePendingPay } from './account-first.mjs'
+import { wantPayHost } from '../../../common/payHostWanted'
 
 // The one pay sheet (design §2): mounted once at the app root (App.jsx), it renders nothing until a
 // surface opens it with usePaySheet().open({ action, wallet, reason, retry, from }). The sheet and
@@ -21,6 +22,10 @@ import { ACCOUNT_FIRST_ACTIONS, dropPendingPay, isGuestAccount, takePendingPay }
 // /pro), so pages where nobody pays never fetch them.
 // It also reads ?pay= (open a pane) and ?pro= / ?topup= / ?card= (the return from a payment that
 // left the page), and confirms a payment with the server, also after the sheet is closed.
+
+// This module is a chunk of its own (App.jsx mounts the host lazily): loaded by any surface that opens the sheet, it
+// asks App.jsx to mount the host, so an open() always has a host to draw the sheet.
+wantPayHost()
 
 export const paySheetAtom = atom(initialSheet)
 const dispatchAtom = atom(null, (get, set, event) => set(paySheetAtom, sheetReducer(get(paySheetAtom), event)))

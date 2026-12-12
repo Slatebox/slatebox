@@ -6,6 +6,7 @@
 //
 //   node scripts/public-paint-budget.mjs <url> [<url> ...]   fetches each page (its blocking stylesheets, its title's face) and
 //                                                            fails when one is over the budget
+//   node scripts/public-paint-budget.mjs --origin <origin>   the same for each of PAINT_PATHS on that origin
 // scripts/first-load.test.mjs runs the same rules on the page as the server composes it.
 //
 // 2026-12-13 (/new LCP): /new's question (#sb-new, server/first-load/new-shell.mjs) painted first, then the app drew its
@@ -14,6 +15,22 @@
 // for that face from the <head>, and the face's bytes count on the first paint's path. On /new the title must wait so.
 // scripts/boot-tbt-budget.mjs checks in a browser that the largest paint stays the server's words.
 import { brotliCompressSync, constants as zlib } from 'node:zlib'
+
+// The public pages a visitor or a crawler arrives on, checked by --origin: / (the site's "Open app", 2026-12-13: a first
+// visit reads the start page's question there, server/first-load/new-shell.mjs), /new, the library and the courses.
+// (A library item's page needs a slug of that server's: name its URL.)
+export const PAINT_PATHS = Object.freeze(['/', '/new', '/library', '/courses'])
+
+/** The URLs to check from the command line: each URL given, or each of PAINT_PATHS on --origin's origin. */
+export function paintUrls(argv) {
+  const args = [...(argv || [])]
+  const at = args.indexOf('--origin')
+  if (at === -1) return args
+  const origin = String(args[at + 1] || '').replace(/\/+$/, '')
+  if (!origin) return []
+  args.splice(at, 2)
+  return [...PAINT_PATHS.map((path) => origin + path), ...args]
+}
 
 // LCP_BUDGET: what a public page may need before its words paint. Lighthouse's slow 4G (1.6 Mbit/s, 150 ms RTT)
 // spends about 0.5 s on 40 KB and a round trip per blocking request; with 3 at most, the words paint well under 2.5 s.
@@ -117,4 +134,11 @@ async function main(urls) {
   process.exit(failed ? 1 : 0)
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2))
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const urls = paintUrls(process.argv.slice(2))
+  if (!urls.length) {
+    console.error('usage: node scripts/public-paint-budget.mjs <url> [<url> ...] | --origin <origin>')
+    process.exit(2)
+  }
+  main(urls)
+}

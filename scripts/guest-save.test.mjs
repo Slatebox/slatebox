@@ -59,7 +59,8 @@ test('both conversations show Save your work for a guest and run the refused req
   // Restated 2026-11-29: was "Save your work and the agent runs your request right away.", which overreached on
   // Cloud (a new member confirms their email, then needs Pro, a balance or an own key). It promises the run only.
   assert.equal(SAVE_TO_ASK_MESSAGE, "Save your work and we'll run your request.")
-  const menu = read('web/app/imports/ui/components/AccountMenu.jsx')
+  // the hook lives in its own module since 2026-12-13 (the account menu loads only for a session; it re-exports it)
+  const menu = read('web/app/imports/ui/components/saveYourWork.js')
   // No reason given (the header's Save your work): no line under the dialog's own heading and lede, which already
   // say it (2026-12-03 launch sweep: it repeated "Save your work" a third time).
   assert.match(menu, /typeof options\?\.message === 'string' && options\.message \? options\.message : '',/)

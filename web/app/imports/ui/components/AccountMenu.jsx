@@ -33,7 +33,7 @@ import HeaderMenu from './HeaderMenu'
 import useServerAdmin from '../common/useServerAdmin'
 import { adminLinksFor } from '../../api/common/server-admin.mjs'
 import { signOut as signOutAndLeave } from '../../api/client/signOut'
-import { allowance, registrationDetails, mainDrawerOpen } from '../jotai/atoms'
+import { allowance, mainDrawerOpen } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 import { proPriceWords } from '../../api/pro/prices.mjs'
 import { usePaySheet, warmPayments } from './billing/pay/PaySheetHost'
@@ -47,6 +47,7 @@ import { educationActive } from '../../api/education/entitlement.mjs'
 import { EDUCATION_METHODS, TEACH_ENTRY } from '../../api/education/methods.mjs'
 import { STAFF_WORDS, isStaffMode, staffModeEligible } from '../../api/education/staff-mode.mjs'
 import { isStudentAccount } from '../../api/common/classroom.mjs'
+import { useSaveYourWork } from './saveYourWork'
 
 // Only a server with a meter (Slatebox Cloud) has credits, a balance and Slatebox Pro to show.
 const metered = () => Meteor.settings.public.metered === true
@@ -68,19 +69,8 @@ export function Avatar({ name, size = 32, faded, colour }) {
     {initials(name)}</Box>
 }
 
-// Open the registration dialog: a guest keeps the slates they made by creating an account. An optional
-// { message } says why it opened (a refused request: "Save your work and we'll run your request.").
-// { returnAfterSave: true }: once saved, the dialog closes so the person is back where they asked (the request runs
-// there). Used as an onClick handler too, so anything else passed (an event) is ignored.
-export function useSaveYourWork() {
-  const setRegistrationDetails = useSetAtom(registrationDetails)
-  return (options) => setRegistrationDetails({
-    type: 'registration',
-    registrationOpen: true,
-    registrationMessage: typeof options?.message === 'string' && options.message ? options.message : '',
-    returnAfterSave: options?.returnAfterSave === true,
-  })
-}
+// Save your work (the registration dialog), in its own small module so the header has it without this menu.
+export { useSaveYourWork }
 
 // The Dark mode item's switch, drawn only: the item itself is the checkbox, so there is no second control inside it.
 function SwitchLook({ on }) {

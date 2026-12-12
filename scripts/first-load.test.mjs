@@ -9,10 +9,12 @@ import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/fi
 import { HOME_CHUNKS, SLATE_CHUNKS, afterFirstSlate, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
 import { JOBS, STORAGE_KEY } from '../web/app/imports/api/common/first-slate.mjs'
 import { START_SAVE_KEY, creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, newShellHead, newShellHtml, newShellScript, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/sign-out.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
-import { PAINT_BUDGET, firstPaintOf, paintBudget } from './public-paint-budget.mjs'
+import { PAINT_BUDGET, PAINT_PATHS, firstPaintOf, paintBudget, paintUrls } from './public-paint-budget.mjs'
+import { BOOT_PATHS } from './boot-tbt-budget.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
@@ -113,7 +115,8 @@ test('prefetch asks for every chunk in one tick and never throws', async () => {
 
 test('a slate fetches the start page, the canvas page, its toolbar and a brief\'s slate first; My Slates fetches the list and the canvas for someone signed in', () => {
   assert.deepEqual(SLATE_CHUNKS.slice(0, 4), ['../imports/ui/pages/FirstSlate', '../imports/ui/pages/Canvas', '../imports/ui/components/CanvasToolbar', '../imports/ui/pages/NewCreativeSlate'])
-  assert.deepEqual([...HOME_CHUNKS], ['../imports/ui/pages/MySlates', '../imports/ui/pages/Canvas', '../imports/ui/components/CanvasToolbar'])
+  assert.deepEqual([...HOME_CHUNKS], ['../imports/ui/pages/MySlates', '../imports/ui/pages/Canvas', '../imports/ui/components/CanvasToolbar',
+    '../imports/ui/components/AccountMenu', '../imports/ui/components/billing/pay/PaySheetHost'])
   for (const id of HOME_CHUNKS) {
     const base = new URL(id.replace(/^\.\.\//, ''), app)
     assert.ok(['', '.jsx', '.js', '.mjs'].some((ext) => existsSync(new URL(base.href + ext))), id)
@@ -236,6 +239,79 @@ test('the question shows only to someone the app will ask it of: a first visit w
     get localStorage() { throw new Error('blocked') }, sessionStorage: { getItem: () => null },
   })
   assert.equal(el.hidden, true)
+})
+
+// ---------- app.slatebox.com/ for a first visit (2026-12-13, posture-1213 W1-6) ----------
+
+/** Runs the home's script in a fake page: whether the question shows, and the address it moved to (null: none). */
+function homeShows({ search = '', hash = '', referrer = '', local = {}, session = {} } = {}) {
+  const el = { hidden: true, className: '' }
+  const keys = Object.keys(local)
+  const moved = []
+  const context = {
+    document: { getElementById: (id) => (id === 'sb-new' ? el : null), referrer },
+    location: { pathname: '/', search, hash },
+    history: { state: null, replaceState: (state, title, url) => moved.push(url) },
+    URLSearchParams, URL,
+    localStorage: { getItem: (key) => (Object.hasOwn(local, key) ? local[key] : null), get length() { return keys.length }, key: (i) => keys[i] ?? null },
+    sessionStorage: { getItem: (key) => (Object.hasOwn(session, key) ? session[key] : null) },
+  }
+  vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript({ home: true }))[1], context)
+  return { shown: el.hidden === false, to: moved.length ? moved.at(-1) : null, moves: moved.length }
+}
+
+test('/ carries the start page\'s question for a first visit, served from the HTML like /new', () => {
+  // the server's pathname has its trailing slash taken off: the home arrives as ''
+  for (const path of ['/', '']) assert.ok(servesHomeShell(path), JSON.stringify(path))
+  for (const path of ['/new', '/start', '/library', '/courses', '/login', '/profile', '/canvas/x']) assert.ok(!servesHomeShell(path), path)
+  assert.ok(!servesNewShell('/'), 'the plain /new shell is still only /new and /start')
+  const home = newShellHtml({ home: true })
+  // the same question, jobs and style as /new; only its script differs
+  assert.equal(/<main id="sb-new"[\s\S]*?<\/main>/.exec(home)[0], shellMain())
+  assert.equal(home.slice(0, home.indexOf('</style>')), newShellHtml().slice(0, newShellHtml().indexOf('</style>')))
+  assert.doesNotMatch(newShellScript({ home: true }).replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
+  assert.doesNotMatch(newShellScript(), /replaceState|signed-out/, '/new\'s own script moves nothing')
+  const startup = read('server/startup.js')
+  assert.match(startup, /if \(servesHomeShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\{ home: true \}\)\)\s+\}/)
+  // and in the page budget: its words in the HTML, over the splash, its face asked for from the head
+  const page = served(home).replace('</head>', `${newShellHead()}</head>`)
+  const font = readFileSync(new URL(`public${NEW_SHELL_FONT}`, app)).length
+  assert.deepEqual(paintBudget(page, { '/fonts/fonts.css': 1400, '/app.css?meteor_css_resource=true': 600, [NEW_SHELL_FONT]: font }).problems, [])
+})
+
+test('/ shows the question only where the app would send the visit to /new, and moves the address there first', () => {
+  // the app's own way for someone with no session: / -> signedOutTarget (/start with the arrival tags) -> /new
+  const appWay = (search) => noAccountTarget({ getItem: () => null }, search).replace(/^\/start/, '/new')
+  for (const search of ['', '?ref=slatebox.com', '?utm_source=x&utm_campaign=y', '?gclid=1', '?ref=twitter&fbclid=2', '?utm_medium=email']) {
+    const seen = homeShows({ search })
+    assert.equal(seen.shown, true, search)
+    assert.equal(seen.to, appWay(search), search)
+    assert.equal(seen.moves, 1)
+    assert.equal(creationRoute({ search: seen.to.slice('/new'.length), member: false }), 'first', search)
+  }
+  // a session (a namespaced token too), a member who signed out here (the app sends them to sign in), a slate started
+  // here, a Save your work return, a launch-day welcome, a hash, an unknown parameter: the boot splash, the address kept
+  const hidden = [
+    { local: { 'Meteor.loginToken': 't' } }, { local: { 'Meteor.loginToken:/:/app': 't' } }, { local: { [SIGNED_OUT_KEY]: '1' } },
+    { local: { [STORAGE_KEY]: '{"via":"card"}' } }, { session: { [START_SAVE_KEY]: String(Date.now()) } },
+    { search: '?ref=hn' }, { search: '?ref=producthunt' }, { referrer: 'https://www.producthunt.com/' }, { hash: '#x' },
+    { search: '?pay=pro' }, { search: '?probe=1' }, { search: '?offer=agent-limit.pro' },
+  ]
+  for (const c of hidden) assert.deepEqual(homeShows(c), { shown: false, to: null, moves: 0 }, JSON.stringify(c))
+  // a preference or a remembered member alone is no session: still a first visit as far as the app goes
+  assert.equal(homeShows({ local: { 'mui-mode': 'dark' } }).shown, true)
+  // storage blocked: nothing shows, nothing moves, nothing throws
+  const el = { hidden: true }
+  const moved = []
+  vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript({ home: true }))[1], {
+    document: { getElementById: () => el, referrer: '' }, location: { pathname: '/', search: '', hash: '' }, URLSearchParams, URL,
+    history: { state: null, replaceState: (s, t, u) => moved.push(u) },
+    get localStorage() { throw new Error('blocked') }, sessionStorage: { getItem: () => null },
+  })
+  assert.equal(el.hidden, true)
+  assert.deepEqual(moved, [])
+  // the app starts on /new as if it had been opened there: the slate's chunks are fetched at start (read at startup)
+  assert.ok(opensSlate('/new'))
 })
 
 test('nothing a job says can break the page', () => {
@@ -510,6 +586,16 @@ test('budget: /new paints its question from the HTML, over the splash, its title
   assert.ok(unasked.problems.some((p) => /nothing asks for from the <head>/.test(p)), unasked.problems.join('; '))
   const noCors = paintBudget(served(newShellHtml()).replace('</head>', `${newShellHead().replace(' crossorigin', '')}</head>`))
   assert.ok(noCors.problems.some((p) => /nothing asks for from the <head>/.test(p)), 'a font preload without crossorigin is fetched twice')
+})
+
+test('budget: / is one of the public pages both budgets check by default', () => {
+  assert.deepEqual([...PAINT_PATHS], ['/', '/new', '/library', '/courses'])
+  assert.deepEqual([...BOOT_PATHS], ['/', '/new', '/courses', '/library'])
+  assert.deepEqual(paintUrls(['--origin', 'https://test.example/']), PAINT_PATHS.map((path) => 'https://test.example' + path))
+  assert.deepEqual(paintUrls(['--origin', 'https://t.example', 'https://t.example/library/x']), [...PAINT_PATHS.map((path) => 'https://t.example' + path), 'https://t.example/library/x'])
+  assert.deepEqual(paintUrls(['https://a.example/new']), ['https://a.example/new'])
+  assert.deepEqual(paintUrls(['--origin']), [])
+  assert.match(readFileSync(new URL('./boot-tbt-budget.mjs', import.meta.url), 'utf8'), /for \(const path of paths\.length \? paths : BOOT_PATHS\)/)
 })
 
 test('budget: it fails a page whose words wait for the app, sit under the splash, or wait behind a script', () => {

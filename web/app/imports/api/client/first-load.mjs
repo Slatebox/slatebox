@@ -31,12 +31,15 @@ export const SLATE_CHUNKS = Object.freeze([
   'slateboxjs/workshops/controls',
 ])
 
-// My Slates (/) for someone signed in: the list, and the canvas a slate opens on from it. Never for someone signed
-// out (/ sends them to sign in), so a visitor's first page fetches no engine.
+// My Slates (/) for someone signed in: the list, and the canvas a slate opens on from it, and the header's account
+// menu and the pay sheet's host (each its own chunk since 2026-12-13, loaded for a session: Main.jsx, App.jsx). Never for
+// someone signed out (/ sends them to sign in), so a visitor's first page fetches no engine.
 export const HOME_CHUNKS = Object.freeze([
   '../imports/ui/pages/MySlates',
   '../imports/ui/pages/Canvas',
   '../imports/ui/components/CanvasToolbar',
+  '../imports/ui/components/AccountMenu',
+  '../imports/ui/components/billing/pay/PaySheetHost',
 ])
 /** Whether this page is My Slates for someone with a session (Meteor keeps its login token in localStorage). */
 export function opensHome(pathname = '', storage = null) {
