@@ -284,7 +284,16 @@ for (const [device, tag] of phones) {
       expect(await phone.evaluate((a) => window.slate.v2.capabilitiesOf(window.slate.v2.getNode(a)).canConnect, added)).toBe(false)
     }
 
-    // 5. Delete.
+    // 5. Delete. Connect panned the view to the note it connected to (as it should), so the added note is brought back on
+    // screen before it is tapped; without this the tap missed and Delete removed the other, selected note (r2w2-1213 walk).
+    await phone.evaluate(async (bid) => {
+      const v2 = window.slate.v2; const area = document.querySelector('#slateCanvas').getBoundingClientRect()
+      const center = () => { const r = v2.getNode(bid).svgGroup.node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }
+      const inside = (p) => p.x > area.left + 20 && p.x < area.right - 20 && p.y > area.top + 80 && p.y < area.bottom - 140
+      for (let t = 0; t < 4 && !inside(center()); t += 1) { const at = center(); const d = { x: area.left + area.width / 2 - at.x, y: area.top + area.height / 2 - at.y }; v2.panBy(d); await new Promise(r => setTimeout(r, 200))
+        if (!inside(center()) && Math.hypot(center().x - (area.left + area.width / 2), center().y - (area.top + area.height / 2)) > Math.hypot(d.x, d.y)) { v2.panBy({ x: -2 * d.x, y: -2 * d.y }); await new Promise(r => setTimeout(r, 200)) } }
+      if (!inside(center())) throw new Error('the added note could not be brought on screen before Delete')
+    }, added)
     await tapNote(phone, added)
     await expect(noteBar).toBeVisible({ timeout: 15000 })
     await noteBar.getByRole('button', { name: 'Delete' }).tap()

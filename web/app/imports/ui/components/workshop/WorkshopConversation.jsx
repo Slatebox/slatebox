@@ -202,9 +202,13 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     requestAnimationFrame(() => input.current?.focus())
     // the agent's details close as this opens, and their popover gives focus back to the chip once it has gone (r2w2-1213
     // walk: the box lost focus at about 440 ms): the box takes it again after that
-    const again = setTimeout(() => { if (document.activeElement !== input.current) input.current?.focus() }, 600)
-    return () => clearTimeout(again)
+    // (kept in a ref and cleared only on unmount: setChatWith(null) above re-runs this effect at once, and a cleanup here
+    // cancelled the retry 7 ms after it was set; r2w2-1213 re-walk)
+    clearTimeout(refocus.current)
+    refocus.current = setTimeout(() => { if (document.activeElement !== input.current) input.current?.focus() }, 600)
   }, [chatWith?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
+  const refocus = useRef(null)
+  useEffect(() => () => clearTimeout(refocus.current), [])
   const locked = board.saving
   const stale = Boolean(preview && preview.revision !== revision)
   // A drawing proposal is made against the slate's notes as they were when it was asked for. Once

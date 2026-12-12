@@ -115,8 +115,12 @@ test('a board slate\'s Ask Slatebox routes @name and its chip\'s Ask in chat to 
   assert.match(workshop, /const \[chatWith, setChatWith\] = useAtom\(openChatWithAtom\)\n\s+useEffect\(\(\) => \{\n\s+if \(!chatWith\?\.agentId\) return\n\s+setReplyingTo\(chatWith\.agentId\)\n\s+setChatWith\(null\)\n\s+requestAnimationFrame\(\(\) => input\.current\?\.focus\(\)\)/)
   // and again once the details' popover has given focus back to the chip (r2w2-1213 walk: the box lost it at ~440 ms)
   for (const [name, src] of [['workshop', workshop], ['native', native]]) {
-    assert.match(src, /const again ?= ?setTimeout\(\(\) ?=> ?\{ ?if ?\(document\.activeElement ?!== ?input\.current\) input\.current\?\.focus\(\) ?\}, ?600\)/, name)
-    assert.match(src, /return \(\) => clearTimeout\(again\)/, name)
+    assert.match(src, /refocus\.current ?= ?setTimeout\(\(\) ?=> ?\{ ?if ?\(document\.activeElement ?!== ?input\.current\) input\.current\?\.focus\(\) ?\}, ?600\)/, name)
+    // the effect clears its own chatWith, which re-runs it: a cleanup there cancelled the retry at once (r2w2-1213 re-walk),
+    // so the timer is cleared only on unmount
+    const effect = src.slice(src.indexOf('useAtom(openChatWithAtom)'), src.indexOf('}, [chatWith?.nonce])'))
+    assert.doesNotMatch(effect, /return \(\) =>/, name + ': no cleanup in the chatWith effect')
+    assert.match(src, /useEffect\(\(\) => \(\) => clearTimeout\(refocus\.current\), \[\]\)/, name)
   }
   // the message goes to the agent before any board edit, drawing or routed card; the agent's own example never does
   const route = workshop.indexOf('const route = routeMessage(said, { agents, replyingTo })')
