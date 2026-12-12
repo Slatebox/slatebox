@@ -1,0 +1,242 @@
+// Present feel (plan B22 and a walk nit, 2026-12-12):
+// 1. Long camera flights (Back to a far step, the finale) settled about 3 s after the press: a flight ran up to 2.2 s
+//    (2.4 s for the homecoming) times the style's pace (up to 1.35), then the step's notes faded in over .65 s after a
+//    stagger of 120 ms a note. Now each step, from the press until it is still, takes at most 1.5 s at 1440 and at
+//    390: the flight is capped (livePresenter.mjs flightMs, homecomingMs), the fade is 300 ms and the stagger spreads
+//    over 180 ms at most (revealDelayMs). A near move still glides (a floor, no snap); reduced motion cuts.
+// 2. The presenter's Refine wand was a 4px square beside the bar's round icons (its hover and the "your slate has
+//    changed" glow were square). It is round, and on a touch phone it takes the bar's 44px tap (presenterBar.mjs).
+// Run: node --import ./scripts/one-engine.mjs --test scripts/present-feel.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { JSDOM } from 'jsdom'
+import { Camera } from 'slateboxjs'
+import { React, renderToStaticMarkup } from './jsx-render.mjs'
+import {
+  FADE_MS, FLIGHT_MAX_MS, FLIGHT_MIN_MS, REVEAL_SPREAD_MS, STEP_SETTLE_MS, flightMs, homecomingMs, mountLiveDeck, revealDelayMs,
+} from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
+import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
+import { PHONE_TAP, TAP, phoneBarSx, refineButtonSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
+
+const require = createRequire(import.meta.url)
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+let chromium = null
+try { ({ chromium } = require('playwright')) } catch { chromium = null }
+const app = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
+const PACES = [1, ...Object.values(STYLES).map((s) => s.motion?.pace || 1)]
+
+// ---- 1. the camera settles within 1.5 s --------------------------------------------------------------------------------
+
+test('the step budget: the longest flight plus the fade-in is 1.5 s', () => {
+  assert.equal(STEP_SETTLE_MS, 1500)
+  assert.equal(FLIGHT_MAX_MS + REVEAL_SPREAD_MS + FADE_MS, STEP_SETTLE_MS)
+  assert.ok(FLIGHT_MIN_MS >= 400 && FLIGHT_MIN_MS < FLIGHT_MAX_MS, 'a near move still glides')
+})
+
+test('a flight is longer for more travel and zoom, never past the cap, never a snap, for every style\'s pace', () => {
+  for (const pace of PACES) {
+    for (const deep of [false, true]) {
+      let last = 0
+      for (const screens of [0, 0.5, 1, 2, 4, 8, 30, 200]) {
+        const ms = flightMs({ screens, zoom: 1, pace, deep })
+        assert.ok(ms >= FLIGHT_MIN_MS && ms <= FLIGHT_MAX_MS, `pace ${pace} deep ${deep} ${screens} screens: ${ms} ms`)
+        assert.ok(ms >= last, 'more travel never flies faster')
+        last = ms
+      }
+      for (const zoom of [1 / 40, 1 / 6, 6, 40]) assert.ok(flightMs({ screens: 3, zoom, pace, deep }) <= FLIGHT_MAX_MS)
+    }
+  }
+  // a near move and a far one differ (the move still reads as distance), and bad input is a plain flight
+  assert.ok(flightMs({ screens: 0.2 }) < flightMs({ screens: 2.5 }))
+  assert.equal(flightMs({ screens: NaN, zoom: 0, pace: -1 }), flightMs({ screens: 0 }))
+})
+
+test('the homecoming\'s two legs together fit a flight\'s budget, each leg long enough to read', () => {
+  for (const pace of PACES) {
+    const [out, back] = homecomingMs(pace)
+    assert.ok(out + back <= FLIGHT_MAX_MS, `pace ${pace}: ${out} + ${back}`)
+    assert.ok(out >= 200 && back >= 200 && back >= out, 'out, then a slightly longer landing')
+  }
+})
+
+test('the reveal stagger never spreads past 180 ms, however many notes; calm is all at once', () => {
+  for (const reveal of ['fade', 'pop', 'stagger']) {
+    for (const count of [1, 2, 3, 6, 20, 200]) {
+      const delays = Array.from({ length: count }, (_, k) => revealDelayMs(k, count, { reveal }))
+      assert.ok(Math.max(...delays) <= REVEAL_SPREAD_MS, `${reveal} x${count}`)
+      assert.deepEqual([...delays].sort((a, b) => a - b), delays, 'in order')
+    }
+  }
+  assert.equal(revealDelayMs(1, 2, { reveal: 'pop' }), 70, 'two pop notes keep the pop gap')
+  assert.equal(revealDelayMs(5, 6, { calm: true }), 0)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/presentations/livePresenter.mjs', import.meta.url), 'utf8'),
+    /\{transition:opacity \$\{FADE_MS\}ms ease\}/, 'the notes\' CSS fade is FADE_MS')
+})
+
+// The live presenter on a stand-in engine (the real Camera): every flight a step asks for is recorded and cut at once,
+// and the step's settle is its flights plus its own notes' latest fade-in start plus the fade.
+const NS = 'http://www.w3.org/2000/svg'
+const OWN = Array.from({ length: 12 }, (_, i) => `own${i}`)
+function slateOf() {
+  const far = (i) => ({ options: { id: `n${i}`, text: `note ${i}`, x: i * 20000, y: (i % 3) * 9000, width: 160, height: 80 } })
+  return {
+    options: { containerStyle: { backgroundColor: '#10231c' } },
+    nodes: [...Array.from({ length: 5 }, (_, i) => far(i)), ...OWN.map((id, k) => ({ options: { id, text: id, x: 80000 + k * 200, y: 18000, width: 160, height: 80 } }))],
+  }
+}
+const DECK = (style) => ({
+  version: 5,
+  ...(style && { style: { id: style } }),
+  steps: [
+    { id: 'open', box: { x: 0, y: 0, width: 1000, height: 600 }, lit: 'all', own: [] },
+    { id: 'map', layout: 'overview', box: { x: 0, y: 0, width: 100000, height: 30000 }, lit: 'all', own: [] },
+    { id: 'far', box: { x: 60000, y: 0, width: 800, height: 500 }, lit: 'all', own: [] },
+    { id: 'deep', deep: true, box: { x: 80000, y: 18000, width: 120, height: 80 }, lit: OWN, own: OWN },
+    { id: 'home', camera: { via: 'overview' }, box: { x: 0, y: 0, width: 1000, height: 600 }, lit: 'all', own: [] },
+  ],
+})
+
+async function stage({ w, h, style = null, reduced = false }) {
+  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div></body></html>')
+  const doc = dom.window.document
+  const host = doc.getElementById('host')
+  Object.defineProperty(host, 'clientWidth', { value: w, configurable: true })
+  Object.defineProperty(host, 'clientHeight', { value: h, configurable: true })
+  let vb = { x: 0, y: 0, width: w, height: h }
+  let svg = null
+  const all = []
+  const slate = {
+    canvas: {
+      get node() { return svg },
+      viewbox(...args) { if (!args.length || args[0] == null) return { ...vb }; const [x, y, width, height] = args; vb = { x, y, width, height }; return this },
+    },
+    nodes: { allNodes: all, one: (id) => all.find((n) => n.options.id === id) || null },
+    async loadJSON(json) {
+      for (const o of json.nodes) {
+        const g = doc.createElementNS(NS, 'g')
+        g.setAttribute('data-node-id', o.options.id)
+        svg.appendChild(g)
+        all.push({ options: { ...o.options }, svgGroup: { node: g }, centerText() {} })
+      }
+    },
+    disablePanZoom() {}, enablePanZoom() {}, destroy() {},
+  }
+  slate.camera = new Camera(slate)
+  const fly = slate.camera.flyTo.bind(slate.camera)
+  const flights = []
+  slate.camera.flyTo = (target, opts = {}) => { flights.push({ arc: opts.arc, duration: opts.duration ?? 0 }); return fly(target, { ...opts, arc: 'cut' }) }
+  const Slatebox = { slate: function Facade(opts) { this.init = async () => { svg = doc.createElementNS(NS, 'svg'); doc.getElementById(opts.container).appendChild(svg); return { v2: slate } } } }
+  const player = await mountLiveDeck({ host, Slatebox, slateJSON: slateOf(), deck: DECK(style), reduced })
+  const delayOf = (id) => parseFloat(slate.nodes.one(id).svgGroup.node.style.transitionDelay) || 0
+  /** Go to step `index` and answer what it cost: its flights and its settle (flights + latest reveal start + fade). */
+  const press = async (index) => {
+    flights.length = 0
+    await player.goTo(index)
+    const fly = flights.reduce((sum, f) => sum + f.duration, 0)
+    const own = DECK(style).steps[index].own
+    const reveal = own.length ? Math.max(...own.map(delayOf)) + FADE_MS : 0
+    return { flights: [...flights], fly, settle: fly + reveal }
+  }
+  return { player, press }
+}
+
+for (const [w, h] of [[1440, 900], [390, 844]]) {
+  test(`every step settles within 1.5 s of the press at ${w}: far jumps, the deep zoom with its notes, the homecoming, Back`, async () => {
+    for (const style of [null, ...Object.keys(STYLES)]) {
+      const s = await stage({ w, h, style })
+      await s.player.goTo(0, { instant: true })
+      // forward through the deck, then Back from the end to the far steps (the walk's slow case)
+      for (const index of [1, 2, 3, 4, 2, 0, 3, 0, 4]) {
+        const { flights, fly, settle } = await s.press(index)
+        const label = `${style || 'plain'} at ${w}: step ${index}`
+        assert.ok(flights.length >= 1, `${label}: it moves`)
+        // the Calm style cuts by design ("cuts, no flights"); every other style glides
+        if (STYLES[style]?.motion?.arc === 'cut') assert.ok(flights.every((f) => f.arc === 'cut' && !f.duration), `${label}: a cut`)
+        else for (const f of flights) assert.ok(f.duration >= 200, `${label}: no leg is a snap (${f.duration} ms)`)
+        assert.ok(fly <= FLIGHT_MAX_MS, `${label}: the flight ${fly} ms`)
+        assert.ok(settle <= STEP_SETTLE_MS, `${label}: settled ${settle} ms after the press`)
+      }
+      s.player.destroy()
+    }
+  })
+}
+
+test('reduced motion: every step is a cut (no flight to wait for)', async () => {
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const s = await stage({ w, h, style: 'voyage', reduced: true })
+    await s.player.goTo(0, { instant: true })
+    for (const index of [1, 2, 3, 4, 0]) {
+      const { flights, settle } = await s.press(index)
+      assert.ok(flights.every((f) => f.arc === 'cut' && !f.duration), `step ${index} at ${w}: a cut`)
+      assert.ok(settle <= FADE_MS, 'its notes are on at once')
+    }
+    s.player.destroy()
+  }
+})
+
+// ---- 2. the Refine wand is round, with the bar's 44px tap -------------------------------------------------------------
+
+test('the Refine wand wears the round icon style (the glow round with it), reduced motion without the pulse', () => {
+  const plain = refineButtonSx(undefined, false)
+  assert.equal(plain.borderRadius, '50%')
+  assert.equal(plain.animation, 'none')
+  assert.equal(plain.color, 'common.white', 'the bar\'s default icon color')
+  const glowing = refineButtonSx('#123456', true)
+  assert.equal(glowing.color, '#123456')
+  assert.match(glowing.animation, /iconGlowPulse/)
+  assert.equal(glowing['@media (prefers-reduced-motion: reduce)'].animation, 'none')
+  const src = app('imports/ui/components/PresentSlate.jsx')
+  const refine = src.slice(src.indexOf('const refineButton = ('), src.indexOf('const styleButton = ('))
+  assert.match(refine, /sx=\{refineButtonSx\(curPresentation\?\.presentationControlsColorKey, slateHasChangedSincePresentationWasCreated\)\}/)
+  assert.doesNotMatch(refine, /borderRadius: '4px'/, 'no square wand')
+})
+
+const mui = (name) => { const m = appRequire(`@mui/material/${name}`); return m.default ?? m }
+const icon = (name) => { const m = appRequire(`@mui/icons-material/${name}`); return m.default ?? m }
+const [Box, IconButton, Tooltip] = ['Box', 'IconButton', 'Tooltip'].map(mui)
+const { ThemeProvider, createTheme } = appRequire('@mui/material/styles')
+const el = React.createElement
+const appTheme = () => createTheme({ components: { MuiIconButton: { styleOverrides: { root: { [PHONE_TAP]: { minWidth: TAP, minHeight: TAP } } } } } })
+// The bar with the Refine wand as PresentSlate.jsx renders it (a Tooltip over a <span> over the IconButton) beside a
+// plain icon (Speaker notes).
+const bar = () => el(ThemeProvider, { theme: appTheme() }, el(Box, {
+  className: 'sb-presentation-controls',
+  sx: { position: 'absolute', bottom: 10, left: 0, right: 0, margin: '0 auto', width: 'fit-content', display: 'flex', alignItems: 'center', gap: 0.5, '& .MuiIconButton-root': { color: '#fff', p: 1 }, ...phoneBarSx({ ink: '#fff' }) },
+},
+el(Tooltip, { title: 'Refine presentation' }, el('span', null, el(IconButton, { 'aria-label': 'Refine presentation', sx: refineButtonSx(null, true) }, el(icon('AutoFixHigh'))))),
+el(IconButton, { 'aria-label': 'Speaker notes', sx: { color: '#fff' } }, el(icon('SpeakerNotes')))))
+const page = () => `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0}.stage{position:relative;width:100vw;height:100vh;background:#123}</style></head><body><div class="stage">${renderToStaticMarkup(bar())}</div></body></html>`
+const measure = (tab) => tab.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sb-presentation-controls .MuiIconButton-root')].map((b) => {
+  const r = b.getBoundingClientRect()
+  const before = getComputedStyle(b, '::before')
+  const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + 20)
+  return [b.getAttribute('aria-label'), { w: r.width, h: r.height, radius: getComputedStyle(b).borderTopLeftRadius, tap: parseFloat(before.width) || 0, below: Boolean(at && (at === b || b.contains(at))) }]
+})))
+
+test('laid out: the wand is as round as its neighbor at 1440 and at 390, and takes a 44px tap on a touch phone', { skip: !chromium && 'playwright is not installed' }, async () => {
+  const browser = await chromium.launch()
+  try {
+    for (const { width, touch } of [{ width: 1440, touch: false }, { width: 390, touch: true }]) {
+      const context = await browser.newContext({ viewport: { width, height: 844 }, ...(touch && { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }) })
+      const tab = await context.newPage()
+      await tab.setContent(page())
+      const m = await measure(tab)
+      const wand = m['Refine presentation']
+      const notes = m['Speaker notes']
+      assert.equal(wand.radius, '50%', `${width}: the wand is round`)
+      assert.equal(wand.radius, notes.radius, `${width}: as round as the other icons`)
+      assert.deepEqual([wand.w, wand.h], [notes.w, notes.h], `${width}: the same size as the other icons`)
+      if (touch) {
+        assert.equal(wand.tap, TAP, 'a 44px tap target')
+        assert.ok(wand.below, 'a tap past its 32px face, inside 44px, is its own')
+      } else {
+        assert.equal(wand.tap, 0, 'no tap target off a phone')
+      }
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
