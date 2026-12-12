@@ -123,7 +123,8 @@ export default function Library() {
         <Box component="span" sx={{ display: 'block', maxWidth: 720 }}>
           Smart components, slates (infographic slates too) and presentations anyone can use{stats && Number.isInteger(stats.recipes) ? ', and recipes that keep your slates up to date' : ''}. Open a copy to make it yours, or add a component to one of your slates. Everything here is free.
         </Box>
-        {stats && <Typography variant="body2" color="text.primary" sx={{ mt: 1 }} data-library-count-line>{countLine(stats)}</Typography>}
+        {/* its line is always there, so the counts arriving never move what is below them */}
+        <Typography variant="body2" color="text.primary" sx={{ mt: 1, minHeight: '1.43em' }} data-library-count-line aria-hidden={stats ? undefined : true}>{stats ? countLine(stats) : '\u00a0'}</Typography>
       </>}
       actions={phoneView ? undefined : (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', flexShrink: 0 }}>
@@ -146,8 +147,11 @@ export default function Library() {
         <EnterpriseSlot name="place.library.recipe" />
       )}
 
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 2.5, alignItems: { md: 'center' } }}>
-        <Stack direction="row" spacing={1} role="group" aria-label="Category" sx={{ flexWrap: 'wrap', rowGap: 1, flex: 1 }}>
+      {/* The search box never moves when the category chips arrive or wrap (CLS 0.103 on /library): on a phone it sits
+          above them (the chips grow downward), on a wide screen it is held to the row's top, not its middle, and its
+          height is fixed before MUI's styles land. */}
+      <Stack direction={{ xs: 'column', md: 'row' }} useFlexGap spacing={2} sx={{ mb: 2.5, alignItems: { md: 'flex-start' } }} data-library-filters="">
+        <Stack direction="row" spacing={1} role="group" aria-label="Category" sx={{ flexWrap: 'wrap', rowGap: 1, flex: 1, order: { xs: 2, md: 0 } }}>
           {filters.format && FORMAT_CHIP[filters.format] && (
             <Chip label={FORMAT_CHIP[filters.format]} color="primary" data-library-format={filters.format}
               onDelete={() => setFilters({ format: null })} aria-label={`${FORMAT_CHIP[filters.format]}: shown only. Remove to see everything.`} />
@@ -173,9 +177,10 @@ export default function Library() {
           onChange={e => setQuery(e.target.value)}
           inputProps={{ 'aria-label': 'Search the library', maxLength: 100 }}
           InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
-          sx={{ width: { xs: '100%', md: 260 } }}
+          sx={{ width: { xs: '100%', md: 260 }, minHeight: 40, flexShrink: 0 }}
+          data-library-search=""
         />
-        <ToggleButtonGroup size="small" exclusive value={filters.sort} onChange={(_e, value) => value && setFilters({ sort: value })} aria-label="Sort">
+        <ToggleButtonGroup sx={{ order: { xs: 1, md: 0 }, flexShrink: 0, alignSelf: { xs: 'flex-start', md: 'auto' } }} size="small" exclusive value={filters.sort} onChange={(_e, value) => value && setFilters({ sort: value })} aria-label="Sort">
           {SORTS.map(sort => <ToggleButton key={sort.id} value={sort.id}>{sort.label}</ToggleButton>)}
         </ToggleButtonGroup>
       </Stack>
