@@ -19,16 +19,20 @@ const PRESENT = {
 export const KEEP_ASK = 'Keep it?'
 export const DISCARDED = '(discarded)'
 
+// "goes" → "go", "matches" → "match", "holds" → "hold": the verb after "would".
+const bare = (verb) => (/(ss|sh|ch|x|zz|o)es$/.test(verb) ? verb.slice(0, -2) : verb.slice(0, -1))
+
 // A state the board reaches only on Keep ("Launch is now Thu", "“Now” now holds up to 2 cards"), said as what it would be.
+// Only the board's own words change: a quoted name ("“Fix is now broken”") is the person's and stays as written.
 function wouldBe(text) {
-  return text
+  return text.split(/(“[^”]*”|"[^"]*")/).map((part, i) => (i % 2 ? part : part
     .replace(/\b(is|are) now\b/g, 'would be')
     .replace(/\bnow has\b/g, 'would have')
     .replace(/\bcan now\b/g, 'could')
-    .replace(/\bnow ([a-z]{2,}[^s\W])s\b/g, 'would $1')
-    .replace(/\bno longer ([a-z]{2,}[^s\W])s\b/g, 'would no longer $1')
+    .replace(/\bnow ([a-z]{2,}[^s\W]s)\b/g, (_m, verb) => 'would ' + bare(verb))
+    .replace(/\bno longer ([a-z]{2,}[^s\W]s)\b/g, (_m, verb) => 'would no longer ' + bare(verb))
     .replace(/\b(\d+ cards?|\d+ notes?) moved\b/g, '$1 move')
-    .replace(/\bwent to\b/g, 'goes to')
+    .replace(/\bwent to\b/g, 'goes to'))).join('')
 }
 
 /**

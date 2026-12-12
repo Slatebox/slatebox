@@ -376,3 +376,15 @@ test('Keep turns the proposal into the past tense; after Discard no turn claims 
   assert.match(src, /summary: words\.reply/)
   assert.match(src, /content: words\.reply, \.\.\.\(proposal\.workshop && \{ pendingPreview: true/)
 })
+
+// review 2026-12-12: the preview's tense change is the board's words only. A card's own name is the person's, quoted,
+// and stays exactly as written; "-es" verbs read right ("would go", never "would goe").
+test('a preview never rewrites a quoted name, and says -es verbs right', async () => {
+  const { proposalWords } = await import('../web/app/imports/api/common/preview-words.mjs')
+  assert.equal(proposalWords('Moved “Fix is now broken” to “Done”.').reply, 'Moves “Fix is now broken” to “Done”. Keep it?')
+  assert.equal(proposalWords('Renamed “Ship now” to “Ship now features”.').reply, 'Renames “Ship now” to “Ship now features”. Keep it?')
+  assert.equal(proposalWords('“Launch” now goes to Thu.').reply, '“Launch” would go to Thu. Keep it?')
+  assert.equal(proposalWords('“Now” now holds up to 2 cards.').reply, '“Now” would hold up to 2 cards. Keep it?')
+  assert.equal(proposalWords('“A” no longer depends on “B”.').reply, '“A” would no longer depend on “B”. Keep it?')
+  assert.equal(proposalWords('Moved “Fix is now broken” to “Done”.').kept, 'Moved “Fix is now broken” to “Done”.')
+})
