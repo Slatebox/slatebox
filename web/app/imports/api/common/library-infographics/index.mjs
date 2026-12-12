@@ -329,7 +329,7 @@ export const DORA_FOUR_KEYS = {
       fact('f-stability', 'Of the four keys, metrics of stability', '2', DORA, { value: 2 }),
     ],
     sections: [
-      { id: 'keys', kind: 'process', heading: 'The four keys: two for speed, two for stability', icon: 'gear', data: { numbered: false, steps: [
+      { id: 'keys', kind: 'process', heading: 'The four keys: two for speed, two for stability', icon: 'gear', data: { numbered: false, ordered: false, steps: [
         { label: 'Deployment frequency', note: 'Speed: how often you ship.', icon: 'rocket' },
         { label: 'Change lead time', note: 'Speed: commit to production.', icon: 'clock' },
         { label: 'Change failure rate', note: 'Stability: deploys that need a fix.', icon: 'warning' },
@@ -829,7 +829,7 @@ export const AGENT_WORKFLOW_PATTERNS = {
         { label: 'multi-agent patterns', note: 'manager or handoffs', value: ref('f-multi'), icon: 'users' },
         { label: 'reasons a person steps in', note: 'repeated failure, high risk', value: ref('f-triggers'), icon: 'person' },
       ] } },
-      { id: 'guard', kind: 'process', heading: 'Keep people in charge', icon: 'shield', data: { numbered: false, steps: [
+      { id: 'guard', kind: 'process', heading: 'Keep people in charge', icon: 'shield', data: { numbered: false, ordered: false, steps: [
         { label: 'Clear tools', note: 'Document and test each one.', icon: 'document' },
         { label: 'Show the plan', note: 'Make its steps visible.', icon: 'search' },
         { label: 'Cap retries', note: 'Hand off after repeated failure.', icon: 'refresh' },

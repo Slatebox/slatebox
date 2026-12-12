@@ -81,7 +81,8 @@ export const KIND_DATA_SCHEMAS = Object.freeze({
     total: FACT_REF,
     items: list(item({ value: FACT_REF }, ['value']), 8, 2),
   }, ['items']),
-  process: object({ steps: list(item(), 8, 2), numbered: { type: 'boolean' } }, ['steps']),
+  /** ordered false: the steps are a set in no order (a page's guardrails, the four keys), drawn with no arrow between them. */
+  process: object({ steps: list(item(), 8, 2), numbered: { type: 'boolean' }, ordered: { type: 'boolean' } }, ['steps']),
   timeline: object({
     orientation: { type: 'string', enum: ['horizontal', 'vertical', 'road'] },
     /** when: the date or period exactly as printed ("March 2026", "Day 3"). */

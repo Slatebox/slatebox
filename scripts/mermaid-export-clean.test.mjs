@@ -5,6 +5,8 @@
 //   a note with no words, no line and nothing in it is left out; "10 components ›" keeps its count, not the ›
 //   the legend card's words are comment lines after the header (navigation left out) and the page's words
 //   a service running the image the repository publishes (an app store manifest) is not another container
+//   a hand export (Export panel, slates.exportMermaid, export_mermaid, draw.io, Excalidraw) knows no recipe rows:
+//   the legend card carries the engine's legend role, so no export writes it as a node (B21, 2026-12-12)
 // Built from the real Containers slate: this repository's frozen facts, through reconcile and the engine.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/mermaid-export-clean.test.mjs
 import assert from 'node:assert/strict'
@@ -17,6 +19,7 @@ import { specViews, VIEW_ROLES } from '../enterprise/recipes/github-architecture
 import { specFolders } from '../enterprise/recipes/github-architecture/folders.mjs'
 import { noteId, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
 import { parseMermaid, slateToMermaid } from '../web/app/imports/api/common/mermaid/index.mjs'
+import { slateToDiagram } from '../web/app/imports/api/common/diagram-export/index.mjs'
 import { captionLines } from '../enterprise/recipes/github-mermaid-sync/run.mjs'
 import { captionOf, pageMermaid, renderPage } from '../enterprise/recipes/github-mermaid-sync/pages.mjs'
 
@@ -28,7 +31,7 @@ function facts(extra = {}) {
 }
 
 /** The Containers slate as Living architecture draws it (reconcile, then the engine's applier), the main app wearing the Azure art. */
-function containersSlate() {
+function containersSlate({ current = { options: { name: 'Containers' }, nodes: [] }, owned = new Map() } = {}) {
   const snap = facts()
   const model = buildModel({ repo: snap.repo, sha: snap.sha, facts: snap.facts, context: snap.context })
   const spec = rulesSpec(model, { context: snap.context })
@@ -36,15 +39,16 @@ function containersSlate() {
   const app = v.graph.nodes.find((n) => /^App server\n/.test(n.text))
   assert.ok(app, 'the main app is on the Containers view')
   const asRun = (items) => items.map((n) => ({ ...n, ...(n.key === app.key && { icon: AZURE }), link: n.link?.url || (n.link?.slate ? `https://app.test/canvas/${n.link.slate.role}` : undefined) }))
-  let slate = { options: { name: 'Containers' }, nodes: [] }
-  const owned = new Map()
+  let slate = current
+  let plans = 0
   for (let k = 0; k < 20; k++) {
     const out = reconcileSlate({ desired: { ...v, graph: { ...v.graph, nodes: asRun(v.graph.nodes) }, notes: asRun(v.notes) }, current: slate, owned, prefix: 'ga', instanceId: 'i1', slateId: 's1', now: new Date('2026-12-01T12:00:00Z') })
     if (!out.plans.length) break
+    plans += out.plans.length
     slate = out.plans.reduce((s, plan) => applyPlanToJSON(s, plan, { requireMatches: false }).slate, slate)
     for (const r of out.ownedUpdates) owned.set(r.noteId, r)
   }
-  return { slate, app, card: noteId('ga', 'card:box'), appId: noteId('ga', `node:${app.key}`), iconId: noteId('ga', `icon:${app.key}`) }
+  return { slate, owned, plans, app, card: noteId('ga', 'card:box'), appId: noteId('ga', `node:${app.key}`), iconId: noteId('ga', `icon:${app.key}`) }
 }
 
 const nodeLines = (text) => text.split('\n').filter((line) => /^\s+\w+[[({>]/.test(line) && !/^\s+subgraph /.test(line))
@@ -142,4 +146,45 @@ test('a service running the image the repository publishes (an app store manifes
   const plain = facts()
   const before = rulesSpec(buildModel({ repo: plain.repo, sha: plain.sha, facts: plain.facts, context: plain.context }), { context: plain.context })
   assert.deepEqual(names.sort(), before.elements.filter((e) => e.kind === 'container').map((e) => e.name).sort())
+})
+
+test('a hand export of the real Containers slate leaves the legend card out, with no recipe rows to say which note it is (B21)', () => {
+  const { slate, card } = containersSlate()
+  const cardNote = slate.nodes.find((n) => n.options.id === card)
+  assert.equal(cardNote.options.sbRole, 'legend', 'the card is marked as the legend on the slate')
+  const words = String(cardNote.options.text).split('\n').map((w) => w.trim()).filter((w) => w.length > 6)
+  assert.ok(words.length >= 2, 'the card has words to leak')
+  // the Export panel, slates.exportMermaid and MCP export_mermaid all write slateToMermaid with no exclude list
+  const written = [
+    slateToMermaid(slate).mermaid, slateToMermaid(slate, { format: 'flowchart' }).mermaid, slateToMermaid(slate, { canonical: true }).mermaid,
+    slateToDiagram(slate, 'drawio').content, slateToDiagram(slate, 'excalidraw').content, slateToDiagram(slate, 'mermaid').content,
+  ]
+  for (const text of written) {
+    assert.ok(!text.includes(card), `the card is not a node:\n${text.slice(0, 400)}`)
+    assert.doesNotMatch(text, /As of Slatebox\/slatebox @|Icons from Noun Project/, 'no legend words')
+    assert.match(text, /App server/, 'the diagram itself is written')
+  }
+  // the same file as the sync's, which leaves the card out by its row
+  assert.equal(slateToMermaid(slate, { canonical: true }).hash, slateToMermaid(slate, { canonical: true, exclude: [card] }).hash)
+})
+
+test('a legend card drawn before the legend role gains it on the next run, with nothing else about it changed (B21)', () => {
+  const first = containersSlate()
+  const unmarked = { ...first.slate, nodes: first.slate.nodes.map((n) => {
+    if (n.options.id !== first.card) return n
+    const { sbRole, ...options } = n.options
+    return { ...n, options }
+  }) }
+  assert.match(slateToMermaid(unmarked).mermaid, /As of Slatebox\/slatebox @/, 'before: the hand export wrote the card')
+  // the rows as a run before the role kept them (the card's hash was of its look without the role)
+  const owned = new Map([...first.owned].map(([id, r]) => [id, id === first.card ? { ...r, hash: 'before-role' } : r]))
+  const again = containersSlate({ current: unmarked, owned })
+  const card = again.slate.nodes.find((n) => n.options.id === first.card)
+  assert.equal(card.options.sbRole, 'legend')
+  const before = first.slate.nodes.find((n) => n.options.id === first.card).options
+  for (const key of ['text', 'xPos', 'yPos', 'width', 'height', 'backgroundColor']) assert.deepEqual(card.options[key], before[key], key)
+  assert.doesNotMatch(slateToMermaid(again.slate).mermaid, /As of Slatebox\/slatebox @/)
+  // and a run on a slate already marked changes nothing
+  assert.ok(again.plans > 0, 'the unmarked card was updated')
+  assert.equal(containersSlate({ current: again.slate, owned: new Map(again.owned) }).plans, 0, 'a marked slate needs no plan')
 })

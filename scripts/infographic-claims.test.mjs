@@ -6,9 +6,12 @@
 //   - A brief that names Slatebox or a product slatebox.com compares it with is grounded in those compare pages.
 //   - "X vs Y" is drawn as a comparison section; "the 5 stages" keeps five (the plan is asked once, and fit trims that
 //     list last); steps never wear an empty badge; a timeline's pills never repeat its labels.
+//   - (PROD 2026-12-06, edges B26) a comparison cell never only repeats its row's or a column's name: on thin input the
+//     Key goal and Responsibility cells were filled with the phase names heading the columns.
+//   - (12-08 review, edges B25) steps that are a set in no order (ordered: false) draw no arrows between them.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { claimBacked, dropUnbackedProductClaims, productsIn, tidyTimelines, withIcons } from '../web/app/server/infographics/content.mjs'
+import { claimBacked, dropUnbackedProductClaims, headerCells, productsIn, tidyComparisons, tidyTimelines, withIcons } from '../web/app/server/infographics/content.mjs'
 import { comparisonAsk, compareUrlsFor, namedProducts, requestedCounts } from '../web/app/server/infographics/compare.mjs'
 import { planAdvice, planInfographic, settlePlan } from '../web/app/server/infographics/pipeline.mjs'
 import { fitOperations } from '../web/app/server/infographics/fit.mjs'
@@ -267,4 +270,54 @@ test('4 (review): numbered placeholders ("Stage 2" with nothing said) are sent b
   assert.ok(advice.some((a) => /2 items say nothing \("Stage 2", "Stage 3"\)/.test(a)), JSON.stringify(advice))
   assert.ok(advice.some((a) => /never a numbered placeholder/.test(a)))
   assert.deepEqual(planAdvice({ sections: [{ id: 'p', kind: 'process', data: { steps: [{ label: 'Seed' }, { label: 'Series A' }] } }] }, { topic: 'fundraising' }), [])
+})
+
+// A launch plan on thin input, as PROD drew it 2026-12-06: the phases head the columns and fill the cells.
+const PHASES = {
+  id: 'phases', kind: 'comparison', heading: 'Who does what', data: {
+    columns: [{ label: 'Plan' }, { label: 'Build' }, { label: 'Launch' }],
+    rows: [
+      { label: 'Key goal', cells: [{ mark: 'text', text: 'Plan', value: { fact: 'f1' } }, { mark: 'text', text: 'build', value: { fact: 'f1' } }, { mark: 'text', text: 'Launch!', value: { fact: 'f1' } }] },
+      { label: 'Responsibility', cells: [{ mark: 'text', text: 'Product lead', value: { fact: 'f2' } }, { mark: 'text', text: 'Responsibility', value: { fact: 'f2' } }, { mark: 'yes', value: { fact: 'f2' } }] },
+    ],
+  },
+}
+
+test('B26: a comparison cell that only repeats a row or column name is a dash; a row of nothing else goes; the repair is told', () => {
+  const echoes = headerCells({ sections: [PHASES] })
+  assert.deepEqual(echoes.map((c) => `${c.row}/${c.column}=${c.text}`), ['Key goal/Plan=Plan', 'Key goal/Build=build', 'Key goal/Launch=Launch!', 'Responsibility/Build=Responsibility'])
+  const facts = [
+    { id: 'f1', text: 'The launch has three phases', display: '3', source: { kind: 'url', ref: 'https://example.org/launch', title: 'Launch guide' }, status: 'sourced' },
+    { id: 'f2', text: 'A product lead owns the plan', display: 'Product lead', source: { kind: 'url', ref: 'https://example.org/launch', title: 'Launch guide' }, status: 'sourced' },
+  ]
+  const { content, fixed } = tidyComparisons({ facts, sections: [PHASES] })
+  assert.equal(fixed, 4)
+  const rows = content.sections[0].data.rows
+  assert.deepEqual(rows.map((r) => r.label), ['Responsibility'], 'the Key goal row said nothing but the phase names')
+  assert.deepEqual(rows[0].cells.map((c) => c.text ?? c.mark), ['Product lead', '\u2014', 'yes'])
+  assert.deepEqual(content.facts.map((f) => f.id), ['f2'], 'a fact only the dropped row cited is not printed')
+  // a comparison of nothing but echoes goes
+  const only = { ...PHASES, data: { ...PHASES.data, rows: [PHASES.data.rows[0]] } }
+  assert.equal(tidyComparisons({ facts, sections: [only] }).content.sections.length, 0)
+  // cells that say something are kept as they are (the same object back)
+  const fine = { facts, sections: [{ ...PHASES, data: { ...PHASES.data, rows: [PHASES.data.rows[1]].map((r) => ({ ...r, cells: [r.cells[0], r.cells[2], r.cells[2]] })) } }] }
+  assert.equal(tidyComparisons(fine).content, fine)
+  // the one repair call is told which cells, and the settled page never prints them
+  const advice = planAdvice({ sections: [PHASES] }, { topic: 'a launch plan' })
+  assert.ok(advice.some((a) => /^4 comparison cells only repeat a row or column name \(Key goal \/ Plan: "Plan", /.test(a)), advice.join('\n'))
+  const settled = settlePlan({ title: 'A launch plan', keyMessage: 'Three phases, one owner.', sections: [PHASES, { id: 'f', kind: 'footer', data: { sources: true } }] }, facts, { topic: 'a launch plan', checkContent: null })
+  assert.ok(settled.fixed.some((f) => /^printed 4 comparison cells that only repeated a row or column name as a dash$/.test(f)), settled.fixed.join('\n'))
+  assert.deepEqual(headerCells(settled.content), [])
+})
+
+test('B25: steps in no order (ordered: false) draw no arrows; steps in order (the default) are joined in order', async () => {
+  const { compile } = await import('../web/app/imports/api/common/infographics/compile.mjs')
+  const page = (data) => ({ v: 1, title: 'Keep people in charge', keyMessage: 'Four guardrails', facts: [], sections: [
+    { id: 'guard', kind: 'process', heading: 'Guardrails', data: { numbered: false, steps: [{ label: 'Clear tools', icon: 'document' }, { label: 'Show the plan', icon: 'search' }, { label: 'Cap retries', icon: 'refresh' }, { label: 'Ask first', icon: 'check' }], ...data } },
+  ] })
+  const joins = (c) => c.operations.filter((op) => op.kind === 'connect_nodes').length
+  for (const layout of ['stack', 'grid']) {
+    assert.equal(joins(compile(page({ ordered: false }), { styleId: 'editorial', layout, frame: 'portrait' })), 0, `${layout}: a set has no arrows`)
+    assert.equal(joins(compile(page({}), { styleId: 'editorial', layout, frame: 'portrait' })), 3, `${layout}: a sequence is joined`)
+  }
 })

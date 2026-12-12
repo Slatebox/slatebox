@@ -178,3 +178,19 @@ test('the numbers and dates the badge checks grade are the sources\' own', () =>
   assert.match(facts['ob-f30'].check, /September 2024/)
   assert.match(facts['ob-f31'].check, /10\/01\/2003/)
 })
+
+// 12-08 review (edges B25): the first week's timeline read a source's publication date ("September 2024", the NIST
+// record) as a step of the week. A lesson road marks its stops by when they happen in the week, never by a source's date,
+// and its era rails (dateKey order) keep the script's order.
+test('your first week: no stop is dated by a source, and each era\'s rail keeps the script\'s order', () => {
+  const e = entries.find((x) => x.slug === 'your-first-week-here')
+  const exhibits = e.script.steps.filter((s) => s.kind === 'exhibit')
+  for (const x of exhibits) assert.doesNotMatch(String(x.when), /\b(?:1[0-9]|20)\d{2}\b/, `${x.id}: "${x.when}"`)
+  const dateKey = (when) => String(when || '').padEnd(10, '0')
+  const byEra = new Map()
+  for (const x of exhibits) byEra.set(x.era, [...(byEra.get(x.era) || []), x])
+  for (const [era, list] of byEra) {
+    const rail = [...list].sort((a, b) => dateKey(a.when).localeCompare(dateKey(b.when)))
+    assert.deepEqual(rail.map((x) => x.id), list.map((x) => x.id), `${era}: the rail reads in the script's order`)
+  }
+})

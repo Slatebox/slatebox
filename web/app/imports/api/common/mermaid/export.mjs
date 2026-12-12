@@ -67,7 +67,18 @@ const COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 // A presentation's staging (presentationCompose.mjs: sb-stage-<n>-<kind> notes, a title, a caption, art) and any
 // note marked as decoration are how the slate is shown, not part of the diagram: no export writes them
 // (DOGFOOD-ARCH-6, 2026-12-05: 37 of them in a repository's docs/architecture .mmd files).
-export const isDecoration = (options) => /^sb-stage-/.test(`${options?.id ?? ''}`) || options?.decoration === true
+// The marks, each one the engine stores on both its shapes:
+//   options.decoration true
+//   options.styleRole: the art a worn style adds (presentationBake.mjs: its title card, captions, numbers, decor)
+//   options.sbRole 'legend' on a note that is no infographic part (the engine's `role` key, stored as sbRole):
+//     a recipe's legend card (reconcile.mjs card:box, "Synced from …"), about the diagram, not in it. An
+//     infographic's own legend (a chart's key, sbPart set) is part of the picture and stays.
+// (B21, 2026-12-12: a hand export of a Living architecture slate wrote its legend card as a node.)
+export const isDecoration = (options) =>
+  /^sb-stage-/.test(`${options?.id ?? ''}`) ||
+  options?.decoration === true ||
+  (typeof options?.styleRole === 'string' && options.styleRole !== '') ||
+  (options?.sbRole === 'legend' && !options?.sbPart)
 
 /**
  * A note's words as a diagram label. A drill marker ("10 components ›", "Collections ›": on the canvas a

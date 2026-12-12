@@ -1,5 +1,7 @@
 // process: two to eight steps in order, numbered badges joined by real connectors (connect_nodes: the line moves with
-// the notes when a person drags a step); a row when there is room, else a column.
+// the notes when a person drags a step); a row when there is room, else a column. Steps that are a set in no order
+// (ordered: false: a page's guardrails, the four DORA keys) get no arrows, so none reads as coming first (12-08
+// review: "Keep people in charge" drew arrows that implied an order; edges B25).
 import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
 import { connectSteps, iconBadge, mix, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
@@ -32,6 +34,7 @@ export default defineKind('process', {
   draw(data, box, ctx) {
     const steps = data.steps || []
     const numbered = data.numbered !== false
+    const ordered = data.ordered !== false
     const label = typeOf(ctx, 'item', { weight: 700, scale: 1.05 })
     const note = typeOf(ctx, 'body', { scale: 0.95 })
     const D = Math.max(MIN_NOTE, Math.round(46 * ctx.scale))
@@ -62,7 +65,7 @@ export default defineKind('process', {
         }
         height = Math.max(height, y - box.y)
       })
-      connectSteps(marks, line)
+      if (ordered) connectSteps(marks, line)
       return { parts, height }
     }
     // Down the page: a spine joins the numbered badges; on a wide card each step's words sit on one row (its name,
@@ -106,7 +109,7 @@ export default defineKind('process', {
       y = i < steps.length - 1 ? bottom + gap : bottom
     })
     // down the page: the connectors join the badges in order
-    connectSteps(marks, line)
+    if (ordered) connectSteps(marks, line)
     return { parts, height: y - box.y }
   },
   bindings(data) {

@@ -453,6 +453,61 @@ export function tidyTimelines(content) {
   return { content: fixed ? { ...content, sections } : content, fixed }
 }
 
+// A cell, label or name as compared: case, spacing and punctuation aside.
+const sameWords = (a, b) => {
+  const plain = (v) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+  return plain(a) !== '' && plain(a) === plain(b)
+}
+
+/**
+ * The comparison cells that only repeat a header: a text cell whose words are its own row's label or a column's label
+ * (PROD 2026-12-06: on thin input a comparison filled its Key goal and Responsibility cells with the phase names that
+ * headed its columns; edges B26). → [{ section, row, column, text }]
+ */
+export function headerCells(content) {
+  const out = []
+  for (const section of content?.sections || []) {
+    if (section?.kind !== 'comparison' || !Array.isArray(section.data?.rows)) continue
+    const columns = Array.isArray(section.data.columns) ? section.data.columns : []
+    for (const row of section.data.rows) {
+      ;(Array.isArray(row?.cells) ? row.cells : []).forEach((cell, i) => {
+        if (cell?.mark !== 'text') return
+        const text = String(cell.text ?? '').trim()
+        if (sameWords(text, row?.label) || columns.some((c) => sameWords(text, c?.label))) out.push({ section: section.id, row: String(row?.label ?? ''), column: String(columns[i]?.label ?? `column ${i + 1}`), text })
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * A comparison whose cells say something: a cell that only repeats a header (headerCells) is printed as a dash, a row
+ * left with nothing but dashes is left out, and a comparison left with no row goes. → { content, fixed: n cells }
+ */
+export function tidyComparisons(content) {
+  if (!headerCells(content).length) return { content, fixed: 0 }
+  let fixed = 0
+  const says = (cell) => !(cell?.mark === 'text' && String(cell.text ?? '').trim() === UNSOURCED_CELL.text)
+  const sections = (content?.sections || []).flatMap((section) => {
+    if (section?.kind !== 'comparison' || !Array.isArray(section.data?.rows)) return [section]
+    const columns = Array.isArray(section.data.columns) ? section.data.columns : []
+    const rows = section.data.rows.map((row) => ({
+      ...row,
+      cells: (Array.isArray(row?.cells) ? row.cells : []).map((cell) => {
+        if (cell?.mark !== 'text') return cell
+        const text = String(cell.text ?? '').trim()
+        if (!(sameWords(text, row?.label) || columns.some((c) => sameWords(text, c?.label)))) return cell
+        fixed += 1
+        return { ...UNSOURCED_CELL }
+      }),
+    })).filter((row) => row.cells.some(says))
+    return rows.length ? [{ ...section, data: { ...section.data, rows } }] : []
+  })
+  // the facts the page still prints, in the sheet's order
+  const used = new Set(factRefs(sections).map((r) => r.fact))
+  return { content: { ...content, sections, facts: (content.facts || []).filter((f) => used.has(f.id)) }, fixed }
+}
+
 /** Every distinct source of the facts content prints, for the footer and the speaker notes. */
 export function sourcesUsed(content) {
   const seen = new Map()

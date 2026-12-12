@@ -90,7 +90,7 @@ export function firstWeekScript(path) {
       }),
       id: 'x-secure-day-one-dated',
     },
-    yours: exhibit('make-it-yours', 'yours', lesson('make-it-yours').title, 'September 2024', 'welcome-desk', 'The welcome desk again, ready for the next person.', [A.nist, A.cisaSmb], {
+    yours: exhibit('make-it-yours', 'yours', lesson('make-it-yours').title, 'After week one', 'welcome-desk', 'The welcome desk again, ready for the next person.', [A.nist, A.cisaSmb], {
       ...notes('make-it-yours'),
       beforeAfter: { before: 'A checklist from three years ago', after: 'A course your team updates when anything changes' },
       buildsOn: [{ id: 'x-secure-day-one-dated', label: 'Advice changes' }],
