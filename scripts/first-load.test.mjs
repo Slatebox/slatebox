@@ -9,7 +9,7 @@ import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/fi
 import { HOME_CHUNKS, SLATE_CHUNKS, afterFirstSlate, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
 import { JOBS, STORAGE_KEY } from '../web/app/imports/api/common/first-slate.mjs'
 import { START_SAVE_KEY, creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_WORDS, newShellHead, newShellHtml, newShellScript, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, newShellHead, newShellHtml, newShellScript, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
 import { PAINT_BUDGET, firstPaintOf, paintBudget } from './public-paint-budget.mjs'
@@ -197,6 +197,12 @@ test('/new\'s question stays the largest paint: laid out as the page\'s heading,
   assert.ok(css.includes(`#sb-new .sb-new-col{max-width:${NEW_SHELL_LAYOUT.column}px;margin:0 auto}`))
   // where the heading sits: the page's top margin, then the row of buttons above it (48 px, then 8, or 16 from md)
   assert.deepEqual(NEW_SHELL_LAYOUT.top, [24 + 48 + 8, 24 + 48 + 8, 48 + 48 + 16])
+  // a finger on a phone: the theme's tap rule makes the row's button PHONE_TAP_MIN tall, so the heading sits higher
+  const theme = read('imports/ui/common/muiThemes.js')
+  assert.equal(NEW_SHELL_PHONE_TAP, /export const PHONE_TAP = '([^']+)'/.exec(theme)[1])
+  assert.match(theme, /MuiButton: \{ styleOverrides: \{ root: \{[^}]*\[PHONE_TAP\]: \{ minHeight: PHONE_TAP_MIN \}/)
+  assert.equal(NEW_SHELL_LAYOUT.tapTop, 24 + Number(/export const PHONE_TAP_MIN = (\d+)/.exec(theme)[1]) + 8)
+  assert.ok(css.includes(`${NEW_SHELL_PHONE_TAP}{#sb-new{padding-top:${NEW_SHELL_LAYOUT.tapTop}px}}@media (min-width:600px)`))
   // its own face, which never paints a fallback (block), the app's own Manrope file, asked for from the head
   assert.ok(existsSync(new URL(`public${NEW_SHELL_FONT}`, app)), NEW_SHELL_FONT)
   assert.match(read('public/fonts/fonts.css'), /font-family: 'Manrope';[\s\S]*?src: url\('manrope\/manrope-latin-wght-normal\.woff2'\)/)

@@ -43,10 +43,14 @@ export const NEW_SHELL_LAYOUT = Object.freeze({
   column: 1120,
   side: Object.freeze([16, 24, 48]),
   top: Object.freeze([80, 80, 112]),
+  // a finger on a phone: the theme's PHONE_TAP rule (muiThemes.js) makes the row's button 44 px tall, not 48
+  tapTop: 76,
   title: Object.freeze([34, 48, 60]),
   lift: 0.25,
 })
 const L = NEW_SHELL_LAYOUT
+// the theme's phone tap query (muiThemes.js PHONE_TAP), so the question moves with the heading on a phone
+export const NEW_SHELL_PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
 const at = (i) => `#sb-new{padding:${L.top[i]}px ${L.side[i]}px 64px}#sb-new h1{font-size:${L.title[i] + L.lift}px}`
 
 const STYLE = '<style>'
@@ -62,6 +66,7 @@ const STYLE = '<style>'
   + '#sb-new.sb-dark a{background:#1f2f28;border-color:#33463c}#sb-new a:focus-visible{outline:3px solid #223e32;outline-offset:2px}'
   + '#sb-new .sb-new-job{display:block;font-weight:700}#sb-new .sb-new-job-line{display:block;font-size:14px;color:#53685b}#sb-new.sb-dark .sb-new-job-line{color:#bdcdbd}'
   + at(0)
+  + `${NEW_SHELL_PHONE_TAP}{#sb-new{padding-top:${L.tapTop}px}}`
   + `@media (min-width:600px){${at(1)}#sb-new .sb-new-line{font-size:20px}}@media (min-width:900px){${at(2)}}`
   + '#react-target:not(:empty)~#sb-new{display:none}'
   + '</style>'
