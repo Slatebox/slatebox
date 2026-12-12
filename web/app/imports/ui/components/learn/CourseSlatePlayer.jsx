@@ -66,6 +66,7 @@ import { QUICK_MINUTES, openingFirst, posterFacts } from '../../../api/common/le
 import CourseBar from './CourseBar'
 import CoursePoster from './CoursePoster'
 import GuestStartAsk from './GuestStartAsk'
+import QuickFinish from './QuickFinish'
 import CheckBar from './CheckBar'
 import reportLibraryDemand from '../library/libraryDemand'
 import AddToLinkedIn from './AddToLinkedIn'
@@ -837,19 +838,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       {/* (the camera frames the finale under it: topFor's quickRoom, so it never covers the trophy) */}
       {quickDone && finish && (
         <Box ref={quickDoneRef} role="status" data-course-quick-done="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
-          {/* the moment (QUICK_WORDS.finale's first sentence, large), then what it means */}
-          <Box component="span" sx={{ flexBasis: '100%', textAlign: 'center' }}>
-            <Box component="strong" data-course-quick-headline="" sx={{ display: 'block', fontSize: { xs: 20, sm: 24 }, lineHeight: 1.2, color: palette.accent }}>{finish.headline}</Box>
-            {' '}<Box component="span" sx={{ display: 'block', mt: 0.5 }}>{finish.line}</Box>
-            {finish.save && <>{' '}<Box component="span" data-course-quick-save-line="" sx={{ display: 'block', mt: 0.5, color: palette.muted }}>{finish.save.line}</Box></>}
-          </Box>
-          <Button href={finish.primary.href} size="small" variant="contained" disableElevation data-course-quick-full="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{finish.primary.label}</Button>
-          {finish.save && <Button href={finish.save.href} size="small" variant="outlined" data-course-quick-save="" sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>{finish.save.label}</Button>}
-          {finish.share && (
-            <Button onClick={onShare} size="small" variant="outlined" data-course-quick-share="" aria-live="polite" sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>
-              {shareSaid === 'copied' ? FINISH_WORDS.copied : shareSaid === 'shared' ? FINISH_WORDS.shared : finish.share.label}
-            </Button>
-          )}
+          <QuickFinish finish={finish} palette={palette} shareSaid={shareSaid} onShare={onShare} />
         </Box>
       )}
       {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a card beside the stop,

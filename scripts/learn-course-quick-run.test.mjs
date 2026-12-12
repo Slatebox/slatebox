@@ -306,7 +306,8 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   assert.match(player, /tour\.steps\[index\]\?\.quickFinale \? Promise\.resolve\(null\) : saveAll\(index, options\)/, 'the finale is never saved as the place')
   assert.match(player, /data-course-quick-done=""/)
   // QUICK_WORDS.finale, told in two parts (course-finish.mjs quickFinish): the moment large, then what it means
-  assert.match(player, /\{finish\.headline\}[\s\S]{0,200}\{' '\}[\s\S]{0,120}\{finish\.line\}/)
+  assert.match(player, /<QuickFinish finish=\{finish\} palette=\{palette\} shareSaid=\{shareSaid\} onShare=\{onShare\} \/>/)
+  assert.match(read('web/app/imports/ui/components/learn/QuickFinish.jsx'), /\{finish\.headline\}[\s\S]{0,200}\{' '\}[\s\S]{0,120}\{finish\.line\}/)
   assert.match(player, /fullCoursePath\(slug, finaleJump\(state\.slates\.tour, progress\)\)/, 'Continue the full course opens the first stop the badge needs')
   assert.match(player, /\$\{QUICK_WORDS\.title\} · \$\{state\.item\.title\}/, 'the course bar says it is the quick run')
   // no badge for the quick run: the finish line gives way to the claim's own words (what is left for the badge)
