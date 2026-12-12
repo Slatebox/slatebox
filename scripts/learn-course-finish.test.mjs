@@ -149,15 +149,12 @@ test('share: the system sheet where there is one, else the link copied; a cancel
   assert.equal(await shareResult(null, {}), 'failed')
 })
 
-test('the player draws the finish moment: headline, line, Continue, Save your progress for a guest, Share; the burst on every screen', () => {
+test('the player draws the finish moment: headline, line, Continue, Save your progress for a guest, Share; the burst on every screen', async () => {
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /const finish = quickDone \? quickFinish\(\{/)
   assert.match(player, /guest: account === 'guest' \|\| account === 'none', fullHref: fullCourseHref, nextStop: finaleJump\(state\.slates\.tour, progress\)/)
-  assert.match(player, /data-course-quick-headline=""/)
-  assert.match(player, /href=\{finish\.primary\.href\}[^>]*data-course-quick-full=""/)
-  assert.match(player, /\{finish\.save && <Button href=\{finish\.save\.href\}[^>]*data-course-quick-save=""/)
-  assert.match(player, /onClick=\{onShare\}[^>]*data-course-quick-share=""/)
-  assert.match(player, /shareResult\(shareOf\)/)
+  assert.match(player, /<Box ref=\{quickDoneRef\} role="status" data-course-quick-done=""[^\n]*\n\s*<QuickFinish finish=\{finish\} palette=\{palette\} shareSaid=\{shareSaid\} onShare=\{onShare\} \/>/)
+  assert.match(player, /shareResult\(shareOf\)\.then\(\(said\) => \{ if \(said === 'shared' \|\| said === 'copied'\) setShareSaid\(said\) \}\)/)
   assert.match(player, /finaleDelightEvent\(progressRef\.current\) \|\| \(step\.quickFinale \? 'pass' : null\)/, 'the quick finale bursts on every screen')
   // the full course's claim, for a guest: one tap to a free account that saves the certificate
   assert.match(player, /claimSaid\.signup && <Button href=\{courseSignupPath\(state\.item\.slug, stop\?\.id\)\}[^>]*>\{FINISH_WORDS\.saveCertificate\}<\/Button>/)
@@ -165,6 +162,24 @@ test('the player draws the finish moment: headline, line, Continue, Save your pr
   const said = claimAction({ guest: true })
   assert.equal(said.signup, true)
   assert.match(said.say, /Your progress comes with you/)
+
+  // the real QuickFinish, rendered (jsx-render.mjs): what a guest and a member see on the quick run's finale
+  const { React, renderToStaticMarkup } = await import('./jsx-render.mjs')
+  const { default: QuickFinish } = await import('../web/app/imports/ui/components/learn/QuickFinish.jsx')
+  const palette = { bg: '#111111', bg2: '#222222', ink: '#ffffff', accent: '#e8b765', muted: '#cccccc' }
+  const text = (html) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '')
+  const base = { slug: 'security-awareness', title: 'Security awareness', origin: 'https://app.slatebox.com', fullHref: '/library/security-awareness/play?step=x-mfa', nextStop: 'x-mfa' }
+  const guestHtml = renderToStaticMarkup(React.createElement(QuickFinish, { finish: quickFinish({ ...base, guest: true }), palette, onShare: () => {} }))
+  assert.match(guestHtml, /<strong[^>]*data-course-quick-headline=""[^>]*>You finished the quick run\.<\/strong>/)
+  assert.ok(text(guestHtml).includes(QUICK_WORDS.finale), 'the finale sentence whole, as the browser spec reads it (its two parts, a space between)')
+  assert.match(guestHtml, /<a [^>]*href="\/library\/security-awareness\/play\?step=x-mfa"[^>]*data-course-quick-full=""[^>]*>Continue the full course<\/a>/)
+  assert.match(guestHtml, /<a [^>]*href="\/signup\?course=security-awareness&amp;step=x-mfa"[^>]*data-course-quick-save=""[^>]*>Save your progress<\/a>/)
+  assert.match(guestHtml, /data-course-quick-save-line="">Make a free account to keep your progress and earn the certificate\. Nothing you did is lost\.</)
+  assert.match(guestHtml, /<button [^>]*data-course-quick-share=""[^>]*>Share<\/button>/)
+  const memberHtml = renderToStaticMarkup(React.createElement(QuickFinish, { finish: quickFinish(base), palette, onShare: () => {}, shareSaid: 'copied' }))
+  assert.doesNotMatch(memberHtml, /data-course-quick-save/, 'a member has nothing to save')
+  assert.match(memberHtml, /data-course-quick-share=""[^>]*>Link copied<\/button>/, 'the share says what it did')
+  assert.equal(renderToStaticMarkup(React.createElement(QuickFinish, { finish: null, palette })), '')
 })
 
 // ---- 3. coming back ------------------------------------------------------------------------------------------------
