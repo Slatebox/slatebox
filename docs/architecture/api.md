@@ -15,10 +15,10 @@ flowchart LR
     ga_ougrlccgfhhh["GET /slates/:file"]
   end
   subgraph ga_4irsubkm6jph["Other routes"]
+    ga_2wb7s2pv5z7t["GET /"]
     ga_36zcrnwac6a7["POST /__control"]
     ga_3h4y47ksy4xt["GET /i/:slug"]
     ga_4ky7odoewzmh["GET /c/:slug"]
-    ga_4wu2wtk7w7ez["GET /readyz"]
     ga_5mcqskx4uqhf["GET /x"]
     ga_ff5qxlcarddd["POST /sbupload/image"]
     ga_ftulf3hmau6q["GET /embed/:shareId"]
@@ -105,7 +105,7 @@ flowchart LR
     ga_wcfgqdm4qb6s["POST /verify/credential"]
   end
 
-  ga_36zcrnwac6a7 ~~~ ga_3h4y47ksy4xt ~~~ ga_4ky7odoewzmh ~~~ ga_4wu2wtk7w7ez ~~~ ga_5mcqskx4uqhf
+  ga_2wb7s2pv5z7t ~~~ ga_36zcrnwac6a7 ~~~ ga_3h4y47ksy4xt ~~~ ga_4ky7odoewzmh ~~~ ga_5mcqskx4uqhf
   ga_ff5qxlcarddd ~~~ ga_ftulf3hmau6q ~~~ ga_gazxhvkw3fsu ~~~ ga_hynxqillz6ib ~~~ ga_ijdedqidesjx
   ga_kfvf6npi6lt6 ~~~ ga_mkfm2h3vxvzb ~~~ ga_nt7rierqiq65 ~~~ ga_qk5daxmcdonc ~~~ ga_s4dnjoctzvjv
   ga_smmzp2q3sx5k ~~~ ga_u2c5ygjleapm ~~~ ga_vlovqebq5p5q ~~~ ga_ybovsgeqpw7v
@@ -136,7 +136,7 @@ flowchart LR
 - **device**: `GET /device`, `POST /device/decide`
 - **Groups**: `DELETE /Groups/:id`, `GET /Groups`, `GET /Groups/:id`, `PATCH /Groups/:id`, `POST /Groups`, `PUT /Groups/:id`
 - **j**: `GET /j`, `GET /j/:code`
-- **Other routes**: `GET /.well-known/did.json`, `GET /ServiceProviderConfig`, `GET /__state`, `GET /attestations/:id/:file`, `GET /audit-export/:ticket`, `GET /badges/:id.svg`, `GET /c/:slug`, `GET /client.json`, `GET /embed/:shareId`, `GET /i/:slug`, `GET /library/:slug/og.png`, `GET /livez`, `GET /openapi.json`, `GET /readyz`, `GET /x`, `POST /__control`, `POST /join`, `POST /sbupload/image`, `POST /stripehooks`
+- **Other routes**: `GET /`, `GET /.well-known/did.json`, `GET /ServiceProviderConfig`, `GET /__state`, `GET /attestations/:id/:file`, `GET /audit-export/:ticket`, `GET /badges/:id.svg`, `GET /c/:slug`, `GET /client.json`, `GET /embed/:shareId`, `GET /i/:slug`, `GET /library/:slug/og.png`, `GET /livez`, `GET /openapi.json`, `GET /x`, `POST /__control`, `POST /join`, `POST /sbupload/image`, `POST /stripehooks`
 - **ResourceTypes**: `GET /ResourceTypes`, `GET /ResourceTypes/:id`
 - **rooms**: `GET /rooms/:id/feed`, `GET /rooms/:id/me`, `GET /rooms/:id/view`, `POST /rooms/:id/ask`, `POST /rooms/:id/nickname`, `POST /rooms/:id/questions/:qid/upvote`, `POST /rooms/:id/react`, `POST /rooms/:id/respond`
 - **sbimages**: `GET /sbimages/:url`, `GET /sbimages/icons/:pack/:file`

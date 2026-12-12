@@ -20,6 +20,7 @@ flowchart LR
   end
   ga_gaxejd7ornmw -->|"shows"| ga_dz7rgpefcdv2
   ga_gaxejd7ornmw <-->|"shows / reads and writes"| ga_v745qzqienrc
+  ga_kd7gynruxfuh -->|"shows"| ga_dz7rgpefcdv2
   ga_kd7gynruxfuh -->|"reads and writes"| ga_gaxejd7ornmw
 ```
 
