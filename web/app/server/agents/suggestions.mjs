@@ -145,6 +145,16 @@ export function addNoteOps(node) {
     const value = note[key]
     if (value !== null && value !== undefined && value !== '') changes[key] = value
   }
+  // A note whose picture is its whole face (a photo, or a video's poster): the add stores the fill the
+  // picture sits on, and an open canvas draws a fill change by painting the note over its picture
+  // (onNodeColorChanged: setColors fills the shape with the color, and the image pattern is gone), so a
+  // kept photo note showed as a plain blue box until a reload drew it from the saved slate. The fill is
+  // never seen under the picture: it is left out, and so is an opacity that is the default one (the
+  // same package carries it).
+  if (add.photo || add.media) {
+    delete changes.backgroundColor
+    if (changes.opacity === 1) delete changes.opacity
+  }
   return Object.keys(changes).length ? [add, { kind: 'update_nodes', target: { ids: [note.id] }, changes }] : [add]
 }
 

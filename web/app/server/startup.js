@@ -8,6 +8,7 @@ import { onPageLoad } from 'meteor/server-render'
 import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
+import { DOC_TITLE as COURSES_DOC_TITLE } from '../imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitle, librarySlugOf, withPageTitle } from './library/item-meta.mjs'
 import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
 import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
@@ -283,6 +284,8 @@ onPageLoad(async (sink) => {
   if (pathname === '/courses') {
     appendDefaults(sink)
     sink.appendToHead(coursesAppHead(pathname))
+    // its own <title> (the page sets the same once it runs), never the app's generic one
+    if (sink.request) pageTitles.set(sink.request, COURSES_DOC_TITLE)
     const entries = await libraryCrawlEntries().catch(() => null)
     const main = entries ? coursesMainHtml(entries) : ''
     if (main) sink.appendToBody(main + SSR_SCRIPT)

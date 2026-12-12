@@ -17,7 +17,7 @@ import TopicChips from '../components/learn/catalog/TopicChips'
 import ContinueLearning from '../components/learn/catalog/ContinueLearning'
 import BadgesEarned from '../components/learn/catalog/BadgesEarned'
 import {
-  EMPTY_ALL, PAGE_LINE, PAGE_TITLE, SEARCH_LABEL, catalogInput, catalogQuery, countLine, emptyFiltered, filteredHeading, isFiltered, readCatalogQuery,
+  DOC_TITLE, EMPTY_ALL, PAGE_LINE, PAGE_TITLE, SEARCH_LABEL, catalogInput, catalogQuery, countLine, emptyFiltered, filteredHeading, isFiltered, readCatalogQuery,
 } from '../components/learn/catalog/catalogCopy.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 
@@ -43,6 +43,7 @@ export default function Courses() {
   // the server's list of courses (its words in the HTML) gives way once the shelves or a list are here (page-drawn.mjs)
   const shown = Boolean(home || list || error)
   useEffect(() => { if (shown) markPageDrawn() }, [shown])
+  useEffect(() => { document.title = DOC_TITLE }, [])
 
   const setFilters = useCallback((next) => {
     navigate({ search: catalogQuery({ ...filters, ...next }) }, { replace: false })
