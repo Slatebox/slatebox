@@ -30,7 +30,8 @@ export function gallerySlugs(manifest) {
  * The reader. `siteOrigin()` is the site's address (null on a self-hosted server: no site, so null), `fetch` the
  * global one. slugs() answers the Set of slugs with a gallery page, or null when there is no site or its manifest could
  * not be read. A fresh answer is kept ten minutes; past that, the last answer is still given while a new read runs (at
- * most one at a time), so no page waits on the site. A failed read is retried after a minute.
+ * most one at a time), so no page waits on the site. A failed read is retried after a minute, also behind a null answer;
+ * only the very first read (server/seo/meteor.js starts it at startup) is waited on.
  */
 export function createSiteGallery({ siteOrigin = () => null, fetch: fetchImpl = globalThis.fetch, now = () => Date.now(), limits = SITE_GALLERY_LIMITS, log = () => {} } = {}) {
   let held = null // { site, slugs, until, stale }
@@ -76,6 +77,9 @@ export function createSiteGallery({ siteOrigin = () => null, fetch: fetchImpl = 
         if (at < held.until) return held.slugs
         // a little past its ten minutes: the last answer now, a new read behind it
         if (held.slugs && at < held.stale) { refresh(site); return held.slugs }
+        // the last read failed: still null now (every item canonical here), the retry behind it, so a site that is
+        // down or slow never holds an item page for the timeout once a minute
+        if (!held.slugs) { refresh(site); return null }
       }
       return refresh(site)
     },

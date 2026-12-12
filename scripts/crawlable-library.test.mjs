@@ -588,6 +588,20 @@ test("the site manifest reader: its gallery slugs, kept ten minutes, the last an
     await down.slugs()
     assert.equal(n.length, 2)
   }
+  // after a failed read, the retry runs behind a null answer: a site that hangs never holds an item page
+  {
+    let c = 0
+    let hang = false
+    const n = []
+    const slow = createSiteGallery({ siteOrigin: () => SITE, now: () => c,
+      fetch: (url) => { n.push(url); return hang ? new Promise(() => {}) : Promise.reject(new Error('offline')) } })
+    assert.equal(await slow.slugs(), null)
+    hang = true
+    c = SITE_GALLERY_LIMITS.failMs + 1
+    const answer = await Promise.race([slow.slugs(), new Promise((resolve) => setTimeout(() => resolve('waited'), 200))])
+    assert.equal(answer, null, 'answered at once, not after the read')
+    assert.equal(n.length, 2, 'the retry was started')
+  }
   // long past its time (over twenty minutes), a failed reread means null: never an old list kept forever
   answer = () => { throw new Error('offline') }
   clock = 60 * 60_000

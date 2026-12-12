@@ -98,6 +98,8 @@ export function nudgingEvents(events) {
 /** /robots.txt, /sitemap.xml, /library/index.json and, with IndexNow on, its key file. */
 export function mountSeo(app) {
   mountLibraryCrawl(app, { origin: appOrigin, entries: () => libraryCrawlEntries() })
+  // read the site's manifest once at startup, so the first item page does not wait on it (null on a self-hosted server)
+  Meteor.startup(() => { siteGallery.slugs().catch(() => null) })
   if (!indexNow) return
   mountIndexNowKey(app, { key: indexNowKey })
   Meteor.startup(() => {
