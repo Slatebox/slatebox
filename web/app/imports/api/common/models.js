@@ -40,7 +40,6 @@ const VideoHelpGuides = new Mongo.Collection('videoHelpGuides')
 const UserPersonalities = new Mongo.Collection('userPersonalities')
 const VideoHelpGuideLikes = new Mongo.Collection('videoHelpGuideLikes')
 const LoginLinks = new Mongo.Collection('loginLinks')
-const CodeRepositories = new Mongo.Collection('codeRepositories')
 const APILinks = new Mongo.Collection('apiLinks')
 const Transcripts = new Mongo.Collection('transcripts')
 const SlatePresentations = new Mongo.Collection('slatePresentations')
@@ -90,7 +89,6 @@ export {
   VideoHelpGuides,
   VideoHelpGuideLikes,
   LoginLinks,
-  CodeRepositories,
   APILinks,
   Transcripts,
   SlatePresentations,
