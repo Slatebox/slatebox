@@ -35,7 +35,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { McpConnections } from './collections'
 import InviteWalkthrough from './InviteWalkthrough'
-import { agentColor, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterExtrasAtom } from '/imports/ui/components/agentPresenceAtoms.mjs'
+import { agentColor, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, rosterExtrasAtom } from '/imports/ui/components/agentPresenceAtoms.mjs'
 import { askableAgentsAtom, conversationOpen, openChatWithAtom } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
@@ -373,6 +373,7 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
   const setReconnect = useSetAtom(reconnectAtom)
   const setChatWith = useSetAtom(openChatWithAtom)
   const setChatOpen = useSetAtom(conversationOpen)
+  const setRemoved = useSetAtom(removedAgentsAtom)
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
   const removeButton = useRef(null)
@@ -391,7 +392,10 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
       setNote(errorText(e))
     }
   }
-  const remove = () => Meteor.callAsync('connectors.disconnect', { connectionId: c._id }).catch((e) => setNote(errorText(e)))
+  // Removed: its chip and pointer leave this page at once, even during its join greeting (useAgentPresence).
+  const remove = () => Meteor.callAsync('connectors.disconnect', { connectionId: c._id })
+    .then(() => { if (c.agentId) setRemoved((ids) => (ids.includes(c.agentId) ? ids : [...ids, c.agentId])) })
+    .catch((e) => setNote(errorText(e)))
   const changeSees = (sees) => {
     setNote('')
     return Meteor.callAsync('connectors.setActing', { connectionId: c._id, sees }).catch((e) => setNote(errorText(e)))

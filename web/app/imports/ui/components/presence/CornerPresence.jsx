@@ -17,7 +17,7 @@ import Snackbar from '@mui/material/Snackbar'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { agentOrigin } from 'slateboxjs'
-import { collaborationUsers, huddleSpeaking } from '../../jotai/atoms'
+import { collaborationUsers, huddleSpeaking, openChatWithAtom } from '../../jotai/atoms'
 import { AgentDetails, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, togglePaused, useRosterAgents } from '../AgentPresenceListener'
 import AgentTasksPanel, { agentTasksOpenAtom, useAgentTasks } from '../AgentTasksPanel'
 import { agentChanges, cornerModel, cornerPlace } from '../../../api/common/corner-model.mjs'
@@ -107,6 +107,14 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
     setDetails(agent.key)
     setWantOpen(null)
   }, [wantOpen, agents, setWantOpen])
+
+  // "Ask in chat" on an agent's details: they close, so Ask Slatebox (replying to that agent) is in sight.
+  const chatWith = useAtomValue(openChatWithAtom)
+  useEffect(() => {
+    if (!chatWith?.agentId) return
+    setDetails(null)
+    setMenuOpen(false)
+  }, [chatWith?.nonce])
 
   // A polite word when an agent joins or leaves (never on the first load).
   const [said, setSaid] = useState('')

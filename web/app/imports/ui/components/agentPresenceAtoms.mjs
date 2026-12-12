@@ -12,6 +12,9 @@ export const rosterExtrasAtom = atom([])
 // Open one agent's details (its agentId), e.g. right after it was invited: from its row in the corner's
 // agents menu when that is open, else from the agent trigger on the corner's pill (CornerPresence).
 export const openAgentAtom = atom(null)
+// The agents this page removed from the slate (their agentIds): their chip and pointer go at once, even while a join
+// greeting's ended pointer would still linger (agent-roster.mjs withoutRemoved).
+export const removedAgentsAtom = atom([])
 // "+ Invite agent" in the corner's agents menu: the element to open the invite panel at, or null. The
 // menu sets it; enterprise/ (AgentsOnSlate) opens its quick panel or walkthrough there.
 export const inviteRequestAtom = atom(null)

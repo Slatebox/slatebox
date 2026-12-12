@@ -528,6 +528,30 @@ test("one chip per agent: an invited agent stays on the roster while it is on th
   assert.equal(working[0].invited, true);
 });
 
+// r2w2-1213 walk: an agent Removed while its join greeting showed kept its chip and pointer for 6-8 s (the greeting's
+// ended pointer lingers); the page that removed it drops it at once, and an agent invited again comes back.
+test("a removed agent's chip and pointer go at once on the page that removed it, even during its greeting; invited again, it is back", async () => {
+  const { agentsOnRoster, withoutRemoved } = await import("../web/app/imports/api/common/agent-roster.mjs");
+  const now = Date.parse("2026-12-12T20:00:00Z");
+  const greeting = { agentKey: "inv1", agentId: "inv1", label: "Walk Ideas", colorIndex: 3, origin: "invited", status: "done" };
+  const other = { agentKey: "k2", agentId: "a2", label: "Slatebox", origin: "slatebox" };
+  // the connection is gone (no extra) but the greeting's pointer is still received
+  const before = agentsOnRoster([greeting, other], [], now, []);
+  assert.deepEqual(before.map((a) => a.agentId), ["inv1", "a2"], "without the page's removal, the lingering greeting holds a chip");
+  const records = withoutRemoved([greeting, other], ["inv1"], []);
+  assert.deepEqual(records, [other], "its pointer record is dropped");
+  assert.deepEqual(agentsOnRoster(records, [], now, []).map((a) => a.agentId), ["a2"], "and so is its chip");
+  // invited once more (an extra again): it is on the slate, so it shows
+  const extras = [{ agentId: "inv1", label: "Walk Ideas", colorIndex: 3 }];
+  assert.deepEqual(withoutRemoved([greeting, other], ["inv1"], extras), [greeting, other]);
+  assert.equal(withoutRemoved([greeting], [], []).length, 1, "nothing removed: every record stays");
+  // the page's wiring: Remove marks it, and the pointers are read through withoutRemoved
+  const { readFileSync } = await import("node:fs");
+  const src = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
+  assert.match(src("enterprise/client/AgentsOnSlate.jsx"), /connectors\.disconnect', \{ connectionId: c\._id \}\)\n\s+\.then\(\(\) => \{ if \(c\.agentId\) setRemoved\(/);
+  assert.match(src("web/app/imports/ui/components/AgentPresenceListener.jsx"), /for \(const record of withoutRemoved\(records, removed, extras\)\)/);
+});
+
 // Run receipts that slates.undo can read and mark (a Meteor collection in the app).
 function undoableRuns(w) {
   const rows = memoryMongo();

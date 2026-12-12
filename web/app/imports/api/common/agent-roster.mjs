@@ -16,6 +16,18 @@ export function withWaiting(records = [], actions = []) {
   return records.map((record) => ({ ...record, waiting: Boolean(record.agentId && waiting.has(record.agentId)) }))
 }
 
+/**
+ * The presence records less the agents this page removed (Remove on an invited agent's chip): its greeting pointer is
+ * ended on the server with a 'done' that lingers a few seconds, and the chip and cursor must go at once (r2w2-1213 walk:
+ * they stayed 6-8 s when Removed during the join greeting). An agent invited again (an extra once more) comes back.
+ */
+export function withoutRemoved(records = [], removed = [], extras = []) {
+  if (!removed?.length) return records
+  const back = new Set((extras || []).map((extra) => extra?.agentId).filter(Boolean))
+  const gone = new Set(removed.filter((id) => id && !back.has(id)))
+  return gone.size ? records.filter((record) => !gone.has(record?.agentId || record?.agentKey)) : records
+}
+
 const time = (value) => {
   const t = value instanceof Date ? value.getTime() : Date.parse(value)
   return Number.isFinite(t) ? t : 0

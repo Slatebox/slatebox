@@ -33,8 +33,9 @@ import { reloadPage } from '../../voice/voiceReload'
 import useAgentLeft from '../billing/useAgentLeft'
 import { exampleFailed, examplePreview } from '../AgentStarters'
 import { STARTER_COPY, applyExampleFallback, changeRetryRequest, runExample, wordsOnlyChange } from '../../../api/common/agent-starters.mjs'
-import { useAtom, useSetAtom } from 'jotai'
-import { agentStarterRun, exampleDecision, feedbackOpenAtom } from '../../jotai/atoms'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { agentStarterRun, askableAgentsAtom, exampleDecision, feedbackOpenAtom, openChatWithAtom } from '../../jotai/atoms'
+import { agentChatReply, agentErrorReply, mentionItems, routeMessage } from '../../../api/common/agent-mention.mjs'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
 import { markAgentKept } from '../GuestSaveNudge'
@@ -185,6 +186,21 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const starterAsk = useRef(null)
   const mounted = useRef(false)
   const input = useRef(null)
+  // Invited agents on this slate (enterprise; none where it is locked): "@name …" and its chip's "Ask in chat" ask one
+  // here too, as on a plain slate's Ask Slatebox (r2w2-1213: on a board slate Ask in chat did nothing and "@name" went to
+  // the board). Who the conversation is with lasts this visit only.
+  const agents = useAtomValue(askableAgentsAtom)
+  const [replyingTo, setReplyingToState] = useState(null)
+  const setReplyingTo = agentId => setReplyingToState(agentId || null)
+  const replying = replyingTo ? agents.find(a => a.agentId === replyingTo && a.canAsk) ?? null : null
+  const mentionList = mentionItems(agents, { replyingTo: replying?.agentId ?? null })
+  const [chatWith, setChatWith] = useAtom(openChatWithAtom)
+  useEffect(() => {
+    if (!chatWith?.agentId) return
+    setReplyingTo(chatWith.agentId)
+    setChatWith(null)
+    requestAnimationFrame(() => input.current?.focus())
+  }, [chatWith?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
   const locked = board.saving
   const stale = Boolean(preview && preview.revision !== revision)
   // A drawing proposal is made against the slate's notes as they were when it was asked for. Once
@@ -376,6 +392,30 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     return answer?.fallback ? { ...answer, revision: target.revision } : answer
   }
 
+  // An invited agent asked here: what it says is its turn, what it suggests lands on the slate as one group to keep or
+  // discard there (as on a plain slate's Ask Slatebox). Only its inviter can ask it; a failure is its reply.
+  async function askAgent({ agent, request: asking }, said, userTurn) {
+    setRequest('')
+    if (!agent.canAsk) { const reply = agent.why || `Only ${agent.inviterName || 'the person who invited it'} can ask ${agent.name}.`; append(userTurn(said), { role: 'assistant', content: reply }); return replyAnswer(reply) }
+    if (asking.length < 2) { const reply = `What should ${agent.name} do? Write it after @${agent.name}.`; append(userTurn(said), { role: 'assistant', content: reply }); return replyAnswer(reply) }
+    running.current = true
+    setBusy(true)
+    setError('')
+    try {
+      const result = await agent.ask(asking, [], { askId: 'turn-' + Date.now() })
+      const reply = agentChatReply(agent.name, result)
+      if (mounted.current) append(userTurn(said), { role: 'assistant', content: reply })
+      return replyAnswer(reply)
+    } catch (e) {
+      const { text: reply } = agentErrorReply(agent.name, e)
+      if (mounted.current) append(userTurn(said), { role: 'assistant', content: reply })
+      return { text: reply, ok: false }
+    } finally {
+      running.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+
   // `chosenId`: the board a person picked for this message from "Which board?" (it is for the slate, so never feedback).
   // `notFeedback`: asked again from a feedback card's "No, do it on the slate".
   async function submit(again = null, chosenId = null, { notFeedback = false } = {}) {
@@ -396,6 +436,12 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const reply = 'That sounds like feedback for the people who make Slatebox. Check it, then send it.'
       append(userTurn(said), { role: 'assistant', content: reply, feedback: { again: said, draft } })
       return replyAnswer(reply)
+    }
+    // "@name …", or the agent the conversation is with: that invited agent answers here, as itself (askAgent).
+    if (!chosenId && !byAgent && agents.length) {
+      const route = routeMessage(said, { agents, replyingTo })
+      setReplyingTo(route.replyingTo)
+      if (route.kind === 'agent') return askAgent(route, said, userTurn)
     }
     // Connect, import, export or download, share, present, rooms, Live, votes, facilitation: the card Ask Slatebox shows on a
     // plain slate, BEFORE any board edit or drawing ("connect PostHog" never drafts a card on the board). No agent call; only
@@ -738,14 +784,21 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     else browse(library.start ?? {})
   }, [library?.nonce])
   const composer = <ConversationComposer inputRef={input} value={request} onChange={setRequest} onSubmit={submit} hold={hold}
+    mentions={mentionList.length ? { items: mentionList, invite: null } : null}
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
     notice={agentLeft && !payRefusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
     voice={{ surface: 'voice.chat', shareId, run: voiceRun }}
     canSubmit={Boolean(request.trim()) && !busy && !locked && access !== null} maxLength={1000} error={error}
-    placeholder={focus ? focusPlaceholder(model, actor) : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea')}
+    placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : focus ? focusPlaceholder(model, actor) : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea')}
     helperText={access === null ? 'Checking editing access. You can type while you wait.' : undefined}
     prompt={history.length && isPhone() ? null : "What should happen on this slate?"}
-    extra={(focus || !hold) && <>
+    extra={(focus || !hold || replying) && <>
+      {/* Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox. */}
+      {replying && <Box data-replying-to={replying.name} sx={{ display: 'inline-flex', alignItems: 'center', gap: .5, px: 1, py: .25, mb: .5, borderRadius: '12px', border: '1px solid', borderColor: replying.color, typography: 'caption' }}>
+        <span>Replying to <b style={{ color: replying.color }}>{replying.name}</b></span>
+        <Box component="button" type="button" aria-label={`Stop replying to ${replying.name}`} data-replying-clear="" onClick={() => setReplyingTo(null)}
+          sx={{ border: 0, background: 'none', cursor: 'pointer', p: 0, lineHeight: 1, font: 'inherit', color: 'text.secondary' }}>×</Box>
+      </Box>}
       {/* The board in focus stays named while a preview of it waits (focus is held until Keep or Discard). */}
       {focus ? <Box aria-label="Board in focus" data-board-focus="" sx={{ display: 'flex', alignItems: 'center', gap: .5, mb: hold ? 0 : 1 }}>
         <Typography role="status" variant="body2" sx={{ overflowWrap: 'anywhere', fontWeight: 600 }}>{editingLabel(model, selection)}</Typography>

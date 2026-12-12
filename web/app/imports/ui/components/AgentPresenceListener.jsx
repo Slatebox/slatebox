@@ -25,14 +25,14 @@ import { AgentPresence, AgentSuggestions } from '../../api/common/models'
 import { clockOffset, onScreenClock } from '../../api/common/agent-clock.mjs'
 import { chromeFootInset } from '../../api/common/corner-dock.mjs'
 import { DOCK_RESIZED } from './CanvasCornerDock'
-import { activityLine, agentsOnRoster, pendingCount, withWaiting } from '../../api/common/agent-roster.mjs'
+import { activityLine, agentsOnRoster, pendingCount, withWaiting, withoutRemoved } from '../../api/common/agent-roster.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { expectOwnRuns } from '../../api/client/ownRuns.mjs'
 import { suggestionView } from '../../api/common/suggestion-view.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
-import { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterExtrasAtom } from './agentPresenceAtoms.mjs'
+import { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, rosterExtrasAtom } from './agentPresenceAtoms.mjs'
 export { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterExtrasAtom }
 
 // The records of this slate, newest per agent, as the engine would show them now. Re-read every
@@ -49,6 +49,9 @@ export function useAgentPresence(shareId) {
       offset: clockOffset(clock),
     }
   }, [shareId])
+  // An agent removed on this page goes at once: its chip and its pointer (withoutRemoved).
+  const removed = useAtomValue(removedAgentsAtom)
+  const extras = useAtomValue(rosterExtrasAtom)
   const [, tick] = useState(0)
   useEffect(() => {
     if (!records.length) return undefined
@@ -58,7 +61,7 @@ export function useAgentPresence(shareId) {
   // One pointer per agent: its newest run on this slate (an agent's earlier run, such as an
   // invited agent's greeting, never draws a second pointer beside the one at work).
   const newest = new Map()
-  for (const record of records) {
+  for (const record of withoutRemoved(records, removed, extras)) {
     const who = record.agentId || record.agentKey
     if (!newest.has(who)) newest.set(who, onScreenClock(record, offset))
   }

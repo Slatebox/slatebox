@@ -95,14 +95,34 @@ test('the message box: the picker takes its keys before Enter sends, and the box
   assert.match(panel, /onSelect=\{event => readAt\(event\.target\)\}/, 'the caret is followed as it moves, not only as it types')
 })
 
-test('Ask Slatebox passes its agents to the picker; the board, lane and map chat and the scene chat do not route @name, so get none', () => {
+test('Ask Slatebox passes its agents to the picker; the scene chat does not route @name, so gets none', () => {
   assert.match(native, /const mentionList=mentionItems\(agents,\{replyingTo:replying\?\.agentId \?\? null\}\)/)
   assert.match(native, /<ConversationComposer [^\n]*mentions=\{mentions\}/)
   assert.match(native, /const mentionInvite=inviteAvailable \? \{onInvite:\(\)=>requestInvite\(input\.current\)\} : integrationsOpen \? \{href:'\/integrations'\} : null/)
   assert.match(native, /const mentions=mentionList\.length \|\| mentionInvite \? /, 'no picker where there is no agent and no way to invite one')
   // an agent's chip puts "@Name " in the box, as picking it from the list does
   assert.match(native, /data-mention-agent=\{a\.name\}[^\n]*onClick=\{\(\)=>suggest\(\{text:`@\$\{a\.name\} `\+withoutMention\(text,a\.name\)\}\)\}/)
-  assert.doesNotMatch(workshop, /mentions=/)
-  assert.doesNotMatch(workshop, /routeMessage/)
   assert.doesNotMatch(scene, /routeMessage|mentions=/)
+})
+
+// r2w2-1213 walk (TEST v2.27.0, a pipeline board slate): an agent chip's "Ask in chat" visibly did nothing and "@Walk
+// Ideas …" went to the board, because a board slate's Ask Slatebox (WorkshopConversation) neither read openChatWithAtom
+// nor routed @name. It does both now, as the plain slate's does (this test said the opposite before the change).
+test('a board slate\'s Ask Slatebox routes @name and its chip\'s Ask in chat to the invited agent, with the picker and "Replying to"', () => {
+  assert.match(workshop, /const mentionList = mentionItems\(agents, \{ replyingTo: replying\?\.agentId \?\? null \}\)/)
+  assert.match(workshop, /<ConversationComposer [^\n]*\n\s+mentions=\{mentionList\.length \? \{ items: mentionList, invite: null \} : null\}/)
+  // Ask in chat: replying to that agent, the box focused, the request taken once
+  assert.match(workshop, /const \[chatWith, setChatWith\] = useAtom\(openChatWithAtom\)\n\s+useEffect\(\(\) => \{\n\s+if \(!chatWith\?\.agentId\) return\n\s+setReplyingTo\(chatWith\.agentId\)\n\s+setChatWith\(null\)\n\s+requestAnimationFrame\(\(\) => input\.current\?\.focus\(\)\)/)
+  // the message goes to the agent before any board edit, drawing or routed card; the agent's own example never does
+  const route = workshop.indexOf('const route = routeMessage(said, { agents, replyingTo })')
+  assert.ok(route > 0 && route < workshop.indexOf('intentRouter.current.route(said'), 'routed to the agent before the intent router and the board')
+  assert.match(workshop, /if \(!chosenId && !byAgent && agents\.length\) \{/)
+  assert.match(workshop, /if \(route\.kind === 'agent'\) return askAgent\(route, said, userTurn\)/)
+  assert.match(workshop, /const result = await agent\.ask\(asking, \[\], \{ askId: 'turn-' \+ Date\.now\(\) \}\)\n\s+const reply = agentChatReply\(agent\.name, result\)/)
+  assert.match(workshop, /if \(!agent\.canAsk\) \{ const reply = agent\.why \|\|/, 'only its inviter can ask it')
+  assert.match(workshop, /placeholder=\{replying \? `Reply to \$\{replying\.name\}, or @Slatebox`/)
+  assert.match(workshop, /data-replying-to=\{replying\.name\}[\s\S]{0,600}data-replying-clear="" onClick=\{\(\) => setReplyingTo\(null\)\}/)
+  // the agent's details close, so the conversation is in sight
+  const corner = read('imports/ui/components/presence/CornerPresence.jsx')
+  assert.match(corner, /const chatWith = useAtomValue\(openChatWithAtom\)\n\s+useEffect\(\(\) => \{\n\s+if \(!chatWith\?\.agentId\) return\n\s+setDetails\(null\)/)
 })
