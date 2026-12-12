@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.24.0] - 2026-12-12
+
+### Added
+
+- **courses:** quick run first on the course page, behind learn.quickFirst (off) ([31207c65](https://github.com/Slatebox/slatebox/commit/31207c65efc8ba346ce046664789fa3619322bb2))
+
+### Changed
+
+- **public-pages:** stills draw two notes a task, recipes check schedules without Intl, one phone-view read, no MUI barrel on /new (TBT 4) ([1ff9a620](https://github.com/Slatebox/slatebox/commit/1ff9a620debd48c2bd704ed3890eca926fb07c3e))
+
+### Fixed
+
+- **present:** every step settles within 1.5 s; the Refine wand is round ([bbd92dda](https://github.com/Slatebox/slatebox/commit/bbd92dda18f5e44a9e1a09aad6c61c34ae11a789))
+
 ## [2.23.0] - 2026-12-12
 
 ### Added
@@ -3394,7 +3408,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.23.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.24.0...HEAD
+[2.24.0]: https://github.com/Slatebox/slatebox/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/Slatebox/slatebox/compare/v2.22.0...v2.23.0
 [2.22.0]: https://github.com/Slatebox/slatebox/compare/v2.21.0...v2.22.0
 [2.21.0]: https://github.com/Slatebox/slatebox/compare/v2.20.0...v2.21.0
