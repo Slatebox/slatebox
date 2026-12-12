@@ -4,9 +4,15 @@
 // the largest paint waits for is countable: the HTML up to the end of that page, and the requests that block the first
 // render (stylesheets and scripts that hold the parser before it). Both are measured here, from the served HTML.
 //
-//   node scripts/public-paint-budget.mjs <url> [<url> ...]   fetches each page (and its blocking stylesheets) and
+//   node scripts/public-paint-budget.mjs <url> [<url> ...]   fetches each page (its blocking stylesheets, its title's face) and
 //                                                            fails when one is over the budget
 // scripts/first-load.test.mjs runs the same rules on the page as the server composes it.
+//
+// 2026-12-13 (/new LCP): /new's question (#sb-new, server/first-load/new-shell.mjs) painted first, then the app drew its
+// own heading slightly larger after 1.5 MB of script, and Chrome took that as the LCP (Lighthouse mobile 9.5-10.8 s).
+// A page whose title waits for its own face (font-display: block, so it never paints in a smaller fallback) must ask
+// for that face from the <head>, and the face's bytes count on the first paint's path. On /new the title must wait so.
+// scripts/boot-tbt-budget.mjs checks in a browser that the largest paint stays the server's words.
 import { brotliCompressSync, constants as zlib } from 'node:zlib'
 
 // LCP_BUDGET: what a public page may need before its words paint. Lighthouse's slow 4G (1.6 Mbit/s, 150 ms RTT)
@@ -24,9 +30,12 @@ const hasAttr = (tag, name) => new RegExp(`\\s${name}(\\s|=|>|/)`, 'i').test(tag
  */
 export function firstPaintOf(html) {
   const text = String(html ?? '')
-  const mainAt = text.indexOf('<main id="sb-ssr"')
+  // the library's pages and /courses (#sb-ssr), or /new's question (#sb-new)
+  const found = /<main id="(sb-ssr|sb-new)"/.exec(text)
+  const id = found ? found[1] : null
+  const mainAt = found ? found.index : -1
   const mainEnd = mainAt >= 0 ? text.indexOf('</main>', mainAt) : -1
-  const lcpInHtml = mainAt >= 0 && mainEnd > mainAt && /<h1>[^<]+<\/h1>/.test(text.slice(mainAt, mainEnd))
+  const lcpInHtml = mainAt >= 0 && mainEnd > mainAt && /<h1(\s[^>]*)?>[^<]+<\/h1>/.test(text.slice(mainAt, mainEnd))
   const before = mainEnd > 0 ? text.slice(0, mainEnd + '</main>'.length) : text
   const blocking = []
   for (const m of before.matchAll(/<link\b[^>]*>/gi)) {
@@ -45,11 +54,27 @@ export function firstPaintOf(html) {
     if (!attr(tag, 'src') || hasAttr(tag, 'async') || hasAttr(tag, 'defer') || !runs) continue
     blocking.push(attr(tag, 'src'))
   }
-  // drawn over the boot splash (z-index 1, client/main.html), hidden only once the app has drawn the page
+  // drawn over the boot splash (z-index 1, client/main.html); the library's pages are hidden only once the app has drawn
+  // the page; /new's question when the app draws anything (what it draws first is smaller, and the question's title is
+  // kept the largest paint by its face below)
   const style = before.slice(0, mainAt >= 0 ? mainAt : 0)
-  const coversSplash = /#sb-ssr\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /html\.sb-drawn #sb-ssr\{display:none\}/.test(style)
-    && !/#react-target:not\(:empty\)~#sb-ssr/.test(style)
-  return { lcpInHtml, coversSplash, blocking, htmlBeforeLcp: before }
+  const coversSplash = id === 'sb-new'
+    ? /#sb-new\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /#react-target:not\(:empty\)~#sb-new\{display:none\}/.test(style)
+    : /#sb-ssr\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /html\.sb-drawn #sb-ssr\{display:none\}/.test(style)
+      && !/#react-target:not\(:empty\)~#sb-ssr/.test(style)
+  // the title's face: one that blocks (never a fallback paint) is waited for, so it has to be asked for from the head
+  const family = id ? new RegExp(`#${id} h1\\{[^}]*font-family:\\s*([^,;}]+)`).exec(style)?.[1]?.trim().replace(/^["']|["']$/g, '') : null
+  let titleFace = null
+  for (const m of style.matchAll(/@font-face\{([^}]*)\}/g)) {
+    const rule = m[1]
+    const name = /font-family:\s*([^;]+)/.exec(rule)?.[1]?.trim().replace(/^["']|["']$/g, '')
+    if (!family || name !== family || !/font-display:\s*block/.test(rule)) continue
+    titleFace = /src:\s*url\(["']?([^"')]+)["']?\)/.exec(rule)?.[1] ?? null
+  }
+  const head = text.slice(0, Math.max(0, text.indexOf('</head>')))
+  const titleFacePreloaded = Boolean(titleFace) && [...head.matchAll(/<link\b[^>]*>/gi)].some(({ 0: tag }) =>
+    (attr(tag, 'rel') || '').toLowerCase() === 'preload' && (attr(tag, 'as') || '').toLowerCase() === 'font' && attr(tag, 'href') === titleFace && hasAttr(tag, 'crossorigin'))
+  return { page: id, lcpInHtml, coversSplash, blocking, titleFace, titleFacePreloaded, htmlBeforeLcp: before }
 }
 
 /**
@@ -59,9 +84,12 @@ export function firstPaintOf(html) {
 export function paintBudget(html, sizes = {}) {
   const paint = firstPaintOf(html)
   const htmlBytesBr = br(paint.htmlBeforeLcp)
-  const criticalBytesBr = htmlBytesBr + paint.blocking.reduce((sum, href) => sum + (sizes[href] || 0), 0)
+  // the title's face is on the path when the title waits for it (woff2: its own bytes, already compressed)
+  const criticalBytesBr = htmlBytesBr + paint.blocking.reduce((sum, href) => sum + (sizes[href] || 0), 0) + (paint.titleFace ? sizes[paint.titleFace] || 0 : 0)
   const problems = []
-  if (!paint.lcpInHtml) problems.push('the page\'s words are not in the HTML (no <main id="sb-ssr"> with an <h1>)')
+  if (!paint.lcpInHtml) problems.push('the page\'s words are not in the HTML (no <main id="sb-ssr"> or <main id="sb-new"> with an <h1>)')
+  if (paint.page === 'sb-new' && !paint.titleFace) problems.push('/new\'s title paints in whatever face is there first, so the app\'s own heading can paint larger and become the LCP (no font-display: block face for #sb-new h1)')
+  if (paint.titleFace && !paint.titleFacePreloaded) problems.push(`the title waits for ${paint.titleFace}, which nothing asks for from the <head> (<link rel="preload" as="font" crossorigin>)`)
   if (!paint.coversSplash) problems.push('the page\'s words sit under the boot splash, or go before the app has drawn the page')
   if (paint.blocking.length > PAINT_BUDGET.blockingRequests) problems.push(`${paint.blocking.length} requests block the first paint (budget ${PAINT_BUDGET.blockingRequests}): ${paint.blocking.join(', ')}`)
   if (htmlBytesBr > PAINT_BUDGET.htmlBytesBr) problems.push(`${htmlBytesBr} B (brotli) of HTML before the page's words end (budget ${PAINT_BUDGET.htmlBytesBr})`)
@@ -74,10 +102,13 @@ async function main(urls) {
   let failed = false
   for (const url of urls) {
     const html = await (await fetch(url, { headers: { 'user-agent': UA } })).text()
-    const { blocking } = firstPaintOf(html)
+    const { blocking, titleFace } = firstPaintOf(html)
     const sizes = {}
     for (const href of blocking) {
       try { sizes[href] = br(await (await fetch(new URL(href, url), { headers: { 'user-agent': UA } })).text()) } catch { sizes[href] = 0 }
+    }
+    if (titleFace) {
+      try { sizes[titleFace] = (await (await fetch(new URL(titleFace, url), { headers: { 'user-agent': UA } })).arrayBuffer()).byteLength } catch { sizes[titleFace] = 0 }
     }
     const verdict = paintBudget(html, sizes)
     console.log(JSON.stringify({ url, ...verdict, sizes }))

@@ -16,6 +16,11 @@
 // every image does: node scripts/enterprise-stage.mjs copy web/app before meteor build): without it the enterprise
 // chunk, then 0.5 s of a phone's main thread, never loads and the numbers flatter the pages.
 // scripts/boot-slices.test.mjs tests the arithmetic.
+//
+// 2026-12-13 (/new LCP): and where the largest paint (LCP) ended up. A page served with its words (#sb-ssr, or /new's
+// question #sb-new) has to keep them as its largest paint: Chrome takes a later paint only when it is larger, and on
+// /new the app's own heading, drawn after 1.5 MB of script, painted larger than the question (Lighthouse 9.5-10.8 s).
+// Any run whose largest paint is the app's fails the page.
 
 /** The budget: Lighthouse's own good marks (TBT 300 ms on a phone, CLS 0.1). */
 export const BOOT_BUDGET = Object.freeze({ tbtMs: 300, cls: 0.1 })
@@ -47,6 +52,16 @@ export const middle = (values) => {
   return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0
 }
 
+/**
+ * Where the largest paint ended up. `entries`: the page's LCP entries in order ({ startTime, from: 'server' | 'app',
+ * label }); `serverPage`: the page showed the server's words. → the reasons, [] when fine.
+ */
+export function largestPaintReasons(entries, { serverPage = false } = {}) {
+  const last = (entries || []).at(-1)
+  if (!serverPage || !last || last.from === 'server') return []
+  return [`largest paint is the app's ${last.label || 'element'} at ${Math.round(last.startTime)} ms, not the server's words`]
+}
+
 /** Over the budget? → the reasons, [] when within. */
 export function overBudget({ tbtMs, cls }, budget = BOOT_BUDGET) {
   const reasons = []
@@ -61,8 +76,19 @@ async function measure(browser, url) {
   const cdp = await context.newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
   await page.addInitScript(() => {
-    window.__boot = { tasks: [], shifts: [] }
+    window.__boot = { tasks: [], shifts: [], paints: [], serverPage: false }
+    // the server's words, if this page showed them (shown before any app script runs)
+    document.addEventListener('DOMContentLoaded', () => {
+      const words = document.getElementById('sb-ssr') || document.getElementById('sb-new')
+      window.__boot.serverPage = Boolean(words && !words.hidden)
+    })
     try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          const el = e.element
+          window.__boot.paints.push({ startTime: e.startTime, from: el?.closest?.('#sb-ssr,#sb-new') ? 'server' : 'app', label: el ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') : null })
+        }
+      }).observe({ type: 'largest-contentful-paint', buffered: true })
       new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__boot.tasks.push({ startTime: e.startTime, duration: e.duration }) }).observe({ type: 'longtask', buffered: true })
       new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__boot.shifts.push({ startTime: e.startTime, value: e.value, hadRecentInput: e.hadRecentInput }) }).observe({ type: 'layout-shift', buffered: true })
     } catch { /* an old browser: nothing measured */ }
@@ -70,13 +96,17 @@ async function measure(browser, url) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   // the app keeps a live connection open, so "network idle" may never come: the page's load, then its hand-off (the app
-  // has drawn the page: html.sb-drawn, imports/api/client/page-drawn.mjs) or 15 s, then 3 s more
+  // has drawn the page: html.sb-drawn, imports/api/client/page-drawn.mjs; on /new, the start page's own heading) or
+  // 15 s, then 3 s more
   await page.goto(url, { waitUntil: 'load', timeout: 60000 })
-  await page.waitForFunction(() => document.documentElement.classList.contains('sb-drawn'), null, { timeout: 15000 }).catch(() => {})
+  await page.waitForFunction(() => document.documentElement.classList.contains('sb-drawn')
+    || Boolean(document.getElementById('sb-new') && document.querySelector('#react-target h1')), null, { timeout: 15000 }).catch(() => {})
   await page.waitForTimeout(3000)
   const seen = await page.evaluate(() => window.__boot)
   await context.close()
-  return { tbtMs: blockingTime(seen.tasks), cls: layoutShift(seen.shifts), longest: Math.round(Math.max(0, ...seen.tasks.map((t) => t.duration))), tasks: seen.tasks.length, errors }
+  const lcp = seen.paints.at(-1)
+  return { tbtMs: blockingTime(seen.tasks), cls: layoutShift(seen.shifts), longest: Math.round(Math.max(0, ...seen.tasks.map((t) => t.duration))), tasks: seen.tasks.length, errors,
+    lcpMs: lcp ? Math.round(lcp.startTime) : null, lcpFrom: lcp?.from ?? null, paint: largestPaintReasons(seen.paints, { serverPage: seen.serverPage }) }
 }
 
 async function main(argv) {
@@ -95,10 +125,12 @@ async function main(argv) {
       for (let i = 0; i < 3; i += 1) runs.push(await measure(browser, origin + path))
       const counted = { tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)) }
       const reasons = overBudget(counted)
+      const paint = [...new Set(runs.flatMap((r) => r.paint))]
+      if (paint.length) reasons.push(...paint)
       const errors = [...new Set(runs.flatMap((r) => r.errors))]
       if (errors.length) reasons.push(`page errors: ${errors.slice(0, 3).join(' | ')}`)
       if (reasons.length) failed += 1
-      console.log(`${reasons.length ? 'FAIL' : 'ok  '} ${path}  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}${reasons.length ? '  ' + reasons.join('; ') : ''}`)
+      console.log(`${reasons.length ? 'FAIL' : 'ok  '} ${path}  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}  LCP ${runs.map((r) => `${r.lcpMs}${r.lcpFrom === 'app' ? '(app)' : ''}`).join('/')} ms${reasons.length ? '  ' + reasons.join('; ') : ''}`)
     }
   } finally {
     await browser.close()

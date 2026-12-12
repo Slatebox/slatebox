@@ -25,20 +25,49 @@ export const servesNewShell = (pathname) => NEW_SHELL_PATHS.includes(pathname)
 
 const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
+// The question is the page's largest paint (LCP), and it has to stay the largest through the hand-off: Chrome takes a
+// later paint as the LCP only when it is strictly larger, so the app's own heading, drawn after 1.5 MB of script,
+// would become the page's LCP (Lighthouse mobile 9.5 s on TEST, 2026-12-13) whenever the question painted smaller.
+// It painted smaller because it painted first in the fallback face (Manrope is font-display: swap and was asked for
+// only after fonts.css), 333x76 against the heading's 346x82. So the question:
+// - lays out exactly as the page's heading does (NEW_SHELL_LAYOUT: the page's side and top margins, its column and its
+//   heading's sizes at each width; scripts/first-load.test.mjs reads them out of pages/FirstSlate.jsx);
+// - waits for Manrope itself (its own face, font-display: block, the same file), never painting in another face,
+//   and newShellHead() asks for that file from the <head> (not after fonts.css), so the wait is one short request;
+// - is a quarter pixel larger than the heading, so the heading never paints larger (no visible difference).
+export const NEW_SHELL_FONT = '/fonts/manrope/manrope-latin-wght-normal.woff2'
+const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
+// px; at widths from 0, 600 and 900 (the theme's sm and md). top is the page's own top margin plus the row of buttons
+// above its heading (48 px and a gap of 8, 16 from md), so the question sits where the heading will.
+export const NEW_SHELL_LAYOUT = Object.freeze({
+  column: 1120,
+  side: Object.freeze([16, 24, 48]),
+  top: Object.freeze([80, 80, 112]),
+  title: Object.freeze([34, 48, 60]),
+  lift: 0.25,
+})
+const L = NEW_SHELL_LAYOUT
+const at = (i) => `#sb-new{padding:${L.top[i]}px ${L.side[i]}px 64px}#sb-new h1{font-size:${L.title[i] + L.lift}px}`
+
 const STYLE = '<style>'
-  + '#sb-new{position:fixed;inset:0;z-index:2;overflow:auto;box-sizing:border-box;padding:48px 24px 64px;background:#f8f7ef;color:#1d2b24;font:16px/1.5 Manrope,system-ui,sans-serif}'
+  + `@font-face{font-family:sb-new-title;font-style:normal;font-weight:200 800;font-display:block;src:url(${NEW_SHELL_FONT}) format("woff2");unicode-range:${LATIN}}`
+  + '#sb-new{position:fixed;inset:0;z-index:2;overflow:auto;box-sizing:border-box;background:#f8f7ef;color:#1d2b24;font:16px/1.5 Manrope,system-ui,sans-serif}'
   + '#sb-new[hidden]{display:none}#sb-new.sb-dark{background:#17251f;color:#e7efe7}'
-  + '#sb-new .sb-new-col{max-width:960px;margin:0 auto}'
-  + '#sb-new h1{margin:0;font-weight:800;letter-spacing:-.035em;line-height:1.05;font-size:34px}'
+  + `#sb-new .sb-new-col{max-width:${L.column}px;margin:0 auto}`
+  + '#sb-new h1{margin:0;font-family:sb-new-title,Manrope,system-ui,sans-serif;font-weight:800;letter-spacing:-.035em;line-height:1.05}'
   + '#sb-new .sb-new-line{margin:12px 0 32px;max-width:640px;font-size:17px;color:#53685b}#sb-new.sb-dark .sb-new-line{color:#bdcdbd}'
   + '#sb-new h2{margin:0 0 12px;font-size:18px;font-weight:700}'
   + '#sb-new ul{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}'
   + '#sb-new a{display:block;min-height:48px;padding:14px 16px;border:1px solid #d9dccf;border-radius:12px;background:#fff;color:inherit;text-decoration:none}'
   + '#sb-new.sb-dark a{background:#1f2f28;border-color:#33463c}#sb-new a:focus-visible{outline:3px solid #223e32;outline-offset:2px}'
   + '#sb-new .sb-new-job{display:block;font-weight:700}#sb-new .sb-new-job-line{display:block;font-size:14px;color:#53685b}#sb-new.sb-dark .sb-new-job-line{color:#bdcdbd}'
-  + '@media (min-width:600px){#sb-new h1{font-size:48px}#sb-new .sb-new-line{font-size:20px}}@media (min-width:900px){#sb-new h1{font-size:60px}}'
+  + at(0)
+  + `@media (min-width:600px){${at(1)}#sb-new .sb-new-line{font-size:20px}}@media (min-width:900px){${at(2)}}`
   + '#react-target:not(:empty)~#sb-new{display:none}'
   + '</style>'
+
+/** For the <head> of /new and /start: the question's face, asked for at once (the question waits for it). */
+export const newShellHead = () => `<link rel="preload" href="${NEW_SHELL_FONT}" as="font" type="font/woff2" crossorigin>`
 
 // The tags a visit may carry and still be a plain first visit: the site's ref (a launch-day ref aside) and campaign tags.
 const PLAIN_PARAM = '/^(ref|utm_[a-z_]+|fbclid|gclid|msclkid)$/'

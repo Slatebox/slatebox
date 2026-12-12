@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { SLICE_MS, asMainModule, browserPause, missingModule, oneTaskEach, runInSlices } from '../web/app/imports/api/client/boot-slices.mjs'
 import { BOOT_WARM } from '../web/app/imports/api/client/boot-warm.mjs'
-import { BOOT_BUDGET, blockingTime, layoutShift, middle, overBudget } from './boot-tbt-budget.mjs'
+import { BOOT_BUDGET, blockingTime, largestPaintReasons, layoutShift, middle, overBudget } from './boot-tbt-budget.mjs'
 import { importInSlices, isStylesheet, warmOrder } from '../web/app/imports/api/client/sliced-import.mjs'
 import { IN_TURNS, nextShown, shownNow } from '../web/app/imports/api/client/in-turns.mjs'
 import { BUNDLE_LOADER, bundleAfterPaint, bundleTag } from '../web/app/server/first-load/bundle-after-paint.mjs'
@@ -219,6 +219,21 @@ test('the browser budget adds up as Lighthouse does: time past 50 ms per long ta
   const cli = readFileSync(join(repo, 'scripts/boot-tbt-budget.mjs'), 'utf8')
   assert.match(cli, /for \(let i = 0; i < 3; i \+= 1\) runs\.push\(await measure\(browser, origin \+ path\)\)/)
   assert.match(cli, /const counted = \{ tbtMs: middle\(runs\.map\(\(r\) => r\.tbtMs\)\), cls: middle\(runs\.map\(\(r\) => r\.cls\)\) \}/)
+})
+
+test('the browser budget fails a page served with its words whose largest paint ends up the app\'s (/new LCP, 2026-12-13)', () => {
+  const server = { startTime: 190, from: 'server', label: 'h1#sb-new-title' }
+  const app = { startTime: 814, from: 'app', label: 'h1' }
+  // as Lighthouse saw /new on TEST: the question, then the app's heading drawn larger after the script
+  assert.deepEqual(largestPaintReasons([server, app], { serverPage: true }), ["largest paint is the app's h1 at 814 ms, not the server's words"])
+  assert.deepEqual(largestPaintReasons([{ startTime: 120, from: 'app', label: 'p#sb-boot-line' }, server], { serverPage: true }), [], 'the splash first, the words last')
+  // a page that showed no words of its own (a returning visitor's /new): the app's paint is all there is
+  assert.deepEqual(largestPaintReasons([app], { serverPage: false }), [])
+  assert.deepEqual(largestPaintReasons([], { serverPage: true }), [])
+  const cli = readFileSync(join(repo, 'scripts/boot-tbt-budget.mjs'), 'utf8')
+  assert.match(cli, /observe\(\{ type: 'largest-contentful-paint', buffered: true \}\)/)
+  assert.match(cli, /from: el\?\.closest\?\.\('#sb-ssr,#sb-new'\) \? 'server' : 'app'/)
+  assert.match(cli, /const paint = \[\.\.\.new Set\(runs\.flatMap\(\(r\) => r\.paint\)\)\]\n\s+if \(paint\.length\) reasons\.push\(\.\.\.paint\)/, 'any run whose largest paint is the app\'s fails the page')
 })
 
 test('library pictures draw one at a time, each in a task of its own', async () => {

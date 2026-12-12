@@ -9,7 +9,7 @@ import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/fi
 import { HOME_CHUNKS, SLATE_CHUNKS, afterFirstSlate, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
 import { JOBS, STORAGE_KEY } from '../web/app/imports/api/common/first-slate.mjs'
 import { START_SAVE_KEY, creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { NEW_SHELL_WORDS, newShellHtml, newShellScript, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_WORDS, newShellHead, newShellHtml, newShellScript, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
 import { PAINT_BUDGET, firstPaintOf, paintBudget } from './public-paint-budget.mjs'
@@ -168,7 +168,43 @@ test('/new and /start carry the start page\'s question in the HTML: the same wor
   assert.doesNotMatch(newShellScript().replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
   // wired: the page's server appends it to /new and /start (after the static body, so the sibling rule applies)
   const startup = read('server/startup.js')
-  assert.match(startup, /if \(servesNewShell\(pathname\)\) sink\.appendToBody\(newShellHtml\(\)\)/)
+  assert.match(startup, /if \(servesNewShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\)\)\s+\}/)
+})
+
+// /new LCP (2026-12-13): Chrome takes a later paint as the LCP only when it is strictly larger. The question painted in
+// the fallback face (333x76) and the app's heading, after 1.5 MB of script, in Manrope (346x82): LCP 9.5 s on TEST.
+test('/new\'s question stays the largest paint: laid out as the page\'s heading, in its face only, a hair larger', () => {
+  const page = read('imports/ui/pages/FirstSlate.jsx')
+  const sizes = (sx) => { const m = /fontSize: \{ xs: (\d+), sm: (\d+), md: (\d+) \}/.exec(sx); return m ? m.slice(1).map(Number) : null }
+  const heading = /<Typography component="h1" variant="h2"\s+sx=\{\{([^}]*\{[^}]*\}[^}]*)\}\}>\{returning \? 'What should this slate do\?' : 'What should your first slate do\?'\}/.exec(page)
+  assert.ok(heading, 'the start page\'s heading')
+  assert.match(heading[1], /fontWeight: 800, letterSpacing: '-\.035em', lineHeight: 1\.05/)
+  // the heading's sizes, the question a quarter pixel larger at each width: never smaller, no visible difference
+  assert.deepEqual(NEW_SHELL_LAYOUT.title, sizes(heading[1]))
+  assert.ok(NEW_SHELL_LAYOUT.lift > 0 && NEW_SHELL_LAYOUT.lift <= 0.5)
+  const html = newShellHtml()
+  const css = html.slice(0, html.indexOf('</style>'))
+  assert.ok(css.includes(`#sb-new h1{font-size:${NEW_SHELL_LAYOUT.title[0] + NEW_SHELL_LAYOUT.lift}px}`))
+  assert.ok(css.includes(`@media (min-width:600px){#sb-new{padding:80px 24px 64px}#sb-new h1{font-size:${NEW_SHELL_LAYOUT.title[1] + NEW_SHELL_LAYOUT.lift}px}`))
+  assert.ok(css.includes(`@media (min-width:900px){#sb-new{padding:112px 48px 64px}#sb-new h1{font-size:${NEW_SHELL_LAYOUT.title[2] + NEW_SHELL_LAYOUT.lift}px}}`))
+  assert.match(css, /#sb-new h1\{margin:0;font-family:sb-new-title,Manrope,system-ui,sans-serif;font-weight:800;letter-spacing:-\.035em;line-height:1\.05\}/)
+  // the same width as the heading: the page's side margins (space.group, block, page = 16, 24, 48) and its column
+  assert.match(page, /px: \{ xs: space\.group, sm: space\.block, md: space\.page \}, py: \{ xs: space\.block, md: space\.page \}/)
+  assert.match(read('imports/ui/common/AccountLayout.jsx'), /group: 2,[\s\S]*block: 3,[\s\S]*page: 6,/)
+  assert.deepEqual(NEW_SHELL_LAYOUT.side, [16, 24, 48])
+  assert.match(page, /const column = \{ maxWidth: (\d+), mx: 'auto' \}/)
+  assert.equal(NEW_SHELL_LAYOUT.column, Number(/const column = \{ maxWidth: (\d+), mx: 'auto' \}/.exec(page)[1]))
+  assert.ok(css.includes(`#sb-new .sb-new-col{max-width:${NEW_SHELL_LAYOUT.column}px;margin:0 auto}`))
+  // where the heading sits: the page's top margin, then the row of buttons above it (48 px, then 8, or 16 from md)
+  assert.deepEqual(NEW_SHELL_LAYOUT.top, [24 + 48 + 8, 24 + 48 + 8, 48 + 48 + 16])
+  // its own face, which never paints a fallback (block), the app's own Manrope file, asked for from the head
+  assert.ok(existsSync(new URL(`public${NEW_SHELL_FONT}`, app)), NEW_SHELL_FONT)
+  assert.match(read('public/fonts/fonts.css'), /font-family: 'Manrope';[\s\S]*?src: url\('manrope\/manrope-latin-wght-normal\.woff2'\)/)
+  assert.ok(css.includes(`@font-face{font-family:sb-new-title;font-style:normal;font-weight:200 800;font-display:block;src:url(${NEW_SHELL_FONT}) format("woff2");`))
+  assert.equal(newShellHead(), `<link rel="preload" href="${NEW_SHELL_FONT}" as="font" type="font/woff2" crossorigin>`)
+  // the line under it: as the page's
+  assert.match(page, /<Typography sx=\{\{ color: 'text\.secondary', fontSize: \{ xs: 17, sm: 20 \}, mt: space\.text, maxWidth: 640 \}\}>/)
+  assert.ok(css.includes('#sb-new .sb-new-line{margin:12px 0 32px;max-width:640px;font-size:17px;'))
 })
 
 test('the question shows only to someone the app will ask it of: a first visit with nothing started here', () => {
@@ -445,6 +481,29 @@ test('budget: the library, an item page and /courses paint their words from the 
     assert.deepEqual(verdict.problems, [], name)
     assert.ok(verdict.criticalBytesBr <= PAINT_BUDGET.criticalBytesBr, `${name}: ${verdict.criticalBytesBr} B`)
   }
+})
+
+test('budget: /new paints its question from the HTML, over the splash, its title in its own face asked for from the head', () => {
+  const page = served(newShellHtml()).replace('</head>', `${newShellHead()}</head>`)
+  const paint = firstPaintOf(page)
+  assert.equal(paint.page, 'sb-new')
+  assert.equal(paint.lcpInHtml, true)
+  assert.equal(paint.coversSplash, true)
+  assert.equal(paint.titleFace, NEW_SHELL_FONT)
+  assert.equal(paint.titleFacePreloaded, true)
+  assert.deepEqual(paint.blocking, ['/app.css?meteor_css_resource=true', '/fonts/fonts.css'])
+  const font = readFileSync(new URL(`public${NEW_SHELL_FONT}`, app)).length
+  const verdict = paintBudget(page, { '/fonts/fonts.css': 1400, '/app.css?meteor_css_resource=true': 600, [NEW_SHELL_FONT]: font })
+  assert.deepEqual(verdict.problems, [])
+  assert.ok(verdict.criticalBytesBr >= font, 'the face counts on the path')
+  assert.ok(verdict.criticalBytesBr <= PAINT_BUDGET.criticalBytesBr, `${verdict.criticalBytesBr} B`)
+  // as it was: the title in a swap face (painted first in a smaller fallback), or its face never asked for from the head
+  const swap = served(newShellHtml().replace(/@font-face\{[^}]*\}/, '').replace('font-family:sb-new-title,', 'font-family:'))
+  assert.ok(paintBudget(swap).problems.some((p) => /app's own heading can paint larger/.test(p)), paintBudget(swap).problems.join('; '))
+  const unasked = paintBudget(served(newShellHtml()))
+  assert.ok(unasked.problems.some((p) => /nothing asks for from the <head>/.test(p)), unasked.problems.join('; '))
+  const noCors = paintBudget(served(newShellHtml()).replace('</head>', `${newShellHead().replace(' crossorigin', '')}</head>`))
+  assert.ok(noCors.problems.some((p) => /nothing asks for from the <head>/.test(p)), 'a font preload without crossorigin is fetched twice')
 })
 
 test('budget: it fails a page whose words wait for the app, sit under the splash, or wait behind a script', () => {
