@@ -462,3 +462,17 @@ test('with a first view the name sits in the header\'s place, larger than the he
   assert.match(html, /html\.sb-drawn #sb-canvas\{display:none\}/)
   assert.match(html, /localStorage\.getItem\("mui-mode"\)==="dark"/)
 })
+
+test('a note stored without a size is drawn and framed at the engine\'s own default (Node.ts width || 100, height || 60)', () => {
+  const board = canvasShellBoard({
+    options: { isPublic: true },
+    nodes: [
+      { options: { id: 'a', x: 0, y: 0, text: 'No size' } },
+      { options: { id: 'b', x: 300, y: 0, width: 0, height: 0, text: 'Zero size' } },
+    ],
+  })
+  assert.deepEqual(board.notes.map(({ w, h }) => [w, h]), [[100, 60], [100, 60]])
+  assert.equal(board.w, 300 + 100 + SHELL_BOARD.padding * 2)
+  assert.equal(board.h, 60 + SHELL_BOARD.padding * 2)
+  assert.equal(board.notes[0].wrap, Math.round((100 - 14) * SHELL_BOARD.textBias * 10) / 10)
+})

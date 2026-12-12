@@ -82,6 +82,11 @@ export function fontStack(family) {
 
 const finite = (value, fallback) => (Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : fallback)
 const round = (n) => Math.round(n * 10) / 10
+// a note's size as the engine reads it (Node.ts: options.width || 100, options.height || 60), capped like the view's
+const sizeOf = (o) => ({
+  w: Math.min(20000, Number(o.width) > 0 ? Number(o.width) : NOTE_DEFAULTS.width),
+  h: Math.min(20000, Number(o.height) > 0 ? Number(o.height) : NOTE_DEFAULTS.height),
+})
 // a note's words without control characters (a newline stays: the engine starts a line there)
 const plainWords = (value, max) => [...String(value ?? '').replace(/\r\n?/g, '\n')]
   .filter((ch) => ch === '\n' || (ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127)).join('').slice(0, max)
@@ -123,8 +128,9 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
     const y = finite(o.y ?? o.yPos, 0)
     minX = Math.min(minX, x)
     minY = Math.min(minY, y)
-    maxX = Math.max(maxX, x + finite(o.width, NOTE_DEFAULTS.width))
-    maxY = Math.max(maxY, y + finite(o.height, NOTE_DEFAULTS.height))
+    const { w, h } = sizeOf(o)
+    maxX = Math.max(maxX, x + w)
+    maxY = Math.max(maxY, y + h)
   }
   if (!Number.isFinite(minX) || maxX - minX > 2e5 || maxY - minY > 2e5) return null
   const pad = limits.padding
@@ -150,11 +156,12 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
     budget -= words.length
     const fontSize = Math.min(300, Math.max(4, finite(o.fontSize, NOTE_DEFAULTS.fontSize)))
     const inset = textInset(String(o.shape || note.shape || 'rectangle').toLowerCase())
+    const size = sizeOf(o)
     notes.push({
       x: round(finite(o.x ?? o.xPos, 0) - ox),
       y: round(finite(o.y ?? o.yPos, 0) - oy),
-      w: round(note.w),
-      h: round(note.h),
+      w: round(size.w),
+      h: round(size.h),
       text: words,
       shape: note.shape,
       fill: fillOf(o.backgroundColor) ?? NOTE_DEFAULTS.fill,
@@ -169,7 +176,7 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
       alignX: o.textXAlign === 'left' || o.textXAlign === 'right' ? o.textXAlign : 'center',
       alignY: note.alignY,
       // the engine wraps the words to the shape's inscribed width, less 14 px (Node.ts wrapTextToWidth)
-      wrap: round(Math.max(24, note.w * inset - 14) * limits.textBias),
+      wrap: round(Math.max(24, size.w * inset - 14) * limits.textBias),
       rotate: note.rotate || 0,
       opacity: note.opacity,
       under: note.under,
