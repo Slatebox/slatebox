@@ -18,7 +18,7 @@ flowchart LR
     ga_j6hfhqnwgyf5["Learning and classrooms<br>22 collections"]
     ga_pu2qklffeqbd["Core server and methods<br>40 collections"]
     ga_pxmfl2vyadl6["Authentication and identity<br>29 collections"]
-    ga_rjs5hiemx524["Shared core API<br>69 collections"]
+    ga_rjs5hiemx524["Shared core API<br>68 collections"]
     ga_s4nie3j6gogc["+2 more parts<br>5 collections"]
     ga_wkffgunmrhu3["Agents and usage<br>5 collections"]
     ga_yfd2wvu4v7rw["Developer tools<br>4 collections"]
