@@ -20,6 +20,7 @@ import { forkErrorText } from '../components/library/gallery/galleryCopy.mjs'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import reportLibraryStep from '../components/library/libraryGrowth'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import { warmCanvas, warmCanvasProps } from '../../api/client/canvas-warm'
 
 export default function LibrarySlateView() {
   const { slug } = useParams()
@@ -48,6 +49,8 @@ export default function LibrarySlateView() {
   const openCopy = useCallback(async () => {
     setBusy(true)
     setError(null)
+    // the copy opens on the canvas: fetched while the copy is made (canvas-warm.js)
+    warmCanvas()
     try {
       const made = await library.fork({ itemId: item.id })
       reportLibraryStep('copy', item, {})
@@ -69,7 +72,7 @@ export default function LibrarySlateView() {
         <Typography component="h1" variant="subtitle1" sx={{ fontWeight: 700, flex: '1 1 auto', minWidth: 0 }} noWrap>{item?.title || ''}</Typography>
         {chip && <Typography variant="caption" color="text.secondary">{chip}</Typography>}
         <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' } }}>{LIVE_SLATE_WORDS.readOnly}</Typography>
-        {item && <Button variant="contained" size="small" startIcon={<ContentCopyIcon />} onClick={openCopy} disabled={busy} data-library-use="">{busy ? 'Opening…' : 'Open a copy'}</Button>}
+        {item && <Button variant="contained" size="small" startIcon={<ContentCopyIcon />} onClick={openCopy} {...warmCanvasProps} disabled={busy} data-library-use="">{busy ? 'Opening…' : 'Open a copy'}</Button>}
       </Box>
       {error && <Alert severity="warning" sx={{ m: 2 }}>{error}</Alert>}
       <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>

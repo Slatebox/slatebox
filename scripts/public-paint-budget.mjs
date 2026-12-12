@@ -47,8 +47,8 @@ const hasAttr = (tag, name) => new RegExp(`\\s${name}(\\s|=|>|/)`, 'i').test(tag
  */
 export function firstPaintOf(html) {
   const text = String(html ?? '')
-  // the library's pages and /courses (#sb-ssr), or /new's question (#sb-new)
-  const found = /<main id="(sb-ssr|sb-new)"/.exec(text)
+  // the library's pages and /courses (#sb-ssr), /new's question (#sb-new), or a public slate's name (#sb-canvas)
+  const found = /<main id="(sb-ssr|sb-new|sb-canvas)"/.exec(text)
   const id = found ? found[1] : null
   const mainAt = found ? found.index : -1
   const mainEnd = mainAt >= 0 ? text.indexOf('</main>', mainAt) : -1
@@ -75,8 +75,12 @@ export function firstPaintOf(html) {
   // the page; /new's question when the app draws anything (what it draws first is smaller, and the question's title is
   // kept the largest paint by its face below)
   const style = before.slice(0, mainAt >= 0 ? mainAt : 0)
+  // a public slate's name (server/first-load/canvas-shell.mjs): over the splash, and hidden only once the app has drawn the slate
   const coversSplash = id === 'sb-new'
     ? /#sb-new\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /#react-target:not\(:empty\)~#sb-new\{display:none\}/.test(style)
+    : id === 'sb-canvas'
+    ? /#sb-canvas\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /html\.sb-drawn #sb-canvas\{display:none\}/.test(style)
+      && !/#react-target:not\(:empty\)~#sb-canvas/.test(style)
     : /#sb-ssr\{position:fixed;inset:0;z-index:([2-9]|\d\d)/.test(style) && /html\.sb-drawn #sb-ssr\{display:none\}/.test(style)
       && !/#react-target:not\(:empty\)~#sb-ssr/.test(style)
   // the title's face: one that blocks (never a fallback paint) is waited for, so it has to be asked for from the head
@@ -104,7 +108,7 @@ export function paintBudget(html, sizes = {}) {
   // the title's face is on the path when the title waits for it (woff2: its own bytes, already compressed)
   const criticalBytesBr = htmlBytesBr + paint.blocking.reduce((sum, href) => sum + (sizes[href] || 0), 0) + (paint.titleFace ? sizes[paint.titleFace] || 0 : 0)
   const problems = []
-  if (!paint.lcpInHtml) problems.push('the page\'s words are not in the HTML (no <main id="sb-ssr"> or <main id="sb-new"> with an <h1>)')
+  if (!paint.lcpInHtml) problems.push('the page\'s words are not in the HTML (no <main id="sb-ssr">, <main id="sb-new"> or <main id="sb-canvas"> with an <h1>)')
   if (paint.page === 'sb-new' && !paint.titleFace) problems.push('/new\'s title paints in whatever face is there first, so the app\'s own heading can paint larger and become the LCP (no font-display: block face for #sb-new h1)')
   if (paint.titleFace && !paint.titleFacePreloaded) problems.push(`the title waits for ${paint.titleFace}, which nothing asks for from the <head> (<link rel="preload" as="font" crossorigin>)`)
   if (!paint.coversSplash) problems.push('the page\'s words sit under the boot splash, or go before the app has drawn the page')
