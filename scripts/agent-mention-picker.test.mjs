@@ -135,3 +135,72 @@ test('a board slate\'s Ask Slatebox routes @name and its chip\'s Ask in chat to 
   const corner = read('imports/ui/components/presence/CornerPresence.jsx')
   assert.match(corner, /const chatWith = useAtomValue\(openChatWithAtom\)\n\s+useEffect\(\(\) => \{\n\s+if \(!chatWith\?\.agentId\) return\n\s+setDetails\(null\)/)
 })
+
+// r2w2-1213 walk: after "Ask in chat" the agent's details popover gave focus back to the agent trigger as it closed, and
+// focus sat on the page body ~350 ms before the retry put it in the box. The popover gives nothing back now; Escape or a
+// click outside still returns focus to the trigger it opened at (agentDetailsReturn).
+test('Ask in chat: the agent\'s details give no focus back as they close, so the chat box keeps it; Escape returns it to the trigger', async () => {
+  const listener = read('imports/ui/components/AgentPresenceListener.jsx')
+  const details = listener.slice(listener.indexOf('export function AgentDetails('))
+  const popover = details.slice(details.indexOf('<Popover'), details.indexOf('slotProps='))
+  assert.match(popover, /\n\s+disableRestoreFocus\n/)
+  assert.match(popover, /onClose=\{\(event, reason\) => \{\n\s+onClose\?\.\(event, reason\)\n\s+agentDetailsClosed\(anchorEl\)\n\s+\}\}/)
+  assert.match(listener, /import \{ agentDetailsClosed \} from '\.\/presence\/agentDetailsFocus\.mjs'/)
+
+  // agentDetailsReturn: back to the trigger while it is on the page; never to one that has gone
+  const { agentDetailsReturn } = await import('../web/app/imports/ui/components/presence/agentDetailsFocus.mjs')
+  const { JSDOM } = appRequire('jsdom')
+  const dom = new JSDOM('<!doctype html><button id="trigger">Agents</button><textarea id="box"></textarea>', { url: 'http://localhost/' })
+  try {
+    const doc = dom.window.document
+    const trigger = doc.getElementById('trigger')
+    const box = doc.getElementById('box')
+    box.focus()
+    assert.equal(agentDetailsReturn(trigger), true)
+    assert.equal(doc.activeElement, trigger, 'Escape or a click outside: back to the trigger')
+    box.focus()
+    trigger.remove()
+    assert.equal(agentDetailsReturn(trigger), false)
+    assert.equal(doc.activeElement, box, 'a trigger that has gone takes nothing')
+    assert.equal(agentDetailsReturn(null), false)
+    assert.equal(doc.activeElement, box)
+  } finally {
+    dom.window.close()
+  }
+})
+
+// r2w2-1213 walk: on a board slate an invited agent's answer was headed "Slatebox" beside Slatebox's sparkle; on a plain
+// slate it is the agent's turn, with its name and mark. The board labels it the same way now, keeps it so across reloads,
+// shows the wait as the agent's, and Slatebox's AI hears it as who was asked, never as its own words.
+test('a board slate\'s Ask Slatebox labels an invited agent\'s answer with the agent, as a plain slate does', async () => {
+  const { agentHeard, agentOfTurn } = await import('../web/app/imports/api/common/agent-mention.mjs')
+  const { default: ChatTurn } = await import('../web/app/imports/ui/components/ChatTurn.jsx')
+  // the saved turn and how it draws
+  const agent = agentOfTurn({ name: 'Walk Ideas', color: '#1a73e8', agentId: 'a1', canAsk: true })
+  assert.deepEqual(agent, { name: 'Walk Ideas', color: '#1a73e8' })
+  const turn = { role: 'assistant', content: 'Walk Ideas suggested 2 notes.', agent }
+  const html = renderToStaticMarkup(React.createElement(ChatTurn, { who: turn.agent ? 'agent' : 'slatebox', agent: turn.agent ?? null }, turn.content))
+  assert.match(html, /data-chat-turn="agent"/)
+  assert.match(html, /data-chat-agent="Walk Ideas"/)
+  assert.match(html, />Walk Ideas: </, 'a screen reader hears the agent, not Slatebox')
+  assert.doesNotMatch(html, /Slatebox: /)
+  // what Slatebox's AI is told of it
+  assert.equal(agentHeard(turn), '(Walk Ideas was asked this.)')
+  assert.equal(agentHeard({ role: 'assistant', content: 'Added a lane.' }), 'Added a lane.')
+  assert.equal(agentHeard({ role: 'user', content: '@Walk Ideas ideas', agent }), '@Walk Ideas ideas')
+
+  // the board's conversation: the agent's answer (and its failure) carries the agent; turns draw by it; kept on reload
+  assert.match(workshop, /const who = agentOfTurn\(agent\)/)
+  assert.equal((workshop.match(/append\(userTurn\(said\), \{ role: 'assistant', content: reply, \.\.\.\(who && \{ agent: who \}\) \}\)/g) || []).length, 2, 'its answer and its error')
+  assert.match(workshop, /: <ChatTurn who=\{turn\.agent \? 'agent' : 'slatebox'\} agent=\{turn\.agent \?\? null\} key=\{index\}/)
+  assert.doesNotMatch(workshop, /: <ChatTurn who="slatebox" key=\{index\}/)
+  assert.match(workshop, /\.\.\.\(role === 'assistant' && agentOfTurn\(agent\) && \{ agent: agentOfTurn\(agent\) \}\)/)
+  // the wait is the agent's ("Working on it…"), as on a plain slate
+  assert.match(workshop, /askingAgent\n\s+\? <ChatTurn who="agent" agent=\{askingAgent\}><Typography variant="body2" color="text\.secondary">Working on it…<\/Typography><\/ChatTurn>/)
+  assert.match(native, /turn\.agent \? <ChatTurn who="agent" agent=\{turn\.agent\} as="div"><Typography variant="body2" color="text\.secondary">Working on it…/)
+  // the board's AI and drawing calls hear an agent's answer as who was asked
+  assert.match(workshop, /const spoken = turns => turns\.map\(turn => \(\{ role: turn\.role, content: agentHeard\(turn\) \}\)\)/)
+  assert.match(workshop, /reply: agentHeard\(history\[i \+ 1\]\)\.slice\(0, 4000\)/)
+})
+// The same close in a real MUI Popover (Escape back to the trigger, Ask in chat gives none back): agent-details-focus.test.mjs
+// (its own file: MUI must load after the page exists, and this file loads it first for the server render).

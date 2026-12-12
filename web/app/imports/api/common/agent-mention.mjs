@@ -151,6 +151,14 @@ export function agentOfTurn(agent) {
   return { name: agent.name.trim().slice(0, 40), color }
 }
 
+// A turn as Slatebox's AI hears it: an invited agent's answer is said as who was asked, never as Slatebox's own words
+// (they were written from an outside server's answer); any other turn as it is.
+export function agentHeard(turn) {
+  const who = agentOfTurn(turn?.agent)
+  if (turn?.role === 'assistant' && who) return `(${who.name} was asked this.)`
+  return typeof turn?.content === 'string' ? turn.content : ''
+}
+
 /**
  * Who a message in Ask Slatebox goes to (owner, 2026-11-24: after "@GitHub", the conversation stays
  * with GitHub until the person clears it or names someone else):

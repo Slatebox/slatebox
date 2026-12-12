@@ -299,3 +299,58 @@ test('Present wires the glow: the kept deck answers slateChanged, the presenter 
   assert.match(present, /const result = await analyze\(\)\n\n\s*if \(result && isMounted\) \{\n[^\n]*\n\s*analyzedChange\.current = result\.slateChanged === true\n\s*setSlateHasChangedSincePresentationWasCreated\(analyzedChange\.current\)/)
   assert.match(present, /keptDeck\.current = true\n\s*analyzedChange\.current = false\n\s*setSlateHasChangedSincePresentationWasCreated\(false\)/)
 })
+
+// wave-10 walk (2026-12-12): after Refine, reopening Present loaded the published v1 deck, not the refined v2, so the
+// Refine glow ("the slate changed") came back. Present opens the presenter's latest deck; publishing it is offered.
+test('Present opens the presenter\'s latest deck (the refined one), not the published one, and offers to publish it', async () => {
+  const { presentDeckFind, presentedDeck, publishOffer } = await import('../web/app/imports/ui/components/presentations/presentationPlan.mjs')
+  // SlatePresentations as findOneAsync reads it: equality on each field (or $type array), then the sort.
+  const rows = [
+    { _id: 'p1', slateShareId: 's', userId: 'me', version: 1, isPublished: true, viewpoints: [{}] },
+    { _id: 'p2', slateShareId: 's', userId: 'me', version: 2, isPublished: false, viewpoints: [{}] },
+    { _id: 'o3', slateShareId: 's', userId: 'other', version: 3, isPublished: false, viewpoints: [{}] },
+    { _id: 'x4', slateShareId: 's', userId: 'me', version: 4, isPublished: false },
+  ]
+  const matches = (row, query) => Object.entries(query).every(([key, want]) => (want && typeof want === 'object' && want.$type === 'array' ? Array.isArray(row[key]) : row[key] === want))
+  const findOne = ({ query, options }) => {
+    const found = rows.filter((row) => matches(row, query))
+    const sort = options?.sort?.version
+    if (sort) found.sort((a, b) => (a.version - b.version) * sort)
+    return found[0] ?? null
+  }
+  const filter = { viewpoints: { $type: 'array' } }
+  assert.equal(findOne(presentDeckFind({ shareId: 's', userId: 'me', filter }))._id, 'p2', 'the refined deck, not the published v1')
+  assert.equal(findOne(presentDeckFind({ shareId: 's', userId: 'me', selectVersion: 1, filter }))._id, 'p1', 'a version asked for is that version')
+  assert.equal(findOne(presentDeckFind({ shareId: 's', userId: 'other', filter }))._id, 'o3', 'only the presenter\'s own decks')
+  assert.equal(findOne(presentDeckFind({ shareId: 's', userId: 'nobody', filter })), null)
+
+  // the client's list: the version showing, else the latest (never the published one by default)
+  const mine = rows.filter((row) => row.userId === 'me' && row.viewpoints)
+  assert.equal(presentedDeck(mine)._id, 'p2')
+  assert.equal(presentedDeck([...mine].reverse())._id, 'p2', 'whatever order the list comes in')
+  assert.equal(presentedDeck(mine, 1)._id, 'p1')
+  assert.equal(presentedDeck(mine, 9)._id, 'p2', 'a version that is gone falls back to the latest')
+  assert.equal(presentedDeck([]), null)
+
+  // Publish: the refined v2 is offered in place of the published v1; v1 says it is published; none yet says so
+  const refined = publishOffer(mine, 2)
+  assert.deepEqual([refined.published, refined.label, refined.otherVersion], [false, 'Publish this version', 1])
+  assert.match(refined.tooltip, /Version 1 is published now/)
+  assert.deepEqual([publishOffer(mine, 1).published, publishOffer(mine, 1).label], [true, 'Anyone with the link'])
+  assert.equal(publishOffer(mine, 1, { isPublic: true }).label, 'Public')
+  const none = mine.map((row) => ({ ...row, isPublished: false }))
+  assert.equal(publishOffer(none, 2).label, 'Publish to anyone with the link')
+  assert.equal(publishOffer(none, 2, { isPublic: true }).label, 'Publish as public')
+
+  // wired: the server's findDeck and the presenter's list and Publish button use them
+  const server = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
+  const findDeck = server.slice(server.indexOf('async function findDeck('), server.indexOf('async function loadPresentation('))
+  assert.match(findDeck, /presentDeckFind\(\{ shareId: slate\.shareId, userId: user\._id, selectVersion, filter: deck \}\)/)
+  assert.doesNotMatch(findDeck, /isPublished/, 'the published deck is not preferred')
+  const presenter = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
+  assert.match(presenter, /const workingPresentation = presentedDeck\(sps, currentVersion\)/)
+  assert.doesNotMatch(presenter, /sps\.find\(\(s\) => s\.isPublished\)/)
+  assert.match(presenter, /const offer = publishOffer\(slatePresentations, currentVersion, \{ isPublic: curPresentation\.isPublic \}\)/)
+  assert.match(presenter, /title=\{offer\.tooltip\}/)
+  assert.match(presenter, /\{offer\.label\}/)
+})

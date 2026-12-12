@@ -55,7 +55,7 @@ import {
   findPresentationViewpointElements,
   withPresentationTimeout,
 } from './presentations/presentationRuntime.mjs'
-import { completeDeck, isTrivialLayout, planFailureReason, refineGlow, workshopDeck } from './presentations/presentationPlan.mjs'
+import { completeDeck, isTrivialLayout, planFailureReason, presentedDeck, publishOffer, refineGlow, workshopDeck } from './presentations/presentationPlan.mjs'
 import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
@@ -261,13 +261,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       setSlateHasChangedSincePresentationWasCreated(
         refineGlow(analyzedChange.current, getPrezis.slateHasChangedSincePresentationWasCreated)
       )
-      let workingPresentation = null
-      if (currentVersion) {
-        workingPresentation = sps.find((s) => s.version === currentVersion)
-      } else {
-        workingPresentation =
-          sps.find((s) => s.isPublished) ?? sps[sps.length - 1]
-      }
+      // The version showing, else this person's latest (a refined deck, never the published one it came from).
+      const workingPresentation = presentedDeck(sps, currentVersion)
       setPresentationId(workingPresentation?._id)
       setCurrentVersion(workingPresentation?.version)
       setCurPresentation((prev) => ({
@@ -1358,8 +1353,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     </Popover>
   )
 
-  const currentPublished = slatePresentations.some((p) => p.isPublished && p.version === currentVersion)
-  const audience = currentPublished ? (curPresentation.isPublic ? 'Public' : 'Anyone with the link') : 'Private draft'
+  // Publish: this version is published; or another one is (offered: publish this version in its place); or none yet.
+  const offer = publishOffer(slatePresentations, currentVersion, { isPublic: curPresentation.isPublic })
+  const currentPublished = offer.published
+  const audience = currentPublished ? offer.label : 'Private draft'
   // The public link exists once any version is published (the viewer shows the published one).
   const shareUrl = presentationShareUrl(slatePresentations, { baseUrl, slateShareId: slate?.shareId })
   const shareLinks = presentationShareLinks(shareUrl, slate?.options?.name)
@@ -1739,11 +1736,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             </Tooltip>
 
             <Tooltip
-              title={
-                currentPublished
-                  ? 'This version is already published'
-                  : 'Publish this version for anyone with the link'
-              }
+              title={offer.tooltip}
             >
               <span>
                 {' '}
@@ -1757,7 +1750,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   startIcon={<PublishIcon />}
                   sx={{ color: curPresentation?.presentationControlsColorKey || 'common.white' }}
                 >
-                  {currentPublished ? audience : (curPresentation.isPublic ? 'Publish as public' : 'Publish to anyone with the link')}
+                  {offer.label}
                 </Button>
               </span>
             </Tooltip>

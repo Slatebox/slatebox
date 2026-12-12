@@ -13,6 +13,9 @@ import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import PlaceSuggestionsCard from './PlaceSuggestionsCard'
 import { placesApi } from './places-api'
+import { useAtomValue } from 'jotai'
+import { removedIntegrationsAtom, rosterExtrasAtom } from '/imports/ui/components/agentPresenceAtoms.mjs'
+import { placeCardsShown } from '../../common/custom-places.mjs'
 
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
 // PlaceEntries' PLACES_CHANGED (named here, not imported: PlaceEntries imports the chat's cards).
@@ -61,8 +64,12 @@ function OneServer({ server, settings, onDone }) {
 
 /** Ask Slatebox: a confirm card per custom agent with places still to answer. Draws nothing otherwise. */
 export function ChatPlaceSuggestions() {
-  const [servers, setServers] = useSuggested({ pending: true })
+  const [all, setServers] = useSuggested({ pending: true })
   const [notes, setNotes] = useState([])
+  // An agent removed from the slate on this page: its card goes with it (placeCardsShown); invited again, it is back.
+  const removed = useAtomValue(removedIntegrationsAtom)
+  const roster = useAtomValue(rosterExtrasAtom)
+  const servers = placeCardsShown(all, removed, roster)
   if (!servers.length && !notes.length) return null
   return (
     <Box data-chat-card="placeSuggestions" sx={{ display: 'grid', gap: 1, my: 1, minWidth: 0 }}>

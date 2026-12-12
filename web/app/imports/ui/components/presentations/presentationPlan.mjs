@@ -574,6 +574,45 @@ export function refineGlow(analyzed, stored) {
 }
 
 /**
+ * How Present finds the deck it opens for the person presenting (their own decks only): the version asked for, else
+ * their latest. Never the published one by default: after Refine the refined deck is the newest version, and opening
+ * the published v1 again brought back the deck the slate had moved on from, with the Refine glow (wave-10 walk,
+ * 2026-12-12). The published deck stays what /present/<shareId> plays; the presenter is offered to publish the latest.
+ * `filter`: what makes a row a deck (viewpoints saved). → { query, options } for SlatePresentations.findOneAsync.
+ */
+export function presentDeckFind({ shareId, userId, selectVersion = null, filter = {} }) {
+  const query = { slateShareId: shareId, userId, ...filter }
+  if (selectVersion) return { query: { ...query, version: selectVersion }, options: {} }
+  return { query, options: { sort: { version: -1 } } }
+}
+
+/** Of a person's decks (forPlayer's list), the one Present shows: `version` when it is there, else the latest. */
+export function presentedDeck(decks, version = null) {
+  const list = Array.isArray(decks) ? decks.filter(Boolean) : []
+  if (version != null) {
+    const asked = list.find((deck) => deck.version === version)
+    if (asked) return asked
+  }
+  return list.reduce((latest, deck) => (!latest || (Number(deck.version) || 0) > (Number(latest.version) || 0) ? deck : latest), null)
+}
+
+/**
+ * The presenter's Publish button for the version showing: already published; or another version is published (the
+ * one /present/<shareId> plays) and this one can take its place ("Publish this version"); or none is published yet.
+ * → { published, label, tooltip, otherVersion }
+ */
+export function publishOffer(decks, version, { isPublic = false } = {}) {
+  const list = Array.isArray(decks) ? decks.filter(Boolean) : []
+  const published = list.some((deck) => deck.isPublished && deck.version === version)
+  const other = published ? null : list.find((deck) => deck.isPublished && deck.version !== version) ?? null
+  if (published) return { published, label: isPublic ? 'Public' : 'Anyone with the link', tooltip: 'This version is already published', otherVersion: null }
+  if (other) {
+    return { published, label: 'Publish this version', tooltip: `Version ${other.version} is published now. Publish this version in its place.`, otherVersion: other.version }
+  }
+  return { published, label: isPublic ? 'Publish as public' : 'Publish to anyone with the link', tooltip: 'Publish this version for anyone with the link', otherVersion: null }
+}
+
+/**
  * A kept deck (published, or edited by hand) played over the slate as it is now: its overviews
  * frame every note, and notes added since it was made are shown in their groups before it closes.
  * `viewpoints` are already reconciled (see reconcileViewpoints): notes that are gone are out.

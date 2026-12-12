@@ -286,3 +286,27 @@ test('the card: every pending place ticked, Keep all and Not now; settings adds 
   assert.equal((settings.match(/data-place-suggestion-keep-again=/g) || []).length, 3)
   assert.doesNotMatch(settings, /data-place-suggestions-keep=""/, 'nothing pending: no Keep button')
 })
+
+// r2w2-1213 walk: "Show <agent> in your menus? Keep / Not now" stayed in Ask Slatebox after the agent was removed from the
+// slate. Removed on this page, its card goes too; invited again, it comes back.
+test('the chat card for an agent goes when the agent is removed from the slate, and comes back when it is invited again', async () => {
+  const { placeCardsShown } = await import('../enterprise/common/custom-places.mjs')
+  const servers = [{ integrationId: 'i-acme', name: 'Acme' }, { integrationId: 'i-walk', name: 'Walk Ideas' }]
+  assert.deepEqual(placeCardsShown(servers, [], []), servers, 'nothing removed: every card')
+  assert.deepEqual(placeCardsShown(servers, ['i-walk'], []).map((s) => s.name), ['Acme'], 'removed: its card goes')
+  assert.deepEqual(placeCardsShown(servers, ['i-walk'], [{ agentId: 'a', integrationId: 'i-walk' }]).map((s) => s.name), ['Acme', 'Walk Ideas'], 'invited again: back')
+  assert.deepEqual(placeCardsShown(servers, ['i-walk'], [{ agentId: 'b' }]).map((s) => s.name), ['Acme'], 'another agent on the slate does not bring it back')
+  assert.deepEqual(placeCardsShown(null, ['i-walk'], null), [])
+
+  // wired: Remove marks the agent's integration; the roster carries it; the chat card reads both
+  const agents = read('enterprise/client/AgentsOnSlate.jsx')
+  assert.match(agents, /if \(c\.integrationId\) setRemovedIntegrations\(\(ids\) => \(ids\.includes\(c\.integrationId\) \? ids : \[\.\.\.ids, c\.integrationId\]\)\)/)
+  assert.match(agents, /\.\.\.\(c\.integrationId && \{ integrationId: c\.integrationId \}\)/)
+  const atoms = read('web/app/imports/ui/components/agentPresenceAtoms.mjs')
+  assert.match(atoms, /export const removedIntegrationsAtom = atom\(\[\]\)/)
+  const wrappers = read('enterprise/client/places/CustomPlaces.jsx')
+  const chat = wrappers.slice(wrappers.indexOf('export function ChatPlaceSuggestions('), wrappers.indexOf('export function IntegrationPlaces('))
+  assert.match(chat, /const servers = placeCardsShown\(all, removed, roster\)/)
+  assert.match(chat, /useAtomValue\(removedIntegrationsAtom\)/)
+  assert.match(chat, /useAtomValue\(rosterExtrasAtom\)/)
+})

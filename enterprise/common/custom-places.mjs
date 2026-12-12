@@ -135,6 +135,19 @@ export function keptLabel(name, suggestion) {
   return label.length <= CUSTOM_PLACE_LIMITS.label ? label : `${label.slice(0, CUSTOM_PLACE_LIMITS.label - 1).trimEnd()}…`
 }
 
+/**
+ * The confirm cards Ask Slatebox shows (places.suggested servers): not for an agent this page removed from the slate
+ * (`removed`: integrationIds), unless it is on the slate again (`roster`: the roster's entries, each with its
+ * integrationId when it has one). Removed, the card asked about an agent that had just gone (r2w2-1213).
+ */
+export function placeCardsShown(servers, removed = [], roster = []) {
+  const list = Array.isArray(servers) ? servers : []
+  if (!Array.isArray(removed) || !removed.length) return list
+  const back = new Set((Array.isArray(roster) ? roster : []).map((entry) => entry?.integrationId).filter(Boolean))
+  const gone = new Set(removed.filter((id) => id && !back.has(id)))
+  return gone.size ? list.filter((server) => !gone.has(server?.integrationId)) : list
+}
+
 /** The confirm card's words for one server's pending suggestions. */
 export function confirmWords(name, pending) {
   const who = String(name || 'This agent').replace(/\s+/g, ' ').trim().slice(0, 40)

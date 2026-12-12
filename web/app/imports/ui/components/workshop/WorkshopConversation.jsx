@@ -35,7 +35,7 @@ import { exampleFailed, examplePreview } from '../AgentStarters'
 import { STARTER_COPY, applyExampleFallback, changeRetryRequest, runExample, wordsOnlyChange } from '../../../api/common/agent-starters.mjs'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { agentStarterRun, askableAgentsAtom, exampleDecision, feedbackOpenAtom, openChatWithAtom } from '../../jotai/atoms'
-import { agentChatReply, agentErrorReply, mentionItems, routeMessage } from '../../../api/common/agent-mention.mjs'
+import { agentChatReply, agentErrorReply, agentHeard, agentOfTurn, mentionItems, routeMessage } from '../../../api/common/agent-mention.mjs'
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
 import { markAgentKept } from '../GuestSaveNudge'
@@ -111,7 +111,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+    // An invited agent's answer: its turn carries its name and colour, as on a plain slate's Ask Slatebox (agentOfTurn).
+    ...(role === 'assistant' && agentOfTurn(agent) && { agent: agentOfTurn(agent) }),
     // The turn of a preview waiting for Keep: Keep says it in the past tense (`kept`), Discard marks it (preview-words.mjs).
     ...(role === 'assistant' && pendingPreview === true && { pendingPreview: true, ...(typeof kept === 'string' && { kept: kept.slice(0, 1000) }) }),
     // A routed action's card (Connect, Download, Share, a vote…), until it settles into its words.
@@ -131,7 +133,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     ...(Array.isArray(asked) && typeof again === 'string' && { boards: asked.filter(item => typeof item?.id === 'string').slice(0, 8)
       .map(item => ({ id: item.id, title: String(item.title ?? '').slice(0, 120) })), again: again.slice(0, 1000) }) }))
   // What Canvas AI is sent: the words of each turn only.
-  const spoken = turns => turns.map(({ role, content }) => ({ role, content }))
+  // An agent's answer is heard as who was asked (agentHeard), never as Slatebox's own words.
+  const spoken = turns => turns.map(turn => ({ role: turn.role, content: agentHeard(turn) }))
   // A preview does not outlive the page: a turn still waiting for Keep when it was left was never kept.
   const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded'))))
   const [request, setRequest] = useState('')
@@ -193,6 +196,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const [replyingTo, setReplyingToState] = useState(null)
   const setReplyingTo = agentId => setReplyingToState(agentId || null)
   const replying = replyingTo ? agents.find(a => a.agentId === replyingTo && a.canAsk) ?? null : null
+  // The invited agent being asked now ({ name, color }): the wait is its turn, not Slatebox's thinking dots.
+  const [askingAgent, setAskingAgent] = useState(null)
   const mentionList = mentionItems(agents, { replyingTo: replying?.agentId ?? null })
   const [chatWith, setChatWith] = useAtom(openChatWithAtom)
   useEffect(() => {
@@ -273,7 +278,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   async function drawOnSlate(message) {
     const turns = []
     for (let i = 0; i + 1 < history.length; i++) {
-      if (history[i].role === 'user' && history[i + 1].role === 'assistant') turns.push({ message: history[i].content, reply: history[i + 1].content.slice(0, 4000) })
+      if (history[i].role === 'user' && history[i + 1].role === 'assistant') turns.push({ message: history[i].content, reply: agentHeard(history[i + 1]).slice(0, 4000) })
     }
     // Notes and steps for the slate are drawn through exec (canvasConversation.*); an interactive
     // route keeps its own methods (nativeCanvas.*).
@@ -409,18 +414,21 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     running.current = true
     setBusy(true)
     setError('')
+    // Its answer is its own turn, with its name and mark (never Slatebox's), and so is the wait for it.
+    const who = agentOfTurn(agent)
+    setAskingAgent(who)
     try {
       const result = await agent.ask(asking, [], { askId: 'turn-' + Date.now() })
       const reply = agentChatReply(agent.name, result)
-      if (mounted.current) append(userTurn(said), { role: 'assistant', content: reply })
+      if (mounted.current) append(userTurn(said), { role: 'assistant', content: reply, ...(who && { agent: who }) })
       return replyAnswer(reply)
     } catch (e) {
       const { text: reply } = agentErrorReply(agent.name, e)
-      if (mounted.current) append(userTurn(said), { role: 'assistant', content: reply })
+      if (mounted.current) append(userTurn(said), { role: 'assistant', content: reply, ...(who && { agent: who }) })
       return { text: reply, ok: false }
     } finally {
       running.current = false
-      if (mounted.current) setBusy(false)
+      if (mounted.current) { setBusy(false); setAskingAgent(null) }
     }
   }
 
@@ -848,7 +856,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         const last = index === history.length - 1
         return turn.role === 'user'
           ? <ChatTurn who={turn.example ? 'example' : 'you'} key={index}>{turn.content}</ChatTurn>
-          : <ChatTurn who="slatebox" key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || (last && (turn.adds || turn.boards || turn.choices))) && <>
+          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || (last && (turn.adds || turn.boards || turn.choices))) && <>
             {/* A routed action's card: the same card Ask Slatebox shows on a plain slate (RoutedIntentCard). */}
             {turn.routed && <RoutedIntentCard routed={turn.routed} shareId={shareId} host={cardHost} context={routedContext}
               onChange={next => settleRouted(index, next)} onSuggestion={actionId => revealSuggestion(shareId, actionId)} />}
@@ -880,7 +888,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
               : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message)} inline ownKey />
             : turn.content}</ChatTurn>
       })}
-      {busy && !preview && !drawing && <ChatThinking />}
+      {busy && !preview && !drawing && (askingAgent
+        ? <ChatTurn who="agent" agent={askingAgent}><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn>
+        : <ChatThinking />)}
     </Box>
     {moves && <Suspense fallback={null}><BoardMoves moves={moves} onSay={text => suggest({ text })} /></Suspense>}
     {drawing ? <Box aria-label="Review proposed drawing" aria-live="polite" sx={{ my: 1 }}>

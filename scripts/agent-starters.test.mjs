@@ -473,8 +473,8 @@ test('the example\'s request is the agent\'s turn, and its Keep and Discard stay
   assert.match(workshop, /\.\.\.\(role === 'user' && example === true && \{ example: true \}\),/)
   assert.match(workshop, /<ChatTurn who=\{turn\.example \? 'example' : 'you'\} key=\{index\}>/)
   assert.match(workshop, /<ChatTurn who=\{drawing\.example \? 'example' : 'you'\} as="div">/)
-  // what the agent is sent stays words only (role and content)
-  assert.match(workshop, /const spoken = turns => turns\.map\(\(\{ role, content \}\) => \(\{ role, content \}\)\)/)
+  // what the agent is sent stays words only (role and content; an invited agent's answer as who was asked: agentHeard)
+  assert.match(workshop, /const spoken = turns => turns\.map\(turn => \(\{ role: turn\.role, content: agentHeard\(turn\) \}\)\)/)
   // the bar: only while a preview or drawing waits and the conversation is out of sight, with the conversation's own buttons
   assert.match(workshop, /const bar = canvasBar && hold && \(drawing \|\| preview\) \? createPortal\(<PreviewBar reason=\{previewBarReason\(hold\.reason, keepAsk\(null\), \(drawing \?\? preview\)\?\.example\)\} actions=\{hold\.actions\}/)
   assert.equal((workshop.match(/return <>\{bar\}<ConversationPanel/g) || []).length, 2)
