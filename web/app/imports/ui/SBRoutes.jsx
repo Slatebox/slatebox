@@ -21,10 +21,13 @@ import { installConnectOn } from '../api/common/connect-protocol.mjs'
 import { signedOutTarget } from '../api/client/signOut'
 import EnterpriseSlot from './common/EnterpriseSlot'
 import { brandingRedirectPath } from './components/teams/team-settings-model.mjs'
+import { slicedImport } from '../api/client/sliced-import-meteor'
 
 // Every page loads when its route is first opened. The canvas and My Slates too (public routes, 2026-12-11): the
 // library, the course catalog and sign-in never download the canvas; where a slate opens (/new, /canvas/<id>) its
-// chunks are fetched at start (client/canvas-prefetch.js), beside the slate's own data.
+// chunks are fetched at start (client/canvas-prefetch.js), beside the slate's own data. The pages a shared link or a
+// search brings people to (the library, an item's page, the course catalog) run their chunk in slices, not as one long
+// task (api/client/sliced-import.mjs).
 const MySlates = lazy(() => import('./pages/MySlates'))
 const Canvas = lazy(() => import('./pages/Canvas'))
 const TeamSlates = lazy(() => import('./pages/TeamSlates'))
@@ -65,7 +68,7 @@ const TeamAudit = lazy(() => import('./pages/TeamAudit'))
 const AdminAudit = lazy(() => import('./pages/admin/AdminAudit'))
 const SimulateUrlAction = lazy(() => import('./components/SimulateUrlAction'))
 // The shared library: the public gallery and an item's page (signed out too), your own items, and the review queue.
-const Library = lazy(() => import('./pages/Library'))
+const Library = lazy(() => slicedImport(module, './pages/Library', () => import('./pages/Library')))
 const Integrations = lazy(() => import('./pages/Integrations'))
 // Projects: every drive the person has, one project (or a folder in it), and a project's link.
 const Projects = lazy(() => import('./pages/Projects'))
@@ -76,12 +79,12 @@ const LinkGate = lazy(() => import('./pages/LinkGate'))
 const Trash = lazy(() => import('./pages/Trash'))
 // Slatebox Classes: a teacher's classes, a district's school rosters, a student's classes (server/roster)
 const Classes = lazy(() => import('./pages/Classes'))
-const LibraryItem = lazy(() => import('./pages/LibraryItem'))
+const LibraryItem = lazy(() => slicedImport(module, './pages/LibraryItem', () => import('./pages/LibraryItem')))
 const LibraryMore = lazy(() => import('./pages/LibraryMore'))
 const LibraryPlay = lazy(() => import('./pages/LibraryPlay'))
 const LibrarySlateView = lazy(() => import('./pages/LibrarySlateView'))
 // The public course catalog (Slatebox Learn, public courses): every shelf, signed out too; not indexed (the site's is).
-const Courses = lazy(() => import('./pages/Courses'))
+const Courses = lazy(() => slicedImport(module, './pages/Courses', () => import('./pages/Courses')))
 // Building a public course with the agent (/courses/new?topic=): the preview in learn mode beside Ask Slatebox
 const CourseBuilder = lazy(() => import('./pages/CourseBuilder'))
 const CourseResults = lazy(() => import('./pages/CourseResults'))

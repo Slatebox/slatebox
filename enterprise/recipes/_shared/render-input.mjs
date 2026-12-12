@@ -6,7 +6,7 @@
 // 256 KB), keys that repeat, connectors and cards that name what is not there. Render from a webhook
 // answers its inbound hook with it (400 bad_payload, 413 too_big), and a recipe built from words
 // checks what it was posted, and what its agent made, the same way.
-import { https } from './text.mjs'
+import { https } from './https.mjs'
 import { schemaProblem } from './schema.mjs'
 
 export const RENDER_LIMITS = Object.freeze({ nodes: 1000, edges: 5000, bytes: 256 * 1024, mermaidChars: 100000, textChars: 20000, cards: 24, boards: 8 })

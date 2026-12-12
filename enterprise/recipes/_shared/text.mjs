@@ -20,17 +20,8 @@ export function plain(raw, max = 200, { lines = false } = {}) {
 // What a board holds (80 characters a card or lane, plain): enterprise/common/recipes/board-text.mjs.
 export { BOARD_TEXT, boardText } from '../../common/recipes/board-text.mjs'
 
-/** An https link a note may carry, or null. */
-export function https(raw) {
-  if (typeof raw !== 'string' || raw.length > 2000) return null
-  try {
-    const url = new URL(raw)
-    if (url.protocol !== 'https:' || url.username || url.password) return null
-    return url.href
-  } catch {
-    return null
-  }
-}
+// An https link a note may carry, or null (https.mjs: the browser loads it too, without node:crypto).
+export { https } from './https.mjs'
 
 /** A short stable hash of a value (hex), for change detection and keys. */
 export function hashOf(value, length = 16) {

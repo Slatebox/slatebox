@@ -6,9 +6,15 @@
 //
 //   node scripts/boot-tbt-budget.mjs <origin> [<path> ...]   e.g. http://localhost:3000 /courses /library
 //
-// Each page is opened twice, in a fresh context each time (no cache, no session); the better run counts, since a
-// laptop's other work only ever adds. Fails (exit 1) when a page is over the budget. Needs Playwright's Chromium (or
-// CHROME_PATH).
+// Each page is opened three times, in a fresh context each time (no cache, no session); the middle run counts (the
+// best of two, as it was until 2026-12-12, flattered a page whose long tasks come and go). Fails (exit 1) when a page
+// is over the budget. Needs Playwright's Chromium (or CHROME_PATH).
+//
+// 2026-12-12 (public pages TBT 3): the page's own chunk and the enterprise chunk now run in slices
+// (imports/api/client/sliced-import.mjs), long lists draw a few cards a turn (in-turns.mjs), and the bundle is asked
+// for after the first paint (server/first-load/bundle-after-paint.mjs). Measure a build that carries enterprise/ (as
+// every image does: node scripts/enterprise-stage.mjs copy web/app before meteor build): without it the enterprise
+// chunk, then 0.5 s of a phone's main thread, never loads and the numbers flatter the pages.
 // scripts/boot-slices.test.mjs tests the arithmetic.
 
 /** The budget: Lighthouse's own good marks (TBT 300 ms on a phone, CLS 0.1). */
@@ -33,6 +39,12 @@ export function layoutShift(shifts) {
     best = Math.max(best, window)
   }
   return Math.round(best * 1000) / 1000
+}
+
+/** The middle of the runs' values (the lower middle of an even count). */
+export const middle = (values) => {
+  const sorted = [...(values || [])].sort((a, b) => a - b)
+  return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0
 }
 
 /** Over the budget? → the reasons, [] when within. */
@@ -79,9 +91,10 @@ async function main(argv) {
   let failed = 0
   try {
     for (const path of paths.length ? paths : ['/courses', '/library']) {
-      const runs = [await measure(browser, origin + path), await measure(browser, origin + path)]
-      const best = { tbtMs: Math.min(...runs.map((r) => r.tbtMs)), cls: Math.min(...runs.map((r) => r.cls)) }
-      const reasons = overBudget(best)
+      const runs = []
+      for (let i = 0; i < 3; i += 1) runs.push(await measure(browser, origin + path))
+      const counted = { tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)) }
+      const reasons = overBudget(counted)
       const errors = [...new Set(runs.flatMap((r) => r.errors))]
       if (errors.length) reasons.push(`page errors: ${errors.slice(0, 3).join(' | ')}`)
       if (reasons.length) failed += 1
