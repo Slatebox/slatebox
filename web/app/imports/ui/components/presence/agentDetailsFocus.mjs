@@ -7,3 +7,10 @@ export function agentDetailsReturn(anchorEl) {
   anchorEl.focus()
   return true
 }
+
+// The popover's onClose: focus goes back once it has closed, not inside onClose. There the popover is still open and its
+// focus trap takes focus straight back into it, so it would end on the page body once the popover went (review of
+// r2w2-1213: Escape left focus on the body). `later`: how to wait (setTimeout; a test passes its own).
+export function agentDetailsClosed(anchorEl, later = setTimeout) {
+  later(() => agentDetailsReturn(anchorEl), 0)
+}

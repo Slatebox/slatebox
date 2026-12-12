@@ -144,8 +144,8 @@ test('Ask in chat: the agent\'s details give no focus back as they close, so the
   const details = listener.slice(listener.indexOf('export function AgentDetails('))
   const popover = details.slice(details.indexOf('<Popover'), details.indexOf('slotProps='))
   assert.match(popover, /\n\s+disableRestoreFocus\n/)
-  assert.match(popover, /onClose=\{\(event, reason\) => \{\n\s+onClose\?\.\(event, reason\)\n\s+agentDetailsReturn\(anchorEl\)\n\s+\}\}/)
-  assert.match(listener, /import \{ agentDetailsReturn \} from '\.\/presence\/agentDetailsFocus\.mjs'/)
+  assert.match(popover, /onClose=\{\(event, reason\) => \{\n\s+onClose\?\.\(event, reason\)\n\s+agentDetailsClosed\(anchorEl\)\n\s+\}\}/)
+  assert.match(listener, /import \{ agentDetailsClosed \} from '\.\/presence\/agentDetailsFocus\.mjs'/)
 
   // agentDetailsReturn: back to the trigger while it is on the page; never to one that has gone
   const { agentDetailsReturn } = await import('../web/app/imports/ui/components/presence/agentDetailsFocus.mjs')
@@ -202,3 +202,5 @@ test('a board slate\'s Ask Slatebox labels an invited agent\'s answer with the a
   assert.match(workshop, /const spoken = turns => turns\.map\(turn => \(\{ role: turn\.role, content: agentHeard\(turn\) \}\)\)/)
   assert.match(workshop, /reply: agentHeard\(history\[i \+ 1\]\)\.slice\(0, 4000\)/)
 })
+// The same close in a real MUI Popover (Escape back to the trigger, Ask in chat gives none back): agent-details-focus.test.mjs
+// (its own file: MUI must load after the page exists, and this file loads it first for the server render).
