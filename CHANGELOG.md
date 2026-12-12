@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Courses now have a clear finish line. The quick run ends on a "You finished" moment with confetti, a one-tap share
+of your result, and a way into the full course. Guests can save their progress with a free account and lose nothing.
+Come back mid-way and the library and course page tell you how many stops are left to the finish. Once you finish the
+quick run, Continue takes you straight into the full course at the first stop the badge still needs.
+
 ## [2.25.1] - 2026-12-12
 
 ### Fixed
