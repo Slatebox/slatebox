@@ -43,14 +43,14 @@ test('shades with no base start from one of the house colors', async () => {
   assert.notEqual(out[0], '#000000')
 })
 
-test('palette: up to 18 distinct analogous colors; a grey base falls back to shades', async () => {
+test('palette: up to 18 distinct analogous colors; a gray base falls back to shades', async () => {
   const out = await palette({ type: 'palette', base: '#6B5B95' })
   assert.ok(out.length > 1 && out.length <= 18)
   assert.equal(new Set(out).size, out.length)
   for (const c of out) assert.match(c, HEX)
-  const grey = await palette({ type: 'palette', base: '#808080' })
-  assert.equal(grey.length, 18)
-  assert.equal(grey[0], '#808080')
+  const gray = await palette({ type: 'palette', base: '#808080' })
+  assert.equal(gray.length, 18)
+  assert.equal(gray[0], '#808080')
 })
 
 test('a guest, no options or an unknown type get nothing', async () => {
