@@ -21,7 +21,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ## [Unreleased]
 
 Shared slates open fast: a public slate shows its name the moment the page arrives and draws its notes in small
-pieces, so a cold open on a phone is ready in well under three seconds. app.slatebox.com sends a first visit straight
+pieces, so a cold open on a phone is ready much sooner. app.slatebox.com sends a first visit straight
 to the start page, and the start page's question is in the page itself.
 
 On a phone, Connect to… joins two notes with a line (tap one note, then the other, or Cancel). Guests can move their
