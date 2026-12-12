@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.22.0] - 2026-12-12
+
+### Changed
+
+- **public-pages:** chunks run in slices, the enterprise chunk sheds Node's crypto, the page paints before the app (TBT 0.5-1.1 s -> 0.31-0.35 s, LCP 1.35 s every run) ([e81b769f](https://github.com/Slatebox/slatebox/commit/e81b769fcd562855e052decd8aa7f90f23587d5a))
+
+### Fixed
+
+- **present:** kept photo notes draw at once; round touch icons; caption clear of logo; /courses title; SVG tool words ([2a58c287](https://github.com/Slatebox/slatebox/commit/2a58c2878785782a0506b72a0017d0631338b6b6))
+- **present:** a neighbor's touch target no longer takes taps on a visible icon ([57934436](https://github.com/Slatebox/slatebox/commit/57934436964046f710c6a9f7988bb721419f2d77))
+- **first-load:** the loader drops each inert bundle tag once its real script is in ([05b38acb](https://github.com/Slatebox/slatebox/commit/05b38acb192358dbea388334dac2808314eb5549))
+
 ## [2.21.0] - 2026-12-12
 
 ### Changed
@@ -3366,7 +3378,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.21.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.22.0...HEAD
+[2.22.0]: https://github.com/Slatebox/slatebox/compare/v2.21.0...v2.22.0
 [2.21.0]: https://github.com/Slatebox/slatebox/compare/v2.20.0...v2.21.0
 [2.20.0]: https://github.com/Slatebox/slatebox/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/Slatebox/slatebox/compare/v2.18.1...v2.19.0
