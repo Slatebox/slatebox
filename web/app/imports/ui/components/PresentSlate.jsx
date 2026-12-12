@@ -611,6 +611,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // The deck's look: the server checks it and builds the slate copy the published page plays.
         direction: curPresentation.deckLook?.direction,
         style: curPresentation.deckLook?.style,
+        // A board's deck over the slate's drawing: the style the presenter dresses it in, so the published page does too.
+        boardStyle: curPresentation.deckLook ? null : curPresentation.boardStyle ?? null,
         // Used only when the saved slate lacks an edit not saved yet; the server keeps only what
         // the player draws.
         slateJSON: curPresentation.slateJSON,

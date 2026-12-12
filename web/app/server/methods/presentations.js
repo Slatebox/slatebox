@@ -16,7 +16,7 @@ import {
   Slates,
   OrganizationSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
@@ -373,11 +373,13 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   direction,
   style,
   slateJSON,
+  boardStyle,
 }) => {
   const user = await Meteor.userAsync()
   if (!user) return null
   check(slateShareId, String)
   check(slateJSON, Match.Maybe(String))
+  check(boardStyle, Match.Maybe(String))
   check(direction, Match.Maybe(Object))
   check(style, Match.Maybe(Match.OneOf(String, Object)))
   await guardPresentation(slateShareId, user._id)
@@ -411,14 +413,18 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   // the direction checked against the slate it was planned for (its notes, honest numbers and
   // quotes, safe picture links), and a known style.
   const look = await publishedLook({ slateShareId, presentation, presentationData, direction, style, slateJSON })
+  // A board's deck plays over the slate's drawing dressed in the presenter's style (BasePresent boardDress): the
+  // published page wears the same dress. A known style only; a deck with its own look wears that.
+  const dress = publishedBoardStyle(boardStyle, look)
 
   // now set the isPublished flag on this one
   await SlatePresentations.updateAsync(
     { _id: presentation._id },
     {
-      $unset: { imageUrl: '', imageWidth: '', imageHeight: '' },
+      $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }) },
       $set: {
         isPublished: true,
+        ...(dress ? { boardStyle: dress } : {}),
         snapshotGeneration,
         svg,
         intentionId,

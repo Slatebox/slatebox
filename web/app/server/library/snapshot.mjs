@@ -22,8 +22,9 @@ const PRIVATE_OPTIONS = ['isPrivate', 'isPublic', 'isUnlisted', 'isTemplate', 't
 // says "The author" instead. A rule that came with the board keeps its preset mark.
 export const RULE_SETTER = 'The author'
 // The fields of a published deck the player needs (PresentPublishedSlate), never who made it or its links. `deck` is a
-// styled deck's baked steps (version 5): without it a library item's Play, and a copy, would lose the style.
-const DECK_FIELDS = ['name', 'description', 'showNarrative', 'viewpoints', 'direction', 'style', 'deck', 'presentationData', 'slateJSON', 'playOnHover', 'autoplayOnPublish']
+// styled deck's baked steps (version 5): without it a library item's Play, and a copy, would lose the style. `boardStyle`:
+// the dress a board's deck plays in (presentationPlan publishedBoardStyle).
+const DECK_FIELDS = ['name', 'description', 'showNarrative', 'viewpoints', 'direction', 'style', 'deck', 'presentationData', 'slateJSON', 'playOnHover', 'autoplayOnPublish', 'boardStyle']
 
 function stripBoard(record) {
   if (!record || typeof record !== 'object') return record

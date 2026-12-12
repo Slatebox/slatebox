@@ -622,6 +622,16 @@ export function boardDress(style) {
   return { id, ground: ref.overrides?.bg || found.bg, chrome, caption }
 }
 
+/**
+ * The dress a published board deck keeps (the presenter's boardStyle, carried in the publish record so the published
+ * page plays it as the presenter did): a known style id with player chrome, only for a deck played over the slate's
+ * drawing (a deck with its own look, `look`, wears that instead). Anything else: null. Never taken as sent.
+ */
+export function publishedBoardStyle(boardStyle, look = null) {
+  if (look || typeof boardStyle !== 'string') return null
+  return boardDress(boardStyle) ? boardStyle : null
+}
+
 /** The style a board's deck is dressed in: the style the slate wears (its options.style), else WORKSHOP_STYLE. */
 export function boardStyleOf(style) {
   const worn = styleIdOf(style)

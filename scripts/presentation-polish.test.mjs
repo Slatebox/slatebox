@@ -88,7 +88,9 @@ test('the SVG player keeps the same ground: boxes from the presentation layout, 
   const lit = litWithGround(['s-price', 'm-price', 'l-price'], boxes, { labels: slateNoteBoxes(chart()).labels })
   assert.deepEqual([...lit].sort(), ['backdrop', 'l-price', 'm-price', 's-price'])
   const player = read('imports/ui/components/presentations/BasePresent.jsx')
-  assert.match(player, /litWithGround\(point\.nodeIds, layoutBoxes\(curPresentation\.presentationData\)/)
+  // (restated 12-11: on a phone the player first drops the notes the screen cuts, fix/phone-present-1211)
+  assert.match(player, /const boxes = layoutBoxes\(curPresentation\.presentationData\)/)
+  assert.match(player, /litWithGround\(litIds, boxes, \{ labels, off: cut \}\)/)
 })
 
 // A slate with two boards: lanes a, b (board main) and c (board b2), each with a card.

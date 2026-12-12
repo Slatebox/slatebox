@@ -125,3 +125,30 @@ export function cameraTransform(frame, fit) {
     frame.rotation ? ` rotate3d(0, 0, 1, ${frame.rotation}deg)` : ''
   } translate3d(${-frame.centerX}px, ${-frame.centerY}px, 0)`
 }
+
+/**
+ * The notes a fitted frame does not show whole, for the SVG player on a phone (as litOnScreen does for the live stage):
+ * `boxes` (Map id → { x, y, width, height }, the layout's space), the `frame` and its `fit` (fitFrame) as
+ * cameraTransform puts them on screen, and the presenter's room ({ width, height, top, bottom }: the band between
+ * the narrative and the controls). A note with any corner outside that band (1px slack) is cut. → Set of ids.
+ */
+export function cutByScreen(boxes, frame, fit, { width, height, top = 0, bottom = 0 }) {
+  const cut = new Set()
+  if (!boxes?.size || !frame || !fit || !(width > 0 && height > 0)) return cut
+  const turn = ((frame.rotation || 0) * Math.PI) / 180
+  const cos = Math.cos(turn)
+  const sin = Math.sin(turn)
+  const inside = (x, y) => {
+    const dx = (x - frame.centerX) * fit.scale
+    const dy = (y - frame.centerY) * fit.scale
+    const sx = fit.x + dx * cos - dy * sin
+    const sy = fit.y + dx * sin + dy * cos
+    return sx >= -1 && sx <= width + 1 && sy >= top - 1 && sy <= height - bottom + 1
+  }
+  boxes.forEach((b, id) => {
+    if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return
+    const whole = inside(b.x, b.y) && inside(b.x + b.width, b.y) && inside(b.x, b.y + b.height) && inside(b.x + b.width, b.y + b.height)
+    if (!whole) cut.add(String(id))
+  })
+  return cut
+}

@@ -31,7 +31,8 @@ import {
   findPresentationViewpointElements,
   resolvePresentationFrameNodeIds,
 } from './presentationRuntime.mjs'
-import { cameraTransform, fitFrame, inSvgPixels, unionFrame, wholeSlateFrame } from './presentationFraming.mjs'
+import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, unionFrame, wholeSlateFrame } from './presentationFraming.mjs'
+import { isPhoneScreen } from './presentationCamera.mjs'
 import { isOverviewAt, startView, stepOf } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
 import LiveStage from './LiveStage'
@@ -40,6 +41,7 @@ import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
 import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
+import { phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 
 const BasePresent = forwardRef(
@@ -281,8 +283,15 @@ const BasePresent = forwardRef(
         // words on it unreadable.
         const engineNodes = (window.slate?.v2 || window.slate)?.nodes?.allNodes
         const labels = slateNoteBoxes(engineNodes || []).labels
-        const shown = litWithGround(point.nodeIds, layoutBoxes(curPresentation.presentationData), { labels })
-        point.nodeIds.forEach((nodeId) => {
+        // On a phone a note the camera does not show whole is dimmed like a neighbor, never lit at the screen's edge
+        // (the live stage's litOnScreen): a board's columns past the right edge stay dim, and a cut label is not lit
+        // with its row (`off`).
+        const boxes = layoutBoxes(curPresentation.presentationData)
+        const here = room(hasNarrative)
+        const cut = isPhoneScreen({ w: here.width, h: here.height }) ? cutByScreen(boxes, frame, fitFrame(frame, here), here) : null
+        const litIds = cut ? point.nodeIds.filter((nodeId) => !cut.has(String(nodeId))) : point.nodeIds
+        const shown = litWithGround(litIds, boxes, { labels, off: cut })
+        litIds.forEach((nodeId) => {
           const elements = findPresentationViewpointElements(
             svgContainer,
             nodeId
@@ -294,7 +303,7 @@ const BasePresent = forwardRef(
             }
           })
         })
-        const own = new Set(point.nodeIds.map(String))
+        const own = new Set(litIds.map(String))
         shown.forEach((nodeId) => {
           if (own.has(nodeId)) return
           findPresentationNoteElements(svgContainer, nodeId).forEach((element) => {
@@ -768,6 +777,8 @@ const BasePresent = forwardRef(
                 bottom: { xs: 10, sm: 16 }, py: 0.5, pl: 0.75, pr: 0.75, gap: 0.5, flexWrap: 'nowrap', borderRadius: '999px',
                 maxWidth: 'calc(100% - 20px)', boxShadow: 'none', '& .MuiIconButton-root': { color: curPresentation?.presentationControlsColorKey || '#fff', p: 1 },
               }),
+              // A phone (360 to 414 wide): icons and a compact counter, all inside the screen (presenterBar.mjs).
+              ...phoneBarSx(chrome),
             }}
           >
             {!svgHasLoaded || curPresentation.isAnalyzing ? (
@@ -810,6 +821,8 @@ const BasePresent = forwardRef(
                   }
                 >
                   <Button
+                    className="sb-presentation-play"
+                    aria-label={!curPresentation.isPlaying ? 'Play presentation' : 'Pause presentation'}
                     onClick={handlePlayPause}
                     variant="contained"
                     sx={{
@@ -840,7 +853,7 @@ const BasePresent = forwardRef(
 
                 {/* Navigation Controls - Only show when not playing */}
                 {!curPresentation.isPlaying && (
-                  <Box sx={{ display: 'flex', gap: 1 }}>
+                  <Box className="sb-presentation-nav" sx={{ display: 'flex', gap: 1 }}>
                     {curPresentation.currentView === 0 ? (
                       <Tooltip title="Restart">
                         <IconButton
@@ -920,6 +933,7 @@ const BasePresent = forwardRef(
                 {total > 0 && (
                 <Tooltip title="Presentation steps">
                   <Box
+                    className="sb-presentation-steps"
                     sx={{
                       width: chrome ? 'auto' : 56,
                       minWidth: chrome ? 52 : undefined,
