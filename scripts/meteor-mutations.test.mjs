@@ -62,6 +62,40 @@ const MUTATIONS = [
   ['meteor-process-conversation', 'server/methods/ai/processConversation.js', 'userId: `ai`,\n      text: response.abortMessage,\n      type: CONSTANTS.messageTypes.chat,\n      // a meter refusal handed to the pipeline: the person refused is offered the pay sheet\'s action\n      ...(response.refusal && { refusal: { code: response.refusal.code, userId: aiOpts.userId } }),', 'userId: `ai`,\n      text: response.abortMessage,\n      type: CONSTANTS.messageTypes.chat,\n      ...(response.refusal && { refusal: { code: response.refusal.code } }),'],
   ['meteor-process-conversation', 'server/methods/ai/processConversation.js', '    const node = {\n      aid: aiOpts.id,\n      userId: aiOpts.userId,\n', '    const node = {\n      aid: aiOpts.id,\n'],
   ['meteor-process-conversation', 'server/methods/ai/processConversation.js', '      fullPrompt: aiOpts.prompts,\n      system: aiOpts.system,\n      userId: Meteor.userId(),\n', '      fullPrompt: aiOpts.prompts,\n      system: aiOpts.system,\n'],
+  // meteor-admin-guards (posture-1213 P2-1): every administrator guard, then the owner-scoped methods
+  ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(Meteor.userId())) throw new Meteor.Error('denied', 'Only an administrator can see the free budget.')", ''],
+  ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(Meteor.userId())) throw new Meteor.Error('denied', 'Only an administrator can see the free agent allowance.')", ''],
+  ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change the free agent allowance.')", ''],
+  ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(Meteor.userId())) throw new Meteor.Error('denied', 'Only an administrator can see Slatebox staff metering.')", ''],
+  ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change Slatebox staff metering.')", ''],
+  ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(adminId)) throw new Meteor.Error('denied', 'Only an administrator can change free use.')", ''],
+  ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change the free budget.')", ''],
+  ['meteor-admin-guards', 'server/growth/meteor.js', "if (!(await isInstanceAdmin(this.userId))) throw new Meteor.Error('denied',", 'if (false) throw new Meteor.Error(\'denied\','],
+  ['meteor-admin-guards', 'server/upload-removal.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/installs/meteor.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/installs/pings-meteor.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/library/demand-meteor.js', "if (!(await isInstanceAdmin(this.userId))) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/agent-reach/sov-meteor.js', "if (!userId || (await isInstanceAdmin(userId)) !== true) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/admin/unlinked-meteor.js', "if (!await isInstanceAdmin(userId)) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/education/meteor.js', "if (!userId || !(await isInstanceAdmin(userId))) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/rooms/meteor.js', "if (!this.userId || !(await isInstanceAdmin(this.userId))) throw new Meteor.Error('forbidden', 'Only this server\\'s admins see this.')", ''],
+  ['meteor-admin-guards', 'server/rooms/meteor.js', "if (!this.userId || !(await isInstanceAdmin(this.userId))) throw new Meteor.Error('forbidden', 'Only this server\\'s admins change this.')", ''],
+  ['meteor-admin-guards', 'server/social-signin/meteor.js', 'if (!userId || !(await isInstanceAdmin(userId))) throw', 'if (false) throw'],
+  ['meteor-admin-guards', 'server/methods/users.js', '    await isInstanceAdmin(Meteor.userId())\n  ) {', '    true\n  ) {'],
+  // users.delete: never while in a team; only the caller's own rows
+  ['meteor-admin-guards', 'server/methods/users.js', 'if (!user || user.orgId || activeMemberships(user).length) return false', 'if (!user) return false'],
+  ['meteor-admin-guards', 'server/methods/users.js', '  const owner = { userId: user._id }\n  // their integrations', '  const owner = {}\n  // their integrations'],
+  // excalidraw.fetchShare: the id's shape, 20 an hour, the size cap, no redirects
+  ['meteor-admin-guards', 'server/methods/excalidraw-share.js', "if (typeof id !== 'string' || !SHARE_ID.test(id)) throw", 'if (false) throw'],
+  ['meteor-admin-guards', 'server/methods/excalidraw-share.js', 'if (mine.length >= 20) throw', 'if (false) throw'],
+  ['meteor-admin-guards', 'server/methods/excalidraw-share.js', 'if (size > MAX_BYTES) throw', 'if (false) throw'],
+  ['meteor-admin-guards', 'server/methods/excalidraw-share.js', "redirect: 'error', ", ''],
+  // workshops.restore and saveCanvas; nativeCanvas.recipe
+  ['meteor-admin-guards', 'server/methods/workshops.js', 'const slate = await Slates.findOneAsync({ shareId, userId: this.userId }, { fields: { workshop: 1 } })', 'const slate = await Slates.findOneAsync({ shareId }, { fields: { workshop: 1 } })'],
+  ['meteor-admin-guards', 'server/methods/workshops.js', "if (!user) throw new Meteor.Error('sign-in', 'Open a guest account or sign in to save a slate.')", ''],
+  ['meteor-admin-guards', 'server/methods/recipe-conversation.js', "if (!access?.slateBase || !access.accessLevel) throw new Meteor.Error('unavailable', 'Open a slate you can see.')", ''],
+  ['meteor-admin-guards', 'server/methods/chatWoot.js', 'if (Meteor.userId() && token) {', 'if (token) {'],
+  ['meteor-admin-guards', 'server/methods/chatWoot.js', 'if (Meteor.settings?.public?.chatWoot?.enabled === false) return null', ''],
 ]
 
 // run each test file as a plain script (it exits non-zero when a test fails)
