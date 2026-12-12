@@ -20,6 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.25.0] - 2026-12-12
+
+### Changed
+
+- **new:** /new's question stays the largest paint (Lighthouse mobile LCP 9.9 s -> 1.35 s) ([ceb679b6](https://github.com/Slatebox/slatebox/commit/ceb679b61c3e34566c76b8c9c518dbefe72910df))
+- **public-pages:** Emotion's cache runs stylis without live-binding setters; presenter settle keeps a browser's frames (TBT 5) ([df610a1e](https://github.com/Slatebox/slatebox/commit/df610a1ed9e9fe7c27f34c11c4458e5145fa1b00))
+
+### Fixed
+
+- **slatebox:** install the signed 2.24.0 image ([a093340e](https://github.com/Slatebox/slatebox/commit/a093340e080c0db5816da813d5415a69686cc30f))
+
 ## [2.24.0] - 2026-12-12
 
 ### Added
@@ -3408,7 +3419,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.24.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.25.0...HEAD
+[2.25.0]: https://github.com/Slatebox/slatebox/compare/v2.24.0...v2.25.0
 [2.24.0]: https://github.com/Slatebox/slatebox/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/Slatebox/slatebox/compare/v2.22.0...v2.23.0
 [2.22.0]: https://github.com/Slatebox/slatebox/compare/v2.21.0...v2.22.0
