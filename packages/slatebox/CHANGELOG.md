@@ -13,10 +13,24 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-12
+
+### Highlights
+
 - New installs get Slatebox 2.20.0, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:5bf247f9…`,
   built and signed by GitHub from the v2.20.0 tag), in place of 2.17.16. Its settings and commands are the same as
   2.17.16's.
 - The plan of an install sends `install_previewed` when it is shown (never for `--dry-run` or `slatebox plan`).
+
+### Added
+
+- **growth:** adoption metrics: activated, agent-made slates opened, install_previewed ([f1578afe](https://github.com/Slatebox/slatebox/commit/f1578afe7b1cb7dcf3ee57ad8dc207eb3b66775c))
+- **agent-surface:** create_presentation from a topic or outline; one description; agent, not AI, in tool text ([51172f51](https://github.com/Slatebox/slatebox/commit/51172f51310f30848b2a0e7fe38c3c5796ccda21))
+
+### Fixed
+
+- **slatebox:** install the signed 2.19.0 image; phone-create double-clicks open canvas, not the welcome card ([fd38453e](https://github.com/Slatebox/slatebox/commit/fd38453e0dc7d016ec51188671b8f620488b0066))
+- **slatebox:** install the signed 2.20.0 image ([169ef0a2](https://github.com/Slatebox/slatebox/commit/169ef0a28362ae908de19a87af5b082790394ebc))
 
 ## [0.6.0] - 2026-12-09
 
@@ -398,7 +412,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.6.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.0...HEAD
+[0.7.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.6.0...slatebox%400.7.0
 [0.6.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.6...slatebox%400.6.0
 [0.5.6]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.5...slatebox%400.5.6
 [0.5.5]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.4...slatebox%400.5.5
