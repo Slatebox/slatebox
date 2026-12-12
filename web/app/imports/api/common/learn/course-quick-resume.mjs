@@ -2,6 +2,7 @@
 // course-quick.mjs is also read by the public course page (for QUICK_WORDS), which must not pull in the opening's code.
 import { quickTour } from './course-quick.mjs'
 import { openingFirst } from './course-opening.mjs'
+import { stopsToFinish } from './course-finish.mjs'
 
 const list = (value) => (Array.isArray(value) ? value : [])
 const base = (id) => String(id ?? '').split('~')[0]
@@ -31,4 +32,38 @@ export function quickResume(full, script, enrollment, progress) {
   const steps = list(full?.steps)
   const hit = steps.find((s) => s?.id === next) || steps.find((s) => s?.pathStepId === next)
   return hit && hit.id !== enrollment.at ? hit.id : null
+}
+
+/**
+ * How far a learner who left mid-course is from a finish (2026-12-13, course-finish.mjs resumeWords: "Pick up where
+ * you left off: 7 stops to the finish"), counted as the learner counts stops (a badge check is one stop, however many
+ * questions: course-finish.mjs stopsToFinish), the finale included.
+ *   - run 'quick': the place is a stop of the quick run, every stop seen is the run's (as quickResume reads it), and
+ *     the learner got past the stops both runs open on, so the nearest finish is the run's own finale: its stops
+ *     left as the run plays (openingFirst);
+ *   - run 'full': the stops left in the full course as it plays.
+ * `full` the compiled tour, `script` the course's script, `enrollment` { at, seen }, `progress` { complete }.
+ * → { left, run } or null (not started, finished, or a place the tour no longer has).
+ */
+export function finishLeft(full, script, enrollment, progress = null) {
+  if (!enrollment?.at || progress?.complete) return null
+  const quick = quickTour(full, script)
+  if (quick) {
+    const run = openingFirst(quick, { from: full }).steps
+    const at = run.findIndex((s) => s?.id === enrollment.at && !s.quickFinale)
+    const mine = new Set(run.flatMap((s) => [s?.id, base(s?.id), s?.pathStepId].filter(Boolean)))
+    const all = list(enrollment.seen).every((id) => !id || mine.has(id) || mine.has(base(id)))
+    // the stops both runs open on (the warm-up, the cover, the opening chapter) say nothing of which run it was: a
+    // learner seen only there is counted on the full course, which Continue opens (never moved into the quick run)
+    const played = openingFirst(full)?.steps || []
+    let shared = 0
+    while (shared < run.length && shared < played.length && run[shared]?.id === played[shared]?.id) shared += 1
+    const opening = new Set(run.slice(0, shared).map((s) => s.id))
+    const past = [enrollment.at, ...list(enrollment.seen)].some((id) => id && run.some((s) => s?.id === id && !opening.has(id)))
+    if (at >= 0 && all && past) return { left: stopsToFinish(run, at), run: 'quick' }
+  }
+  const played = openingFirst(full)?.steps || []
+  const at = played.findIndex((s) => s?.id === enrollment.at)
+  if (at < 0) return null
+  return { left: stopsToFinish(played, at), run: 'full' }
 }

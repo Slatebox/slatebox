@@ -4,11 +4,14 @@
 // An entry opens the player with no step: the player picks up from the enrollment itself (its stop and its camera), on
 // any device, as a guest or a member.
 import { inFlight } from './in-flight.mjs'
+import { resumeHref, resumeWords } from './course-finish.mjs'
 
 /**
  * The entries to show, newest first: unfinished courses with a place (a course never opened has nowhere to continue
  * from, a finished one is reviewed from its page). `itemId` keeps only that course (its own page); `limit` caps them.
- * → [{ itemId, slug, title, percent, line, era, span, stop, palette, step, along, to }]
+ * `resume`: "Pick up where you left off: 7 stops to the finish" (course-finish.mjs resumeWords, from the server's count),
+ * and `to` opens the run that finish belongs to (the quick run for a learner taking it).
+ * → [{ itemId, slug, title, percent, line, era, span, stop, palette, step, along, resume, left, to }]
  */
 export function continueEntries(courses = [], { itemId = null, limit = 3 } = {}) {
   return (Array.isArray(courses) ? courses : [])
@@ -21,9 +24,11 @@ export function continueEntries(courses = [], { itemId = null, limit = 3 } = {})
       // where they are along the course: "Step 31 of 70", and how far that is (the card's track)
       step: Number.isInteger(c.place.index) && c.place.of ? `Step ${c.place.index + 1} of ${c.place.of}` : '',
       along: Number.isInteger(c.place.index) && c.place.of ? Math.round(((c.place.index + 1) / c.place.of) * 100) : 0,
-      to: `/library/${encodeURIComponent(c.slug || c.itemId)}/play`,
+      // how far the nearest finish is (the server's count: course-quick-resume.mjs finishLeft), and the run it is in
+      resume: resumeWords(c.finish), left: Number.isInteger(c.finish?.left) ? c.finish.left : null,
+      to: resumeHref(c.slug || c.itemId, c.finish),
     }))
 }
 
 /** What a screen reader hears for an entry (the card is one link). */
-export const continueLabel = (entry) => `Continue where you left off in ${entry.title}: ${entry.line}${entry.step ? `, ${entry.step.toLowerCase()}` : ''}, ${entry.percent}% done`
+export const continueLabel = (entry) => `Continue where you left off in ${entry.title}: ${entry.line}${entry.step ? `, ${entry.step.toLowerCase()}` : ''}, ${entry.percent}% done${entry.left ? `, ${entry.left} ${entry.left === 1 ? 'stop' : 'stops'} to the finish` : ''}`

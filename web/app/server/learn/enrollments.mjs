@@ -38,6 +38,7 @@ import {
   closerThanMost, componentAggregate, componentsOf, gradeComponent, gradeGroup, isComponentId, legacyAnswer, maySeeTally, pairedAnswer, readComponentAnswer,
   releaseFor, responseOfRow, ROUND2_KINDS, tallyOf,
 } from './component-answers.mjs'
+import { finishLeft } from '../../imports/api/common/learn/course-quick-resume.mjs'
 import { cleanBeat, cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
 import { relatedCourseSlugs } from '../../imports/api/common/learn/library-courses/related.mjs'
@@ -594,6 +595,8 @@ export function createEnrollments({
         id: enrollment._id, version: enrollment.version, latestVersion: item.publishedVersion, at: enrollment.at || null,
         atStep: enrollment.atStep ?? (script.steps.some((s) => s.id === enrollment.at) ? enrollment.at : null), cam: cleanCam(enrollment.cam), beat: cleanBeat(enrollment.beat),
         place: continuePlace({ tour, script, eras: script.eras, at: enrollment.at }),
+        // how far the nearest finish is: "Pick up where you left off: 7 stops to the finish" (course-finish.mjs)
+        finish: finishLeft(tour, script, enrollment, { complete: Boolean(doc?.completedAt) }),
         startedAt: iso(enrollment.startedAt), completedAt: iso(doc?.completedAt), migratedFrom: enrollment.migratedFrom || [],
         seen: enrollment.seen || [], playUrl: playUrl(item, enrollment.atStep ?? enrollment.at),
       },
@@ -1004,10 +1007,13 @@ export function createEnrollments({
         const course = libraryCourse(item, version)
         const derived = deriveProgress(course, (await progress.get(courseKey(item._id), learner))?.steps || {})
         const script = versionScript(version)
-        const place = continuePlace({ tour: await tourFor(item, version).catch(() => null), script, eras: script.eras, at: doc.at })
+        const tour = await tourFor(item, version).catch(() => null)
+        const place = continuePlace({ tour, script, eras: script.eras, at: doc.at })
+        // the library card's "Pick up where you left off: 7 stops to the finish" and where it opens (course-finish.mjs)
+        const finish = tour ? finishLeft(tour, script, doc, derived) : null
         out.push({
           itemId: item._id, slug: item.slug || item._id, title: item.title, version: doc.version, done: derived.done, required: derived.required, percent: derived.percent, complete: derived.complete,
-          at: doc.at || null, atStep: doc.atStep ?? null, place, startedAt: iso(doc.startedAt), updatedAt: iso(doc.updatedAt), url: playUrl(item, doc.atStep ?? doc.at),
+          at: doc.at || null, atStep: doc.atStep ?? null, place, finish, startedAt: iso(doc.startedAt), updatedAt: iso(doc.updatedAt), url: playUrl(item, doc.atStep ?? doc.at),
         })
       }
       return { courses: out }

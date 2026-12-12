@@ -16,6 +16,7 @@ import { resumeIndex, stepPlaceText } from '../../../../api/common/learn/course-
 import { relatedFor } from '../../../../api/common/learn/library-courses/related.mjs'
 import { START_COURSE_PATH } from '../../../../api/common/educator-start.mjs'
 import { QUICK_WORDS } from '../../../../api/common/learn/course-quick.mjs'
+import { resumeWords } from '../../../../api/common/learn/course-finish.mjs'
 
 const FRAME_ERAS = new Set(['opening', 'closing'])
 
@@ -160,6 +161,8 @@ export function enrollmentProgress(course, enrollment, script = null) {
     ...progress, at: atStep ? atStep.id : null, resumeStepId: atStep?.pathStepId || enrollment.resumeStepId || progress.next || null,
     // where the learner left off, as the server names it (course-resume.mjs continuePlace: the era and the stop)
     place: enrollment.place || null,
+    // how far the nearest finish is, as the server counts it (course-quick-resume.mjs finishLeft: { left, run })
+    finish: enrollment.finish || null,
   }
 }
 
@@ -219,7 +222,10 @@ export function resumePlace(content, progress, script = null) {
  * which a guest account cannot keep and a phone cannot edit.
  * `quick`: the course has a quick run (course-quick.mjs quickSteps): `quick` (Quick run, about 10 minutes) is offered
  * beside the full course until it is complete, and a start reads "Full course".
- * → { primary: { label, stepId }, quick?: { label }, copy: boolean }
+ * `resume` (a learner part way through, course-finish.mjs resumeWords): "Pick up where you left off: 7 stops to the
+ * finish"; when that finish is the quick run's (progress.finish.run 'quick'), the main button continues the quick run
+ * (run: 'quick') and the second is the full course (quick.full).
+ * → { primary: { label, stepId, resume?, run? }, quick?: { label, full? }, copy: boolean }
  */
 export function courseActions({ progress = null, place = null, signedIn = false, guest = false, phone = false, quick = false, quickFirst = false } = {}) {
   // Continue opens the player with no step: the player picks up from the enrollment itself (its stop and camera).
@@ -228,6 +234,13 @@ export function courseActions({ progress = null, place = null, signedIn = false,
   else if (progress) primary = { label: 'Continue where you left off', stepId: null, ...(place?.text && { place: place.text }) }
   // a course with a quick run (course-quick.mjs) offers it beside the full course until the badge is earned: a start
   // reads "Full course", and the quick run is the second button (its progress carries into the full course)
+  // coming back mid-way (2026-12-13): "Pick up where you left off: 7 stops to the finish" over the buttons, from the
+  // server's count; a learner whose place is the quick run's continues the quick run, the full course one click away
+  const resume = progress && !progress.complete ? resumeWords(progress.finish) : ''
+  if (resume) primary = { ...primary, resume }
+  if (quick && resume && progress.finish?.run === 'quick') {
+    return { primary: { ...primary, label: QUICK_WORDS.continueQuick, run: 'quick' }, quick: { label: QUICK_WORDS.full, full: true }, copy: Boolean(signedIn && !guest && !phone) }
+  }
   if (quick && !progress?.complete) {
     if (!progress) primary = { ...primary, label: QUICK_WORDS.full }
     // quickFirst (settings.public.learn.quickFirst, course-quick.mjs): a learner who has not started gets the quick run

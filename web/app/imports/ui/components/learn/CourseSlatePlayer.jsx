@@ -61,6 +61,7 @@ import { isAssessment, teachingStep } from '../../../api/common/learn/assessment
 import { checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
 import { QUICK_WORDS, fullCoursePath, offersQuick, quickRunPath, quickTour } from '../../../api/common/learn/course-quick.mjs'
 import { quickResume } from '../../../api/common/learn/course-quick-resume.mjs'
+import { FINISH_WORDS, groupedCount, groupedPlace, quickFinish, shareResult } from '../../../api/common/learn/course-finish.mjs'
 import { QUICK_MINUTES, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
 import CourseBar from './CourseBar'
 import CoursePoster from './CoursePoster'
@@ -96,7 +97,7 @@ const CENTERED_NOTE = Object.freeze({ left: 12, right: 12, mx: 'auto', width: 'f
  * (TEST walk 2026-12-11: at 1440 the note covered the trophy). It wraps to two lines and its button on a wide screen,
  * to more on a phone.
  */
-const QUICK_ROOM = Object.freeze({ wide: 112, phone: 156 })
+const QUICK_ROOM = Object.freeze({ wide: 150, phone: 250 })
 /** The docked strip stands this far up into the course bar's own bottom (it is placed at the bar's height less it). */
 const STRIP_TUCK = 22
 
@@ -152,6 +153,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const noteIdOf = useRef(null)
   const celebrated = useRef(false)
   const [claimSaid, setClaimSaid] = useState(null)
+  // the quick run's share: '' until pressed, then 'shared' (the system sheet) or 'copied' (the link)
+  const [shareSaid, setShareSaid] = useState('')
   // a group exercise stop: copying the course into a project of the learner's own, where the team runs it
   const [teamCopy, setTeamCopy] = useState({ busy: false, failure: null })
   // the docked check strip's height: the camera frames a graded stop below it
@@ -235,6 +238,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     left, onSave: save, onClose,
     // the bar's "Stop 1 of 47 · about 50 min": the course's minutes, the quick run's ten, none for a recall
     minutes: recalling ? null : quickRun ? QUICK_MINUTES : state.course?.minutes ?? null,
+    // the quick run counts a badge check as one stop, as its promise does ("Stop 6 of 10 · question 2 of 3")
+    grouped: quickRun,
   })
   const courseRef = useRef(course)
   courseRef.current = course
@@ -542,8 +547,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     const words = nextCourseWords(state.next)
     const slots = [...nexts.current].filter(([, stopId]) => stopId === step.id).map(([id]) => ({ id, text: words }))
     if (words && slots.length) { presenter.current?.fill?.(slots); markClaims() }
-    // the quick run's finish line is celebrated too (a medium burst: the full course keeps the big one)
-    const event = finaleDelightEvent(progressRef.current) || (step.quickFinale && !quickCompact ? 'pass' : null)
+    // the quick run's finish line is celebrated too, on every screen (a medium burst: the full course keeps the big one;
+    // feedback is fun, 2026-12-13: a finish always gets its confetti, reduced motion keeps it still)
+    const event = finaleDelightEvent(progressRef.current) || (step.quickFinale ? 'pass' : null)
     if (event && !celebrated.current) { celebrated.current = true; cheer(event) }
   }, [recalling, state.next, state.course, script, state.item.title])
   // On the finale, the card follows the progress as it comes back (the move onto the finale times the last stop): it
@@ -766,6 +772,16 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const team = recalling ? null : teamExerciseNote(stop, state.course?.path)
   // the quick run's way into the full course: the first stop the badge still needs (finaleJump), else the course's start
   const fullCourseHref = quickRun ? fullCoursePath(slug, finaleJump(state.slates.tour, progress)) : null
+  // the finish line's offers (course-finish.mjs quickFinish): the full course, a share of the result, and for a guest a
+  // free account that keeps their progress (the sign-up comes back to the stop the full course opens on)
+  const finish = quickDone ? quickFinish({
+    slug, title: state.item.title, origin: typeof window === 'undefined' ? '' : window.location.origin,
+    guest: account === 'guest' || account === 'none', fullHref: fullCourseHref, nextStop: finaleJump(state.slates.tour, progress),
+  }) : null
+  const shareOf = finish?.share || null
+  const onShare = useCallback(() => {
+    shareResult(shareOf).then((said) => { if (said === 'shared' || said === 'copied') setShareSaid(said) })
+  }, [shareOf?.url, shareOf?.text])
   const onStripHeight = useCallback((h) => {
     // kept for the next graded stop's framing; the stop on screen is not moved under the learner (a longer sentence
     // grows the strip down into the stop's own margin)
@@ -796,7 +812,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           <span>{claimSaid.say}</span>
           {claimSaid.to && <Button onClick={() => goMap(claimSaid.to)} size="small" variant="outlined" data-course-claim-go="" aria-label={claimSaid.toLabel} sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>Go there</Button>}
           {claimSaid.linkedInUrl && <AddToLinkedIn linkedInUrl={claimSaid.linkedInUrl} issuer={claimSaid.issuer} buttonSx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent }} />}
-          {claimSaid.signup && <Button href={courseSignupPath(state.item.slug, stop?.id)} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
+          {claimSaid.signup && <Button href={courseSignupPath(state.item.slug, stop?.id)} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{FINISH_WORDS.saveCertificate}</Button>}
         </Box>
       )}
       {reviewFrom !== null && course.index !== reviewFrom && (
@@ -819,10 +835,21 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       )}
       {/* the quick run's finish line: on the course's real finale, what the run was worth and the way into the full course */}
       {/* (the camera frames the finale under it: topFor's quickRoom, so it never covers the trophy) */}
-      {quickDone && (
+      {quickDone && finish && (
         <Box ref={quickDoneRef} role="status" data-course-quick-done="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
-          <span>{QUICK_WORDS.finale}</span>
-          <Button href={fullCourseHref} size="small" variant="contained" disableElevation data-course-quick-full="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{QUICK_WORDS.continue}</Button>
+          {/* the moment (QUICK_WORDS.finale's first sentence, large), then what it means */}
+          <Box component="span" sx={{ flexBasis: '100%', textAlign: 'center' }}>
+            <Box component="strong" data-course-quick-headline="" sx={{ display: 'block', fontSize: { xs: 20, sm: 24 }, lineHeight: 1.2, color: palette.accent }}>{finish.headline}</Box>
+            {' '}<Box component="span" sx={{ display: 'block', mt: 0.5 }}>{finish.line}</Box>
+            {finish.save && <>{' '}<Box component="span" data-course-quick-save-line="" sx={{ display: 'block', mt: 0.5, color: palette.muted }}>{finish.save.line}</Box></>}
+          </Box>
+          <Button href={finish.primary.href} size="small" variant="contained" disableElevation data-course-quick-full="" sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>{finish.primary.label}</Button>
+          {finish.save && <Button href={finish.save.href} size="small" variant="outlined" data-course-quick-save="" sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>{finish.save.label}</Button>}
+          {finish.share && (
+            <Button onClick={onShare} size="small" variant="outlined" data-course-quick-share="" aria-live="polite" sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>
+              {shareSaid === 'copied' ? FINISH_WORDS.copied : shareSaid === 'shared' ? FINISH_WORDS.shared : finish.share.label}
+            </Button>
+          )}
         </Box>
       )}
       {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a card beside the stop,
@@ -835,7 +862,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       {/* over it, the course's poster: its title and length (course-opening.mjs posterFacts), never an empty wait */}
       {!mounted && !failed && (
         <CoursePoster title={state.item.title} kicker={recalling ? 'Quick recall' : quickRun ? QUICK_WORDS.title : undefined}
-          facts={recalling ? '' : posterFacts({ count: tour.steps.length, minutes: quickRun ? QUICK_MINUTES : state.course?.minutes, index: course.index })}
+          facts={recalling ? '' : posterFacts({ count: tour.steps.length, minutes: quickRun ? QUICK_MINUTES : state.course?.minutes, index: course.index,
+            // the quick run counts a badge check as one stop (course-finish.mjs groupedPlace)
+            ...(quickRun && { count: groupedCount(tour.steps), index: groupedPlace(tour.steps, course.index).index }) })}
           bg={palette.bg} ink={palette.ink} accent={palette.accent} muted={palette.muted} fixed={false} />
       )}
       {failed && (

@@ -305,7 +305,8 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   assert.match(player, /const tour = useMemo\(\(\) => recallStops \|\| openingFirst\(quickStops \|\| state\.slates\.tour, /)
   assert.match(player, /tour\.steps\[index\]\?\.quickFinale \? Promise\.resolve\(null\) : saveAll\(index, options\)/, 'the finale is never saved as the place')
   assert.match(player, /data-course-quick-done=""/)
-  assert.match(player, /\{QUICK_WORDS\.finale\}/)
+  // QUICK_WORDS.finale, told in two parts (course-finish.mjs quickFinish): the moment large, then what it means
+  assert.match(player, /\{finish\.headline\}[\s\S]{0,200}\{' '\}[\s\S]{0,120}\{finish\.line\}/)
   assert.match(player, /fullCoursePath\(slug, finaleJump\(state\.slates\.tour, progress\)\)/, 'Continue the full course opens the first stop the badge needs')
   assert.match(player, /\$\{QUICK_WORDS\.title\} · \$\{state\.item\.title\}/, 'the course bar says it is the quick run')
   // no badge for the quick run: the finish line gives way to the claim's own words (what is left for the badge)
@@ -506,7 +507,7 @@ test('the finish line: Security awareness\'s quick run to its finale (no badge),
 
 // posture 2026-12-11, edges B11: at 390 the quick run's finale stacked confetti, the finish line and "Still to do: 2
 // lessons and 3 knowledge checks". On a phone the finish line alone says what is left.
-test('the quick run finale on a phone: no "Still to do" list under the finish line, no burst; wide screens keep both', () => {
+test('the quick run finale on a phone: no "Still to do" list under the finish line; the burst plays on every screen (feedback is fun)', () => {
   const noteId = (stopId, part) => `${stopId}__${part}`
   const stop = { id: 'finale', kind: 'finale', quickFinale: true }
   const script = { steps: [{ id: 'finale', kind: 'finale', headline: 'Phishing', body: 'Pass the checks.' }] }
@@ -520,7 +521,75 @@ test('the quick run finale on a phone: no "Still to do" list under the finish li
   const player = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
   assert.match(player, /const quickOnPhone = \(at\) => Boolean\(at\?\.quickFinale && playsPhone\(hostRef\.current\?\.clientWidth \|\| window\.innerWidth\)\)/)
   assert.match(player, /const quickCompact = quickOnPhone\(step\)/)
-  assert.match(player, /finaleDelightEvent\(progressRef\.current\) \|\| \(step\.quickFinale && !quickCompact \? 'pass' : null\)/, 'no burst on the phone quick finale')
+  // 2026-12-13 (the course finish brief, feedback is fun): a finish always gets its confetti, the phone included
+  assert.match(player, /finaleDelightEvent\(progressRef\.current\) \|\| \(step\.quickFinale \? 'pass' : null\)/, 'the quick finale bursts on every screen')
   assert.match(player, /noteId: noteIdOf\.current, quickCompact \}\)\)/, 'on landing')
   assert.match(player, /noteId: noteIdOf\.current, quickCompact: quickOnPhone\(stop\) \}\)\)/, 'and as progress comes back')
+})
+
+// ---- 6. the finish line, round 3 (2026-12-13): the probe's walk and the resume counts, through the real server -------
+
+/** The server's methods as the probe calls them over DDP, for one principal (course-finish-probe.mjs walkQuickRun). */
+const probeCall = (w, principal) => async (method, input) => {
+  const svc = { 'learn.enroll': 'enroll', 'learn.courseStep': 'step', 'learn.respond': 'respond', 'learn.course': 'state' }[method]
+  assert.ok(svc, `the probe calls only the player's methods (${method})`)
+  return w.svc[svc](principal, input)
+}
+
+test('the finish-line probe walks Security awareness\'s quick run to its finale on the real server, and times it', async () => {
+  const { walkQuickRun } = await import('./course-finish-probe.mjs')
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const w = await finishWorld(SEC)
+  const walk = await walkQuickRun({ call: probeCall(w, { kind: 'guest', userId: 'probe-guest' }), slug: SEC.slug, sleep: async (ms) => w.t.clock.add(ms), now: w.t.clock.now })
+  assert.deepEqual(walk.problems, [])
+  assert.equal(walk.ok, true)
+  assert.equal(walk.perStop.at(-1).kind, 'finale', 'the finale was reached')
+  assert.equal(walk.stops, 10)
+  assert.equal(walk.progress.complete, false, 'no badge for the quick run')
+  assert.ok(walk.progress.percent > 0, `${walk.progress.percent}% carried into the full course`)
+  // time to the finish: each lesson on screen for the read time at least (4 lessons × 22 s on the server's clock)
+  assert.ok(walk.ms >= 4 * 22_000 && walk.ms < 10 * 60_000, `${walk.ms} ms`)
+  assert.equal(w.t.certCollection.docs().length, 0, 'no certificate')
+})
+
+test('coming back mid-way: learn.course and learn.myEnrollments count the stops to the finish, in the run the learner took', async () => {
+  const { walkQuickRun } = await import('./course-finish-probe.mjs')
+  const { continueEntries } = await import('../web/app/imports/api/common/learn/course-continue.mjs')
+  const { groupedCount, stopsToFinish } = await import('../web/app/imports/api/common/learn/course-finish.mjs')
+  const { openingFirst } = await import('../web/app/imports/api/common/learn/course-opening.mjs')
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const itemId = COURSE_PACK_PREFIX + SEC.slug
+  const w = await finishWorld(SEC)
+  // a guest leaves the quick run after its 6th screen
+  const guest = { kind: 'guest', userId: 'g-quick' }
+  await walkQuickRun({ call: probeCall(w, guest), slug: SEC.slug, sleep: async (ms) => w.t.clock.add(ms), now: w.t.clock.now, limit: 6 })
+  const state = await w.svc.state(guest, { itemId })
+  const run = openingFirst(quickTour(state.slates.tour, state.script), { from: state.slates.tour })
+  const at = run.steps.findIndex((s) => s.id === state.enrollment.at)
+  assert.equal(at, 5, 'the place is the 6th screen of the run')
+  assert.deepEqual(state.enrollment.finish, { left: stopsToFinish(run.steps, 5), run: 'quick' })
+  assert.ok(state.enrollment.finish.left > 0 && state.enrollment.finish.left < groupedCount(run.steps))
+  const [mine] = (await w.svc.mine(guest)).courses
+  assert.deepEqual(mine.finish, state.enrollment.finish, 'the library card counts the same')
+  const [card] = continueEntries([mine])
+  assert.equal(card.to, `/library/${SEC.slug}/play?run=quick`, 'the card reopens the quick run')
+  assert.equal(card.resume, `Pick up where you left off: ${state.enrollment.finish.left} ${state.enrollment.finish.left === 1 ? 'stop' : 'stops'} to the finish`)
+
+  // a member taking the full course, past a stop the quick run never plays: the full course's count
+  const ann = { kind: 'person', userId: 'ann' }
+  const begun = await w.svc.enroll(ann, { itemId: SEC.slug })
+  const full = openingFirst(begun.slates.tour)
+  const off = full.steps.findIndex((s) => !run.steps.some((r) => r.id === s.id))
+  assert.ok(off > 0, 'the full course plays a stop the quick run does not')
+  const stepIds = new Set(begun.script.steps.map((s) => s.id))
+  for (let i = 0; i <= off; i += 1) {
+    const { stopId, stepId } = savePoint(full, i, stepIds)
+    await w.svc.step(ann, { itemId, stepId: stepId || stopId, stopId, event: 'open' })
+    w.t.clock.add(6_000)
+  }
+  const annState = await w.svc.state(ann, { itemId })
+  assert.equal(annState.enrollment.at, full.steps[off].id)
+  assert.deepEqual(annState.enrollment.finish, { left: stopsToFinish(full.steps, off), run: 'full' })
+  const [annCard] = continueEntries((await w.svc.mine(ann)).courses)
+  assert.equal(annCard.to, `/library/${SEC.slug}/play`)
 })

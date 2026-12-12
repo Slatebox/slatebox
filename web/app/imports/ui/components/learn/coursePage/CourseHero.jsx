@@ -23,9 +23,14 @@ const LEVEL_WORDS = { intro: 'Introductory', core: 'Core', advanced: 'Advanced' 
  * it is made of (counted, never typed), the badge, and the two actions. Start course (or Resume at the learner's step)
  * opens the guided player on the published course; "Copy this course to edit it" makes a project of the person's own.
  * With settings.public.learn.quickFirst (actions.quickFirst) a learner who has not started sees the quick run as the
- * filled button and Full course as the outlined one beside it.
+ * filled button and Full course as the outlined one beside it. A learner part way through the quick run
+ * (actions.primary.run 'quick') continues it from the filled button, and the outlined one opens the full course.
  */
-export default function CourseHero({ item, course, look, counts, actions, playerTo, quickTo = null, onCopy, busy, failure, sceneId, place }) {
+export default function CourseHero({ item, course, look, counts, actions, playerTo: coursePlay, quickTo: quickPlay = null, onCopy, busy, failure, sceneId, place }) {
+  // part way through the quick run: the filled button continues it, the outlined one opens the full course
+  const swap = Boolean(actions.primary.run === 'quick' && actions.quick?.full && quickPlay)
+  const playerTo = swap ? quickPlay : coursePlay
+  const quickTo = swap ? coursePlay : quickPlay
   const { hero, fonts } = look
   const art = look.eras[look.eras.length - 1]?.palette || look.neutral.palette
   const onAccent = readableInk([hero.accent], ['#111111', '#FFFFFF'])
@@ -42,9 +47,10 @@ export default function CourseHero({ item, course, look, counts, actions, player
       size="large"
       variant={lead ? 'outlined' : 'contained'}
       disableElevation
-      startIcon={<PlayArrowRoundedIcon />}
+      startIcon={actions.primary.run === 'quick' ? <BoltRoundedIcon /> : <PlayArrowRoundedIcon />}
       data-library-use=""
       data-course-start=""
+      data-course-resume-run={actions.primary.run || undefined}
       sx={lead ? outlinedSx : filledSx}
     >
       {actions.primary.label}
@@ -58,8 +64,9 @@ export default function CourseHero({ item, course, look, counts, actions, player
       size="large"
       variant={lead ? 'contained' : 'outlined'}
       disableElevation
-      startIcon={<BoltRoundedIcon />}
+      startIcon={actions.quick.full ? <PlayArrowRoundedIcon /> : <BoltRoundedIcon />}
       data-course-quick=""
+      data-course-full={actions.quick.full ? '' : undefined}
       data-course-quick-first={lead ? '' : undefined}
       sx={lead ? filledSx : outlinedSx}
     >
@@ -114,6 +121,12 @@ export default function CourseHero({ item, course, look, counts, actions, player
       )}
 
       {failure && <Alert severity="warning" sx={{ mt: 2, maxWidth: 560 }}>{failure}</Alert>}
+      {/* coming back mid-way: how close the finish is, from the server's count (course-finish.mjs resumeWords) */}
+      {actions.primary.resume && (
+        <Typography component="p" data-course-finish="" sx={{ fontFamily: fonts.text, fontWeight: 700, fontSize: { xs: 17, md: 19 }, color: hero.accent, mt: { xs: 2.5, md: 3 }, mb: { xs: -1.5, md: -2 } }}>
+          {actions.primary.resume}
+        </Typography>
+      )}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: { xs: 3, md: 4 }, alignItems: { sm: 'center' } }}>
         {/* settings.public.learn.quickFirst (actions.quickFirst): the quick run leads, filled; the full course follows */}
         {lead ? [quickButton, fullButton] : [fullButton, quickButton]}

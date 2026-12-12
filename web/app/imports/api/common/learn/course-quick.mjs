@@ -36,6 +36,7 @@ export const QUICK_WORDS = Object.freeze({
   title: 'Quick run',
   finale: 'You finished the quick run. Your progress carries into the full course; the badge needs the full course.',
   continue: 'Continue the full course',
+  continueQuick: 'Continue the quick run',
   caption: 'The quick run plays the opening, a few core lessons and two badge checks on the same slate. Your answers and passed checks carry into the full course; the badge needs the full course.',
 })
 
