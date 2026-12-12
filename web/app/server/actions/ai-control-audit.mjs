@@ -11,7 +11,7 @@ const CURSOR = { type: 'string', pattern: '^[0-9][0-9TZ:.+-]{9,34}(\\|[A-Za-z0-9
 
 export default defineAction({
   id: 'ai.audit.list',
-  title: 'AI control changes',
+  title: 'Model settings changes',
   description:
     'Lists changes to the agent configuration, newest first: AI control changes and ai.update (connections and feature choices at any level). Each row has who (account and the name of the person, or "a deleted account"; person or agent, token, and via ddp, http or exec), the action, what it changed, the reason, before and after (keys only as fingerprints), and whether it was refused. Filter by action (exact, or a prefix ending in a dot such as ai.control.), kind, id, userId, outcome and time; pass next as before for the next page. Administrators only.',
   toolset: 'admin',

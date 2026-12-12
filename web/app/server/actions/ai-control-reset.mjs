@@ -11,7 +11,7 @@ import { RESET_TARGETS } from '../ai-control/admin.mjs'
 // reason:"…"})'` works when the page does not.
 export default defineAction({
   id: 'ai.control.reset',
-  title: 'Reset AI control',
+  title: 'Reset model settings',
   description:
     'Returns AI configuration to its defaults. target binding removes one part\'s choice (surface), so it uses the default model again; bindings removes every part\'s choice and the default\'s, so the built-in default (Meta Muse Ember) answers everything; prompt returns one prompt (promptId) to its built-in text, prompts every prompt (their versions stay); all does every one. Providers, models and keys stay. AI turned off for everyone stays off. From a token, a reset that would switch back on a part an administrator turned off is refused. Needs a reason, which the audit trail keeps. Administrators only.',
   toolset: 'admin',

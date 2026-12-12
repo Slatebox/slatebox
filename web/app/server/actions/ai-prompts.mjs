@@ -20,7 +20,7 @@ const VERSION = { type: 'integer', minimum: 0, description: 'A saved version; 0 
 
 export const aiPromptsList = defineAction({
   id: 'ai.prompts.list',
-  title: 'AI prompts',
+  title: 'Agent prompts',
   description: 'Lists every prompt Slatebox sends its models, by part of Slatebox: the version served now and where it comes from (built in, published or pinned by a binding), the published and previous versions, and any draft or suggestion. Administrators only.',
   toolset: 'admin',
   kind: 'read',
@@ -38,7 +38,7 @@ export const aiPromptsList = defineAction({
 
 export const aiPromptsGet = defineAction({
   id: 'ai.prompts.get',
-  title: 'AI prompt',
+  title: 'Agent prompt',
   description: 'Returns one prompt: the built-in text (version 0), the text served now and where it comes from, every saved version newest first with its author, note and eval results, the values it may use, and the samples a test run can send. Administrators only.',
   toolset: 'admin',
   kind: 'read',
@@ -60,7 +60,7 @@ export const aiPromptsGet = defineAction({
 
 export const aiPromptsSaveDraft = defineAction({
   id: 'ai.prompts.saveDraft',
-  title: 'Save AI prompt draft',
+  title: 'Save agent prompt draft',
   description: 'Saves a new draft version of a prompt. Changes nothing live: a person publishes it after its checks pass. An agent\'s draft is marked as a suggestion. Returns the version and its lint findings. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -91,7 +91,7 @@ export const aiPromptsSaveDraft = defineAction({
 
 export const aiPromptsRender = defineAction({
   id: 'ai.prompts.render',
-  title: 'Render AI prompt',
+  title: 'Render agent prompt',
   description: 'Renders a prompt version (or text sent with the call) into the request a built-in sample sends, and reports its lint findings. No model is called and nothing is saved. Administrators only.',
   toolset: 'admin',
   // it changes nothing (readOnly), but the text it renders can be 32 KB, too long for a query
@@ -120,7 +120,7 @@ export const aiPromptsRender = defineAction({
 
 export const aiPromptsTest = defineAction({
   id: 'ai.prompts.test',
-  title: 'Test AI prompt',
+  title: 'Test agent prompt',
   description: 'Sends a prompt version (or text sent with the call) with a built-in sample through a part of Slatebox\'s binding (default: the prompt\'s own). Returns the request sent, the raw answer, whether that part could use it, the model, latency and cost. The answer is shown, never applied. Metered to the caller; 30 an hour per administrator. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -152,7 +152,7 @@ export const aiPromptsTest = defineAction({
 
 export const aiPromptsPublish = defineAction({
   id: 'ai.prompts.publish',
-  title: 'Publish AI prompt',
+  title: 'Publish agent prompt',
   description: 'Publishes a saved version of a prompt: its lint must pass, then the part\'s eval cases run on its binding\'s primary model. A failed case blocks the publish unless override is true, which the change history records. Every server serves it within seconds, unless a binding pins another version (pinned names it). Needs a reason. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -182,7 +182,7 @@ export const aiPromptsPublish = defineAction({
 
 export const aiPromptsRollback = defineAction({
   id: 'ai.prompts.rollback',
-  title: 'Roll back AI prompt',
+  title: 'Roll back agent prompt',
   description: 'Serves a version of a prompt that was live before again, or its built-in text (toVersion 0). An earlier version is checked as a publish is: its lint, then the part\'s eval cases; a failed case blocks unless override is true, which the change history records. A draft or suggestion is published, not rolled back to. Needs a reason. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',

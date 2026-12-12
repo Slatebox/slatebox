@@ -288,7 +288,9 @@ test('an infographic slate\'s item page names it and is its own canonical page, 
   // Restated (owner 2026-12-06): a person's slate has no page on the site, so its own page is canonical; Slatebox's own
   // slates keep the marketing copy.
   assert.match(libraryItemHead({ ...item, format: undefined }, where), /href="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12"/, 'a person\'s slate is its own canonical page')
-  assert.match(libraryItemHead({ ...item, format: undefined, origin: 'builtin' }, where), /href="https:\/\/slatebox\.test\/gallery\/remote-work-ab12\/"/, 'a Slatebox slate keeps the marketing copy as canonical')
+  // Restated (agent reach 2026-12-13): only once the site has built that page (its manifest lists it), never a 404
+  assert.match(libraryItemHead({ ...item, format: undefined, origin: 'builtin' }, { ...where, siteSlugs: new Set(['remote-work-ab12']) }), /href="https:\/\/slatebox\.test\/gallery\/remote-work-ab12\/"/, 'a Slatebox slate keeps the marketing copy as canonical')
+  assert.match(libraryItemHead({ ...item, format: undefined, origin: 'builtin' }, where), /href="https:\/\/app\.slatebox\.test\/library\/remote-work-ab12"/, 'a Slatebox slate the site has no page for yet is its own canonical page')
 })
 
 test('the pages: the card shows the badge and Play outside its link; Play opens the deck full screen; Share publishes an infographic as one', () => {

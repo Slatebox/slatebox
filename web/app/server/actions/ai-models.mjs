@@ -9,7 +9,7 @@ const MODEL_ID = { type: 'string', minLength: 3, maxLength: 260, description: 'A
 
 export const aiModelsSave = defineAction({
   id: 'ai.models.save',
-  title: 'Save AI models',
+  title: 'Save models',
   description:
     'Adds or changes models: the provider that serves each, its id and name, what it can do (tools, vision, json, images, reasoning), its longest answer, and its prices in dollars per million input and output tokens (or per image). Metering charges these prices from the next call; a model with no price is charged at the dearest known rate and shown as unpriced. status disabled keeps a model out of the parts of Slatebox. Administrators only.',
   toolset: 'admin',
@@ -42,7 +42,7 @@ export const aiModelsSave = defineAction({
 
 export const aiModelsRemove = defineAction({
   id: 'ai.models.remove',
-  title: 'Remove AI model',
+  title: 'Remove model',
   description: 'Removes a model. Refused while a part of Slatebox uses it (the answer names the parts). Needs a reason. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -70,7 +70,7 @@ export const aiModelsRemove = defineAction({
 
 export const aiModelsDiscover = defineAction({
   id: 'ai.models.discover',
-  title: 'Find AI models',
+  title: 'Find models',
   description:
     'Lists the models a provider reports (GET <address>/models, OpenAI-compatible providers), with its active key, to fill in the models. Writes nothing; the key goes only to the provider\'s own address, with no redirects. Administrators only.',
   toolset: 'admin',
@@ -94,7 +94,7 @@ export const aiModelsDiscover = defineAction({
 
 export const aiModelsTest = defineAction({
   id: 'ai.models.test',
-  title: 'Test AI model',
+  title: 'Test model',
   description: 'Sends one short request to a model with its provider\'s active key: whether it answers and calls tools. Writes nothing. Administrators only.',
   toolset: 'admin',
   kind: 'write',

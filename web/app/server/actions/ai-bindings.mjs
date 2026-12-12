@@ -12,7 +12,7 @@ const SURFACE = { type: 'string', enum: [...BINDABLE_SURFACES], description: 'Th
 
 export const aiBindingsList = defineAction({
   id: 'ai.bindings.list',
-  title: 'AI bindings',
+  title: 'Model bindings',
   description:
     'Lists every part of Slatebox that can be bound, with its choice (a model, use the default, or turned off) and what it resolves to now (provider, model and where that comes from). Administrators only.',
   toolset: 'admin',
@@ -31,7 +31,7 @@ export const aiBindingsList = defineAction({
 
 export const aiBindingsSet = defineAction({
   id: 'ai.bindings.set',
-  title: 'Set AI bindings',
+  title: 'Set model bindings',
   description:
     'Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers "turned off by your administrator"). With use model, fallback names a second model the part asks once when its own fails. A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only.',
   toolset: 'admin',

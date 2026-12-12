@@ -146,3 +146,57 @@ export async function describe(input = {}, { generated, instance } = {}) {
   }
   return describeClient(generated.manifest, input ?? {}, { instance: descriptor });
 }
+
+// ---- the index as text --------------------------------------------------------------------------------------------
+// `slatebox describe` with nothing asked, as text: the same index the MCP describe tool answers
+// (describeClient with no input: the rules, the limits, the example scripts, what it makes, then every area), in the
+// order a caller needs it. Before (CLI 0.7.0) it printed only the areas, alphabetically: account, agentTasks, then
+// 23 lines of model settings before slates, the area most callers need, at line 333; no rules, limits or examples.
+//
+// The areas most callers want come first (slates: diagrams, flows and mind maps; presentations; shapes; boards), then
+// the rest as the index lists them. Each method line stays "name  title", as before.
+
+/** The areas listed first, in this order; any not in the index is skipped. */
+export const FIRST_AREAS = Object.freeze(["slates", "presentations", "shapes", "components", "smartComponents", "infographics", "courses", "comments"]);
+
+const MAX_EXAMPLES = 3;
+const methodLine = (name, title) => `${name.padEnd(28)} ${title ?? ""}`.trimEnd();
+
+/** The index's areas with FIRST_AREAS first, the rest after in their own order. */
+export function orderedAreas(areas) {
+  const list = Array.isArray(areas) ? areas : [];
+  const first = FIRST_AREAS.map((name) => list.find((a) => a.area === name)).filter(Boolean);
+  return [...first, ...list.filter((a) => !FIRST_AREAS.includes(a.area))];
+}
+
+const limitsLine = (limits) =>
+  Object.entries(limits && typeof limits === "object" ? limits : {}).map(([key, value]) => `${key} ${value}`).join(", ");
+
+/**
+ * The index as text. `index` is describeClient's answer with no input; `titleOf(name)` the title of a method the
+ * index lists without one (a tool-only method: describe.js keeps the index in budget), so no line reads "undefined".
+ */
+export function describeIndexText(index, { titleOf = () => "" } = {}) {
+  const out = [];
+  out.push(`Slatebox client${index.contract ? ` (contract ${index.contract})` : ""}: what an exec script can call as \`slatebox.<area>.<method>(input)\`.`);
+  out.push("");
+  if (index.rules) out.push("Rules", String(index.rules), "");
+  const limits = limitsLine(index.limits);
+  if (limits) out.push("Limits", limits, "");
+  const examples = (Array.isArray(index.recipes) ? index.recipes : []).filter((r) => r && typeof r.code === "string").slice(0, MAX_EXAMPLES);
+  if (examples.length) {
+    out.push("Examples");
+    for (const example of examples) out.push(`// ${example.title ?? "Example"}`, example.code.trimEnd(), "");
+  }
+  const makes = Array.isArray(index.makes) ? index.makes : [];
+  if (makes.length) {
+    out.push("What it makes");
+    for (const make of makes) out.push(`- ${make.label}${make.say ? `: "${make.say}"` : ""}${make.methods?.length ? ` (${make.methods.join(", ")})` : ""}`);
+    out.push("");
+  }
+  const areas = orderedAreas(index.areas).map((a) =>
+    `# ${a.area}${a.purpose ? ": " + a.purpose : ""}\n` + Object.entries(a.methods || {}).map(([name, title]) => methodLine(name, title ?? titleOf(name))).join("\n"));
+  out.push(areas.join("\n\n"));
+  if (index.next) out.push("", String(index.next));
+  return out.join("\n") + "\n";
+}

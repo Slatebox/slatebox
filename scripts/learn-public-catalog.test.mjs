@@ -498,8 +498,10 @@ test('a course page\'s head: canonical on the site (Cloud) or itself (self-host)
   assert.equal(coursesAppHead('/courses/new?topic=x'), '<meta name="robots" content="noindex">')
   assert.equal(coursesAppHead('/coursesx'), '')
   assert.equal(coursesAppHead('/library/ai-2010-2026'), '')
-  // a component's head is as it was: the gallery's canonical
-  assert.match(libraryItemHead({ slug: 'retro', status: 'published', kind: 'component', origin: 'builtin', title: 'Retro', summary: '' }, cloud), /slatebox\.com\/gallery\/retro\//)
+  // a component's head: the gallery's canonical when the site has built its page (its manifest lists it), else its own
+  const retro = { slug: 'retro', status: 'published', kind: 'component', origin: 'builtin', title: 'Retro', summary: '' }
+  assert.match(libraryItemHead(retro, { ...cloud, siteSlugs: new Set(['retro']) }), /<link rel="canonical" href="https:\/\/slatebox\.com\/gallery\/retro\/">/)
+  assert.match(libraryItemHead(retro, cloud), /<link rel="canonical" href="https:\/\/app\.slatebox\.com\/library\/retro">/)
 })
 
 // ---- the /courses page's words and address ------------------------------------------------------------------------

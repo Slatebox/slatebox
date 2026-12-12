@@ -3,9 +3,10 @@
 //
 //   /library/<slug>      a <main id="sb-ssr"> in the served HTML: the item's title, description, outline (a course's
 //                        stops, a deck's step titles, a slate's notes, a component's lanes and cards), author, kind,
-//                        updated date and its Open a copy (or Start course) link. It is what a person reads while the
-//                        app loads (over the boot splash) and is hidden by CSS once the app has drawn the page itself
-//                        (html.sb-drawn, imports/api/client/page-drawn.mjs), so a person never sees it twice. With
+//                        updated date and its actions (itemActions: a deck's Play, a course's quick run, Open a
+//                        copy, as the app draws them). It is what a person reads while the app loads (over the
+//                        boot splash) and is hidden by CSS once the app has drawn the page itself (html.sb-drawn,
+//                        imports/api/client/page-drawn.mjs), so a person never sees it twice. With
 //                        scripts off, the splash steps aside and it reads as a page.
 //   /library             the same, listing the items (links), so a crawler finds each one.
 //   /courses             the public courses (links), read while the course catalog loads (not indexed: noindex).
@@ -22,6 +23,8 @@
 import { LISTED_KINDS, isIndexedItem, plainText, servedVersion } from '../../imports/api/common/library-model.mjs'
 import { courseAuthor, isIndexable, isOpenCourse } from '../../imports/api/common/learn/public-catalog.mjs'
 import { PAGE_LINE as COURSES_LINE, PAGE_TITLE as COURSES_TITLE } from '../../imports/ui/components/learn/catalog/catalogCopy.mjs'
+import { QUICK_WORDS, offersQuick, quickRunPath } from '../../imports/api/common/learn/course-quick.mjs'
+import { actionLabel, playPath } from '../../imports/ui/components/library/gallery/galleryCopy.mjs'
 
 export const CRAWL_PATHS = Object.freeze({ robots: '/robots.txt', sitemap: '/sitemap.xml', index: '/library/index.json' })
 export const OUTLINE_LIMITS = Object.freeze({ entries: 80, text: 200, groups: 24, llms: 100, page: 300 })
@@ -68,28 +71,51 @@ export const CRAWL_FIELDS = Object.freeze({
   publishedAt: 1, updatedAt: 1, publishedVersion: 1, pinnedVersion: 1, listing: 1, course: 1,
 })
 
-/** Where Open a copy goes: a course starts (its player), anything else opens a copy (galleryCopy.mjs's ?copy=1). */
-export const openUrl = (item, appOrigin) =>
-  item.kind === 'course' ? `${clean(appOrigin)}/library/${item.slug}/play` : `${clean(appOrigin)}/library/${item.slug}?copy=1`
-const openWords = (item) => (item.kind === 'course' ? 'Start course' : item.kind === 'component' ? 'Add to a slate' : 'Open a copy')
+/**
+ * The page's actions, first one first, the same as the app draws them (crawler and pre-hydrate actions match the app,
+ * 2026-12-13: agents, link unfurls and anyone who tapped during "Opening Slatebox…" got the heavier path):
+ *   presentation  Play (/library/<slug>/play: it plays right there, no copy, no sign-in), then Open a copy
+ *   course        with a quick run (`quick`: course-quick.mjs offersQuick) and settings.public.learn.quickFirst on
+ *                 (`quickFirst`), "Quick run, about 10 minutes" then Full course; with a quick run and it off, Full
+ *                 course then the quick run (coursePageModel.mjs courseActions); without one, Start course
+ *   component     Add to a slate; a slate or infographic, Open a copy (galleryCopy.mjs's ?copy=1)
+ * → [{ label, href }]
+ */
+export function itemActions(item, appOrigin, { quick = false, quickFirst = false } = {}) {
+  const app = clean(appOrigin)
+  const copy = { label: actionLabel(item.kind), href: `${app}/library/${item.slug}?copy=1` }
+  if (item.kind === 'presentation') return [{ label: 'Play', href: `${app}${playPath(item)}` }, copy]
+  if (item.kind !== 'course') return [copy]
+  const full = `${app}${playPath(item)}`
+  if (!quick) return [{ label: actionLabel('course'), href: full }]
+  const run = { label: QUICK_WORDS.offer, href: `${app}${quickRunPath(item.slug)}` }
+  const course = { label: QUICK_WORDS.full, href: full }
+  return quickFirst === true ? [run, course] : [course, run]
+}
+/** Where the page's first action goes (itemActions). */
+export const openUrl = (item, appOrigin, options) => itemActions(item, appOrigin, options)[0].href
 
 /**
- * The page search engines should list for an item: its page here, except where the item page names the marketing
- * site's copy as canonical (item-meta.mjs: Slatebox's own items and courses on Cloud; never a person's item or an
- * infographic). `siteOrigin` is null on a self-hosted server.
+ * The page search engines should list for an item: its page here, except where the marketing site has its own copy
+ * (Slatebox's own items and courses on Cloud; never a person's item). `siteOrigin` is null on a self-hosted server.
+ * A course's copy is the site's /courses/<slug>/. Anything else has a copy only when the site has built its gallery
+ * page: `siteSlugs` is the Set of slugs in the site's published manifest (site-gallery.mjs). A slug missing from it,
+ * or no manifest at all (null: it could not be read), is canonical here, so a canonical never names a page that
+ * answers 404 (agent reach 2026-12-13: 12 templates published after the site's last build pointed at 404s).
+ * item-meta.mjs names the same page in each item page's <link rel="canonical">.
  */
-export function canonicalUrl(item, { appOrigin, siteOrigin = null }) {
+export function canonicalUrl(item, { appOrigin, siteOrigin = null, siteSlugs = null }) {
   const page = `${clean(appOrigin)}/library/${item.slug}`
   const site = siteOrigin && item.origin !== 'user' ? clean(siteOrigin) : null
   if (!site) return page
   if (item.kind === 'course') return `${site}/courses/${item.slug}/`
-  return item.kind === 'infographic' ? page : `${site}/gallery/${item.slug}/`
+  return siteSlugs instanceof Set && siteSlugs.has(item.slug) ? `${site}/gallery/${item.slug}/` : page
 }
 /** Whether an entry's canonical page is this server's own (what this server's sitemap and IndexNow may list). */
 export const canonicalHere = (entry) => !entry?.canonical || entry.canonical === entry.url
 
 /** One crawlable item as the sitemap, index.json and llms.txt list it. */
-export function crawlEntry(item, { appOrigin, siteOrigin = null }) {
+export function crawlEntry(item, { appOrigin, siteOrigin = null, siteSlugs = null }) {
   const app = clean(appOrigin)
   return {
     slug: item.slug,
@@ -100,7 +126,7 @@ export function crawlEntry(item, { appOrigin, siteOrigin = null }) {
     summary: clip(item.summary || item.description || '', 400),
     author: authorOf(item),
     url: `${app}/library/${item.slug}`,
-    canonical: canonicalUrl(item, { appOrigin: app, siteOrigin }),
+    canonical: canonicalUrl(item, { appOrigin: app, siteOrigin, siteSlugs }),
     open: openUrl(item, app),
     updatedAt: iso(item.updatedAt) || iso(item.publishedAt),
     // what IndexNow compares: a new version, new words or a new place in the index is news to a search engine
@@ -109,8 +135,8 @@ export function crawlEntry(item, { appOrigin, siteOrigin = null }) {
 }
 
 /** The crawlable items among `items`, as entries, newest first. */
-export function crawlEntries(items, { appOrigin, siteOrigin = null }) {
-  return (items || []).filter(isCrawlable).map((item) => crawlEntry(item, { appOrigin, siteOrigin }))
+export function crawlEntries(items, { appOrigin, siteOrigin = null, siteSlugs = null }) {
+  return (items || []).filter(isCrawlable).map((item) => crawlEntry(item, { appOrigin, siteOrigin, siteSlugs }))
     .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || a.slug.localeCompare(b.slug))
 }
 
@@ -157,9 +183,10 @@ function limitGroups(groups) {
 }
 
 /**
- * What an item holds, in plain words: → { label, groups: [{ title, entries: [text] }] }, or null when there is nothing
- * to say. `content` is its served version's content.
- *   course        its stops (script steps' titles), under each section (era) title
+ * What an item holds, in plain words: → { label, groups: [{ title, entries: [text] }], quick? }, or null when there is
+ * nothing to say. `content` is its served version's content.
+ *   course        its stops (script steps' titles), under each section (era) title; quick: true when it offers a
+ *                 quick run (its page's actions, itemActions)
  *   presentation  its step titles (the headline, title or kicker, else the first sentence it tells, else its note)
  *   component     its lanes, each with its cards
  *   slate         its notes' text (an infographic's too), each once
@@ -177,7 +204,8 @@ export function itemOutline(item, content) {
         .filter((group) => group.entries.length)
       const loose = steps.filter((s) => !known.has(s.era)).map((s) => clip(s.title, OUTLINE_LIMITS.text))
       if (loose.length) groups.push({ title: null, entries: loose })
-      out = { label: 'Course stops', groups }
+      // a course that offers a quick run (course-quick.mjs): its page leads with it as the app does (itemActions)
+      out = { label: 'Course stops', groups, ...(offersQuick(script) && { quick: true }) }
     } else if (Array.isArray(content.course?.path)) {
       out = { label: 'Course stops', groups: [{ title: null, entries: content.course.path.map((s) => clip(s?.title ?? '', OUTLINE_LIMITS.text)) }] }
     }
@@ -206,12 +234,13 @@ export function itemOutline(item, content) {
   }
   if (!out) return null
   const groups = limitGroups(out.groups)
-  return groups.some((group) => group.entries.length || group.title) ? { label: out.label, groups } : null
+  return groups.some((group) => group.entries.length || group.title) ? { label: out.label, groups, ...(out.quick && { quick: true }) } : null
 }
 
 /** The fields of a version's content itemOutline reads (a version is up to 240 KB; this is far less). */
 export const OUTLINE_FIELDS = Object.freeze({
   'content.kind': 1, 'content.script.eras': 1, 'content.script.steps.title': 1, 'content.script.steps.era': 1, 'content.script.v': 1,
+  'content.script.steps.quick': 1, 'content.script.steps.kind': 1,
   'content.course.path.title': 1, 'content.slate.nodes.options.id': 1, 'content.slate.nodes.options.text': 1,
   'content.deck.direction.steps': 1, 'content.deck.deck.steps': 1, 'content.deck.viewpoints': 1, 'content.workshop.lanes': 1,
   'content.workshop.cards.label': 1, 'content.workshop.cards.laneId': 1,
@@ -231,6 +260,8 @@ export const SSR_STYLE = '<style>#sb-ssr{position:fixed;inset:0;z-index:2;overfl
   + '#sb-ssr .sb-ssr-kind{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:#53685b}#sb-ssr.sb-dark .sb-ssr-kind{color:#bdcdbd}'
   + '#sb-ssr .sb-ssr-lead{font-size:18px}#sb-ssr a{color:inherit}'
   + '#sb-ssr a.sb-ssr-open{display:inline-block;margin:12px 0;padding:10px 18px;border-radius:8px;background:#223e32;color:#fff;text-decoration:none}'
+  + '#sb-ssr a.sb-ssr-more{display:inline-block;margin:12px 0 12px 8px;padding:8px 16px;border-radius:8px;border:2px solid #223e32;text-decoration:none}'
+  + '#sb-ssr.sb-dark a.sb-ssr-more{border-color:#bdcdbd}'
   + 'html.sb-drawn #sb-ssr{display:none}</style>'
   + '<noscript><style>#sb-boot{display:none}#sb-ssr{position:static;overflow:visible}</style></noscript>'
 
@@ -239,9 +270,11 @@ export const SSR_SCRIPT = '<script>(function(){try{var el=document.getElementByI
   + 'if(el&&localStorage.getItem("mui-mode")==="dark")el.className="sb-dark"}catch(e){}})()</script>'
 
 /**
- * The <main> of an item's page. → '' for anything not readable. `outline` is itemOutline's answer (or null).
+ * The <main> of an item's page. → '' for anything not readable. `outline` is itemOutline's answer (or null); its
+ * `quick` (a course that offers a quick run) and `quickFirst` (settings.public.learn.quickFirst) choose the course's
+ * actions (itemActions).
  */
-export function itemMainHtml(item, { appOrigin, outline = null }) {
+export function itemMainHtml(item, { appOrigin, outline = null, quickFirst = false }) {
   if (!isReadable(item)) return ''
   const app = clean(appOrigin)
   const summary = clip(item.summary || '', 600)
@@ -253,7 +286,8 @@ export function itemMainHtml(item, { appOrigin, outline = null }) {
     summary ? `<p class="sb-ssr-lead">${esc(summary)}</p>` : '',
     description ? `<p>${esc(description)}</p>` : '',
     `<p>By ${esc(authorOf(item))}${updated ? ` · Updated <time datetime="${updated}">${updated.slice(0, 10)}</time>` : ''} · Free to use and change</p>`,
-    `<p><a class="sb-ssr-open" href="${esc(openUrl(item, app))}">${openWords(item)}</a></p>`,
+    `<p>${itemActions(item, app, { quick: outline?.quick === true, quickFirst }).map((action, i) =>
+      `<a class="${i ? 'sb-ssr-more' : 'sb-ssr-open'}" href="${esc(action.href)}">${esc(action.label)}</a>`).join(' ')}</p>`,
   ]
   if (outline?.groups?.length) {
     parts.push(`<section aria-label="${esc(outline.label)}"><h2>${esc(outline.label)}</h2>`)
@@ -306,6 +340,7 @@ export function coursesMainHtml(entries) {
  */
 export function itemJsonLd(item, { appOrigin, canonical = null, outline = null }) {
   const app = clean(appOrigin)
+  const [first] = itemActions(item, app)
   const page = `${app}/library/${item.slug}`
   const builtin = item.origin === 'builtin'
   const parts = (outline?.groups || []).flatMap((group) => group.entries).slice(0, 40)
@@ -325,7 +360,7 @@ export function itemJsonLd(item, { appOrigin, canonical = null, outline = null }
     ...(iso(item.publishedAt) && { datePublished: iso(item.publishedAt) }),
     ...(iso(item.updatedAt) && { dateModified: iso(item.updatedAt) }),
     ...(parts.length && { hasPart: parts.map((name, i) => ({ '@type': 'CreativeWork', position: i + 1, name })) }),
-    potentialAction: { '@type': 'UseAction', name: openWords(item), target: openUrl(item, app) },
+    potentialAction: { '@type': 'UseAction', name: first.label, target: first.href },
   }
 }
 

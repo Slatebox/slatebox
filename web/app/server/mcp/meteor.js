@@ -7,7 +7,8 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import apiTokenService from '../api-token-auth.mjs'
 import { principalFromToken } from '../actions/principal.mjs'
-import { CONTRACT_VERSION } from '../actions/registry.mjs'
+// the slatebox-mcp release this server matches (scripts/release.mjs moves it with packages/slatebox-mcp/package.json)
+import mcpRelease from './mcp-release.json'
 import { listedManifest, renderExecTool } from '../actions/client-render.mjs'
 import { deps, exec, registry } from '../actions/mount'
 import { drawnSlate } from '../actions/slate-view.mjs'
@@ -56,7 +57,9 @@ export function mountMcp(app) {
       resourceMetadata: oauth.urls.directoryResourceMetadata,
     },
     appOrigin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),
-    version: CONTRACT_VERSION,
+    // serverInfo.version (initialize and the server card): the slatebox-mcp release, as the stdio package says it
+    // (directories show it as the server's version; it was the contract's "1.0")
+    version: mcpRelease.version,
     // The one option, SLATEBOX_MCP_TYPED_TOOLS: core (the default, about ten typed tools), all or off (exec and
     // describe only), read by the endpoint (an unknown value is core). A connection may ask with /mcp?tools=.
     // exec and describe are always listed, and every typed tool answers tools/call in every state.

@@ -26,7 +26,7 @@ async function personOnly(principal, deps, action, provider) {
 
 export const aiKeysList = defineAction({
   id: 'ai.keys.list',
-  title: 'AI keys',
+  title: 'Model keys',
   description: 'Lists the server\'s provider keys (or one provider\'s): which key each is (a fingerprint), whether it is active, standby or revoked, who added it and when, and when it was last tested and last used. Never a key. Administrators only.',
   toolset: 'admin',
   kind: 'read',
@@ -44,7 +44,7 @@ export const aiKeysList = defineAction({
 
 export const aiKeysAdd = defineAction({
   id: 'ai.keys.add',
-  title: 'Add AI key',
+  title: 'Add model key',
   description: 'Saves a provider\'s key, encrypted. It becomes the active key when the provider has none (or activate is true: the key that was active is revoked), else it waits as standby. A key saved before, even a revoked one, is refused. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -74,7 +74,7 @@ export const aiKeysAdd = defineAction({
 
 export const aiKeysTest = defineAction({
   id: 'ai.keys.test',
-  title: 'Test AI key',
+  title: 'Test model key',
   description: 'Tests a saved key (id) or one not yet saved (provider and apiKey): whether the provider is reached, takes the key, and its model answers and calls tools. A saved key keeps the outcome (last tested). Saves nothing else. The key goes only to the provider\'s own address. An unsaved key is a person\'s test. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -104,7 +104,7 @@ export const aiKeysTest = defineAction({
 
 export const aiKeysActivate = defineAction({
   id: 'ai.keys.activate',
-  title: 'Switch to AI key',
+  title: 'Switch to model key',
   description: 'Makes a standby key the provider\'s active key; the key that was active is revoked at once. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -131,7 +131,7 @@ export const aiKeysActivate = defineAction({
 
 export const aiKeysRotate = defineAction({
   id: 'ai.keys.rotate',
-  title: 'Replace AI key',
+  title: 'Replace model key',
   description: 'Replaces a provider\'s key: the new key is saved, tested, and switched to only when the test passes; the old key is then revoked at once. A failing test keeps the new key as standby and says why. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -162,7 +162,7 @@ export const aiKeysRotate = defineAction({
 
 export const aiKeysRevoke = defineAction({
   id: 'ai.keys.revoke',
-  title: 'Revoke AI key',
+  title: 'Revoke model key',
   description: 'Revokes a key: nothing is sent with it again and its encrypted copy is wiped; the record (fingerprint, who, when) stays. Revoking the active key leaves the provider with no key until one is added. Needs a reason. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',
@@ -190,7 +190,7 @@ export const aiKeysRevoke = defineAction({
 
 export const aiKeysRemove = defineAction({
   id: 'ai.keys.remove',
-  title: 'Delete AI key',
+  title: 'Delete model key',
   description: 'Deletes the record of a standby or revoked key. An active key is revoked first. Needs a reason. A person only. Administrators only.',
   toolset: 'admin',
   kind: 'write',

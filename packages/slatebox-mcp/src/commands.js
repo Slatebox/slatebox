@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { apiOrigin, createClient, DEFAULT_ORIGIN, SlateboxError, UsageError } from "./client/index.js";
 import { runLocal, runRemote, summaryLine, withoutViewTokens } from "./exec/index.js";
 import { ExecInputError, validateExecInput } from "./exec/result.js";
-import { describe } from "./describe.js";
+import { describe, describeIndexText } from "./describe.js";
 import { defaultGenerated, generatedFor } from "./generated.js";
 import { runCourse } from "./course.js";
 
@@ -144,8 +144,8 @@ async function main(argv, io) {
     const input = Object.fromEntries(Object.entries({ query: args.query, area: args.area, methods: args.methods }).filter(([, v]) => v !== undefined));
     const out = await describe(input, { generated });
     if (args.json) io.stdout.write(JSON.stringify(out, null, 2) + "\n");
-    else if (out.areas)
-      io.stdout.write(out.areas.map((a) => `# ${a.area}${a.purpose ? ": " + a.purpose : ""}\n` + Object.entries(a.methods).map(([name, title]) => `${name.padEnd(28)} ${title ?? generated.methods.get(name)?.title ?? ""}`.trimEnd()).join("\n")).join("\n\n") + "\n");
+    // nothing asked: the MCP describe index as text (rules, limits, examples, what it makes, then the areas, slates first)
+    else if (out.areas) io.stdout.write(describeIndexText(out, { titleOf: (name) => generated.methods.get(name)?.title ?? "" }));
     else if (out.methods.some((m) => m.dts)) io.stdout.write(out.methods.map((m) => m.dts).join("\n\n") + "\n\n" + out.types + "\n" + (out.more ? `\n${out.next}\n${out.more.join(" ")}\n` : ""));
     // A tool-only method's index entry carries no title (describe.js keeps the index in budget); the listing takes it
     // from the client itself, so no line reads "undefined".

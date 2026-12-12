@@ -7,7 +7,7 @@ changelog, and all three follow [Semantic Versioning 2.0](https://semver.org/spe
 | --- | --- | --- | --- | --- |
 | **Slatebox**: the app (app.slatebox.com) and the self-host image | `ghcr.io/slatebox/slatebox:X.Y.Z` | root `package.json` | `vX.Y.Z` | [CHANGELOG.md](../CHANGELOG.md) |
 | **slatebox**: the installer and CLI (`npx slatebox`) | npm [`slatebox`](https://www.npmjs.com/package/slatebox) | `packages/slatebox/package.json` | `slatebox@X.Y.Z` | [packages/slatebox/CHANGELOG.md](../packages/slatebox/CHANGELOG.md) |
-| **slatebox-mcp**: the MCP server and its local CLI | npm [`slatebox-mcp`](https://www.npmjs.com/package/slatebox-mcp), the MCP registry (`server.json`) | `packages/slatebox-mcp/package.json` and `server.json` | `slatebox-mcp@X.Y.Z` | [packages/slatebox-mcp/CHANGELOG.md](../packages/slatebox-mcp/CHANGELOG.md) |
+| **slatebox-mcp**: the MCP server and its local CLI | npm [`slatebox-mcp`](https://www.npmjs.com/package/slatebox-mcp), the MCP registry (`server.json`) | `packages/slatebox-mcp/package.json` and `server.json` (and `web/app/server/mcp/mcp-release.json`, the hosted server's `serverInfo.version`) | `slatebox-mcp@X.Y.Z` | [packages/slatebox-mcp/CHANGELOG.md](../packages/slatebox-mcp/CHANGELOG.md) |
 
 `packages/create-slatebox` follows `slatebox`: the release script moves its pin and its patch
 version with every `slatebox` release. The installer runs one exact `slatebox-mcp`, so every

@@ -18,9 +18,10 @@ import { seedShowcase } from '../web/app/server/library/showcase.mjs'
 import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
 import { llmsText, mountAgentDiscovery } from '../web/app/server/mcp/agent-discovery.mjs'
 import {
-  CRAWL_PATHS, SSR_SCRIPT, coursesMainHtml, crawlCandidates, crawlEntries, isCrawlable, itemMainHtml, itemOutline, libraryIndexJson,
-  libraryIndexMainHtml, llmsLibrarySection, mountLibraryCrawl, robotsText, sitemapXml,
+  CRAWL_PATHS, OUTLINE_FIELDS, SSR_SCRIPT, canonicalUrl, coursesMainHtml, crawlCandidates, crawlEntries, isCrawlable, itemActions, itemMainHtml, itemOutline,
+  libraryIndexJson, libraryIndexMainHtml, llmsLibrarySection, mountLibraryCrawl, robotsText, sitemapXml,
 } from '../web/app/server/seo/library-crawl.mjs'
+import { SITE_GALLERY_LIMITS, SITE_MANIFEST_PATH, createSiteGallery, gallerySlugs } from '../web/app/server/seo/site-gallery.mjs'
 import { PAGE_LINE as COURSES_LINE, PAGE_TITLE as COURSES_TITLE } from '../web/app/imports/ui/components/learn/catalog/catalogCopy.mjs'
 import {
   INDEXNOW_ENDPOINT, INDEXNOW_ROW, configuredKey, createIndexNow, ensureIndexNowKey, indexNowOn, keyFilePath, mountIndexNowKey,
@@ -63,23 +64,27 @@ async function makeWorld() {
   await userItem({ _id: 'u-course', kind: 'course', slug: 'black-holes', title: 'Black holes', status: 'published', course: { visibility: 'public', indexable: false } })
   await userItem({ _id: 'u-int', kind: 'integration', slug: 'some-mcp', title: 'Some MCP', status: 'published' })
   const catalog = createPublicCatalog({ items, versions, scenes: SCENES, appOrigin: () => APP, siteOrigin: () => SITE, now: () => NOW, cacheMs: 0 })
-  return { items, versions, catalog }
+  // the site's manifest when its gallery build has caught up: every non-course item (gallerySlugs' rule)
+  const siteSlugs = gallerySlugs({ items: await items.find({}).toArray() })
+  return { items, versions, catalog, siteSlugs }
 }
 
 // The page as server/startup.js serves /library/<slug>: the head it appends and the <main> it appends to the body.
-async function servePage(world, slug) {
+// `siteSlugs` is what the site's manifest lists (site-gallery.mjs); by default every item the world holds, as when the
+// site's gallery build has caught up.
+async function servePage(world, slug, { siteSlugs = world.siteSlugs, quickFirst = false } = {}) {
   const item = await world.items.findOne({ slug, status: 'published' })
   const coursePage = item?.kind === 'course' ? await world.catalog.page(null, { slug }).catch(() => null) : null
   const version = item ? await world.versions.findOne({ itemId: item._id, n: item.pinnedVersion || item.publishedVersion }) : null
   const outline = item ? itemOutline(item, version?.content) : null
-  const head = libraryItemHead(item, { appOrigin: APP, siteOrigin: SITE, coursePage, outline })
-  const body = item ? itemMainHtml(item, { appOrigin: APP, outline }) : ''
+  const head = libraryItemHead(item, { appOrigin: APP, siteOrigin: SITE, siteSlugs, coursePage, outline })
+  const body = item ? itemMainHtml(item, { appOrigin: APP, outline, quickFirst }) : ''
   return { item, head, body, outline }
 }
 
 const OFF_LIMITS = ['secret-draft', 'team-only', 'taken-down', 'my-new-deck', 'link-only-deck', 'kept-link-only', 'black-holes', 'some-mcp']
 
-test('a seeded course page carries its stops, author, Start course link and Course JSON-LD (free, online) without JavaScript', async () => {
+test('a seeded course page carries its stops, author, its course actions and Course JSON-LD (free, online) without JavaScript', async () => {
   const world = await makeWorld()
   const { item, head, body, outline } = await servePage(world, AI.slug)
   assert.equal(outline.label, 'Course stops')
@@ -93,7 +98,9 @@ test('a seeded course page carries its stops, author, Start course link and Cour
   assert.match(body, /Free course · Slatebox library/)
   assert.match(body, /By Slatebox/)
   assert.match(body, /Updated <time datetime="\d{4}-\d\d-\d\dT/)
-  assert.ok(body.includes(`href="${APP}/library/${AI.slug}/play">Start course</a>`))
+  // it offers a quick run, so (quickFirst off) the app's buttons: Full course, then the quick run
+  assert.equal(outline.quick, true)
+  assert.ok(body.includes(`<a class="sb-ssr-open" href="${APP}/library/${AI.slug}/play">Full course</a> <a class="sb-ssr-more" href="${APP}/library/${AI.slug}/play?run=quick">Quick run, about 10 minutes</a>`), body)
   const [ld] = jsonLdOf(head)
   assert.equal(ld['@type'], 'Course')
   assert.equal(ld.hasCourseInstance['@type'], 'CourseInstance')
@@ -103,7 +110,7 @@ test('a seeded course page carries its stops, author, Start course link and Cour
   assert.match(head, new RegExp(`<link rel="canonical" href="${SITE}/courses/${AI.slug}/">`))
 })
 
-test('a seeded deck page carries its step titles, Open a copy and PresentationDigitalDocument JSON-LD', async () => {
+test('a seeded deck page carries its step titles, Play then Open a copy, and PresentationDigitalDocument JSON-LD', async () => {
   const world = await makeWorld()
   const { head, body, outline } = await servePage(world, 'launch-war-room')
   assert.equal(outline.label, 'Steps')
@@ -111,14 +118,15 @@ test('a seeded deck page carries its step titles, Open a copy and PresentationDi
   assert.ok(steps.length >= 3)
   assert.ok(steps.every((step) => step && step.length <= 200))
   for (const step of steps) assert.ok(body.includes(`<li>${step.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')}</li>`), step)
-  assert.ok(body.includes(`href="${APP}/library/launch-war-room?copy=1">Open a copy</a>`))
+  // a presentation plays right there, no copy and no sign-in (LibraryItem.jsx): Play leads, Open a copy follows
+  assert.ok(body.includes(`<a class="sb-ssr-open" href="${APP}/library/launch-war-room/play">Play</a> <a class="sb-ssr-more" href="${APP}/library/launch-war-room?copy=1">Open a copy</a>`), body)
   assert.match(body, /Presentation · Slatebox library/)
   const [ld] = jsonLdOf(head)
   assert.equal(ld['@type'], 'PresentationDigitalDocument')
   assert.equal(ld.author.name, 'Slatebox')
   assert.equal(ld.isAccessibleForFree, true)
   assert.deepEqual(ld.hasPart.map((part) => part.name), steps.slice(0, 40))
-  assert.equal(ld.potentialAction.target, `${APP}/library/launch-war-room?copy=1`)
+  assert.deepEqual(ld.potentialAction, { '@type': 'UseAction', name: 'Play', target: `${APP}/library/launch-war-room/play` })
   assert.match(head, /<link rel="canonical" href="https:\/\/slatebox\.com\/gallery\/launch-war-room\/">/)
 })
 
@@ -222,7 +230,7 @@ test('/sitemap.xml lists /library and every crawlable item, never a private, lin
 test('on Cloud the sitemap and IndexNow list only pages whose canonical is here; index.json names each canonical page', async () => {
   const world = await makeWorld()
   const items = await world.items.find(crawlCandidates()).toArray()
-  const entries = crawlEntries(items, { appOrigin: APP, siteOrigin: SITE })
+  const entries = crawlEntries(items, { appOrigin: APP, siteOrigin: SITE, siteSlugs: world.siteSlugs })
   // each entry's canonical is the one its own page's <link rel="canonical"> names (item-meta.mjs)
   for (const entry of entries) {
     const { head } = await servePage(world, entry.slug)
@@ -450,4 +458,160 @@ test('sign in, sign up and one-time sign-in links say noindex in the served head
   assert.match(block[1], /appendDefaults\(sink\)/)
   assert.match(block[1], /<meta name="robots" content="noindex">/)
   assert.match(block[1], /return/)
+})
+
+// ---- agent reach 2026-12-13: canonical only to a site page that exists; the page's actions match the app -----------
+
+// A built-in template published after the site's last gallery build (as raci-chart, swot-analysis and ten more were on
+// 2026-12-11): its canonical named https://slatebox.com/gallery/<slug>/, which answered 404, so both pages were dropped.
+async function withTemplate(world) {
+  await world.items.insertOne({ _id: 'b-raci', kind: 'slate', origin: 'builtin', slug: 'raci-chart', title: 'RACI chart', summary: 'Who does what.', status: 'published', publishedVersion: 1, publishedAt: new Date(NOW - DAY), updatedAt: new Date(NOW - DAY) })
+  return world
+}
+
+test('a manifest without the slug: the item is canonical here and in this sitemap; with it: the site page, and not in this sitemap', async () => {
+  const world = await withTemplate(await makeWorld())
+  const items = await world.items.find(crawlCandidates()).toArray()
+  const lacking = new Set([...world.siteSlugs].filter((slug) => slug !== 'raci-chart'))
+  const having = new Set([...lacking, 'raci-chart'])
+  // the site has not built raci-chart's page yet
+  {
+    const entries = crawlEntries(items, { appOrigin: APP, siteOrigin: SITE, siteSlugs: lacking })
+    const raci = entries.find((entry) => entry.slug === 'raci-chart')
+    assert.equal(raci.canonical, `${APP}/library/raci-chart`)
+    assert.ok(sitemapXml(entries, { appOrigin: APP }).includes(`<loc>${APP}/library/raci-chart</loc>`))
+    const { head } = await servePage(world, 'raci-chart', { siteSlugs: lacking })
+    assert.ok(head.includes(`<link rel="canonical" href="${APP}/library/raci-chart">`), head)
+    assert.ok(!head.includes('slatebox.com/gallery/raci-chart'))
+    // the deck the site does have stays canonical there
+    assert.equal(entries.find((entry) => entry.slug === 'launch-war-room').canonical, `${SITE}/gallery/launch-war-room/`)
+  }
+  // the site's gallery has raci-chart
+  {
+    const entries = crawlEntries(items, { appOrigin: APP, siteOrigin: SITE, siteSlugs: having })
+    assert.equal(entries.find((entry) => entry.slug === 'raci-chart').canonical, `${SITE}/gallery/raci-chart/`)
+    assert.ok(!sitemapXml(entries, { appOrigin: APP }).includes(`/library/raci-chart<`))
+    const { head } = await servePage(world, 'raci-chart', { siteSlugs: having })
+    assert.ok(head.includes(`<link rel="canonical" href="${SITE}/gallery/raci-chart/">`), head)
+  }
+  // the manifest could not be read (null): every gallery item is canonical here, never a guess at the site
+  {
+    const entries = crawlEntries(items, { appOrigin: APP, siteOrigin: SITE, siteSlugs: null })
+    for (const entry of entries.filter((e) => e.kind !== 'course')) assert.equal(entry.canonical, entry.url, entry.slug)
+    const xml = sitemapXml(entries, { appOrigin: APP })
+    for (const slug of ['raci-chart', 'launch-war-room']) assert.ok(xml.includes(`<loc>${APP}/library/${slug}</loc>`), slug)
+    const { head } = await servePage(world, 'launch-war-room', { siteSlugs: null })
+    assert.ok(head.includes(`<link rel="canonical" href="${APP}/library/launch-war-room">`))
+    const [ld] = jsonLdOf(head)
+    assert.equal(ld.url, `${APP}/library/launch-war-room`, 'the JSON-LD names the same page')
+  }
+  // a course keeps its own site page (/courses/<slug>/, not in the gallery manifest); a person's item is always here
+  const item = items.find((row) => row.slug === AI.slug)
+  assert.equal(canonicalUrl(item, { appOrigin: APP, siteOrigin: SITE, siteSlugs: null }), `${SITE}/courses/${AI.slug}/`)
+  const mine = items.find((row) => row.slug === 'sprint-retro')
+  assert.equal(canonicalUrl(mine, { appOrigin: APP, siteOrigin: SITE, siteSlugs: new Set(['sprint-retro']) }), `${APP}/library/sprint-retro`)
+  // a self-hosted server has no site: everything here, whatever a manifest says
+  assert.equal(canonicalUrl(items.find((row) => row.slug === 'raci-chart'), { appOrigin: APP, siteOrigin: null, siteSlugs: having }), `${APP}/library/raci-chart`)
+})
+
+test('an infographic is canonical to the site only when the site lists it, here otherwise', async () => {
+  const info = { _id: 'i1', kind: 'slate', format: 'infographic', origin: 'builtin', slug: 'remote-work-facts', title: 'Remote work facts', status: 'published' }
+  const at = { appOrigin: APP, siteOrigin: SITE }
+  assert.match(libraryItemHead(info, { ...at, siteSlugs: new Set() }), new RegExp(`<link rel="canonical" href="${APP}/library/remote-work-facts">`))
+  assert.match(libraryItemHead(info, { ...at, siteSlugs: new Set(['remote-work-facts']) }), new RegExp(`<link rel="canonical" href="${SITE}/gallery/remote-work-facts/">`))
+  assert.equal(canonicalUrl(info, { ...at, siteSlugs: null }), `${APP}/library/remote-work-facts`)
+})
+
+test("the page's actions match the app: a deck's Play, a course's quick run first with quickFirst on, Full course first with it off", async () => {
+  const world = await makeWorld()
+  const deck = await world.items.findOne({ slug: 'launch-war-room' })
+  assert.deepEqual(itemActions(deck, APP), [{ label: 'Play', href: `${APP}/library/launch-war-room/play` }, { label: 'Open a copy', href: `${APP}/library/launch-war-room?copy=1` }])
+  // the course offers a quick run (its script marks one): quickFirst on, the quick run leads
+  const on = await servePage(world, AI.slug, { quickFirst: true })
+  assert.ok(on.body.includes(`<a class="sb-ssr-open" href="${APP}/library/${AI.slug}/play?run=quick">Quick run, about 10 minutes</a> <a class="sb-ssr-more" href="${APP}/library/${AI.slug}/play">Full course</a>`), on.body)
+  const off = await servePage(world, AI.slug, { quickFirst: false })
+  assert.match(off.body, new RegExp(`<a class="sb-ssr-open" href="${APP}/library/${AI.slug}/play">Full course</a>`))
+  // only a true switch turns it on (course-quick.mjs quickFirst); a course without a quick run starts as before
+  const course = await world.items.findOne({ slug: AI.slug })
+  assert.equal(itemActions(course, APP, { quick: true, quickFirst: 'true' })[0].label, 'Full course')
+  assert.deepEqual(itemActions(course, APP, { quick: false, quickFirst: true }), [{ label: 'Start course', href: `${APP}/library/${AI.slug}/play` }])
+  // a component adds to a slate; a slate opens a copy (one action each)
+  assert.deepEqual(itemActions({ kind: 'component', slug: 'retro' }, APP), [{ label: 'Add to a slate', href: `${APP}/library/retro?copy=1` }])
+  assert.deepEqual(itemActions({ kind: 'slate', slug: 'map' }, `${APP}/`), [{ label: 'Open a copy', href: `${APP}/library/map?copy=1` }])
+  // index.json's open is the first action (a deck plays)
+  const entries = crawlEntries(await world.items.find(crawlCandidates()).toArray(), { appOrigin: APP })
+  assert.equal(entries.find((entry) => entry.slug === 'launch-war-room').open, `${APP}/library/launch-war-room/play`)
+  // the server reads what the quick run needs with the outline (no second read), and the switch from the settings
+  assert.equal(OUTLINE_FIELDS['content.script.steps.quick'], 1)
+  assert.equal(OUTLINE_FIELDS['content.script.steps.kind'], 1)
+  const startup = read('web/app/server/startup.js')
+  assert.match(startup, /itemMainHtml\(item, \{ appOrigin, outline, quickFirst: quickFirst\(Meteor\.settings\) \}\)/)
+  assert.match(startup, /const siteSlugs = item && siteOrigin \? await siteGallery\.slugs\(\)\.catch\(\(\) => null\) : null/)
+  assert.match(startup, /libraryItemHead\(item, \{ appOrigin, siteOrigin, siteSlugs,/)
+  assert.match(read('web/app/server/seo/meteor.js'), /crawlEntries\(items, \{ appOrigin: appOrigin\(\), siteOrigin: siteOrigin\(\), siteSlugs \}\)/)
+})
+
+test("the site manifest reader: its gallery slugs, kept ten minutes, the last answer while it rereads, null when it cannot be read", async () => {
+  // gallerySlugs: every item but courses, with the site's slug rule; not a manifest → null
+  assert.deepEqual([...gallerySlugs({ items: [{ slug: 'raci-chart', kind: 'slate' }, { slug: 'ai-2010-2026', kind: 'course' }, { slug: 'Bad Slug', kind: 'slate' }, { slug: 7 }, null, { slug: 'retro', kind: 'component' }] })], ['raci-chart', 'retro'])
+  assert.equal(gallerySlugs({}), null)
+  assert.equal(gallerySlugs(null), null)
+  assert.equal(SITE_GALLERY_LIMITS.ttlMs, 10 * 60_000)
+
+  let clock = 0
+  const asked = []
+  let answer = () => new Response(JSON.stringify({ items: [{ slug: 'launch-war-room', kind: 'presentation' }] }), { status: 200 })
+  const reader = createSiteGallery({ siteOrigin: () => `${SITE}/`, fetch: async (url, init) => { asked.push({ url, init }); return answer() }, now: () => clock })
+  assert.deepEqual([...await reader.slugs()], ['launch-war-room'])
+  assert.equal(asked[0].url, `${SITE}${SITE_MANIFEST_PATH}`)
+  assert.ok(asked[0].init.signal, 'a read that hangs is cut off')
+  // within ten minutes: no second read; two callers at once share one
+  clock = 9 * 60_000
+  await Promise.all([reader.slugs(), reader.slugs()])
+  assert.equal(asked.length, 1)
+  // past ten minutes: the last answer at once, a new read behind it
+  answer = () => new Response(JSON.stringify({ items: [{ slug: 'launch-war-room', kind: 'presentation' }, { slug: 'raci-chart', kind: 'slate' }] }), { status: 200 })
+  clock = 11 * 60_000
+  assert.deepEqual([...await reader.slugs()], ['launch-war-room'])
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(asked.length, 2)
+  assert.deepEqual([...await reader.slugs()], ['launch-war-room', 'raci-chart'])
+  // the site down (an error, a 404, a page that is not the manifest): null, retried after a minute, not on every page
+  for (const broken of [() => { throw new Error('offline') }, () => new Response('nope', { status: 404 }), () => new Response('<html>', { status: 200 })]) {
+    let c = 0
+    const n = []
+    const down = createSiteGallery({ siteOrigin: () => SITE, fetch: async (url) => { n.push(url); return broken() }, now: () => c })
+    assert.equal(await down.slugs(), null)
+    assert.equal(await down.slugs(), null)
+    assert.equal(n.length, 1)
+    c = SITE_GALLERY_LIMITS.failMs + 1
+    await down.slugs()
+    assert.equal(n.length, 2)
+  }
+  // after a failed read, the retry runs behind a null answer: a site that hangs never holds an item page
+  {
+    let c = 0
+    let hang = false
+    const n = []
+    const slow = createSiteGallery({ siteOrigin: () => SITE, now: () => c,
+      fetch: (url) => { n.push(url); return hang ? new Promise(() => {}) : Promise.reject(new Error('offline')) } })
+    assert.equal(await slow.slugs(), null)
+    hang = true
+    c = SITE_GALLERY_LIMITS.failMs + 1
+    const answer = await Promise.race([slow.slugs(), new Promise((resolve) => setTimeout(() => resolve('waited'), 200))])
+    assert.equal(answer, null, 'answered at once, not after the read')
+    assert.equal(n.length, 2, 'the retry was started')
+  }
+  // long past its time (over twenty minutes), a failed reread means null: never an old list kept forever
+  answer = () => { throw new Error('offline') }
+  clock = 60 * 60_000
+  assert.equal(await reader.slugs(), null)
+  // a self-hosted server has no site: nothing is asked
+  const none = []
+  assert.equal(await createSiteGallery({ siteOrigin: () => null, fetch: async (url) => { none.push(url) } }).slugs(), null)
+  assert.deepEqual(none, [])
+  // a read that hangs is cut off at the timeout: null
+  const hung = createSiteGallery({ siteOrigin: () => SITE, limits: { ...SITE_GALLERY_LIMITS, timeoutMs: 20 },
+    fetch: (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))) })
+  assert.equal(await hung.slugs(), null)
 })
