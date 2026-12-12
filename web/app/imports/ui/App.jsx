@@ -1,6 +1,9 @@
 /* eslint-disable no-underscore-dangle */
-import React, { useEffect } from 'react'
+import React, { Suspense, lazy, useEffect, useRef } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
+import { useLocation } from './router'
 // import { BrowserRouter as Router, Routes, Route } from './router' // Moved to main.jsx
 import { LocaleProvider } from './common/i18n'
 import Main from './Main'
@@ -9,7 +12,24 @@ import Main from './Main'
 // import Login from './pages/Login' // Will be routed in main.jsx
 import { isMobileOrTouchDevice } from './jotai/atoms'
 import InitSubscriptions from './InitSubscriptions'
-import PaySheetHost from './components/billing/pay/PaySheetHost'
+import { usePayHostWanted } from './common/payHostWanted'
+
+// The one pay sheet's host (?pay= links, the return from a payment, the sheet itself, Pro's one note): a chunk of its own,
+// mounted for anyone with a session, or as soon as a surface that opens the sheet has loaded its module
+// (common/payHostWanted.js). A visitor reading the library or a course never downloads the payment code.
+// An address that names the sheet or an agent's offer (?pay=, a payment's return, ?offer=agent-limit.sign-up on /signup)
+// mounts it too, signed out included: the host takes those out of the address and keeps an offer for after sign-up
+// (report-prompt.js useOfferLinkReport), so the click still counts once the account exists.
+const PaySheetHost = lazy(() => import('./components/billing/pay/PaySheetHost'))
+const PAY_LINK = /[?&](pay|pro|topup|card|business|offer)=/
+function PaySheetMount() {
+  const someone = useTracker(() => Boolean(Meteor.userId()), [])
+  const wanted = usePayHostWanted()
+  const linked = useRef(false)
+  if (PAY_LINK.test(useLocation().search)) linked.current = true
+  if (!someone && !wanted && !linked.current) return null
+  return <Suspense fallback={null}><PaySheetHost /></Suspense>
+}
 // import { ThemeProvider } from '@mui/material/styles' // Moved to main.jsx
 // import CssBaseline from '@mui/material/CssBaseline' // Moved to main.jsx
 
@@ -29,10 +49,9 @@ export default function App() {
   return (
       <LocaleProvider>
         <InitSubscriptions>
+          <Main />
           {/* the one pay sheet: renders nothing until a surface opens it (usePaySheet) */}
-          <PaySheetHost>
-            <Main />
-          </PaySheetHost>
+          <PaySheetMount />
         </InitSubscriptions>
       </LocaleProvider>
   )

@@ -104,6 +104,47 @@ test("the canvas, My Slates, the toolbar and a brief's slate load with import(),
   }
 });
 
+// Public weight (2026-12-13, posture-1213 W1-6): payment, the account menu and the registration sheet are for someone
+// with a session or someone who opens them, never for a visitor reading the library, a course or the start page.
+// The pay sheet's host is its own chunk (App.jsx mounts it for a session, or once a surface that opens the sheet has
+// loaded its module), the account menu draws only for a session (Main.jsx), and Register loads the first time
+// something opens it (MainPaper.jsx). The one billing file left in the shell is pay-url.mjs: the router's pure address
+// helpers (/business, /profile?buy=), no imports of its own.
+test("the shell reaches no payment code, no account menu and no registration sheet", () => {
+  const billing = [...shell.files].filter((path) => path.includes("/imports/ui/components/billing/")).map((path) => path.slice(app.length + 1));
+  assert.deepEqual(billing, ["imports/ui/components/billing/pay/pay-url.mjs"], "billing files in the first load");
+  assert.doesNotMatch(readFileSync(join(app, "imports/ui/components/billing/pay/pay-url.mjs"), "utf8"), /^\s*(import|export)\s[^\n]*\sfrom\s/m, "pay-url.mjs imports nothing");
+  for (const page of ["imports/ui/common/Register.jsx", "imports/ui/components/AccountMenu.jsx", "imports/ui/components/billing/pay/PaySheetHost.jsx",
+    "imports/ui/components/billing/pay/sheet-machine.mjs", "imports/ui/passkeys/passkeys.js", "imports/ui/components/teams/security/BusinessGate.jsx"]) {
+    assert.ok(existsSync(join(app, page)), page + " exists");
+    assert.ok(!shell.files.has(join(app, page)), page + " is in the first load");
+  }
+  assert.ok(!shell.packages.has("@simplewebauthn/browser"), "passkeys' browser library is in the first load");
+  // each loads with import(), and only when wanted
+  const appJsx = readFileSync(join(app, "imports/ui/App.jsx"), "utf8");
+  assert.match(appJsx, /^const PaySheetHost = lazy\(\(\) => import\('\.\/components\/billing\/pay\/PaySheetHost'\)\)$/m);
+  assert.match(appJsx, /if \(!someone && !wanted && !linked\.current\) return null/);
+  // a pay link or an agent's offer link (/signup?offer=agent-limit.sign-up, opened signed out) mounts the host too: it
+  // keeps the offer for after sign-up, so the click is counted (report-prompt.js useOfferLinkReport)
+  const payLink = new RegExp(/^const PAY_LINK = \/(.+)\/$/m.exec(appJsx)?.[1] || "^$");
+  for (const search of ["?offer=agent-limit.sign-up", "?tab=credits&pay=pro", "?pro=cs_test_1", "?ref=hn&offer=agent-limit.pro"]) assert.ok(payLink.test(search), search);
+  for (const search of ["", "?ref=hn", "?utm_source=x", "?probe=1"]) assert.ok(!payLink.test(search), search);
+  assert.doesNotMatch(appJsx, /^import PaySheetHost/m);
+  const main = readFileSync(join(app, "imports/ui/Main.jsx"), "utf8");
+  assert.match(main, /^const AccountMenuChunk = lazy\(\(\) => import\('\.\/components\/AccountMenu'\)\)$/m);
+  assert.match(main, /<AccountMenu user=\{loadedUser\} sheet=\{narrow\} \/>/);
+  assert.doesNotMatch(main, /^import AccountMenu/m);
+  const paper = readFileSync(join(app, "imports/ui/components/MainPaper.jsx"), "utf8");
+  assert.match(paper, /^const Register = lazy\(\(\) => import\('\.\.\/common\/Register'\)\)$/m);
+  assert.match(paper, /if \(useAtomValue\(registrationDetails\)\?\.registrationOpen\) registering\.current = true/);
+  assert.match(paper, /\{registering\.current && \(\s*<Suspense fallback=\{null\}>\s*<Register user=\{loadedUser\} \/>/);
+  // whatever loads the host's module mounts the host, so an open() from /pro or a refusal always has a sheet to draw
+  assert.match(readFileSync(join(app, "imports/ui/components/billing/pay/PaySheetHost.jsx"), "utf8"), /^wantPayHost\(\)$/m);
+  // the header's Save your work needs only the hook, in its own small module
+  assert.match(main, /^import \{ useSaveYourWork \} from '\.\/components\/saveYourWork'$/m);
+  assert.match(readFileSync(join(app, "imports/ui/components/AccountMenu.jsx"), "utf8"), /^export \{ useSaveYourWork \}$/m);
+});
+
 // Each public page's own chunk, as its route loads it: none reaches the whole engine, the canvas or Mermaid. (A
 // library card's still picture uses the engine's small parts, slateboxjs/boards/still and slateboxjs/workshops/model.)
 test("the library, an item's page, the course catalog and Sign in reach no engine, canvas or Mermaid", () => {

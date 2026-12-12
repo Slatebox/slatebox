@@ -7,6 +7,8 @@
 // is evaluated by client/main.jsx as before, so a list behind the code costs a little speed, never a start.
 // scripts/boot-slices.test.mjs checks: the app's own files exist, are reached by client/main.jsx's static imports, and
 // reach neither a stylesheet nor the shell itself (their order on the page stays as it was).
+// 2026-12-13: the account menu, the pay sheet's host and the registration sheet left the first load (they load for a
+// session, or when opened), and with them their entries here.
 // eslint-disable-next-line import/prefer-default-export
 export const BOOT_WARM = Object.freeze([
   '/node_modules/react-dom/client.js',
@@ -78,20 +80,12 @@ export const BOOT_WARM = Object.freeze([
   '/imports/api/common/models.js',
   '/imports/ui/common/confirm/index.js',
   '/imports/ui/common/confirm/Confirm.jsx',
-  '/imports/ui/components/AccountMenu.jsx',
-  '/node_modules/@mui/material/DialogContentText/DialogContentText.js',
   '/imports/api/client/signOut.js',
-  '/imports/ui/components/billing/pay/PaySheetHost.jsx',
-  '/imports/ui/components/billing/pay/sheet-machine.mjs',
   '/imports/api/common/growth.mjs',
-  '/imports/ui/components/billing/pay/ProNudge.jsx',
   '/imports/ui/social/SocialSignIn.jsx',
   '/imports/ui/components/teams/TeamSwitcher.jsx',
   '/imports/ui/components/library/gallery/galleryCopy.mjs',
   '/imports/api/common/connect-protocol.mjs',
-  '/imports/ui/common/Register.jsx',
-  '/imports/ui/passkeys/passkeys.js',
-  '/node_modules/@simplewebauthn/browser/esm/index.js',
   '/imports/ui/common/VideoHelpGuides.jsx',
   '/imports/ui/components/MessagesMenu.jsx',
   '/imports/api/common/selfhost-reasons.mjs',

@@ -1,11 +1,17 @@
-import React, { Suspense, lazy } from 'react'
+import React, { Suspense, lazy, useRef } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
+import { useAtomValue } from 'jotai'
 import { useTheme } from '@mui/material/styles'
 import Paper from '@mui/material/Paper'
 import SBRoutes from '../SBRoutes'
-import Register from '../common/Register'
 import VideoHelpGuides from '../common/VideoHelpGuides'
+import { registrationDetails } from '../jotai/atoms'
+
+// Save your work / create an account (the registration sheet): every one of its effects waits for the sheet to open,
+// so it loads the first time something opens it (useSaveYourWork) and stays mounted after, for its closing slide.
+// A visitor reading the library or a course never downloads it (scripts/client-lazy-modules.test.mjs).
+const Register = lazy(() => import('../common/Register'))
 
 // A slate's nudges (Save your work, a teammate, working together) and the "how did you find us" card show only to
 // someone with an account or a guest session: each loads then, never for a visitor reading the library or a course.
@@ -17,6 +23,8 @@ const FoundUsCard = lazy(() => import('./FoundUsCard'))
 function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
   const theme = useTheme()
   const someone = useTracker(() => Boolean(Meteor.userId()), [])
+  const registering = useRef(false)
+  if (useAtomValue(registrationDetails)?.registrationOpen) registering.current = true
   return (
     <Paper
       component="main"
@@ -32,7 +40,11 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
       }}
     >
       <SBRoutes />
-      <Register user={loadedUser} />
+      {registering.current && (
+        <Suspense fallback={null}>
+          <Register user={loadedUser} />
+        </Suspense>
+      )}
       <VideoHelpGuides />
       {someone && (
         <Suspense fallback={null}>

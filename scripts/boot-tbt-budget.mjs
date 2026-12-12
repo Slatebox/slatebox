@@ -5,6 +5,7 @@
 // (imports/api/client/boot-slices.mjs) and the library drew in one go.
 //
 //   node scripts/boot-tbt-budget.mjs <origin> [<path> ...]   e.g. http://localhost:3000 /courses /library
+//                                                            (no path: BOOT_PATHS, the public pages: /, /new, /courses, /library)
 //
 // Each page is opened three times, in a fresh context each time (no cache, no session); the middle run counts (the
 // best of two, as it was until 2026-12-12, flattered a page whose long tasks come and go). Fails (exit 1) when a page
@@ -21,6 +22,11 @@
 // question #sb-new) has to keep them as its largest paint: Chrome takes a later paint only when it is larger, and on
 // /new the app's own heading, drawn after 1.5 MB of script, painted larger than the question (Lighthouse 9.5-10.8 s).
 // Any run whose largest paint is the app's fails the page.
+
+// The pages measured when none is named: the public pages a visitor or a crawler arrives on. / (the site's "Open app",
+// 2026-12-13) shows a first visit the start page's question from the HTML and moves the address to /new before the app
+// starts (server/first-load/new-shell.mjs), so it is measured as it arrives, from /.
+export const BOOT_PATHS = Object.freeze(['/', '/new', '/courses', '/library'])
 
 /** The budget: Lighthouse's own good marks (TBT 300 ms on a phone, CLS 0.1). */
 export const BOOT_BUDGET = Object.freeze({ tbtMs: 300, cls: 0.1 })
@@ -120,7 +126,7 @@ async function main(argv) {
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
   let failed = 0
   try {
-    for (const path of paths.length ? paths : ['/courses', '/library']) {
+    for (const path of paths.length ? paths : BOOT_PATHS) {
       const runs = []
       for (let i = 0; i < 3; i += 1) runs.push(await measure(browser, origin + path))
       const counted = { tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)) }

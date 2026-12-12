@@ -52,7 +52,7 @@ import FeedbackButton from './components/feedback/FeedbackButton'
 import ConnectionStatus from './components/ConnectionStatus'
 import MessageListener from './components/MessageListener'
 import CONSTANTS from '../api/common/constants'
-import AccountMenu, { useSaveYourWork } from './components/AccountMenu'
+import { useSaveYourWork } from './components/saveYourWork'
 import sbTheme from './common/muiThemes'
 import './common/main.css'
 import MainPaper from './components/MainPaper'
@@ -102,6 +102,13 @@ const CanvasToolbar = (props) => <Suspense fallback={null}><CanvasToolbarChunk {
 // The projects list in the side menu: for someone signed in only, so it loads then.
 const ProjectsNavChunk = lazy(() => import('./components/projects/ProjectsNav'))
 const ProjectsNav = (props) => <Suspense fallback={null}><ProjectsNavChunk {...props} /></Suspense>
+// You, at the header's far right: drawn only for someone signed in or a guest (it draws nothing for anyone else), so
+// its menu, and the Slatebox Pro row's pay sheet with it, load then; a visitor reading the library or a course never
+// downloads them. While it loads, a space the avatar's size keeps the header still.
+const AccountMenuChunk = lazy(() => import('./components/AccountMenu'))
+const AccountMenu = ({ user, ...props }) => (user
+  ? <Suspense fallback={<Box component="span" aria-hidden="true" sx={{ width: 40, height: 40, flex: 'none' }} />}><AccountMenuChunk {...props} /></Suspense>
+  : null)
 
 const shrunkDrawerWidth = '50px !important'
 
@@ -513,7 +520,7 @@ export default function Main() {
             {guest && <Button variant="outlined" color="inherit" startIcon={<SaveIcon />} onClick={saveYourWork}>Save your work</Button>}
             {/* Send feedback, one click from every page */}
             <FeedbackButton />
-            <AccountMenu sheet={narrow} />
+            <AccountMenu user={loadedUser} sheet={narrow} />
           </Toolbar>}
       </AppBar>
       {/* Self-hosted, for its administrator: the Do more sheet and the move panel, on every page (the canvas included), opened by the header or a hint */}

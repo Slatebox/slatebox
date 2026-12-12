@@ -142,8 +142,12 @@ test('one file imports the payment SDK, and the sheet is loaded only when opened
   assert.match(checkout, /useCheckoutElements/)
   assert.match(checkout, /redirect: 'if_required'/)
   assert.doesNotMatch(checkout, /postalCode: 'never'/)
-  // mounted once, at the app root
-  assert.match(read('imports/ui/App.jsx'), /<PaySheetHost>/)
+  // mounted once, at the app root: its own chunk (2026-12-13), mounted for a session or once a surface loads its module
+  const app = read('imports/ui/App.jsx')
+  assert.match(app, /^const PaySheetHost = lazy\(\(\) => import\('\.\/components\/billing\/pay\/PaySheetHost'\)\)$/m)
+  assert.equal((app.match(/<PaySheetHost \/>/g) || []).length, 1)
+  assert.match(app, /<PaySheetMount \/>/)
+  assert.match(host, /^wantPayHost\(\)$/m)
 })
 
 test('the sheet lets the processor\'s 3DS and Link overlays take focus, and is kept out of session replay', () => {

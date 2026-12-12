@@ -9,11 +9,34 @@
 // welcome, and nothing in the address beyond a site's ref and campaign tags. Everyone else keeps the boot splash.
 // Hidden by CSS the moment the app draws (#react-target:not(:empty)), as the library's crawlable page is.
 //
-// MIT, runs without Meteor; server/startup.js appends it to the body of /new and /start.
+// app.slatebox.com/ (the site's "Open app", 2026-12-13): a first visit there is sent on to /start and then /new by the
+// app (SBRoutes.jsx PrivateRoute, signedOutTarget), so it waited on the whole bundle behind the boot splash before the
+// question showed (Lighthouse: no words in the HTML at all). Now / carries the same question (newShellHtml({ home })),
+// shown to the same first visit and also not to a member who signed out here (the app sends them to sign in). When it
+// shows, it marks the page with where the app goes next (<html data-sb-start="/new?ref=…">: /new with the arrival tags
+// the app would keep, sign-out.mjs ARRIVAL_TAGS), and the app goes straight there before it draws anything
+// (client/main.jsx HomeStart), fetching the slate's chunks at start as on /new (client/canvas-prefetch.js). The address
+// is not changed here: moving it before the page painted (history.replaceState, even a frame later) made Lighthouse
+// count the whole 650 KB bundle on the way to the page's largest paint (LCP 4.6 s against 1.35 s, local, 2026-12-13).
+// Everyone else on / (a session, a guest, a slate started here, a launch-day welcome) keeps the boot splash, so
+// someone signed in never sees the question before My slates.
+//
+// MIT, runs without Meteor; server/startup.js appends it to the body of /new and /start, and of /.
 import { JOBS, STORAGE_KEY } from '../../imports/api/common/first-slate.mjs'
 import { LAUNCH_WELCOMES, START_SAVE_KEY } from '../../imports/api/common/first-slate-route.mjs'
+import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
+import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
 
 export const NEW_SHELL_PATHS = Object.freeze(['/new', '/start'])
+/** The app's home (My slates), which a first visit only passes through on its way to /new. */
+export const HOME_SHELL_PATH = '/'
+/**
+ * Whether a page's path is the home, served with the question for a first visit (newShellHtml({ home: true })). The
+ * server's pathname has its trailing slashes taken off, so the home arrives there as ''.
+ */
+/** The attribute on <html> that tells the app a first visit on / is going to /new (its value: that address). */
+export { HOME_START_ATTR }
+export const servesHomeShell = (pathname) => pathname === HOME_SHELL_PATH || pathname === ''
 export const NEW_SHELL_WORDS = Object.freeze({
   title: 'What should your first slate do?',
   line: 'Pick one and it opens as a working board you can change. No account needed.',
@@ -77,8 +100,12 @@ export const newShellHead = () => `<link rel="preload" href="${NEW_SHELL_FONT}" 
 // The tags a visit may carry and still be a plain first visit: the site's ref (a launch-day ref aside) and campaign tags.
 const PLAIN_PARAM = '/^(ref|utm_[a-z_]+|fbclid|gclid|msclkid)$/'
 
-/** The script that shows the shell, ES5, run as the page is parsed (before any app script). */
-export function newShellScript() {
+/**
+ * The script that shows the shell, ES5, run as the page is parsed (before any app script). home: on /, where it also
+ * stays hidden for a member who signed out here or any Meteor login token (a namespaced one too), and, once shown,
+ * marks the page with where the app goes next (HOME_START_ATTR: /new with the arrival tags).
+ */
+export function newShellScript({ home = false } = {}) {
   const welcomes = Object.values(LAUNCH_WELCOMES).flatMap((w) => [...w.refs, ...w.hosts])
   return '<script>(function(){'
     + 'var el=document.getElementById("sb-new");if(!el)return;'
@@ -92,17 +119,22 @@ export function newShellScript() {
     + 'if(h&&W.indexOf(h)!==-1)return;'
     + `if(localStorage.getItem("Meteor.loginToken")||localStorage.getItem(${JSON.stringify(STORAGE_KEY)}))return;`
     + `if(sessionStorage.getItem(${JSON.stringify(START_SAVE_KEY)}))return;`
+    + (home ? `if(localStorage.getItem(${JSON.stringify(SIGNED_OUT_KEY)})==="1")return;`
+      // counted down, so the script holds no angle bracket (it sits in the page's HTML)
+      + 'for(var i=localStorage.length;i--;){if(/^Meteor\\.loginToken/.test(localStorage.key(i)||""))return}' : '')
     + 'if(localStorage.getItem("mui-mode")==="dark")el.className="sb-dark";'
     + 'el.hidden=false'
+    + (home ? `;var t=new URLSearchParams();s.forEach(function(v,k){if(${ARRIVAL_TAGS}.test(k))t.append(k,v)});`
+      + `var q=t.toString();document.documentElement.setAttribute(${JSON.stringify(HOME_START_ATTR)},"/new"+(q?"?"+q:""))` : '')
     + '}catch(e){}'
     + '})()</script>'
 }
 
 /** The shell: its style, the hidden <main> with the question and the jobs, and the script that shows it. */
-export function newShellHtml() {
+export function newShellHtml({ home = false } = {}) {
   const jobs = JOBS.map((job) => `<li><a href="/new?job=${encodeURIComponent(job.id)}" data-new-job="${esc(job.id)}">`
     + `<span class="sb-new-job">${esc(job.title)}</span><span class="sb-new-job-line">${esc(job.line)}</span></a></li>`).join('')
   return `${STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
     + `<h1 id="sb-new-title">${esc(NEW_SHELL_WORDS.title)}</h1><p class="sb-new-line">${esc(NEW_SHELL_WORDS.line)}</p>`
-    + `<h2>${esc(NEW_SHELL_WORDS.jobs)}</h2><ul>${jobs}</ul></div></main>${newShellScript()}`
+    + `<h2>${esc(NEW_SHELL_WORDS.jobs)}</h2><ul>${jobs}</ul></div></main>${newShellScript({ home })}`
 }

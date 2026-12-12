@@ -6,13 +6,15 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { HOME_CHUNKS, SLATE_CHUNKS, afterFirstSlate, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
+import { HOME_CHUNKS, HOME_START_ATTR, SLATE_CHUNKS, afterFirstSlate, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
 import { JOBS, STORAGE_KEY } from '../web/app/imports/api/common/first-slate.mjs'
 import { START_SAVE_KEY, creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, newShellHead, newShellHtml, newShellScript, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/sign-out.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
-import { PAINT_BUDGET, firstPaintOf, paintBudget } from './public-paint-budget.mjs'
+import { PAINT_BUDGET, PAINT_PATHS, firstPaintOf, paintBudget, paintUrls } from './public-paint-budget.mjs'
+import { BOOT_PATHS } from './boot-tbt-budget.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
@@ -113,7 +115,8 @@ test('prefetch asks for every chunk in one tick and never throws', async () => {
 
 test('a slate fetches the start page, the canvas page, its toolbar and a brief\'s slate first; My Slates fetches the list and the canvas for someone signed in', () => {
   assert.deepEqual(SLATE_CHUNKS.slice(0, 4), ['../imports/ui/pages/FirstSlate', '../imports/ui/pages/Canvas', '../imports/ui/components/CanvasToolbar', '../imports/ui/pages/NewCreativeSlate'])
-  assert.deepEqual([...HOME_CHUNKS], ['../imports/ui/pages/MySlates', '../imports/ui/pages/Canvas', '../imports/ui/components/CanvasToolbar'])
+  assert.deepEqual([...HOME_CHUNKS], ['../imports/ui/pages/MySlates', '../imports/ui/pages/Canvas', '../imports/ui/components/CanvasToolbar',
+    '../imports/ui/components/AccountMenu', '../imports/ui/components/billing/pay/PaySheetHost'])
   for (const id of HOME_CHUNKS) {
     const base = new URL(id.replace(/^\.\.\//, ''), app)
     assert.ok(['', '.jsx', '.js', '.mjs'].some((ext) => existsSync(new URL(base.href + ext))), id)
@@ -238,6 +241,104 @@ test('the question shows only to someone the app will ask it of: a first visit w
   assert.equal(el.hidden, true)
 })
 
+// ---------- app.slatebox.com/ for a first visit (2026-12-13, posture-1213 W1-6) ----------
+
+/** Runs the home's script in a fake page: whether the question shows, and where it says the app goes (null: nowhere). */
+function homeShows({ search = '', hash = '', referrer = '', local = {}, session = {} } = {}) {
+  const el = { hidden: true, className: '' }
+  const keys = Object.keys(local)
+  const moved = []
+  const marks = {}
+  const context = {
+    document: { getElementById: (id) => (id === 'sb-new' ? el : null), referrer,
+      documentElement: { setAttribute: (name, value) => { marks[name] = value; moved.push(value) } } },
+    location: { pathname: '/', search, hash },
+    // the address is never moved by the page itself (Lighthouse then counted the bundle on the way to the LCP)
+    history: { state: null, replaceState: () => { throw new Error('the page moved the address') } },
+    URLSearchParams, URL,
+    localStorage: { getItem: (key) => (Object.hasOwn(local, key) ? local[key] : null), get length() { return keys.length }, key: (i) => keys[i] ?? null },
+    sessionStorage: { getItem: (key) => (Object.hasOwn(session, key) ? session[key] : null) },
+  }
+  vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript({ home: true }))[1], context)
+  const to = moved.length ? marks[HOME_START_ATTR] ?? null : null
+  // what the app reads back from the mark (client/main.jsx HomeStart, client/canvas-prefetch.js)
+  if (to !== null) assert.equal(homeStart({ documentElement: { getAttribute: (name) => marks[name] ?? null } }, '/'), to)
+  return { shown: el.hidden === false, to, moves: moved.length }
+}
+
+test('/ carries the start page\'s question for a first visit, served from the HTML like /new', () => {
+  // the server's pathname has its trailing slash taken off: the home arrives as ''
+  for (const path of ['/', '']) assert.ok(servesHomeShell(path), JSON.stringify(path))
+  for (const path of ['/new', '/start', '/library', '/courses', '/login', '/profile', '/canvas/x']) assert.ok(!servesHomeShell(path), path)
+  assert.ok(!servesNewShell('/'), 'the plain /new shell is still only /new and /start')
+  const home = newShellHtml({ home: true })
+  // the same question, jobs and style as /new; only its script differs
+  assert.equal(/<main id="sb-new"[\s\S]*?<\/main>/.exec(home)[0], shellMain())
+  assert.equal(home.slice(0, home.indexOf('</style>')), newShellHtml().slice(0, newShellHtml().indexOf('</style>')))
+  assert.doesNotMatch(newShellScript({ home: true }).replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
+  assert.doesNotMatch(newShellScript(), /replaceState|signed-out/, '/new\'s own script moves nothing')
+  const startup = read('server/startup.js')
+  assert.match(startup, /if \(servesHomeShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\{ home: true \}\)\)\s+\}/)
+  // and in the page budget: its words in the HTML, over the splash, its face asked for from the head
+  const page = served(home).replace('</head>', `${newShellHead()}</head>`)
+  const font = readFileSync(new URL(`public${NEW_SHELL_FONT}`, app)).length
+  assert.deepEqual(paintBudget(page, { '/fonts/fonts.css': 1400, '/app.css?meteor_css_resource=true': 600, [NEW_SHELL_FONT]: font }).problems, [])
+})
+
+test('/ shows the question only where the app would send the visit to /new, and names that address for the app', () => {
+  // the app's own way for someone with no session: / -> signedOutTarget (/start with the arrival tags) -> /new
+  const appWay = (search) => noAccountTarget({ getItem: () => null }, search).replace(/^\/start/, '/new')
+  for (const search of ['', '?ref=slatebox.com', '?utm_source=x&utm_campaign=y', '?gclid=1', '?ref=twitter&fbclid=2', '?utm_medium=email']) {
+    const seen = homeShows({ search })
+    assert.equal(seen.shown, true, search)
+    assert.equal(seen.to, appWay(search), search)
+    assert.equal(seen.moves, 1)
+    assert.equal(creationRoute({ search: seen.to.slice('/new'.length), member: false }), 'first', search)
+  }
+  // a session (a namespaced token too), a member who signed out here (the app sends them to sign in), a slate started
+  // here, a Save your work return, a launch-day welcome, a hash, an unknown parameter: the boot splash, the address kept
+  const hidden = [
+    { local: { 'Meteor.loginToken': 't' } }, { local: { 'Meteor.loginToken:/:/app': 't' } }, { local: { [SIGNED_OUT_KEY]: '1' } },
+    { local: { [STORAGE_KEY]: '{"via":"card"}' } }, { session: { [START_SAVE_KEY]: String(Date.now()) } },
+    { search: '?ref=hn' }, { search: '?ref=producthunt' }, { referrer: 'https://www.producthunt.com/' }, { hash: '#x' },
+    { search: '?pay=pro' }, { search: '?probe=1' }, { search: '?offer=agent-limit.pro' },
+  ]
+  for (const c of hidden) assert.deepEqual(homeShows(c), { shown: false, to: null, moves: 0 }, JSON.stringify(c))
+  // a preference or a remembered member alone is no session: still a first visit as far as the app goes
+  assert.equal(homeShows({ local: { 'mui-mode': 'dark' } }).shown, true)
+  // storage blocked: nothing shows, nothing moves, nothing throws
+  const el = { hidden: true }
+  const moved = []
+  vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript({ home: true }))[1], {
+    document: { getElementById: () => el, referrer: '', documentElement: { setAttribute: (n, v) => moved.push(v) } }, location: { pathname: '/', search: '', hash: '' }, URLSearchParams, URL,
+    get localStorage() { throw new Error('blocked') }, sessionStorage: { getItem: () => null },
+  })
+  assert.equal(el.hidden, true)
+  assert.deepEqual(moved, [])
+  // the app reads the mark only on /, and only an address on /new
+  const doc = (value) => ({ documentElement: { getAttribute: (name) => (name === HOME_START_ATTR ? value : null) } })
+  assert.equal(homeStart(doc('/new?ref=x'), '/'), '/new?ref=x')
+  assert.equal(homeStart(doc('/new'), ''), '/new')
+  assert.equal(homeStart(doc('/new?ref=x'), '/library'), null, 'any other page')
+  for (const bad of ['https://evil.example/new', '//evil.example/new', '/canvas/x', '/newsletter', '/new#x', null, '']) assert.equal(homeStart(doc(bad), '/'), null, String(bad))
+  assert.equal(homeStart(null, '/'), null)
+  assert.equal(homeStart({ get documentElement() { throw new Error('x') } }, '/'), null)
+  // wired: the app goes straight there before it draws (outside the routes' Suspense, so nothing of My slates draws
+  // first), once; and the slate's chunks are fetched at start, as on /new
+  const entry = read('client/main.jsx')
+  assert.match(entry, /if \(start\.current === undefined\) start\.current = homeStart\(document, pathname\)/)
+  assert.match(entry, /useEffect\(\(\) => \{ if \(pathname !== '\/'\) start\.current = null \}, \[pathname\]\)/)
+  assert.match(entry, /if \(start\.current && pathname === '\/'\) return <Navigate replace to=\{start\.current\} \/>/)
+  assert.match(entry, /<HomeStart>\s*<Suspense fallback=\{null\}>\s*<Routes>/)
+  assert.match(read('client/canvas-prefetch.js'), /if \(opensSlate\(window\.location\.pathname\) \|\| homeStart\(document, window\.location\.pathname\)\) prefetchSlateChunks\(module, SLATE_CHUNKS\)/)
+  assert.doesNotMatch(newShellScript({ home: true }), /replaceState|pushState/, 'the page never moves the address itself')
+  // the server's page reads it from common/ (Meteor leaves every client/ folder out of the server's bundle: a server
+  // import from one fails at start with "Cannot find module")
+  for (const file of ['server/first-load/new-shell.mjs', 'imports/api/common/home-start.mjs', 'imports/api/common/sign-out.mjs']) {
+    assert.doesNotMatch(read(file), /^\s*(import|export)\s[^\n]*from\s+'[^']*\/client\//m, file)
+  }
+})
+
 test('nothing a job says can break the page', () => {
   const html = newShellHtml()
   assert.equal((html.match(/<main /g) || []).length, 1)
@@ -339,6 +440,24 @@ test('the start page job picker on /new is not kept waiting: its enterprise card
   win.restore()
   assert.equal(runs, 1)
   assert.equal(win.listening(), 0)
+})
+
+test('a first visit on / (going to /new) waits for the job picker like /new; / for anyone else loads it at once', () => {
+  const win = fakeWindow('/')
+  win.document.documentElement.getAttribute = (name) => (name === HOME_START_ATTR ? '/new?ref=slatebox.com' : null)
+  let runs = 0
+  afterFirstSlate(win, () => runs++)
+  win.advance(1000)
+  assert.equal(runs, 0, 'the enterprise chunk does not share the start with the question\'s page')
+  win.picker = true
+  win.advance(300)
+  win.restore()
+  assert.equal(runs, 1)
+  const mine = fakeWindow('/')
+  let mineRuns = 0
+  afterFirstSlate(mine, () => mineRuns++)
+  mine.restore()
+  assert.equal(mineRuns, 1, 'My slates for someone signed in, as before')
 })
 
 test('a key or a click before the slate draws loads it at once; without a slate it loads after the wait', () => {
@@ -510,6 +629,16 @@ test('budget: /new paints its question from the HTML, over the splash, its title
   assert.ok(unasked.problems.some((p) => /nothing asks for from the <head>/.test(p)), unasked.problems.join('; '))
   const noCors = paintBudget(served(newShellHtml()).replace('</head>', `${newShellHead().replace(' crossorigin', '')}</head>`))
   assert.ok(noCors.problems.some((p) => /nothing asks for from the <head>/.test(p)), 'a font preload without crossorigin is fetched twice')
+})
+
+test('budget: / is one of the public pages both budgets check by default', () => {
+  assert.deepEqual([...PAINT_PATHS], ['/', '/new', '/library', '/courses'])
+  assert.deepEqual([...BOOT_PATHS], ['/', '/new', '/courses', '/library'])
+  assert.deepEqual(paintUrls(['--origin', 'https://test.example/']), PAINT_PATHS.map((path) => 'https://test.example' + path))
+  assert.deepEqual(paintUrls(['--origin', 'https://t.example', 'https://t.example/library/x']), [...PAINT_PATHS.map((path) => 'https://t.example' + path), 'https://t.example/library/x'])
+  assert.deepEqual(paintUrls(['https://a.example/new']), ['https://a.example/new'])
+  assert.deepEqual(paintUrls(['--origin']), [])
+  assert.match(readFileSync(new URL('./boot-tbt-budget.mjs', import.meta.url), 'utf8'), /for \(const path of paths\.length \? paths : BOOT_PATHS\)/)
 })
 
 test('budget: it fails a page whose words wait for the app, sit under the splash, or wait behind a script', () => {

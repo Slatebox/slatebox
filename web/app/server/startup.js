@@ -15,7 +15,7 @@ import { libraryInfographicsHere } from '../imports/api/common/infographics/flag
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
-import { newShellHead, newShellHtml, servesNewShell } from './first-load/new-shell.mjs'
+import { newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
@@ -406,6 +406,12 @@ onPageLoad(async (sink) => {
     if (servesNewShell(pathname)) {
       sink.appendToHead(newShellHead())
       sink.appendToBody(newShellHtml())
+    }
+    // /: the same question for a first visit, which the app would send on to /new anyway (the site's "Open app");
+    // shown, the app goes straight to /new before it draws. Someone signed in keeps the splash, then My slates.
+    if (servesHomeShell(pathname)) {
+      sink.appendToHead(newShellHead())
+      sink.appendToBody(newShellHtml({ home: true }))
     }
     // /plans: the app's page, kept for the app's own flows, is not indexed; the pricing page is slatebox.com/plans/.
     const marketingHead = marketingCanonicalHead(pathname, Meteor.settings)

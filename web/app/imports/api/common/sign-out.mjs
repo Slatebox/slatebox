@@ -45,7 +45,7 @@ export const noAccountPath = (storage) => (isSignedOut(storage) ? SIGN_IN_PATH :
 // "Open app" sends a Product Hunt visit to app.slatebox.com/?ref=producthunt; My slates sent it on to a bare /start,
 // so the start page never saw the tag and the "Welcome, Product Hunt" slate never opened). Only the tags: a private
 // page's own parameters stay with it.
-const ARRIVAL_TAGS = /^(ref|utm_[a-z]+)$/
+export const ARRIVAL_TAGS = /^(ref|utm_[a-z]+)$/
 /** noAccountPath with the arrival tags of search ('?ref=hn&x=1') carried to the start page; the sign-in page gets none. */
 export function noAccountTarget(storage, search = '') {
   const path = noAccountPath(storage)

@@ -110,7 +110,8 @@ test('saved from a refused request, the dialog closes so the request runs in sig
   // what was saved is said by what opened the dialog (a recipe setup: the account), "Your work is saved." otherwise
   assert.equal(afterGuestSave({ sent: true, email: 'a@b.co' }).text, 'Your work is saved. Check a@b.co to confirm your email. Keep working while you wait.')
   assert.equal(afterGuestSave({ sent: true, email: 'a@b.co', saved: 'Your account is saved.' }).text, 'Your account is saved. Check a@b.co to confirm your email. Keep working while you wait.')
-  const menu = read('web/app/imports/ui/components/AccountMenu.jsx')
+  // the hook lives in its own module since 2026-12-13 (the account menu loads only for a session; it re-exports it)
+  const menu = read('web/app/imports/ui/components/saveYourWork.js')
   assert.match(menu, /returnAfterSave: options\?\.returnAfterSave === true,/)
   assert.match(read('web/app/imports/ui/components/GuestSaveTurn.jsx'), /saveYourWork\(\{ message: SAVE_TO_ASK_MESSAGE, returnAfterSave: true \}\)/)
 })

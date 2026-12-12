@@ -4,6 +4,7 @@
 // client/enterprise.js) waits until the slate has drawn, so it never shares a slow link with the canvas. The library,
 // an item's page and /courses wait for their own page the same way (page-drawn.mjs).
 import { hasServerPage, pageDrawn } from './page-drawn.mjs'
+import { homeStart } from '../common/home-start.mjs'
 
 // Pages that open a slate: /new (and /start, /canvas/new, which lead there) and /canvas/<id>.
 export const SLATE_PATH = /^\/(new|start|canvas)(\/|$)/
@@ -31,12 +32,15 @@ export const SLATE_CHUNKS = Object.freeze([
   'slateboxjs/workshops/controls',
 ])
 
-// My Slates (/) for someone signed in: the list, and the canvas a slate opens on from it. Never for someone signed
-// out (/ sends them to sign in), so a visitor's first page fetches no engine.
+// My Slates (/) for someone signed in: the list, and the canvas a slate opens on from it, and the header's account
+// menu and the pay sheet's host (each its own chunk since 2026-12-13, loaded for a session: Main.jsx, App.jsx). Never for
+// someone signed out (/ sends them to sign in), so a visitor's first page fetches no engine.
 export const HOME_CHUNKS = Object.freeze([
   '../imports/ui/pages/MySlates',
   '../imports/ui/pages/Canvas',
   '../imports/ui/components/CanvasToolbar',
+  '../imports/ui/components/AccountMenu',
+  '../imports/ui/components/billing/pay/PaySheetHost',
 ])
 /** Whether this page is My Slates for someone with a session (Meteor keeps its login token in localStorage). */
 export function opensHome(pathname = '', storage = null) {
@@ -44,6 +48,9 @@ export function opensHome(pathname = '', storage = null) {
   // a getter: reading window.localStorage itself throws where storage is blocked
   try { return Boolean((typeof storage === 'function' ? storage() : storage)?.getItem('Meteor.loginToken')) } catch { return false }
 }
+
+// app.slatebox.com/ for a first visit: where the server says the app goes next (common/home-start.mjs).
+export { HOME_START_ATTR, homeStart } from '../common/home-start.mjs'
 
 /**
  * Downloads and installs the slate's chunks without running them (Meteor's module.prefetch): nothing changes for
@@ -84,8 +91,10 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
   }
   // a public page served with its words: its own chunk first (the enterprise chunk is 450 KB and 0.6 s of a phone's
   // main thread, and nothing on these pages needs it before they draw)
-  const serverPage = !opensSlate(win.location?.pathname) && hasServerPage(win.document) && !pageDrawn(win.document)
-  if (!opensSlate(win.location?.pathname) && !serverPage) { go(); return }
+  // a first visit on / goes straight to /new (homeStart): a slate page too, so the chunk waits for its job picker
+  const slate = opensSlate(win.location?.pathname) || Boolean(homeStart(win.document, win.location?.pathname))
+  const serverPage = !slate && hasServerPage(win.document) && !pageDrawn(win.document)
+  if (!slate && !serverPage) { go(); return }
   const idle = () => (typeof win.requestIdleCallback === 'function' ? win.requestIdleCallback(go, { timeout: idleTimeout }) : win.setTimeout(go, 200))
   // Drawn: the slate's SVG holds its notes (an empty <svg> comes first, before the board's chunks have arrived), or
   // the SVG has stood for `settle` ms (a slate with few notes).
