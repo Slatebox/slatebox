@@ -13,8 +13,12 @@ function invertHex(hex) {
   return (Number(`0x1${hex}`) ^ 0xffffff).toString(16).substr(1).toUpperCase()
 }
 
+// The stops go in as strings, not tinycolor objects. tinycolor2 ships a CommonJS and an ES module copy, and which one
+// this file and tinygradient each get depends on the loader (node --test with tinygradient 1 gave them different
+// copies). tinycolor() does not recognise the other copy's object and reads it as no color (black). A string reads
+// the same in either copy.
 function shades(base) {
-  return tinygradient([base, invertHex(base.toHexString())])
+  return tinygradient([base.toHexString(), invertHex(base.toHexString())])
     .rgb(18)
     .map((p) => p.toHexString())
 }
