@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Shared slates open fast: a public slate shows its name the moment the page arrives and draws its notes in small
+pieces, so a cold open on a phone is ready in well under three seconds. app.slatebox.com sends a first visit straight
+to the start page, and the start page's question is in the page itself.
+
+On a phone, Connect to… joins two notes with a line (tap one note, then the other, or Cancel). Guests can move their
+own slates to the trash and bring them back. An agent's Ask in chat opens Ask Slatebox replying to that agent on every
+kind of slate, and an agent you remove leaves at once. The course builder's preview answers its warm-up spectrum, a
+course's last stop no longer offers to skip, and a presentation shows the Refine glow when its slate changed after it
+was made.
+
 ## [2.27.0] - 2026-12-12
 
 ### Added
