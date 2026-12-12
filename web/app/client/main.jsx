@@ -13,7 +13,7 @@ import { BrowserRouter as Router, Navigate, Routes, Route, useLocation } from '.
 import { ThemeProvider, useColorScheme } from '@mui/material/styles'
 import { CacheProvider } from '@emotion/react'
 // The app's styles go through its own copy of Emotion's cache, which runs stylis without Meteor's live-binding setters
-// (115 ms of a phone's first draw of /courses: scripts/emotion-cache-vendor.mjs says why).
+// (about 115 ms of a phone's load of /courses: scripts/emotion-cache-vendor.mjs says why).
 import createEmotionCache from '../imports/ui/common/emotionCache.mjs'
 import CssBaseline from '@mui/material/CssBaseline'
 import Snackbar from '@mui/material/Snackbar'

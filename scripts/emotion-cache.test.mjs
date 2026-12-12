@@ -1,5 +1,5 @@
 // The app's copy of @emotion/cache (public pages TBT 5, 2026-12-13): Meteor's live bindings made stylis's tokenizer pay
-// setters on every step (115 ms of a phone's first draw of /courses), so the app's styles go through a copy that reads
+// setters on every step (about 115 ms of a phone's load of /courses), so the app's styles go through a copy that reads
 // stylis's UMD build (scripts/emotion-cache-vendor.mjs). The copy must stay @emotion/cache as installed, draw the same
 // CSS for the same styles in the browser and on a server, and be the cache the app renders with.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/emotion-cache.test.mjs

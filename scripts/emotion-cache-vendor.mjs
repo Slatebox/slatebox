@@ -3,10 +3,10 @@
 //
 // Why: Meteor bundles stylis's ESM build (dist/stylis.mjs), whose tokenizer keeps its place in exported `let`s
 // (position, character, line, column). Meteor's module runtime (reify) keeps every import of a module's exports live,
-// so each step of the tokenizer (next(), many per style rule) ran the module's setters: on a phone (4x CPU) 115 ms of
-// /courses' first draw went to that bookkeeping, inside the page's longest task. The copy reads stylis's UMD build
-// (dist/umd/stylis.js: plain CommonJS, its place kept on its own object, no live bindings) and asks for the place with
-// caret() instead of importing `position`. Everything else is @emotion/cache as installed, line for line.
+// so each step of the tokenizer (next(), many per style rule) ran the module's setters: on a phone (4x CPU) about
+// 115 ms of a /courses load went to that bookkeeping, 62 ms of it inside the page's longest task (React's first
+// commit). The copy reads stylis's UMD build (dist/umd/stylis.js: plain CommonJS, its place kept in its own closure, no
+// live bindings) and asks for the place with caret() instead of importing `position`. Everything else is @emotion/cache as installed, line for line.
 //
 //   node scripts/emotion-cache-vendor.mjs          checks web/app/imports/ui/common/emotionCache.mjs is up to date
 //   node scripts/emotion-cache-vendor.mjs --write  remakes it (after an @emotion/cache upgrade)
