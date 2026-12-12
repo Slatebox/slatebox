@@ -142,7 +142,8 @@ const selfHost = { public: {} }
 test('the enterprise loader says "missing" only for the enterprise entry itself', () => {
   assert.equal(isMissingModule(notFound('/enterprise/server')), true)
   assert.equal(isMissingModule(notFound('/built_app/programs/server/app/enterprise/server/index.js')), true)
-  for (const name of ['opentype.js', 'lodash.omit', './connect-hub/index.mjs', '/enterprise/server/recipes/run.mjs'])
+  assert.equal(isMissingModule(notFound('./enterprise/server/index.js')), true)
+  for (const name of ['opentype.js', 'lodash.omit', './connect-hub/index.mjs', '/enterprise/server/recipes/run.mjs', 'acme-enterprise/server'])
     assert.equal(isMissingModule(notFound(name)), false, name)
   assert.equal(isMissingModule(new TypeError('x is not a function')), false)
 

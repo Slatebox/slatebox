@@ -136,8 +136,11 @@ export const ENTERPRISE_ENTRY = '/enterprise/server'
 const missingName = (error) => /Cannot find module ['"]([^'"]+)['"]/.exec(String(error?.message || ''))?.[1] ?? null
 export const isMissingModule = (error, entry = ENTERPRISE_ENTRY) => {
   if (error?.code !== 'MODULE_NOT_FOUND' && !/Cannot find module/.test(String(error?.message || ''))) return false
-  const name = missingName(error)
-  return name !== null && name.replace(/\/index(\.[cm]?js)?$/, '').replace(/\.[cm]?js$/, '').endsWith(entry.replace(/^\//, ''))
+  const name = missingName(error)?.replace(/\/index(\.[cm]?js)?$/, '').replace(/\.[cm]?js$/, '')
+  // the entry itself, at any root ('/enterprise/server', './enterprise/server', '/built_app/…/enterprise/server'),
+  // never a package whose name only ends the same way ('foo-enterprise/server')
+  const bare = entry.replace(/^\//, '')
+  return name != null && (name === bare || name.endsWith(`/${bare}`))
 }
 
 // What a call to locked enterprise code answers (Cloud's key ended while the server ran).
