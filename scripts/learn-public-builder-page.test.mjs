@@ -18,6 +18,7 @@ import { createLearnProgress } from '../web/app/server/learn/progress.mjs'
 import { createLearnAttempts } from '../web/app/server/learn/attempts.mjs'
 import { courseSlateWorld } from './public-course-fixture.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { validate } from '../web/app/server/actions/schema.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const ann = { kind: 'person', userId: 'ann' }
@@ -320,6 +321,30 @@ test('courses.build.try: a poll answers ungraded, a section check is graded at 7
   assert.equal(keyed.correct, keyed.percent >= 75)
   await assert.rejects(w.builder.tryAnswer(ann, { draftId: w.draftId, componentId: 'nope', answer: { text: 'x' } }), (e) => e.status === 404)
   await assert.rejects(w.builder.tryAnswer({ kind: 'person', userId: 'bob' }, { draftId: w.draftId, componentId: poll.id, answer: { placements: [] } }), (e) => e.status === 404)
+})
+
+// r2w2-1213: the builder preview's warm-up spectrum ("Before we start: where do you stand?") answers in its own tagged
+// shape ({ t: 'values', at }), as learn.respond takes it. The action's input schema only took { placements } or { text },
+// so the preview's answer was refused before it reached the builder and the warm-up could not be answered.
+test('courses.build.try takes a spectrum\'s own answer ({ t: values, at }) through the action\'s schema: ungraded, nothing saved', async () => {
+  const w = pageWorldFrom(await built(ann))
+  const preview = await w.builder.preview(ann, { draftId: w.draftId })
+  const spectrum = boardsOf(preview.course).find((b) => b.kind === 'spectrum')
+  assert.ok(spectrum, 'the draft opens with a spectrum')
+  const action = createAppRegistry().get('courses.build.try')
+  const locked = new Set((spectrum.model.behaviour?.rules || []).filter((r) => r.kind === 'locked').flatMap((r) => r.cards || []))
+  const chip = spectrum.model.cards.find((c) => !locked.has(c.id))
+  assert.ok(chip, 'the spectrum has a marker to place')
+  const { min = 0, max = 100 } = spectrum.model.axis || {}
+  const input = { draftId: w.draftId, componentId: spectrum.id, answer: { t: 'values', at: { [chip.id]: (min + max) / 2 } } }
+  assert.equal(validate(action.input, input), null, 'the action\'s schema takes a tagged answer')
+  assert.equal(validate(action.input, { ...input, answer: { t: 'guess' } })?.path?.includes('t'), true, 'an unknown tag is still refused')
+  assert.notEqual(validate(action.input, { ...input, answer: { at: { x: 1 }, extra: 1 } }), null, 'and nothing outside the answer shapes')
+  const before = JSON.stringify(w.drafts.docs())
+  const out = await w.builder.tryAnswer(ann, input)
+  assert.deepEqual([out.preview, out.correct, out.kind], [true, null, 'spectrum'])
+  assert.equal(JSON.stringify(w.drafts.docs()), before, 'trying saves nothing on the draft')
+  await assert.rejects(w.builder.tryAnswer(ann, { ...input, answer: { t: 'values', at: {} } }), (e) => e.status === 400)
 })
 
 test('courses.build.try without the engine grader is not available, never a wrong grade', async () => {

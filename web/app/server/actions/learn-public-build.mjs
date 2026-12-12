@@ -591,7 +591,7 @@ export const coursesBuildTry = defineAction({
   id: 'courses.build.try',
   title: 'Try a course component',
   description:
-    'Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page\'s preview, or an agent checking its own course): the answer is graded against the draft\'s own answers and what it gives a learner once they answer comes back (a prediction\'s reveal, a check\'s explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section\'s steps) or by componentId (a board\'s id from courses.build.preview). Without answer, the board comes back to answer on: each question\'s chips (cards) and the columns they go in, or a reflection\'s room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip\'s id and a column\'s id) or { text } for a reflection. No agent call: it works when the build\'s spending limit is used up.',
+    'Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page\'s preview, or an agent checking its own course): the answer is graded against the draft\'s own answers and what it gives a learner once they answer comes back (a prediction\'s reveal, a check\'s explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section\'s steps) or by componentId (a board\'s id from courses.build.preview). Without answer, the board comes back to answer on: each question\'s chips (cards) and the columns they go in, or a reflection\'s room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip\'s id and a column\'s id), { text } for a reflection, or a spectrum\'s, timeline\'s, estimate\'s, ranking\'s, tree\'s or flow\'s own tagged answer (a spectrum: { t: \'values\', at: { cardId: number } }). No agent call: it works when the build\'s spending limit is used up.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:read',
@@ -606,10 +606,17 @@ export const coursesBuildTry = defineAction({
       draftId: draftIdInput,
       componentId: { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_:.-]*$', description: 'The board\'s id (courses.build.preview: course.slates[].boards[].id). Or name it by stepId.' },
       stepId: { type: 'string', minLength: 1, maxLength: 32, description: 'The step the component stands for, as courses.build.status lists the section\'s steps (such as s2-4).' },
+      // A round 2 board (a spectrum, timeline, estimate, ranking, tree or flow) answers in its own tagged shape, as
+      // learn.respond takes it: the builder preview's warm-up spectrum sends { t: 'values', at } (r2w2-1213).
       answer: {
         type: 'object',
+        description: '{ placements } for a board of chips, { text } for a reflection, or a tagged answer { t, ... } for a timeline, estimate, spectrum, ranking, tree or flow: { t: \'values\', at: { cardId: number } }, { t: \'ranges\', at: { cardId: [low, high] } }, { t: \'order\', order: [cardId] }, { t: \'parents\', parent: { cardId: parentId } } or { t: \'placements\', placements }.',
         properties: {
+          t: { type: 'string', enum: ['placements', 'values', 'ranges', 'order', 'parents'] },
           placements: { type: 'array', maxItems: 64, items: { type: 'object', properties: { cardId: { type: 'string' }, laneId: { type: 'string' }, index: { type: 'integer' } }, required: ['cardId', 'laneId'] } },
+          at: { type: 'object', maxProperties: 24, additionalProperties: { anyOf: [{ type: 'number' }, { type: 'array', minItems: 2, maxItems: 2, items: { type: 'number' } }] } },
+          order: { type: 'array', maxItems: 24, items: { type: 'string', maxLength: 64 } },
+          parent: { type: 'object', maxProperties: 40, additionalProperties: { type: ['string', 'null'], maxLength: 64 } },
           text: { type: 'string', maxLength: 2000 },
         },
         additionalProperties: false,

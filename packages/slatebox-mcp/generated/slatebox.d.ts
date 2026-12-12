@@ -2562,7 +2562,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Try a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section's steps) or by componentId (a board's id from courses.build.preview). Without answer, the board comes back to answer on: each question's chips (cards) and the columns they go in, or a reflection's room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip's id and a column's id) or { text } for a reflection. No agent call: it works when the build's spending limit is used up. @scope slates:read */
+  /** Try a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section's steps) or by componentId (a board's id from courses.build.preview). Without answer, the board comes back to answer on: each question's chips (cards) and the columns they go in, or a reflection's room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip's id and a column's id), { text } for a reflection, or a spectrum's, timeline's, estimate's, ranking's, tree's or flow's own tagged answer (a spectrum: { t: 'values', at: { cardId: number } }). No agent call: it works when the build's spending limit is used up. @scope slates:read */
   function try_(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -2570,7 +2570,9 @@ declare namespace slatebox.courses.build {
     componentId?: string;
     /** The step the component stands for, as courses.build.status lists the section's steps (such as s2-4). (1–32 characters) */
     stepId?: string;
+    /** { placements } for a board of chips, { text } for a reflection, or a tagged answer { t, ... } for a timeline, estimate, spectrum, ranking, tree or flow: { t: 'values', at: { cardId: number } }, { t: 'ranges', at: { cardId: [low, high] } }, { t: 'order', order: [cardId] }, { t: 'parents', parent: { cardId: parentId } } or { t: 'placements', placements }. */
     answer?: {
+      t?: "placements" | "values" | "ranges" | "order" | "parents";
       /** (at most 64 items) */
       placements?: Array<{
         cardId: string;
@@ -2578,6 +2580,10 @@ declare namespace slatebox.courses.build {
         index?: number;
         [key: string]: unknown;
       }>;
+      at?: Record<string, number | number[]>;
+      /** (at most 24 items) */
+      order?: string[];
+      parent?: Record<string, string | null>;
       /** (at most 2000 characters) */
       text?: string;
     };
