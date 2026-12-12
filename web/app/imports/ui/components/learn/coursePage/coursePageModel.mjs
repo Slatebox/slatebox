@@ -221,7 +221,7 @@ export function resumePlace(content, progress, script = null) {
  * beside the full course until it is complete, and a start reads "Full course".
  * → { primary: { label, stepId }, quick?: { label }, copy: boolean }
  */
-export function courseActions({ progress = null, place = null, signedIn = false, guest = false, phone = false, quick = false } = {}) {
+export function courseActions({ progress = null, place = null, signedIn = false, guest = false, phone = false, quick = false, quickFirst = false } = {}) {
   // Continue opens the player with no step: the player picks up from the enrollment itself (its stop and camera).
   let primary = { label: 'Start course', stepId: null }
   if (progress?.complete) primary = { label: 'Review the course', stepId: null }
@@ -230,7 +230,10 @@ export function courseActions({ progress = null, place = null, signedIn = false,
   // reads "Full course", and the quick run is the second button (its progress carries into the full course)
   if (quick && !progress?.complete) {
     if (!progress) primary = { ...primary, label: QUICK_WORDS.full }
-    return { primary, quick: { label: QUICK_WORDS.offer }, copy: Boolean(signedIn && !guest && !phone) }
+    // quickFirst (settings.public.learn.quickFirst, course-quick.mjs): a learner who has not started gets the quick run
+    // as the filled button, the full course beside it; a learner with a place keeps Continue first
+    const lead = quickFirst === true && !progress ? { quickFirst: true } : {}
+    return { primary, quick: { label: QUICK_WORDS.offer }, ...lead, copy: Boolean(signedIn && !guest && !phone) }
   }
   return { primary, copy: Boolean(signedIn && !guest && !phone) }
 }

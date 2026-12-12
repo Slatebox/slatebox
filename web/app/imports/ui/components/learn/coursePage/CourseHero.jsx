@@ -22,12 +22,50 @@ const LEVEL_WORDS = { intro: 'Introductory', core: 'Core', advanced: 'Advanced' 
  * The course page's hero: the course's title in its display face over the eras' gradient, its own illustration, what
  * it is made of (counted, never typed), the badge, and the two actions. Start course (or Resume at the learner's step)
  * opens the guided player on the published course; "Copy this course to edit it" makes a project of the person's own.
+ * With settings.public.learn.quickFirst (actions.quickFirst) a learner who has not started sees the quick run as the
+ * filled button and Full course as the outlined one beside it.
  */
 export default function CourseHero({ item, course, look, counts, actions, playerTo, quickTo = null, onCopy, busy, failure, sceneId, place }) {
   const { hero, fonts } = look
   const art = look.eras[look.eras.length - 1]?.palette || look.neutral.palette
   const onAccent = readableInk([hero.accent], ['#111111', '#FFFFFF'])
   const kicker = ['Slatebox Learn', 'Course', LEVEL_WORDS[course.level], minutesText(course.minutes)].filter(Boolean).join(' · ')
+  const lead = Boolean(actions.quickFirst && actions.quick && quickTo)
+  // the filled button and the outlined one: Full course is filled unless the quick run leads (quickFirst)
+  const filledSx = { bgcolor: hero.accent, color: onAccent, fontWeight: 700, fontSize: 17, px: 3.5, py: 1.4, borderRadius: 999, textTransform: 'none', '&:hover': { bgcolor: hero.accent, filter: 'brightness(1.08)' } }
+  const outlinedSx = { color: hero.ink, borderColor: hero.accent, borderWidth: 2, fontWeight: 700, fontSize: 17, px: 3, py: 1.25, borderRadius: 999, textTransform: 'none', '&:hover': { borderColor: hero.accent, borderWidth: 2, bgcolor: 'rgba(255,255,255,0.06)' } }
+  const fullButton = (
+    <Button
+      key="full"
+      component={RouterLink}
+      to={playerTo}
+      size="large"
+      variant={lead ? 'outlined' : 'contained'}
+      disableElevation
+      startIcon={<PlayArrowRoundedIcon />}
+      data-library-use=""
+      data-course-start=""
+      sx={lead ? outlinedSx : filledSx}
+    >
+      {actions.primary.label}
+    </Button>
+  )
+  const quickButton = actions.quick && quickTo ? (
+    <Button
+      key="quick"
+      component={RouterLink}
+      to={quickTo}
+      size="large"
+      variant={lead ? 'contained' : 'outlined'}
+      disableElevation
+      startIcon={<BoltRoundedIcon />}
+      data-course-quick=""
+      data-course-quick-first={lead ? '' : undefined}
+      sx={lead ? filledSx : outlinedSx}
+    >
+      {actions.quick.label}
+    </Button>
+  ) : null
   return (
     <Box
       component="header"
@@ -77,32 +115,8 @@ export default function CourseHero({ item, course, look, counts, actions, player
 
       {failure && <Alert severity="warning" sx={{ mt: 2, maxWidth: 560 }}>{failure}</Alert>}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: { xs: 3, md: 4 }, alignItems: { sm: 'center' } }}>
-        <Button
-          component={RouterLink}
-          to={playerTo}
-          size="large"
-          variant="contained"
-          disableElevation
-          startIcon={<PlayArrowRoundedIcon />}
-          data-library-use=""
-          data-course-start=""
-          sx={{ bgcolor: hero.accent, color: onAccent, fontWeight: 700, fontSize: 17, px: 3.5, py: 1.4, borderRadius: 999, textTransform: 'none', '&:hover': { bgcolor: hero.accent, filter: 'brightness(1.08)' } }}
-        >
-          {actions.primary.label}
-        </Button>
-        {actions.quick && quickTo && (
-          <Button
-            component={RouterLink}
-            to={quickTo}
-            size="large"
-            variant="outlined"
-            startIcon={<BoltRoundedIcon />}
-            data-course-quick=""
-            sx={{ color: hero.ink, borderColor: hero.accent, borderWidth: 2, fontWeight: 700, fontSize: 17, px: 3, py: 1.25, borderRadius: 999, textTransform: 'none', '&:hover': { borderColor: hero.accent, borderWidth: 2, bgcolor: 'rgba(255,255,255,0.06)' } }}
-          >
-            {actions.quick.label}
-          </Button>
-        )}
+        {/* settings.public.learn.quickFirst (actions.quickFirst): the quick run leads, filled; the full course follows */}
+        {lead ? [quickButton, fullButton] : [fullButton, quickButton]}
         {actions.copy && (
           <Button
             size="large"
@@ -118,7 +132,7 @@ export default function CourseHero({ item, course, look, counts, actions, player
         )}
       </Stack>
       <Typography component="p" sx={{ fontFamily: fonts.text, fontSize: 14, color: hero.muted, mt: 1.5, maxWidth: '46em' }} data-course-caption="">
-        {place ? `You are at ${place.text}. ${COURSE_COPY.continueCaption}` : actions.quick ? COURSE_COPY.startCaption.replace(/^Start course/, QUICK_WORDS.full) : COURSE_COPY.startCaption}{actions.quick ? ` ${QUICK_WORDS.caption}` : ''}{actions.copy ? ` ${COURSE_COPY.caption}` : ''}
+        {lead ? `${QUICK_WORDS.caption} ${COURSE_COPY.startCaption.replace(/^Start course/, QUICK_WORDS.full)}` : <>{place ? `You are at ${place.text}. ${COURSE_COPY.continueCaption}` : actions.quick ? COURSE_COPY.startCaption.replace(/^Start course/, QUICK_WORDS.full) : COURSE_COPY.startCaption}{actions.quick ? ` ${QUICK_WORDS.caption}` : ''}</>}{actions.copy ? ` ${COURSE_COPY.caption}` : ''}
       </Typography>
       </Box>
 

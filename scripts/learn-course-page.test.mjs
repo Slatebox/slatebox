@@ -289,7 +289,7 @@ test('on a phone the page stacks (hero, tabs, content) and Start course is there
   assert.match(hero, /gridTemplateColumns: \{ xs: '1fr', sm: `repeat/, 'the eras stack')
   assert.match(page('CoursePathTrack.jsx'), /gridTemplateColumns: \{ xs: '1fr', md: 'minmax\(220px, 1fr\) minmax\(0, 2\.4fr\)' \}/)
   assert.match(page('CourseAbout.jsx'), /gridTemplateColumns: \{ xs: '1fr', md: 'minmax\(0, 2fr\) minmax\(260px, 1fr\)' \}/)
-  assert.match(page('CoursePage.jsx'), /courseActions\(\{ progress, place, signedIn, guest, phone, quick \}\)/)
+  assert.match(page('CoursePage.jsx'), /courseActions\(\{ progress, place, signedIn, guest, phone, quick, quickFirst: quickFirst\(Meteor\.settings\) \}\)/)
   const item = ui('pages/LibraryItem.jsx')
   // Restated (growth tick 56, library-phone.test.mjs): the larger-screen note is gone from the item page (a phone opens a
   // copy of every other kind); the course page still returns before the phone plan of the other kinds.

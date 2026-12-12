@@ -178,6 +178,10 @@
     },
     "//editorViewCull": "Leaves the notes far outside the view out of layout and paint in the editor too (not only on view-only slates of 150 notes or more), so panning and zooming a big slate stay smooth while editing. Off unless true. One browser can override it with localStorage slatebox:editorViewCull = 1 (on) or 0 (off).",
     "editorViewCull": false,
+    "learn": {
+      "//quickFirst": "The course page's main button opens a course's quick run (about 10 minutes) for a learner who has not started; Full course stays beside it, and the badge still needs the full course. Off unless true.",
+      "quickFirst": false
+    },
     "agents": {
       "//editDirectly": "Lets the person who brought an agent (or the slate owner) let it save without suggestions, each change undoable. Off unless true.",
       "editDirectly": false

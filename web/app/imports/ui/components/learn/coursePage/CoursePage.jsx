@@ -12,7 +12,7 @@ import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import CourseReportDialog from './CourseReportDialog'
 import { canReport } from './courseModeration.mjs'
 import CourseHero from './CourseHero'
-import { offersQuick, quickRunPath } from '../../../../api/common/learn/course-quick.mjs'
+import { offersQuick, quickFirst, quickRunPath } from '../../../../api/common/learn/course-quick.mjs'
 import { CourseTabList, CourseTabPanel } from './CourseTabs'
 import CourseOverviewStage from './CourseOverviewStage'
 import CoursePathTrack from './CoursePathTrack'
@@ -73,7 +73,8 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
   // a course over 20 steps offers its quick run beside the full course (course-quick.mjs): the run stored with it, the
   // same one the player plays (never a fresh pick the player would not play)
   const quick = useMemo(() => offersQuick(script), [script])
-  const actions = courseActions({ progress, place, signedIn, guest, phone, quick })
+  // settings.public.learn.quickFirst (off unless true): the quick run is the main button for a learner who has not started
+  const actions = courseActions({ progress, place, signedIn, guest, phone, quick, quickFirst: quickFirst(Meteor.settings) })
 
   const [reporting, setReporting] = useState(false)
   // below the first screen: drawn a turn after the hero, the tabs and the open tab (api/client/in-turns.mjs)
