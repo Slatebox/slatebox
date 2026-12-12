@@ -13,8 +13,8 @@ release's highlights.
 
 ## [Unreleased]
 
-- New installs get Slatebox 2.26.0, the release Slatebox Cloud runs (`ghcr.io/slatebox/slatebox@sha256:84119cd2…`,
-  built and signed by GitHub from the v2.26.0 tag), in place of 2.20.0. Its settings and commands are the same.
+- New installs get Slatebox 2.27.0 (`ghcr.io/slatebox/slatebox@sha256:975acc69…`, built and signed by GitHub from the
+  v2.27.0 tag), in place of 2.20.0. Its settings and commands are the same.
 
 ## [0.7.0] - 2026-12-12
 

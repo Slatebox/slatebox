@@ -25,6 +25,14 @@ release's highlights.
 - **`slatebox describe` gives the whole index.** With nothing asked it prints what the MCP `describe` tool
   answers: the rules, the limits, three example scripts and what it makes, then the areas, slates and
   presentations first.
+- **The person gets the link.** A tool call or `exec` run that saves a change ends its answer with the slate's
+  address for the person and one line on inviting their team (`forPerson`, in the text and in
+  `structuredContent`), as the hosted `/mcp` does. The share line names `create_slate_invite`, or the `exec` call
+  when that tool is not listed.
+- **Quick runs of courses.** `courses.publish` answers with `quickUrl` (the quick run, about 10 minutes) for a
+  course over 20 steps; `learn.enroll` and `learn.courseStep` take `run: "quick" | "full"`; progress names the
+  nearest finish (`finish.left`, `finish.run`) and, after the quick run, `quickDone` and the stop the full course
+  goes on at (`next`).
 
 ## [0.22.1] - 2026-12-08
 
