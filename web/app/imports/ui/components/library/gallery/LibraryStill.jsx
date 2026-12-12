@@ -11,6 +11,9 @@ import { oneTaskEach } from '../../../../api/client/boot-slices.mjs'
 
 // Each picture is drawn in a task of its own, one after another, so the cards on screen never draw as one long task.
 const inTurn = oneTaskEach()
+// A picture with many notes draws them a slice at a time, giving the page back in between (the engine's renderStill
+// slice, engine-lean 2026-12-12): one big slate's picture was still a ~0.2 s task on /library at 4x CPU.
+export const STILL_SLICE = 24
 
 const contents = new Map()
 /** The published content of an item, fetched once per page visit. */
@@ -47,7 +50,7 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
         const slate = stillSlate(body, title)
         if (gone) return
         if (!slate) { setState('empty'); return }
-        still = await inTurn(() => (gone ? null : drawStill(el, slate)))
+        still = await inTurn(() => (gone ? null : drawStill(el, slate, { slice: STILL_SLICE })))
         if (!still) return
         if (gone) { still.destroy(); return }
         if (fitShape && still.frame?.width) setShape(Math.min(Math.max((still.frame.height + 48) / (still.frame.width + 48), 0.34), 0.66))

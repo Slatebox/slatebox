@@ -233,7 +233,21 @@ test('library pictures draw one at a time, each in a task of its own', async () 
   assert.deepEqual(log, ['pause', 'a', 'pause', 'b', 'pause', 'c'])
   const still = readFileSync(join(app, 'imports/ui/components/library/gallery/LibraryStill.jsx'), 'utf8')
   assert.match(still, /const inTurn = oneTaskEach\(\)/)
-  assert.match(still, /still = await inTurn\(\(\) => \(gone \? null : drawStill\(el, slate\)\)\)/)
+  assert.match(still, /still = await inTurn\(\(\) => \(gone \? null : drawStill\(el, slate, \{ slice: STILL_SLICE \}\)\)\)/)
+  assert.match(still, /export const STILL_SLICE = 24\n/)
+})
+
+test('a library picture asks the engine for slices of 24 notes, and the engine cuts a big slate that way', async () => {
+  // The engine's renderStill({ slice }) loads stillSlices(slate, slice) one after another, yielding between them.
+  const { stillSlices, yieldToPage } = await import('slateboxjs/boards/still')
+  assert.equal(typeof yieldToPage, 'function')
+  const nodes = Array.from({ length: 60 }, (_, i) => ({ options: { id: 'n' + i }, relationships: { associations: i ? [{ parent: { id: 'n0' }, child: { id: 'n' + i } }] : [] } }))
+  const slices = stillSlices({ options: { name: 'big' }, nodes }, 24)
+  assert.ok(slices.length >= 3, 'a 60-note slate is at least three slices of 24')
+  assert.ok(slices.every((piece) => piece.nodes.length <= 24))
+  assert.equal(new Set(slices.flatMap((piece) => piece.nodes.map((node) => node.options.id))).size, 60, 'every note is in a slice')
+  assert.equal(slices[0].options?.name, 'big', 'the first slice carries the slate options')
+  assert.equal(stillSlices({ options: {}, nodes: nodes.slice(0, 10) }, 24).length, 1, 'a small slate stays one slice')
 })
 
 // ---------- A page's chunk and the enterprise chunk evaluated in slices (public pages TBT 3, 2026-12-12) ----------
