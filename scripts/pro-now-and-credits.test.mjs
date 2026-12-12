@@ -14,7 +14,7 @@ import { CALL_PRICES, ESTIMATES } from '../web/app/server/metering/prices.mjs'
 import { PRO_CREDITS, PRO_PRODUCT, proCredits, proCreditsInWords } from '../web/app/imports/api/pro/catalog.mjs'
 import { BUSINESS, BUSINESS_CONTACT_URL, BUSINESS_PRICES } from '../web/app/imports/api/business/catalog.mjs'
 import { PRO_COPY, proCheckoutParams, proCreditShare, proExempt, proIncluded, proOnSale } from '../web/app/server/pro-billing.mjs'
-import { FIGURES_FILE, figures, figuresJson } from './pro-figures.mjs'
+import { FIGURES_FILE, STORED_FILE, figures, figuresJson, parseStored, readStored, withStored } from './pro-figures.mjs'
 import { readFileSync } from 'node:fs'
 
 const NOW = Date.UTC(2026, 10, 22, 12, 0, 0)
@@ -306,4 +306,35 @@ test('pro-figures carries the switches claims depend on: edit directly, Classroo
   // the committed file carries them, so the site's and the docs' copies do once they copy it again
   const committed = JSON.parse(readFileSync(FIGURES_FILE, 'utf8'))
   for (const key of ['agentsEditDirectly', 'classroom', 'live', 'mobile']) assert.ok(Object.hasOwn(committed, key), key)
+})
+
+// claims P2-1, P1-3, P2-7 (2026-12-13): the settings file said the Live try was 0 while Cloud stored 10, so the figures
+// contradicted a true claim. A stored value is recorded with where it came from; the owner's vendor checks are switches.
+test('pro-figures takes stored values (--stored), says where each came from, and carries the owner\'s Miro, Microsoft and Slack checks', () => {
+  assert.deepEqual(parseStored('live.allowances.tryMinutes=10'), ['live.allowances.tryMinutes', 10])
+  assert.deepEqual(parseStored('slack.distributed=true'), ['slack.distributed', true])
+  assert.deepEqual(parseStored('miro.configured=null'), ['miro.configured', null])
+  assert.throws(() => parseStored('live.allowances.tryMinutes=500'), /not a value it takes/)
+  assert.throws(() => parseStored('payments.business.monthly=price_x'), /--stored takes one of/)
+  assert.throws(() => parseStored('microsoft.configured=yes'), /not a value it takes/)
+  const stored = withStored(['--stored', 'live.allowances.tryMinutes=10', '--from', 'Cloud admin, 12-04'], {})
+  assert.deepEqual(stored, { 'live.allowances.tryMinutes': { value: 10, from: 'Cloud admin, 12-04' } })
+  const f = figures(undefined, { stored })
+  assert.equal(f.live.tryMinutes, 10)
+  assert.equal(f.sources['live.tryMinutes'], 'stored: Cloud admin, 12-04')
+  // a stored value wins over the settings file, as the app's stored setting does
+  assert.equal(figures(undefined, { settings: { live: { allowances: { tryMinutes: 0 } } }, stored }).live.tryMinutes, 10)
+  assert.equal(figures(undefined, { settings: { live: { allowances: { tryMinutes: 5 } } } }).sources['live.tryMinutes'], 'settings')
+  assert.equal(figures().sources['live.tryMinutes'], 'default')
+  // the owner's checks: null (no page may claim them) until checked
+  assert.deepEqual([f.miro, f.microsoft, f.slack], [{ configured: null }, { configured: null }, { distributed: null }])
+  assert.equal(figures(undefined, { stored: { 'slack.distributed': { value: true, from: 'owner, outside workspace' } } }).slack.distributed, true)
+  // a stored value outside its bounds is not a figure
+  assert.equal(figures(undefined, { stored: { 'live.allowances.tryMinutes': { value: 900, from: 'typo' } } }).live.tryMinutes, 0)
+  // the committed figures carry Cloud's stored try (10, as every page and Cloud say) and where it came from
+  const committed = JSON.parse(readFileSync(FIGURES_FILE, 'utf8'))
+  assert.equal(committed.live.tryMinutes, 10)
+  assert.match(committed.sources['live.tryMinutes'], /^stored: .*2026-12-04/)
+  assert.equal(readStored(STORED_FILE)['live.allowances.tryMinutes'].value, 10)
+  for (const key of ['miro', 'microsoft', 'slack', 'sources']) assert.ok(Object.hasOwn(committed, key), key)
 })

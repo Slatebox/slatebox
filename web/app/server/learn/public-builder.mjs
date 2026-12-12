@@ -1712,6 +1712,23 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
   return { title: words(input?.title, SCRIPT_LIMITS.title) || 'A short course', summary: words(input?.summary, 300), badgeName: words(input?.badgeName, 80), parts, dropped }
 }
 
+/** The kinds of the opening's own warm-up: a poll or a where-you-stand spectrum, answered by anyone, never scored. */
+const WARM_UP_KINDS = new Set(['poll', 'spectrum'])
+
+/**
+ * The warm-up a course opens on when its steps have none (edges A4): a "Before we start" spectrum, the shape the library
+ * courses open with (course-opening.mjs warmUpStop), after the leading chapters. → { at, step }, or null when the
+ * first thing after the chapters is already a poll or a spectrum. Pure.
+ */
+export function warmUpStep(steps, opening = null) {
+  let at = 0
+  while (at < steps.length && steps[at]?.kind === 'chapter') at += 1
+  if (WARM_UP_KINDS.has(steps[at]?.kind) || steps.some((s) => s?.id === 'overview-warmup')) return null
+  const topic = opening?.title && opening.title !== 'The course' ? opening.title : ''
+  const prompt = words(topic ? `Before we start: how much do you already know about ${topic}?` : 'Before we start: how much do you already know about this?', SCRIPT_LIMITS.prompt)
+  return { at, step: { id: 'overview-warmup', kind: 'spectrum', era: opening?.id || 'opening', title: 'Where do you stand?', interactionId: 'overview-warmup', teaches: 'stance', prompt, labels: ['Just starting', 'I know it well'] } }
+}
+
 /**
  * The script from the parts it holds (a discarded section left out), every cite pointing at an artifact the script
  * still shows, and cleanScript over all of it: no address that is not a confirmed source survives.
@@ -1733,6 +1750,10 @@ export function scriptFrom(parts, { sources, sensitive = [] }) {
   // a sensitive course always opens with its disclaimer: discarding the overview leaves it standing
   const disclaimer = disclaimerChapter(sensitive)
   if (disclaimer && !steps.some((s) => s.id === disclaimer.id)) steps.unshift(disclaimer)
+  // every course opens on something to do (edges A4, 2026-12-13): the catalog's opening beat needs a board anyone can
+  // answer in the first stops, and a draft without the overview's poll (or with the overview discarded) had none
+  const warm = warmUpStep(steps, opening)
+  if (warm) steps.splice(warm.at, 0, warm.step)
   const shownUrls = new Set(artifactUrls({ steps }))
   for (const step of steps) {
     const section = parts.find((p) => p.steps.some((s) => s.id === step.id))

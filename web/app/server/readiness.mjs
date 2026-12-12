@@ -119,3 +119,17 @@ export function createMongoWatch({ ping, now = Date.now, log = () => {}, alert =
     state: () => ({ ...seen }),
   }
 }
+
+/**
+ * /readyz, and /healthz with the same JSON (speed P2-4, 2026-12-13: /healthz fell through to the app's page, so a
+ * monitor reading it got HTML with a 200 whatever the server's state). answer() → { status, body }.
+ */
+export const READINESS_PATHS = Object.freeze(['/readyz', '/healthz'])
+export function mountReadiness(app, answer) {
+  const handler = (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    const { status, body } = answer()
+    res.status(status).json(body)
+  }
+  for (const path of READINESS_PATHS) app.get(path, handler)
+}

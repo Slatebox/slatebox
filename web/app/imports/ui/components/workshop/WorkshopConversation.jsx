@@ -27,6 +27,7 @@ import { pickBoard, whichBoard } from '../../../api/common/board-pick.mjs'
 import { MAX_BOARDS } from '../../../api/common/slate-boards.mjs'
 import BoardRules from './BoardRules'
 import { drawingHeading, previewKeepSentence } from '../../../api/common/conversation-preview.mjs'
+import { proposalWords, settlePreviewTurns } from '../../../api/common/preview-words.mjs'
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
 import useAgentLeft from '../billing/useAgentLeft'
@@ -109,7 +110,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+    // The turn of a preview waiting for Keep: Keep says it in the past tense (`kept`), Discard marks it (preview-words.mjs).
+    ...(role === 'assistant' && pendingPreview === true && { pendingPreview: true, ...(typeof kept === 'string' && { kept: kept.slice(0, 1000) }) }),
     // A routed action's card (Connect, Download, Share, a vote…), until it settles into its words.
     ...(role === 'assistant' && storedRouted(routed, storedIntent) && { routed: storedRouted(routed, storedIntent) }),
     // The request the agent sent by itself (its example on a guest's first library board): shown as the agent's, not theirs.
@@ -128,7 +131,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       .map(item => ({ id: item.id, title: String(item.title ?? '').slice(0, 120) })), again: again.slice(0, 1000) }) }))
   // What Canvas AI is sent: the words of each turn only.
   const spoken = turns => turns.map(({ role, content }) => ({ role, content }))
-  const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, keep))
+  // A preview does not outlive the page: a turn still waiting for Keep when it was left was never kept.
+  const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded'))))
   const [request, setRequest] = useState('')
   // Feedback said here ("feedback: …", "I wish Slatebox could …") is answered with a card to send, never an agent call.
   const openFeedback = useSetAtom(feedbackOpenAtom)
@@ -471,12 +475,16 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         return replyAnswer(proposal.reply)
       }
       const answered = !proposal.workshop || proposal.reply !== message
-      append(userTurn(said), ...(answered ? [{ role: 'assistant', content: proposal.reply }] : []))
+      // A board proposed is not saved yet: its words say what Keep will do, the same in the chat and on the canvas
+      // (the agent's own replies too), and the turn is rewritten when the person keeps or discards it (fun P1-1).
+      const words = proposal.workshop && !proposal.override ? proposalWords(proposal.reply) : { reply: proposal.reply, kept: null }
+      const kept = proposal.kept || words.kept
+      append(userTurn(said), ...(answered ? [{ role: 'assistant', content: words.reply, ...(proposal.workshop && { pendingPreview: true, ...(kept && { kept }) }) }] : []))
       // A grid sheet's "print page 2" or "export a PDF": the page's own print control runs it (GridPrintButton.jsx).
       if (proposal.action?.kind === 'print') window.dispatchEvent(new CustomEvent('slatebox:grid-print', { detail: { boardId: target.boardId, pages: proposal.action.pages, pdf: proposal.action.pdf } }))
       // A card proposed as an ordinary note (`toCanvas`) is taken off the lanes by the canvas itself on Keep.
       // The preview is the target board's: focus stays on it until Keep or Discard.
-      if (proposal.workshop) target.setPreview({ workshop: proposal.workshop, revision: proposal.revision ?? target.revision, summary: proposal.reply,
+      if (proposal.workshop) target.setPreview({ workshop: proposal.workshop, revision: proposal.revision ?? target.revision, summary: words.reply,
         ...(proposal.toCanvas ? { toCanvas: proposal.toCanvas } : {}), ...(proposal.diff ? { diff: proposal.diff } : {}), ...(example ? { example } : {}),
         // the board reshaped in place: Keep saves it again from what was asked (creativeSlates.reshape)
         ...(proposal.reshape ? { reshape: proposal.reshape } : {}),
@@ -485,7 +493,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         // A move the rules refuse, made only if the person says so: "Move anyway" or "Cancel", with the rule (move-anyway.mjs).
         ...(proposal.override ? { override: proposal.override } : {}) })
       // What the agent of a voice session hears: the reply, and the proposal waiting for Keep when there is one.
-      if (proposal.workshop) return previewAnswer({ heading: proposal.override ? 'Move anyway?' : 'Proposed change, shown on the canvas', extra: [proposal.override?.sentence, proposal.reply !== message ? proposal.reply : null].filter(Boolean) })
+      if (proposal.workshop) return previewAnswer({ heading: proposal.override ? 'Move anyway?' : 'Proposed change, shown on the canvas', extra: [proposal.override?.sentence, proposal.reply !== message ? words.reply : null].filter(Boolean) })
       return replyAnswer(answered ? proposal.reply : '')
     } catch (err) {
       if (!mounted.current || turn !== asked.current) return undefined
@@ -527,6 +535,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (preview.toCanvas) {
         const refusal = toCanvas(preview.toCanvas)
         if (refusal) { setError(refusal); return { text: refusal, ok: false } }
+        setHistory(prev => keep(settlePreviewTurns(prev, 'kept')))
         append({ role: 'assistant', content: 'It is a note on the canvas now.' })
         examplePreview(shareId, preview.example, 'kept')
         setPreview(null)
@@ -547,6 +556,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         : map ? 'Saved to the map.' : 'Saved to the board.'
       // a first-run board's "How this board works" note says the reshaped board's words (the server wrote them too)
       if (reshaped?.note) onKept?.({ note: reshaped.note })
+      // the proposal's own turn now says what was done
+      setHistory(prev => keep(settlePreviewTurns(prev, 'kept')))
       append({ role: 'assistant', content: said })
       examplePreview(shareId, preview.example, 'kept')
       setPreview(null)
@@ -606,6 +617,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     setPreview(null)
     setError('')
     const said = moving ? moving.card + ' stays where it was.' : 'Discarded the preview.'
+    // the proposal's own turn is marked "(discarded)": no turn claims a change that was never made
+    setHistory(prev => keep(settlePreviewTurns(prev, 'discarded')))
     append({ role: 'assistant', content: said })
     return replyAnswer(said)
   }

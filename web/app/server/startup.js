@@ -32,7 +32,7 @@ import { migrateInfographicSlates } from './migrations/infographic-native.mjs'
 import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureDeclaredIndexes } from './indexes/meteor'
 import { isStopping } from './shutdown.mjs'
-import { createHeartbeat, createMongoWatch, readinessAnswer } from './readiness.mjs'
+import { createHeartbeat, createMongoWatch, mountReadiness, readinessAnswer } from './readiness.mjs'
 import { bundleBuild, createStartupLease, seedOnce } from './startup-lease.mjs'
 import { statSync } from 'fs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
@@ -451,11 +451,8 @@ Meteor.startup(async () => {
   // is watched on its own and alerted on, never a reason to take every pod out of the Service at once (speed P1-5).
   heartbeat.start()
   mongoWatch.start()
-  app.get('/readyz', (req, res) => {
-    res.setHeader('Cache-Control', 'no-store')
-    const { status, body } = readinessAnswer({ stopping: isStopping(), now: Date.now(), lastTickAt: heartbeat.lastAt(), mongo: mongoWatch.state() })
-    res.status(status).json(body)
-  })
+  // /healthz answers the same JSON (never the app's page).
+  mountReadiness(app, () => readinessAnswer({ stopping: isStopping(), now: Date.now(), lastTickAt: heartbeat.lastAt(), mongo: mongoWatch.state() }))
 
   // Join by phone: the phones' routes (server/rooms/http.mjs), 404 ROOMS_OFF while the switch is off.
   app.use(ROOMS_PATH, roomsRouter())

@@ -8,6 +8,7 @@ import { noteRequest, noteRequestProblem } from './note-requests.mjs'
 import { cardColours } from './card-colours.mjs'
 import { moveAnywayProposal } from './move-anyway.mjs'
 import { proposeAppearance } from './board-appearance.mjs'
+import { asProposal } from './preview-words.mjs'
 // The sentences about a board's rules and its business fields (board-chat.mjs): loaded on demand with
 // the board's rulebook, and plugged in here when they load, so a plain slate never downloads them.
 let boardChat = null
@@ -694,10 +695,10 @@ function propose(input, asked, selection, actor) {
   const message = aboutTheBoard(asked, selection)
   // How the board looks ("make the columns more pronounced", "color Do now green"): every kind of board, no AI call.
   const look = proposeAppearance(original, message, selection)
-  if (look) return look.workshop ? { ...look, workshop: validateWorkshop(look.workshop) } : look
+  if (look) return look.workshop ? asProposal({ ...look, workshop: validateWorkshop(look.workshop) }) : look
   // How the board behaves (its rules), a business board's own fields, and the questions about them.
   const own = boardChat?.proposeBoardChange(original, message, selection, actor)
-  if (own) return own.workshop ? { ...own, workshop: validateWorkshop(own.workshop) } : own
+  if (own) return own.workshop ? asProposal({ ...own, workshop: validateWorkshop(own.workshop) }) : own
   const experience = startupExperienceKind(original)
   // A question is for Canvas AI, or for the reply that says what can be done here. (“Can you
   // move this to Later?” is a request: `plain` reads it without its question mark.)
@@ -725,8 +726,9 @@ function propose(input, asked, selection, actor) {
   }
   // A change that took rules with it (a lane removed) is previewed with its rules diff.
   const rulesChanged = original.behaviour && JSON.stringify(original.behaviour) !== JSON.stringify(next.behaviour)
-  return { workshop: next, reply: result.reply, ...(result.toCanvas ? { toCanvas: result.toCanvas } : {}), ...(result.override && { override: result.override }),
-    ...(rulesChanged && { diff: rulebook().diff(original, next) }) }
+  // Nothing is saved until Keep: the reply says what Keep will do, and `kept` what to say once it has (preview-words.mjs).
+  return asProposal({ workshop: next, reply: result.reply, ...(result.toCanvas ? { toCanvas: result.toCanvas } : {}), ...(result.override && { override: result.override }),
+    ...(rulesChanged && { diff: rulebook().diff(original, next) }) })
 }
 
 // The model's own checks, for the few a sentence can still run into.
@@ -745,7 +747,7 @@ export function proposeLaneEdit(input, message, selection, actor) {
   return propose(input, message, selection, actor).workshop
 }
 
-/** The same, with what to say back: `{ workshop, reply }`. */
+/** The same, with what to say back: `{ workshop, reply, kept? }` (reply: what Keep will do; kept: the words once kept). */
 export function proposeLaneReply(input, message, selection, actor) {
   return propose(input, message, selection, actor)
 }

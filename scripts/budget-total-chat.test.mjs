@@ -25,9 +25,9 @@ test('“make the budget $650k”, “add $50k to the budget”, “cut the budg
     const result = say(budget(), phrase)
     assert.equal(result.workshop.budget.total, total, phrase)
     for (const [id, amount] of Object.entries(changed)) assert.equal(lanes(result.workshop)[id], amount, phrase + ' ' + id)
-    assert.match(result.reply, /^The budget is now \$/, phrase)
+    assert.match(result.kept, /^The budget is now \$/, phrase)
   }
-  assert.equal(say(budget(), 'add $50k to the budget').reply, 'The budget is now $1.25M: Marketing $300k.')
+  assert.equal(say(budget(), 'add $50k to the budget').kept, 'The budget is now $1.25M: Marketing $300k.')
 })
 
 test('too small: refused with the smallest total that fits; money between teams still moves as before', () => {

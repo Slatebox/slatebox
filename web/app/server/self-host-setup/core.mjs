@@ -88,7 +88,7 @@ export async function defaultTeamFrom(doc, teamOf) {
 
 // Paths that are never a page: health, the setup itself, live data, the API, sign-in round trips,
 // and Meteor's own. A path whose last part has a dot is a file (scripts, styles, fonts, icons).
-const OPEN_PREFIXES = ['/setup/', '/readyz', '/sockjs', '/websocket', '/api/', '/sso/', '/oauth/', '/.well-known/', '/__', '/live', '/fonts/', '/packages/']
+const OPEN_PREFIXES = ['/setup/', '/readyz', '/healthz', '/sockjs', '/websocket', '/api/', '/sso/', '/oauth/', '/.well-known/', '/__', '/live', '/fonts/', '/packages/']
 
 /** Whether a request, before setup, gets the "isn't set up yet" page instead of the app. */
 export function gatedRequest(method, url) {

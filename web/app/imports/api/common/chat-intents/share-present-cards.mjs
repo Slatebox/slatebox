@@ -300,7 +300,8 @@ export function settle(card, actionId, result, session = createCardSession()) {
     case 'invites.protect':
       return { ...card, done: true, buttons: [], words: [result?.passwordProtected ? 'The link asks for its password now.' : 'The link has no password.', result?.expiresAt ? `It stops working ${new Date(result.expiresAt).toUTCString().slice(0, 16)}.` : ''].filter(Boolean).join(' ') }
     case 'slates.revokeInvite':
-      return { ...card, done: true, buttons: [], words: 'The link is withdrawn. The slate is private again.' }
+      // a public slate stays public when its link goes (chat-actions/run.mjs sets `public`): never "private again"
+      return { ...card, done: true, buttons: [], words: result?.public ? 'The link is withdrawn. The slate is still public; make it private in Share.' : 'The link is withdrawn. The slate is private again.' }
     case 'presentations.create': {
       const steps = Array.isArray(result?.steps) ? result.steps : []
       const coaching = coachingOf(result)

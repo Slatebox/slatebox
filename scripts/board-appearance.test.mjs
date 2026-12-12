@@ -22,7 +22,7 @@ test('the owner’s sentence on Impact × effort changes the board, with no AI c
   const board = matrix()
   const made = proposeLaneReply(board, 'can you make the columns in impact x effort more pronounced?')
   assert.deepEqual(made.workshop.appearance, { borders: 'strong', headers: 'strong', fill: 'strong' })
-  assert.equal(made.reply, 'The board now has stronger column borders, bolder headers and deeper column colors.')
+  assert.equal(made.kept, 'The board now has stronger column borders, bolder headers and deeper column colors.')
   // Nothing else on the board changes: the cards and their scores stay.
   assert.deepEqual(made.workshop.cards, board.cards)
 })
@@ -62,7 +62,7 @@ test('a column’s color by its name, a 2 by 2’s quadrant by its name, and the
   const square = matrix()
   const made = proposeLaneReply(square, 'color the Do now column green')
   assert.deepEqual(made.workshop.appearance, { colors: { 'q-do-now': 'green' } })
-  assert.equal(made.reply, 'The board now has Do now in green.')
+  assert.equal(made.kept, 'The board now has Do now in green.')
   assert.deepEqual(proposeLaneReply(made.workshop, 'make Do now its own color').workshop.appearance, undefined)
 })
 

@@ -161,6 +161,20 @@ const addPlan = {
   ],
 };
 
+// claims P2-8 (2026-12-13): llms.txt names https://app.slatebox.com/api/v1 as the API's base URL, and it answered 404.
+test("GET /api/v1 answers JSON: where the OpenAPI document, the MCP server and the docs are", async () => {
+  for (const path of ["/api/v1", "/api/v1/"]) {
+    const { response, body } = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get("content-type"), /^application\/json/, path);
+    assert.deepEqual(body, { openapi: "/api/v1/openapi.json", mcp: "/mcp", docs: "https://docs.slatebox.com" }, path);
+  }
+  // what it names is there
+  assert.equal((await request("/api/v1/openapi.json")).response.status, 200);
+  // and an unknown route is still the API's 404
+  assert.equal((await request("/api/v1/nothing-here")).response.status, 404);
+});
+
 test("HTTP slate reads require scoped authentication and never cache data", async () => {
   const unauthorized = await request("/api/v1/slates/demo");
   assert.equal(unauthorized.response.status, 401);

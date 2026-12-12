@@ -587,6 +587,35 @@ test('keep, discard and undo are the app\'s own: the whole answer to one ask is 
   assert.deepEqual(after.items.map((i) => i.state), ['undone', 'discarded', 'discarded'])
 })
 
+// edges A5 (2026-12-13): on an agent card, Remove did not remove the agent. It stayed on the roster for an hour on its
+// recent activity, so its card stayed open. Now Remove takes the connection, its waiting suggestions and its roster entry.
+test('Remove on an agent card: the button calls connectors.disconnect with its connection; the agent, its waiting suggestions and its roster entry go', async () => {
+  const { agentsOnRoster } = await import('../web/app/imports/api/common/agent-roster.mjs')
+  const { publicAction } = await import('../web/app/server/agents/suggestions.mjs')
+  const world = makeWorld({ layout: { groups: [{ label: 'One', notes: [{ key: 'a', text: 'A' }, { key: 'b', text: 'B' }] }] } })
+  const conn = await world.inviteTo('/open/mcp')
+  await world.service.call(world.ada, { connectionId: conn.connectionId, request: 'ideas please' })
+  const row = world.connections.rows.find((r) => r._id === conn.connectionId)
+  const extras = [{ agentId: row.agentId, label: row.name, colorIndex: 1 }]
+  const roster = (rows, on) => agentsOnRoster([{ agentKey: row.agentId, agentId: row.agentId, label: row.name, state: 'done' }], rows.map(publicAction), Date.now(), on)
+  assert.deepEqual(roster(await world.actions(), extras).map((a) => a.agentId), [row.agentId], 'on the roster while invited')
+  const out = await world.service.disconnect(world.ada, { connectionId: conn.connectionId })
+  assert.equal(out.ok, true)
+  assert.equal(world.connections.rows.find((r) => r._id === conn.connectionId).status, 'removed')
+  const after = await world.actions()
+  assert.ok(after.every((action) => action.items.every((item) => item.state !== 'pending')), 'nothing it suggested still waits')
+  assert.ok(after.every((action) => publicAction(action).agentRemoved === true))
+  // the connections publication drops it (status removed), so the extras go; its recent actions and last cursor do not keep it
+  assert.deepEqual(roster(after, []), [], 'off the roster at once, so its open card closes')
+  // invited again (an extra once more): back on the roster
+  assert.deepEqual(roster(after, extras).map((a) => a.agentId), [row.agentId])
+  await refusedWith(world.service.disconnect(world.ada, { connectionId: conn.connectionId }), 'not_found')
+  // the card's Remove (after its confirm) calls exactly that, with this connection's id
+  const card = readFileSync(new URL('../enterprise/client/AgentsOnSlate.jsx', import.meta.url), 'utf8')
+  assert.match(card, /const remove = \(\) => Meteor\.callAsync\('connectors\.disconnect', \{ connectionId: c\._id \}\)/)
+  assert.match(card, /data-agent-remove-yes="" onClick=\{\(\) => \{ setConfirming\(false\); remove\(\) \}\}/)
+})
+
 test('Keep all on one answer is one save and one Undo', async () => {
   const world = makeWorld({ layout: { groups: [{ label: 'Flow', notes: [{ key: 'a', text: 'A' }, { key: 'b', text: 'B' }, { key: 'c', text: 'C' }], lines: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }] }] } })
   const conn = await world.inviteTo('/open/mcp')

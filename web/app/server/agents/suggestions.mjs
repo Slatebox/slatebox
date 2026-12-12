@@ -327,6 +327,8 @@ export function publicAction(doc) {
     createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : doc.createdAt,
     undoable: doc.items.some((item) => (item.state === 'kept' || item.state === 'applied') && item.undo?.length),
     undone: Boolean(doc.undoneAt),
+    // its agent was removed from the slate (the roster drops it)
+    ...(doc.agentRemovedAt && { agentRemoved: true }),
     // Shown only to the person who asked (onlyFor): their screen can say so.
     ...(doc.onlyFor && { onlyAsker: true }),
     items: doc.items.map((item) => {
@@ -855,6 +857,12 @@ export function createSuggestionStore({
     }, onSlate)
     // A discarded photo is named by nothing once its action goes (a Keep that won it keeps it).
     await Promise.all([...new Set(picked.map((entry) => entry.action))].map((action) => holdFiles(action, action.items.filter((item) => done.has(item.id)))))
+    // The agent is off the slate: its actions say so, and the roster drops it at once (edges A5, 2026-12-13: it stayed an
+    // hour on its recent activity, so Remove looked like it did nothing). What it kept stays on the slate.
+    if (withdraw && choice?.agentId) {
+      for (const action of all.filter((doc) => doc.agentId === choice.agentId && !doc.agentRemovedAt))
+        await collection.updateOne({ _id: action._id, slateId: slate._id }, { $set: { agentRemovedAt: at(), updatedAt: at() } })
+    }
     return { discarded: picked.filter(({ item }) => done.has(item.id)).map(({ action, item }) => ({ actionId: action._id, itemId: item.id })) }
   }
 

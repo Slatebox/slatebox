@@ -54,7 +54,7 @@ test('dates and what-ifs on a launch plan', () => {
   const plan = launch()
   const moved = say(plan, 'Move launch to Fri 18 Dec')
   assert.equal(moved.workshop.launch.day, 25)
-  assert.equal(moved.reply, 'Launch is now Fri, Dec 18.')
+  assert.equal(moved.kept, 'Launch is now Fri, Dec 18.')
   assert.throws(() => say(plan, 'Move launch to Mon 7 Dec'), /QA would run until Tue, Dec 8; launch is Mon, Dec 7\./)
   // A what-if changes nothing: it says what would happen.
   assert.equal(say(plan, 'What breaks if Design slips a week?').reply, 'That breaks a rule: QA would run until Tue, Dec 15; launch is Fri, Dec 11.')
@@ -66,7 +66,7 @@ test('a go-live is a launch plan with its own line word', () => {
   const plan = validateWorkshop(goLiveSample(today))
   assert.equal(entryOfBoard(plan).id, 'customer-go-live')
   assert.equal(say(plan, 'Let things slip past go-live but show them in red').workshop.behaviour.rules.find(rule => rule.kind === 'deadline').severity, 'warn')
-  assert.equal(say(plan, 'Move go-live to Dec 21').reply, 'Go-live is now Mon, Dec 21.')
+  assert.equal(say(plan, 'Move go-live to Dec 21').kept, 'Go-live is now Mon, Dec 21.')
 })
 
 test('a hiring plan: the runway floor, band costs, the round, moving and adding hires', () => {
@@ -75,7 +75,7 @@ test('a hiring plan: the runway floor, band costs, the round, moving and adding 
   assert.deepEqual(floor.diff.lines, ['+ Runway stays above 15 months.'])
   assert.throws(() => say(floor.workshop, 'Push AE #2 to Dec 28'), /That takes runway to 14\.\d months\. Runway stays above 15 months\./)
   const may = say(plan, 'Push the designer to May')
-  assert.match(may.reply, /^“Designer” now starts Mon, May 3, after 6 weeks of recruiting\. Runway with these hires: \d+\.\d months\.$/)
+  assert.match(may.kept, /^“Designer” now starts Mon, May 3, after 6 weeks of recruiting\. Runway with these hires: \d+\.\d months\.$/)
   assert.ok(runwayMonths(may.workshop) >= runwayMonths(plan))
   const pricier = say(plan, 'Senior eng costs $16k a month')
   assert.equal(pricier.workshop.hiring.bands.find(band => band.id === 'senior-eng').monthly, 16000)

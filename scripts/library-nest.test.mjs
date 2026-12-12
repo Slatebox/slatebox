@@ -56,7 +56,7 @@ test('Sort the evidence by chat: weight, cap, far drops, merge, group into theme
   const tray = say(board, 'Drops in empty space go to Unsorted').workshop
   assert.equal(nestEmptyDrop(tray, 'invites').cards.find(card => card.id === 'invites').laneId, 'unsorted')
   const merged = say(board, 'Merge Onboarding and Pricing')
-  assert.equal(merged.reply, 'Merged “Pricing” into “Onboarding”: 2 cards moved.')
+  assert.equal(merged.kept, 'Merged “Pricing” into “Onboarding”: 2 cards moved.')
   const themes = say(board, 'Group Pricing and Reporting into Money')
   assert.deepEqual(themes.diff.lines, ['~ Cards nest one level deep. → Cards nest up to 2 levels deep.'])
   const money = themes.workshop.cards.find(card => card.label === 'Money')
@@ -72,7 +72,7 @@ test('Sort the evidence by chat: weight, cap, far drops, merge, group into theme
   assert.equal(say(board, 'Mobile app please came from Initech').workshop.cards.find(card => card.id === 'mobile').source, 'Initech')
   assert.equal(say(board, 'Set Mobile app please’s ARR to $15k').workshop.cards.find(card => card.id === 'mobile').fields.arr, 15000)
   assert.equal(say(board, 'Move Invite flow is confusing to Unsorted').workshop.cards.find(card => card.id === 'invites').laneId, 'unsorted')
-  assert.equal(say(board, 'Remove Reporting').reply, 'Removed “Reporting”. What was in it went to “Unsorted”.')
+  assert.equal(say(board, 'Remove Reporting').kept, 'Removed “Reporting”. What was in it went to “Unsorted”.')
 })
 
 test('Break down a problem: warnings, never refusals, until someone says “stop me”', () => {

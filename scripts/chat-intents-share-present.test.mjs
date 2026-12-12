@@ -144,3 +144,14 @@ test('the cards open as the rows ask: confirm where it widens or ends something,
     assert.ok(card.buttons.find((b) => b.id === 'confirm').confirm, words)
   }
 })
+
+// fun P2-6 (2026-12-13): withdrawing the link of a public slate leaves it public, and the card says so.
+test('Withdraw link on a public slate: the words say it is still public, never "private again"', async () => {
+  const { settle } = await import('../web/app/imports/api/common/chat-intents/share-present-cards.mjs')
+  const link = { id: 'c1', title: 'Link ready', data: { shareId: 's1' }, buttons: [] }
+  const shared = settle(link, 'slates.revokeInvite', { shareId: 's1', inviteId: 'a'.repeat(32), revoked: true, public: true })
+  assert.doesNotMatch(shared.words, /private again/)
+  assert.equal(shared.words, 'The link is withdrawn. The slate is still public; make it private in Share.')
+  const closed = settle(link, 'slates.revokeInvite', { shareId: 's1', inviteId: 'a'.repeat(32), revoked: true })
+  assert.equal(closed.words, 'The link is withdrawn. The slate is private again.')
+})

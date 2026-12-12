@@ -60,3 +60,22 @@ test('"withdraw the link" names no invitation: the slate\'s current one is fille
   await assert.rejects(run({ user: ana, actionId: 'slates.revokeInvite', input: { shareId: 'pub' } }), (e) => e.code === 'public_slate')
   await assert.rejects(run({ user: ana, actionId: 'slates.revokeInvite', input: { shareId: 'none' } }), (e) => e.code === 'no_link')
 })
+
+// fun P2-6 (2026-12-13): the Withdraw link button names its invitation; the public check runs for it too, and the
+// result says the slate is still public so the card can say so.
+test('Withdraw link with its invitation on a public slate: the link goes and the result says the slate is still public', async () => {
+  const registry = fakeRegistry()
+  const links = { pub: { public: true }, s1: { inviteId: 'a'.repeat(32) } }
+  const asked = []
+  const run = createChatActionRunner({ registry, allowed: CARD_ACTIONS, scopes: SCOPES, currentInvite: async (shareId, userId) => { asked.push([shareId, userId]); return links[shareId] || null }, newKey: () => 'chat-new' })
+  const out = await run({ user: ana, actionId: 'slates.revokeInvite', input: { shareId: 'pub', inviteId: 'b'.repeat(32) } })
+  assert.deepEqual(registry.runs[0].input, { shareId: 'pub', inviteId: 'b'.repeat(32) })
+  assert.equal(out.public, true)
+  assert.deepEqual(asked, [['pub', 'ana']])
+  // a slate that is not public: no flag
+  const closed = await run({ user: ana, actionId: 'slates.revokeInvite', input: { shareId: 's1', inviteId: 'a'.repeat(32) } })
+  assert.equal(closed.public, undefined)
+  // other actions never look
+  await run({ user: ana, connectionId: 'c1', actionId: 'slates.issueInvite', input: { shareId: 'pub', role: 'read' } })
+  assert.equal(asked.length, 2)
+})

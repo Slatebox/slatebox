@@ -682,3 +682,26 @@ test('record: what Slatebox paid shows on the admin page (today\'s spend and use
   assert.match(read('web/app/imports/ui/pages/admin/FreeBudget.jsx'), /data\.agentToday\?\.uses/)
   void HOUR
 })
+
+// claims P2-6 (2026-12-13): the metering README said a guest got 5, an unconfirmed member 8, a guests' network 20 and $1,
+// while the code gives 10, 13, 40 and $2. Every number it states for the free agent allowance is the code's default.
+test('the metering README states the free agent allowance as DEFAULT_AGENT_ALLOWANCE gives it', () => {
+  const readme = read('web/app/server/metering/README.md')
+  const section = readme.slice(readme.indexOf('## The free agent allowance'), readme.indexOf('\n## ', readme.indexOf('## The free agent allowance') + 5))
+  const d = DEFAULT_AGENT_ALLOWANCE
+  const dollars = micros => '$' + (micros / 1_000_000).toFixed(micros % 1_000_000 ? 2 : 0)
+  const said = (pattern, what) => {
+    const found = section.match(pattern)
+    assert.ok(found, 'the README states ' + what)
+    return found[1]
+  }
+  assert.equal(Number(said(/a guest (\d+), a member who saved/, 'the guest count')), d.guestPerDay)
+  assert.equal(Number(said(/has not confirmed their email (\d+),/, 'the unconfirmed count')), d.unconfirmedPerDay)
+  assert.equal(Number(said(/a confirmed member (\d+),/, 'the member count')), d.memberPerDay)
+  assert.equal(Number(said(/guests and unconfirmed members together, (\d+) a day/, 'the guests\' network count')), d.guestPerAddressPerDay)
+  assert.equal(Number(said(/for confirmed members, (\d+)\)/, 'the members\' network count')), d.memberPerAddressPerDay)
+  assert.equal(said(/`personMicrosPerDay`, (\$[\d.]+)/, 'the person backstop'), dollars(d.personMicrosPerDay))
+  assert.equal(said(/`cloudMicrosPerDay`, (\$[\d.]+)/, 'Cloud\'s day'), dollars(d.cloudMicrosPerDay))
+  assert.equal(said(/`guestCloudMicrosPerDay`, (\$[\d.]+)/, 'the guests\' part of Cloud\'s day'), dollars(d.guestCloudMicrosPerDay))
+  assert.equal(said(/`guestMicrosPerAddressPerDay`, (\$[\d.]+)/, 'a guests\' network spend'), dollars(d.guestMicrosPerAddressPerDay))
+})
