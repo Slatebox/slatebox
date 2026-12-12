@@ -28,6 +28,48 @@ import { composeCamera } from '../../common/gpuCamera.mjs'
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
 
+// How long a step takes, from the press to settled (plan B22: Back to a far step and the finale took about 3 s). A step
+// is its flight, then its dims and own notes fading in after it lands; all of it within STEP_SETTLE_MS at any width
+// (a phone's screens are fewer pixels, so the same move is more screens: the cap holds there too). The flight eases
+// at both ends (the camera's own curve), so a shorter one still starts and lands softly. Reduced motion cuts.
+/** The most a step takes from the press until it is still, in ms. */
+export const STEP_SETTLE_MS = 1500
+/** A note's or line's opacity fade (the CSS transition), in ms. */
+export const FADE_MS = 300
+/** The latest a step's own note starts its fade after the camera lands (the stagger's whole spread), in ms. */
+export const REVEAL_SPREAD_MS = 180
+/** The longest a step's flight may take: the rest of the step's budget after the fade-in. */
+export const FLIGHT_MAX_MS = STEP_SETTLE_MS - REVEAL_SPREAD_MS - FADE_MS
+/** The shortest flight: a near move still glides rather than snaps. */
+export const FLIGHT_MIN_MS = 480
+
+const clampFlight = (ms) => Math.round(Math.min(FLIGHT_MAX_MS, Math.max(FLIGHT_MIN_MS, ms)))
+
+/**
+ * A step's flight, in ms: longer for more screens travelled and a bigger zoom, a deep zoom a little longer, scaled by
+ * the style's pace, and never past FLIGHT_MAX_MS. screens: the distance in screens (the shorter side); zoom: the scale
+ * ratio.
+ */
+export function flightMs({ screens = 1, zoom = 1, pace = 1, deep = false } = {}) {
+  const z = Math.abs(Math.log(Number(zoom) > 0 ? Number(zoom) : 1))
+  const base = 560 + Math.max(0, Number(screens) || 0) * 160 + z * 140
+  return clampFlight(base * (deep ? 1.15 : 1) * (Number(pace) > 0 ? Number(pace) : 1))
+}
+
+/** The homecoming's two legs (out through the whole map, then down onto the bookend), in ms: together a flight's most. */
+export function homecomingMs(pace = 1) {
+  const total = clampFlight(FLIGHT_MAX_MS * (Number(pace) > 0 ? Number(pace) : 1))
+  const out = Math.round(total * 0.46)
+  return [out, total - out]
+}
+
+/** When the k-th of a step's `count` own notes starts to fade in after the camera lands, in ms (calm: all at once). */
+export function revealDelayMs(k, count, { reveal = 'fade', calm = false } = {}) {
+  if (calm || count < 2) return 0
+  const gap = Math.min(reveal === 'pop' ? 70 : 120, REVEAL_SPREAD_MS / (count - 1))
+  return Math.round(Math.min(REVEAL_SPREAD_MS, k * gap))
+}
+
 /** The motion a deck flies with: the worn style's (its camera, never its look), else a calm one. */
 export function motionOf(deck) {
   const style = STYLES[deck?.style?.id]
@@ -95,7 +137,7 @@ const CSS = `
 .sbp-canvas{width:100%;height:100%}
 .sbp-canvas svg{pointer-events:none}
 .sbp-canvas .connector-handle,.sbp-canvas .connector-handle-glyph,.sbp-canvas [data-resize-proxy]{display:none!important}
-.sbp-canvas g[data-node-id],.sbp-canvas [data-source-node-id]{transition:opacity .65s ease}
+.sbp-canvas g[data-node-id],.sbp-canvas [data-source-node-id]{transition:opacity ${FADE_MS}ms ease}
 .sbp-credit{position:absolute;right:clamp(12px,2vw,24px);bottom:calc(var(--sbp-inset,0px) + 8px);max-width:60vw;font:400 11px/1.3 system-ui,sans-serif;color:var(--sbp-ink,#fff);opacity:.62;pointer-events:none;z-index:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sbp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 .sbp-reduced .sbp-canvas g[data-node-id],.sbp-reduced .sbp-canvas [data-source-node-id]{transition:none}
@@ -376,7 +418,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     ;[...own].forEach((id, k) => {
       const el = nodeEl(id)
       if (!el) return
-      el.style.transitionDelay = calm ? '0ms' : `${k * (motion.reveal === 'pop' ? 70 : 120)}ms`
+      el.style.transitionDelay = `${revealDelayMs(k, own.size, { reveal: motion.reveal, calm })}ms`
       setOpacity(el, id, levels.get(id))
     })
   }
@@ -457,13 +499,12 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       else if (step.camera?.via === 'overview' && deck.steps[1]?.layout === 'overview') {
         // Homecoming: out through the whole map, then down onto the opening bookend.
         const over = targetFor(1)
-        await camera.flyTo({ ...over, roll: (over.roll + target.roll) / 2 }, { arc: 'direct', duration: 1100 * pace, ease: easeIn, signal: controller.signal })
-        await camera.flyTo(target, { arc: 'direct', duration: 1300 * pace, ease: easeOut, signal: controller.signal })
+        const [out, back] = homecomingMs(pace)
+        await camera.flyTo({ ...over, roll: (over.roll + target.roll) / 2 }, { arc: 'direct', duration: out, ease: easeIn, signal: controller.signal })
+        await camera.flyTo(target, { arc: 'direct', duration: back, ease: easeOut, signal: controller.signal })
       } else {
-        const now = camera.current()
-        const to = camera.resolve(target)
-        const auto = now && to ? Math.min(2200, 900 + Math.hypot(to.cx - now.cx, to.cy - now.cy) * Math.min(now.scale, to.scale) / Math.max(1, Math.min(size().w, size().h)) * 280 + Math.abs(Math.log(to.scale / now.scale)) * 220) : 1200
-        await camera.flyTo(target, { arc: motion.arc === 'direct' ? 'direct' : 'prezi', duration: (step.deep ? auto * 1.15 : auto) * pace, signal: controller.signal })
+        const { screens, zoom } = reach(target)
+        await camera.flyTo(target, { arc: motion.arc === 'direct' ? 'direct' : 'prezi', duration: flightMs({ screens, zoom, pace, deep: step.deep }), signal: controller.signal })
       }
     } catch (error) {
       if (error?.name === 'AbortError') return

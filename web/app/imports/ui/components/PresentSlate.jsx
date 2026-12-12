@@ -46,6 +46,7 @@ import CONSTANTS from '../../api/common/constants'
 import calculateViewpointMetrics from './presentations/calculateViewpointMetrics'
 import { presentationEmbed } from './presentations/presentationEmbed.mjs'
 import { presentationShareUrl, presentationShareLinks } from './presentations/presentationShare.mjs'
+import { refineButtonSx } from './presentations/presenterBar.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from './presentations/buildFallbackPresentation.mjs'
 import { workshopScenes, workshopScenesKey } from './presentations/workshopScenes.mjs'
 import prepareSlateSurface from './presentations/prepareSlateSurface'
@@ -1649,16 +1650,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                 aria-label={slateHasChangedSincePresentationWasCreated ? 'Refresh the presentation: your slate has changed' : 'Refine presentation'}
                 onClick={handleRefinementClick}
                 disabled={planning}
-                sx={{
-                  animation: slateHasChangedSincePresentationWasCreated
-                    ? 'iconGlowPulse 2s infinite'
-                    : 'none',
-                  '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-                  borderRadius: '4px', // Ensure the glow effect is circular
-                  color:
-                    curPresentation?.presentationControlsColorKey ||
-                    'common.white',
-                }}
+                sx={refineButtonSx(curPresentation?.presentationControlsColorKey, slateHasChangedSincePresentationWasCreated)}
               >
                 <AutoFixHighIcon />
               </IconButton>

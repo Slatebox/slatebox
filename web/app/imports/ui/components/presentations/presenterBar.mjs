@@ -54,6 +54,20 @@ export function phoneBarSx(chrome = null) {
   }
 }
 
+/**
+ * The Refine wand on the bar (PresentSlate.jsx): round like the bar's other icons (it was a 4px square, so its focus
+ * ring, hover and the "your slate has changed" glow were square beside round buttons). On a touch phone its 44px
+ * target is the bar's ::before (phoneBarSx), as for every icon. glowing: the slate changed since the deck was made.
+ */
+export function refineButtonSx(color, glowing = false) {
+  return {
+    borderRadius: '50%',
+    animation: glowing ? 'iconGlowPulse 2s infinite' : 'none',
+    '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+    color: color || 'common.white',
+  }
+}
+
 /** The published deck's logo box, top left of the stage (BasePresent.jsx): its place and width, in px. */
 export const LOGO = Object.freeze({ top: 10, left: 10, width: 50 })
 // The room the logo takes at the stage's left edge, with a gap after it.
