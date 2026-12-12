@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.28.0] - 2026-12-12
+
+### Highlights
+
 Shared slates open fast: a public slate shows its name the moment the page arrives and draws its notes in small
 pieces, so a cold open on a phone is ready much sooner. app.slatebox.com sends a first visit straight
 to the start page, and the start page's question is in the page itself.
@@ -29,6 +33,24 @@ own slates to the trash and bring them back. An agent's Ask in chat opens Ask Sl
 kind of slate, and an agent you remove leaves at once. The course builder's preview answers its warm-up spectrum, a
 course's last stop no longer offers to skip, and a presentation shows the Refine glow when its slate changed after it
 was made.
+
+### Added
+
+- **first-load:** app.slatebox.com/ sends a browser with no session to /new on the server ([cac615a2](https://github.com/Slatebox/slatebox/commit/cac615a2279bb3a5cd702f2403d0c5c6eca3eeaa))
+
+### Changed
+
+- **home:** the app goes straight to /new from a mark, not a page-side replaceState; enterprise waits there too ([713aacd4](https://github.com/Slatebox/slatebox/commit/713aacd4f1b28f6ddc8e4356301a57b165c19603))
+- **canvas:** cold /canvas paints the slate's name from the HTML; canvas chunk, engine load and live link run in slices ([9f82cb81](https://github.com/Slatebox/slatebox/commit/9f82cb81a0589d51d2c36412c131d252da0cfa57))
+
+### Fixed
+
+- **ci:** self-host job skips the JSX test it cannot install for; a throttled link is not a dead one ([bcaa1471](https://github.com/Slatebox/slatebox/commit/bcaa1471438c3cff615b0a48625c2efda18481cf))
+- **zapier:** run its tests by glob (node --test test/*.test.js) ([fbc42e5c](https://github.com/Slatebox/slatebox/commit/fbc42e5ce8495dd194dcdbd1551cfcba395f0057))
+- guest trash, phone Connect to…, course finale skip, Refine wand glow ([1517ba35](https://github.com/Slatebox/slatebox/commit/1517ba354ba0b76e06ce6f20b28ceabc144b085c))
+- **slatebox:** install the signed 2.27.0 image ([7228930d](https://github.com/Slatebox/slatebox/commit/7228930d6ac6b25dd74aa02fdd3d2a07c318c668))
+- **courses:** courses.build.try takes a spectrum's own tagged answer, so the builder preview can answer the warm-up spectrum ([5b782da9](https://github.com/Slatebox/slatebox/commit/5b782da97772abd1a09c804fa6aa5bf7882f6470))
+- **agents:** Ask in chat works on board slates; a removed agent's chip goes at once, even during its greeting ([867c837c](https://github.com/Slatebox/slatebox/commit/867c837c1779ac9c6db63597d094183c05cbdeba))
 
 ## [2.27.0] - 2026-12-12
 
@@ -3480,7 +3502,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.27.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.28.0...HEAD
+[2.28.0]: https://github.com/Slatebox/slatebox/compare/v2.27.0...v2.28.0
 [2.27.0]: https://github.com/Slatebox/slatebox/compare/v2.26.1...v2.27.0
 [2.26.1]: https://github.com/Slatebox/slatebox/compare/v2.26.0...v2.26.1
 [2.26.0]: https://github.com/Slatebox/slatebox/compare/v2.25.1...v2.26.0
