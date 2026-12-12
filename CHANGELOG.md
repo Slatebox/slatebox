@@ -20,6 +20,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.27.0] - 2026-12-12
+
+### Added
+
+- **first-run:** the first board cheers, arrivals land on their goal, course runs are measured ([07d59e9c](https://github.com/Slatebox/slatebox/commit/07d59e9c5ae47cb4ab6bd41ab8a8063fd9acc7c7))
+- **agent-reach:** canonicals only to site pages that exist; crawler actions match the app; MCP version and CLI index ([4f68ed40](https://github.com/Slatebox/slatebox/commit/4f68ed407e1a8cbb16c8b246575e94ac1354da74))
+
+### Fixed
+
+- **slatebox:** install the signed 2.26.0 image ([ce266b84](https://github.com/Slatebox/slatebox/commit/ce266b84a55efb1348299633ed8501f969dc4b44))
+- **ci:** green CI on Node 22.13 and honest Mac suites ([33a9e839](https://github.com/Slatebox/slatebox/commit/33a9e83990d4c22470130eb3eb4aeaef788f995d))
+- the agent, the API and the figures say what is true ([5d8738d3](https://github.com/Slatebox/slatebox/commit/5d8738d3edd97bb749a0868a58c766b941adfca5))
+- **preview-words:** never rewrite a quoted name; say -es verbs right ([b8010e52](https://github.com/Slatebox/slatebox/commit/b8010e521f7edbd8044d0a53bad06752e1b1d070))
+- **first-run:** the first-board cheer plays only for the board's owner ([537aaf90](https://github.com/Slatebox/slatebox/commit/537aaf90b844229a7ba2b16f3e4017bdfa1584e3))
+- **agent-reach:** a failed site manifest read never holds an item page; read it at startup ([f018fac1](https://github.com/Slatebox/slatebox/commit/f018fac1f08535c84178fd2a201cdc37ab93442d))
+- **builder:** the overview's warm-up names the course topic ([d2e60840](https://github.com/Slatebox/slatebox/commit/d2e608402e3a9bebc3807b694eecbdb460a1dbac))
+- **learn:** quick run finale says one badge %, names the next stop, moves the address ([ec0972e8](https://github.com/Slatebox/slatebox/commit/ec0972e80a18d31745cfd128d24835eef4703045))
+
 ## [2.26.1] - 2026-12-12
 
 ### Fixed
@@ -3452,7 +3470,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.26.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.27.0...HEAD
+[2.27.0]: https://github.com/Slatebox/slatebox/compare/v2.26.1...v2.27.0
 [2.26.1]: https://github.com/Slatebox/slatebox/compare/v2.26.0...v2.26.1
 [2.26.0]: https://github.com/Slatebox/slatebox/compare/v2.25.1...v2.26.0
 [2.25.1]: https://github.com/Slatebox/slatebox/compare/v2.25.0...v2.25.1
