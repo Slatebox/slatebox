@@ -120,10 +120,13 @@ test('a kept photo note draws its picture on an open canvas at once, not a blue 
     assert.equal(kept.found, true)
     assert.match(kept.fill, /^url\(#/, `the note is filled with its picture (fill ${kept.fill})`)
     assert.equal(kept.picture, PICTURE)
-    // Revert check: with the fill change Keep used to send, the canvas paints the note blue over its picture (the walk).
+    // The fill change Keep used to send once painted the note blue over its picture (the walk). Since engine-lean
+    // (slateboxjs faaba6a9, Node.applyShapeFill) the engine draws the picture again on any new fill, so even that old
+    // operation keeps the picture: two guards now (addNoteOps drops the fill, tested above; the engine keeps the picture).
     const old = ops.map((op) => (op.kind === 'update_nodes' ? { ...op, changes: { ...op.changes, backgroundColor: '#7aa2c8', opacity: 1 } } : op))
     const before = await keepOnCanvas(tab, old)
-    assert.equal(before.fill.toLowerCase(), '#7aa2c8', 'the old Keep painted the note a plain blue')
+    assert.match(before.fill, /^url\(#/, `a fill change keeps the picture in the engine too (fill ${before.fill})`)
+    assert.equal(before.picture, PICTURE)
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()
