@@ -42,7 +42,7 @@ flowchart LR
   ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 Outside services: Productivity software, Artificial intelligence models, Video calling systems, Cloud infrastructure providers, Other third party services (each drawn on System context).
 

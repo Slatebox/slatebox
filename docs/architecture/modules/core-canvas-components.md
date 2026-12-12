@@ -18,12 +18,12 @@ flowchart LR
     ga_kd7gynruxfuh["Application pages<br>Main views, classroom, and canvas pages"]
     ga_v745qzqienrc["Voice controls<br>Presenter voice sessions and audio controls"]
   end
+  ga_gaxejd7ornmw -->|"shows"| ga_dz7rgpefcdv2
   ga_gaxejd7ornmw <-->|"shows / reads and writes"| ga_v745qzqienrc
   ga_kd7gynruxfuh -->|"reads and writes"| ga_gaxejd7ornmw
-  ga_kd7gynruxfuh -->|"shows"| ga_v745qzqienrc
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 Core canvas components: Powers the interactive whiteboard canvas, diagramming tools, node interactions, and presenter voice controls. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

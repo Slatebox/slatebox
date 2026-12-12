@@ -24,7 +24,7 @@ flowchart LR
   ga_tqwiii56sath -->|"uses"| ga_p75pou3bumc4
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 Agents and usage: Orchestrates model providers, prompt bindings, custom agents, and assistant-driven board automation. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

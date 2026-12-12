@@ -15,15 +15,15 @@ flowchart LR
   ga_7raef7lcg7iv["Application server<br>[Meteor on Node]<br>11 components"]
   ga_dt4nsc42i5oy["Productivity software"]
   subgraph ga_nimkdlxuwktn["User interface [Meteor client]"]
-    ga_45446wo7p36p[/"Shared client API<br>4 modules"/]
+    ga_45446wo7p36p[/"Shared client API<br>6 modules"/]
     ga_5t25kcoebx54["Recipes and installs"]
     ga_abn4k2e4ful4["Core canvas components<br>4 modules"]
     ga_knjar5ml6aab["Enterprise and integrations"]
     ga_mns4kf2ec4yc["Profiles and authentication"]
-    ga_pm2aeqk72b2q["Learning and courses"]
+    ga_pm2aeqk72b2q["Learning and courses<br>3 modules"]
     ga_q7hgdx5jv3lm["Library and presentation media<br>3 modules"]
     ga_tvurdsofoaw2["Administration and audit"]
-    ga_v5sk65ifohtw["Billing and team management<br>4 modules"]
+    ga_v5sk65ifohtw["Billing and team management"]
   end
   ga_qkdv433onqxk["Video calling systems"]
   ga_sdgyot4mqbhf["Other third party services"]
@@ -44,7 +44,7 @@ flowchart LR
   ga_v5sk65ifohtw -->|"charges and meters [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 User interface: The application that people interact with inside their web browser. A part with modules opens them; the others link to their folder on GitHub.
 

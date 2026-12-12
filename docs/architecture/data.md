@@ -13,16 +13,16 @@ flowchart LR
   subgraph ga_eublbgxc7fo2["Database store [mongo]"]
     ga_7kci45zpm54i["Collaboration and projects<br>14 collections"]
     ga_flr6gjth64gi["Enterprise integrations<br>40 collections"]
-    ga_hynvfngzriqp["Operations and metrics<br>9 collections"]
+    ga_hynvfngzriqp["Operations and metrics<br>10 collections"]
     ga_ic2khq6ygxg2["Core canvas components<br>3 collections"]
     ga_j6hfhqnwgyf5["Learning and classrooms<br>22 collections"]
-    ga_pu2qklffeqbd["Core server and methods<br>36 collections"]
+    ga_pu2qklffeqbd["Core server and methods<br>40 collections"]
     ga_pxmfl2vyadl6["Authentication and identity<br>29 collections"]
     ga_rjs5hiemx524["Shared core API<br>69 collections"]
     ga_s4nie3j6gogc["+2 more parts<br>5 collections"]
     ga_wkffgunmrhu3["Agents and usage<br>5 collections"]
     ga_yfd2wvu4v7rw["Developer tools<br>4 collections"]
-    ga_zkyghb36e5jy["Enterprise and integrations<br>4 collections"]
+    ga_zkyghb36e5jy["Enterprise and integrations<br>5 collections"]
   end
 
   ga_7kci45zpm54i ~~~ ga_flr6gjth64gi ~~~ ga_hynvfngzriqp
@@ -31,7 +31,7 @@ flowchart LR
   ga_wkffgunmrhu3 ~~~ ga_yfd2wvu4v7rw ~~~ ga_zkyghb36e5jy
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 76940f9.
 
 Collections by the part of the code that keeps them; each box links to that part's container.
 
