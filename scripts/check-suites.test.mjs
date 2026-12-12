@@ -91,6 +91,12 @@ test('package tests that load the app server resolve slateboxjs through the app'
   assert.deepEqual(risky, [], 'use createRequire(web/app/package.json) for slateboxjs here (the root copy can be a different build than the app server reads)')
 })
 
+// The CI app jobs read the root .nvmrc; the app (Meteor's bundled Node) is web/app/.nvmrc. One version.
+test('the root .nvmrc names the app\'s Node (web/app/.nvmrc)', () => {
+  const read = (file) => readFileSync(join(root, file), 'utf8').trim()
+  assert.equal(read('.nvmrc'), read('web/app/.nvmrc'), 'CI would test the app on another Node: make the two .nvmrc files match')
+})
+
 // The registerHooks names a module may import statically from node:module.
 export const STATIC_REGISTER_HOOKS = /import\s*\{[^}]*\bregisterHooks\b[^}]*\}\s*from\s*["'](?:node:)?module["']/
 test('one-engine.mjs loads on Node 22.13 (no static registerHooks import)', () => {
