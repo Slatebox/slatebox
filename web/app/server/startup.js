@@ -15,7 +15,7 @@ import { libraryInfographicsHere } from '../imports/api/common/infographics/flag
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
-import { newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
+import { homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
@@ -468,6 +468,9 @@ Meteor.startup(async () => {
   app.use(ROOMS_PATH, roomsRouter())
   // Join by phone: the phone page itself (/j, /j/<CODE>): plain HTML and one nonce script, not the app's bundle.
   mountPhonePage(app)
+  // app.slatebox.com/ for a browser with no session: a 302 to /new, so the first visit never waits on / (new-shell.mjs
+  // homeRedirect); a known browser (the KNOWN_COOKIE flag the shell sets) keeps / and My slates.
+  app.use(homeRedirectHandler())
 
   // Use WebApp to handle the requests through Express
   WebApp.connectHandlers.use(app)

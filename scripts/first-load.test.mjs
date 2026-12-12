@@ -9,7 +9,7 @@ import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/fi
 import { HOME_CHUNKS, HOME_START_ATTR, SLATE_CHUNKS, afterFirstSlate, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
 import { JOBS, STORAGE_KEY } from '../web/app/imports/api/common/first-slate.mjs'
 import { START_SAVE_KEY, creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { FROM_HOME_COOKIE, KNOWN_COOKIE, NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, homeRedirect, homeRedirectHandler, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
 import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/sign-out.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
@@ -276,7 +276,9 @@ test('/ carries the start page\'s question for a first visit, served from the HT
   assert.equal(/<main id="sb-new"[\s\S]*?<\/main>/.exec(home)[0], shellMain())
   assert.equal(home.slice(0, home.indexOf('</style>')), newShellHtml().slice(0, newShellHtml().indexOf('</style>')))
   assert.doesNotMatch(newShellScript({ home: true }).replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
-  assert.doesNotMatch(newShellScript(), /replaceState|signed-out/, '/new\'s own script moves nothing')
+  // (r2w2-1213: /new's script reads the signed-out flag too now, to flag a known browser for the server and send one
+  // the server redirected from / back there; it still never rewrites the address in place)
+  assert.doesNotMatch(newShellScript(), /replaceState|pushState/, '/new\'s own script never rewrites the address in place')
   const startup = read('server/startup.js')
   assert.match(startup, /if \(servesHomeShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\{ home: true \}\)\)\s+\}/)
   // and in the page budget: its words in the HTML, over the splash, its face asked for from the head
@@ -337,6 +339,102 @@ test('/ shows the question only where the app would send the visit to /new, and 
   for (const file of ['server/first-load/new-shell.mjs', 'imports/api/common/home-start.mjs', 'imports/api/common/sign-out.mjs']) {
     assert.doesNotMatch(read(file), /^\s*(import|export)\s[^\n]*from\s+'[^']*\/client\//m, file)
   }
+})
+
+// ---------- app.slatebox.com/ redirects a browser with no session to /new on the server (r2w2-1213, owner) ----------
+
+test('the server sends / to /new for a browser it does not know, with the tags the app keeps; a known browser keeps /', () => {
+  // the app's own way for someone with no session: / -> signedOutTarget (/start with the arrival tags) -> /new
+  const appWay = (search) => noAccountTarget({ getItem: () => null }, search).replace(/^\/start/, '/new')
+  for (const pathname of ['/', '']) {
+    for (const search of ['', '?ref=slatebox.com', '?utm_source=x&utm_campaign=y', '?gclid=1', '?ref=twitter&fbclid=2', '?utm_medium=email']) {
+      const to = homeRedirect({ pathname, search })
+      assert.equal(to, appWay(search), `${pathname} ${search}`)
+      assert.equal(creationRoute({ search: to.slice('/new'.length), member: false }), 'first', search)
+    }
+  }
+  assert.equal(homeRedirect({ method: 'HEAD', pathname: '/' }), '/new')
+  assert.equal(homeRedirect({ pathname: '/', cookie: 'CookieConsent=true; _ga=1' }), '/new', 'other cookies say nothing about a session')
+  // known (the flag the shell sets), not a GET, another page, a launch-day welcome, a job, a template, an offer, a probe
+  for (const c of [
+    { cookie: `${KNOWN_COOKIE}=1` }, { cookie: `a=b; ${KNOWN_COOKIE}=1; c=d` }, { method: 'POST' }, { pathname: '/library' }, { pathname: '/new' },
+    { pathname: '/canvas/x' }, { search: '?ref=hn' }, { search: '?ref=ProductHunt' }, { referer: 'https://news.ycombinator.com/item?id=1' },
+    { referer: 'https://www.producthunt.com/' }, { search: '?job=ship' }, { search: '?template=x' }, { search: '?offer=agent-limit.pro' },
+    { search: '?pay=pro' }, { search: '?probe=1' },
+  ]) assert.equal(homeRedirect({ pathname: '/', ...c }), null, JSON.stringify(c))
+})
+
+test('the redirect is a 302 nobody caches, marking itself for /new; everything else goes on to the app', () => {
+  const run = (req) => {
+    const headers = {}
+    let next = false
+    const res = { statusCode: 200, setHeader: (k, v) => { headers[k] = v }, end: () => {} }
+    homeRedirectHandler()(req, res, () => { next = true })
+    return { next, status: res.statusCode, headers }
+  }
+  const first = run({ method: 'GET', path: '/', originalUrl: '/?ref=slatebox.com&fbclid=9', headers: { 'x-forwarded-proto': 'https' } })
+  assert.deepEqual(first, { next: false, status: 302, headers: { Location: '/new?ref=slatebox.com', 'Cache-Control': 'no-store', Vary: 'Cookie', 'Set-Cookie': `${FROM_HOME_COOKIE}=1; Path=/; Max-Age=120; SameSite=Lax; Secure` } })
+  assert.equal(run({ method: 'GET', path: '/', originalUrl: '/', headers: {} }).headers['Set-Cookie'], `${FROM_HOME_COOKIE}=1; Path=/; Max-Age=120; SameSite=Lax`, 'plain http: no Secure')
+  for (const req of [
+    { method: 'GET', path: '/', originalUrl: '/', headers: { cookie: `${KNOWN_COOKIE}=1` } },
+    { method: 'GET', path: '/library', originalUrl: '/library', headers: {} },
+    { method: 'POST', path: '/', originalUrl: '/', headers: {} },
+  ]) assert.deepEqual(run(req), { next: true, status: 200, headers: {} }, JSON.stringify(req))
+  // wired before Meteor serves the page
+  const startup = read('server/startup.js')
+  const at = startup.indexOf('app.use(homeRedirectHandler())')
+  assert.ok(at > 0 && at < startup.indexOf('WebApp.connectHandlers.use(app)'))
+})
+
+/** The shell's script on a page with a cookie jar: what it flags, whether it sends the browser back to /. */
+function shellCookies({ path = '/new', home = false, cookies = {}, local = {}, session = {}, search = '' } = {}) {
+  const jar = { ...cookies }
+  const set = []
+  const replaced = []
+  const keys = Object.keys(local)
+  const el = { hidden: true, className: '' }
+  const document = {
+    getElementById: (id) => (id === 'sb-new' ? el : null), referrer: '', documentElement: { setAttribute() {} },
+    get cookie() { return Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') },
+    set cookie(line) {
+      set.push(line)
+      const [pair, ...attrs] = line.split('; ')
+      const [name, value] = pair.split('=')
+      if (attrs.includes('Max-Age=0')) delete jar[name]
+      else jar[name] = value
+    },
+  }
+  vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript({ home }))[1], {
+    document, location: { pathname: path, search, hash: '', protocol: 'https:', replace: (to) => replaced.push(to) }, URLSearchParams, URL,
+    localStorage: { getItem: (key) => (Object.hasOwn(local, key) ? local[key] : null), get length() { return keys.length }, key: (i) => keys[i] ?? null },
+    sessionStorage: { getItem: (key) => (Object.hasOwn(session, key) ? session[key] : null) },
+  })
+  return { jar, set, replaced, shown: el.hidden === false }
+}
+
+test('a known browser is flagged for the server; one the redirect sent to /new goes straight back to /, once', () => {
+  const known = [
+    { local: { 'Meteor.loginToken': 't' } }, { local: { 'Meteor.loginToken:/:/app': 't' } }, { local: { [SIGNED_OUT_KEY]: '1' } },
+    { local: { [STORAGE_KEY]: '{"via":"card"}' } }, { session: { [START_SAVE_KEY]: '1' } },
+  ]
+  for (const c of known) {
+    // a member's first visit since the redirect shipped: sent to /new, straight back to / (tags kept), flagged, mark gone
+    const back = shellCookies({ ...c, cookies: { [FROM_HOME_COOKIE]: '1' }, search: '?ref=slatebox.com' })
+    assert.deepEqual(back.replaced, ['/?ref=slatebox.com'], JSON.stringify(c))
+    assert.deepEqual(back.jar, { [KNOWN_COOKIE]: '1' }, JSON.stringify(c))
+    assert.ok(back.set.includes(`${KNOWN_COOKIE}=1; Path=/; Max-Age=34560000; SameSite=Lax; Secure`))
+    assert.equal(back.shown, false, 'the question never shows on the way back')
+    // a known browser that came to /new itself: flagged, stays
+    for (const home of [false, true]) {
+      const here = shellCookies({ ...c, home, path: home ? '/' : '/new' })
+      assert.deepEqual([here.replaced, here.jar], [[], { [KNOWN_COOKIE]: '1' }], JSON.stringify({ ...c, home }))
+    }
+  }
+  // a first visit the redirect sent: the mark goes, it is not flagged, it stays on /new and sees the question
+  const first = shellCookies({ cookies: { [FROM_HOME_COOKIE]: '1' }, search: '?ref=slatebox.com' })
+  assert.deepEqual([first.replaced, first.jar, first.shown], [[], {}, true])
+  // the script still holds no angle bracket (it sits in the page's HTML)
+  for (const home of [false, true]) assert.doesNotMatch(newShellScript({ home }).replace(/^<script>|<\/script>$/g, ''), /</)
 })
 
 test('nothing a job says can break the page', () => {

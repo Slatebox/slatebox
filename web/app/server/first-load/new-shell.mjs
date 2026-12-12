@@ -21,6 +21,14 @@
 // Everyone else on / (a session, a guest, a slate started here, a launch-day welcome) keeps the boot splash, so
 // someone signed in never sees the question before My slates.
 //
+// r2w2-1213 (owner): a visitor with no session on app.slatebox.com/ is sent to /new by the server itself (302,
+// homeRedirect), so / never waits on the boot page at all. The server cannot read localStorage, where a Meteor session
+// lives, so this browser says it is known with a plain flag cookie (KNOWN_COOKIE, no secret in it): the shell's script
+// sets it whenever the browser holds a login token, a slate started here, a signed-out member or a Save your work
+// return. A browser without the flag (a member's first visit since this shipped, say) that the redirect sent on is
+// sent straight back to / by the same script on /new (FROM_HOME_COOKIE marks that redirect), flagged, so a member
+// keeps My slates and sees the redirect at most once.
+//
 // MIT, runs without Meteor; server/startup.js appends it to the body of /new and /start, and of /.
 import { JOBS, STORAGE_KEY } from '../../imports/api/common/first-slate.mjs'
 import { LAUNCH_WELCOMES, START_SAVE_KEY } from '../../imports/api/common/first-slate-route.mjs'
@@ -99,6 +107,60 @@ export const newShellHead = () => `<link rel="preload" href="${NEW_SHELL_FONT}" 
 
 // The tags a visit may carry and still be a plain first visit: the site's ref (a launch-day ref aside) and campaign tags.
 const PLAIN_PARAM = '/^(ref|utm_[a-z_]+|fbclid|gclid|msclkid)$/'
+const PLAIN_PARAM_RE = new RegExp(PLAIN_PARAM.slice(1, -1))
+
+/** This browser has had a session (or started something) here: the server keeps / for it (homeRedirect). No secret. */
+export const KNOWN_COOKIE = 'sb_known'
+/** Set on the redirect from / to /new, for two minutes: /new's script sends a known browser back to / at once. */
+export const FROM_HOME_COOKIE = 'sb_from_home'
+const KNOWN_MAX_AGE = 400 * 24 * 60 * 60
+
+const cookieNames = (header) => new Set(String(header || '').split(';').map((part) => part.split('=')[0].trim()).filter(Boolean))
+const welcomeWords = () => Object.values(LAUNCH_WELCOMES).flatMap((w) => [...w.refs, ...w.hosts])
+
+/**
+ * Where the server sends a request for / (GET or HEAD) from a browser it does not know (no KNOWN_COOKIE): /new with the
+ * arrival tags the app keeps, as the app itself would (SBRoutes PrivateRoute -> signedOutTarget -> /start -> /new), or
+ * null to serve / as before. Only a plain first visit: nothing in the address beyond a site's ref and campaign tags,
+ * and no launch-day welcome (its ref or the page it came from), which the app opens itself.
+ */
+export function homeRedirect({ method = 'GET', pathname = '', search = '', cookie = '', referer = '' } = {}) {
+  if (method !== 'GET' && method !== 'HEAD') return null
+  if (!servesHomeShell(pathname)) return null
+  if (cookieNames(cookie).has(KNOWN_COOKIE)) return null
+  const welcomes = welcomeWords()
+  let params
+  try { params = new URLSearchParams(search) } catch { return null }
+  for (const [key, value] of params) {
+    if (!PLAIN_PARAM_RE.test(key)) return null
+    if (key === 'ref') { const ref = value.trim().toLowerCase(); if (welcomes.includes(ref) || welcomes.includes('www.' + ref)) return null }
+  }
+  let host = ''
+  try { host = referer ? new URL(referer).hostname.toLowerCase() : '' } catch { host = '' }
+  if (host && welcomes.includes(host)) return null
+  const tags = new URLSearchParams([...params].filter(([key]) => ARRIVAL_TAGS.test(key))).toString()
+  return '/new' + (tags ? '?' + tags : '')
+}
+
+/** The middleware: a 302 to homeRedirect's address, never cached, marking the redirect (FROM_HOME_COOKIE); else next(). */
+export function homeRedirectHandler() {
+  return (req, res, next) => {
+    const url = String(req.originalUrl || req.url || '')
+    const at = url.indexOf('?')
+    const to = homeRedirect({
+      method: req.method, pathname: String(req.path ?? url.split('?')[0]).replace(/\/+$/, ''), search: at < 0 ? '' : url.slice(at),
+      cookie: req.headers?.cookie || '', referer: req.headers?.referer || req.headers?.referrer || '',
+    })
+    if (!to) return next()
+    const secure = req.secure || String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim() === 'https'
+    res.statusCode = 302
+    res.setHeader('Location', to)
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Vary', 'Cookie')
+    res.setHeader('Set-Cookie', `${FROM_HOME_COOKIE}=1; Path=/; Max-Age=120; SameSite=Lax${secure ? '; Secure' : ''}`)
+    return res.end()
+  }
+}
 
 /**
  * The script that shows the shell, ES5, run as the page is parsed (before any app script). home: on /, where it also
@@ -110,6 +172,15 @@ export function newShellScript({ home = false } = {}) {
   return '<script>(function(){'
     + 'var el=document.getElementById("sb-new");if(!el)return;'
     + 'try{'
+    // a known browser (a session, a slate started here, a member who signed out, a Save your work return) is flagged for
+    // the server (KNOWN_COOKIE); sent here by the server's redirect from / (FROM_HOME_COOKIE), it goes straight back to /
+    + 'var K=false;try{'
+    + `K=!!(localStorage.getItem("Meteor.loginToken")||localStorage.getItem(${JSON.stringify(STORAGE_KEY)})||localStorage.getItem(${JSON.stringify(SIGNED_OUT_KEY)})==="1"||sessionStorage.getItem(${JSON.stringify(START_SAVE_KEY)}));`
+    + 'for(var j=localStorage.length;j--;){if(/^Meteor\\.loginToken/.test(localStorage.key(j)||""))K=true}'
+    + '}catch(e){}'
+    + 'var Z=location.protocol==="https:"?"; Secure":"";'
+    + `if(K)document.cookie="${KNOWN_COOKIE}=1; Path=/; Max-Age=${KNOWN_MAX_AGE}; SameSite=Lax"+Z;`
+    + `if(/(^|; )${FROM_HOME_COOKIE}=/.test(document.cookie)){document.cookie="${FROM_HOME_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax"+Z;if(K){location.replace("/"+location.search+location.hash);return}}`
     + 'if(location.hash&&location.hash!=="#")return;'
     + `var W=${JSON.stringify(welcomes)};`
     + 'var s=new URLSearchParams(location.search),ok=true;'
