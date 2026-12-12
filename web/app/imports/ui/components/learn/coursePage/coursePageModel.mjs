@@ -224,7 +224,8 @@ export function resumePlace(content, progress, script = null) {
  * beside the full course until it is complete, and a start reads "Full course".
  * `resume` (a learner part way through, course-finish.mjs resumeWords): "Pick up where you left off: 7 stops to the
  * finish"; when that finish is the quick run's (progress.finish.run 'quick'), the main button continues the quick run
- * (run: 'quick') and the second is the full course (quick.full).
+ * (run: 'quick') and the second is the full course (quick.full); a learner who finished the quick run
+ * (progress.finish.quickDone) gets "Continue the full course".
  * → { primary: { label, stepId, resume?, run? }, quick?: { label, full? }, copy: boolean }
  */
 export function courseActions({ progress = null, place = null, signedIn = false, guest = false, phone = false, quick = false, quickFirst = false } = {}) {
@@ -238,6 +239,12 @@ export function courseActions({ progress = null, place = null, signedIn = false,
   // server's count; a learner whose place is the quick run's continues the quick run, the full course one click away
   const resume = progress && !progress.complete ? resumeWords(progress.finish) : ''
   if (resume) primary = { ...primary, resume }
+  // the quick run finished (its finale is the place: finishLeft quickDone): the main button goes on into the full
+  // course, at the first stop the badge needs (the player's quickResume), never the finale again
+  if (resume && progress.finish?.quickDone) {
+    const { place: _finale, ...rest } = primary
+    primary = { ...rest, label: QUICK_WORDS.continue }
+  }
   if (quick && resume && progress.finish?.run === 'quick') {
     return { primary: { ...primary, label: QUICK_WORDS.continueQuick, run: 'quick' }, quick: { label: QUICK_WORDS.full, full: true }, copy: Boolean(signedIn && !guest && !phone) }
   }

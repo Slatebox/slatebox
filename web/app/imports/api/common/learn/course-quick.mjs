@@ -9,7 +9,8 @@
 // (library-courses/*.script.mjs); an agent-built course has them marked for it (withQuick, from deriveQuick) before it
 // is compiled and published (server/learn/builder.mjs, server/learn/public-publish.mjs). The course's finale always
 // ends the run and is never marked. The quality gate's quick-run item (course-quality.mjs quickItem) holds every course over 20 steps to
-// a quick run under 12 stops (a stop here is a script step: a badge check is one stop, however many questions it asks).
+// a quick run of at most 12 stops, its finale included (QUICK_LIMITS.max; a stop here is a script step: a badge check is
+// one stop, however many questions it asks, as the learner counts it on the bar: course-finish.mjs stopGroups).
 //
 // Pure: no Meteor, no database. The course page (Quick run button), the player (?run=quick), the course-build answers
 // (quickRunUrl) and the node tests read this file; the quality gate's quick-run item is course-quality.mjs quickItem,
@@ -18,8 +19,13 @@
 export const QUICK_LIMITS = Object.freeze({
   /** A course of more steps than this offers a quick run (and the quality gate asks for one). */
   over: 20,
-  /** A quick run has fewer stops than this (its finale included). */
-  under: 12,
+  /**
+   * A quick run has at most this many stops, its finale included, counted as the learner counts them: a script step is
+   * one stop, so a badge check is one stop however many questions it asks (course-finish.mjs stopGroups, the bar's
+   * "Stop 6 of 10 · question 2 of 3"). The quality gate, the compiler's pick, the probe and the tests all read it as
+   * `count <= QUICK_LIMITS.max` (2026-12-13; it was `under: 12`, read as fewer than 12 in some places and at most 12 in others).
+   */
+  max: 12,
   /** The core exhibits a derived run takes: at most this many, at least `exhibitsMin` when the course has them. */
   exhibits: 4,
   exhibitsMin: 3,
@@ -54,7 +60,7 @@ export const markedQuick = (script) => list(script?.steps).filter((s) => plain(s
  * A quick run for a course that marks none: the opening (its first step when that is a chapter), then the first
  * sections that end in a badge check, each with up to QUICK_LIMITS.perSection of its own exhibits before the check and
  * the check itself, until QUICK_LIMITS.checks checks; then, when that left fewer than QUICK_LIMITS.exhibitsMin
- * exhibits, the earliest other exhibits. Stays under QUICK_LIMITS.under stops with the finale. A course of
+ * exhibits, the earliest other exhibits. Stays within QUICK_LIMITS.max stops with the finale. A course of
  * QUICK_LIMITS.over steps or fewer needs none: → []. → [step id] in script order.
  */
 export function deriveQuick(script) {
@@ -84,8 +90,8 @@ export function deriveQuick(script) {
     exhibits += 1
   }
   if (!exhibits) return []
-  // under QUICK_LIMITS.under stops with the finale (the picks above stay well inside it)
-  const room = QUICK_LIMITS.under - 1 - (steps.some((s) => s.kind === 'finale') ? 1 : 0)
+  // at most QUICK_LIMITS.max stops with the finale (the picks above stay well inside it)
+  const room = QUICK_LIMITS.max - (steps.some((s) => s.kind === 'finale') ? 1 : 0)
   return steps.filter((s) => pick.has(s.id)).map((s) => s.id).slice(0, room)
 }
 

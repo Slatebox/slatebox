@@ -3,7 +3,7 @@
 // 10 minutes" beside "Full course": a marked subset of its stops (quick: true on the script's steps), played on the same
 // slate with the camera's own pans and zooms (no deck cuts), ending on the course's real finale with "You finished the
 // quick run". No badge for it; its answers and passed checks are the course's own and carry into the full course.
-//   1. every library course marks one under 12 stops, each check in it taught first, about 10 minutes;
+//   1. every library course marks one of 12 stops or fewer, each check in it taught first, about 10 minutes;
 //   2. the compiler picks one for a course that marks none (an agent-built course), and publish keeps it as data;
 //   3. the quality gate's quick-run item; the course page's two buttons; the player's ?run=quick; the deck keeps it;
 //   4. the publish answer and the CLI name the quick-run link;
@@ -49,13 +49,13 @@ const compiled = (entry) => {
 
 // ---- 1. every library course ----------------------------------------------------------------------------------------
 
-test('every library course over 20 steps marks a quick run under 12 stops: the opening, core exhibits, checks, the finale', () => {
+test('every library course over 20 steps marks a quick run of 12 stops or fewer: the opening, core exhibits, checks, the finale', () => {
   for (const entry of LIBRARY_COURSES) {
     const { script } = entry
     assert.ok(wantsQuick(script), `${entry.slug}: ${script.steps.length} steps wants a quick run`)
     const ids = markedQuick(script)
     assert.ok(ids.length > 0, `${entry.slug}: marks its own (quick: true on its steps)`)
-    assert.ok(quickStopCount(script) < QUICK_LIMITS.under, `${entry.slug}: ${quickStopCount(script)} stops`)
+    assert.ok(quickStopCount(script) <= QUICK_LIMITS.max, `${entry.slug}: ${quickStopCount(script)} stops`)
     const byId = new Map(script.steps.map((s) => [s.id, s]))
     assert.equal(ids[0], script.steps[0].id, `${entry.slug}: opens on the course's opening`)
     const exhibits = ids.filter((id) => byId.get(id).kind === 'exhibit').length
@@ -132,7 +132,7 @@ test('deriveQuick: a course over 20 steps that marks none gets one (opening, cor
   const ids = deriveQuick(script)
   assert.equal(ids[0], 'ch-open')
   assert.deepEqual(ids.filter((id) => id.startsWith('c-')), ['c-check-phishing', 'c-check-passwords-mfa'], 'the first two sections that end in a badge check')
-  assert.ok(ids.length + 1 < QUICK_LIMITS.under)
+  assert.ok(ids.length + 1 <= QUICK_LIMITS.max)
   assert.deepEqual(quickSteps(script), ids, 'with no marks the derived run is the run')
   const short = { ...script, steps: script.steps.slice(0, QUICK_LIMITS.over) }
   assert.deepEqual(deriveQuick(short), [], 'a course of 20 steps or fewer needs none')
@@ -149,12 +149,12 @@ test('the compiler picks the run for a course that marks none, each check after 
     const script = unmarked(entry)
     const out = compileCourse(script, { path: entry.steps })
     assert.ok(Array.isArray(out.tour.quick) && out.tour.quick.length > 0, `${entry.slug}: the compiler picked a run`)
-    assert.ok(out.tour.quick.length + 1 < QUICK_LIMITS.under, `${entry.slug}: under 12 stops`)
+    assert.ok(out.tour.quick.length + 1 <= QUICK_LIMITS.max, `${entry.slug}: 12 stops or fewer`)
     assert.deepEqual(quickTeachProblems(out, { script, path: entry.steps, ids: out.tour.quick }), [], `${entry.slug}: taught first`)
     assert.equal(quickItem(script, { compiled: out, path: entry.steps }).pass, true, `${entry.slug}: the gate's item passes on the compiler's pick`)
     assert.deepEqual(taughtQuick(out, { script, path: entry.steps }).ids, out.tour.quick, 'the gate measures the run the compiler picks')
   }
-  // a check the run cannot teach under 12 stops leaves it, with whatever had joined for it (the AI history's era checks)
+  // a check the run cannot teach within 12 stops leaves it, with whatever had joined for it (the AI history's era checks)
   const AI = LIBRARY_COURSES.find((e) => e.slug === 'ai-2010-2026')
   const picked = compileCourse(unmarked(AI), { path: AI.steps }).tour.quick
   assert.ok(!picked.some((id) => id.startsWith('c-check-')), 'no untaught badge check in the picked run')
@@ -175,13 +175,18 @@ test('quickRun (a library script\'s marks) refuses an id that names no step, and
 
 // ---- 3. the gate, the page, the player, the deck ----------------------------------------------------------------------
 
-test('quick-run fails a marked run of 12 stops or more, one with no exhibit, and one whose check asks what it never taught', () => {
+test('quick-run fails a marked run of more than 12 stops, one with no exhibit, and one whose check asks what it never taught', () => {
   const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
-  const long = { ...unmarked(SEC), steps: quickRun(unmarked(SEC).steps, unmarked(SEC).steps.filter((s) => s.kind !== 'finale').slice(0, 11).map((s) => s.id)) }
+  const first = (n) => unmarked(SEC).steps.filter((s) => s.kind !== 'finale').slice(0, n).map((s) => s.id)
+  // QUICK_LIMITS.max is at most: 12 stops with the finale passes, 13 fails
+  const atMost = quickItem({ ...unmarked(SEC), steps: quickRun(unmarked(SEC).steps, first(11)) })
+  assert.match(atMost.detail, /^12 stops/)
+  assert.equal(atMost.pass, true, atMost.detail)
+  const long = { ...unmarked(SEC), steps: quickRun(unmarked(SEC).steps, first(12)) }
   const tooLong = quickItem(long)
   assert.equal(tooLong.pass, false)
-  assert.match(tooLong.detail, /^12 stops/)
-  assert.match(tooLong.fixHint, /under 12 stops/)
+  assert.match(tooLong.detail, /^13 stops/)
+  assert.match(tooLong.fixHint, /12 stops or fewer/)
   const noExhibit = { ...unmarked(SEC), steps: quickRun(unmarked(SEC).steps, ['ch-open', 'c-check-phishing']) }
   assert.equal(quickItem(noExhibit).pass, false)
   // the check without the exhibit that teaches it: measured on the compiled tour
@@ -303,7 +308,10 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   assert.match(player, /quickTour\(state\.slates\.tour, state\.script\)/)
   // a recall first, else the quick tour (opening on its warm-up board, learn-course-opening.test.mjs), else the course
   assert.match(player, /const tour = useMemo\(\(\) => recallStops \|\| openingFirst\(quickStops \|\| state\.slates\.tour, /)
-  assert.match(player, /tour\.steps\[index\]\?\.quickFinale \? Promise\.resolve\(null\) : saveAll\(index, options\)/, 'the finale is never saved as the place')
+  // the quick run saves its finale as the place too (2026-12-13): finishLeft then counts the full course's stops and
+  // quickResume opens the first stop the badge needs (learn-course-finish.test.mjs), never the finale again
+  assert.match(player, /const save = saveAll\n/, 'the quick run saves every stop it settles on, its finale included')
+  assert.doesNotMatch(player, /quickFinale \? Promise\.resolve\(null\)/)
   assert.match(player, /data-course-quick-done=""/)
   // QUICK_WORDS.finale, told in two parts (course-finish.mjs quickFinish): the moment large, then what it means
   assert.match(player, /<QuickFinish finish=\{finish\} palette=\{palette\} shareSaid=\{shareSaid\} onShare=\{onShare\} \/>/)

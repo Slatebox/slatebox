@@ -596,7 +596,7 @@ export function createEnrollments({
         atStep: enrollment.atStep ?? (script.steps.some((s) => s.id === enrollment.at) ? enrollment.at : null), cam: cleanCam(enrollment.cam), beat: cleanBeat(enrollment.beat),
         place: continuePlace({ tour, script, eras: script.eras, at: enrollment.at }),
         // how far the nearest finish is: "Pick up where you left off: 7 stops to the finish" (course-finish.mjs)
-        finish: finishLeft(tour, script, enrollment, { complete: Boolean(doc?.completedAt) }),
+        finish: finishLeft(tour, script, enrollment, progressView(course, doc)),
         startedAt: iso(enrollment.startedAt), completedAt: iso(doc?.completedAt), migratedFrom: enrollment.migratedFrom || [],
         seen: enrollment.seen || [], playUrl: playUrl(item, enrollment.atStep ?? enrollment.at),
       },

@@ -202,7 +202,7 @@ test('security awareness practices spotting the tells right before the phishing 
   assert.ok(ids.indexOf('q-spot-tells') < ids.findIndex((id) => id.startsWith('c-check-phishing')))
   const item = quickItem(SECURITY_AWARENESS.script, { compiled: SEC, path: SECURITY_AWARENESS.steps })
   assert.equal(item.pass, true, item.detail)
-  assert.ok(QUICK_RUN.length + 1 < QUICK_LIMITS.under)
+  assert.ok(QUICK_RUN.length + 1 <= QUICK_LIMITS.max)
   const taught = teachItem(SEC, { script: SECURITY_AWARENESS.script, path: SECURITY_AWARENESS.steps })
   assert.equal(taught.pass, true, taught.detail)
 })

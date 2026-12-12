@@ -192,8 +192,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     if (out?.progress) setProgress(out.progress)
     if (out?.progress?.credential?.issuedNow) onEarned?.(out.progress.credential)
   }, [onEarned])
-  // a recall leaves the course's place as it was: nothing is saved. The quick run saves as the course does, but never
-  // its finale as the place: Continue where you left off must not land the full course on its last stop.
+  // a recall leaves the course's place as it was: nothing is saved. The quick run saves as the course does, its finale
+  // included (2026-12-13): a learner who finished the run is then told the full course's stops to the finish, and
+  // Continue where you left off opens the first stop the badge needs (course-quick-resume.mjs quickResume, finishLeft),
+  // never the full course's last stop or the quick run's finale again.
   const saveAll = useMemo(() => (recalling ? null : courseSaver({
     call: async (input) => { const out = await learnApi.player.step(input); heard(out); return out },
     itemId, tour, stepIds: script.steps.map((s) => s.id),
@@ -207,7 +209,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       return bar.id || null
     },
   })), [itemId, tour, script, heard, recalling, state.slates.tour])
-  const save = useMemo(() => (saveAll && quickRun ? (index, options) => (tour.steps[index]?.quickFinale ? Promise.resolve(null) : saveAll(index, options)) : saveAll), [saveAll, quickRun, tour])
+  const save = saveAll
 
   const isMet = useCallback((stop) => {
     const id = stop?.gate?.component

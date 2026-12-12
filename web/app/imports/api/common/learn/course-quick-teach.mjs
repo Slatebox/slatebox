@@ -23,7 +23,7 @@ export function quickTeachProblems(compiled, { script, path = [], ids = quickSte
  * Teach before you test, inside the quick run too (owner 2026-12-08, standing rule): a badge check in the run may ask
  * what a stop outside it taught (a guess's reveal, a practice board, a second exhibit). The run's own tour is measured
  * (quickTeachProblems) and, while a check asks what it did not teach, the earlier step of the course that clears the
- * most of those questions joins the run, one at a time, staying under QUICK_LIMITS.under stops. A check still asking
+ * most of those questions joins the run, one at a time, staying within QUICK_LIMITS.max stops (the finale included). A check still asking
  * what the run cannot teach in that room leaves the run (its exhibits stay, the steps that joined for it do not): a quick run never asks an untaught badge
  * question. `compiled` is compileCourse's; `path` holds a library course's facts. → { ids: [step id] in script order,
  * problems } (problems: [] unless even that could not clear them).
@@ -36,7 +36,7 @@ export function taughtQuick(compiled, { script, path = [], ids = quickSteps(scri
   let pick = new Set(list(ids))
   let problems = pick.size ? measure(pick) : []
   const position = new Map(steps.map((s, i) => [s.id, i]))
-  while (problems.length && pick.size + finale < QUICK_LIMITS.under - 1) {
+  while (problems.length && pick.size + finale < QUICK_LIMITS.max) {
     // a step that could teach them: before the last question still untaught, not a graded check, not the finale
     const last = Math.max(...problems.map((p) => position.get(p.stepId) ?? -1))
     const candidates = steps.slice(0, Math.max(0, last)).filter((s) => !pick.has(s.id) && !['eraCheck', 'check', 'finale'].includes(s.kind))

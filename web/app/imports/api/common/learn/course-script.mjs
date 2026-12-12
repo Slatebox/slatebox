@@ -59,7 +59,7 @@
 // may carry hint: a short nudge (HINT_CHARS or fewer, never the answer), its first hint after a wrong try (assessment.mjs
 // practiceHint: then the stop that taught it, then which pieces are right). An eraCheck is the badge's own check: no hints.
 // Any step but the finale may carry quick: true, marking it for the course's quick run (course-quick.mjs: the opening,
-// 3 or 4 core exhibits and 2 badge checks, under 12 stops with the finale, played on the same slate).
+// 3 or 4 core exhibits and 2 badge checks, 12 stops or fewer with the finale, played on the same slate).
 // Every interactive step may say what it teaches (teaches: one of TEACHES) and cite its artifacts (cites: a public
 // course must cite on every step that holds a truth). A reflect may carry toRetro: true (its owner may take it into the
 // retro). chain, riskmap, spot, dial and scenario are designed and switched off (PLANNED_KINDS): a script naming one is

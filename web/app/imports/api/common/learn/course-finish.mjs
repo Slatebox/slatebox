@@ -3,7 +3,7 @@
 // player all read it), for the browser, the server and node tests:
 //
 //   - stops as a learner counts them (stopGroups, groupedPlace): a badge check of 3 questions is one stop with 3
-//     questions, as the quality gate already counts it (course-quick.mjs QUICK_LIMITS.under). The quick run's bar
+//     questions, as the quality gate already counts it (course-quick.mjs QUICK_LIMITS.max: 12 stops or fewer). The quick run's bar
 //     and poster say "Stop 6 of 10 · question 2 of 3", never "Stop 8 of 15";
 //   - the quick run's finish (quickFinish): a clear "You finished" moment, the way into the full course, a one-tap
 //     share of the result, and for a guest a free account that keeps their progress (the sign-up returns them to the

@@ -5755,6 +5755,8 @@ declare namespace slatebox.learn {
       finish?: {
         left?: number;
         run?: "quick" | "full";
+        /** You finished the quick run: the stops left are the full course's, from the first one the badge needs. */
+        quickDone?: boolean;
         [key: string]: unknown;
       } | null;
       startedAt?: string | null;
@@ -5921,6 +5923,8 @@ declare namespace slatebox.learn {
       finish?: {
         left?: number;
         run?: "quick" | "full";
+        /** You finished the quick run: the stops left are the full course's, from the first one the badge needs. */
+        quickDone?: boolean;
         [key: string]: unknown;
       } | null;
       startedAt?: string | null;
@@ -6823,6 +6827,8 @@ declare namespace slatebox.learn {
       finish?: {
         left?: number;
         run?: "quick" | "full";
+        /** You finished the quick run: the stops left are the full course's, from the first one the badge needs. */
+        quickDone?: boolean;
         [key: string]: unknown;
       } | null;
       startedAt?: string | null;

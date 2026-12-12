@@ -18,10 +18,10 @@ import { test } from 'node:test'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { QUICK_LIMITS, QUICK_WORDS, quickRunPath, quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
-import { finishLeft } from '../web/app/imports/api/common/learn/course-quick-resume.mjs'
+import { finishLeft, quickResume } from '../web/app/imports/api/common/learn/course-quick-resume.mjs'
 import { openingFirst, posterFacts } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { courseBarModel } from '../web/app/imports/api/common/learn/course-bar.mjs'
-import { claimAction, claimNotes, finaleFill } from '../web/app/imports/api/common/learn/course-play.mjs'
+import { claimAction, claimNotes, finaleFill, finaleJump } from '../web/app/imports/api/common/learn/course-play.mjs'
 import {
   FINISH_WORDS, coursePageUrl, groupedCount, groupedPlace, questionWords, quickFinish, resumeHref, resumeWords, shareResult, shareText, stopGroups, stopsToFinish,
 } from '../web/app/imports/api/common/learn/course-finish.mjs'
@@ -44,7 +44,7 @@ test('all 19 built-in quick runs reach a finale in 12 stops or fewer, as the lea
     const run = playedQuick(entry)
     assert.ok(run, `${entry.slug} has a quick run`)
     const count = groupedCount(run.steps)
-    assert.ok(count <= 12 && count < QUICK_LIMITS.under + 1, `${entry.slug}: ${count} stops to the finale`)
+    assert.ok(count <= 12 && count <= QUICK_LIMITS.max, `${entry.slug}: ${count} stops to the finale`)
     // the finish is the course's real finale, marked as the run's, and the last thing played
     const last = run.steps.at(-1)
     assert.equal(last.kind, 'finale', entry.slug)
@@ -212,6 +212,52 @@ test('finishLeft: the quick run\'s finish for a learner past the shared opening,
   assert.equal(finishLeft(c.tour, entry.script, { at: null }), null)
   assert.equal(finishLeft(c.tour, entry.script, { at: at.id, seen }, { complete: true }), null)
   assert.equal(finishLeft(c.tour, entry.script, { at: 'gone', seen: [] }), null)
+})
+
+test('the quick run finished (its finale saved as the place): the full course\'s stops to the finish, opened at the first stop the badge needs', () => {
+  for (const slug of ['security-awareness', 'your-first-week-here', 'ai-2010-2026']) {
+    const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
+    if (!entry) continue
+    const c = compiled.get(entry.slug)
+    const run = playedQuick(entry).steps
+    const finale = run.at(-1)
+    assert.equal(finale.quickFinale, true, slug)
+    const full = openingFirst(c.tour).steps
+    // the learner played the quick run to its finale: every stop of the run seen (and the script steps they timed)
+    const seen = run.flatMap((s) => [s.id, s.id.split('~')[0]])
+    const next = full.find((s) => s.pathStepId && !run.some((r) => r.id === s.id) && s.kind !== 'finale')?.pathStepId
+    assert.ok(next, `${slug}: the badge still needs a step the quick run never played`)
+    const progress = { complete: false, next }
+    const done = finishLeft(c.tour, entry.script, { at: finale.id, seen }, progress)
+    const from = full.findIndex((s) => s.id === finaleJump(c.tour, progress))
+    assert.ok(from >= 0, slug)
+    assert.deepEqual(done, { left: stopsToFinish(full, from), run: 'full', quickDone: true }, slug)
+    assert.ok(done.left > 1, `${slug}: never "1 stop to the finish" after the quick run (${done.left})`)
+    // Continue where you left off (the full course, no ?step) opens that same stop, never the finale again
+    assert.equal(quickResume(c.tour, entry.script, { at: finale.id, seen }, progress), finaleJump(c.tour, progress), slug)
+    // the card opens the full course; the course page says Continue the full course, with no finale place under it
+    const [card] = continueEntries([{ itemId: 'i', slug, title: 't', percent: 30, complete: false, at: finale.id, place: { text: 'Finale', index: 1, of: 2 }, finish: done, updatedAt: '2026-12-13T10:00:00Z' }])
+    assert.equal(card.to, `/library/${slug}/play`)
+    assert.equal(card.resume, `Pick up where you left off: ${done.left} stops to the finish`)
+    const actions = courseActions({ progress: { percent: 30, complete: false, finish: done }, place: { text: 'Finale' }, quick: true })
+    assert.equal(actions.primary.label, QUICK_WORDS.continue)
+    assert.equal(actions.primary.label, 'Continue the full course')
+    assert.equal(actions.primary.place, undefined)
+    assert.equal(actions.primary.run, undefined)
+  }
+  // a full-course learner at the finale with a step left: the full course's count too, without quickDone
+  const entry = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const c = compiled.get(entry.slug)
+  const full = openingFirst(c.tour).steps
+  const finale = full.at(-1)
+  const next = full[Math.floor(full.length / 2)].pathStepId
+  const walked = finishLeft(c.tour, entry.script, { at: finale.id, seen: full.map((s) => s.id) }, { complete: false, next })
+  assert.equal(walked.run, 'full')
+  assert.equal(walked.quickDone, undefined)
+  assert.ok(walked.left > 1)
+  assert.equal(quickResume(c.tour, entry.script, { at: finale.id, seen: full.map((s) => s.id) }, { complete: false, next }), null, 'they resume where they were')
+  // finished: nothing to say
+  assert.equal(finishLeft(c.tour, entry.script, { at: finale.id, seen: [] }, { complete: true }), null)
 })
 
 test('resume words and where they open: "Pick up where you left off: 7 stops to the finish"', () => {

@@ -143,7 +143,7 @@ export async function walkQuickRun({ call, slug = PROBE_DEFAULTS.course, sleep, 
   if (progress?.complete) problems.push('the quick run completed the course: the badge should need the full course')
   if (!(Number(progress?.percent) > 0)) problems.push('no progress carried into the full course')
   const stops = groupedCount(played.steps)
-  if (stops > QUICK_LIMITS.under) problems.push(`${stops} stops: a quick run reaches its finale in ${QUICK_LIMITS.under} or fewer`)
+  if (stops > QUICK_LIMITS.max) problems.push(`${stops} stops: a quick run reaches its finale in ${QUICK_LIMITS.max} or fewer`)
   return {
     ok: problems.length === 0, slug, stops, screens: played.steps.length, lessons: plan.lessons, ms: now() - started,
     perStop, progress: progress && { percent: progress.percent, complete: Boolean(progress.complete), done: progress.done, required: progress.required }, problems,
@@ -160,7 +160,7 @@ export async function readOnlyChecks({ getStatus, origin, slug = PROBE_DEFAULTS.
   const check = (id, ok, detail) => { checks.push({ id, ok: Boolean(ok), detail }) }
   const plan = coursePlan(slug)
   check('course', Boolean(plan?.played), plan ? (plan.played ? `${slug}: a quick run of ${plan.stops} stops (${plan.screens} screens), ${plan.lessons} lessons, at least ${plan.floorSeconds} s` : `${slug} has no quick run`) : `no built-in course called ${slug}`)
-  if (plan?.played) check('quick-length', plan.stops <= QUICK_LIMITS.under, `${plan.stops} stops to the finale (at most ${QUICK_LIMITS.under})`)
+  if (plan?.played) check('quick-length', plan.stops <= QUICK_LIMITS.max, `${plan.stops} stops to the finale (at most ${QUICK_LIMITS.max})`)
   for (const [id, path] of [['course-page', `/library/${encodeURIComponent(slug)}`], ['quick-run', quickRunPath(slug)]]) {
     let status = 0
     try { status = await getStatus(base + path) } catch { status = 0 }

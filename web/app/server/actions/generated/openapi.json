@@ -24927,6 +24927,10 @@
                                   "quick",
                                   "full"
                                 ]
+                              },
+                              "quickDone": {
+                                "type": "boolean",
+                                "description": "You finished the quick run: the stops left are the full course's, from the first one the badge needs."
                               }
                             }
                           },
@@ -25133,6 +25137,10 @@
                                 "quick",
                                 "full"
                               ]
+                            },
+                            "quickDone": {
+                              "type": "boolean",
+                              "description": "You finished the quick run: the stops left are the full course's, from the first one the badge needs."
                             }
                           }
                         },
@@ -25627,6 +25635,10 @@
                                 "quick",
                                 "full"
                               ]
+                            },
+                            "quickDone": {
+                              "type": "boolean",
+                              "description": "You finished the quick run: the stops left are the full course's, from the first one the badge needs."
                             }
                           }
                         },

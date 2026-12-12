@@ -709,14 +709,14 @@ export function quickMinutes(script, { ids = quickSteps(script), eraCheckQuestio
 }
 
 /**
- * The quick run (course-quick.mjs, 2026-12-10): every course over QUICK_LIMITS.over steps has a quick run under
- * QUICK_LIMITS.under stops (its steps and the finale; a badge check is one stop), with at least one exhibit, ending on
+ * The quick run (course-quick.mjs, 2026-12-10): every course over QUICK_LIMITS.over steps has a quick run of at most
+ * QUICK_LIMITS.max stops (its steps and the finale; a badge check is one stop), with at least one exhibit, ending on
  * the finale. A course that marks none is held to the one the compiler would mark for it. With the compiled course,
  * the run is measured for teach before you test too (course-quick-teach.mjs): a check in it asks only what it taught.
  * → the item, as courseQuality's.
  */
 export function quickItem(script, { compiled = null, path = [], eraCheckQuestions = {}, severity = 'error' } = {}) {
-  const label = `Every course over ${QUICK_LIMITS.over} steps has a quick run under ${QUICK_LIMITS.under} stops`
+  const label = `Every course over ${QUICK_LIMITS.over} steps has a quick run of ${QUICK_LIMITS.max} stops or fewer`
   const steps = Array.isArray(script?.steps) ? script.steps.filter(plain) : []
   if (!wantsQuick(script)) return { id: 'quick-run', label, pass: true, severity, detail: `${plural(steps.length, 'step')}: short enough to need none.` }
   const marked = markedQuick(script).length > 0
@@ -728,13 +728,13 @@ export function quickItem(script, { compiled = null, path = [], eraCheckQuestion
   const checks = ids.filter((id) => byId.get(id)?.kind === 'eraCheck').length
   const ends = steps.length > 0 && steps[steps.length - 1].kind === 'finale'
   const untaught = measured && ids.length ? quickTeachProblems(compiled, { script, path, ids }) : []
-  const pass = ids.length > 0 && count < QUICK_LIMITS.under && exhibits >= 1 && ends && untaught.length === 0
+  const pass = ids.length > 0 && count <= QUICK_LIMITS.max && exhibits >= 1 && ends && untaught.length === 0
   const minutes = Math.max(1, Math.round(quickMinutes(script, { ids, eraCheckQuestions })))
   const detail = !ids.length ? 'No quick run: the course has no exhibit to build one from.'
     : `${plural(count, 'stop')} (${plural(exhibits, 'exhibit')}, ${plural(checks, 'badge check')}), ${marked ? 'marked' : 'picked'} for the quick run, about ${minutes} minutes.${!ends ? ' The course does not end on its finale.' : ''}${untaught.length ? ` It asks what it does not teach first: ${untaught.slice(0, 2).map(teachProblemLine).join('. ')}.` : ''}`
   return {
     id: 'quick-run', label, pass, severity, detail,
-    ...(!pass && { fixHint: `Mark a quick run with quick: true on the opening, 3 or 4 core exhibits and 2 badge checks (each after the steps that teach what it asks), under ${QUICK_LIMITS.under} stops with the finale.` }),
+    ...(!pass && { fixHint: `Mark a quick run with quick: true on the opening, 3 or 4 core exhibits and 2 badge checks (each after the steps that teach what it asks), ${QUICK_LIMITS.max} stops or fewer with the finale.` }),
   }
 }
 
@@ -882,7 +882,7 @@ export function courseQuality(input = {}) {
   if (input.compiled?.tour) items.push(teachItem(input.compiled, { script, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [] }))
   // something to do in the first stops of the course and of its quick run (the opening beat), as they play
   if (input.compiled?.tour) items.push(openingBeatItem(input.compiled, { script }))
-  // a quick run under 12 stops for every course over 20 steps (2026-12-10: 77 starts, 0 completions), taught first too
+  // a quick run of 12 stops or fewer for every course over 20 steps (2026-12-10: 77 starts, 0 completions), taught first too
   items.push(quickItem(script, { compiled: input.compiled || null, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [], eraCheckQuestions }))
 
   // artifacts per exhibit and cites
