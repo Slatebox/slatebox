@@ -189,3 +189,13 @@ test("one description: server.json, the npm manifest, both READMEs and the app's
   assert.equal(generated.server.description, SLATEBOX_DESCRIPTION_SERVER);
   assert.equal(SLATEBOX_DESCRIPTION_SERVER, SLATEBOX_DESCRIPTION_SHORT.replace("Free, open-source", "Open-source"));
 });
+
+// CI 2026-12-12: github.com answered 429 to every attempt from an Actions runner and the README check went red on a
+// link that was fine. A throttled link is "not checked" (a warning); a dead one (404, 410, 5xx) still fails.
+test("the link check: 429 on every attempt is not checked, a dead link still fails", async () => {
+  const { verdict } = await import("../../../scripts/check-readme-links.mjs");
+  assert.equal(verdict(200), "ok");
+  assert.equal(verdict(405), "ok");
+  assert.equal(verdict(429), "unchecked");
+  for (const dead of [404, 410, 500, 403, "ENOTFOUND"]) assert.equal(verdict(dead), "fail", String(dead));
+});

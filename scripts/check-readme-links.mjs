@@ -18,6 +18,13 @@ import { pathToFileURL } from 'node:url'
 // 401 and 405 mean the address is there but wants a token or another method (the hosted /mcp
 // endpoint answers a plain GET with 405). Anything else from 400 up, 404 above all, fails.
 const answers = (status) => typeof status === 'number' && (status < 400 || status === 401 || status === 405)
+// 429 is the host throttling this runner (github.com does it to Actions addresses), not an answer about the link:
+// when every attempt is throttled the link is reported as not checked, never as passing and never as dead.
+export const throttled = (status) => status === 429
+/** → 'ok' | 'unchecked' (only throttled answers) | 'fail' for the last status of a link's attempts. */
+export function verdict(status) {
+  return answers(status) ? 'ok' : throttled(status) ? 'unchecked' : 'fail'
+}
 // A host without a dot (http://inference:8080) is a name on someone's own network, not a link.
 const PLACEHOLDER = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]|[a-z0-9-]+)(?:[:/]|$)|^https?:\/\/[^/]*\.example(?:\.com)?(?:[:/]|$)|[<>{}]/
 
@@ -84,9 +91,10 @@ async function checkFile(file) {
       if (answers(last)) break
       if (i < attempts) await new Promise((resolve) => setTimeout(resolve, waitMs))
     }
-    const ok = answers(last)
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${last} ${link}`)
-    if (!ok) failed.push(link)
+    const said = verdict(last)
+    console.log(`${said === 'ok' ? 'ok  ' : said === 'unchecked' ? 'WARN' : 'FAIL'} ${last} ${link}${said === 'unchecked' ? ' (throttled on every attempt: not checked)' : ''}`)
+    if (said === 'unchecked') console.log(`::warning::${file}: ${link} answered 429 on every attempt; not checked`)
+    if (said === 'fail') failed.push(link)
   }
   if (failed.length) {
     console.error(`::error::${file}: ${failed.length} link(s) do not answer: ${failed.join(' ')}`)

@@ -163,13 +163,14 @@ jobs:
         with:
           node-version-file: .nvmrc
       # sso, server-admin, license-issuer and selfhost-options load the app's server code and its
-      # packages (slateboxjs, express, openid-client, node-fetch), which this job does not install;
+      # packages (slateboxjs, express, openid-client, node-fetch), and selfhost-reasons renders JSX
+      # through scripts/jsx-render.mjs (the app's @babel/core), none of which this job installs;
       # maintainers run the whole group (npm run test:self-host) with the app installed, and the
       # post-ship full suite runs it. Every other file in the group runs here.
       - name: Self-host tests
         run: |
           mapfile -t files < <(node -p "require('./package.json').scripts['test:self-host'].split(' ').filter(f => f.endsWith('.test.mjs')).join('\\n')" \
-            | grep -vE '^scripts/(sso|server-admin|license-issuer|selfhost-options)\.test\.mjs$')
+            | grep -vE '^scripts/(sso|server-admin|license-issuer|selfhost-options|selfhost-reasons)\.test\.mjs$')
           node --test "${files[@]}"
 
   app-lint:
