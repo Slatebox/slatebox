@@ -10,11 +10,14 @@
 //
 // Only the slate's notes as anyone who opens it sees them: built only for a public slate (not private, not unlisted:
 // share-image.mjs publicSlate), and only their position, size, words, shape and colors. Comment notes, pictures,
-// links, rules, owners and every other field stay out. A slate drawn as a board of its own (a creative model) has none.
+// links, rules, owners and every other field stay out. A workshop slate's boards are notes on the same canvas, drawn
+// from its model the way the slate's card draws them (slate-preview.mjs); a slate drawn as a board of another kind
+// (a creative model that fills the page) has none.
 //
 // MIT, runs without Meteor: server/startup.js reads the slate and canvas-shell.mjs draws what this returns.
 import { publicSlate } from '../common/share-image.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
+import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 
 /** The engine's framing (slateboxjs PanZoom.fit) and the bounds of what the HTML carries. */
 export const SHELL_BOARD = Object.freeze({
@@ -92,8 +95,21 @@ function fillOf(value) {
  * The first view of a public slate as the shell draws it, or null (nothing to draw: not public, a board of its own, no
  * notes). Coordinates are relative to the framed area's top-left corner, in slate units; `w` and `h` are its size.
  */
-export function canvasShellBoard(slate, limits = SHELL_BOARD) {
-  if (!slate || !publicSlate(slate) || slate.creative?.model?.kind) return null
+export function canvasShellBoard(input, limits = SHELL_BOARD) {
+  if (!input || !publicSlate(input)) return null
+  const kind = input.creative?.model?.kind
+  if (kind && kind !== 'workshop') return null
+  let slate = input
+  if (kind === 'workshop') {
+    try {
+      const preview = slatePreview(input)
+      if (!preview.drawnFromModel) return null
+      // the preview's white card background is the card's, not the canvas's
+      slate = { ...preview, options: { ...preview.options, containerStyle: input.options.containerStyle } }
+    } catch {
+      return null
+    }
+  }
   const stored = (Array.isArray(slate.nodes) ? slate.nodes : []).filter((node) => node?.options && node.options.id !== undefined && node.options.id !== null)
   // The framing counts every note the engine will draw (comment notes too: the engine draws them on the slate).
   let minX = Infinity

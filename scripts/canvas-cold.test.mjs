@@ -393,7 +393,8 @@ test('the first view is only a public slate\'s, and only what anyone who opens i
   }
   assert.equal(canvasShellBoard(null), null)
   // a slate drawn as a board of its own, or one with nothing to draw, keeps the plain shell
-  assert.equal(canvasShellBoard(publicSlateOf(nodes, {}) && { ...publicSlateOf(nodes), creative: { model: { kind: 'workshop' } } }), null)
+  assert.equal(canvasShellBoard({ ...publicSlateOf(nodes), creative: { model: { kind: 'plan' } } }), null)
+  assert.equal(canvasShellBoard({ ...publicSlateOf(nodes), creative: { model: { kind: 'workshop' } } }), null, 'a workshop with no model to draw')
   assert.equal(canvasShellBoard(publicSlateOf([])), null)
   assert.equal(canvasShellBoard(publicSlateOf([noteOf('c', { isComment: true })])), null)
   const board = canvasShellBoard(publicSlateOf(nodes))
@@ -408,7 +409,23 @@ test('the first view is only a public slate\'s, and only what anyone who opens i
   assert.equal((canvasShellHtml('S', { board: null }).match(/class="sb-canvas-note"/g) || []).length, SHELL_NOTES.length)
   // the server reads it with the public-slate rule and only the fields it draws from
   const startup = read('server/startup.js')
-  assert.match(startup, /async function shellBoardOf\(shareId\) \{\s*const slate = await Slates\.findOneAsync\(\s*\{ shareId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \},\s*\{ fields: \{ 'options\.isPublic': 1, 'options\.isPrivate': 1, 'options\.isUnlisted': 1, 'options\.containerStyle\.backgroundColor': 1, 'creative\.model\.kind': 1, nodes: 1 \} \}\s*\)\s*return canvasShellBoard\(slate\)/)
+  assert.match(startup, /async function shellBoardOf\(shareId\) \{\s*const slate = await Slates\.findOneAsync\(\s*\{ shareId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \},\s*\{ fields: \{ 'options\.isPublic': 1, 'options\.isPrivate': 1, 'options\.isUnlisted': 1, 'options\.containerStyle\.backgroundColor': 1, 'options\.workshopOrigin': 1, created: 1, creative: 1, boards: 1, nodes: 1 \} \}\s*\)\s*return canvasShellBoard\(slate\)/)
+})
+
+test('a workshop slate\'s first view holds its own notes and its board\'s, as the canvas draws them beside each other', () => {
+  const slate = {
+    ...publicSlateOf([noteOf('first-run-how', { xPos: 40, yPos: 40, width: 280, height: 171, text: 'How this board works' })], { workshopOrigin: { x: 400, y: 40 } }),
+    creative: { model: { kind: 'workshop', workshop: { version: 1, title: 'Our week', lanes: [{ id: 'l1', label: 'To do' }, { id: 'l2', label: 'Doing' }],
+      cards: [{ id: 'c1', laneId: 'l1', label: 'Prep the demo', owner: 'Ana', link: { url: 'https://private.example/x' } }] } } },
+  }
+  const board = canvasShellBoard(slate)
+  const texts = board.notes.map((note) => note.text)
+  assert.ok(texts.includes('How this board works'))
+  assert.ok(texts.some((text) => text.includes('Prep the demo')), JSON.stringify(texts))
+  assert.ok(texts.some((text) => text.includes('To do')))
+  // the framing reaches past the slate's own note to the board beside it
+  assert.ok(board.w > 280 + 100 + 300, `w ${board.w}`)
+  assert.ok(!canvasShellHtml('S', { board }).includes('private.example'))
 })
 
 test('a large slate\'s first view stays small: the largest notes, words and lines capped, within the first-paint budget', () => {

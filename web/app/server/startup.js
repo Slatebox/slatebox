@@ -438,7 +438,7 @@ onPageLoad(async (sink) => {
 async function shellBoardOf(shareId) {
   const slate = await Slates.findOneAsync(
     { shareId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
-    { fields: { 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.containerStyle.backgroundColor': 1, 'creative.model.kind': 1, nodes: 1 } }
+    { fields: { 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.containerStyle.backgroundColor': 1, 'options.workshopOrigin': 1, created: 1, creative: 1, boards: 1, nodes: 1 } }
   )
   return canvasShellBoard(slate)
 }
