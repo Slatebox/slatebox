@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-12
+
+### Highlights
+
 - **A presentation in one call.** `create_presentation` (and `presentations.create`) takes a `topic` or an
   `outline` as well as a slate: the points are drawn as a mind map on a new slate your team can edit, and the
   deck is planned in the same call. `mode: "preview"` plans it and saves nothing.
@@ -33,6 +37,30 @@ release's highlights.
   course over 20 steps; `learn.enroll` and `learn.courseStep` take `run: "quick" | "full"`; progress names the
   nearest finish (`finish.left`, `finish.run`) and, after the quick run, `quickDone` and the stop the full course
   goes on at (`next`).
+
+### Added
+
+- **courses:** three new library courses for teachers, agent teams and new hires ([60603199](https://github.com/Slatebox/slatebox/commit/606031994a9cdcb774641a85db9650365493d061))
+- **courses:** quick run, about 10 minutes, and a finish line people reach ([4c42b31d](https://github.com/Slatebox/slatebox/commit/4c42b31d7b13e0ebe3b888bbea3a017927ff92f2))
+- **teams:** team from a shared slate: worked-together card, team.fromSlate, Ask Slatebox parity ([5dacafde](https://github.com/Slatebox/slatebox/commit/5dacafdea7af5b2abdfb378eefece94860b90181))
+- **presentations:** quality bar for agent-made decks (coach, never refuse) ([39f4efe9](https://github.com/Slatebox/slatebox/commit/39f4efe969dac340617ecc2e653c3dd2b15ae1c5))
+- **learn:** make a course from a slate (team training from your own slates) ([5d95a09d](https://github.com/Slatebox/slatebox/commit/5d95a09d232de2303bc9cacaae3c23d098ce20df))
+- **agent-onramps:** slate links for the person, one-click MCP installs, MCP Registry publish ([4e5357eb](https://github.com/Slatebox/slatebox/commit/4e5357eb13142f38777c4994c5a7cc856d4d1dc6))
+- **agent-surface:** create_presentation from a topic or outline; one description; agent, not AI, in tool text ([51172f51](https://github.com/Slatebox/slatebox/commit/51172f51310f30848b2a0e7fe38c3c5796ccda21))
+- **courses:** finish line round 3: a clear finish, a share, saving progress, and stops to the finish on return ([44d6e49d](https://github.com/Slatebox/slatebox/commit/44d6e49dae263590298b123ed04ec993cc046b20))
+- **first-run:** the first board cheers, arrivals land on their goal, course runs are measured ([07d59e9c](https://github.com/Slatebox/slatebox/commit/07d59e9c5ae47cb4ab6bd41ab8a8063fd9acc7c7))
+- **agent-reach:** canonicals only to site pages that exist; crawler actions match the app; MCP version and CLI index ([4f68ed40](https://github.com/Slatebox/slatebox/commit/4f68ed407e1a8cbb16c8b246575e94ac1354da74))
+
+### Fixed
+
+- **train:** round-1210 union fixes: presentations.coach.keep namespace + audit, combined counts ([6f33d344](https://github.com/Slatebox/slatebox/commit/6f33d34479ae407849e4d66fcd73434856399935))
+- **teams:** team.fromSlate description says what preview does, not what the assistant should do ([51a73d81](https://github.com/Slatebox/slatebox/commit/51a73d813933773489c6818de68522ba6affa232))
+- **agent-onramps:** share line names the exec invite call when create_slate_invite is not listed ([44769282](https://github.com/Slatebox/slatebox/commit/44769282e57b377ccbf10509eb3dea424ee205bd))
+- **courses:** a finished quick run is the place; quick runs are 12 stops or fewer ([4627cdcd](https://github.com/Slatebox/slatebox/commit/4627cdcd975a90b06ae901dad90da86ede61c45f))
+- **ci:** green CI on Node 22.13 and honest Mac suites ([33a9e839](https://github.com/Slatebox/slatebox/commit/33a9e83990d4c22470130eb3eb4aeaef788f995d))
+- **learn:** quick run finale says one badge %, names the next stop, moves the address ([ec0972e8](https://github.com/Slatebox/slatebox/commit/ec0972e80a18d31745cfd128d24835eef4703045))
+- **ci:** self-host job skips the JSX test it cannot install for; a throttled link is not a dead one ([bcaa1471](https://github.com/Slatebox/slatebox/commit/bcaa1471438c3cff615b0a48625c2efda18481cf))
+- **courses:** courses.build.try takes a spectrum's own tagged answer, so the builder preview can answer the warm-up spectrum ([5b782da9](https://github.com/Slatebox/slatebox/commit/5b782da97772abd1a09c804fa6aa5bf7882f6470))
 
 ## [0.22.1] - 2026-12-08
 
@@ -705,7 +733,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.0...HEAD
+[0.23.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.1...slatebox-mcp%400.23.0
 [0.22.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.0...slatebox-mcp%400.22.1
 [0.22.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.21.0...slatebox-mcp%400.22.0
 [0.21.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.16...slatebox-mcp%400.21.0
