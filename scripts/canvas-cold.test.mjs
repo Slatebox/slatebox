@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { CANVAS_SHELL_FONT, CANVAS_SHELL_ID, CANVAS_SHELL_WORDS, SHELL_NOTES, canvasShellHead, canvasShellHtml, canvasShellId } from '../web/app/server/first-load/canvas-shell.mjs'
 import { LOAD_SLICE, loadPieces, loadSlateInSlices, mirrorLoadedOptions } from '../web/app/imports/api/client/slate-load-slices.mjs'
 import { slateShareText } from '../web/app/server/common/share-image.mjs'
+import { SHELL_BOARD, canvasShellBoard, fontStack, shellFit, textInset } from '../web/app/server/first-load/canvas-shell-board.mjs'
 import { importInSlices } from '../web/app/imports/api/client/sliced-import.mjs'
 import { firstPaintOf, paintBudget } from './public-paint-budget.mjs'
 import { CANVAS_BUDGET, SLOW_4G, blockingAfter, canvasVerdict } from './canvas-cold-budget.mjs'
@@ -54,7 +55,7 @@ test('only a public slate with a real name has one: a private or unlisted slate 
   // the server appends it from the public slate's share text only, on the slate's own canvas address
   const startup = read('server/startup.js')
   assert.match(startup, /import \{ canvasShellHead, canvasShellHtml, canvasShellId \} from '\.\/first-load\/canvas-shell\.mjs'/)
-  assert.match(startup, /if \(pathType === 'canvas' && sharedText\?\.title && canvasShellId\(pathname\) === slateId\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title\)\)/)
+  assert.match(startup, /if \(pathType === 'canvas' && sharedText\?\.title && canvasShellId\(pathname\) === slateId\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title, \{ board \}\)\)/)
   // sharedText is the public-slate query's: isPublic, never private, never unlisted
   assert.match(startup, /\{ shareId: slateId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \}/)
   assert.match(startup, /const sharedText = shared && slateShareText\(shared\)/)
@@ -73,7 +74,7 @@ test('the name paints from the HTML, over the boot splash, within the public pag
   assert.deepEqual(verdict.problems, [])
   assert.ok(verdict.blocking.length <= 3)
   // the server asks for the face only with the shell
-  assert.match(read('server/startup.js'), /sink\.appendToHead\(canvasShellHead\(\)\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title\)\)/)
+  assert.match(read('server/startup.js'), /sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title, \{ board \}\)\)/)
 })
 
 test('the shell stays until the app has drawn the slate, and the app\'s header and dialogs stay above it', () => {
@@ -293,4 +294,185 @@ test('the live-editing link and the conversations run in slices on the canvas', 
   // yjs and y-websocket are among the chunks fetched at start, so their modules are remembered for the slices
   const prefetch = read('client/canvas-prefetch.js')
   for (const id of ['yjs', 'y-websocket']) assert.ok(prefetch.includes(`'${id}': () => import('${id}')`), id)
+})
+
+// The slate's first view in the HTML (canvas LCP, 2026-12-13): server/first-load/canvas-shell-board.mjs draws a public
+// slate's notes where the engine will draw them, so a large note is the server's paint, not the engine's.
+const publicSlateOf = (nodes, options = {}) => ({ options: { id: 's1', name: 'Our week', isPublic: true, ...options }, nodes })
+const noteOf = (id, options = {}, associations = []) => ({ options: { id, xPos: 0, yPos: 0, width: 200, height: 100, text: id, ...options }, relationships: { associations } })
+
+test('the first view is framed as the engine frames a slate it opens: every note in view, 50 around, never past 100%, centered', () => {
+  const board = canvasShellBoard(publicSlateOf([
+    noteOf('a', { xPos: 10000, yPos: 10000, width: 280, height: 171 }),
+    noteOf('b', { xPos: 10400, yPos: 10050, width: 160, height: 80 }),
+    noteOf('c', { xPos: undefined, yPos: undefined, x: 10100, y: 10300 }), // v2 positions read too
+  ]))
+  assert.equal(SHELL_BOARD.padding, 50)
+  assert.deepEqual({ w: board.w, h: board.h, ox: board.ox, oy: board.oy }, { w: 560 + 100, h: 400 + 100, ox: 9950, oy: 9950 })
+  assert.deepEqual(board.notes.map((note) => [note.x, note.y, note.w, note.h]), [[50, 50, 280, 171], [450, 100, 160, 80], [150, 350, 200, 100]])
+  // a phone (412 wide, under the 64 px header): fitted to its width, centered top to bottom
+  const phone = shellFit({ w: 412, h: 823 - SHELL_BOARD.headerPx }, board)
+  assert.equal(phone.scale, 412 / 660)
+  assert.equal(phone.x, 0)
+  assert.equal(Math.round(phone.y), Math.round((759 - 500 * (412 / 660)) / 2))
+  // a wide window shows a small slate at 100%, in the middle (PanZoom.fit never zooms in to fill)
+  assert.deepEqual(shellFit({ w: 1440, h: 836 }, board), { scale: 1, x: 390, y: 168 })
+  // the shell's script frames it with the same expression, under the header, before the first paint
+  const html = canvasShellHtml('Our week', { board })
+  assert.ok(html.includes('s=Math.min(cw/W,ch/H,1)'))
+  assert.ok(html.includes('"translate("+(cw-W*s)/2+"px,"+(ch-H*s)/2+"px) scale("+s+")"'))
+  assert.match(html, new RegExp(`\\.sb-canvas-view\\{position:absolute;top:${SHELL_BOARD.headerPx}px;left:0;right:0;bottom:0`))
+  assert.ok(html.indexOf('<div class="sb-canvas-world" data-w="660" data-h="500" style="width:660px;height:500px">') > 0)
+  // notes grow to their words as the engine's do, and the framing counts the grown height
+  assert.ok(html.includes('b=Math.max(b,n[i].offsetTop+n[i].offsetHeight)') && html.includes(`H=Math.max(H,b+${SHELL_BOARD.padding})`))
+})
+
+test('each note\'s words are set a little larger than the engine sets them, wrapped where the engine wraps them', () => {
+  assert.ok(SHELL_BOARD.textBias > 1 && SHELL_BOARD.textBias < 1.15)
+  const [plain, diamond, bare] = canvasShellBoard(publicSlateOf([
+    noteOf('p', { width: 280, fontSize: 20 }),
+    noteOf('d', { xPos: 300, width: 200, shape: 'diamond' }),
+    noteOf('n', { xPos: 600, fontSize: undefined }),
+  ])).notes
+  // the engine wraps at the shape's inscribed width less 14 px (Node.ts wrapTextToWidth), its default size is 14
+  assert.equal(plain.fontSize, Math.round(20 * SHELL_BOARD.textBias * 10) / 10)
+  assert.equal(plain.wrap, Math.round((280 - 14) * SHELL_BOARD.textBias * 10) / 10)
+  assert.equal(diamond.wrap, Math.round((200 * textInset('diamond') - 14) * SHELL_BOARD.textBias * 10) / 10)
+  assert.equal(bare.fontSize, Math.round(14 * SHELL_BOARD.textBias * 10) / 10)
+  assert.deepEqual([textInset('rectangle'), textInset('ellipse'), textInset('triangle'), textInset('star')], [1, 0.82, 0.55, 0.5])
+  // drawn in the note's own face when the page has it, else a plain face of its kind
+  assert.equal(fontStack('Manrope, system-ui, sans-serif'), "'Manrope',system-ui,sans-serif")
+  assert.equal(fontStack("'IBM Plex Mono'"), "'Ibm Plex Mono',monospace")
+  assert.equal(fontStack('Comic Neue, cursive'), 'Arial,cursive')
+  assert.equal(fontStack(undefined), 'Arial,sans-serif')
+  const html = canvasShellHtml('S', { board: canvasShellBoard(publicSlateOf([noteOf('p', { width: 280, fontSize: 20 })])) })
+  assert.ok(html.includes(`<span style="font-size:${plain.fontSize}px;width:${plain.wrap}px;`))
+})
+
+test('the first view escapes every word and carries no style a note could inject', () => {
+  const board = canvasShellBoard(publicSlateOf([
+    noteOf('x', {
+      text: '</span></main><script>alert("x")</script> & \'q\'',
+      backgroundColor: 'red;background:url(https://evil.example/a.png)',
+      foregroundColor: 'url(javascript:alert(1))',
+      borderColor: 'expression(alert(1))',
+      fontFamily: 'Arial;}</style><script>alert(1)</script>',
+      shape: 'M0 0 L10 10"/><script>',
+    }, [{ id: 'l', parentId: 'x', childId: 'y', lineColor: '"/><script>alert(1)</script>' }]),
+    noteOf('y', { xPos: 400 }),
+  ], { containerStyle: { backgroundColor: '#fff"><script>alert(1)</script>' } }))
+  const html = canvasShellHtml('Q3 <plan> & "risks"', { board })
+  assert.equal((html.match(/<script>/g) || []).length, 1, 'only the shell\'s own script')
+  assert.ok(html.includes('&lt;/span&gt;&lt;/main&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;q&#39;'))
+  assert.match(html, /<h1 id="sb-canvas-title">Q3 &lt;plan&gt; &amp; &quot;risks&quot;<\/h1>/)
+  const drawn = html.slice(html.indexOf('<div class="sb-canvas-view">'), html.indexOf('</main>'))
+  assert.ok(drawn.length > 0)
+  for (const bad of ['evil.example', 'url(', 'javascript:', 'expression(', '</style><script>']) assert.ok(!drawn.includes(bad) && !html.includes(bad.replace('url(', 'url(https://evil')), bad)
+  // an unsafe color is the engine's default, an unknown face a plain one
+  assert.equal(board.notes[0].fill, '#f0f0f0')
+  assert.equal(board.notes[0].color, '#000000')
+  assert.equal(board.notes[0].font, 'Arial,sans-serif')
+  assert.equal(board.background, null)
+  // a gradient's first color, a fill the engine leaves out stays out
+  const [gradient, none] = canvasShellBoard(publicSlateOf([noteOf('g', { backgroundColor: '#123456-#abcdef' }), noteOf('n', { xPos: 300, backgroundColor: 'none' })])).notes
+  assert.equal(gradient.fill, '#123456')
+  assert.equal(none.fill, 'transparent')
+  // control characters go; a line break stays (the engine starts a line there, the shell keeps it: pre-line)
+  const [plain] = canvasShellBoard(publicSlateOf([noteOf('t', { text: 'one\u0000\u001b\r\ntwo\u007f' })])).notes
+  assert.equal(plain.text, 'one\ntwo')
+})
+
+test('the first view is only a public slate\'s, and only what anyone who opens it sees: no comments, pictures or other fields', () => {
+  const nodes = [
+    noteOf('a', { text: 'Plan', userId: 'u-owner-1', link: { url: 'https://private.example/doc' }, notes: 'owner notes', secret: 'k-123' }),
+    noteOf('c', { xPos: 300, text: 'a comment only its thread sees', isComment: true }),
+    noteOf('p', { xPos: 600, text: 'picture', image: 'https://files.example/u/photo.png' }),
+  ]
+  for (const options of [{ isPublic: false }, { isPublic: true, isPrivate: true }, { isPublic: true, isUnlisted: true }, {}]) {
+    assert.equal(canvasShellBoard({ options: { id: 's', name: 'S', ...options }, nodes }), null, JSON.stringify(options))
+  }
+  assert.equal(canvasShellBoard(null), null)
+  // a slate drawn as a board of its own, or one with nothing to draw, keeps the plain shell
+  assert.equal(canvasShellBoard({ ...publicSlateOf(nodes), creative: { model: { kind: 'plan' } } }), null)
+  assert.equal(canvasShellBoard({ ...publicSlateOf(nodes), creative: { model: { kind: 'workshop' } } }), null, 'a workshop with no model to draw')
+  assert.equal(canvasShellBoard(publicSlateOf([])), null)
+  assert.equal(canvasShellBoard(publicSlateOf([noteOf('c', { isComment: true })])), null)
+  const board = canvasShellBoard(publicSlateOf(nodes))
+  assert.deepEqual(board.notes.map((note) => note.text), ['Plan'])
+  const keys = ['x', 'y', 'w', 'h', 'text', 'shape', 'fill', 'stroke', 'strokeWidth', 'dash', 'color', 'fontSize', 'font', 'bold', 'italic', 'alignX', 'alignY', 'wrap', 'rotate', 'opacity', 'under']
+  for (const note of board.notes) assert.deepEqual(Object.keys(note), keys)
+  const html = canvasShellHtml('S', { board })
+  for (const kept of ['u-owner-1', 'private.example', 'owner notes', 'k-123', 'a comment only its thread sees', 'files.example', 'picture']) assert.ok(!html.includes(kept), kept)
+  // the framing still counts every note the engine draws (the comment and the picture too)
+  assert.equal(board.w, 800 + 100)
+  // a slate without one keeps the five empty outlines
+  assert.equal((canvasShellHtml('S', { board: null }).match(/class="sb-canvas-note"/g) || []).length, SHELL_NOTES.length)
+  // the server reads it with the public-slate rule and only the fields it draws from
+  const startup = read('server/startup.js')
+  assert.match(startup, /async function shellBoardOf\(shareId\) \{\s*const slate = await Slates\.findOneAsync\(\s*\{ shareId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \},\s*\{ fields: \{ 'options\.isPublic': 1, 'options\.isPrivate': 1, 'options\.isUnlisted': 1, 'options\.containerStyle\.backgroundColor': 1, 'options\.workshopOrigin': 1, created: 1, creative: 1, boards: 1, nodes: 1 \} \}\s*\)\s*return canvasShellBoard\(slate\)/)
+})
+
+test('a workshop slate\'s first view holds its own notes and its board\'s, as the canvas draws them beside each other', () => {
+  const slate = {
+    ...publicSlateOf([noteOf('first-run-how', { xPos: 40, yPos: 40, width: 280, height: 171, text: 'How this board works' })], { workshopOrigin: { x: 400, y: 40 } }),
+    creative: { model: { kind: 'workshop', workshop: { version: 1, title: 'Our week', lanes: [{ id: 'l1', label: 'To do' }, { id: 'l2', label: 'Doing' }],
+      cards: [{ id: 'c1', laneId: 'l1', label: 'Prep the demo', owner: 'Ana', link: { url: 'https://private.example/x' } }] } } },
+  }
+  const board = canvasShellBoard(slate)
+  const texts = board.notes.map((note) => note.text)
+  assert.ok(texts.includes('How this board works'))
+  assert.ok(texts.some((text) => text.includes('Prep the demo')), JSON.stringify(texts))
+  assert.ok(texts.some((text) => text.includes('To do')))
+  // the framing reaches past the slate's own note to the board beside it
+  assert.ok(board.w > 280 + 100 + 300, `w ${board.w}`)
+  assert.ok(!canvasShellHtml('S', { board }).includes('private.example'))
+})
+
+test('a large slate\'s first view stays small: the largest notes, words and lines capped, within the first-paint budget', () => {
+  const words = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(10)
+  const nodes = Array.from({ length: 400 }, (_, i) => noteOf(`n${i}`, { xPos: (i % 20) * 220, yPos: Math.floor(i / 20) * 140, width: i === 399 ? 900 : 200, height: i === 399 ? 600 : 100, text: words },
+    i < 399 ? [{ id: `l${i}`, parentId: `n${i}`, childId: `n${i + 1}` }] : []))
+  const board = canvasShellBoard(publicSlateOf(nodes))
+  assert.equal(board.notes.length, SHELL_BOARD.maxNotes)
+  assert.ok(board.notes.some((note) => note.w === 900), 'the largest note is drawn')
+  assert.ok(board.notes.every((note) => note.text.length <= SHELL_BOARD.maxText))
+  assert.ok(board.notes.reduce((sum, note) => sum + note.text.length, 0) <= SHELL_BOARD.maxTotalText)
+  assert.ok(board.lines.length <= SHELL_BOARD.maxLines)
+  assert.ok(board.lines.reduce((sum, line) => sum + line.d.length, 0) <= SHELL_BOARD.maxPath)
+  // the page as served still paints its words from the HTML within the public pages' budget
+  const main = read('client/main.html')
+  const head = main.slice(main.indexOf('<head>') + 6, main.indexOf('</head>'))
+  const body = main.slice(main.indexOf('<body>') + 6, main.indexOf('</body>'))
+  const page = `<!DOCTYPE html><html><head>${head}${canvasShellHead()}<link rel="stylesheet" href="/app.css"></head><body>${body}${canvasShellHtml('A large slate', { board })}</body></html>`
+  const paint = firstPaintOf(page)
+  assert.equal(paint.lcpInHtml, true)
+  assert.equal(paint.coversSplash, true)
+  const verdict = paintBudget(page, { '/app.css': 1500, '/fonts/fonts.css': 600, [CANVAS_SHELL_FONT]: 25000 })
+  assert.deepEqual(verdict.problems, [])
+})
+
+test('with a first view the name sits in the header\'s place, larger than the header\'s own, and the notes are under it', () => {
+  const html = canvasShellHtml('Our week', { board: canvasShellBoard(publicSlateOf([noteOf('a', { text: 'How this board works' })])) })
+  assert.match(html, /<main id="sb-canvas" class="sb-canvas-board" aria-labelledby="sb-canvas-title"><div class="sb-canvas-view">/)
+  const size = Number(/#sb-canvas\.sb-canvas-board h1\{[^}]*font-size:(\d+)px/.exec(html)?.[1])
+  assert.ok(size > 20, `the header's slate name is a 20 px line; this one is ${size}px`)
+  assert.match(html, new RegExp(`\\.sb-canvas-top\\{position:absolute;top:0;left:0;right:0;height:${SHELL_BOARD.headerPx}px`))
+  assert.ok(html.includes(CANVAS_SHELL_WORDS.opening))
+  // hidden at the same hand-off, dark mode still read
+  assert.match(html, /html\.sb-drawn #sb-canvas\{display:none\}/)
+  assert.match(html, /localStorage\.getItem\("mui-mode"\)==="dark"/)
+})
+
+test('a note stored without a size is drawn and framed at the engine\'s own default (Node.ts width || 100, height || 60)', () => {
+  const board = canvasShellBoard({
+    options: { isPublic: true },
+    nodes: [
+      { options: { id: 'a', x: 0, y: 0, text: 'No size' } },
+      { options: { id: 'b', x: 300, y: 0, width: 0, height: 0, text: 'Zero size' } },
+    ],
+  })
+  assert.deepEqual(board.notes.map(({ w, h }) => [w, h]), [[100, 60], [100, 60]])
+  assert.equal(board.w, 300 + 100 + SHELL_BOARD.padding * 2)
+  assert.equal(board.h, 60 + SHELL_BOARD.padding * 2)
+  assert.equal(board.notes[0].wrap, Math.round((100 - 14) * SHELL_BOARD.textBias * 10) / 10)
 })

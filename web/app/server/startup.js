@@ -17,6 +17,7 @@ import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
 import { homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId } from './first-load/canvas-shell.mjs'
+import { canvasShellBoard } from './first-load/canvas-shell-board.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
@@ -402,9 +403,12 @@ onPageLoad(async (sink) => {
     }
     // A public slate's name over a quiet board, painted from the HTML while the app and the canvas download (hidden once
     // the app has drawn the slate): server/first-load/canvas-shell.mjs. Never a private or unlisted slate's name.
+    // Its first view too (server/first-load/canvas-shell-board.mjs): the notes where the engine will draw them, so the
+    // largest paint is in the first HTML even on a slate with a large note. Read with the same public-slate rule.
     if (pathType === 'canvas' && sharedText?.title && canvasShellId(pathname) === slateId) {
       sink.appendToHead(canvasShellHead())
-      sink.appendToBody(canvasShellHtml(sharedText.title))
+      const board = await shellBoardOf(slateId).catch((error) => { console.error('[canvas-shell] first view', error?.message); return null })
+      sink.appendToBody(canvasShellHtml(sharedText.title, { board }))
     }
   } else {
     appendDefaults(sink)
@@ -428,6 +432,16 @@ onPageLoad(async (sink) => {
     if (coursesHead) sink.appendToHead(coursesHead)
   }
 })
+
+// A public slate's first view for the canvas shell (canvas-shell-board.mjs), or null: only a slate anyone may find and
+// open (public, never private, never unlisted), and only the fields the shell draws from.
+async function shellBoardOf(shareId) {
+  const slate = await Slates.findOneAsync(
+    { shareId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
+    { fields: { 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.containerStyle.backgroundColor': 1, 'options.workshopOrigin': 1, created: 1, creative: 1, boards: 1, nodes: 1 } }
+  )
+  return canvasShellBoard(slate)
+}
 
 // '<meta name="robots" content="noindex">' for a slate its Living architecture opens to anyone with the
 // link and its owner did not let search engines list; '' for every other slate.
@@ -456,7 +470,7 @@ async function runLibraryMigration() {
 const heartbeat = createHeartbeat()
 const mongoWatch = createMongoWatch({
   ping: () => Slates.rawCollection().findOne({}, { projection: { _id: 1 } }),
-  log: (line) => console.error(line), // eslint-disable-line no-console
+  log: (line) => console.error(line),
   alert: (input) => import('./metering/meteor').then((meter) => meter.alert(input)),
 })
 
