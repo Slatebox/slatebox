@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import buildFallbackPresentation, { reconcileViewpoints } from '../imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { workshopScenes } from '../imports/ui/components/presentations/workshopScenes.mjs'
+import { captionPlaceSx } from '../imports/ui/components/presentations/presenterBar.mjs'
 import {
   exportPresentationSvg,
   extractPresentationLayout,
@@ -294,7 +295,11 @@ const basePresentSource = readFileSync(
 // Restated 2026-11-21: this pinned the old narrative bar's full-width layout (left: 0, right: 0)
 // at the top or bottom. The narrative now always sits over the top of the presenter, as wide as
 // the screen allows on a phone and capped on a wide screen.
-assert.match(basePresentSource, /width: 'min\(900px, calc\(100% - 24px\)\)'/)
+// Restated 2026-12-12 (present-polish): the caption's place moved to presenterBar.mjs captionPlaceSx, which BasePresent
+// spreads; without a logo it is still as wide as the screen less 12px a side, capped at 900px, and with one it stays capped.
+assert.match(basePresentSource, /\.\.\.captionPlaceSx\(logoShown\)/)
+assert.equal(captionPlaceSx(false).width, 'min(900px, calc(100% - 24px))')
+assert.match(captionPlaceSx(true).width, /^min\(900px, calc\(100% - \d+px\)\)$/)
 assert.match(basePresentSource, /resolvePresentationFrameNodeIds/)
 
 // A slate with a workshop: its lanes open the presentation in their authored order, each with its
