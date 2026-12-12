@@ -163,7 +163,9 @@
       "personMicrosPerDay": 600000,
       "guestCloudMicrosPerDay": 7000000,
       "cloudMicrosPerDay": 20000000
-    }
+    },
+    "//testProbeAllowance": "TEST only (server/metering/probe.mjs): true lets walk accounts at the reserved probe.invalid domain ask the agent as members who confirmed their email. Ignored unless public.env is \"test\" on Slatebox Cloud; never on PROD or self-host.",
+    "testProbeAllowance": false
   },
   "public": {
     "//": "Everything under public reaches every browser. Only keys that are meant to be public belong here. edition: \"self-host\" (the default when missing) or \"cloud\" (Slatebox Cloud only, imports/api/common/edition.mjs; it unlocks nothing without Slatebox Cloud's own key in enterprise.license). The server adds public.enterprise itself at start (whether enterprise code is unlocked here); do not set it.",

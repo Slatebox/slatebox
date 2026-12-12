@@ -47,6 +47,7 @@ import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
 import { memberSelector } from '../teams/memberships.mjs'
 import { STAFF_ALERT_STAGES, STAFF_ALERT_TEXT, isStaff, staffAlertStage, staffCapValue, staffDomainsValue, staffMonthKey } from './staff.mjs'
 import { emailsOfUser, pastedSecretProblem } from '/imports/api/common/pasted-secret.mjs'
+import { isProbe, probeAllowanceState } from './probe.mjs'
 
 // Decided once at startup: a Cloud server without metering.enabled stops here (policy.mjs), and
 // the meter runs only on Slatebox Cloud by its signed Cloud key (cloud-lock.mjs): a self-hosted
@@ -239,11 +240,20 @@ export const educatorNow = (user, settings, now = Date.now()) => Boolean(user) &
 // included: the month's amount is theirs (Slatebox Pro where Pro is needed, everyone where it is
 // not: self-host); pro: live Pro, so the shared budget's stages do not apply (policy.mjs route).
 // A verified educator is included and exempt the same way, with the whole month (creditShare 1).
+// The TEST probe allowance (probe.mjs): on only with settings.metering.testProbeAllowance on the TEST
+// deployment (public.env 'test'); never on PROD or self-host, whatever the flag says.
+const PROBES = probeAllowanceState(Meteor.settings, process.env.ROOT_URL)
+if (PROBES.refused) console.warn(`[meter] settings metering.testProbeAllowance is ignored here (${PROBES.refused}): it applies only on TEST`)
+else if (PROBES.on) console.log(`[meter] TEST probe allowance on: probe.invalid accounts count as confirmed members`)
+
 const personOf = (user, settings, now = Date.now(), pool = null) => {
   if (!user) return null
   const educator = educatorNow(user, settings, now)
+  // a TEST probe counts as a member who confirmed their email (no mail reaches probe.invalid)
+  const probe = isProbe(user, PROBES.on)
   return inPool({
-    id: user._id, anonymous: Boolean(user.isAnonymous), emailVerified: Boolean(user.emails?.[0]?.verified),
+    id: user._id, anonymous: Boolean(user.isAnonymous), emailVerified: probe || Boolean(user.emails?.[0]?.verified),
+    ...(probe && { probe: true }),
     freeStopped: user.freeStopped === true,
     included: educator || proIncluded(user.pro, now, settings),
     pro: educator || proExempt(user.pro, now, settings),
