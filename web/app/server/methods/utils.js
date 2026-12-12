@@ -1,7 +1,7 @@
 // methods.js
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
-import { optimize } from 'svgo'
+import { optimize } from '../common/svgo.cjs'
 import sharp from 'sharp'
 import LRU from 'lru-cache'
 import CONSTANTS from '../../imports/api/common/constants'
