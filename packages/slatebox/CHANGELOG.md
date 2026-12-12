@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-12
+
+### Changed
+
+- Runs slatebox-mcp [0.23.1](https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp%400.23.1) (was 0.23.0).
+
 ## [0.7.1] - 2026-12-12
 
 ### Highlights
@@ -437,7 +443,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.2...HEAD
+[0.7.2]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.1...slatebox%400.7.2
 [0.7.1]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.0...slatebox%400.7.1
 [0.7.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.6.0...slatebox%400.7.0
 [0.6.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.6...slatebox%400.6.0
