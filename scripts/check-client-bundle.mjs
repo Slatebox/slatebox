@@ -67,6 +67,11 @@ const leaked = ['launchPlanKit', 'pipelineKit', 'budgetKit', 'registerWorkshopRu
 // The canvas, the start page's question and the engine's main entry load with import() (client/canvas-prefetch.js
 // fetches them at start where a slate opens): each must be a dynamic module, so no public page downloads it first.
 const dynamicNames = new Set(existsSync(join(browser, 'dynamic')) ? walk(join(browser, 'dynamic')).map(path => relative(join(browser, 'dynamic'), path)) : [])
+// Under Rspack a chunk carries no module path: its source map names the modules it holds (webpack://<app>/./imports/…).
+for (const chunk of rspackChunks) {
+  if (!existsSync(`${chunk}.map`)) continue
+  for (const source of JSON.parse(readFileSync(`${chunk}.map`, 'utf8')).sources || []) dynamicNames.add(source.replace(/^webpack:\/\/[^/]*\/(\.\/)?/, ''))
+}
 const mustBeDynamic = ['imports/ui/pages/Canvas.jsx', 'imports/ui/pages/MySlates.jsx', 'imports/ui/components/CanvasToolbar.jsx', 'imports/ui/pages/FirstSlate.jsx', 'node_modules/slateboxjs/dist/slateboxjs.mjs']
 const eagerPublic = mustBeDynamic.filter(name => !dynamicNames.has(name))
 const eagerBr = eagerFiles.reduce((total, file) => total + br(file), 0)
