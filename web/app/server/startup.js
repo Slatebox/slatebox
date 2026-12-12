@@ -17,7 +17,7 @@ import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
 import { homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId } from './first-load/canvas-shell.mjs'
-import { canvasShellBoard } from './first-load/canvas-shell-board.mjs'
+import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
@@ -434,11 +434,12 @@ onPageLoad(async (sink) => {
 })
 
 // A public slate's first view for the canvas shell (canvas-shell-board.mjs), or null: only a slate anyone may find and
-// open (public, never private, never unlisted), and only the fields the shell draws from.
+// open (public, never private, never unlisted), and only the fields the shell draws from (SHELL_BOARD_FIELDS: never a
+// note's comments, artwork or history, so a very large slate does not hold up the first byte).
 async function shellBoardOf(shareId) {
   const slate = await Slates.findOneAsync(
     { shareId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
-    { fields: { 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.containerStyle.backgroundColor': 1, 'options.workshopOrigin': 1, created: 1, creative: 1, boards: 1, nodes: 1 } }
+    { fields: { ...SHELL_BOARD_FIELDS } }
   )
   return canvasShellBoard(slate)
 }

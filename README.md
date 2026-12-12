@@ -184,6 +184,7 @@ You can also build smart components by chatting with Slatebox, or branch someone
 - [An open-source whiteboard alternative](https://slatebox.com/compare/open-source-miro-alternative/)
 - [A whiteboard for Claude](https://slatebox.com/how-to/whiteboard-for-claude/)
 - [Presentation MCP servers compared](https://slatebox.com/compare/presentation-mcp-servers/)
+- [Claude Whiteboards alternatives compared](https://slatebox.com/compare/claude-whiteboards-alternative/)
 
 ## What's in this repository
 

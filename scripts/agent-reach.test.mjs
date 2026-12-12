@@ -541,3 +541,17 @@ test('slatebox-mcp version drift: a warning when the package changed since its t
   const manifest = JSON.parse(readFileSync(new URL('../packages/slatebox-mcp/package.json', import.meta.url), 'utf8'))
   assert.ok(!manifest.files.includes('scripts'))
 })
+
+// r2w3-1213: the repository README's Compare list carries the comparison pages agents and directory summaries cite,
+// the Claude Whiteboards one included; each link text names no other whiteboard vendor (Miro stays in the opening only).
+test('the README Compare list links the comparison pages, Claude Whiteboards alternatives included', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  const compare = readme.slice(readme.indexOf('\n## Compare\n'), readme.indexOf('\n## ', readme.indexOf('\n## Compare\n') + 4))
+  assert.ok(compare.length > 20, 'the README has a Compare section')
+  for (const slug of ['whiteboard-mcp-server', 'open-source-miro-alternative', 'presentation-mcp-servers', 'claude-whiteboards-alternative']) {
+    assert.ok(compare.includes(`](https://slatebox.com/compare/${slug}/)`), slug)
+  }
+  assert.match(compare, /^- \[Claude Whiteboards alternatives compared\]\(https:\/\/slatebox\.com\/compare\/claude-whiteboards-alternative\/\)$/m)
+  assert.doesNotMatch(compare, /Miro\b/)
+  assert.doesNotMatch(compare, /\b(better|only) (than|alternative)\b/i)
+})

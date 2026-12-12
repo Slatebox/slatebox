@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { CANVAS_SHELL_FONT, CANVAS_SHELL_ID, CANVAS_SHELL_WORDS, SHELL_NOTES, canvasShellHead, canvasShellHtml, canvasShellId } from '../web/app/server/first-load/canvas-shell.mjs'
 import { LOAD_SLICE, loadPieces, loadSlateInSlices, mirrorLoadedOptions } from '../web/app/imports/api/client/slate-load-slices.mjs'
 import { slateShareText } from '../web/app/server/common/share-image.mjs'
-import { SHELL_BOARD, canvasShellBoard, fontStack, shellFit, textInset } from '../web/app/server/first-load/canvas-shell-board.mjs'
+import { SHELL_BOARD, SHELL_BOARD_FIELDS, canvasShellBoard, fontStack, shellFit, textInset } from '../web/app/server/first-load/canvas-shell-board.mjs'
+import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { importInSlices } from '../web/app/imports/api/client/sliced-import.mjs'
 import { firstPaintOf, paintBudget } from './public-paint-budget.mjs'
 import { CANVAS_BUDGET, SLOW_4G, blockingAfter, canvasVerdict } from './canvas-cold-budget.mjs'
@@ -409,7 +410,8 @@ test('the first view is only a public slate\'s, and only what anyone who opens i
   assert.equal((canvasShellHtml('S', { board: null }).match(/class="sb-canvas-note"/g) || []).length, SHELL_NOTES.length)
   // the server reads it with the public-slate rule and only the fields it draws from
   const startup = read('server/startup.js')
-  assert.match(startup, /async function shellBoardOf\(shareId\) \{\s*const slate = await Slates\.findOneAsync\(\s*\{ shareId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \},\s*\{ fields: \{ 'options\.isPublic': 1, 'options\.isPrivate': 1, 'options\.isUnlisted': 1, 'options\.containerStyle\.backgroundColor': 1, 'options\.workshopOrigin': 1, created: 1, creative: 1, boards: 1, nodes: 1 \} \}\s*\)\s*return canvasShellBoard\(slate\)/)
+  assert.match(startup, /async function shellBoardOf\(shareId\) \{\s*const slate = await Slates\.findOneAsync\(\s*\{ shareId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \},\s*\{ fields: \{ \.\.\.SHELL_BOARD_FIELDS \} \}\s*\)\s*return canvasShellBoard\(slate\)/)
+  assert.match(startup, /import \{ SHELL_BOARD_FIELDS, canvasShellBoard \} from '\.\/first-load\/canvas-shell-board\.mjs'/)
 })
 
 test('a workshop slate\'s first view holds its own notes and its board\'s, as the canvas draws them beside each other', () => {
@@ -475,4 +477,89 @@ test('a note stored without a size is drawn and framed at the engine\'s own defa
   assert.equal(board.w, 300 + 100 + SHELL_BOARD.padding * 2)
   assert.equal(board.h, 60 + SHELL_BOARD.padding * 2)
   assert.equal(board.notes[0].wrap, Math.round((100 - 14) * SHELL_BOARD.textBias * 10) / 10)
+})
+
+// MongoDB's inclusion projection as the server applies it: a dotted path keeps that field, and through an array it keeps
+// the field of each element (an element left with nothing is kept as {}). Enough of it for the shell's one read.
+function project(doc, fields) {
+  const paths = Object.keys(fields).map((path) => path.split('.'))
+  const pick = (value, rest) => {
+    if (Array.isArray(value)) return value.map((item) => pick(item, rest)).filter((item) => item !== undefined || false).map((item) => item ?? {})
+    if (!rest.length) return structuredClone(value)
+    if (!value || typeof value !== 'object') return Array.isArray(value) ? [] : undefined
+    const [key, ...more] = rest
+    if (!(key in value)) return {}
+    const kept = pick(value[key], more)
+    return kept === undefined ? {} : { [key]: kept }
+  }
+  const merge = (a, b) => {
+    if (Array.isArray(a) && Array.isArray(b)) return a.map((item, i) => merge(item, b[i]))
+    if (a && b && typeof a === 'object' && typeof b === 'object') {
+      const out = { ...a }
+      for (const [k, v] of Object.entries(b)) out[k] = k in out ? merge(out[k], v) : v
+      return out
+    }
+    return b ?? a
+  }
+  let out = {}
+  for (const path of paths) {
+    const [key, ...rest] = path
+    if (!(key in doc)) continue
+    out = merge(out, { [key]: pick(doc[key], rest) })
+  }
+  return out
+}
+
+// r2w3-1213: the shell's read takes only the fields it draws from, so a very large slate (comment threads, artwork,
+// rules, a board's undo history) does not slow the first byte. The first view drawn from the projected slate must be
+// the first view drawn from the whole one.
+test('the shell reads only the fields its first view draws from, and draws the same first view from them', () => {
+  const heavy = 'h'.repeat(50000)
+  const styled = (id, options, associations = []) => noteOf(id, {
+    comments: [{ text: heavy }], rules: { drag: heavy }, aiHistory: heavy, link: { url: 'https://private.example' }, ...options,
+  }, associations)
+  const plain = publicSlateOf([
+    styled('a', { x: 40, y: 30, xPos: 999, width: 280, height: 171, text: 'How this board works', fontSize: 22, fontFamily: 'Manrope, sans-serif', fontWeight: 'bold',
+      fontStyle: 'italic', fontColor: '#223344', backgroundColor: '#fff3b0-#ffd166', borderColor: '#aa8800', borderWidth: 2, borderStyle: 'dashed',
+      textXAlign: 'left', textYAlign: 'top', lineHeight: 1.4, rotate: { rotationAngle: 4 }, opacity: 0.9, shape: 'roundedrectangle', groupId: 'g1' },
+    [{ id: 'ab', parentId: 'a', childId: 'b', lineColor: '#336699', lineWidth: 3, lineDash: 'dotted', lineType: 'orthogonal', label: 'next', showParentArrow: true }]),
+    styled('b', { xPos: 500, yPos: 60, width: 160, height: 90, vectorPath: 'diamond', foregroundColor: '#ffffff', backgroundColor: '#334455', shapeHint: 'diamond' }),
+    styled('c', { xPos: 260, yPos: 320, text: 'a comment', isComment: true }),
+    styled('d', { xPos: 700, yPos: 320, text: 'picture', image: 'https://files.example/p.png' }),
+    styled('e', { xPos: 40, yPos: 420, text: 'hidden', hidden: true, filters: { vect: 'postItNote', other: heavy } }),
+  ], { containerStyle: { backgroundColor: '#f7f4ee', other: heavy }, name: 'Our week', settings: heavy })
+  const workshop = {
+    ...publicSlateOf([styled('first-run-how', { xPos: 40, yPos: 40, width: 280, height: 171, text: 'How this board works', filters: { vect: 'postItNote' } })],
+      { workshopOrigin: { x: 400, y: 40 } }),
+    created: Date.UTC(2026, 11, 5),
+    creative: { model: { kind: 'workshop', workshop: { version: 1, title: 'Our week', lanes: [{ id: 'l1', label: 'To do' }, { id: 'l2', label: 'Doing' }],
+      cards: [{ id: 'c1', laneId: 'l1', label: 'Prep the demo' }] } }, undo: [heavy], trades: [heavy] },
+    boards: { b2: { model: { kind: 'workshop', workshop: { version: 1, title: 'Later', lanes: [{ id: 'l1', label: 'Later' }, { id: 'l2', label: 'Done' }], cards: [] } }, origin: { x: 1400, y: 40 }, undo: [heavy] } },
+  }
+  for (const slate of [plain, workshop]) {
+    const read = project(slate, SHELL_BOARD_FIELDS)
+    assert.deepEqual(canvasShellBoard(read), canvasShellBoard(slate))
+    assert.ok(canvasShellBoard(read)?.notes.length > 0)
+    const size = JSON.stringify(read).length
+    assert.ok(size < 4000, `the read is ${size} characters`)
+    assert.ok(!JSON.stringify(read).includes('hhhh'), 'no comments, rules, history, artwork or undo')
+  }
+  // the further board (b2) is in the first view read that way
+  assert.ok(canvasShellBoard(project(workshop, SHELL_BOARD_FIELDS)).notes.some((note) => note.text.includes('Later')))
+  // the further boards are read by their ids (b2, b3, ... as slate-boards.mjs nextBoardId gives them out)
+  assert.equal(SHELL_BOARD_FIELDS['boards.b2.model'], 1)
+  assert.equal(SHELL_BOARD_FIELDS['boards.b2.undo'], undefined)
+  for (const whole of ['nodes', 'creative', 'boards', 'nodes.options', 'nodes.options.svgContent', 'nodes.options.comments', 'creative.undo']) {
+    assert.equal(SHELL_BOARD_FIELDS[whole], undefined, whole)
+  }
+})
+
+// r2w3-1213: the MCP view (slate-view.mjs) reads a note's place x before the v1 xPos, as the engine (compat.ts) and the
+// shell do, so a note that holds both is drawn in one place everywhere.
+test('the MCP view and the shell put a note that holds both x and xPos in the same place', () => {
+  const slate = publicSlateOf([noteOf('a', { x: 40, y: 30, xPos: 999, yPos: 888 }), noteOf('b', { xPos: 400, yPos: 30 })])
+  const [a, b] = slateViewModel(slate).nodes
+  assert.deepEqual([a.x, a.y, b.x, b.y], [40, 30, 400, 30])
+  const board = canvasShellBoard(slate)
+  assert.deepEqual(board.notes.map((note) => [note.x + board.ox, note.y + board.oy]), [[40, 30], [400, 30]])
 })

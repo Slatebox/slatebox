@@ -34,6 +34,32 @@ export const SHELL_BOARD = Object.freeze({
   headerPx: 64, // the app's header over the canvas (Canvas.jsx: height calc(100% - 64px))
 })
 
+// The note fields the first view reads: this file, slate-view.mjs slateViewModel, the engine's line layout
+// (slateboxjs/lines lineNotesOf) and, on a workshop slate, workshop-look.mjs (the card look follows the slate's first
+// note). Nothing else of a note comes off the database, so a very large slate (long comment threads, artwork, rules,
+// history) does not slow the page's first byte. A note's artwork (svgContent) is the one field the line layout reads
+// that is left out: it can run to tens of KB a note, and without it the first view's lines meet such a note's shape
+// instead of its box (the canvas, drawn a moment later, has it).
+const NOTE_FIELDS = Object.freeze(['id', 'x', 'y', 'xPos', 'yPos', 'width', 'height', 'text', 'shape', 'shapeHint', 'vectorPath',
+  'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontColor', 'foregroundColor', 'fontSize', 'fontFamily',
+  'fontWeight', 'fontStyle', 'textXAlign', 'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden',
+  'groupId', 'filters.vect'])
+// A further board's id is 'b' and its number (slate-boards.mjs nextBoardId; numbers are never given out twice): its model
+// and its place, never its undo history or trades.
+const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
+
+/**
+ * The Slates fields server/startup.js reads for the first view (a find projection): the public-slate rule, the canvas
+ * color, a workshop's place, age and model (never its undo history), and only NOTE_FIELDS of each note and its lines.
+ */
+export const SHELL_BOARD_FIELDS = Object.freeze(Object.fromEntries([
+  'options.isPublic', 'options.isPrivate', 'options.isUnlisted', 'options.containerStyle.backgroundColor', 'options.workshopOrigin',
+  'created', 'creative.model',
+  ...FURTHER_BOARDS.flatMap((id) => [`boards.${id}.model`, `boards.${id}.origin`]),
+  ...NOTE_FIELDS.map((field) => `nodes.options.${field}`),
+  'nodes.relationships.associations',
+].map((path) => [path, 1])))
+
 // The engine's defaults for a note (slateboxjs Node.ts) where the stored note has none.
 const NOTE_DEFAULTS = Object.freeze({ width: 100, height: 60, fontSize: 14, fill: '#f0f0f0', stroke: '#cccccc', color: '#000000' })
 

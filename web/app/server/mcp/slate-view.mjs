@@ -217,8 +217,8 @@ export function slateViewModel(slate) {
     ids.add(id)
     nodes.push({
       id,
-      x: num(o.xPos ?? o.x, 0),
-      y: num(o.yPos ?? o.y, 0),
+      x: num(o.x ?? o.xPos, 0), // x before the v1 xPos, as the engine reads them (compat.ts v1NodeToV2) and the canvas shell does
+      y: num(o.y ?? o.yPos, 0),
       w: num(o.width, 160, 1, 20000),
       h: num(o.height, 80, 1, 20000),
       text: text(o.text),

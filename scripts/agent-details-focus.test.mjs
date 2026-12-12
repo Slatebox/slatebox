@@ -50,6 +50,9 @@ test('a real Popover set up as the agent details: Escape returns focus to the tr
     await wait(50)
     assert.equal(doc.activeElement, box, 'Ask in chat: the chat box keeps focus')
     root.unmount()
+    // Let the popover's last timers (transitions, the focus trap's sentinel checks) run while the page still exists:
+    // with the 12-13 dependency update they fire after unmount and would find no window.
+    await wait(100)
   } finally {
     for (const k of keys) before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]
     dom.window.close()
