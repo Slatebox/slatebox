@@ -53,6 +53,11 @@ const placeOutput = {
   description: 'Where you left off, as Continue names it: the stop, its place in the course, its era and what it is.',
   properties: { stopId: { type: 'string' }, index: { type: 'integer' }, of: { type: 'integer' }, era: { type: ['object', 'null'] }, stop: { type: 'string' }, text: { type: 'string' } },
 }
+const finishOutput = {
+  type: ['object', 'null'],
+  description: 'How far the nearest finish is from where you left off: the stops left, counted as you count them (a knowledge check is one stop), the finale included, and which run that is (quick: the quick run you were taking; full: the full course).',
+  properties: { left: { type: 'integer' }, run: { type: 'string', enum: ['quick', 'full'] } },
+}
 const progressOutput = {
   type: 'object',
   description: 'Your progress: required steps done, the next one, and the certificate once earned.',
@@ -71,7 +76,7 @@ const stateOutput = {
       properties: {
         id: { type: 'string' }, version: { type: 'integer', description: 'The published version you take.' }, latestVersion: { type: 'integer' },
         at: { type: ['string', 'null'], description: 'The step or stop you were last on (resume here, on any device).' },
-        atStep: { type: ['string', 'null'], description: 'The script step that place stands for.' }, cam: camOutput, place: placeOutput,
+        atStep: { type: ['string', 'null'], description: 'The script step that place stands for.' }, cam: camOutput, place: placeOutput, finish: finishOutput,
         startedAt: { type: ['string', 'null'] }, completedAt: { type: ['string', 'null'] },
         migratedFrom: { type: 'array', items: { type: 'string' }, description: 'Projects made by the older Start course whose progress came over.' },
         seen: { type: 'array', items: { type: 'string' } }, playUrl: { type: ['string', 'null'] },
@@ -295,7 +300,7 @@ export const learnMyEnrollments = defineAction({
           type: 'object',
           properties: {
             itemId: { type: 'string' }, slug: { type: 'string' }, title: { type: 'string' }, version: { type: 'integer' }, done: { type: 'integer' }, required: { type: 'integer' },
-            percent: { type: 'integer' }, complete: { type: 'boolean' }, at: { type: ['string', 'null'] }, atStep: { type: ['string', 'null'] }, place: placeOutput,
+            percent: { type: 'integer' }, complete: { type: 'boolean' }, at: { type: ['string', 'null'] }, atStep: { type: ['string', 'null'] }, place: placeOutput, finish: finishOutput,
             startedAt: { type: ['string', 'null'] }, updatedAt: { type: ['string', 'null'] }, url: { type: ['string', 'null'] },
           },
           required: ['itemId', 'slug', 'title', 'percent', 'complete'],

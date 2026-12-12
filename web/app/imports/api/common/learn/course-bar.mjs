@@ -11,6 +11,7 @@
 import { DEFAULT_TYPE, ERA_PALETTES } from './course-script.mjs'
 import { cleanBeat, cleanCam, nearestStop } from './course-resume.mjs'
 import { placeWords } from './course-opening.mjs'
+import { groupedPlace, questionWords } from './course-finish.mjs'
 
 /** What a stop is called on the bar (its aria label and the place line). */
 export const STOP_WORDS = Object.freeze({
@@ -81,8 +82,9 @@ export function barCrumb({ title = '', eras = [], stop } = {}) {
  * to do is 'todo' once passed or seen, not 'done' (a lesson not read yet, a check not passed), so the bar's 'todo'
  * marks and the finale's "Still to do" count the same steps. Without it, a stop passed or seen is done. `minutes` (the
  * course's, or the quick run's) gives `line` its time: "Stop 1 of 47 · about 50 min" (course-opening.mjs placeWords).
+ * `grouped` (the quick run) counts a badge check's questions as one stop on that line (groupedLine).
  */
-export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null, beat = 0, beats = 1, minutes = null } = {}) {
+export function courseBarModel({ title = '', eras = [], tour, index = 0, reached = 0, visited = [], isMet = () => true, percent = null, left = null, beat = 0, beats = 1, minutes = null, grouped = false } = {}) {
   const steps = tour?.steps || []
   const seen = visited instanceof Set ? visited : new Set(visited || [])
   const unfinished = left?.stops instanceof Set ? left.stops : new Set(left?.stops || [])
@@ -103,11 +105,22 @@ export function courseBarModel({ title = '', eras = [], tour, index = 0, reached
   return {
     crumb: barCrumb({ title, eras, stop }), palette: paletteOf(era), accent: paletteOf(era).accent, era: era.id,
     segments, limit, place: steps.length ? `Step ${index + 1} of ${steps.length}` : '',
-    line: placeWords({ index, count: steps.length, minutes }),
+    line: grouped ? groupedLine(steps, index, minutes) : placeWords({ index, count: steps.length, minutes }),
     percent: Number.isFinite(p) && percent !== null ? Math.max(0, Math.min(100, Math.round(p))) : null,
     left: Number.isInteger(left?.count) ? left.count : null,
     tabStop: barTabStop(segments, index),
   }
+}
+
+/**
+ * The place line counted as a learner counts stops (`grouped`: the quick run, course-finish.mjs groupedPlace): a badge
+ * check's questions are one stop, "Stop 6 of 10 · question 2 of 3"; the time left as placeWords gives it.
+ */
+function groupedLine(steps, index, minutes) {
+  const place = groupedPlace(steps, index)
+  const line = placeWords({ index: place.index, count: place.count, minutes })
+  const question = questionWords(place)
+  return question ? `${line} · ${question}` : line
 }
 
 /**

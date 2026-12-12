@@ -62,6 +62,10 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
                   {e.era && <Box component="span" sx={{ color: p.accent, fontWeight: 600 }}>{e.era}</Box>}
                   {e.era && e.stop ? ' · ' : ''}{e.stop || (!e.era ? e.line : '')}
                 </Typography>
+                {/* how close the finish is, from the server's count (course-finish.mjs resumeWords) */}
+                {e.resume && (
+                  <Typography component="p" data-continue-finish={e.left ?? ''} sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35, color: p.accent, mt: 0.5 }}>{e.resume}</Typography>
+                )}
               </Box>
               <Box aria-hidden="true" sx={{ width: 48, height: 48, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: p.accent, color: p.bg, boxShadow: `0 0 0 6px ${p.accent}22` }}>
                 <PlayArrowRoundedIcon />

@@ -5751,6 +5751,12 @@ declare namespace slatebox.learn {
         text?: string;
         [key: string]: unknown;
       } | null;
+      /** How far the nearest finish is from where you left off: the stops left, counted as you count them (a knowledge check is one stop), the finale included, and which run that is (quick: the quick run you were taking; full: the full course). */
+      finish?: {
+        left?: number;
+        run?: "quick" | "full";
+        [key: string]: unknown;
+      } | null;
       startedAt?: string | null;
       completedAt?: string | null;
       /** Projects made by the older Start course whose progress came over. */
@@ -5909,6 +5915,12 @@ declare namespace slatebox.learn {
         era?: Record<string, unknown> | null;
         stop?: string;
         text?: string;
+        [key: string]: unknown;
+      } | null;
+      /** How far the nearest finish is from where you left off: the stops left, counted as you count them (a knowledge check is one stop), the finale included, and which run that is (quick: the quick run you were taking; full: the full course). */
+      finish?: {
+        left?: number;
+        run?: "quick" | "full";
         [key: string]: unknown;
       } | null;
       startedAt?: string | null;
@@ -6805,6 +6817,12 @@ declare namespace slatebox.learn {
         era?: Record<string, unknown> | null;
         stop?: string;
         text?: string;
+        [key: string]: unknown;
+      } | null;
+      /** How far the nearest finish is from where you left off: the stops left, counted as you count them (a knowledge check is one stop), the finale included, and which run that is (quick: the quick run you were taking; full: the full course). */
+      finish?: {
+        left?: number;
+        run?: "quick" | "full";
         [key: string]: unknown;
       } | null;
       startedAt?: string | null;
