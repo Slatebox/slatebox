@@ -16,7 +16,7 @@ import { createConnectorService, memoryStore, publicIntegration } from '../enter
 import { integrationActions } from '../enterprise/server/actions.mjs'
 import { liveGallery } from '../enterprise/server/gallery-admin.mjs'
 import { cardFor, GALLERY, RETIRED_WORDS, writesAddress } from '../enterprise/common/gallery.mjs'
-import { cardState, changesOffer, connectedAction, toolSummary } from '../enterprise/common/integration-words.mjs'
+import { cardState, changesOffer, connectedAction, reviewHeadline, toolSummary } from '../enterprise/common/integration-words.mjs'
 import { sanitizeClientName } from '../web/app/imports/api/common/agent-label.mjs'
 import { connectorSuggestions } from './connector-suggestions-world.mjs'
 
@@ -302,4 +302,28 @@ test('the invite dialog never runs off the right edge of a narrow window (360, 3
   }
   // the chip row is the one thing that scrolls sideways, inside its own box
   assert.match(walk, /aria-label="Show agents for" sx=\{\{[^\n]*overflowX: \{ xs: 'auto'/)
+})
+
+test('Review tools says what is new or changed, and "Nothing changed" only when nothing is', () => {
+  // 2026-12-11 walk: "Nothing changed since you allowed these." sat above a tool marked "(new)".
+  const tool = (name, over = {}) => ({ name, group: 'lookup', ...over })
+  assert.equal(reviewHeadline({ tools: [tool('search'), tool('fetch')], changed: [] }), 'Nothing changed since you allowed these.')
+  assert.equal(reviewHeadline(null), 'Nothing changed since you allowed these.')
+  assert.equal(reviewHeadline({ tools: [tool('search'), tool('fetch', { title: 'Fetch a page', added: true })], changed: [] }), 'New since you allowed these: Fetch a page. It runs only once you save.')
+  assert.equal(reviewHeadline({ tools: [tool('a', { added: true }), tool('b', { added: true })] }), 'New since you allowed these: a, b. They run only once you save.')
+  // an allowed tool that changed stops it working; a new one beside it is named too
+  assert.equal(
+    reviewHeadline({ tools: [tool('search', { changed: true }), tool('fetch', { added: true })], changed: ['search'] }),
+    'Changed since you allowed them: search. Look at them again before it works anywhere. New since you allowed these: fetch. It runs only once you save.',
+  )
+  // a tool that was off and changed is still not "nothing changed"
+  assert.equal(reviewHeadline({ tools: [tool('wipe', { changed: true, destructive: true })], changed: [] }), 'Also changed: wipe.')
+  // every row marked (new) or (changed) is named in the first line
+  const rows = [tool('a', { added: true }), tool('b', { changed: true }), tool('c')]
+  const line = reviewHeadline({ tools: rows, changed: [] })
+  for (const row of rows.filter((r) => r.added || r.changed)) assert.match(line, new RegExp(`\\b${row.name}\\b`))
+  // the dialog uses it (no second copy of the words)
+  const page = readFileSync(new URL('../enterprise/client/IntegrationsPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /\{reviewHeadline\(review\)\}/)
+  assert.doesNotMatch(page, /'Nothing changed since you allowed these\.'/)
 })

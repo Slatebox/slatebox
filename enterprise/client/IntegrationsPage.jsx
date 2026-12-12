@@ -59,7 +59,7 @@ import { isCloudEdition } from '/imports/api/common/edition.mjs'
 import useServerAdmin from '/imports/ui/common/useServerAdmin'
 import { useSocialProviders } from '/imports/ui/social/SocialSignIn.jsx'
 import InviteWalkthrough, { fallbackGallery } from './InviteWalkthrough'
-import { changesOffer, toolSummary } from '../common/integration-words.mjs'
+import { changesOffer, reviewHeadline, toolSummary } from '../common/integration-words.mjs'
 import { GALLERY, NATIVE_CARDS, settingsLinkOf } from '../common/gallery.mjs'
 import { nativeConnectAddress } from '../common/connect-targets.mjs'
 import {
@@ -189,7 +189,7 @@ function ReviewDialog({ integration, onClose, onDone, onUpgrade }) {
         {review && !review.needsSignIn && (
           <Box sx={{ display: 'grid', gap: 0.5 }}>
             <Typography variant="body2" sx={{ mb: 1 }}>
-              {review.changed?.length ? `Changed since you allowed them: ${review.changed.join(', ')}. Look at them again before it works anywhere.` : 'Nothing changed since you allowed these.'}
+              {reviewHeadline(review)}
             </Typography>
             {lookups.length > 0 && <Typography variant="overline">Look things up</Typography>}
             {lookups.map(toolRow)}
