@@ -28,6 +28,7 @@
 //   courseSignupPath(slug, stopId)   the sign-up address that comes back to this stop of the course (login-return.mjs)
 import { ERA_PALETTES } from './course-script.mjs'
 import { isGraded, writeRule } from './component-taking.mjs'
+import { badgePercent } from './course-finish.mjs'
 
 /**
  * → 'play' (the version's slates and tour are here), 'latest' (an older version that predates its slates: move to the
@@ -373,7 +374,8 @@ export function finaleFill({ stop, progress, path = [], script = null, title = '
     return [{ id: id('kicker'), text: FINALE_WORDS.kicker }, { id: id('claim'), text: FINALE_WORDS.claim },
       ...(claimed ? [{ id: id('headline'), text: headline }] : []), ...(body ? [{ id: id('body'), text: body }] : [])]
   }
-  const percent = Math.max(0, Math.min(99, Math.round(Number(progress.percent) || 0)))
+  // the course bar's own number (course-finish.mjs badgePercent): the card and the bar never disagree
+  const percent = badgePercent(progress) ?? 0
   return [{ id: id('kicker'), text: `${percent}% of the badge` }, { id: id('claim'), text: FINALE_WORDS.left },
     ...(claimed && title ? [{ id: id('headline'), text: String(title) }] : []), ...(body ? [{ id: id('body'), text: quickCompact ? '' : leftWords(progress, path) }] : [])]
 }

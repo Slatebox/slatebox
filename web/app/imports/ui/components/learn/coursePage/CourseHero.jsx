@@ -145,7 +145,7 @@ export default function CourseHero({ item, course, look, counts, actions, player
         )}
       </Stack>
       <Typography component="p" sx={{ fontFamily: fonts.text, fontSize: 14, color: hero.muted, mt: 1.5, maxWidth: '46em' }} data-course-caption="">
-        {lead ? `${QUICK_WORDS.caption} ${COURSE_COPY.startCaption.replace(/^Start course/, QUICK_WORDS.full)}` : <>{place ? `You are at ${place.text}. ${COURSE_COPY.continueCaption}` : actions.quick ? COURSE_COPY.startCaption.replace(/^Start course/, QUICK_WORDS.full) : COURSE_COPY.startCaption}{actions.quick ? ` ${QUICK_WORDS.caption}` : ''}</>}{actions.copy ? ` ${COURSE_COPY.caption}` : ''}
+        {lead ? `${QUICK_WORDS.caption} ${COURSE_COPY.startCaption.replace(/^Start course/, QUICK_WORDS.full)}` : <>{place?.afterQuick ? `${place.text}.` : place ? `You are at ${place.text}. ${COURSE_COPY.continueCaption}` : actions.quick ? COURSE_COPY.startCaption.replace(/^Start course/, QUICK_WORDS.full) : COURSE_COPY.startCaption}{actions.quick ? ` ${QUICK_WORDS.caption}` : ''}</>}{actions.copy ? ` ${COURSE_COPY.caption}` : ''}
       </Typography>
       </Box>
 

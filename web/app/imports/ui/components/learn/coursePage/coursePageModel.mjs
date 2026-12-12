@@ -16,7 +16,7 @@ import { resumeIndex, stepPlaceText } from '../../../../api/common/learn/course-
 import { relatedFor } from '../../../../api/common/learn/library-courses/related.mjs'
 import { START_COURSE_PATH } from '../../../../api/common/educator-start.mjs'
 import { QUICK_WORDS } from '../../../../api/common/learn/course-quick.mjs'
-import { resumeWords } from '../../../../api/common/learn/course-finish.mjs'
+import { afterQuickWords, resumeWords } from '../../../../api/common/learn/course-finish.mjs'
 
 const FRAME_ERAS = new Set(['opening', 'closing'])
 
@@ -201,11 +201,15 @@ export function pathTrack({ content = null, script = null, progress = null } = {
 }
 
 /**
- * "Step 7 of 48" for where the learner picks up: their place in the script the player walks, else in the path.
- * → { stepId, text } or null.
+ * "Step 7 of 48" for where the learner picks up: their place in the script the player walks, else in the path; after
+ * the quick run, the stop the full course goes on at ("Next: <stop>", else "Continue the full course": afterQuick).
+ * → { stepId, text, afterQuick? } or null.
  */
 export function resumePlace(content, progress, script = null) {
   if (!progress) return null
+  // after the quick run (its finale saved as the place): the stop the full course goes on at, never the finale's place
+  const after = progress.complete ? '' : afterQuickWords(progress.finish)
+  if (after) return { stepId: progress.resumeStepId || null, text: after, era: null, afterQuick: true }
   if (progress.place?.text) return { stepId: progress.resumeStepId || null, text: progress.place.text, era: progress.place.era || null }
   if (script && progress.at) return { stepId: progress.resumeStepId, text: stepPlaceText(resumeIndex(script, progress.at), script.steps.length) }
   const order = (content?.course?.path || []).map((s) => s.stepId)
