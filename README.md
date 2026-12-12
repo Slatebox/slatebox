@@ -178,6 +178,13 @@ You can also build smart components by chatting with Slatebox, or branch someone
 | [`packages/slatebox-mcp`](packages/slatebox-mcp) | **slatebox-mcp**, the MCP server and CLI for agents, on npm as [`slatebox-mcp`](https://www.npmjs.com/package/slatebox-mcp) and in the MCP Registry |
 | [Slatebox/slatebox-plugin](https://github.com/Slatebox/slatebox-plugin) | The Slatebox plugin for Claude, ChatGPT and Codex |
 
+## Compare
+
+- [Whiteboard MCP servers compared](https://slatebox.com/compare/whiteboard-mcp-server/)
+- [An open-source Miro alternative](https://slatebox.com/compare/open-source-miro-alternative/)
+- [A whiteboard for Claude](https://slatebox.com/how-to/whiteboard-for-claude/)
+- [Presentation MCP servers compared](https://slatebox.com/compare/presentation-mcp-servers/)
+
 ## What's in this repository
 
 | Path | What it is |
