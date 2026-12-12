@@ -35,7 +35,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { McpConnections } from './collections'
 import InviteWalkthrough from './InviteWalkthrough'
-import { agentColor, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, rosterExtrasAtom } from '/imports/ui/components/agentPresenceAtoms.mjs'
+import { agentColor, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, removedIntegrationsAtom, rosterExtrasAtom } from '/imports/ui/components/agentPresenceAtoms.mjs'
 import { askableAgentsAtom, conversationOpen, openChatWithAtom } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
@@ -61,7 +61,7 @@ const reconnectAtom = atom(null) // { connectionId, address, name }
 export function rosterEntries(connections) {
   return connections
     .filter((c) => c.agentId)
-    .map((c) => ({ agentId: c.agentId, label: c.name, colorIndex: c.colorIndex ?? 1, invitedBy: c.mine ? 'you' : c.inviterName, ...(c.joinedBy === 'rule' && { joinedBy: 'rule' }), state: STATE_WORDS[c.status] || null }))
+    .map((c) => ({ agentId: c.agentId, label: c.name, colorIndex: c.colorIndex ?? 1, invitedBy: c.mine ? 'you' : c.inviterName, ...(c.joinedBy === 'rule' && { joinedBy: 'rule' }), ...(c.integrationId && { integrationId: c.integrationId }), state: STATE_WORDS[c.status] || null }))
 }
 
 /** Why an agent can't be asked from this screen now, in the words Ask Slatebox answers "@its name" with. */
@@ -374,6 +374,7 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
   const setChatWith = useSetAtom(openChatWithAtom)
   const setChatOpen = useSetAtom(conversationOpen)
   const setRemoved = useSetAtom(removedAgentsAtom)
+  const setRemovedIntegrations = useSetAtom(removedIntegrationsAtom)
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
   const removeButton = useRef(null)
@@ -392,9 +393,13 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
       setNote(errorText(e))
     }
   }
-  // Removed: its chip and pointer leave this page at once, even during its join greeting (useAgentPresence).
+  // Removed: its chip and pointer leave this page at once, even during its join greeting (useAgentPresence), and so
+  // does Ask Slatebox's "Show <agent> in your menus?" card for it (ChatPlaceSuggestions, placeCardsShown).
   const remove = () => Meteor.callAsync('connectors.disconnect', { connectionId: c._id })
-    .then(() => { if (c.agentId) setRemoved((ids) => (ids.includes(c.agentId) ? ids : [...ids, c.agentId])) })
+    .then(() => {
+      if (c.agentId) setRemoved((ids) => (ids.includes(c.agentId) ? ids : [...ids, c.agentId]))
+      if (c.integrationId) setRemovedIntegrations((ids) => (ids.includes(c.integrationId) ? ids : [...ids, c.integrationId]))
+    })
     .catch((e) => setNote(errorText(e)))
   const changeSees = (sees) => {
     setNote('')

@@ -16,7 +16,7 @@ import {
   Slates,
   OrganizationSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, deckBehindSlate, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, deckBehindSlate, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
@@ -453,26 +453,11 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   return presentationUrl
 }
 
-// The deck Present opens for this person: the version asked for, else their published one, else
-// their latest.
+// The deck Present opens for this person: the version asked for, else their latest (a refined deck,
+// not the published one it was refined from: presentDeckFind). Publishing it is offered (publishOffer).
 async function findDeck({ slate, selectVersion }, user) {
-  const query = { slateShareId: slate.shareId, userId: user._id, ...deck }
-  if (selectVersion) {
-    query.version = selectVersion
-  } else {
-    query.isPublished = true
-  }
-  let existingPresentation = await SlatePresentations.findOneAsync(query)
-  if (!existingPresentation && !selectVersion) {
-    // no published versions yet, so we need to return the most recent version
-    existingPresentation = await SlatePresentations.findOneAsync(
-      { slateShareId: slate.shareId, userId: user._id, ...deck },
-      {
-        sort: { version: -1 },
-      }
-    )
-  }
-  return existingPresentation
+  const { query, options } = presentDeckFind({ shareId: slate.shareId, userId: user._id, selectVersion, filter: deck })
+  return SlatePresentations.findOneAsync(query, options)
 }
 
 async function loadPresentation({ slate, selectVersion }) {

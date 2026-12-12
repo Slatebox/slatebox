@@ -548,7 +548,7 @@ test("a removed agent's chip and pointer go at once on the page that removed it,
   // the page's wiring: Remove marks it, and the pointers are read through withoutRemoved
   const { readFileSync } = await import("node:fs");
   const src = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
-  assert.match(src("enterprise/client/AgentsOnSlate.jsx"), /connectors\.disconnect', \{ connectionId: c\._id \}\)\n\s+\.then\(\(\) => \{ if \(c\.agentId\) setRemoved\(/);
+  assert.match(src("enterprise/client/AgentsOnSlate.jsx"), /connectors\.disconnect', \{ connectionId: c\._id \}\)\n\s+\.then\(\(\) => \{\n\s+if \(c\.agentId\) setRemoved\(/);
   assert.match(src("web/app/imports/ui/components/AgentPresenceListener.jsx"), /for \(const record of withoutRemoved\(records, removed, extras\)\)/);
 });
 

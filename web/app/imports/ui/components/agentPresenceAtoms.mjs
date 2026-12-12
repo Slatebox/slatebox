@@ -15,6 +15,9 @@ export const openAgentAtom = atom(null)
 // The agents this page removed from the slate (their agentIds): their chip and pointer go at once, even while a join
 // greeting's ended pointer would still linger (agent-roster.mjs withoutRemoved).
 export const removedAgentsAtom = atom([])
+// The integrations (integrationIds) of agents this page removed from the slate: Ask Slatebox's "Show <agent> in your
+// menus?" card for them goes too (enterprise/common/custom-places.mjs placeCardsShown); invited again, it comes back.
+export const removedIntegrationsAtom = atom([])
 // "+ Invite agent" in the corner's agents menu: the element to open the invite panel at, or null. The
 // menu sets it; enterprise/ (AgentsOnSlate) opens its quick panel or walkthrough there.
 export const inviteRequestAtom = atom(null)

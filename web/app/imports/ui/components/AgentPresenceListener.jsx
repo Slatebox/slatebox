@@ -32,6 +32,7 @@ import { expectOwnRuns } from '../../api/client/ownRuns.mjs'
 import { suggestionView } from '../../api/common/suggestion-view.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
+import { agentDetailsReturn } from './presence/agentDetailsFocus.mjs'
 import { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, rosterExtrasAtom } from './agentPresenceAtoms.mjs'
 export { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterExtrasAtom }
 
@@ -300,7 +301,14 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
         action={popover}
         open={Boolean(openAgent && anchorEl)}
         anchorEl={anchorEl}
-        onClose={onClose}
+        // Closed by "Ask in chat", focus goes straight to Ask Slatebox's box: the popover gives nothing back (its restore
+        // left focus on the page body for ~350 ms, r2w2-1213). Closed with Escape or a click outside, it goes back to the
+        // agent trigger it opened at, while that is still on the page (agentDetailsReturn).
+        disableRestoreFocus
+        onClose={(event, reason) => {
+          onClose?.(event, reason)
+          agentDetailsReturn(anchorEl)
+        }}
         anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
         transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         slotProps={{ paper: { sx: { mt: -1, borderRadius: 2.5, maxHeight: 'calc(100% - 32px)', overflowY: 'auto' } } }}
