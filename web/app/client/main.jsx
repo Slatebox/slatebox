@@ -44,6 +44,7 @@ import GrowthBeacon from '../imports/ui/components/GrowthBeacon'
 import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
 import { handOffAfter, markPageDrawn } from '../imports/api/client/page-drawn.mjs'
+import { homeStart } from '../imports/api/client/first-load.mjs'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
 // Loads the enterprise/ browser chunk after start where the server says it runs (Cloud, and every
@@ -139,6 +140,19 @@ function ServerPageHandOff() {
   return null
 }
 
+// A first visit on / (the site's "Open app", 2026-12-13): the server showed the start page's question and named where the
+// app goes (first-load.mjs homeStart: /new with the arrival tags, what / -> /start -> /new would reach for someone with no
+// session). The app goes straight there before it draws anything, so the question stays on screen until the start page
+// draws it again. Read once, at the first address; any later visit to / is My slates as before.
+function HomeStart({ children }) {
+  const { pathname } = useLocation()
+  const start = useRef(undefined)
+  if (start.current === undefined) start.current = homeStart(document, pathname)
+  useEffect(() => { if (pathname !== '/') start.current = null }, [pathname])
+  if (start.current && pathname === '/') return <Navigate replace to={start.current} />
+  return children
+}
+
 // New AppWrapper component
 function AppWrapper() {
   const [message, setGlobalMessage] = useAtom(globalMessage)
@@ -209,6 +223,7 @@ function AppWrapper() {
         <PhoneAppBanner />
         <GrowthBeacon />
         <SocialSignInReturn />
+        <HomeStart>
         <Suspense fallback={null}>
         <Routes>
           <Route path="/workshops" element={<Workshops />} />
@@ -236,6 +251,7 @@ function AppWrapper() {
           <Route path="/*" element={<App />} />
         </Routes>
         </Suspense>
+        </HomeStart>
       </Router>
     </>
   )

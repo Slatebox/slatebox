@@ -2,7 +2,7 @@
 // the slate being made, instead of in four rounds once the slate is open (imports/api/client/first-load.mjs). The
 // canvas page is one of them: public routes never load it. On My Slates, for someone signed in: the list and the canvas.
 import { Meteor } from 'meteor/meteor'
-import { HOME_CHUNKS, SLATE_CHUNKS, opensHome, opensSlate, prefetchSlateChunks } from '../imports/api/client/first-load.mjs'
+import { HOME_CHUNKS, SLATE_CHUNKS, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../imports/api/client/first-load.mjs'
 
 // Never called: each literal import() tells the bundler this file may load that chunk, so module.prefetch below
 // walks the chunk's whole tree (a prefetch by a name the bundler does not know from this file fetched only part of
@@ -28,6 +28,7 @@ export const CHUNK_IMPORTS = {
 }
 
 Meteor.startup(() => {
-  if (opensSlate(window.location.pathname)) prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
+  // a first visit on / goes straight to /new (first-load.mjs homeStart): the same chunks
+  if (opensSlate(window.location.pathname) || homeStart(document, window.location.pathname)) prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
   else if (opensHome(window.location.pathname, () => window.localStorage)) prefetchSlateChunks(module, HOME_CHUNKS).catch(() => { /* the same */ })
 })

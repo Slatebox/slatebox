@@ -1,9 +1,9 @@
 {
   "measured": {
-    "eager": 663253,
+    "eager": 663557,
     "boards": 19110,
     "rules": 13746,
-    "eagerBr": 530550,
+    "eagerBr": 530313,
     "engine": {
       "version": "4.1.0",
       "commit": "4b2c9a3183b1b57972b70ae840450de2c0e6bae9"
@@ -13,5 +13,5 @@
     "eagerBr": 8000,
     "eager": 10200
   },
-  "recordedAt": "2026-12-12T16:16:51.799Z"
+  "recordedAt": "2026-12-12T17:45:27.517Z"
 }

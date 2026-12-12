@@ -404,7 +404,7 @@ onPageLoad(async (sink) => {
       sink.appendToBody(newShellHtml())
     }
     // /: the same question for a first visit, which the app would send on to /new anyway (the site's "Open app");
-    // shown, it moves the address to /new before the app starts. Someone signed in keeps the splash, then My slates.
+    // shown, the app goes straight to /new before it draws. Someone signed in keeps the splash, then My slates.
     if (servesHomeShell(pathname)) {
       sink.appendToHead(newShellHead())
       sink.appendToBody(newShellHtml({ home: true }))
