@@ -178,6 +178,8 @@ const measureButtons = (tab) => tab.evaluate(() => {
       tapWidth: parseFloat(before.width) || 0, tapHeight: parseFloat(before.height) || 0, content: before.content,
       // straight down from the middle, 20px: outside the 32px icon, inside the 44px target, and clear of the neighbors
       reachedBelow: probe(0, 20), inside: r.left >= -0.5 && r.right <= vw + 0.5,
+      // the icon's own face, just inside each edge: a neighbor's tap target never takes a tap on it
+      faceOwn: [-1, 1].every((side) => probe(side * (r.width / 2 - 1.5), 0)),
     }
   })
 })
@@ -199,6 +201,7 @@ test('on a touch phone the bar\'s icons stay round at their size, and each still
         assert.deepEqual([b.tapWidth, b.tapHeight], [TAP, TAP], `${b.label} at ${width}px: a 44px tap target`)
         assert.equal(b.content, '""', 'the target draws nothing')
         assert.ok(b.reachedBelow, `${b.label} at ${width}px: a tap past its icon, inside 44px, reaches it`)
+        assert.ok(b.faceOwn, `${b.label} at ${width}px: a tap on its own face, by either edge, is its own (not a neighbor's)`)
         assert.ok(b.inside, `${b.label} at ${width}px: inside the screen`)
       }
       // the everyday bar is one row
