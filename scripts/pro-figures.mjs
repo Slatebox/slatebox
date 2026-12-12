@@ -5,6 +5,9 @@
 //   node scripts/pro-figures.mjs            print the figures
 //   node scripts/pro-figures.mjs --write    write them to web/app/imports/api/pro/pro-figures.json
 //   ... --settings <file>                   read Slatebox Cloud's settings for businessCheckout
+//   ... --stored <key>=<value> [--from <where>]
+//                                           record a value the app stores (not in any settings file), with where it was
+//                                           read, in pro-figures-stored.json (claims P2-1, P1-3, P2-7, 2026-12-13)
 //
 // business.businessCheckout says whether Slatebox Business is bought in the app: true only when the
 // settings given name both Business prices (payments.business.monthly / .yearly). Without
@@ -29,6 +32,13 @@
 // Live; 0 is no try; read from the settings file: a value an administrator stores in Admin › Listening to calls wins in
 // the app, so regenerate with the settings that match it) and mobile.appStoreUrl / playStoreUrl (the store pages, https
 // only, null until each listing is live).
+//
+// Stored values (web/app/imports/api/pro/pro-figures-stored.json): what Slatebox Cloud has in its database, or what the
+// owner checked by hand, each with where it came from (`from`), so the figures say what is live. live.tryMinutes reads
+// live.allowances.tryMinutes from there (an administrator stores it in Admin › Listening to calls; the settings file
+// alone said 0 while Cloud gave 10). miro.configured, microsoft.configured and slack.distributed are the owner's checks
+// (the vendor app is registered, works from an outside account, Slack's app is publicly distributed): null until checked.
+// figures.sources says where each of these came from: "stored: <from>", "settings" or "default".
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
@@ -42,9 +52,34 @@ import { storeLinks } from '../web/app/server/mobile/discovery.mjs'
 import { liveConfig } from '../enterprise/live/config.mjs'
 
 export const FIGURES_FILE = join(dirname(fileURLToPath(import.meta.url)), '../web/app/imports/api/pro/pro-figures.json')
+export const STORED_FILE = join(dirname(fileURLToPath(import.meta.url)), '../web/app/imports/api/pro/pro-figures-stored.json')
+
+/** The values a figure may take from what is stored (or checked by the owner), and what each may hold. */
+export const STORED_KEYS = Object.freeze({
+  'live.allowances.tryMinutes': (v) => Number.isInteger(v) && v >= 0 && v <= 120,
+  'miro.configured': (v) => v === null || typeof v === 'boolean',
+  'microsoft.configured': (v) => v === null || typeof v === 'boolean',
+  'slack.distributed': (v) => v === null || typeof v === 'boolean',
+})
+
+/** The committed stored values: { key: { value, from } }. */
+export const readStored = (file = STORED_FILE) => JSON.parse(readFileSync(file, 'utf8'))
+
+/** "live.allowances.tryMinutes=10" → [key, value]; refuses a key or value the figures do not take. */
+export function parseStored(text) {
+  const at = String(text).indexOf('=')
+  const key = at > 0 ? String(text).slice(0, at) : ''
+  if (!Object.hasOwn(STORED_KEYS, key)) throw new Error(`--stored takes one of ${Object.keys(STORED_KEYS).join(', ')}`)
+  const raw = String(text).slice(at + 1)
+  const value = raw === 'null' ? null : raw === 'true' ? true : raw === 'false' ? false : /^\d+$/.test(raw) ? Number(raw) : raw
+  if (!STORED_KEYS[key](value)) throw new Error(`--stored ${key}: ${raw} is not a value it takes`)
+  return [key, value]
+}
+
+const storedValue = (stored, key) => (stored && Object.hasOwn(stored, key) && STORED_KEYS[key](stored[key]?.value) ? stored[key] : null)
 
 /** Slatebox Pro and Business in the figures people read: prices in cents, credits in plain amounts. */
-export function figures(free = DEFAULT_METERING.free, { settings = null } = {}) {
+export function figures(free = DEFAULT_METERING.free, { settings = null, stored = null } = {}) {
   const checkout = Boolean(settings) && businessOnSale(settings)
   const words = proCreditsInWords(free)
   const price = interval => PRO_PRICES.find(p => p.interval === interval).unitAmount
@@ -68,7 +103,7 @@ export function figures(free = DEFAULT_METERING.free, { settings = null } = {}) 
       },
     },
     freeAgent: freeAgent(settings),
-    ...claimSwitches(settings),
+    ...claimSwitches(settings, stored),
     business: {
       monthCentsPerSeat: seat('month'),
       yearCentsPerSeat: seat('year'),
@@ -81,13 +116,28 @@ export function figures(free = DEFAULT_METERING.free, { settings = null } = {}) 
 }
 
 /** The settings a public claim depends on, as the app reads them (the code's defaults without settings). */
-export function claimSwitches(settings = null) {
+export function claimSwitches(settings = null, stored = null) {
   const stores = storeLinks(settings)
+  // the Live try: a stored value wins, as it does in the app (read through the same bounds as the settings)
+  const tryStored = storedValue(stored, 'live.allowances.tryMinutes')
+  const liveSettings = tryStored ? { ...settings, live: { ...settings?.live, allowances: { ...settings?.live?.allowances, tryMinutes: tryStored.value } } } : settings ?? {}
+  const owner = (key) => storedValue(stored, key)?.value ?? null
+  const source = (key, fromSettings) => (storedValue(stored, key) ? 'stored: ' + (storedValue(stored, key).from || 'no source given') : fromSettings ? 'settings' : 'default')
   return {
     agentsEditDirectly: editDirectlyEnabled(settings),
     classroom: { enabled: settings?.classroom?.enabled === true, gradePassback: settings?.classroom?.gradePassback === true },
-    live: { tryMinutes: liveConfig(settings ?? {}).allowances.tryMinutes },
+    live: { tryMinutes: liveConfig(liveSettings).allowances.tryMinutes },
     mobile: { appStoreUrl: stores.ios, playStoreUrl: stores.android },
+    // the owner's checks of vendor apps (null: not checked yet, so no page may claim them)
+    miro: { configured: owner('miro.configured') },
+    microsoft: { configured: owner('microsoft.configured') },
+    slack: { distributed: owner('slack.distributed') },
+    sources: {
+      'live.tryMinutes': source('live.allowances.tryMinutes', settings?.live?.allowances?.tryMinutes !== undefined),
+      'miro.configured': source('miro.configured', false),
+      'microsoft.configured': source('microsoft.configured', false),
+      'slack.distributed': source('slack.distributed', false),
+    },
   }
 }
 
@@ -102,11 +152,29 @@ export function freeAgent(settings = null) {
   }
 }
 
-export const figuresJson = (options = {}) => JSON.stringify(figures(DEFAULT_METERING.free, options), null, 2) + '\n'
+/** The committed figures: the code's, the settings given and the committed stored values. */
+export const figuresJson = (options = {}) => JSON.stringify(figures(DEFAULT_METERING.free, { stored: readStored(), ...options }), null, 2) + '\n'
+
+/** argv's --stored pairs (and one --from for them) applied to `stored`. → the new stored values */
+export function withStored(argv, stored = readStored(), today = new Date().toISOString().slice(0, 10)) {
+  const at = argv.indexOf('--from')
+  const from = at > 0 && argv[at + 1] ? argv[at + 1] : 'given on the command line ' + today
+  const next = { ...stored }
+  argv.forEach((arg, i) => {
+    if (arg !== '--stored') return
+    const [key, value] = parseStored(argv[i + 1])
+    next[key] = { value, from }
+  })
+  return next
+}
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const at = process.argv.indexOf('--settings')
-  const settings = at > 0 && process.argv[at + 1] ? JSON.parse(readFileSync(process.argv[at + 1], 'utf8')) : null
-  if (process.argv.includes('--write')) writeFileSync(FIGURES_FILE, figuresJson({ settings }))
-  else process.stdout.write(figuresJson({ settings }))
+  const argv = process.argv.slice(2)
+  const at = argv.indexOf('--settings')
+  const settings = at >= 0 && argv[at + 1] ? JSON.parse(readFileSync(argv[at + 1], 'utf8')) : null
+  const stored = withStored(argv)
+  if (argv.includes('--write')) {
+    if (argv.includes('--stored')) writeFileSync(STORED_FILE, JSON.stringify(stored, null, 2) + '\n')
+    writeFileSync(FIGURES_FILE, figuresJson({ settings, stored }))
+  } else process.stdout.write(figuresJson({ settings, stored }))
 }

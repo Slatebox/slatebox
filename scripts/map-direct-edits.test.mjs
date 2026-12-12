@@ -268,3 +268,29 @@ test('preview a new map title and additional token at an existing station', () =
   withToken.lanes[1].capacity=1
   assert.throws(()=>proposeDirectMapEdit(withToken,'Add token Conductor at Next step'),/capacity/)
 })
+
+// fun P1-1 (2026-12-13): a map's chat previews too. Its words say what Keep will do, never that it is done.
+test('no map proposal claims its change before Keep: the reply says what Keep will do, `kept` what to say after', () => {
+  const claim = /^(Added|Removed|Moved|Renamed|Colored|Connected|Changed|Disconnected)\b/
+  const grown = built
+  const source = createWorkshopMap()
+  const lane = { kind: 'lane', id: 'next' }
+  const asked = [
+    [grown, 'Add a step called Archive after Keep originals'], [grown, 'Connect Keep originals to Start a pilot'],
+    [grown, 'Remove the path from Preview ten rows to Keep originals'], [grown, 'Delete Keep originals'], [grown, 'Keep originals holds 2'],
+    [grown, 'Rename Keep originals to Keep the files'], [source, 'Rename this map to Night transfer'], [source, 'Add token Dispatcher at Next step'],
+    [source, 'Rename it to Review', lane], [source, 'Add a branch to Support', lane], [source, 'Move to column 2, row 3', lane], [source, 'Set capacity to 2', lane],
+  ]
+  let proposals = 0
+  for (const [board, message, selection] of asked) {
+    const made = proposeDirectMapEdit(board, message, selection)
+    assert.ok(made.workshop, message)
+    proposals++
+    assert.doesNotMatch(made.reply, claim, message)
+    assert.match(made.reply, /Keep it\?$/, message)
+    assert.ok(made.kept && !made.kept.endsWith('Keep it?'), message)
+  }
+  assert.equal(proposals, asked.length)
+  const renamed = proposeDirectMapEdit(source, 'Rename this map to Night transfer')
+  assert.deepEqual([renamed.reply, renamed.kept], ['Renames the map to “Night transfer”. Keep it?', 'Renamed the map to “Night transfer”.'])
+})

@@ -230,7 +230,7 @@ test('the same things said other ways: names first, lanes by their place, severa
   each(['Move Call Sam and Write the brief to Later','Move Call Sam, Write the brief to Later','Move everything in Now to Later','Move all the cards from Now to Later'],
     (next,message)=>assert.deepEqual(next.cards.map(item=>item.laneId),[lane(week,'Later').id,lane(week,'Later').id,lane(week,'Next').id],message))
   assert.deepEqual(edit(week,'Move all cards to Later').cards.map(item=>item.laneId),Array(3).fill(lane(week,'Later').id))
-  assert.equal(proposeLaneReply(week,'Move Call Sam and Write the brief to Later').reply,'Moved “Call Sam” and “Write the brief” to “Later”.')
+  assert.equal(proposeLaneReply(week,'Move Call Sam and Write the brief to Later').kept,'Moved “Call Sam” and “Write the brief” to “Later”.')
   // Together or not at all: a lane with room for one does not take two.
   assert.throws(()=>edit(edit(week,'Later holds 1'),'Move Call Sam and Write the brief to Later'),/“Write the brief” can’t move to “Later”\. /)
   each(['Delete Call Sam and Write the brief','Clear Now','Empty the Now lane','Remove everything from Now','Remove all the cards in Now'],
@@ -263,10 +263,38 @@ test('money and features are moved in the words people use for them', () => {
   assert.throws(()=>edit(week,'Set Call Sam to 3 points'),/This workshop counts cards, not points\./)
 })
 
-test('a proposal comes with what to say back', () => {
-  assert.equal(proposeLaneReply(createBudgetWorkshop(),'Move Third $200 to Customer calls').reply,'Moved “Third $200” to “Customer calls · $50 per call”.')
-  assert.equal(proposeLaneReply(week,'Let Now hold two cards').reply,'“Now” now holds up to 2 cards.')
-  assert.equal(proposeLaneReply(week,'Add a lane called Blocked').reply,'Added the column “Blocked”.')
+// fun P1-1 (2026-12-13): nothing is saved until Keep, so a proposal says what Keep will do; `kept` is said once it has.
+// (These three pinned the past tense, "Added the column “Blocked”.", before anything was added: the test was wrong.)
+test('a proposal comes with what to say back: what Keep will do, and what to say once kept', () => {
+  const moved = proposeLaneReply(createBudgetWorkshop(),'Move Third $200 to Customer calls')
+  assert.deepEqual([moved.reply, moved.kept], ['Moves “Third $200” to “Customer calls · $50 per call”. Keep it?', 'Moved “Third $200” to “Customer calls · $50 per call”.'])
+  const held = proposeLaneReply(week,'Let Now hold two cards')
+  assert.deepEqual([held.reply, held.kept], ['“Now” would hold up to 2 cards. Keep it?', '“Now” now holds up to 2 cards.'])
+  const column = proposeLaneReply(week,'Add a lane called Blocked')
+  assert.deepEqual([column.reply, column.kept], ['Adds the column “Blocked”. Keep it?', 'Added the column “Blocked”.'])
+})
+
+test('no proposal claims its change before Keep: every reply that comes with a board says what Keep will do', () => {
+  const claim = /^(Added|Removed|Moved|Renamed|Colored|Connected|Changed|Disconnected)\b/
+  const base = validateWorkshop({ version: 1, title: 'Plan', lanes: [{ id: 'now', label: 'Now' }, { id: 'later', label: 'Later' }],
+    cards: [{ id: 'idea', label: 'New idea', laneId: 'now' }, { id: 'two', label: 'Second', laneId: 'now' }] })
+  const card = laneObjectSelection(base, { kind: 'card', id: 'idea' })
+  const asked = [
+    [base, 'Add a lane called Blocked'], [base, 'Add a card called Call Sam to Later'], [base, 'add three cards to Later'], [base, 'add a note here', laneObjectSelection(base, { kind: 'lane', id: 'later' })],
+    [base, 'Move New idea to Later'], [base, 'Move New idea and Second to Later'], [base, 'Rename New idea to Big idea'], [base, 'Rename the board to Launch'],
+    [base, 'make this card red', card], [base, 'Connect New idea to Second'], [base, 'Remove the card Second'], [base, 'Remove the lane Later'],
+    [base, 'Let Now hold two cards'], [week, 'Add a lane called Blocked'], [createBudgetWorkshop(), 'Move Third $200 to Customer calls'],
+  ]
+  let proposals = 0
+  for (const [board, message, selection] of asked) {
+    let made
+    try { made = proposeLaneReply(board, message, selection) } catch { continue }
+    if (!made.workshop) continue
+    proposals++
+    assert.doesNotMatch(made.reply, claim, message)
+    assert.match(made.reply, /Keep it\?$/, message)
+  }
+  assert.ok(proposals >= 12, 'proposals checked: ' + proposals)
 })
 
 test('a request for ordinary notes is understood and handed to the drawing; a note for a lane is a card there', () => {
@@ -295,7 +323,7 @@ test('with a card selected, plain words take it off the lanes as an ordinary not
     const proposal = proposeLaneReply(base, message, card)
     assert.equal(proposal.toCanvas, 'idea', message)
     assert.deepEqual(proposal.workshop.cards.map(item => item.id), ['kept'], message)
-    assert.equal(proposal.reply, 'Making “New idea” an ordinary note beside the board.', message)
+    assert.equal(proposal.reply, 'Makes “New idea” an ordinary note beside the board. Keep it?', message)
   }
   assert.throws(() => proposeLaneReply(base, 'turn this into a note', laneObjectSelection(base, { kind: 'card', id: 'kept' })), /Kept may only be in Now, so it stays a card/)
 })
@@ -304,17 +332,59 @@ test('cards by number go in the lane named or selected, and a card takes a colou
   const base = validateWorkshop({ version: 1, title: 'Plan', lanes: [{ id: 'now', label: 'Now' }, { id: 'later', label: 'Later' }], cards: [{ id: 'idea', label: 'New idea', laneId: 'now' }] })
   const three = proposeLaneReply(base, 'add three cards to Later', laneObjectSelection(base, { kind: 'card', id: 'idea' }))
   assert.deepEqual(three.workshop.cards.slice(1).map(item => item.label + '@' + item.laneId), ['New card@later', 'New card@later', 'New card@later'])
-  assert.equal(three.reply, 'Added 3 cards to “Later”.')
+  assert.deepEqual([three.reply, three.kept], ['Adds 3 cards to “Later”. Keep it?', 'Added 3 cards to “Later”.'])
   const lane = laneObjectSelection(base, { kind: 'lane', id: 'later' })
   assert.deepEqual(proposeLaneReply(base, 'add two notes here', lane).workshop.cards.slice(1).map(item => item.laneId), ['later', 'later'])
   // With a card selected, “here” is the card's lane.
   assert.deepEqual(proposeLaneReply(base, 'add two notes here', laneObjectSelection(base, { kind: 'card', id: 'idea' })).workshop.cards.slice(1).map(item => item.laneId), ['now', 'now'])
   // (Restated 2026-11-23: one card asked for without words is “New card” in that lane, not one called “here”.)
   const blank = proposeLaneReply(base, 'add a note here', lane)
-  assert.deepEqual([blank.workshop.cards.at(-1).label, blank.workshop.cards.at(-1).laneId, blank.reply], ['New card', 'later', 'Added “New card” to “Later”.'])
+  assert.deepEqual([blank.workshop.cards.at(-1).label, blank.workshop.cards.at(-1).laneId, blank.reply, blank.kept], ['New card', 'later', 'Adds “New card” to “Later”. Keep it?', 'Added “New card” to “Later”.'])
   const red = proposeLaneReply(base, 'make this card red', laneObjectSelection(base, { kind: 'card', id: 'idea' }))
   assert.match(red.workshop.cards[0].look.backgroundColor, /^#[0-9a-f]{6}$/)
-  assert.equal(red.reply, 'Colored “New idea” red.')
-  assert.equal(proposeLaneReply(base, 'color this blue', laneObjectSelection(base, { kind: 'card', id: 'idea' })).reply, 'Colored “New idea” blue.')
+  assert.deepEqual([red.reply, red.kept], ['Colors “New idea” red. Keep it?', 'Colored “New idea” red.'])
+  assert.equal(proposeLaneReply(base, 'color this blue', laneObjectSelection(base, { kind: 'card', id: 'idea' })).kept, 'Colored “New idea” blue.')
   assert.throws(() => proposeLaneReply(base, 'add 13 notes', laneObjectSelection(base, { kind: 'card', id: 'idea' })), /up to 12 notes at a time/)
+})
+
+// fun P1-1 (2026-12-13): the chat's turn for a preview is rewritten when the person decides. Keep says what was done;
+// Discard leaves no turn claiming the change (WorkshopConversation.jsx keepChanges / discard, through settlePreviewTurns).
+test('Keep turns the proposal into the past tense; after Discard no turn claims the change', async () => {
+  const { settlePreviewTurns, proposalWords } = await import('../web/app/imports/api/common/preview-words.mjs')
+  const base = validateWorkshop({ version: 1, title: 'Plan', lanes: [{ id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing' }], cards: [] })
+  const made = proposeLaneReply(base, 'Add a card to Doing')
+  // the turn WorkshopConversation appends for it (the same words go to the canvas caption)
+  const turn = { role: 'assistant', content: proposalWords(made.reply).reply, pendingPreview: true, kept: made.kept }
+  assert.equal(turn.content, made.reply, 'the chat and the canvas say the same')
+  const history = [{ role: 'user', content: 'Add a card to Doing' }, turn]
+  const claim = /^(Added|Removed|Moved|Renamed|Colored|Connected|Changed|Disconnected)\b/
+  const discarded = settlePreviewTurns(history, 'discarded')
+  assert.ok(discarded.filter(t => t.role === 'assistant').every(t => !claim.test(t.content) && !t.pendingPreview), JSON.stringify(discarded))
+  assert.equal(discarded[1].content, 'Adds “New card” to “Doing”. (discarded)')
+  const kept = settlePreviewTurns(history, 'kept')
+  assert.deepEqual(kept[1], { role: 'assistant', content: 'Added “New card” to “Doing”.' })
+  // An earlier turn left waiting (a page left with a preview open) is never said as kept.
+  const two = settlePreviewTurns([{ ...turn }, { role: 'user', content: 'x' }, { ...turn }], 'kept')
+  assert.deepEqual(two.map(t => t.content), ['Adds “New card” to “Doing”. (discarded)', 'x', 'Added “New card” to “Doing”.'])
+  // The component wires both presses (and the page's reload) to it, and the canvas caption to the same words.
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
+  const body = name => src.slice(src.indexOf(name), src.indexOf('\n  }\n', src.indexOf(name)))
+  assert.match(body('async function keepChanges()'), /settlePreviewTurns\(prev, 'kept'\)/)
+  assert.match(body('function discard()'), /settlePreviewTurns\(prev, 'discarded'\)/)
+  assert.match(src, /loadHistory\([^\n]*settlePreviewTurns\(turns, 'discarded'\)/)
+  assert.match(src, /summary: words\.reply/)
+  assert.match(src, /content: words\.reply, \.\.\.\(proposal\.workshop && \{ pendingPreview: true/)
+})
+
+// review 2026-12-12: the preview's tense change is the board's words only. A card's own name is the person's, quoted,
+// and stays exactly as written; "-es" verbs read right ("would go", never "would goe").
+test('a preview never rewrites a quoted name, and says -es verbs right', async () => {
+  const { proposalWords } = await import('../web/app/imports/api/common/preview-words.mjs')
+  assert.equal(proposalWords('Moved “Fix is now broken” to “Done”.').reply, 'Moves “Fix is now broken” to “Done”. Keep it?')
+  assert.equal(proposalWords('Renamed “Ship now” to “Ship now features”.').reply, 'Renames “Ship now” to “Ship now features”. Keep it?')
+  assert.equal(proposalWords('“Launch” now goes to Thu.').reply, '“Launch” would go to Thu. Keep it?')
+  assert.equal(proposalWords('“Now” now holds up to 2 cards.').reply, '“Now” would hold up to 2 cards. Keep it?')
+  assert.equal(proposalWords('“A” no longer depends on “B”.').reply, '“A” would no longer depend on “B”. Keep it?')
+  assert.equal(proposalWords('Moved “Fix is now broken” to “Done”.').kept, 'Moved “Fix is now broken” to “Done”.')
 })

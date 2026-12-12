@@ -1,0 +1,18 @@
+{
+  "miro.configured": {
+    "value": null,
+    "from": "not checked yet: the owner opens Import a diagram on Cloud and looks for Connect Miro"
+  },
+  "microsoft.configured": {
+    "value": null,
+    "from": "not checked yet: the owner connects Microsoft 365 from a fresh Cloud account"
+  },
+  "slack.distributed": {
+    "value": null,
+    "from": "not checked yet: the owner installs the Slack app from a workspace outside ours"
+  },
+  "live.allowances.tryMinutes": {
+    "value": 10,
+    "from": "Slatebox Cloud SystemSettings live.allowances.tryMinutes, stored by an admin 2026-12-04 and verified in a browser (trains.md); claims P2-1, 2026-12-13"
+  }
+}

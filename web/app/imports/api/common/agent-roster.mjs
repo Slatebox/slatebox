@@ -43,13 +43,17 @@ export function agentsOnRoster(records = [], actions = [], now = Date.now(), ext
     agent.state = extra.state ?? null
     agent.invited = true
   }
+  // An agent removed from the slate (its actions say agentRemoved) leaves the roster at once, its last cursor too,
+  // unless it is on the slate again (invited once more: an extra).
+  const removed = new Set(actions.filter((action) => action?.agentRemoved && action.agentId && !agents.has(action.agentId)).map((action) => action.agentId))
   for (const record of records) {
+    if (record.agentId && removed.has(record.agentId)) continue
     const agent = entry(record.agentId || record.agentKey, record)
     if (!agent.record) agent.record = record
     agent.live = true
   }
   for (const action of actions) {
-    if (!action?.agentId) continue
+    if (!action?.agentId || removed.has(action.agentId)) continue
     const waiting = pendingCount(action)
     const known = agents.has(action.agentId)
     if (!known && !waiting && now - time(action.createdAt) > ROSTER_RECENT_MS) continue

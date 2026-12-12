@@ -87,8 +87,8 @@ test('9. what a person reads says "column"; the chat still reads "lane"', () => 
     try { proposeLaneEdit(board, said, null) } catch (error) { assert.doesNotMatch(error.message, lane, said) }
   }
   // Both words are read.
-  assert.match(proposeLaneReply(validateWorkshop({ ...board, behaviour: undefined, lanes: board.lanes.slice(0, 4) }), 'Add a lane called Later', null).reply, /Added the column “Later”/)
-  assert.match(proposeLaneReply(validateWorkshop({ ...board, behaviour: undefined, lanes: board.lanes.slice(0, 4) }), 'Add a column called Later', null).reply, /Added the column “Later”/)
+  assert.match(proposeLaneReply(validateWorkshop({ ...board, behaviour: undefined, lanes: board.lanes.slice(0, 4) }), 'Add a lane called Later', null).kept, /Added the column “Later”/)
+  assert.match(proposeLaneReply(validateWorkshop({ ...board, behaviour: undefined, lanes: board.lanes.slice(0, 4) }), 'Add a column called Later', null).kept, /Added the column “Later”/)
 })
 
 test('a board draft brought into view includes its tag at the size it is drawn, and the room a phone\'s toolbar takes (review)', () => {

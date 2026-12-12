@@ -71,10 +71,19 @@ Meteor.publish(CONSTANTS.publications.tags, function ({ types } = {}) {
 
 Meteor.publish(
   CONSTANTS.publications.aiContent,
-  function (aid, isConversation) {
-    if (this.userId && aid) {
+  async function (aid, isConversation) {
+    if (this.userId && typeof aid === 'string' && aid) {
+      // An agent request's rows are its owner's, or the slate's for whoever may read that slate: the aid alone is
+      // not a key (edges A3, 2026-12-13; the method side checks the same, openai.js checkConversationTarget).
+      const others = await AIContent.find({ aid, userId: { $ne: this.userId } }, { fields: { slateShareId: 1 }, limit: 200 }).fetchAsync()
+      const readable = []
+      for (const shareId of new Set(others.map(row => row.slateShareId).filter(id => typeof id === 'string' && id))) {
+        const slate = await findSlate({ shareId })
+        if (slate && await canReadSlate(this.userId, slate)) readable.push(shareId)
+      }
       const query = {
         aid,
+        $or: [{ userId: this.userId }, ...(readable.length ? [{ slateShareId: { $in: readable } }] : [])],
       }
       if (isConversation) {
         query.aiDerived = true

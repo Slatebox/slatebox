@@ -112,3 +112,28 @@ test('shareableSlate: only the subscriber\'s own slate', async () => {
   assert.deepEqual(ids(await sub('shareableSlate', 'reader', 'slate-p')), [])
   assert.deepEqual(ids(await sub('shareableSlate', 'owner', 'slate-p')), ['slate-p'])
 })
+
+// edges A3 (2026-12-13, security): an agent request's rows (its prompts and answers) were sent to any signed-in
+// person holding the aid. Now only to their owner, or to whoever may read the slate the rows belong to.
+test('aiContent: person B subscribing with A\'s aid gets nothing; the owner and the slate\'s readers get the rows', async () => {
+  await db.aiContent.insertMany([
+    { _id: 'a1', aid: 'aid-private', userId: 'owner', slateShareId: 'share-p', aiDerived: true, prompt: { role: 'user', content: 'our layoffs plan' } },
+    { _id: 'a2', aid: 'aid-private', userId: 'owner', slateShareId: 'share-p', humanDerived: true, prompt: { role: 'user', content: 'more' } },
+    { _id: 'a3', aid: 'aid-unsaved', userId: 'owner', prompt: { role: 'user', content: 'no slate yet' } },
+    { _id: 'a4', aid: 'aid-open', userId: 'owner', slateShareId: 'share-o', aiDerived: true, prompt: { role: 'user', content: 'open words' } },
+  ])
+  for (const aid of ['aid-private', 'aid-unsaved']) {
+    assert.deepEqual(ids(await sub('aiContent', 'stranger', aid)), [], `stranger read ${aid}`)
+    assert.deepEqual(ids(await sub('aiContent', 'stranger', aid, true)), [], `stranger read ${aid} (conversation)`)
+  }
+  assert.deepEqual(ids(await sub('aiContent', null, 'aid-private')), [])
+  assert.deepEqual(ids(await sub('aiContent', 'owner', 'aid-private')), ['a1', 'a2'])
+  assert.deepEqual(ids(await sub('aiContent', 'owner', 'aid-private', true)), ['a1'])
+  assert.deepEqual(ids(await sub('aiContent', 'owner', 'aid-unsaved')), ['a3'])
+  // whom the private slate is shared with reads its rows; a row with no slate stays its owner's
+  assert.deepEqual(ids(await sub('aiContent', 'reader', 'aid-private')), ['a1', 'a2'])
+  assert.deepEqual(ids(await sub('aiContent', 'reader', 'aid-unsaved')), [])
+  // a public slate's rows are anyone's who may read it
+  assert.deepEqual(ids(await sub('aiContent', 'stranger', 'aid-open')), ['a4'])
+  assert.deepEqual(ids(await sub('aiContent', 'stranger', { $ne: null })), [], 'an aid is a string')
+})

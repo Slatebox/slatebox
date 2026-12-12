@@ -2074,3 +2074,43 @@ test('a topic build reads each draft Muse Ember spelled as broken JSON text on T
     if (spelled.includes('"finale"')) assert.equal(row.sections.find((s) => s.kind === 'finale').versions[0].steps[0].headline, 'What you now know about the race', `${name}: the finale spelled in the text is the course's`)
   }
 })
+
+// edges A4 (2026-12-13): the catalog needs an opening beat (a board anyone answers in the first 2 stops). A drafted course
+// whose overview had no poll, or whose overview was discarded, had none, so a person's course could never be listed.
+test('every built course opens on a warm-up board: the opening beat passes without the overview\'s poll, and nothing else starts failing', async () => {
+  const { partsFromDraft, scriptFrom, compileDraft, confirmedSources, warmUpStep, BUILDER_KINDS: KINDS } = await import('../web/app/server/learn/public-builder.mjs')
+  const sources = confirmedSources(await createSourceVerifier({ fetchUrl: async (url) => webFetch(url), sleep: async () => {} }).verifySources(CANDIDATES))
+  const gate = (draft) => {
+    const made = scriptFrom(partsFromDraft(structuredClone(draft), { sources }).parts, { sources })
+    const compiled = compileDraft(made.script, made.path)
+    assert.ok(compiled.compiled, 'it compiles')
+    return { made, items: courseQuality({ script: made.script, minutes: 10, compiled: compiled.compiled, producerKinds: KINDS }).items }
+  }
+  const failing = (items) => items.filter((i) => !i.pass && i.severity === 'error').map((i) => i.id).sort()
+  const asDrafted = gate(DRAFT)
+  const chaptersOnly = { ...structuredClone(DRAFT), overview: { steps: DRAFT.overview.steps.filter((s) => s.kind === 'chapter' || !s.kind) } }
+  const noOverview = { ...structuredClone(DRAFT), overview: { steps: [] } }
+  for (const [name, draft] of [['chapters only', chaptersOnly], ['no overview', noOverview]]) {
+    const { made, items } = gate(draft)
+    const beat = items.find((i) => i.id === 'opening-beat')
+    assert.equal(beat.pass, true, `${name}: ${beat.detail}`)
+    assert.match(beat.detail, /overview-warmup/)
+    // the warm-up is the first thing after the chapters: a "Before we start" spectrum, never scored
+    const warm = made.script.steps.find((s) => s.id === 'overview-warmup')
+    assert.equal(warm.kind, 'spectrum')
+    assert.match(warm.prompt, /^Before we start: how much do you already know about /)
+    assert.equal(warm.answer, undefined)
+    for (const id of failing(items)) assert.ok(failing(asDrafted.items).includes(id), `${name}: ${id} fails only because the fixture's draft fails it too`)
+  }
+  // a draft that opens on its own poll is left as it was
+  assert.equal(asDrafted.made.script.steps.some((s) => s.id === 'overview-warmup'), false)
+  assert.equal(warmUpStep([{ kind: 'chapter' }, { kind: 'spectrum' }]), null)
+  assert.equal(warmUpStep([{ kind: 'chapter' }, { kind: 'poll' }]), null)
+  assert.equal(warmUpStep([{ kind: 'chapter' }, { kind: 'chapter' }, { kind: 'exhibit' }], { id: 'opening', title: 'The Moon race' }).at, 2)
+  assert.match(warmUpStep([{ kind: 'exhibit' }], { id: 'opening', title: 'The Moon race' }).step.prompt, /about The Moon race\?$/)
+  // at the bar once nothing else fails: the opening beat no longer holds a person's course out of the catalog
+  const sections = [{ sectionId: 'overview', kind: 'overview', status: 'kept', title: 'Overview' }]
+  const { items } = gate(chaptersOnly)
+  const others = [{ id: 'rubric', pass: true, severity: 'error', label: 'Quality review' }, items.find((i) => i.id === 'opening-beat')]
+  assert.equal(coachingOf({ rubric: { scores: { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 4 }, findings: [] }, quality: { items: others }, sections }).meetsBar, true)
+})

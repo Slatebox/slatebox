@@ -89,7 +89,7 @@ test('what the worker answers: pages, the app\'s code and files; never the API, 
   assert.equal(strategy('/images/app/icon-192.png'), 'static')
   assert.equal(strategy('/manifest.webmanifest'), 'static')
   for (const path of ['/api/v1/slates', '/mcp', '/oauth/authorize', '/oauth/consent', '/sockjs/info', '/websocket', '/__meteor__/dynamic-import/fetch',
-    '/sbimages/abc.png', '/scim/v2/Users', '/sso/start', '/livez', '/readyz', '/.well-known/oauth-authorization-server', '/sw.js', '/llms.txt']) {
+    '/sbimages/abc.png', '/scim/v2/Users', '/sso/start', '/livez', '/readyz', '/healthz', '/.well-known/oauth-authorization-server', '/sw.js', '/llms.txt']) {
     assert.equal(strategy(path, { navigate: true }), null, path)
     assert.equal(strategy(path), null, path)
   }

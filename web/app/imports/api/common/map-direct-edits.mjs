@@ -1,4 +1,5 @@
 import { addMapToken, applyMapObjectEdit, proposeMapObjectEdit } from './map-object-edits.mjs'
+import { asProposal } from './preview-words.mjs'
 import { addWorkshopBranch, createWorkshopMap, validateWorkshop, workshopCandidate, workshopPresentationLanes, workshopRefusal } from 'slateboxjs/workshops/model'
 import { N, atMost, count, cuts, finder, named, plainRequest, pointing, said, things, unquoted, whole } from './plain-words.mjs'
 import { cardColours } from './card-colours.mjs'
@@ -57,8 +58,12 @@ function notUnderstood(model) {
   return error
 }
 
-/** The map a message would make, with what to say back: `{ workshop, reply }`. */
+/** The map a message would make, with what to say back: `{ workshop, reply, kept? }`. The reply says what Keep will do. */
 export function proposeDirectMapEdit(workshop, input, selection) {
+  return asProposal(mapEdit(workshop, input, selection))
+}
+
+function mapEdit(workshop, input, selection) {
   const written = input.trim().replace(/[ \t]+/g, ' ')
   if (!written || input.trim().length > 1000) throw new Error('Use up to 1,000 characters.')
   // How the map looks ("color Start green", "bolder steps"): the look every board takes (board-appearance.mjs).

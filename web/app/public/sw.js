@@ -23,7 +23,7 @@ const PAGE_TIMEOUT_MS = 8000
 // people added, exports, webhooks and health checks.
 const NEVER = [
   /^\/api(\/|$)/, /^\/mcp(\/|$)/, /^\/oauth(\/|$)/, /^\/\.well-known\//, /^\/sockjs(\/|$)/, /^\/websocket(\/|$)/,
-  /^\/__meteor__\//, /^\/sbimages\//, /^\/scim(\/|$)/, /^\/sso(\/|$)/, /^\/saml(\/|$)/, /^\/livez$/, /^\/readyz$/,
+  /^\/__meteor__\//, /^\/sbimages\//, /^\/scim(\/|$)/, /^\/sso(\/|$)/, /^\/saml(\/|$)/, /^\/livez$/, /^\/readyz$/, /^\/healthz$/,
   /^\/export(s)?(\/|$)/, /^\/webhooks?(\/|$)/, /^\/hooks(\/|$)/, /^\/llms/, /^\/openapi/, /^\/cdn-cgi\//, /^\/sw\.js$/,
   /^\/_oauth\//, /^\/attestations?(\/|$)/, /^\/installs?(\/|$)/, /^\/setup(\/|$)/, /^\/upload/, /^\/files?(\/|$)/,
 ]

@@ -94,7 +94,7 @@ test('before setup every page is the "isn\'t set up yet" page; health, files, li
     assert.equal(core.gatedRequest('GET', url), url !== '/setup', url)
   }
   assert.equal(core.gatedRequest('HEAD', '/'), true)
-  for (const url of ['/readyz', '/setup/abc', '/sockjs/info', '/websocket', '/api/v1/slates/x', '/sso/login', '/sso/callback?code=1',
+  for (const url of ['/readyz', '/healthz', '/setup/abc', '/sockjs/info', '/websocket', '/api/v1/slates/x', '/sso/login', '/sso/callback?code=1',
     '/oauth/token', '/.well-known/oauth-authorization-server', '/__meteor__/dynamic-import/fetch', '/live/', '/fonts/inter.woff2',
     '/packages/x.js', '/app.js?hash=1', '/favicon.ico', '/merged-stylesheets.css']) {
     assert.equal(core.gatedRequest('GET', url), false, url)

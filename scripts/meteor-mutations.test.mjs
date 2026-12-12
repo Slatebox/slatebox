@@ -35,6 +35,9 @@ const MUTATIONS = [
   ['meteor-publications', 'server/publications.js', '$or: [{ userId: this.userId }, { owningUserId: this.userId }],', '$or: [{}],'],
   ['meteor-publications', 'server/publications.js', 'return Slates.find({ _id: slateId, userId: Meteor.userId() })', 'return Slates.find({ _id: slateId })'],
   ['meteor-publications', 'server/publications.js', '  ) {\n    msearch.userId = this.userId\n  } else if', '  ) {\n  } else if'],
+  // aiContent (edges A3): an aid alone is not a key
+  ['meteor-publications', 'server/publications.js', '$or: [{ userId: this.userId }, ...(readable.length ? [{ slateShareId: { $in: readable } }] : [])],', ''],
+  ['meteor-publications', 'server/publications.js', 'if (slate && await canReadSlate(this.userId, slate)) readable.push(shareId)', 'readable.push(shareId)'],
   // social-signin/connect.js and meteor.js
   ['meteor-social-signin', 'server/social-signin/connect.js', 'const tokenHash = connectionId ? Accounts._getLoginToken(connectionId) : null', "const tokenHash = 'one-session-for-all'"],
   ['meteor-social-signin', 'server/social-signin/connect.js', 'findOneAndUpdate({ _id: id, usedAt: { $exists: false } }', 'findOneAndUpdate({ _id: id }'],

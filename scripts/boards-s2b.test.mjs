@@ -54,12 +54,12 @@ test('in words: connect two steps, remove the path from a step (or ask which), o
   const map = decision()
   const optionA = map.lanes[1], decide = map.lanes[3]
   const cut = proposeDirectMapEdit(map, 'remove the path from Option A')
-  assert.equal(cut.reply, 'Removed the path from “Option A” to “Decide”.')
+  assert.equal(cut.kept, 'Removed the path from “Option A” to “Decide”.')
   assert.deepEqual(cut.workshop.lanes.find(lane => lane.id === optionA.id).station.next, [])
   // The owner's phrase, on the map once Option B's path is gone.
   const lone = validateWorkshop({ ...map, lanes: map.lanes.map(lane => lane.id === map.lanes[2].id ? { ...lane, station: { ...lane.station, next: [] } } : lane) })
   const joined = proposeDirectMapEdit(lone, 'connect Option B to Decide')
-  assert.equal(joined.reply, 'Connected “Option B” to “Decide”.')
+  assert.equal(joined.kept, 'Connected “Option B” to “Decide”.')
   assert.ok(joined.workshop.lanes.find(lane => lane.id === map.lanes[2].id).station.next.includes(decide.id))
   assert.throws(() => proposeDirectMapEdit(map, 'remove the path from The question'), /^Error: From “The question” paths lead to “Option A” and “Option B”\. Say which, such as “Remove the path from The question to Option A”\.$/)
   assert.throws(() => proposeDirectMapEdit(map, 'remove the path to Decide'), /Say which/)
@@ -115,12 +115,12 @@ test('the chat colours a pipeline’s deal (a business board) and a card made fr
   const { pipelineFromBrief } = await import('../web/app/imports/api/common/pipeline-brief.mjs')
   const pipeline = pipelineFromBrief('Make a sales pipeline with Northwind 40k, Acme 25k, target 250k')
   const coloured = proposeLaneReply(pipeline, 'colour Northwind red')
-  assert.equal(coloured.reply, 'Colored “Northwind” red.')
+  assert.equal(coloured.kept, 'Colored “Northwind” red.')
   assert.equal(coloured.workshop.cards.find(card => card.label === 'Northwind').look.backgroundColor, '#f4b6b6')
   const map = playWorkshopChanges(decision(), readWorkshopChanges([{ cardId: 'node_1', laneId: decision().lanes[2].id, noteToCard: { noteId: 'node_1', label: 'Ask legal' } }]), ['node_1']).workshop
   // A map's chat (its own): a card made from a note takes a colour, the token keeps its own.
   const blue = proposeDirectMapEdit(map, 'colour Ask legal blue')
-  assert.equal(blue.reply, 'Colored “Ask legal” blue.')
+  assert.equal(blue.kept, 'Colored “Ask legal” blue.')
   assert.equal(blue.workshop.cards.find(card => card.id === 'node_1').look.backgroundColor, '#b9d4f1')
   assert.throws(() => proposeDirectMapEdit(map, 'colour ' + map.cards[0].label + ' blue'), /The token keeps its own color/)
   // A release plan's features keep theirs, as before.

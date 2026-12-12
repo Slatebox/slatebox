@@ -41,9 +41,12 @@ export function createChatActionRunner({ registry, allowed, scopes, currentInvit
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw problem(400, 'invalid_request', 'Reload and try again.')
     const principal = chatPrincipal(action, { user, connectionId, scopes })
     let given = { ...input }
+    // Withdrawing a link: whether the slate is public is read either way, so the card never says "private again" of a
+    // public slate (the Withdraw link button names its invitation; "withdraw the link" in words does not).
+    const revoking = actionId === 'slates.revokeInvite'
+    const current = revoking ? await currentInvite(given.shareId, user._id) : null
     // "Withdraw the link" names no invitation: the slate's current link is the one (owner only, as revoking is)
-    if (actionId === 'slates.revokeInvite' && !given.inviteId) {
-      const current = await currentInvite(given.shareId, user._id)
+    if (revoking && !given.inviteId) {
       if (current?.public) throw problem(409, 'public_slate', 'This slate is public. Make it private in Share.')
       if (!current?.inviteId) throw problem(409, 'no_link', 'This slate has no link to withdraw. It is private already, or only its owner can change it.')
       given = { ...given, inviteId: current.inviteId }
@@ -51,6 +54,8 @@ export function createChatActionRunner({ registry, allowed, scopes, currentInvit
     const takesKey = action.kind === 'write' && action.idempotency !== 'none'
     const key = takesKey ? (typeof idempotencyKey === 'string' && KEY.test(idempotencyKey) ? idempotencyKey : newKey()) : undefined
     const result = await registry.run(principal, actionId, given, key ? { idempotencyKey: key } : {})
+    // The link is gone, and the slate is still public: the card says so (share-present-cards.mjs).
+    if (revoking && current?.public && result.body && typeof result.body === 'object') return { ...result.body, public: true }
     return result.body
   }
 }

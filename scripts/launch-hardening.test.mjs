@@ -312,3 +312,39 @@ test('a key order difference is a different index; a failure is reported, the re
   assert.deepEqual(report.failed.map((f) => f.name), ['launch_access_user', 'launch_access_owner'])
   assert.ok(report.made.includes('launch_guest_receipt'))
 })
+
+// speed P2-4 (2026-12-13): /healthz fell through to the app's page (text/html, 200 whatever the state). It answers the
+// same JSON as /readyz, from the server, before anything that would serve the page.
+test('/healthz is JSON with /readyz\'s answer, never text/html', async () => {
+  const { default: express } = await import('express')
+  const { mountReadiness, readinessAnswer } = await import('../web/app/server/readiness.mjs')
+  const app = express()
+  let stopping = false
+  mountReadiness(app, () => readinessAnswer({ stopping, now: 10_000, lastTickAt: 9_900, mongo: { lastOkAt: 9_000, failingSince: null } }))
+  // what serves the app's page comes after, as Meteor's does
+  app.use((_req, res) => res.type('html').send('<!doctype html><title>Slatebox</title>'))
+  const server = http.createServer(app)
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    const answers = {}
+    for (const path of ['/healthz', '/readyz']) {
+      const res = await fetch(base + path)
+      assert.match(res.headers.get('content-type'), /^application\/json/, path)
+      assert.doesNotMatch(res.headers.get('content-type'), /text\/html/, path)
+      assert.equal(res.headers.get('cache-control'), 'no-store', path)
+      answers[path] = [res.status, await res.json()]
+    }
+    assert.deepEqual(answers['/healthz'], answers['/readyz'])
+    assert.equal(answers['/healthz'][0], 200)
+    assert.equal(answers['/healthz'][1].ok, true)
+    stopping = true
+    const stopped = await fetch(base + '/healthz')
+    assert.equal(stopped.status, 503)
+    assert.deepEqual(await stopped.json(), { ok: false, stopping: true, service: 'slatebox-app' })
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+  const startup = readFileSync(new URL('../web/app/server/startup.js', import.meta.url), 'utf8')
+  assert.match(startup, /mountReadiness\(app, \(\) => readinessAnswer\(/)
+})

@@ -26,7 +26,7 @@ test('"move launch to Thursday" moves launch day to the Thursday of its week, an
     'launch on Thursday', 'launch this Thursday', 'please move launch to Thursday']) {
     const result = say(plan, phrase)
     assert.equal(result.workshop.launch.day, 17, phrase)
-    assert.equal(result.reply, 'Launch is now Thu, Dec 10.', phrase)
+    assert.equal(result.kept, 'Launch is now Thu, Dec 10.', phrase)
     assert.deepEqual(labels(result.workshop), labels(plan), phrase + ' renames nothing')
     assert.deepEqual(result.workshop.cards.map(card => card.laneId), plan.cards.map(card => card.laneId), phrase + ' moves no card')
   }
@@ -49,7 +49,7 @@ test('a go-live plan moves its line by a weekday too, in its own word', () => {
   for (const phrase of ['move go-live to Thursday', 'move launch to Thursday', 'go-live on Thursday']) {
     const result = say(plan, phrase)
     assert.equal(result.workshop.launch.day, 24, phrase)
-    assert.equal(result.reply, 'Go-live is now Thu, Dec 17.', phrase)
+    assert.equal(result.kept, 'Go-live is now Thu, Dec 17.', phrase)
     assert.deepEqual(labels(result.workshop), labels(plan), phrase + ' renames nothing')
   }
 })

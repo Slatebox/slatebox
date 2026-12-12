@@ -61,7 +61,7 @@ test('add item and weights in plain words: the lean and score follow', () => {
   ]
   for (const [message, reply, words] of steps) {
     const made = say(board, message)
-    assert.equal(made.reply, reply, message)
+    assert.equal(made.kept, reply, message)
     board = made.workshop
     assert.equal(lean(board), words, message)
   }
@@ -76,7 +76,7 @@ test('chat reshapes it: other columns, a new column, weighing other columns, sto
   assert.deepEqual(more.lanes.map((lane) => lane.label), ['Upsides', 'Cons', 'Criteria', 'Costs', 'Risks'])
   assert.deepEqual(more.weigh, { for: 'pros', against: 'cons' })
   const other = say(more, 'Weigh Criteria against Risks')
-  assert.equal(other.reply, 'Weighing “Criteria” against “Risks”: each card counts its weight (1 if it has none).')
+  assert.equal(other.kept, 'Weighing “Criteria” against “Risks”: each card counts its weight (1 if it has none).')
   assert.equal(lean(other.workshop), 'Leans Criteria, 1 to 0')
   const off = say(sample(), 'Stop weighing').workshop
   assert.equal(off.weigh, undefined)

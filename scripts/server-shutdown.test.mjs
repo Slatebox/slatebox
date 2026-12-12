@@ -106,10 +106,13 @@ test('the Meteor server installs the handler on its own HTTP server, with the ro
   assert.match(main, /\.\.\.\(Meteor\.isProduction \? ROLLOUT : \{ holdMs: 0, spreadMs: 0, drainMs: 0 \}\)/)
   assert.match(main, /connections: \(\) => \[\.\.\.\(Meteor\.server\?\.sessions\?\.values\?\.\(\) \?\? \[\]\)\]\.map\(session => \(\) => session\.socket\?\.close\?\.\(\)\)/)
   const startup = readFileSync(fileURLToPath(new URL('../web/app/server/startup.js', import.meta.url)), 'utf8')
-  const readyz = startup.slice(startup.indexOf("app.get('/readyz'"), startup.indexOf("app.get('/readyz'") + 600)
+  // /readyz (and /healthz, the same answer) is mounted by readiness.mjs mountReadiness with this answer
+  assert.ok(startup.includes('mountReadiness(app,'), 'mounted from startup')
+  const readyz = startup.slice(startup.indexOf('mountReadiness(app,'), startup.indexOf('mountReadiness(app,') + 600)
   // readiness is the decision table below (readiness.mjs): stopping is not ready, the database never decides it
   assert.match(readyz, /readinessAnswer\(\{ stopping: isStopping\(\), now: Date\.now\(\), lastTickAt: heartbeat\.lastAt\(\), mongo: mongoWatch\.state\(\) \}\)/, 'stopping: not ready')
-  assert.match(readyz, /res\.status\(status\)\.json\(body\)/)
+  const readiness = readFileSync(fileURLToPath(new URL('../web/app/server/readiness.mjs', import.meta.url)), 'utf8')
+  assert.match(readiness.slice(readiness.indexOf('export function mountReadiness')), /res\.status\(status\)\.json\(body\)/)
   assert.doesNotMatch(readyz, /findOne/, 'no database read on the probe: a Mongo stall must not drain every pod at once')
   assert.match(startup, /ping: \(\) => Slates\.rawCollection\(\)\.findOne\(\{\}, \{ projection: \{ _id: 1 \} \}\)/, 'the database is watched on its own')
 })

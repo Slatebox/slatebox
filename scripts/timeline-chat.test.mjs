@@ -25,7 +25,7 @@ test('with Configure selected, the owner’s two phrases make it 3 days (never a
     const result = say(plan, phrase, configure)
     assert.equal(task(result.workshop, 'configure').duration, 3, phrase)
     assert.deepEqual(labels(result.workshop), labels(plan), phrase + ' renames nothing')
-    assert.equal(result.reply, '“Configure” now takes 3 days.', phrase)
+    assert.equal(result.kept, '“Configure” now takes 3 days.', phrase)
   }
 })
 
@@ -131,7 +131,7 @@ test('the launch or go-live is the plan’s line, never a task that shares the w
   for (const phrase of ['start go-live on Friday', 'begin the go-live day on Friday', 'make go-live 3 days']) {
     assert.throws(() => say(plan, phrase), /^Error: To move go-live, say its day: “Move go-live to Fri, Dec 25”\.$/, phrase)
   }
-  assert.equal(say(plan, 'move go-live to Dec 18').reply, 'Go-live is now Fri, Dec 18.')
+  assert.equal(say(plan, 'move go-live to Dec 18').kept, 'Go-live is now Fri, Dec 18.')
   // A move to a team is still the lane conversation's, in both start forms.
   assert.equal(task(say(plan, 'move Configure to Customer').workshop, 'configure').laneId, 'customer')
 })
@@ -156,11 +156,11 @@ test('go-live by a date or by an amount: one set_launch_day, landing on a workin
   const line = (phrase, board = plan) => say(board, phrase)
   // By a date.
   assert.equal(line('move go-live to 23 Dec').workshop.launch.day, 30)
-  assert.equal(line('move go-live to 23 Dec').reply, 'Go-live is now Wed, Dec 23.')
+  assert.equal(line('move go-live to 23 Dec').kept, 'Go-live is now Wed, Dec 23.')
   assert.equal(line('push go-live to Dec 23').workshop.launch.day, 30)
   // A Saturday, coming later, is the Monday after; coming earlier, the Friday before.
   assert.equal(line('move go-live to Sat 19 Dec').workshop.launch.day, 28)
-  assert.equal(line('move go-live to Sat 19 Dec').reply, 'Go-live is now Mon, Dec 21: Sat, Dec 19 is a weekend, and weekends don’t count on this plan.')
+  assert.equal(line('move go-live to Sat 19 Dec').kept, 'Go-live is now Mon, Dec 21: Sat, Dec 19 is a weekend, and weekends don’t count on this plan.')
   assert.equal(line('move go-live to Sat 12 Dec').workshop.launch.day, 18)
   // By an amount: a week is Friday to Friday; days are working days.
   for (const [phrase, day] of [['push go-live back a week', 32], ['push the deadline back a week', 32], ['move go-live 2 weeks later', 39],
@@ -184,7 +184,7 @@ test('the plan’s first day and a hiring plan’s weeks in words: one set_plan_
     assert.equal(result.workshop.clock.origin, origin, phrase)
     if (origin < plan.clock.origin) assert.deepEqual(dates(result.workshop), dates(plan), phrase + ' keeps every date')
   }
-  assert.equal(say(plan, 'start the plan a week earlier').reply, 'The plan now starts Mon, Nov 16.')
+  assert.equal(say(plan, 'start the plan a week earlier').kept, 'The plan now starts Mon, Nov 16.')
   assert.throws(() => say(plan, 'start the plan 3 weeks later'), /The latest first day that fits is Wed, Dec 2\.$/)
   // A task called by its name still starts where it is asked to.
   assert.equal(task(say(plan, 'start Configure on Monday').workshop, 'configure').lag, 1)
@@ -208,7 +208,7 @@ test('in focus, the plan’s span in words: go-live, its first day and how many 
   // A 3-week plan goes live on the last working day of its third week: Fri, Dec 11 (day 18).
   const three = say(plan, 'make this a 3-week plan', board)
   assert.equal(three.workshop.launch.day, 18)
-  assert.equal(three.reply, 'Go-live is now Fri, Dec 11.')
+  assert.equal(three.kept, 'Go-live is now Fri, Dec 11.')
   assert.deepEqual(three.workshop.cards, plan.cards)
   for (const phrase of ['make it a three week plan', 'make the plan 3 weeks long', 'make this plan 3 weeks']) assert.equal(say(plan, phrase, board).workshop.launch.day, 18, phrase)
   assert.equal(say(plan, 'make this a 5-week plan', board).workshop.launch.day, 32)
