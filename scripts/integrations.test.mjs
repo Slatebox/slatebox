@@ -16,6 +16,7 @@ import { credentialId } from '../enterprise/server/credentials.mjs'
 import { sanitizeClientName } from '../web/app/imports/api/common/agent-label.mjs'
 import { connectorSuggestions } from './connector-suggestions-world.mjs'
 import { waitingActions } from '../web/app/server/agents/suggestions.mjs'
+import { reviewHeadline } from '../enterprise/common/integration-words.mjs'
 
 let servers
 let fetch
@@ -292,6 +293,26 @@ test('tools changed: the integration and every slate it is on pause at once; one
   assert.deepEqual(world.connections.rows.map((r) => r.status), ['active', 'active'])
   assert.equal(world.integrations.rows[0].status, 'active')
   assert.equal(world.connections.rows[1].tools.find((t) => t.name === 'search').hash, search.hash)
+})
+
+test('review: a tool its server added since consent is marked new, and the first line says so (never "Nothing changed")', async () => {
+  // 2026-12-11 walk: the dialog said "Nothing changed since you allowed these." above a row marked "(new)".
+  const world = makeWorld()
+  const integration = await world.connect()
+  // its server lists a tool this person never saw: consent was given to every tool but the last one
+  const stored = world.integrations.rows[0].tools
+  const extra = stored[stored.length - 1].name
+  world.integrations.rows[0].tools = stored.slice(0, -1)
+  const review = await world.service.integrationReview(world.ada, { integrationId: integration.integrationId })
+  const row = review.tools.find((t) => t.name === extra)
+  assert.equal(row.added, true)
+  assert.deepEqual(review.changed, [], 'nothing it was allowed changed')
+  const line = reviewHeadline(review)
+  assert.doesNotMatch(line, /Nothing changed/)
+  assert.match(line, new RegExp(`^New since you allowed these: ${row.title || row.name}\\. It runs only once you save\\.$`))
+  // with nothing new or changed, it says so
+  world.integrations.rows[0].tools = stored
+  assert.equal(reviewHeadline(await world.service.integrationReview(world.ada, { integrationId: integration.integrationId })), 'Nothing changed since you allowed these.')
 })
 
 test('disconnect: removed from every slate (waiting suggestions withdrawn), sign-in revoked, the row gone; removing from one slate signs nobody out', async () => {

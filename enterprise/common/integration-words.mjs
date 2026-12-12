@@ -48,6 +48,25 @@ export function toolSummary(integration) {
 }
 
 /**
+ * The first line of Review tools (integrations.review's answer): what is new or changed since this person
+ * allowed its tools. "Nothing changed" only when no tool is new or changed. review.changed names the tools
+ * they allowed that changed (those stop it working until they look again); a tool marked added is new since,
+ * and one marked changed that they had off changed too. A new tool runs only once they save.
+ */
+export function reviewHeadline(review) {
+  const tools = review?.tools || []
+  const label = (tool) => tool.title || tool.name
+  const allowedChanged = review?.changed || []
+  const added = tools.filter((tool) => tool.added).map(label)
+  const otherChanged = tools.filter((tool) => tool.changed && !allowedChanged.includes(tool.name)).map(label)
+  const parts = []
+  if (allowedChanged.length) parts.push(`Changed since you allowed them: ${allowedChanged.join(', ')}. Look at them again before it works anywhere.`)
+  if (added.length) parts.push(`New since you allowed these: ${added.join(', ')}. ${added.length === 1 ? 'It runs' : 'They run'} only once you save.`)
+  if (otherChanged.length) parts.push(`Also changed: ${otherChanged.join(', ')}.`)
+  return parts.length ? parts.join(' ') : 'Nothing changed since you allowed these.'
+}
+
+/**
  * Whether its owner can let it make changes too: { kind: 'allow', count } for changes its server
  * offers that its consent has off; { kind: 'address', address } when it is connected at its card's
  * read-only address (one more sign-in at the full one); else null. Destructive ones are never offered.
