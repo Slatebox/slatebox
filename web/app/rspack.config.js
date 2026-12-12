@@ -8,7 +8,15 @@ const escape = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // On the server, npm packages stay where Meteor's own bundler left them: required from
 // node_modules at run time. Bundled, native ones (sharp) and ones that require by expression
 // (express views, svgo) break; tree shaking only pays in the browser.
-const serverPackages = Object.keys(dependencies).map((name) => new RegExp(`^${escape(name)}(/|$)`))
+//
+// Only a package name or a subpath without a dot is left external. @meteorjs/rspack 3.0.0 tells
+// Meteor about each external by name and mistakes any name with a dot in its last part (opentype.js,
+// lodash.omit, slateboxjs/dist/BUILD.json) for a file: Meteor then leaves the package out of the
+// server's module tree and the require fails at boot ("Cannot find module 'opentype.js'"), which
+// stopped the enterprise code half-loaded. Those few are plain JavaScript or JSON: Rspack bundles them.
+const serverPackages = Object.keys(dependencies)
+  .filter((name) => !name.includes('.'))
+  .map((name) => new RegExp(`^${escape(name)}(/[^.]*)?$`))
 
 module.exports = defineConfig((Meteor) => ({
   module: {
@@ -28,4 +36,5 @@ module.exports = defineConfig((Meteor) => ({
     },
   },
   ...(Meteor.isServer ? Meteor.compileWithMeteor(serverPackages) : {}),
+  ...(Meteor.isServer ? { optimization: { minimize: false, concatenateModules: false } } : {}),
 }))
