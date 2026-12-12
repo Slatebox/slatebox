@@ -157,7 +157,7 @@
   },
   "meteor": {
     "mainModule": {
-      "client": "client/main.jsx",
+      "client": "client/boot.js",
       "server": "server/main.js"
     },
     "modern": false

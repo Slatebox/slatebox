@@ -48,9 +48,16 @@ export default function Library() {
   const [facets, setFacets] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // The counts (library.stats) decide the line under the title, the tabs and a phrase of the subtitle; the first list
+  // decides the category chips. The page draws once both are here, all at once: drawn in parts, each part pushed the
+  // chips and the search down as it came (CLS 0.11 on a phone, 2026-12-11).
+  const [statsSettled, setStatsSettled] = useState(false)
+  const [drawn, setDrawn] = useState(false)
   // the server's page of this library (its words in the HTML) gives way once the first list is here (page-drawn.mjs)
-  const listed = !loading || Boolean(error)
+  const listed = drawn || ((!loading || Boolean(error)) && statsSettled)
   useEffect(() => { if (listed) markPageDrawn() }, [listed])
+  // drawn once, it stays: a later list (a filter, Show more) changes the cards, never the page around them
+  useEffect(() => { if (listed) setDrawn(true) }, [listed])
   const asked = useRef(0)
   // Add to project: only for someone with a project they can add to (an editor or more), never on a phone.
   const drives = useEditableProjects()
@@ -64,7 +71,7 @@ export default function Library() {
     document.title = 'Library · Slatebox'
     return () => { document.title = before }
   }, [])
-  useEffect(() => { libraryApi.stats().then(setStats, () => setStats(null)) }, [])
+  useEffect(() => { libraryApi.stats().then(setStats, () => setStats(null)).finally(() => setStatsSettled(true)) }, [])
 
   const setFilters = useCallback((change) => {
     navigate({ search: galleryQuery({ ...readGalleryQuery(location.search), ...change }) }, { replace: true })
@@ -105,6 +112,9 @@ export default function Library() {
       setError(err?.reason || 'More could not be loaded.')
     } finally { setLoading(false) }
   }
+
+  // Until then the title alone, which stays where it is (the server's page covers this one meanwhile).
+  if (!listed) return <AppPage title="Library" />
 
   return (
     <AppPage
