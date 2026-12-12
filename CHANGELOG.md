@@ -20,6 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.23.0] - 2026-12-12
+
+### Added
+
+- **export:** exports skip legend cards and style art; content nits B25/B26 ([1317a1ed](https://github.com/Slatebox/slatebox/commit/1317a1edc519747da497ef2d3e1db709596ee32d))
+
+### Changed
+
+- **library:** library pictures draw a slice of 24 notes at a time (engine renderStill slice) ([0bfd9965](https://github.com/Slatebox/slatebox/commit/0bfd99651600e6552819e113c90be4db77e1bcf5))
+
+### Fixed
+
+- **boot:** a module missing under the enterprise code stops the boot by name (the Rspack "Cannot access before initialization" at server/actions/index.mjs) ([b98cf1cc](https://github.com/Slatebox/slatebox/commit/b98cf1cc511996aa953ba8e46219feae3f556046))
+- **boot:** the enterprise entry match no longer takes a package that only ends in enterprise/server ([77ee4bbe](https://github.com/Slatebox/slatebox/commit/77ee4bbe85b4c00e8b0c6bacb805ad499ebbceed))
+- **slatebox:** install the signed 2.22.0 image ([7b465fdd](https://github.com/Slatebox/slatebox/commit/7b465fddc647fe18f2e977a951100eedb6841803))
+
 ## [2.22.0] - 2026-12-12
 
 ### Changed
@@ -3378,7 +3394,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.22.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.23.0...HEAD
+[2.23.0]: https://github.com/Slatebox/slatebox/compare/v2.22.0...v2.23.0
 [2.22.0]: https://github.com/Slatebox/slatebox/compare/v2.21.0...v2.22.0
 [2.21.0]: https://github.com/Slatebox/slatebox/compare/v2.20.0...v2.21.0
 [2.20.0]: https://github.com/Slatebox/slatebox/compare/v2.19.0...v2.20.0
