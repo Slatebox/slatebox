@@ -24,13 +24,15 @@ release's highlights.
 
 ### Added
 
-- **growth:** adoption metrics: activated, agent-made slates opened, install_previewed ([f1578afe](https://github.com/Slatebox/slatebox/commit/f1578afe7b1cb7dcf3ee57ad8dc207eb3b66775c))
-- **agent-surface:** create_presentation from a topic or outline; one description; agent, not AI, in tool text ([51172f51](https://github.com/Slatebox/slatebox/commit/51172f51310f30848b2a0e7fe38c3c5796ccda21))
+- **telemetry:** the plan of an install sends `install_previewed` ([f1578afe](https://github.com/Slatebox/slatebox/commit/f1578afe7b1cb7dcf3ee57ad8dc207eb3b66775c))
+
+### Changed
+
+- **readme:** opens with one sentence on what Slatebox is ([51172f51](https://github.com/Slatebox/slatebox/commit/51172f51310f30848b2a0e7fe38c3c5796ccda21))
 
 ### Fixed
 
-- **slatebox:** install the signed 2.19.0 image; phone-create double-clicks open canvas, not the welcome card ([fd38453e](https://github.com/Slatebox/slatebox/commit/fd38453e0dc7d016ec51188671b8f620488b0066))
-- **slatebox:** install the signed 2.20.0 image ([169ef0a2](https://github.com/Slatebox/slatebox/commit/169ef0a28362ae908de19a87af5b082790394ebc))
+- **slatebox:** install the signed 2.20.0 image (2.19.0 was pinned in between and never released) ([fd38453e](https://github.com/Slatebox/slatebox/commit/fd38453e0dc7d016ec51188671b8f620488b0066), [169ef0a2](https://github.com/Slatebox/slatebox/commit/169ef0a28362ae908de19a87af5b082790394ebc))
 
 ## [0.6.0] - 2026-12-09
 
