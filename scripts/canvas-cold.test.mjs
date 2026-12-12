@@ -55,7 +55,7 @@ test('only a public slate with a real name has one: a private or unlisted slate 
   // the server appends it from the public slate's share text only, on the slate's own canvas address
   const startup = read('server/startup.js')
   assert.match(startup, /import \{ canvasShellHead, canvasShellHtml, canvasShellId \} from '\.\/first-load\/canvas-shell\.mjs'/)
-  assert.match(startup, /if \(pathType === 'canvas' && sharedText\?\.title && canvasShellId\(pathname\) === slateId\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(\) => null\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title, \{ board \}\)\)/)
+  assert.match(startup, /if \(pathType === 'canvas' && sharedText\?\.title && canvasShellId\(pathname\) === slateId\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title, \{ board \}\)\)/)
   // sharedText is the public-slate query's: isPublic, never private, never unlisted
   assert.match(startup, /\{ shareId: slateId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \}/)
   assert.match(startup, /const sharedText = shared && slateShareText\(shared\)/)
@@ -74,7 +74,7 @@ test('the name paints from the HTML, over the boot splash, within the public pag
   assert.deepEqual(verdict.problems, [])
   assert.ok(verdict.blocking.length <= 3)
   // the server asks for the face only with the shell
-  assert.match(read('server/startup.js'), /sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(\) => null\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title, \{ board \}\)\)/)
+  assert.match(read('server/startup.js'), /sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title, \{ board \}\)\)/)
 })
 
 test('the shell stays until the app has drawn the slate, and the app\'s header and dialogs stay above it', () => {

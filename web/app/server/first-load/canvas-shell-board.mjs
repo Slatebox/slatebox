@@ -15,6 +15,8 @@
 // (a creative model that fills the page) has none.
 //
 // MIT, runs without Meteor: server/startup.js reads the slate and canvas-shell.mjs draws what this returns.
+// a workshop board's rules, which drawing its notes needs (server/main.js loads them too)
+import 'slateboxjs/workshops/behaviour'
 import { publicSlate } from '../common/share-image.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'

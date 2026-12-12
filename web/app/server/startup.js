@@ -407,7 +407,7 @@ onPageLoad(async (sink) => {
     // largest paint is in the first HTML even on a slate with a large note. Read with the same public-slate rule.
     if (pathType === 'canvas' && sharedText?.title && canvasShellId(pathname) === slateId) {
       sink.appendToHead(canvasShellHead())
-      const board = await shellBoardOf(slateId).catch(() => null)
+      const board = await shellBoardOf(slateId).catch((error) => { console.error('[canvas-shell] first view', error?.message); return null })
       sink.appendToBody(canvasShellHtml(sharedText.title, { board }))
     }
   } else {
@@ -470,7 +470,7 @@ async function runLibraryMigration() {
 const heartbeat = createHeartbeat()
 const mongoWatch = createMongoWatch({
   ping: () => Slates.rawCollection().findOne({}, { projection: { _id: 1 } }),
-  log: (line) => console.error(line), // eslint-disable-line no-console
+  log: (line) => console.error(line),
   alert: (input) => import('./metering/meteor').then((meter) => meter.alert(input)),
 })
 
