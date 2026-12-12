@@ -3,9 +3,27 @@
 // are 32px, Play is 36px, the step counter is a small pill, and the gaps are 2px; if the row still does not fit (the
 // plan's "Use it" next to it), it wraps to a second row rather than running off the screen. Wider screens are unchanged.
 // The rules sit on the bar, so they size the presenter's own buttons too (PresentSlate.jsx renderCustomControls).
+//
+// On a touch phone the app's theme makes every button at least 44px each way (muiThemes.js PHONE_TAP, Apple's
+// guideline). That rule won over the bar's sizes: Play (36px wide, a circle) became a 36x44 oval and the 32px icons
+// grew to 44, which widened the row (v2.21.0 walk). On the bar the visual size stays (Play a 36px circle, the icons
+// 32px circles) and the finger's target is still 44px: an invisible ::before, centered on the button and 44px each
+// way, takes the tap for it (a pseudo-element's tap is its button's).
+//
+// The published deck's logo (top left, BasePresent.jsx) sat under the caption at 390 (the caption spans the screen
+// less 12px a side). captionPlaceSx keeps the caption clear of the logo on every width while the logo shows: the
+// caption is as wide as the screen less the logo's room, and centered on the screen when that leaves it clear.
 
 /** Below MUI's sm breakpoint (600px): theme.breakpoints.down('sm'). */
 export const PHONE_BAR = '@media (max-width: 599.95px)'
+
+/** A touch phone (muiThemes.js PHONE_TAP), where the theme's 44px minimum applies. */
+export const PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
+/** The finger's target on a touch phone, in px (muiThemes.js PHONE_TAP_MIN). */
+export const TAP = 44
+
+// A 44px target centered on a smaller button, which takes the button's taps and draws nothing.
+const tapArea = { content: '""', position: 'absolute', top: '50%', left: '50%', width: `${TAP}px`, height: `${TAP}px`, transform: 'translate(-50%, -50%)', borderRadius: '50%' }
 
 /** The bar's phone rules (an sx fragment, spread last). chrome: the style's player chrome (a pill), else null. */
 export function phoneBarSx(chrome = null) {
@@ -24,5 +42,26 @@ export function phoneBarSx(chrome = null) {
         width: 'auto', minWidth: 0, height: '28px', padding: '0 8px', fontSize: '12px', fontWeight: 700, borderRadius: '999px', whiteSpace: 'nowrap',
       },
     },
+    // A touch phone: the theme's 44px minimum gives way to the bar's sizes; the 44px target is the ::before.
+    [PHONE_TAP]: {
+      '& .MuiIconButton-root, & .sb-presentation-play': { minWidth: 0, minHeight: 0, position: 'relative', overflow: 'visible' },
+      '& .MuiIconButton-root::before, & .sb-presentation-play::before': tapArea,
+    },
   }
+}
+
+/** The published deck's logo box, top left of the stage (BasePresent.jsx): its place and width, in px. */
+export const LOGO = Object.freeze({ top: 10, left: 10, width: 50 })
+// The room the logo takes at the stage's left edge, with a gap after it.
+const LOGO_ROOM = LOGO.left + LOGO.width + 8
+
+/**
+ * Where the caption over the presenter sits (an sx fragment): 12px from each side, at most 900px wide, centered. With
+ * the logo shown it is as wide as the screen less the logo's room and 12px, and centered on the screen unless that
+ * would put it under the logo (then it starts just after the logo).
+ */
+export function captionPlaceSx(logoShown) {
+  if (!logoShown) return { left: '50%', transform: 'translateX(-50%)', width: 'min(900px, calc(100% - 24px))' }
+  const width = `min(900px, calc(100% - ${LOGO_ROOM + 12}px))`
+  return { left: `max(50%, calc(${LOGO_ROOM}px + ${width} / 2))`, transform: 'translateX(-50%)', width }
 }

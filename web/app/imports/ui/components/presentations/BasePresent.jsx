@@ -41,7 +41,7 @@ import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
 import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
-import { phoneBarSx } from './presenterBar.mjs'
+import { LOGO, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 
 const BasePresent = forwardRef(
@@ -703,18 +703,21 @@ const BasePresent = forwardRef(
   `
 
     const narrative = curPresentation.viewpoints?.[curPresentation.currentView]?.narrative || ''
+    // A published deck's logo, top left; the caption keeps clear of it (presenterBar.mjs captionPlaceSx).
+    const logoShown = !isEditable && !curPresentation.isEmbedded
     const { step, total } = stepOf(curPresentation.currentView, curPresentation.viewpoints)
 
     return (
       <>
         <style>{styles}</style>
-        {!isEditable && !curPresentation.isEmbedded && (
+        {logoShown && (
           <Box
+            className="sb-presentation-logo"
             sx={{
               position: 'absolute',
-              top: 10,
-              left: 10,
-              width: '50px',
+              top: LOGO.top,
+              left: LOGO.left,
+              width: `${LOGO.width}px`,
               backgroundColor: 'background.paper',
               borderRadius: '4px',
               opacity: 0.9,
@@ -1044,9 +1047,7 @@ const BasePresent = forwardRef(
             sx={{
               position: 'absolute',
               top: { xs: 8, sm: 12 },
-              left: '50%',
-              transform: 'translateX(-50%)',
-              width: 'min(900px, calc(100% - 24px))',
+              ...captionPlaceSx(logoShown),
               boxSizing: 'border-box',
               pointerEvents: 'none',
               bgcolor: dress ? dress.caption.panel : 'background.paper',

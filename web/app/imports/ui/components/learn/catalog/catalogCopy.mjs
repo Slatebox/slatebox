@@ -6,6 +6,8 @@ import { SHELF_IDS, SHELVES, cardLine, continueLine } from '../../../../api/comm
 export { cardLine, continueLine }
 
 export const PAGE_TITLE = 'Courses'
+// The document's <title>, as Library · Slatebox and My courses · Slatebox name theirs (the server sends it too).
+export const DOC_TITLE = `${PAGE_TITLE} · Slatebox`
 export const PAGE_LINE = 'Short courses anyone can take, free. Each one is a guided story with questions along the way, and a badge you can share when you finish.'
 export const SEARCH_LABEL = 'Search courses'
 export const EMPTY_ALL = 'No public courses yet.'

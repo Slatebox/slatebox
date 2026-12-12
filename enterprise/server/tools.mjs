@@ -221,8 +221,11 @@ export function capabilitySummary(tools) {
   const lookups = tools.filter((tool) => tool.group === 'lookup')
   const changes = tools.filter((tool) => tool.group === 'change')
   // By the tool's own name and title first; its description only when those say nothing.
+  // A tool named for SVG answers with SVG pictures, which never come in (result-pictures.mjs: SVG can carry script):
+  // it said "draws notes and lines on the slate" (v2.21.0 walk), which it does not. Its words still land as notes.
   const kinds = [
-    [/diagram|draw|chart|excalidraw|svg|mermaid|sketch/, 'draws notes and lines on the slate'],
+    [/svg/, 'adds notes; its SVG pictures are left out'],
+    [/diagram|draw|chart|excalidraw|mermaid|sketch/, 'draws notes and lines on the slate'],
     [/search|find|lookup|query|research|fetch|read/, 'adds notes with sources'],
     [/image|picture|photo/, 'adds picture notes'],
   ]
