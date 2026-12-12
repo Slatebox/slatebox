@@ -10,16 +10,19 @@ import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
-import { liveLink } from '../../api/common/first-slate-route.mjs'
+import { goalLink, liveLink } from '../../api/common/first-slate-route.mjs'
 
 // A blank slate: "Create slate" for someone who has answered the first run (or a member), and the first
-// run's "Start with an empty slate" (?empty=1) and "Browse all boards" (?library=1: the library opens).
+// run's "Start with an empty slate" (?empty=1), "Browse all boards" (?library=1: the library opens) and a goal's link
+// (?goal=presentation: Ask Slatebox opens on that goal's question, first-slate-route.mjs goalLink).
 export default function GetStarted() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const library = params.get('library') === '1'
   // /new?live=start or ?live=zoom (growth tick 46): the new slate opens Listen to a call (the canvas's own ?live=)
   const live = liveLink(`?${params.toString()}`)
+  // /new?empty=1&goal=presentation (the start page's Make a presentation tile): Ask Slatebox opens on that goal's question
+  const goal = goalLink(`?${params.toString()}`)
   const setPrompt = useSetAtom(initialPrompt)
   const setAIContext = useSetAtom(createSlateWithAIContent)
   const loggingIn = useTracker(() => Meteor.loggingIn(), [])
@@ -40,10 +43,11 @@ export default function GetStarted() {
       if (!active) return
       setPrompt('')
       setAIContext(null)
-      navigate(`/canvas/${shareId}${live ? `?live=${live}` : ''}`, { replace: true, ...(library && { state: { openLibrary: true } }) })
+      const state = goal ? { openGoal: goal } : library ? { openLibrary: true } : null
+      navigate(`/canvas/${shareId}${live ? `?live=${live}` : ''}`, { replace: true, ...(state && { state }) })
     }).catch(() => { if (active) setError('Could not open the board. Try again.') })
     return () => { active = false }
-  }, [loggingIn, navigate, retry, setPrompt, setAIContext, library, live])
+  }, [loggingIn, navigate, retry, setPrompt, setAIContext, library, live, goal])
 
   if (!error) return <Box component="main"><SlateLoading /></Box>
   return <Box component="main" sx={{ minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', p: 3,

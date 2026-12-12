@@ -417,7 +417,7 @@ function rightPlacements(workshop, keys) {
 }
 
 /** The library seeded through the real publisher; enrollments with real progress, attempts and certificates (unsigned). */
-async function finishWorld(entry) {
+async function finishWorld(entry, { funnel = null } = {}) {
   const t = await certificateWorld({ signing: false })
   const now = t.clock.now
   const slates = store(); const events = store(); const access = store(); const presentations = store()
@@ -431,13 +431,14 @@ async function finishWorld(entry) {
   let n = 0
   const report = await seedCoursePack({ items, versions, events: store(), secrets, newId: () => 'e' + (n += 1), now, courses: [entry], publisher })
   assert.deepEqual(report.failed, [])
+  const enrollments = store()
   const svc = createEnrollments({
-    enrollments: store(), responses: store(), items, versions, secrets, progress: t.learn.progress, attempts: t.learn.attempts,
+    enrollments, responses: store(), items, versions, secrets, progress: t.learn.progress, attempts: t.learn.attempts,
     certificates: t.learn.certificates, buildStore: store(), grade: { read: readPlacements, quiz: gradeQuiz }, isReviewer: async () => false,
-    now, appOrigin: () => 'https://app.example', presentations, compiledFallback: createCompiledFallback({ courses: [entry] }),
+    now, appOrigin: () => 'https://app.example', presentations, compiledFallback: createCompiledFallback({ courses: [entry] }), funnel,
   })
   const stepSlate = (shareId) => readStepSlate({ findSlate: async (id) => slates.docs.find((d) => d.shareId === id) || null, canRead: async () => true }, { shareId })
-  return { t, svc, stepSlate, presentations }
+  return { t, svc, stepSlate, presentations, enrollments }
 }
 
 /**
@@ -604,4 +605,89 @@ test('coming back mid-way: learn.course and learn.myEnrollments count the stops 
   assert.deepEqual(annState.enrollment.finish, { left: stopsToFinish(full.steps, off), run: 'full' })
   const [annCard] = continueEntries((await w.svc.mine(ann)).courses)
   assert.equal(annCard.to, `/library/${SEC.slug}/play`)
+})
+
+// ---- 7. which run an enrollment played (posture 2026-12-13, fun P2-5 / edges C10) ---------------------------------------
+// The quickFirst keep-or-revert rule ("10% reach the quick-run finale") had to guess the run from the stops seen.
+
+test('runFields: a new enrollment keeps its run; a quick one stays quick and gains full: true going on; no run changes nothing', async () => {
+  const { runFields } = await import('../web/app/server/learn/enrollments.mjs')
+  assert.deepEqual(runFields(null, 'quick'), { run: 'quick' })
+  assert.deepEqual(runFields({}, 'full'), { run: 'full' })
+  assert.deepEqual(runFields({ run: 'quick' }, 'full'), { full: true })
+  assert.equal(runFields({ run: 'quick', full: true }, 'full'), null)
+  assert.equal(runFields({ run: 'quick' }, 'quick'), null)
+  assert.equal(runFields({ run: 'full' }, 'quick'), null, 'a full-course starter is never relabeled quick')
+  for (const none of [null, undefined, '', 'fast', 42]) assert.equal(runFields({}, none), null, String(none))
+})
+
+test('a ?run=quick start stores run: quick, its finale counts course-quick-finale once, and going on in the full course keeps it with full: true', async () => {
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const itemId = COURSE_PACK_PREFIX + SEC.slug
+  const counted = []
+  const w = await finishWorld(SEC, { funnel: (accountId, step, kind) => { counted.push([accountId, step, kind]) } })
+  const doc = (userId) => w.enrollments.docs.find((row) => row.userId === userId || row.guestId === userId)
+  const quickSteps = () => counted.filter(([, step]) => step === 'course-quick-finale')
+  const hal = { kind: 'person', userId: 'hal' }
+  const state = await w.svc.enroll(hal, { itemId: SEC.slug, run: 'quick' })
+  assert.equal(doc('hal').run, 'quick')
+  assert.equal(doc('hal').full, undefined)
+  const full = state.slates.tour
+  const quick = quickTour(full, state.script)
+  const finale = quick.steps.at(-1)
+  assert.equal(finale.quickFinale, true)
+  // the run's stops before its finale, said as the quick run: nothing counted yet
+  for (const stop of quick.steps.slice(0, -1)) await w.svc.step(hal, { itemId, stepId: stop.id, stopId: stop.id, run: 'quick' }).catch(() => null)
+  assert.deepEqual(quickSteps(), [])
+  // the finale, as the player saves it (2026-12-13): counted for this learner and course, as its library item id
+  await w.svc.step(hal, { itemId, stepId: finale.id, stopId: finale.id, run: 'quick' })
+  assert.deepEqual(quickSteps(), [['hal', 'course-quick-finale', itemId]])
+  assert.equal(doc('hal').run, 'quick')
+  // a heartbeat or a leave on the finale is no second count (the funnel also keeps it once per account and course)
+  await w.svc.step(hal, { itemId, stepId: finale.id, stopId: finale.id, run: 'quick', event: 'stay' })
+  assert.equal(quickSteps().length, 1)
+  // Continue the full course (a new page: learn.enroll with run full): still quick, now full: true
+  await w.svc.enroll(hal, { itemId: SEC.slug, run: 'full' })
+  assert.equal(doc('hal').run, 'quick')
+  assert.equal(doc('hal').full, true)
+  // the full course's own finale is not the quick run's
+  await w.svc.step(hal, { itemId, stepId: finale.id, stopId: finale.id, run: 'full' })
+  assert.equal(quickSteps().length, 1)
+
+  // a quick starter who goes on through a full-course stop (no new enroll) is marked full there too
+  const ivy = { kind: 'guest', userId: 'ivy-guest' }
+  await w.svc.enroll(ivy, { itemId: SEC.slug, run: 'quick' })
+  const lesson = full.steps.find((stop) => stop.kind === 'exhibit' && !quick.steps.some((q) => q.id === stop.id))
+  assert.ok(lesson, 'a stop of the full course outside the quick run')
+  await w.svc.step(ivy, { itemId, stepId: lesson.id, stopId: lesson.id, run: 'full' })
+  assert.equal(doc('ivy-guest').run, 'quick')
+  assert.equal(doc('ivy-guest').full, true)
+
+  // a full-course start is run full; an agent's quick finale is never a learner's
+  const jo = { kind: 'person', userId: 'jo' }
+  await w.svc.enroll(jo, { itemId: SEC.slug, run: 'full' })
+  assert.equal(doc('jo').run, 'full')
+  const bot = { kind: 'agent', userId: 'kim' }
+  await w.svc.enroll(bot, { itemId: SEC.slug })
+  assert.equal(doc('kim').run, undefined, 'an agent names no run')
+  await w.svc.step(bot, { itemId, stepId: finale.id, stopId: finale.id, run: 'quick' })
+  assert.equal(quickSteps().length, 1)
+})
+
+test('the player says its run: enroll with run quick or full, each move with the run it plays', () => {
+  const page = read('web/app/imports/ui/pages/CoursePlayer.jsx')
+  assert.match(page, /const run = recallDay \? \{\} : \{ run: quick \? 'quick' : 'full' \}\n\s*let taken = await learnApi\.player\.enroll\(\{ itemId: slug, \.\.\.run \}\)/)
+  assert.match(page, /learnApi\.player\.enroll\(\{ itemId: slug, latest: true, \.\.\.run \}\)/)
+  const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /const run = quickRun \? 'quick' : 'full'/)
+  assert.match(player, /learnApi\.player\.step\(\{ \.\.\.input, run \}\)/)
+})
+
+test('course-quick-finale is a course side step: labeled, kept once per account per course under the course\'s id', async () => {
+  const { COURSE_QUICK_STEPS, COURSE_QUICK_LABELS, SIDE_STEPS, STEPS } = await import('../web/app/imports/api/common/growth.mjs')
+  assert.deepEqual(COURSE_QUICK_STEPS, ['course-quick-finale'])
+  assert.ok(SIDE_STEPS.includes('course-quick-finale') && !STEPS.includes('course-quick-finale'))
+  assert.doesNotMatch(COURSE_QUICK_LABELS['course-quick-finale'], /\bAI\b/)
+  const core = read('web/app/server/growth/funnel-core.mjs')
+  assert.match(core, /if \(COURSE_STEPS\.includes\(step\) \|\| COURSE_QUICK_STEPS\.includes\(step\)\) \{\n\s*const course = courseStepKind\(kind\)/)
 })

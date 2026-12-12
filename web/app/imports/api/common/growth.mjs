@@ -292,6 +292,12 @@ export const COURSE_STEP_LABELS = Object.freeze({
   'course-finish': 'Finished a course',
   'certificate-issued': 'Earned a course certificate',
 })
+// The quick run's finale reached (posture 2026-12-13, fun P2-5 / edges C10): the quickFirst keep-or-revert rule reads how
+// many learners finish the quick run, which course-finish cannot say (the badge needs the full course). Counted by the
+// server (enrollments.mjs step) when a learner playing the quick run opens its finale; once per account per course, its
+// kind the course's library item id, as the course steps.
+export const COURSE_QUICK_STEPS = Object.freeze(['course-quick-finale'])
+export const COURSE_QUICK_LABELS = Object.freeze({ 'course-quick-finale': 'Finished a course\'s quick run' })
 /** The kind a project course's certificate is kept under (a project id names a team's own drive: never kept). */
 export const PROJECT_COURSE_KIND = 'project'
 const COURSE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
@@ -481,7 +487,7 @@ export const ACTIVATION_STEP_LABELS = Object.freeze({ activated: 'Made a slate w
 
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

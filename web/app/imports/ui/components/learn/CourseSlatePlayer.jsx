@@ -196,8 +196,11 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // included (2026-12-13): a learner who finished the run is then told the full course's stops to the finish, and
   // Continue where you left off opens the first stop the badge needs (course-quick-resume.mjs quickResume, finishLeft),
   // never the full course's last stop or the quick run's finale again.
+  // the run is said with each move: the server counts the quick run's finale (course-quick-finale) and marks a quick
+  // starter's enrollment full once they play on in the full course (enrollments.mjs runFields)
+  const run = quickRun ? 'quick' : 'full'
   const saveAll = useMemo(() => (recalling ? null : courseSaver({
-    call: async (input) => { const out = await learnApi.player.step(input); heard(out); return out },
+    call: async (input) => { const out = await learnApi.player.step({ ...input, run }); heard(out); return out },
     itemId, tour, stepIds: script.steps.map((s) => s.id),
     // the script step a stop stands for is read in the course's own order (the warm-up plays first here, not there)
     order: state.slates.tour,
@@ -208,7 +211,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       if (!ctl || ctl.index?.() !== index || !bar || bar.beats < 2) return null
       return bar.id || null
     },
-  })), [itemId, tour, script, heard, recalling, state.slates.tour])
+  })), [itemId, tour, script, heard, recalling, state.slates.tour, run])
   const save = saveAll
 
   const isMet = useCallback((stop) => {

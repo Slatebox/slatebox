@@ -1692,7 +1692,8 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
   const overview = partSteps(input?.overview?.steps, { sources, eraId: 'opening', part: 'overview', read: 'overview' })
   dropped.push(...overview.dropped)
   const disclaimer = disclaimerChapter(sensitive)
-  if (disclaimer || overview.steps.length) parts.push({ sectionId: 'overview', kind: 'overview', title: 'Overview', era: { id: 'opening', title: words(input?.title, SCRIPT_LIMITS.title) || 'The course', span: '', palette: { ...ERA_PALETTES.opening } }, steps: [...(disclaimer ? [disclaimer] : []), ...overview.steps] })
+  // the overview opens on a board (withWarmUp: the agent's own, else the warm-up), so the length and every fix count it
+  parts.push({ sectionId: 'overview', kind: 'overview', title: 'Overview', era: { id: 'opening', title: words(input?.title, SCRIPT_LIMITS.title) || 'The course', span: '', palette: { ...ERA_PALETTES.opening } }, steps: withWarmUp([...(disclaimer ? [disclaimer] : []), ...overview.steps]) })
   list(input?.sections).slice(0, PUBLIC_BUILD_LIMITS.sections[1]).forEach((raw, i) => {
     if (!plain(raw)) return
     const sectionId = `s${i + 1}`
@@ -1712,21 +1713,37 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
   return { title: words(input?.title, SCRIPT_LIMITS.title) || 'A short course', summary: words(input?.summary, 300), badgeName: words(input?.badgeName, 80), parts, dropped }
 }
 
-/** The kinds of the opening's own warm-up: a poll or a where-you-stand spectrum, answered by anyone, never scored. */
-const WARM_UP_KINDS = new Set(['poll', 'spectrum'])
+/**
+ * The kinds the opening may already start on: a poll, a where-you-stand spectrum, a guess. Anyone answers them and they
+ * are never scored (course-quality.mjs openingBeatItem's fixHint names the spectrum and the prediction).
+ */
+const WARM_UP_KINDS = new Set(['poll', 'spectrum', 'predict'])
 
 /**
- * The warm-up a course opens on when its steps have none (edges A4): a "Before we start" spectrum, the shape the library
- * courses open with (course-opening.mjs warmUpStop), after the leading chapters. → { at, step }, or null when the
- * first thing after the chapters is already a poll or a spectrum. Pure.
+ * The warm-up a course opens on when its steps have none (edges A4, 2026-12-13): the catalog bar (course-quality.mjs
+ * 'opening-beat') asks for a board anyone can answer in the first two stops a learner plays, and the agent's draft often
+ * opened on chapters alone, so a course built here could never be listed. A "Before we start" spectrum (where do you
+ * stand), the shape the library courses open with (course-opening.mjs warmUpStop), after the opening's leading chapters
+ * (the disclaimer stays first). → { at, step }, or null when the first thing after those chapters is already a poll,
+ * a spectrum or a guess. Pure.
  */
 export function warmUpStep(steps, opening = null) {
+  const all = list(steps)
+  const era = opening?.id || 'opening'
   let at = 0
-  while (at < steps.length && steps[at]?.kind === 'chapter') at += 1
-  if (WARM_UP_KINDS.has(steps[at]?.kind) || steps.some((s) => s?.id === 'overview-warmup')) return null
+  while (at < all.length && all[at]?.kind === 'chapter' && (all[at]?.era == null || all[at].era === era)) at += 1
+  if (WARM_UP_KINDS.has(all[at]?.kind) || all.some((s) => s?.id === 'overview-warmup')) return null
   const topic = opening?.title && opening.title !== 'The course' ? opening.title : ''
   const prompt = words(topic ? `Before we start: how much do you already know about ${topic}?` : 'Before we start: how much do you already know about this?', SCRIPT_LIMITS.prompt)
-  return { at, step: { id: 'overview-warmup', kind: 'spectrum', era: opening?.id || 'opening', title: 'Where do you stand?', interactionId: 'overview-warmup', teaches: 'stance', prompt, labels: ['Just starting', 'I know it well'] } }
+  return { at, step: { id: 'overview-warmup', kind: 'spectrum', era, title: 'Where do you stand?', interactionId: 'overview-warmup', teaches: 'stance', prompt, labels: ['Just starting', 'I know it well'] } }
+}
+
+/** The steps with warmUpStep's board put in, or the same array when the opening already starts on one. Pure. */
+export function withWarmUp(steps, opening = null) {
+  const warm = warmUpStep(steps, opening)
+  if (!warm) return steps
+  const all = list(steps)
+  return [...all.slice(0, warm.at), warm.step, ...all.slice(warm.at)]
 }
 
 /**

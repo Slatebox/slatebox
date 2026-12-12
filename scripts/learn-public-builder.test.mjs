@@ -1605,6 +1605,36 @@ test('"yes" improves the course: the offered changes are made as revisions of th
   await assert.rejects(w.builder.improve(ann, { draftId: draft.draftId }), (e) => e.status === 409 && e.code === 'nothing_to_improve')
 })
 
+// edges A4 (2026-12-13): the catalog bar asks for an answerable board in the first two stops played (opening-beat), and
+// the agent's draft often opened on chapters alone, so a course built here could never be listed
+test('a built course opens on a warm-up board even when the agent wrote none: opening-beat passes and the course meets the bar', async () => {
+  const bare = structuredClone(SHORT_DRAFT)
+  bare.overview.steps = bare.overview.steps.filter((step) => step.kind === 'chapter')
+  const w = world({ draft: bare, review: reviewOf, revise: reviseOf, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(itemOf(draft, 'opening-beat')?.pass, true, JSON.stringify(itemOf(draft, 'opening-beat')))
+  const out = await w.builder.improve(ann, { draftId: draft.draftId })
+  assert.equal(itemOf(out, 'opening-beat').pass, true)
+  assert.equal(out.improved.after.meetsBar, true, JSON.stringify(out.quality.items.filter((i) => !i.pass)))
+  // the board is the unscored warm-up, after the opening's chapter, never a question with an answer
+  const { warmUpStep, withWarmUp } = await import('../web/app/server/learn/public-builder.mjs')
+  const board = warmUpStep([{ id: 'overview-1', kind: 'chapter', era: 'opening' }]).step
+  assert.equal(board.kind, 'spectrum')
+  assert.equal(board.answer, undefined)
+  assert.doesNotMatch(`${board.title} ${board.prompt} ${board.labels.join(' ')}`, /\bAI\b|[A-Z]{4,}/)
+  const chapter = { id: 'overview-1', kind: 'chapter', era: 'opening' }
+  const lesson = { id: 's1-1', kind: 'chapter', era: 's1' }
+  assert.deepEqual(withWarmUp([chapter, lesson]).map((step) => step.id), ['overview-1', 'overview-warmup', 's1-1'])
+  assert.deepEqual(withWarmUp([lesson]).map((step) => step.id), ['overview-warmup', 's1-1'], 'no overview: the warm-up still opens the course')
+  const poll = { id: 'overview-2', kind: 'poll', era: 'opening' }
+  const steps = [chapter, poll, lesson]
+  assert.equal(withWarmUp(steps), steps, 'an opening with its own board is left as it was')
+  const guess = { id: 'overview-3', kind: 'predict', era: 'opening' }
+  assert.equal(withWarmUp([chapter, guess, lesson]).length, 3, 'a guess is a warm-up too')
+})
+
 test('improve keeps to the build\'s spending limit: a change starts only with room for it and the review after it', async () => {
   // a TEST walk (2026-12-06) saw improve rounds run a guest's build past its cap ($0.775 of $0.75)
   const w = world({ draft: SHORT_DRAFT, review: reviewOf, revise: reviseOf, tiers: { ann: 'member' } })

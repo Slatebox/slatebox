@@ -609,7 +609,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const say = value => { setView(null); suggest({text:value}) }
   useEffect(() => {
     if(!library) return
-    if(library.add) addEntry(library.add)
+    // a goal's link (/new?empty=1&goal=presentation): its question is Slatebox's first turn, the box waits for the topic
+    const linked=library.goal ? startGoal(library.goal) : null
+    if(linked?.kind==='ask') { setView(null); askGoal(linked) }
+    else if(library.add) addEntry(library.add)
     else browse(library.start ?? {})
   }, [library?.nonce])
   // An agent starter picked on this slate (AgentStarters.jsx): sent to Slatebox as it stands, once nothing waits.

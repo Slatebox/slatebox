@@ -67,9 +67,12 @@ export default function CoursePlayer() {
     let gone = false
     setFailure(null)
     ;(async () => {
-      let taken = await learnApi.player.enroll({ itemId: slug })
+      // the run this opening plays is kept on the enrollment (enrollments.mjs runFields: quick, then full: true if they go
+      // on); a quick recall plays neither and says none
+      const run = recallDay ? {} : { run: quick ? 'quick' : 'full' }
+      let taken = await learnApi.player.enroll({ itemId: slug, ...run })
       // an enrollment on a version from before its slates moves to the latest (its place comes along)
-      if (coursePlayable(taken) === 'latest') taken = await learnApi.player.enroll({ itemId: slug, latest: true })
+      if (coursePlayable(taken) === 'latest') taken = await learnApi.player.enroll({ itemId: slug, latest: true, ...run })
       if (gone) return
       if (coursePlayable(taken) !== 'play') { setFailure(UNAVAILABLE); return }
       setUpdated(Boolean(taken.updatedFrom))

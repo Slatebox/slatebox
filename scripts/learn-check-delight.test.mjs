@@ -337,6 +337,65 @@ test('a first board landing sweeps across it with a small burst; reduced motion 
   }
 })
 
+// posture 2026-12-13, fun P2-1: the first-board cheer was data only (no code played it); a guest's first board landed
+// with nothing
+test('the first board plays its cheer: some page under imports/ui imports cheer and calls it with first-board landed', async () => {
+  const { readdirSync, statSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const root = new URL('../web/app/imports/ui/', import.meta.url).pathname
+  const files = []
+  const walk = (dir) => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) walk(path); else if (/\.(?:jsx?|mjs)$/.test(name)) files.push(path) } }
+  walk(root)
+  const callers = files.filter((path) => {
+    const text = readFileSync(path, 'utf8')
+    return /import \{[^}]*\bcheer\b[^}]*\} from '[^']*delight\/cheer'/.test(text) && /cheer\('first-board', 'landed'/.test(text)
+  })
+  assert.ok(callers.length >= 1, 'a caller of cheer(\'first-board\', \'landed\')')
+  // the canvas plays it once the board is drawn, once per slate in this tab, with the board's parts as the sweep's path
+  const canvas = src('ui/pages/Canvas.jsx')
+  // only the slate's owner (a teammate opening an unchanged first board later hears nothing)
+  assert.match(canvas, /const firstBoardMine = Boolean\(nativeBoard\?\.userId && nativeBoard\.userId === Meteor\.userId\(\)\)/)
+  assert.match(canvas, /const firstBoardDrawn = Boolean\(boardLoaded && !asEmbed && firstBoardMine && \(workshopSlate \? workshop\.ready : !creativeKind\)\)/)
+  assert.match(canvas, /if \(!firstBoardDrawn \|\| !firstBoardDue\(nativeBoard\)\) return undefined/)
+  assert.match(canvas, /if \(!engine \|\| !claimFirstBoard\(sessionStore\(\), id\)\) return/)
+  assert.match(canvas, /cheer\('first-board', 'landed', \{ engine, pathIds, laneNodeId: pathIds\[0\] \?\? null, reason: 'landed' \}\)/)
+  // reduced motion: the kit's still form, with the board's own words
+  const kit = src('ui/delight/index.js')
+  assert.match(kit, /const use = prefersReducedMotion\(\) \? stillPlan\(plan\) : plan/)
+  assert.match(kit, /landed: '✓ Your board is ready'/)
+})
+
+test('a first board: due only on a first-run slate nobody has changed, cheered once per slate in a tab, swept across its lanes', async () => {
+  const { FIRST_BOARD_KEY, HOW_NOTE, claimFirstBoard, firstBoardDue, firstBoardPath } = await import('../web/app/imports/api/common/first-board-cheer.mjs')
+  const { HOW_NOTE_ID } = await import('../web/app/server/first-slate-board.mjs')
+  assert.equal(HOW_NOTE, HOW_NOTE_ID, 'the how-it-works note is never in the sweep')
+  const firstRun = { key: 'retro', v: 1 }
+  const note = (id) => ({ options: { id } })
+  // a workshop board: until its creative revision moves
+  assert.equal(firstBoardDue({ options: { firstRun }, creative: { revision: 0 } }), true)
+  assert.equal(firstBoardDue({ options: { firstRun }, creative: { revision: 3 } }), false)
+  assert.equal(firstBoardDue({ options: {}, creative: { revision: 0 } }), false, 'not a first-run slate')
+  // a drawing: two notes or more besides the how-it-works note, never saved again
+  assert.equal(firstBoardDue({ options: { firstRun }, nodes: [note(HOW_NOTE), note('a'), note('b')] }), true)
+  assert.equal(firstBoardDue({ options: { firstRun }, revision: 2, nodes: [note('a'), note('b')] }), false)
+  assert.equal(firstBoardDue({ options: { firstRun }, nodes: [note(HOW_NOTE), note('words')] }), false, 'their words as one note are not a board')
+  assert.equal(firstBoardDue(null), false)
+  // the sweep: a board's lanes in order, else the drawing's notes, never the how note, at most eight
+  const lanes = { lanes: [{ id: 'start' }, { id: 'stop' }, { id: 'keep' }] }
+  assert.deepEqual(firstBoardPath({}, { model: lanes, laneName: (id) => 'lane-' + id }), ['lane-start', 'lane-stop', 'lane-keep'])
+  assert.deepEqual(firstBoardPath({ nodes: [note(HOW_NOTE), note('a'), note('b')] }), ['a', 'b'])
+  assert.equal(firstBoardPath({ nodes: Array.from({ length: 12 }, (_, i) => note('n' + i)) }).length, 8)
+  // once per slate in this tab; blocked storage plays nothing rather than on every reload
+  const rows = new Map()
+  const storage = { getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => rows.set(key, value) }
+  assert.equal(claimFirstBoard(storage, 'abc'), true)
+  assert.equal(claimFirstBoard(storage, 'abc'), false, 'a reload')
+  assert.equal(claimFirstBoard(storage, 'xyz'), true, 'another slate')
+  assert.equal(rows.get(FIRST_BOARD_KEY + 'abc'), '1')
+  assert.equal(claimFirstBoard({ getItem: () => { throw new Error('blocked') } }, 'abc'), false)
+  assert.equal(claimFirstBoard(null, 'abc'), false)
+})
+
 test('a quick poll and a confidence scale are known by their board: a tally rule and no answer key', () => {
   assert.equal(delightKindOf(catalogPreset('quick-poll')), 'poll')
   assert.equal(delightKindOf(catalogPreset('confidence-scale')), 'rating')

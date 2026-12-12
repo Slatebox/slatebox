@@ -5847,6 +5847,8 @@ declare namespace slatebox.learn {
     beat?: string | null;
     /** (default "open") */
     event?: "open" | "stay" | "leave";
+    /** Which run you are playing: quick (the quick run, ?run=quick) or full (the full course). Kept on your enrollment: an enrollment started in the quick run stays quick and is marked full once you go on in the full course. Leave it out to change nothing. */
+    run?: "quick" | "full";
   }): Promise<({
     stepId: string;
     stopId?: string;
@@ -5887,6 +5889,8 @@ declare namespace slatebox.learn {
     itemId: string;
     /** Move to the latest published version. (default false) */
     latest?: boolean;
+    /** Which run you are playing: quick (the quick run, ?run=quick) or full (the full course). Kept on your enrollment: an enrollment started in the quick run stays quick and is marked full once you go on in the full course. Leave it out to change nothing. */
+    run?: "quick" | "full";
   }): Promise<({
     item: {
       id: string;
