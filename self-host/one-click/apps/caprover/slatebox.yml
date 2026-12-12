@@ -18,7 +18,7 @@ caproverOneClickApp:
   variables:
     - id: $$cap_slatebox_version
       label: Slatebox version
-      defaultValue: "2.19.0"
+      defaultValue: "2.20.0"
       description: The image tag. Releases are listed at https://github.com/Slatebox/slatebox/pkgs/container/slatebox
       validRegex: /^([^\s^\/])+$/
   instructions:
