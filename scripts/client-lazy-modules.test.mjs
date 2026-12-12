@@ -86,7 +86,8 @@ test("the shell imports each Material UI component and icon by its own path, nev
 test("the canvas, My Slates, the toolbar and a brief's slate load with import(), fetched at start where a slate opens", () => {
   const routes = readFileSync(join(app, "imports/ui/SBRoutes.jsx"), "utf8");
   assert.match(routes, /^const MySlates = lazy\(\(\) => import\('\.\/pages\/MySlates'\)\)$/m);
-  assert.match(routes, /^const Canvas = lazy\(\(\) => import\('\.\/pages\/Canvas'\)\)$/m);
+  // the canvas runs in slices once fetched (sliced-import-meteor.js), its literal import() beside it
+  assert.match(routes, /^const Canvas = lazy\(\(\) => slicedImport\(module, '\.\/pages\/Canvas', \(\) => import\('\.\/pages\/Canvas'\)\)\)$/m);
   assert.doesNotMatch(routes, /^import (MySlates|Canvas) from/m);
   const main = readFileSync(join(app, "imports/ui/Main.jsx"), "utf8");
   assert.match(main, /^const CanvasToolbarChunk = lazy\(\(\) => import\('\.\/components\/CanvasToolbar'\)\)$/m);

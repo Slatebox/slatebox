@@ -16,6 +16,7 @@ import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
 import { newShellHead, newShellHtml, servesNewShell } from './first-load/new-shell.mjs'
+import { canvasShellHead, canvasShellHtml, canvasShellId } from './first-load/canvas-shell.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
@@ -398,6 +399,12 @@ onPageLoad(async (sink) => {
     }
     if (!presentation) {
       appendDefaults(sink)
+    }
+    // A public slate's name over a quiet board, painted from the HTML while the app and the canvas download (hidden once
+    // the app has drawn the slate): server/first-load/canvas-shell.mjs. Never a private or unlisted slate's name.
+    if (pathType === 'canvas' && sharedText?.title && canvasShellId(pathname) === slateId) {
+      sink.appendToHead(canvasShellHead())
+      sink.appendToBody(canvasShellHtml(sharedText.title))
     }
   } else {
     appendDefaults(sink)

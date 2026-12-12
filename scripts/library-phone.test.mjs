@@ -156,7 +156,7 @@ test('the item page on a phone: a copy of every kind, the deep link runs there, 
   assert.match(page, /if \(automatedBrowser\(\)\) return[\s\S]{0,700}if \(!item \|\| !copyAsked\.current\) return/)
   // a component on a phone: Open a copy, straight to a new slate (use(null), no slate picker), no Branch off
   assert.match(page, /item\.kind === 'component' && !phonePlan \? \([\s\S]{0,200}setPicking\(true\)/)
-  assert.match(page, /onClick=\{\(\) => use\(null\)\} disabled=\{busy\} data-library-use>\{busy \? 'Opening…' : \(phonePlan\?\.action \|\| actionLabel\(item\.kind\)\)\}/)
+  assert.match(page, /onClick=\{\(\) => use\(null\)\} \{\.\.\.warmCanvasProps\} disabled=\{busy\} data-library-use>\{busy \? 'Opening…' : \(phonePlan\?\.action \|\| actionLabel\(item\.kind\)\)\}/)
   assert.match(page, /\{item\.kind === 'component' && !phonePlan && \(\s*<Button[^\n]*CallSplitIcon/)
   // Add to project stays off a phone
   assert.match(page, /drives\?\.length > 0 && !phoneView && \(/)

@@ -8,6 +8,18 @@ import { browserPause, runInSlices } from './boot-slices.mjs'
 import { importInSlices } from './sliced-import.mjs'
 
 const watchers = new Set()
+// Everything fetched since rememberFetches() was first called, by absolute id: a chunk fetched at start is installed
+// before its page asks for it, so its modules are read from here when it is imported (sliced-import.mjs `known`).
+const remembered = {}
+let remembering = false
+
+/** From now on, every fetch's modules are remembered (client/canvas-prefetch.js calls it before the start's prefetch). */
+export function rememberFetches() {
+  if (remembering || !installer()) return remembering
+  remembering = true
+  watchers.add((ids) => { Object.assign(remembered, ids) })
+  return true
+}
 
 function installer() {
   const install = globalThis.Package?.modules?.meteorInstall
@@ -48,5 +60,6 @@ export function slicedImport(mod, id, load) {
     // a fetched module's import, resolved from that module (Meteor installs its stub before it asks for the fetch)
     resolve: (from, spec, entry) => (typeof entry?.module?.resolve === 'function' ? entry.module.resolve(spec) : null),
     slices: (steps, last, ids) => runInSlices(steps, last, { now, pause, hidden, ids }),
+    known: () => remembered,
   })
 }

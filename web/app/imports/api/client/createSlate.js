@@ -11,6 +11,8 @@ import { DEFAULT_PRESET_QUERY, defaultPreset as teamStyle } from '../common/bran
 import { loadSlateFaces } from '../../ui/components/presentations/slateFaces.mjs'
 import { backgroundColors, presetContainerStyle } from '../common/slateBackground.mjs'
 import { claimProjectForSave } from './pendingProject.mjs'
+import { loadSlateInSlices } from './slate-load-slices.mjs'
+import { browserPause } from './boot-slices.mjs'
 
 const sessionStore = () => { try { return window.sessionStorage } catch { return null } }
 
@@ -159,6 +161,10 @@ async function createSlate(
   }
 
   const slate = await new Slatebox.slate(opts, events).init()
+  // The page gets the main thread back between making the canvas and drawing the slate's notes, and between pieces of
+  // the drawing (slate-load-slices.mjs): a cold /canvas ran all of it in one 0.59 s task of a phone's thread (4x).
+  const pause = typeof window !== 'undefined' ? browserPause(window) : null
+  if (pause) await pause()
   // How a new note looks on this slate (the welcome's note, a double-click, the tool dock): the
   // organisation's default preset, or the default note.
   slate.noteStyle = presetNoteStyle(defaultPreset?.value, fonts)
@@ -202,7 +208,7 @@ async function createSlate(
   // Every note drawn in its own face from the start, as Present draws it (slateFaces.mjs): the
   // engine wraps and fits a note's words with the face it has when the note is drawn.
   await loadSlateFaces(loaded)
-  await slate.loadJSON(JSON.stringify(loaded))
+  await loadSlateInSlices(slate, loaded, { pause, now: () => performance.now() })
 
   // if (currentAIContext?.aid && !currentAIContext?.isConversation) {
   //   // set initial layout

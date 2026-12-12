@@ -46,6 +46,7 @@ import { readTeamRequest, teamCanvasPath } from '../../api/common/team-start.mjs
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
+import { warmCanvas, warmCanvasProps } from '../../api/client/canvas-warm'
 import {
   authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
 } from '../components/library/gallery/galleryCopy.mjs'
@@ -143,6 +144,8 @@ export default function LibraryItem() {
   async function use(target) {
     setBusy(true)
     setFailure(null)
+    // the copy opens on the canvas (a course's, on its project): the canvas is fetched while the copy is made (canvas-warm.js)
+    if (item.kind !== 'course') warmCanvas()
     try {
       const made = await libraryApi.fork({ itemId: item.id, ...(target && { targetShareId: target.shareId }) })
       reportLibraryStep('copy', item, { phone: phoneView })
@@ -224,7 +227,7 @@ export default function LibraryItem() {
     <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', rowGap: 1 }} data-library-deck-actions={where}>
       <Button variant="contained" size="large" startIcon={<PlayArrowIcon aria-hidden />} component={RouterLink} to={playPath(item)}
         aria-label={`Play ${item.title}`} sx={{ minHeight: 44 }} data-library-play="" data-library-play-primary="">Play</Button>
-      <Button variant="outlined" size="large" startIcon={<ContentCopyIcon aria-hidden />} onClick={() => use(null)} disabled={busy} sx={{ minHeight: 44 }}
+      <Button variant="outlined" size="large" startIcon={<ContentCopyIcon aria-hidden />} onClick={() => use(null)} {...warmCanvasProps} disabled={busy} sx={{ minHeight: 44 }}
         data-library-use="">{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
     </Stack>
   )
@@ -260,7 +263,7 @@ export default function LibraryItem() {
               2026-12-08: Open a copy sat 1.5 screens down), and a tap on the picture opens the full view to zoom in. */}
           {chip && phoneView && item && (
             <Stack direction="row" spacing={1} sx={{ mb: 1.5, flexWrap: 'wrap', rowGap: 1 }} data-library-phone-actions="">
-              <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} sx={{ minHeight: 44 }} data-library-use-top="">{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
+              <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} {...warmCanvasProps} disabled={busy} sx={{ minHeight: 44 }} data-library-use-top="">{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
               {deck && <Button variant="outlined" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} sx={{ minHeight: 44 }}>Play</Button>}
             </Stack>
           )}
@@ -329,7 +332,7 @@ export default function LibraryItem() {
                 ) : item.kind === 'component' && !phonePlan ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => setPicking(true)} disabled={busy} data-library-use>{actionLabel(item.kind)}</Button>
                 ) : isDeck ? null : (
-                  <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-use>{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
+                  <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} {...warmCanvasProps} disabled={busy} data-library-use>{busy ? 'Opening…' : (phonePlan?.action || actionLabel(item.kind))}</Button>
                 )}
                 {canAddToProject(item.kind) && drives?.length > 0 && !phoneView && (
                   <Button variant="outlined" startIcon={<LibraryAddOutlinedIcon />} onClick={() => setAddingToProject(true)} disabled={busy} data-library-add-project>Add to project</Button>

@@ -3,6 +3,7 @@
 // canvas page is one of them: public routes never load it. On My Slates, for someone signed in: the list and the canvas.
 import { Meteor } from 'meteor/meteor'
 import { HOME_CHUNKS, SLATE_CHUNKS, opensHome, opensSlate, prefetchSlateChunks } from '../imports/api/client/first-load.mjs'
+import { rememberFetches } from '../imports/api/client/sliced-import-meteor'
 
 // Never called: each literal import() tells the bundler this file may load that chunk, so module.prefetch below
 // walks the chunk's whole tree (a prefetch by a name the bundler does not know from this file fetched only part of
@@ -26,6 +27,8 @@ export const CHUNK_IMPORTS = {
 }
 
 Meteor.startup(() => {
+  // what the prefetch brings is remembered, so the canvas still runs in slices when the page asks for it (SBRoutes.jsx)
+  if (opensSlate(window.location.pathname) || opensHome(window.location.pathname, () => window.localStorage)) rememberFetches()
   if (opensSlate(window.location.pathname)) prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
   else if (opensHome(window.location.pathname, () => window.localStorage)) prefetchSlateChunks(module, HOME_CHUNKS).catch(() => { /* the same */ })
 })

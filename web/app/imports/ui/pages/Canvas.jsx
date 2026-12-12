@@ -87,7 +87,7 @@ import { markGuestEdit } from '../components/GuestSaveNudge'
 import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
-const loadNativeConversation = () => import('../components/NativeCanvasConversation')
+const loadNativeConversation = () => slicedImport(module, '../components/NativeCanvasConversation', () => import('../components/NativeCanvasConversation'))
 const NativeCanvasConversation = React.lazy(loadNativeConversation)
 import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
@@ -116,7 +116,7 @@ import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A slate opened from the person's own words on /new: Ask Slatebox is a conversation with the agent first (start/StartTalkPanel).
 const StartTalkPanel = React.lazy(() => import('../components/start/StartTalkPanel'))
 const StartTalkHistory = React.lazy(() => import('../components/start/StartTalkPanel').then((m) => ({ default: m.StartTalkHistory })))
-const loadWorkshopConversation = () => import('../components/workshop/WorkshopConversation')
+const loadWorkshopConversation = () => slicedImport(module, '../components/workshop/WorkshopConversation', () => import('../components/workshop/WorkshopConversation'))
 const WorkshopConversation = React.lazy(loadWorkshopConversation)
 import { WorkshopOutcomes, WorkshopStatus } from '../components/workshop/WorkshopChrome'
 import GridPrintButton from '../components/workshop/GridPrintButton'
@@ -180,6 +180,16 @@ import { slateCarriesFacts } from '../components/infographics/factsModel.mjs'
 import { cullView, editorCullOn, rectOfNote, uncullView } from '../common/viewCull.mjs'
 import { composeCamera } from '../common/gpuCamera.mjs'
 import { noteIdsKey } from '../common/noteIdsKey.mjs'
+import { markPageDrawn } from '../../api/client/page-drawn.mjs'
+import { slicedImport } from '../../api/client/sliced-import-meteor'
+
+// The live-editing link (yjs, y-websocket), fetched at start (client/canvas-prefetch.js), runs in slices while the slate
+// is asked for, so the engine's own import() of it finds it ready: run when the room opened, it was a 0.19 s task of a
+// phone's thread (4x) right after the slate drew (canvas cold load, 2026-12-13). The same modules either way.
+const warmLiveLink = () => Promise.all([
+  slicedImport(module, 'yjs', () => import('yjs')),
+  slicedImport(module, 'y-websocket', () => import('y-websocket')),
+]).catch(() => { /* the engine imports them itself */ })
 
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
 // browser knows it is offline).
@@ -280,6 +290,7 @@ export default function Canvas() {
   }, [nativeBoard?.canConverse, id])
   // The + menu's "Boards and starters" row asks for the library: Ask Slatebox opens on it (or sends the add message).
   const [libraryRequest,setLibraryRequest] = React.useState(null)
+  useEffect(() => { warmLiveLink() }, [])
   useEffect(() => {
     const go = () => { loadNativeConversation().catch(() => { /* Fetched again when it opens. */ }) }
     const idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(go, { timeout: 3000 }) : setTimeout(go, 1500)
@@ -1550,6 +1561,9 @@ export default function Canvas() {
   // A slate whose creative model is a workshop is an ordinary slate with the workshop drawn on
   // its canvas. The other creative kinds still fill the page with their own board.
   const boardLoaded = nativeBoard?.routeKey === id
+  // A public slate's link arrives with its name painted by the server (server/first-load/canvas-shell.mjs): that page
+  // gives way once the slate itself is drawn here (page-drawn.mjs), never on the app's header or its loading mark alone.
+  useEffect(() => { if (boardLoaded) markPageDrawn() }, [boardLoaded])
   const workshopSlate = boardLoaded && creativeKind === 'workshop'
   // Fetched as soon as the slate is known to hold a board, so its conversation opens at once.
   useEffect(() => { if (workshopSlate) loadWorkshopConversation().catch(() => { /* Fetched again when the conversation opens. */ }) }, [workshopSlate])

@@ -106,11 +106,17 @@ export function warmOrder(fetched, root, resolve) {
  * collects what was fetched; then the chunk's modules are warmed with `require` in slices, and `load()` (the plain
  * import(), which now finds everything evaluated but the entry) runs last. Where there is nothing to watch with, no
  * way to pause, or the prefetch fails, it is the plain import.
+ *
+ * `known`: what earlier fetches brought (a chunk fetched at start, before anyone asked for it: client/canvas-prefetch.js,
+ * canvas-warm.js). Such a chunk is installed already, so its prefetch here fetches nothing and tells the watcher nothing;
+ * its modules are read from `known` instead, and still run in slices (canvas cold load, 2026-12-13: the canvas chunk,
+ * fetched at start on /canvas/<id>, ran in one 0.65 s task at 4x when the page asked for it).
  * @param {{ load: () => Promise<any>, prefetch?: () => Promise<string>, watch?: (fn: (ids: object) => void) => (() => void) | null,
- *   require?: (id: string) => any, resolve?: (id: string, spec: string, entry: object) => string | null, slices: (steps: Function[], last: () => any, ids: string[]) => Promise<any> }} options
+ *   require?: (id: string) => any, resolve?: (id: string, spec: string, entry: object) => string | null, slices: (steps: Function[], last: () => any, ids: string[]) => Promise<any>,
+ *   known?: () => Record<string, { deps?: string[] }> | null }} options
  * @returns {Promise<any>} what the import answers
  */
-export function importInSlices({ load, prefetch, watch, require, resolve, slices }) {
+export function importInSlices({ load, prefetch, watch, require, resolve, slices, known = null }) {
   if (typeof prefetch !== 'function' || typeof watch !== 'function' || typeof require !== 'function' || typeof slices !== 'function') return load()
   const fetched = {}
   const stop = watch((ids) => { Object.assign(fetched, ids) })
@@ -124,6 +130,12 @@ export function importInSlices({ load, prefetch, watch, require, resolve, slices
   }
   return Promise.resolve(root).then((rootId) => {
     stop()
+    // fetched before (and installed since): what that fetch brought, under anything this one brought
+    if (typeof known === 'function') {
+      let before = null
+      try { before = known() } catch { before = null }
+      for (const id of Object.keys(before || {})) if (!Object.prototype.hasOwnProperty.call(fetched, id)) fetched[id] = before[id]
+    }
     const order = warmOrder(fetched, rootId, resolve || (() => null))
     if (!order.length) return load()
     return slices(order.map((id) => () => require(id)), load, order)

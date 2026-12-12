@@ -29,7 +29,9 @@ import { slicedImport } from '../api/client/sliced-import-meteor'
 // search brings people to (the library, an item's page, the course catalog) run their chunk in slices, not as one long
 // task (api/client/sliced-import.mjs).
 const MySlates = lazy(() => import('./pages/MySlates'))
-const Canvas = lazy(() => import('./pages/Canvas'))
+// The canvas runs in slices too (canvas cold load, 2026-12-13): fetched at start where a slate opens, it then ran in one
+// 0.65 s task of a phone's main thread (4x) when the page asked for it; its modules now run a few at a time.
+const Canvas = lazy(() => slicedImport(module, './pages/Canvas', () => import('./pages/Canvas')))
 const TeamSlates = lazy(() => import('./pages/TeamSlates'))
 const Team = lazy(() => import('./pages/Team'))
 const Profile = lazy(() => import('./pages/Profile'))
