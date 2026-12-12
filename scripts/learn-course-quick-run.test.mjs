@@ -312,6 +312,9 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   // quickResume opens the first stop the badge needs (learn-course-finish.test.mjs), never the finale again
   assert.match(player, /const save = saveAll\n/, 'the quick run saves every stop it settles on, its finale included')
   assert.doesNotMatch(player, /quickFinale \? Promise\.resolve\(null\)/)
+  // and it is saved and celebrated when its finish line shows, not only when the camera settles (a mid-flight refit or
+  // a second beat left the place at the run's last lesson and no burst: wave11 TEST walks)
+  assert.match(player, /if \(!quickDone \|\| !stop\) return\n\s+Promise\.resolve\(save\?\.\(course\.index\)\)\.catch\(\(\) => \{\}\)\n\s+landed\(stop\)\n\s+\}, \[quickDone\]\)/)
   assert.match(player, /data-course-quick-done=""/)
   // QUICK_WORDS.finale, told in two parts (course-finish.mjs quickFinish): the moment large, then what it means
   assert.match(player, /<QuickFinish finish=\{finish\} palette=\{palette\} shareSaid=\{shareSaid\} onShare=\{onShare\} \/>/)

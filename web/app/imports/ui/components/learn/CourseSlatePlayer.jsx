@@ -733,6 +733,17 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // the quick run's finish line: measured as it shows and wraps; a room other than the one the finale was framed with
   // refits the stop under it
   const quickDone = Boolean(quickRun && stop?.quickFinale && mounted && !claimSaid)
+  // The finish line on screen IS arriving (wave11 TEST walks, 2026-12-13): the box shows as soon as the finale is the
+  // stop, but the presenter's settled step (the save of the place and landed's burst) can come late or never: a finale
+  // of two beats settles only on its rest beat, and the box's own measured room refits the camera mid-flight, which
+  // cancels the flight's settle (seen at 390 and 1440 with motion on; a cut, reduced motion or ?step= was fine). So the
+  // quick finale is saved as the place and landed (once: the burst is guarded by celebrated, the save by courseSaver's
+  // same-stop check) when its finish line shows, whatever the camera is doing.
+  useEffect(() => {
+    if (!quickDone || !stop) return
+    Promise.resolve(save?.(course.index)).catch(() => {})
+    landed(stop)
+  }, [quickDone])
   useEffect(() => {
     const el = quickDoneRef.current
     if (!quickDone || !el) return undefined
