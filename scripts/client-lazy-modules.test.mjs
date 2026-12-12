@@ -123,7 +123,12 @@ test("the shell reaches no payment code, no account menu and no registration she
   // each loads with import(), and only when wanted
   const appJsx = readFileSync(join(app, "imports/ui/App.jsx"), "utf8");
   assert.match(appJsx, /^const PaySheetHost = lazy\(\(\) => import\('\.\/components\/billing\/pay\/PaySheetHost'\)\)$/m);
-  assert.match(appJsx, /if \(!someone && !wanted\) return null/);
+  assert.match(appJsx, /if \(!someone && !wanted && !linked\.current\) return null/);
+  // a pay link or an agent's offer link (/signup?offer=agent-limit.sign-up, opened signed out) mounts the host too: it
+  // keeps the offer for after sign-up, so the click is counted (report-prompt.js useOfferLinkReport)
+  const payLink = new RegExp(/^const PAY_LINK = \/(.+)\/$/m.exec(appJsx)?.[1] || "^$");
+  for (const search of ["?offer=agent-limit.sign-up", "?tab=credits&pay=pro", "?pro=cs_test_1", "?ref=hn&offer=agent-limit.pro"]) assert.ok(payLink.test(search), search);
+  for (const search of ["", "?ref=hn", "?utm_source=x", "?probe=1"]) assert.ok(!payLink.test(search), search);
   assert.doesNotMatch(appJsx, /^import PaySheetHost/m);
   const main = readFileSync(join(app, "imports/ui/Main.jsx"), "utf8");
   assert.match(main, /^const AccountMenuChunk = lazy\(\(\) => import\('\.\/components\/AccountMenu'\)\)$/m);
