@@ -139,6 +139,15 @@ export const quickStopCount = (script) => {
  */
 export const offersQuick = (script) => markedQuick(script).length > 0
 
+/**
+ * Whether the course page's main button opens the quick run (course funnel 2026-12-13: no learner has ever finished a
+ * course, and most stop at the first stop). settings: Meteor.settings. Off unless settings.public.learn.quickFirst is
+ * true. On: for a learner who has not started a course that offers a quick run, the filled button is "Quick run, about
+ * 10 minutes" and "Full course" is the outlined button beside it, one click away. Nothing else changes: the run is the
+ * same, its progress carries into the full course, and the badge still needs the full course.
+ */
+export const quickFirst = (settings) => settings?.public?.learn?.quickFirst === true
+
 /** Where a course's quick run plays (the player's ?run=quick). */
 export const quickRunPath = (slug) => `/library/${encodeURIComponent(String(slug ?? ''))}/play?run=quick`
 /** Where the full course goes on from the quick run: the stop the badge still needs first, else the course's start. */

@@ -20,7 +20,7 @@ import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-cou
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { courseQuality, estimateMinutes, quickItem, quickMinutes } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
-  QUICK_LIMITS, QUICK_WORDS, asksQuick, deriveQuick, fullCoursePath, markedQuick, offersQuick, quickRun, quickRunPath, quickRunUrl, quickStopCount, quickSteps, quickTour, wantsQuick, withQuick,
+  QUICK_LIMITS, QUICK_WORDS, asksQuick, deriveQuick, fullCoursePath, markedQuick, offersQuick, quickFirst, quickRun, quickRunPath, quickRunUrl, quickStopCount, quickSteps, quickTour, wantsQuick, withQuick,
 } from '../web/app/imports/api/common/learn/course-quick.mjs'
 import { quickTeachProblems, taughtQuick } from '../web/app/imports/api/common/learn/course-quick-teach.mjs'
 import { validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
@@ -212,6 +212,50 @@ test('the course page offers "Quick run, about 10 minutes" beside "Full course" 
   assert.match(hero, /\{actions\.quick\.label\}/)
   const page = read('web/app/imports/ui/components/learn/coursePage/CoursePage.jsx')
   assert.match(page, /quickTo=\{actions\.quick \? quickRunPath\(item\.slug \|\| item\.id\) : null\}/)
+})
+
+test('quickFirst (settings.public.learn.quickFirst, off unless true): the quick run leads for a learner who has not started', () => {
+  // the switch: off when missing, off for anything but true
+  assert.equal(quickFirst(undefined), false)
+  assert.equal(quickFirst({}), false)
+  assert.equal(quickFirst({ public: {} }), false)
+  assert.equal(quickFirst({ public: { learn: { quickFirst: 'true' } } }), false, 'a string is not the switch')
+  assert.equal(quickFirst({ public: { learn: { quickFirst: 1 } } }), false)
+  assert.equal(quickFirst({ public: { learn: { quickFirst: true } } }), true)
+  // off: exactly as before (Full course filled, the quick run beside it)
+  assert.deepEqual(courseActions({ quick: true }), courseActions({ quick: true, quickFirst: false }))
+  assert.equal(courseActions({ quick: true }).quickFirst, undefined)
+  // on, not started: the quick run leads, the full course stays one click away under its own words
+  const on = courseActions({ quick: true, quickFirst: true })
+  assert.equal(on.quickFirst, true)
+  assert.deepEqual(on.quick, { label: QUICK_WORDS.offer })
+  assert.deepEqual(on.primary, { label: QUICK_WORDS.full, stepId: null }, 'Full course is still offered, at the start')
+  // on, with a place: Continue leads as before; badge earned: the full course only; no quick run: nothing to lead
+  const going = courseActions({ quick: true, quickFirst: true, progress: { percent: 20 } })
+  assert.equal(going.quickFirst, undefined)
+  assert.equal(going.primary.label, 'Continue where you left off')
+  const done = courseActions({ quick: true, quickFirst: true, progress: { complete: true } })
+  assert.equal(done.quickFirst, undefined)
+  assert.equal(done.quick, undefined)
+  assert.equal(done.primary.label, 'Review the course')
+  assert.equal(courseActions({ quickFirst: true }).quickFirst, undefined, 'a course with no quick run: as before')
+  assert.equal(courseActions({ quickFirst: true }).primary.label, 'Start course')
+  // the badge still needs the full course: the words say so wherever the run is offered or ends
+  assert.match(QUICK_WORDS.caption, /the badge needs the full course/)
+  assert.match(QUICK_WORDS.finale, /the badge needs the full course/)
+  // the page reads the switch from Meteor.settings and hands it to courseActions
+  const page = read('web/app/imports/ui/components/learn/coursePage/CoursePage.jsx')
+  assert.match(page, /courseActions\(\{ progress, place, signedIn, guest, phone, quick, quickFirst: quickFirst\(Meteor\.settings\) \}\)/)
+  // the hero: the quick run is filled and first when it leads; Full course keeps its selectors (data-course-start, data-library-use)
+  const hero = read('web/app/imports/ui/components/learn/coursePage/CourseHero.jsx')
+  assert.match(hero, /const lead = Boolean\(actions\.quickFirst && actions\.quick && quickTo\)/)
+  assert.match(hero, /\{lead \? \[quickButton, fullButton\] : \[fullButton, quickButton\]\}/)
+  assert.match(hero, /key="full"[\s\S]*?variant=\{lead \? 'outlined' : 'contained'\}[\s\S]*?data-library-use=""[\s\S]*?data-course-start=""[\s\S]*?\{actions\.primary\.label\}/)
+  assert.match(hero, /key="quick"[\s\S]*?to=\{quickTo\}[\s\S]*?variant=\{lead \? 'contained' : 'outlined'\}[\s\S]*?data-course-quick=""[\s\S]*?\{actions\.quick\.label\}/)
+  // it ships dark: the example settings keep it off
+  const example = JSON.parse(read('web/app/settings.example.json'))
+  assert.equal(example.public.learn.quickFirst, false)
+  assert.equal(quickFirst(example), false)
 })
 
 test('the player: ?run=quick plays the quick tour, never saves its finale as the place, and ends with the finish line', () => {
