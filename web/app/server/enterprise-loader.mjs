@@ -126,8 +126,19 @@ export function mountSockets({ host = enterpriseHost, server, origins, forwarded
 // to the app registry. Both run at import time, enterprise.js first (server/main.js).
 export const enterpriseHost = createEnterpriseHost({ projectHooks: projectsHost.hooks })
 
-const isMissingModule = (error) =>
-  error?.code === 'MODULE_NOT_FOUND' || /Cannot find module/.test(String(error?.message || ''))
+// Whether `error` says the enterprise code itself is not in this build: the module that could not be
+// found is the enterprise entry ('/enterprise/server'). Any other missing module is a broken build, not
+// an MIT-only one: it was found while the enterprise code was loading, so some of the app's own modules
+// had started and stopped half-way (the actions it imports among them), and a server that went on would
+// later read those half-made modules (under Rspack: "Cannot access … before initialization" at
+// server/actions/index.mjs, 2026-12-05). That one is thrown, so the boot stops at its real cause.
+export const ENTERPRISE_ENTRY = '/enterprise/server'
+const missingName = (error) => /Cannot find module ['"]([^'"]+)['"]/.exec(String(error?.message || ''))?.[1] ?? null
+export const isMissingModule = (error, entry = ENTERPRISE_ENTRY) => {
+  if (error?.code !== 'MODULE_NOT_FOUND' && !/Cannot find module/.test(String(error?.message || ''))) return false
+  const name = missingName(error)
+  return name !== null && name.replace(/\/index(\.[cm]?js)?$/, '').replace(/\.[cm]?js$/, '').endsWith(entry.replace(/^\//, ''))
+}
 
 // What a call to locked enterprise code answers (Cloud's key ended while the server ran).
 export class EnterpriseLocked extends Error {
@@ -214,7 +225,10 @@ export function loadEnterprise({ settings, load, host = enterpriseHost, log = ()
   try {
     mod = load()
   } catch (error) {
-    if (!isMissingModule(error)) throw error
+    if (!isMissingModule(error)) {
+      if (/Cannot find module/.test(String(error?.message || ''))) log(`the enterprise code is in this build but cannot load: ${missingName(error) ?? 'a module'} is missing`)
+      throw error
+    }
     log('this build carries no enterprise code (scripts/enterprise-stage.mjs): integrations are off')
     return { edition, loaded: false, reason: 'missing', access: first, features: [] }
   }
