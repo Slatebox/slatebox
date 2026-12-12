@@ -1614,8 +1614,10 @@ export default function Canvas() {
   // A person's first board lands with a cheer (posture 2026-12-13, fun P2-1; first-board-cheer.mjs): once the board is
   // drawn (a workshop's once it is ready, a drawing once the slate is), a glow sweeps across its lanes or notes with a
   // small burst. Once per slate in this tab, only on a first-run slate nobody has changed; reduced motion plays the
-  // still glow (ui/delight). Never in an embed.
-  const firstBoardDrawn = Boolean(boardLoaded && !asEmbed && (workshopSlate ? workshop.ready : !creativeKind))
+  // still glow (ui/delight). Never in an embed, and only for the person whose board it is (a teammate opening an
+  // unchanged first board later is not having their first board).
+  const firstBoardMine = Boolean(nativeBoard?.userId && nativeBoard.userId === Meteor.userId())
+  const firstBoardDrawn = Boolean(boardLoaded && !asEmbed && firstBoardMine && (workshopSlate ? workshop.ready : !creativeKind))
   const firstBoardModel = React.useRef(null)
   firstBoardModel.current = workshopSlate ? workshop.model ?? null : null
   useEffect(() => {

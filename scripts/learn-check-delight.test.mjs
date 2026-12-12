@@ -353,7 +353,9 @@ test('the first board plays its cheer: some page under imports/ui imports cheer 
   assert.ok(callers.length >= 1, 'a caller of cheer(\'first-board\', \'landed\')')
   // the canvas plays it once the board is drawn, once per slate in this tab, with the board's parts as the sweep's path
   const canvas = src('ui/pages/Canvas.jsx')
-  assert.match(canvas, /const firstBoardDrawn = Boolean\(boardLoaded && !asEmbed && \(workshopSlate \? workshop\.ready : !creativeKind\)\)/)
+  // only the slate's owner (a teammate opening an unchanged first board later hears nothing)
+  assert.match(canvas, /const firstBoardMine = Boolean\(nativeBoard\?\.userId && nativeBoard\.userId === Meteor\.userId\(\)\)/)
+  assert.match(canvas, /const firstBoardDrawn = Boolean\(boardLoaded && !asEmbed && firstBoardMine && \(workshopSlate \? workshop\.ready : !creativeKind\)\)/)
   assert.match(canvas, /if \(!firstBoardDrawn \|\| !firstBoardDue\(nativeBoard\)\) return undefined/)
   assert.match(canvas, /if \(!engine \|\| !claimFirstBoard\(sessionStore\(\), id\)\) return/)
   assert.match(canvas, /cheer\('first-board', 'landed', \{ engine, pathIds, laneNodeId: pathIds\[0\] \?\? null, reason: 'landed' \}\)/)
