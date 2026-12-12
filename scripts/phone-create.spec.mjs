@@ -4,6 +4,8 @@
 //   - the slate opens editing, fitted to the screen; a finger pans it and two fingers pinch it;
 //   - "+ Add" adds a note (the simple tools: no Line, Draw, Custom shape or boards, and one quiet hint);
 //   - the note bar's Text opens a sheet sized for the phone; Save changes the words, saved;
+//   - Connect (2026-12-12) in the note bar, then a tap on another note, makes one plain line, saved; the chip says
+//     "Connecting." with Cancel until then;
 //   - Delete removes the note, saved; no line grows from a note's handles on a phone;
 //   - Ask Slatebox opens over the canvas; Share opens the share sheet, filling the screen;
 //   - the controls a thumb uses are at least 44px tall;
@@ -40,6 +42,7 @@ const saved = (page, check) => page.evaluate(async ({ shareId, check }) => {
   const nodes = found?.slateBase?.nodes ?? []
   if (check.text) return nodes.some(n => n.options?.text === check.text)
   if (check.gone) return nodes.length > 0 && !nodes.some(n => n.options?.id === check.gone)
+  if (check.line) return nodes.some(n => n.options?.id === check.line[0] && (n.relationships?.associations || []).some(a => a.childId === check.line[1]))
   return false
 }, { shareId: shareIdOf(page), check })
 
@@ -234,6 +237,52 @@ for (const [device, tag] of phones) {
     await expect(textSheet).toHaveCount(0)
     await expect.poll(() => phone.evaluate((id) => window.slate.v2.getNode(id)?.options?.text, added), { timeout: 15000 }).toBe(words)
     await expect.poll(() => saved(phone, { text: words }), { timeout: 30000 }).toBe(true)
+
+    // 4b. Connect to… (2026-12-12): tap the note, Connect, then tap another note: one plain line, saved. The other note
+    // is a plain one (not a smart component's card, whose rule takes no line), brought on screen by a pan if needed.
+    const other = await phone.evaluate((aid) => {
+      const v2 = window.slate.v2
+      return v2.nodes.allNodes.find(n => n.id !== aid && !n.options?.isComment && !n.options?.isLocked && !n.options?.sbRole && !v2.governanceOf?.(n))?.id ?? null
+    }, added)
+    if (other) {
+      await tapNote(phone, added)
+      await expect(noteBar).toBeVisible({ timeout: 15000 })
+      await noteBar.getByRole('button', { name: 'Connect to another note' }).tap()
+      const connecting = phone.getByRole('status', { name: 'Connecting notes' })
+      await expect(connecting).toBeVisible()
+      await expect(connecting).toContainText('Tap the note to connect to.')
+      await expect(noteBar).toHaveCount(0)
+      await thumbSized(connecting, 'the connecting chip')
+      await shot(phone, 'connect')
+      // Cancel ends it with no line; Connect again, and the tap on the other note connects
+      await connecting.getByRole('button', { name: 'Cancel' }).tap()
+      await expect(connecting).toHaveCount(0)
+      await tapNote(phone, added)
+      await noteBar.getByRole('button', { name: 'Connect to another note' }).tap()
+      await expect(connecting).toBeVisible()
+      await phone.evaluate(async (bid) => {
+        const v2 = window.slate.v2
+        const area = document.querySelector('#slateCanvas').getBoundingClientRect()
+        const center = () => { const r = v2.getNode(bid).svgGroup.node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }
+        const inside = (p) => p.x > area.left + 20 && p.x < area.right - 20 && p.y > area.top + 80 && p.y < area.bottom - 140
+        for (let tries = 0; tries < 4 && !inside(center()); tries += 1) {
+          const at = center()
+          const delta = { x: area.left + area.width / 2 - at.x, y: area.top + area.height / 2 - at.y }
+          v2.panBy(delta)
+          await new Promise(r => setTimeout(r, 200))
+          if (!inside(center()) && Math.hypot(center().x - (area.left + area.width / 2), center().y - (area.top + area.height / 2)) > Math.hypot(delta.x, delta.y)) {
+            v2.panBy({ x: -2 * delta.x, y: -2 * delta.y })
+            await new Promise(r => setTimeout(r, 200))
+          }
+        }
+      }, other)
+      await tapNote(phone, other)
+      await expect(connecting).toHaveCount(0)
+      await expect.poll(() => phone.evaluate(({ a, b }) => window.slate.v2.getNode(a).relationships.hasAssociationId(`${a}->${b}`), { a: added, b: other }), { timeout: 15000 }).toBe(true)
+      await expect.poll(() => saved(phone, { line: [added, other] }), { timeout: 30000 }).toBe(true)
+      // the phone's own limit is back: no line from a note's handles
+      expect(await phone.evaluate((a) => window.slate.v2.capabilitiesOf(window.slate.v2.getNode(a)).canConnect, added)).toBe(false)
+    }
 
     // 5. Delete.
     await tapNote(phone, added)

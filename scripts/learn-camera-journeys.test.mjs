@@ -19,7 +19,7 @@ import { holdsMiddle } from '../web/app/imports/api/common/learn/course-regions.
 import { phoneStep, phoneTour } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
 import { readFileSync } from 'node:fs'
 import { journeyItems, courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
-import { backMove, keyAction, nextHeld, nextMove, skipBackMove, skipMove, stopBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
+import { backMove, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { courseBarModel, courseSaver, startState } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { cleanBeat, mergePlace } from '../web/app/imports/api/common/learn/course-resume.mjs'
@@ -620,4 +620,29 @@ test('the paper push-in reads something new: the source\'s own words (attributed
     }
   }
   assert.equal(quoted, AI.script.steps.filter((t) => t.kind === 'exhibit').length, 'every AI moment\'s card carries its quote')
+})
+
+// wave-9 walk (2026-12-12): the desktop finale opened on its approach with a "Skip to the question" chip, though the
+// finale asks no question (its board is the "Was this worth your time?" rating). The chip is not shown on the finale;
+// every other stop keeps it on its approach, naming where it goes.
+test('the finale shows no skip chip: it asks no question, and Next goes on', async () => {
+  const fin = { id: 'finale', kind: 'finale', boards: ['finale-rating'] }
+  assert.deepEqual(skipChip(fin, { beat: 0, rest: 1 }), { hidden: true, words: 'Skip to the question' })
+  assert.deepEqual(skipChip({ kind: 'check', gate: { component: 'b1' } }, { beat: 0, rest: 1 }), { hidden: false, words: 'Skip to the question' })
+  assert.deepEqual(skipChip({ kind: 'exhibit' }, { beat: 0, rest: 2 }), { hidden: false, words: 'Skip to the moment' })
+  assert.equal(skipChip({ kind: 'exhibit' }, { beat: 2, rest: 2 }).hidden, true, 'at the rest there is nothing to skip to')
+  // the compiled course: the finale is a stop with the rating board and an approach on the desktop
+  const i = TOUR.steps.findIndex((step) => step.kind === 'finale')
+  assert.ok(i > 0, 'the course ends on its finale')
+  assert.ok(stopBoards(TOUR.steps[i]).length > 0, 'the finale takes the rating')
+  const s = await stage()
+  await s.player.goTo(i, { instant: true, beat: 'first' })
+  assert.equal(s.player.index(), i)
+  assert.equal(s.q('[data-learn-skip]').hidden, true, 'no "Skip to the question" on the finale')
+  // the stop before it (a question or a moment) still offers its skip on the approach
+  const before = TOUR.steps.findLastIndex((step, n) => n < i && restIndex(beatsOf(step)) > 0)
+  if (before >= 0) {
+    await s.player.goTo(before, { instant: true, beat: 'first' })
+    assert.equal(s.q('[data-learn-skip]').hidden, false)
+  }
 })

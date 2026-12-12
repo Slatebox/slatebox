@@ -13,6 +13,7 @@ import {
   PHONE_MORE_TOOLS, PHONE_NOTE_LIMITS, openMadeSlateEditing,
 } from '../web/app/imports/ui/common/phoneView.mjs'
 import { emptySlatesCopy } from '../web/app/imports/ui/common/emptySlates.mjs'
+import { PHONE_CONNECT_COPY, connectNotes, connectableNote, phoneConnectStep } from '../web/app/imports/ui/common/phoneConnect.mjs'
 import { brandUses } from '../web/app/imports/ui/components/brand/brandKit.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
@@ -491,4 +492,83 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(button, /data-phone-mode=\{editing \? 'edit' : 'view'\}/)
   assert.match(button, /onClick=\{\(\) => onChange\(!editing\)\}/)
   assert.match(button, /minHeight: 44/, 'a thumb-sized target')
+})
+
+// wave-9 walk (2026-12-12): a phone (390) could not connect two notes. Connect to… in the simple bar: tap a note,
+// Connect, then tap the note to connect it to; a chip says so and Cancel ends it. One plain line, no line styling.
+// A stand-in engine with the rule the real one keeps (Relationships.addAssociation): a new line is refused when either
+// note answers canConnect false, and every note does on a phone (PHONE_NOTE_LIMITS), unless the page lifts that limit
+// for the one add (Canvas.jsx phoneLineLifted).
+function connectWorld() {
+  let lifted = false
+  const lines = []
+  const engine = {
+    // the page's nodeCapabilities: the phone's limit on every note, left out only while the page lifts it
+    capabilitiesOf: () => (lifted ? { canConnect: true } : PHONE_NOTE_LIMITS),
+    governanceOf: (node) => (node.id === 'ruled' ? { capabilities: { canConnect: false } } : null),
+  }
+  const lift = (fn) => { lifted = true; try { return fn() } finally { lifted = false } }
+  const note = (id, options = {}) => {
+    const n = { id, options: { id, text: id, ...options } }
+    n.relationships = {
+      addAssociation(child) {
+        const assoc = { id: `${n.id}->${child.id}`, parentId: n.id, childId: child.id }
+        if (engine.capabilitiesOf(n).canConnect === false || engine.capabilitiesOf(child).canConnect === false) return assoc
+        lines.push(assoc)
+        return assoc
+      },
+      hasAssociationId: (id) => lines.some((l) => l.id === id),
+    }
+    return n
+  }
+  return { engine, note, lines, lift, isLifted: () => lifted }
+}
+
+test('Connect to… on a phone: tap a note, Connect, tap the other note: one plain line, and Cancel or a refusal makes none', () => {
+  assert.deepEqual(PHONE_CONNECT_COPY, { button: 'Connect', label: 'Connect to another note', status: 'Tap the note to connect to.', title: 'Connecting.', cancel: 'Cancel', refused: 'That note cannot take a line.' })
+  for (const words of Object.values(PHONE_CONNECT_COPY)) assert.doesNotMatch(words, /\bAI\b|colou?r|style|arrow/i, 'plain words, no line styling')
+  // the steps: nothing waiting; the same note or open canvas or several notes wait; another note connects
+  assert.deepEqual(phoneConnectStep(null, { kind: 'node', ids: ['b'] }), { action: 'none' })
+  assert.deepEqual(phoneConnectStep({ fromId: 'a' }, { kind: 'node', ids: ['a'] }), { action: 'wait' })
+  assert.deepEqual(phoneConnectStep({ fromId: 'a' }, null), { action: 'wait' })
+  assert.deepEqual(phoneConnectStep({ fromId: 'a' }, { kind: 'nodes', ids: ['b', 'c'] }), { action: 'wait' })
+  assert.deepEqual(phoneConnectStep({ fromId: 'a' }, { kind: 'line', ids: [] }), { action: 'wait' })
+  assert.deepEqual(phoneConnectStep({ fromId: 'a' }, { kind: 'node', ids: ['b'] }), { action: 'connect', toId: 'b' })
+  // the line: made with the phone's limit lifted for that one add, since every note on a phone refuses a line from its handles
+  const w = connectWorld()
+  const a = w.note('a'), b = w.note('b')
+  assert.equal(a.relationships.addAssociation(b) && w.lines.length, 0, 'a plain add is refused on a phone (no handles)')
+  assert.deepEqual(connectNotes(w.engine, a, b), { ok: false, why: 'refused' }, 'without the lift the engine refuses it')
+  assert.deepEqual(connectNotes(w.engine, a, b, { lift: w.lift }), { ok: true, associationId: 'a->b' })
+  assert.equal(w.isLifted(), false, 'the limit is back at once')
+  assert.deepEqual(w.lines.map((l) => [l.parentId, l.childId]), [['a', 'b']])
+  // a note that takes no line: locked, a comment, the paper under others (its role), a smart component's rule
+  const role = (node) => (node.options.sbRole === 'card' ? { canConnect: false } : null)
+  for (const other of [w.note('locked', { isLocked: true }), w.note('comment', { isComment: true }), w.note('card', { sbRole: 'card' }), w.note('ruled')]) {
+    assert.equal(connectableNote(w.engine, other, role), false, other.id)
+    assert.deepEqual(connectNotes(w.engine, a, other, { limitsOf: role, lift: w.lift }), { ok: false, why: 'refused' }, other.id)
+  }
+  assert.deepEqual(connectNotes(w.engine, a, a, { lift: w.lift }), { ok: false, why: 'same' })
+  assert.equal(w.lines.length, 1, 'refusals made no line')
+})
+
+test('Connect to… is wired: the simple bar\'s Connect starts it, the chip says what to do with Cancel, the bar steps aside', () => {
+  const bar = ui('components/stylebar/NoteBar.jsx')
+  assert.match(bar, /const canConnectTo = simple && !several && !locked && typeof onConnect === 'function' && \(typeof connectable !== 'function' \|\| connectable\(nodes\[0\]\)\)/)
+  assert.match(bar, /\{canConnectTo && \(\n\s*<BarButton className="sb-phone-btn" tip=\{false\} label=\{PHONE_CONNECT_COPY\.label\} onClick=\{\(\) => \{ setPhoneSheet\(null\); onConnect\(nodes\[0\]\) \}\}>\n\s*<LineIcon \/><span>\{PHONE_CONNECT_COPY\.button\}<\/span>/)
+  // still no drawn-line tool, no More, on the simple bar
+  assert.match(bar, /\{!simple && <BarButton className="sb-phone-btn" tip=\{false\} label="More"/)
+  const style = ui('components/stylebar/StyleBar.jsx')
+  assert.match(style, /onConnect=\{onConnect\} connectable=\{connectable\} \/>/)
+  const canvas = ui('pages/Canvas.jsx')
+  assert.match(canvas, /onConnect=\{onPhone && barEditable \? startPhoneConnect : null\} connectable=\{phoneConnectable\} \/>/)
+  assert.match(canvas, /\{boardLoaded && !overlayKind && !asEmbed && slate\.current && !phoneConnect && \(\n\s*<StyleBar /)
+  assert.match(canvas, /<LineToolStatus phone title=\{PHONE_CONNECT_COPY\.title\} hint=\{PHONE_CONNECT_COPY\.status\} label="Connecting notes" onCancel=\{\(\) => setPhoneConnect\(null\)\} \/>/)
+  assert.match(canvas, /const lift = \(add\) => \{ phoneLineLifted\.current = true; try \{ return add\(\) \} finally \{ phoneLineLifted\.current = false \} \}\n\s*const made = connectNotes\(v2, v2\.getNode\(phoneConnect\.fromId\), v2\.getNode\(step\.toId\), \{ limitsOf: connectLimitsOf, lift \}\)/)
+  // not the engine's withPolicyAuthority: on a slate with smart components it keeps the line from being sent and saved
+  assert.doesNotMatch(ui('common/phoneConnect.mjs'), /withPolicyAuthority\(/)
+  // the phone's own limit stays for every note: no plug dots, no line from the handles
+  assert.match(canvas, /return mergeNoteLimits\(roleNoteLimits\(node\), onPhoneRef\.current && !phoneLineLifted\.current && PHONE_NOTE_LIMITS, maintained\)/)
+  const chip = ui('components/stylebar/LineToolStatus.jsx')
+  assert.match(chip, /<button type="button" className="sb-line-tool-status__cancel" onClick=\{onCancel\}>Cancel<\/button>/)
 })

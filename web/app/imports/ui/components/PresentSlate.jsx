@@ -55,7 +55,7 @@ import {
   findPresentationViewpointElements,
   withPresentationTimeout,
 } from './presentations/presentationRuntime.mjs'
-import { completeDeck, isTrivialLayout, planFailureReason, workshopDeck } from './presentations/presentationPlan.mjs'
+import { completeDeck, isTrivialLayout, planFailureReason, refineGlow, workshopDeck } from './presentations/presentationPlan.mjs'
 import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
@@ -163,6 +163,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     slateHasChangedSincePresentationWasCreated,
     setSlateHasChangedSincePresentationWasCreated,
   ] = useState(false)
+  // What Present's own plan call said of the deck it opened with (refineGlow): null until it answers.
+  const analyzedChange = useRef(null)
   const [viewpointSettingsAnchorEl, setViewpointSettingsAnchorEl] =
     useState(null)
   const [slatePresentations, setSlatePresentations] = useState([])
@@ -257,7 +259,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       setSlatePresentations(sps)
 
       setSlateHasChangedSincePresentationWasCreated(
-        getPrezis.slateHasChangedSincePresentationWasCreated
+        refineGlow(analyzedChange.current, getPrezis.slateHasChangedSincePresentationWasCreated)
       )
       let workingPresentation = null
       if (currentVersion) {
@@ -469,6 +471,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         const result = await analyze()
 
         if (result && isMounted) {
+          // A kept deck says whether the slate changed since it was planned; a deck planned now is up to date.
+          analyzedChange.current = result.slateChanged === true
+          setSlateHasChangedSincePresentationWasCreated(analyzedChange.current)
           if (result.automatic) {
             setPlanNotice(noticeFor(result))
             setPlanRefusal(refusalOfPlan(result))
@@ -706,8 +711,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       }
 
       const refined = result && curPresentation.deckLook && styledDeck(result, presentationData || curPresentation.presentationData)
-      // A refined deck is this person's kept deck.
-      if (result) keptDeck.current = true
+      // A refined deck is this person's kept deck, planned from the slate as it is now.
+      if (result) {
+        keptDeck.current = true
+        analyzedChange.current = false
+        setSlateHasChangedSincePresentationWasCreated(false)
+      }
       if (refined) {
         setPlanNotice(null)
         setCurrentVersion(result.version)

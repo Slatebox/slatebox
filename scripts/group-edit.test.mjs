@@ -50,7 +50,7 @@ test('the page loads the engine stylesheet first, and keeps notes flat on hover'
 test('the canvas hears the group entered and left, and the bar shows the chip with Exit group', () => {
   const canvas = app('imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /onGroupEntered: \(groupId\) => setEnteredGroup\(groupId\)/)
-  assert.match(canvas, /return mergeNoteLimits\(roleNoteLimits\(node\), onPhoneRef\.current && PHONE_NOTE_LIMITS, maintained\)/)
+  assert.match(canvas, /return mergeNoteLimits\(roleNoteLimits\(node\), onPhoneRef\.current && !phoneLineLifted\.current && PHONE_NOTE_LIMITS, maintained\)/)
   assert.match(canvas, /<StyleBar [^>]*enteredGroup=\{enteredGroup\}/s)
   const bar = app('imports/ui/components/stylebar/StyleBar.jsx')
   assert.match(bar, /className="sb-group-crumb" role="status"/)

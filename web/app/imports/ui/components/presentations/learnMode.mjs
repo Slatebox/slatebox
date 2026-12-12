@@ -60,6 +60,18 @@ export function stopBox(step, width) {
   return step?.box
 }
 
+/**
+ * The skip chip at a beat of a stop (`rest`: the index of its rest beat): shown only on the approach (before the rest),
+ * saying where it goes: "Skip to the question" for a stop that takes answers, "Skip to the moment" for any other. Never on
+ * the finale (wave-9 walk, 2026-12-12): its board is the "Was this worth your time?" rating, not a question, and the
+ * finale is the end of the course, so the chip said "Skip to the question" over a card with none. Next goes on there.
+ * → { hidden, words }
+ */
+export function skipChip(step, { beat = 0, rest = 0 } = {}) {
+  const words = step?.gate || stopBoards(step).length ? LEARN_WORDS.skipQuestion : LEARN_WORDS.skipMoment
+  return { hidden: !(beat < rest) || step?.kind === 'finale', words }
+}
+
 /** The smart components (board ids) that take answers at this stop: its gate's, and any it names in `boards`. */
 export function stopBoards(step) {
   const out = []

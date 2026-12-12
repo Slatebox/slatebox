@@ -28,6 +28,7 @@ import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined'
 import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined'
 import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined'
 import { PHONE_MORE_TOOLS } from '../../common/phoneView.mjs'
+import { PHONE_CONNECT_COPY } from '../../common/phoneConnect.mjs'
 // A line from a note (the hollow circle its end handle carries) to a free end (the diamond).
 const LineIcon = () => <svg viewBox="0 0 24 24" aria-hidden className="sb-line-icon"><circle cx="6" cy="17" r="3" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M8.5 15 L 15.5 9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 2.5" /><path d="M18 3.5 L 21.5 7 L 18 10.5 L 14.5 7 Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
 const LINE_TIP = 'Draw a line from this note: click a note to connect to it, or anywhere on the canvas to leave the end free. Esc cancels.'
@@ -225,6 +226,7 @@ function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack, onPictu
  */
 export default function NoteBar({
   slate, nodes, mode, simple = false, send, onAsk, canAsk, layer, barRef, noteRect, onDone, phoneSheet, setPhoneSheet,
+  onConnect = null, connectable = null,
 }) {
   const [open, setOpen] = React.useState(null)
   const [colourTab, setColourTab] = React.useState('fill')
@@ -472,10 +474,13 @@ export default function NoteBar({
       fill={options[0]?.backgroundColor} stroke={options[0]?.borderColor || '#333'} onApply={customShape} />
   )
 
-  // `simple`: a touch phone (phoneView.mjs, 2026-12-03). Its bar is Text, Color, Style, Ask and Delete: the words open
-  // in a sheet sized for the phone's keyboard, Style keeps the four plain shapes, and More (lines, links, order,
+  // `simple`: a touch phone (phoneView.mjs, 2026-12-03). Its bar is Text, Color, Style, Ask, Connect and Delete: the words
+  // open in a sheet sized for the phone's keyboard, Style keeps the four plain shapes, Connect makes one plain line to the
+  // note tapped next (2026-12-12), and More (drawn lines, links, order,
   // pictures and the rest) waits for a larger screen, as the Style sheet says once.
   const canText = simple && !several && !locked && (typeof nodes[0]?.canEditTextInline === 'function' ? nodes[0].canEditTextInline() : !options[0]?.isComment)
+  // Connect to… (phoneConnect.mjs): one plain line to the note tapped next. The canvas page starts it and says what to do.
+  const canConnectTo = simple && !several && !locked && typeof onConnect === 'function' && (typeof connectable !== 'function' || connectable(nodes[0]))
   const saveText = (words) => send([{ type: 'onNodeTextChanged', data: { text: words } }])
 
   if (mode === 'phone') {
@@ -501,6 +506,11 @@ export default function NoteBar({
           {canAsk && show.ask && (
             <BarButton className="sb-phone-btn" tip={false} label={several ? `Ask Slatebox about these ${nodes.length} notes` : 'Ask Slatebox about this note'} onClick={() => onAsk(nodes)}>
               <AutoAwesomeIcon aria-hidden /><span>Ask</span>
+            </BarButton>
+          )}
+          {canConnectTo && (
+            <BarButton className="sb-phone-btn" tip={false} label={PHONE_CONNECT_COPY.label} onClick={() => { setPhoneSheet(null); onConnect(nodes[0]) }}>
+              <LineIcon /><span>{PHONE_CONNECT_COPY.button}</span>
             </BarButton>
           )}
           {!simple && <BarButton className="sb-phone-btn" tip={false} label="More" expanded={phoneSheet === 'more'} onClick={() => setPhoneSheet('more')}>

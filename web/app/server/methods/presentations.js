@@ -16,7 +16,7 @@ import {
   Slates,
   OrganizationSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, deckBehindSlate, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
@@ -512,7 +512,10 @@ method[CONSTANTS.methods.presentations.load] = async ({
 async function keptDeck(args, user, layout) {
   if (args?.refinementMessage) return null
   const current = await findDeck(args, user)
-  return needsPlan(current, layout, { prompts: promptsKey('presentation') }) ? null : loadPresentation(args)
+  if (needsPlan(current, layout, { prompts: promptsKey('presentation') })) return null
+  const kept = await loadPresentation(args)
+  // The Refine wand glows when the slate has changed since this kept deck was planned (deckBehindSlate).
+  return kept && { ...kept, slateChanged: deckBehindSlate(current, layout) }
 }
 
 const userNameOf = (user) => {
