@@ -124,8 +124,13 @@ const welcomeWords = () => Object.values(LAUNCH_WELCOMES).flatMap((w) => [...w.r
  * null to serve / as before. Only a plain first visit: nothing in the address beyond a site's ref and campaign tags,
  * and no launch-day welcome (its ref or the page it came from), which the app opens itself.
  */
-export function homeRedirect({ method = 'GET', pathname = '', search = '', cookie = '', referer = '' } = {}) {
+export function homeRedirect({ method = 'GET', pathname = '', search = '', cookie = '', referer = '', fetchMode = '', fetchDest = '' } = {}) {
   if (method !== 'GET' && method !== 'HEAD') return null
+  // Only a page load: a fetch of / (the offline worker caching the page, a prefetch) keeps the page and sets no cookie.
+  // On TEST v2.28.0 a background fetch of / took the redirect and its two-minute mark, and the next /start a guest
+  // opened was sent back to / (engine e2e app-creation). A client that sends no Sec-Fetch headers (curl) is a page load.
+  if (fetchMode && fetchMode !== 'navigate') return null
+  if (fetchDest && fetchDest !== 'document') return null
   if (!servesHomeShell(pathname)) return null
   if (cookieNames(cookie).has(KNOWN_COOKIE)) return null
   const welcomes = welcomeWords()
@@ -150,6 +155,7 @@ export function homeRedirectHandler() {
     const to = homeRedirect({
       method: req.method, pathname: String(req.path ?? url.split('?')[0]).replace(/\/+$/, ''), search: at < 0 ? '' : url.slice(at),
       cookie: req.headers?.cookie || '', referer: req.headers?.referer || req.headers?.referrer || '',
+      fetchMode: req.headers?.['sec-fetch-mode'] || '', fetchDest: req.headers?.['sec-fetch-dest'] || '',
     })
     if (!to) return next()
     const secure = req.secure || String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim() === 'https'

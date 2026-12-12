@@ -354,6 +354,10 @@ test('the server sends / to /new for a browser it does not know, with the tags t
     }
   }
   assert.equal(homeRedirect({ method: 'HEAD', pathname: '/' }), '/new')
+  // a page load only: a browser's navigation, or a client that sends no Sec-Fetch headers
+  assert.equal(homeRedirect({ pathname: '/', fetchMode: 'navigate', fetchDest: 'document' }), '/new')
+  for (const c of [{ fetchMode: 'cors' }, { fetchMode: 'same-origin' }, { fetchMode: 'no-cors', fetchDest: 'empty' }, { fetchMode: 'navigate', fetchDest: 'iframe' }])
+    assert.equal(homeRedirect({ pathname: '/', ...c }), null, 'a fetch of / is never redirected: ' + JSON.stringify(c))
   assert.equal(homeRedirect({ pathname: '/', cookie: 'CookieConsent=true; _ga=1' }), '/new', 'other cookies say nothing about a session')
   // known (the flag the shell sets), not a GET, another page, a launch-day welcome, a job, a template, an offer, a probe
   for (const c of [
@@ -379,7 +383,10 @@ test('the redirect is a 302 nobody caches, marking itself for /new; everything e
     { method: 'GET', path: '/', originalUrl: '/', headers: { cookie: `${KNOWN_COOKIE}=1` } },
     { method: 'GET', path: '/library', originalUrl: '/library', headers: {} },
     { method: 'POST', path: '/', originalUrl: '/', headers: {} },
+    // the offline worker's fetch of / (TEST v2.28.0: it took the redirect's mark, and a guest's next /start went to /)
+    { method: 'GET', path: '/', originalUrl: '/', headers: { 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'empty' } },
   ]) assert.deepEqual(run(req), { next: true, status: 200, headers: {} }, JSON.stringify(req))
+  assert.equal(run({ method: 'GET', path: '/', originalUrl: '/', headers: { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } }).status, 302)
   // wired before Meteor serves the page
   const startup = read('server/startup.js')
   const at = startup.indexOf('app.use(homeRedirectHandler())')
