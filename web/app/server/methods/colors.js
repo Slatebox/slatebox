@@ -15,7 +15,7 @@ function invertHex(hex) {
 
 // The stops go in as strings, not tinycolor objects. tinycolor2 ships a CommonJS and an ES module copy, and which one
 // this file and tinygradient each get depends on the loader (node --test with tinygradient 1 gave them different
-// copies). tinycolor() does not recognise the other copy's object and reads it as no color (black). A string reads
+// copies). tinycolor() does not recognize the other copy's object and reads it as no color (black). A string reads
 // the same in either copy.
 function shades(base) {
   return tinygradient([base.toHexString(), invertHex(base.toHexString())])
