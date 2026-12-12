@@ -22,8 +22,11 @@ export const PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
 /** The finger's target on a touch phone, in px (muiThemes.js PHONE_TAP_MIN). */
 export const TAP = 44
 
-// A 44px target centered on a smaller button, which takes the button's taps and draws nothing.
-const tapArea = { content: '""', position: 'absolute', top: '50%', left: '50%', width: `${TAP}px`, height: `${TAP}px`, transform: 'translate(-50%, -50%)', borderRadius: '50%' }
+// A 44px target centered on a smaller button, which takes the button's taps and draws nothing. The buttons sit 2px
+// apart, so neighbors' targets overlap; the targets lie under every button's face (z-index -1 in the bar, which
+// isolation makes its own stacking layer, above its background), so a tap on a visible icon is always that icon's and
+// only the gaps around it are shared.
+const tapArea = { content: '""', position: 'absolute', top: '50%', left: '50%', width: `${TAP}px`, height: `${TAP}px`, transform: 'translate(-50%, -50%)', borderRadius: '50%', zIndex: -1 }
 
 /** The bar's phone rules (an sx fragment, spread last). chrome: the style's player chrome (a pill), else null. */
 export function phoneBarSx(chrome = null) {
@@ -44,6 +47,7 @@ export function phoneBarSx(chrome = null) {
     },
     // A touch phone: the theme's 44px minimum gives way to the bar's sizes; the 44px target is the ::before.
     [PHONE_TAP]: {
+      isolation: 'isolate',
       '& .MuiIconButton-root, & .sb-presentation-play': { minWidth: 0, minHeight: 0, position: 'relative', overflow: 'visible' },
       '& .MuiIconButton-root::before, & .sb-presentation-play::before': tapArea,
     },
