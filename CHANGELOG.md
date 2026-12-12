@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.26.1] - 2026-12-12
+
+### Fixed
+
+- **courses:** the quick finale is saved and celebrated when its finish line shows ([7b7a9875](https://github.com/Slatebox/slatebox/commit/7b7a9875debafb341e553aabc4c03aff44753599))
+
 ## [2.26.0] - 2026-12-12
 
 ### Highlights
@@ -3446,7 +3452,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.26.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.26.1...HEAD
+[2.26.1]: https://github.com/Slatebox/slatebox/compare/v2.26.0...v2.26.1
 [2.26.0]: https://github.com/Slatebox/slatebox/compare/v2.25.1...v2.26.0
 [2.25.1]: https://github.com/Slatebox/slatebox/compare/v2.25.0...v2.25.1
 [2.25.0]: https://github.com/Slatebox/slatebox/compare/v2.24.0...v2.25.0
