@@ -258,6 +258,36 @@ test('quickFirst (settings.public.learn.quickFirst, off unless true): the quick 
   assert.equal(quickFirst(example), false)
 })
 
+test('quickFirst, rendered: the course hero puts the quick run first and filled, Full course outlined beside it', async () => {
+  // the real CourseHero, rendered to HTML (jsx-render.mjs: no bundler, no Meteor), in a router for its links
+  const { React, renderToStaticMarkup } = await import('./jsx-render.mjs')
+  const { MemoryRouter } = await import('../web/app/imports/ui/router.js')
+  const { default: CourseHero } = await import('../web/app/imports/ui/components/learn/coursePage/CourseHero.jsx')
+  const { courseLook } = await import('../web/app/imports/ui/components/learn/coursePage/courseTheme.mjs')
+  const SEC = LIBRARY_COURSES.find((e) => e.slug === 'security-awareness')
+  const look = courseLook({ script: SEC.script })
+  const render = (actions) => renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(CourseHero, {
+    item: { id: 'i1', slug: SEC.slug, title: 'Security awareness' }, course: { title: 'Security awareness', badge: { name: 'Security aware' } }, look,
+    counts: { line: '' }, actions, playerTo: `/library/${SEC.slug}/play`, quickTo: quickRunPath(SEC.slug), onCopy: () => {}, busy: false, failure: null, sceneId: null, place: null,
+  })))
+  // each link button's address (href, or to= where the router's Link renders it under Node), in page order
+  const buttons = (html) => [...html.matchAll(/<a [^>]*?(?:href|to)="([^"]+)"[^>]*>/g)].map((m) => ({ href: m[1], filled: /MuiButton-contained/.test(m[0]), quick: /data-course-quick=""/.test(m[0]), start: /data-course-start=""/.test(m[0]) }))
+  const off = buttons(render(courseActions({ quick: true })))
+  assert.deepEqual(off.map((b) => [b.href, b.filled]), [[`/library/${SEC.slug}/play`, true], [`/library/${SEC.slug}/play?run=quick`, false]], 'off: Full course filled and first, as before')
+  const onHtml = render(courseActions({ quick: true, quickFirst: true }))
+  const on = buttons(onHtml)
+  assert.deepEqual(on.map((b) => [b.href, b.filled]), [[`/library/${SEC.slug}/play?run=quick`, true], [`/library/${SEC.slug}/play`, false]], 'on: the quick run filled and first, Full course one click away')
+  assert.ok(on[0].quick && on[1].start, 'the selectors stay with their buttons')
+  assert.match(onHtml, /data-course-quick-first=""/)
+  assert.match(onHtml, />Quick run, about 10 minutes</)
+  assert.match(onHtml, />Full course</)
+  assert.match(onHtml, /the badge needs the full course/, 'the caption says the badge needs the full course')
+  assert.doesNotMatch(render(courseActions({ quick: true })), /data-course-quick-first/)
+  // a learner with a place: Continue leads, filled, even with the switch on
+  const going = buttons(render(courseActions({ quick: true, quickFirst: true, progress: { percent: 20 } })))
+  assert.deepEqual(going.map((b) => [b.href, b.filled]), [[`/library/${SEC.slug}/play`, true], [`/library/${SEC.slug}/play?run=quick`, false]])
+})
+
 test('the player: ?run=quick plays the quick tour, never saves its finale as the place, and ends with the finish line', () => {
   assert.equal(asksQuick('?run=quick'), true)
   assert.equal(asksQuick('?run=quick&step=x-phishing'), true)
