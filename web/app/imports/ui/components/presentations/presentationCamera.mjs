@@ -50,7 +50,9 @@ function holdNotes(frame, step, boxes) {
   }
 }
 
-const isPhone = ({ w, h } = {}) => w > 0 && h > 0 && w < PHONE_SCREEN.maxWidth && w / h <= PHONE_SCREEN.maxAspect
+/** Whether a screen of `w` by `h` pixels is a phone (PHONE_SCREEN). */
+export const isPhoneScreen = ({ w, h } = {}) => w > 0 && h > 0 && w < PHONE_SCREEN.maxWidth && w / h <= PHONE_SCREEN.maxAspect
+const isPhone = isPhoneScreen
 
 /**
  * The step a screen of `w` by `h` pixels frames: on a phone (PHONE_SCREEN) a step that names a phone frame

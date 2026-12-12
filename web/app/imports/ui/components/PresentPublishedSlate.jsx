@@ -21,6 +21,7 @@ import MadeWithSlatebox from './MadeWithSlatebox'
 import CONSTANTS from '../../api/common/constants'
 import { currentPresentation, isMobileOrTouchDevice } from '../jotai/atoms'
 import { playerCanPlay, publishedLook } from './presentations/libraryPlay.mjs'
+import { publishedBoardStyle } from './presentations/presentationPlan.mjs'
 import { PlayLoading } from './SlateLoading'
 import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
 
@@ -96,6 +97,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         presentationName: pinnedPrezi.name,
         slateJSON: styled ? pinnedPrezi.slateJSON : null,
         deckLook: styled ? { deck: styled.deck } : null,
+        // A board's deck plays dressed in the presenter's style, as published (presentationPlan publishedBoardStyle).
+        boardStyle: styled ? null : publishedBoardStyle(pinnedPrezi.boardStyle),
         viewpoints: styled ? styled.deck.steps : pinnedPrezi.viewpoints,
         autoplayOnPublish: pinnedPrezi.autoplayOnPublish ?? false,
         isEmbedded: pinnedPrezi.isEmbedded ?? false,
