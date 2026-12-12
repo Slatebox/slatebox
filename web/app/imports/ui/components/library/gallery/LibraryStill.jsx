@@ -3,10 +3,14 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { componentSlate, drawStill } from '../../workshop/boardRender'
 import libraryApi from '../../../../api/client/library'
+import { oneTaskEach } from '../../../../api/client/boot-slices.mjs'
 
 // A library item's picture, drawn by the one renderer (slateboxjs/boards/still, through boardRender): a component as
 // its board alone, a slate or presentation as its notes and boards. Read-only, fitted to its box. A card's picture
 // fetches the item's content and draws only when it nears the viewport; the item page hands its content in.
+
+// Each picture is drawn in a task of its own, one after another, so the cards on screen never draw as one long task.
+const inTurn = oneTaskEach()
 
 const contents = new Map()
 /** The published content of an item, fetched once per page visit. */
@@ -43,7 +47,8 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
         const slate = stillSlate(body, title)
         if (gone) return
         if (!slate) { setState('empty'); return }
-        still = await drawStill(el, slate)
+        still = await inTurn(() => (gone ? null : drawStill(el, slate)))
+        if (!still) return
         if (gone) { still.destroy(); return }
         if (fitShape && still.frame?.width) setShape(Math.min(Math.max((still.frame.height + 48) / (still.frame.width + 48), 0.34), 0.66))
         setState('drawn')

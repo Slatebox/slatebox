@@ -1,0 +1,96 @@
+// The main-thread budget of the public pages' start (public pages TBT, 2026-12-11), measured in a browser: total
+// blocking time (each long task's time past 50 ms) and layout shift, on a phone-sized window with the CPU 4x slower, from
+// the moment the page is asked for until 3 s after the app has drawn it. Lighthouse's mobile run (simulated) put /courses,
+// /library and an item's page at TBT 0.8 s and /library's CLS at 0.11 before the start ran in slices
+// (imports/api/client/boot-slices.mjs) and the library drew in one go.
+//
+//   node scripts/boot-tbt-budget.mjs <origin> [<path> ...]   e.g. http://localhost:3000 /courses /library
+//
+// Each page is opened twice, in a fresh context each time (no cache, no session); the better run counts, since a
+// laptop's other work only ever adds. Fails (exit 1) when a page is over the budget. Needs Playwright's Chromium (or
+// CHROME_PATH).
+// scripts/boot-slices.test.mjs tests the arithmetic.
+
+/** The budget: Lighthouse's own good marks (TBT 300 ms on a phone, CLS 0.1). */
+export const BOOT_BUDGET = Object.freeze({ tbtMs: 300, cls: 0.1 })
+
+/** Total blocking time of long tasks (`{ duration }` in ms): what each holds the thread past 50 ms. */
+export const blockingTime = (tasks) => Math.round((tasks || []).reduce((sum, task) => sum + Math.max(0, (task.duration || 0) - 50), 0))
+
+/** Layout shift as Lighthouse adds it up: the largest session window (gaps < 1 s, at most 5 s) of shifts not caused by input. */
+export function layoutShift(shifts) {
+  let best = 0
+  let window = 0
+  let first = -Infinity
+  let last = -Infinity
+  for (const shift of (shifts || []).filter((s) => !s.hadRecentInput).sort((a, b) => a.startTime - b.startTime)) {
+    if (shift.startTime - last > 1000 || shift.startTime - first > 5000) {
+      window = 0
+      first = shift.startTime
+    }
+    window += shift.value
+    last = shift.startTime
+    best = Math.max(best, window)
+  }
+  return Math.round(best * 1000) / 1000
+}
+
+/** Over the budget? → the reasons, [] when within. */
+export function overBudget({ tbtMs, cls }, budget = BOOT_BUDGET) {
+  const reasons = []
+  if (tbtMs > budget.tbtMs) reasons.push(`TBT ${tbtMs} ms > ${budget.tbtMs} ms`)
+  if (cls > budget.cls) reasons.push(`CLS ${cls} > ${budget.cls}`)
+  return reasons
+}
+
+async function measure(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true })
+  const page = await context.newPage()
+  const cdp = await context.newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  await page.addInitScript(() => {
+    window.__boot = { tasks: [], shifts: [] }
+    try {
+      new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__boot.tasks.push({ startTime: e.startTime, duration: e.duration }) }).observe({ type: 'longtask', buffered: true })
+      new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__boot.shifts.push({ startTime: e.startTime, value: e.value, hadRecentInput: e.hadRecentInput }) }).observe({ type: 'layout-shift', buffered: true })
+    } catch { /* an old browser: nothing measured */ }
+  })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  // the app keeps a live connection open, so "network idle" may never come: the page's load, then its hand-off (the app
+  // has drawn the page: html.sb-drawn, imports/api/client/page-drawn.mjs) or 15 s, then 3 s more
+  await page.goto(url, { waitUntil: 'load', timeout: 60000 })
+  await page.waitForFunction(() => document.documentElement.classList.contains('sb-drawn'), null, { timeout: 15000 }).catch(() => {})
+  await page.waitForTimeout(3000)
+  const seen = await page.evaluate(() => window.__boot)
+  await context.close()
+  return { tbtMs: blockingTime(seen.tasks), cls: layoutShift(seen.shifts), longest: Math.round(Math.max(0, ...seen.tasks.map((t) => t.duration))), tasks: seen.tasks.length, errors }
+}
+
+async function main(argv) {
+  const [origin, ...paths] = argv
+  if (!origin) {
+    console.error('usage: node scripts/boot-tbt-budget.mjs <origin> [<path> ...]')
+    return 2
+  }
+  const { chromium } = await import('playwright')
+  // CHROME_PATH: a Chromium of your own, where Playwright's is not installed
+  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
+  let failed = 0
+  try {
+    for (const path of paths.length ? paths : ['/courses', '/library']) {
+      const runs = [await measure(browser, origin + path), await measure(browser, origin + path)]
+      const best = { tbtMs: Math.min(...runs.map((r) => r.tbtMs)), cls: Math.min(...runs.map((r) => r.cls)) }
+      const reasons = overBudget(best)
+      const errors = [...new Set(runs.flatMap((r) => r.errors))]
+      if (errors.length) reasons.push(`page errors: ${errors.slice(0, 3).join(' | ')}`)
+      if (reasons.length) failed += 1
+      console.log(`${reasons.length ? 'FAIL' : 'ok  '} ${path}  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}${reasons.length ? '  ' + reasons.join('; ') : ''}`)
+    }
+  } finally {
+    await browser.close()
+  }
+  return failed ? 1 : 0
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = await main(process.argv.slice(2))
