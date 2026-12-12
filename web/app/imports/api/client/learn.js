@@ -33,7 +33,7 @@ const learnApi = {
   // Library courses in the guided course player (learn-enroll.mjs): enroll (never a copy), the course as you take it,
   // a step opened or left, an answer, the owner's results and the courses you are taking.
   player: {
-    /** @param {{itemId: string, latest?: boolean}} input  @returns {Promise<object>} the course as you take it */
+    /** @param {{itemId: string, latest?: boolean, run?: 'quick'|'full'}} input  @returns {Promise<object>} the course as you take it */
     enroll: async (input) => {
       await asSomeone()
       return once('learn.enroll', input)
@@ -43,7 +43,7 @@ const learnApi = {
     /**
      * Where you are (your place to resume, on any device): the script step, the course slate's stop, and the camera when
      * you left while exploring (course-bar.mjs courseSaver builds it).
-     * @param {{itemId: string, stepId: string, stopId?: string, cam?: {slateKey?: string|null, viewbox: {x: number, y: number, width: number, height: number}}|null, event?: 'open'|'stay'|'leave'}} input
+     * @param {{itemId: string, stepId: string, stopId?: string, cam?: {slateKey?: string|null, viewbox: {x: number, y: number, width: number, height: number}}|null, event?: 'open'|'stay'|'leave', run?: 'quick'|'full'}} input
      */
     step: (input) => call('learn.courseStep', input),
     /** @param {{itemId: string, stepId: string, answer: any}} input */

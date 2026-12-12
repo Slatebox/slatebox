@@ -6736,6 +6736,14 @@
             ],
             "default": "open"
           },
+          "run": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "full"
+            ],
+            "description": "Which run you are playing: quick (the quick run, ?run=quick) or full (the full course). Kept on your enrollment: an enrollment started in the quick run stays quick and is marked full once you go on in the full course. Leave it out to change nothing."
+          },
           "confirm": {
             "type": "string",
             "pattern": "^cf_[A-Za-z0-9]{24}$",
@@ -6781,6 +6789,14 @@
             "type": "boolean",
             "default": false,
             "description": "Move to the latest published version."
+          },
+          "run": {
+            "type": "string",
+            "enum": [
+              "quick",
+              "full"
+            ],
+            "description": "Which run you are playing: quick (the quick run, ?run=quick) or full (the full course). Kept on your enrollment: an enrollment started in the quick run stays quick and is marked full once you go on in the full course. Leave it out to change nothing."
           },
           "confirm": {
             "type": "string",

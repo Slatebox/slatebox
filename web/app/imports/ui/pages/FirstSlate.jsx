@@ -343,7 +343,7 @@ export default function FirstSlate() {
   // here, the field is the talk's door and the separate talk card goes; it keeps the talk's marker for focus and
   // first-load (data-start-talk). Elsewhere the card stays: it is the only way to talk it through.
   const oneDoor = Meteor.settings.public?.start?.textTalk === true && !talkNeedsAccount
-  const extras = startExtras({ search: `?${params.toString()}`, referrer: document.referrer }).map(id => START_EXTRAS[id])
+  const extras = startExtras({ search: `?${params.toString()}` }).map(id => START_EXTRAS[id])
   const openExtra = extra => navigate(extra.to)
   return <Box component="main" sx={page}>
     <Box sx={column}>

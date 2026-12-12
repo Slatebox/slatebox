@@ -149,22 +149,33 @@ export function startSaveReturn({ lastShareId = null } = {}) {
 
 // The start page's two other ways in (posture 2026-12-11, fun P2-6): visitors from slatebox.com/courses/ or
 // /presentations/ landed on eight business boards. "Learn something" opens the library's courses; "Make a presentation"
-// opens an empty slate, whose first turn offers Make a presentation (start-goals.mjs: "What's it about?… I'll lay it out
-// on the slate, then turn it into a presentation").
+// opens an empty slate on its goal (posture 2026-12-13, fun P2-3): /new?empty=1&goal=presentation makes the slate and Ask
+// Slatebox opens on Make a presentation's own question ("What's it about?…", start-goals.mjs), so the visitor names the
+// topic and nothing else.
 export const START_EXTRAS = Object.freeze({
   learn: Object.freeze({ id: 'learn', title: 'Learn something', line: 'Short courses you play on a slate, with a badge at the end.', to: '/library?kind=course' }),
-  present: Object.freeze({ id: 'present', title: 'Make a presentation', line: 'Opens a slate. Pick Make a presentation, name the topic, and Slatebox lays it out, then makes the slides.', to: '/new?empty=1' }),
+  present: Object.freeze({ id: 'present', title: 'Make a presentation', line: 'Name a topic and Slatebox makes the slides.', to: '/new?empty=1&goal=presentation' }),
 })
 
 /**
- * The order of the two extra tiles: the one a visitor came for first (?ref=courses or ?ref=presentations, or a
- * referrer on those pages), else learn then present. → ['learn', 'present'] | ['present', 'learn']
+ * The order of the two extra tiles: the one a visitor came for first (?ref=courses or ?ref=presentations: the site tags
+ * its links to /new), else learn then present. The referrer is not read: slatebox.com sends only its origin
+ * (strict-origin-when-cross-origin), so its path never reaches here. → ['learn', 'present'] | ['present', 'learn']
  */
-export function startExtras({ search = '', referrer = '' } = {}) {
+export function startExtras({ search = '' } = {}) {
   let ref = ''
   try { ref = String(new URLSearchParams(search).get('ref') || '').toLowerCase() } catch { /* a bad query: no ref */ }
-  let from = ''
-  try { from = referrer ? new URL(referrer).pathname.toLowerCase() : '' } catch { /* not a URL */ }
-  const presenting = /^present/.test(ref) || /^\/(?:product\/)?presentations?(?:\/|$)/.test(from)
-  return presenting ? ['present', 'learn'] : ['learn', 'present']
+  return /^present/.test(ref) ? ['present', 'learn'] : ['learn', 'present']
+}
+
+// A goal a link opens the empty slate on (posture 2026-12-13, fun P2-3): /new?empty=1&goal=<id> makes a blank slate
+// (creationRoute 'blank', GetStarted) whose Ask Slatebox opens on that goal's question (start-goals.mjs, an ask goal), as
+// if the person had picked it on the first turn. Only the goals here: an infographic's waits behind its own switch.
+export const LINKED_GOALS = Object.freeze(['presentation', 'course'])
+
+/** The goal a /new link asks for (?goal=), or null. */
+export function goalLink(search = '') {
+  let goal = ''
+  try { goal = String(new URLSearchParams(search).get('goal') || '').trim().toLowerCase() } catch { /* a bad query: none */ }
+  return LINKED_GOALS.includes(goal) ? goal : null
 }

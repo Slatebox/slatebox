@@ -1692,7 +1692,8 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
   const overview = partSteps(input?.overview?.steps, { sources, eraId: 'opening', part: 'overview', read: 'overview' })
   dropped.push(...overview.dropped)
   const disclaimer = disclaimerChapter(sensitive)
-  if (disclaimer || overview.steps.length) parts.push({ sectionId: 'overview', kind: 'overview', title: 'Overview', era: { id: 'opening', title: words(input?.title, SCRIPT_LIMITS.title) || 'The course', span: '', palette: { ...ERA_PALETTES.opening } }, steps: [...(disclaimer ? [disclaimer] : []), ...overview.steps] })
+  // the overview opens on a board (withWarmUp: the agent's own, else the warm-up), so the length and every fix count it
+  parts.push({ sectionId: 'overview', kind: 'overview', title: 'Overview', era: { id: 'opening', title: words(input?.title, SCRIPT_LIMITS.title) || 'The course', span: '', palette: { ...ERA_PALETTES.opening } }, steps: withWarmUp([...(disclaimer ? [disclaimer] : []), ...overview.steps]) })
   list(input?.sections).slice(0, PUBLIC_BUILD_LIMITS.sections[1]).forEach((raw, i) => {
     if (!plain(raw)) return
     const sectionId = `s${i + 1}`
@@ -1710,6 +1711,31 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
   const headline = words(input?.finale?.headline, SCRIPT_LIMITS.title) || 'What you now know'
   parts.push({ sectionId: 'finale', kind: 'finale', title: 'Finale', era: null, steps: [{ id: 'finale', kind: 'finale', era: 'opening', title: headline, headline, ...(words(input?.finale?.body, SCRIPT_LIMITS.text) && { body: words(input.finale.body, SCRIPT_LIMITS.text) }) }] })
   return { title: words(input?.title, SCRIPT_LIMITS.title) || 'A short course', summary: words(input?.summary, 300), badgeName: words(input?.badgeName, 80), parts, dropped }
+}
+
+// The opening beat (edges A4, 2026-12-13): the catalog bar (course-quality.mjs LISTING_ITEMS 'opening-beat') asks for a
+// board anyone can answer in the first two stops a learner plays, and the course opens on its warm-up board
+// (course-opening.mjs warmUpStop, openingFirst). The agent's draft often opened on chapters alone, so a course built
+// here could never be listed. A script whose opening has no board of its own before anything that teaches gets this
+// one, unscored, after the opening's chapters: a "Before we start" spectrum (where do you stand), never a question with
+// an answer.
+export const WARM_UP_STEP = Object.freeze({
+  id: 'overview-warm-up', kind: 'spectrum', era: 'opening', title: 'Before we start', interactionId: 'overview-warm-up', teaches: 'stance',
+  prompt: 'Before we start: how much do you know about this already?', labels: Object.freeze(['New to me', 'I know it well']),
+})
+/** Boards the opening may already start on (answered by anyone: a poll, a where-you-stand scale, a guess). */
+const WARM_UP_KINDS = new Set(['poll', 'spectrum', 'predict'])
+
+/**
+ * The steps with a warm-up board in the opening (WARM_UP_STEP) when the opening has none before its first teaching or
+ * scored step; else the same array. The board goes after the opening's leading chapters (the disclaimer stays first).
+ */
+export function withWarmUp(steps) {
+  const all = list(steps)
+  let at = 0
+  while (at < all.length && all[at]?.era === 'opening' && all[at]?.kind === 'chapter') at += 1
+  if (all[at]?.era === 'opening' && WARM_UP_KINDS.has(all[at]?.kind)) return all
+  return [...all.slice(0, at), { ...WARM_UP_STEP, labels: [...WARM_UP_STEP.labels] }, ...all.slice(at)]
 }
 
 /**
@@ -1733,6 +1759,9 @@ export function scriptFrom(parts, { sources, sensitive = [] }) {
   // a sensitive course always opens with its disclaimer: discarding the overview leaves it standing
   const disclaimer = disclaimerChapter(sensitive)
   if (disclaimer && !steps.some((s) => s.id === disclaimer.id)) steps.unshift(disclaimer)
+  // something to do first: a warm-up board in an opening that has none (the catalog's opening beat)
+  const warmed = withWarmUp(steps)
+  if (warmed !== steps) steps.splice(0, steps.length, ...warmed)
   const shownUrls = new Set(artifactUrls({ steps }))
   for (const step of steps) {
     const section = parts.find((p) => p.steps.some((s) => s.id === step.id))

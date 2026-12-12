@@ -271,6 +271,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     'live-seen', 'live-opened',
     // courses: started, finished, certificate issued (growth course funnel 2026-12-04, growth-funnel.test.mjs)
     'course-start', 'course-finish', 'certificate-issued',
+    // a course's quick run finished (posture 2026-12-13, learn-course-quick-run.test.mjs)
+    'course-quick-finale',
     // how far into a course learners get, stop by stop (2026-12-11, growth-funnel.test.mjs)
     'course-stop',
     // a person's first trusted input on a page (growth tick 42, growth-funnel.test.mjs)

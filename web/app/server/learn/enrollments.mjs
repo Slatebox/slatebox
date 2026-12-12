@@ -84,6 +84,25 @@ export const versionScript = (version) => version.content.script || scriptFromCo
 
 const boardOf = (slate) => slate?.creative?.model?.workshop || null
 
+/** The runs a player says it plays (course-quick.mjs asksQuick: ?run=quick; the full course otherwise). */
+export const COURSE_RUNS = Object.freeze(['quick', 'full'])
+const runOf = (run) => (COURSE_RUNS.includes(run) ? run : null)
+
+/**
+ * Which run an enrollment was taken in (posture 2026-12-13, fun P2-5 / edges C10: the quickFirst keep-or-revert read
+ * had to guess it from the stops seen). A new enrollment keeps the run it was opened in; one opened in the quick run is
+ * run 'quick' for good, and gains full: true once the learner goes on in the full course (so launch-watch can split
+ * quick starters who went on). An agent's or an older player's call names no run and changes nothing.
+ * → the fields to set, or null.
+ */
+export function runFields(doc, run) {
+  const asked = runOf(run)
+  if (!asked) return null
+  if (!doc?.run) return { run: asked }
+  if (doc.run === 'quick' && asked === 'full' && doc.full !== true) return { full: true }
+  return null
+}
+
 export function createEnrollments({
   enrollments, responses, items, versions, secrets, progress, attempts, certificates = null, buildStore = null,
   grade, isReviewer = async () => false, now = () => Date.now(), appOrigin = () => '', rate = RESPOND_RATE, presentations = null, compiledFallback = null,
@@ -200,6 +219,11 @@ export function createEnrollments({
     return tourCache.get(key)
   }
   const orderOf = async (item, version) => stopOrder({ tour: await tourFor(item, version), script: versionScript(version) })
+  // the course's finale, as a stop of its tour and as its script step (the quick run ends on the same finale)
+  const finaleStops = async (item, version, script) => new Set([
+    ...((await tourFor(item, version).catch(() => null))?.steps || []).filter((s) => s?.kind === 'finale').map((s) => s.id),
+    ...(script?.steps || []).filter((s) => s?.kind === 'finale').map((s) => s.id),
+  ])
 
   const isHost = async (principal, item) => Boolean(principal?.userId && principal.kind !== 'guest' && ((item.authorId && item.authorId === principal.userId) || (await isReviewer(principal.userId))))
 
@@ -714,7 +738,7 @@ export function createEnrollments({
      * latest: true moves an enrollment to the course's latest published version; an enrollment on a built-in version
      * the server can no longer answer (stale) is moved there without asking.
      */
-    async enroll(principal, { itemId, latest = false }) {
+    async enroll(principal, { itemId, latest = false, run = null }) {
       const learner = learnerOf(principal)
       const item = await itemFor(principal, itemId)
       const _id = enrollmentId(item._id, learner)
@@ -726,6 +750,7 @@ export function createEnrollments({
         doc = {
           _id, itemId: item._id, slug: item.slug || item._id, version: version.n, learner: learner.key, userId: learner.userId, guestId: learner.guestId,
           via: principal.kind === 'agent' ? 'agent' : 'app', at: null, open: null, times: {}, seen: [], migratedFrom: [], startedAt: at, updatedAt: at, rev: 1,
+          ...runFields(null, run),
         }
         try {
           await enrollments.insertOne(doc)
@@ -749,6 +774,8 @@ export function createEnrollments({
           return { version: next.n, at, atStep: at ? stepOfStop(order, known, at) : null, cam: null, open: null }
         })
       }
+      // the run this opening plays (a quick-run enrollment going on in the full course: full: true)
+      if (runFields(doc, run)) doc = await change(_id, (mine) => runFields(mine, run))
       const state = await stateOf(item, doc, learner)
       // moved to a newer version just now: the player says so once (the course was updated; their place came along)
       return movedFrom !== null && movedFrom !== doc.version ? { ...state, updatedFrom: movedFrom } : state
@@ -769,7 +796,7 @@ export function createEnrollments({
      * or absent for the stop's own framing. The server's clock times the script step the stop stands for; an exhibit
      * open long enough reads its lesson; the last chapter of an overview reaches its last slide.
      */
-    async step(principal, { itemId, stepId, stopId, cam, beat, event = 'open' }) {
+    async step(principal, { itemId, stepId, stopId, cam, beat, event = 'open', run = null }) {
       const { learner, item, doc } = await enrollmentFor(principal, itemId)
       if (!doc) throw fail(404, 'not_enrolled', 'Start the course first.')
       take(doc._id)
@@ -810,10 +837,13 @@ export function createEnrollments({
         seen.add(stop)
         if (timed) seen.add(timed)
         reached.after = [...seen].filter((id) => inTour.has(id)).length
-        return { times, seen: [...seen], open: timed ? { stepId: timed, at: new Date(at) } : null, ...place }
+        return { times, seen: [...seen], open: timed ? { stepId: timed, at: new Date(at) } : null, ...place, ...runFields(mine, run) }
       })
       // a learner's own move (never an agent's) into stops they had not reached: how far into the course they get
       if (event === 'open' && principal.kind !== 'agent') countStops(learner, item, reached.before, reached.after)
+      // the quick run's finale reached (growth.mjs COURSE_QUICK_STEPS: once per account per course, the funnel keeps it
+      // once): the quickFirst read counts learners who finish the run, not who reach the course's last stop
+      if (event === 'open' && runOf(run) === 'quick' && principal.kind !== 'agent' && (await finaleStops(item, version, script)).has(stop)) count(learner, 'course-quick-finale', item)
       // the facts deriveProgress reads, on the path steps the script stands for
       const course = libraryCourse(item, version)
       const leftStep = left?.stepId ? script.steps.find((s) => s.id === left.stepId) : null

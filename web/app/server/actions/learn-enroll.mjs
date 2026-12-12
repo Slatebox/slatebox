@@ -48,6 +48,7 @@ const camInput = {
 const camOutput = { type: ['object', 'null'], properties: { slateKey: { type: ['string', 'null'] }, viewbox: { type: 'object' } } }
 // a beat of a stop (camera journeys on a course slate): 'walk', 'inspect', 'context'...; none is the stop's own framing
 const beatInput = { type: ['string', 'null'], minLength: 1, maxLength: 48, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'The beat of the stop the camera rested on (a course slate with camera journeys: a pan, a push into a paper, a pull back), so you resume on that very beat; null or absent for the stop\'s own framing.' }
+const runInput = { type: 'string', enum: ['quick', 'full'], description: 'Which run you are playing: quick (the quick run, ?run=quick) or full (the full course). Kept on your enrollment: an enrollment started in the quick run stays quick and is marked full once you go on in the full course. Leave it out to change nothing.' }
 const placeOutput = {
   type: ['object', 'null'],
   description: 'Where you left off, as Continue names it: the stop, its place in the course, its era and what it is.',
@@ -112,7 +113,7 @@ export const learnEnroll = defineAction({
   replay: 'rerun',
   successStatus: 200,
   mounts: { ddp: true, http: { method: 'POST', path: '/learning/courses/{itemId}/enroll', operationId: 'enrollInCourse' } },
-  input: { type: 'object', properties: { itemId: itemIdInput, latest: { type: 'boolean', default: false, description: 'Move to the latest published version.' } }, required: ['itemId'], additionalProperties: false },
+  input: { type: 'object', properties: { itemId: itemIdInput, latest: { type: 'boolean', default: false, description: 'Move to the latest published version.' }, run: runInput }, required: ['itemId'], additionalProperties: false },
   output: stateOutput,
   audit: off,
   tool: { name: 'enroll_in_course', title: 'Start a library course', description: 'Start or resume a library course in the guided player. No copy is made; progress and answers are your own.' },
@@ -149,7 +150,7 @@ export const learnCourseStep = defineAction({
   mounts: { ddp: true, http: { method: 'POST', path: '/learning/courses/{itemId}/steps/{stepId}', operationId: 'markCourseStep' } },
   input: {
     type: 'object',
-    properties: { itemId: itemIdInput, stepId: { ...stopIdInput, description: 'The script step you opened or left (or the stop itself when it stands for no step, such as ~overview).' }, stopId: stopIdInput, cam: camInput, beat: beatInput, event: { type: 'string', enum: ['open', 'stay', 'leave'], default: 'open' } },
+    properties: { itemId: itemIdInput, stepId: { ...stopIdInput, description: 'The script step you opened or left (or the stop itself when it stands for no step, such as ~overview).' }, stopId: stopIdInput, cam: camInput, beat: beatInput, event: { type: 'string', enum: ['open', 'stay', 'leave'], default: 'open' }, run: runInput },
     required: ['itemId', 'stepId'], additionalProperties: false,
   },
   output: { type: 'object', properties: { stepId: { type: 'string' }, stopId: { type: 'string' }, at: { type: ['string', 'null'] }, cam: camOutput, beat: { type: ['string', 'null'] }, spentMs: { type: 'integer' }, progress: progressOutput }, required: ['stepId', 'progress'] },

@@ -552,6 +552,47 @@ test('a fallback board: the job their words name, titled with their words, built
   assert.equal(fallbackPlanOf({ key: 'fallback.__proto__' }), null)
 })
 
+// posture 2026-12-13, fun P2-3: slatebox.com sends only its origin (strict-origin-when-cross-origin), so the start page
+// reads its ?ref= tag and never a referrer path; the Make a presentation tile opens its goal's question directly
+const readSource = async (path) => (await import('node:fs')).readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+test('arrivals: ?ref=presentations puts Make a presentation first, a referrer path never does', async () => {
+  const { startExtras } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  assert.deepEqual(startExtras({ search: '?ref=presentations' }), ['present', 'learn'])
+  assert.deepEqual(startExtras({ search: '?ref=courses' }), ['learn', 'present'])
+  // what the browser hands over from the site: its origin only; and even a full path (another site) is not read
+  for (const referrer of ['https://slatebox.com/', 'https://slatebox.com/gallery/presentations/', 'https://slatebox.com/presentations/']) {
+    assert.deepEqual(startExtras({ search: '', referrer }), ['learn', 'present'], referrer)
+  }
+  const route = await readSource('web/app/imports/api/common/first-slate-route.mjs')
+  const body = route.slice(route.indexOf('export function startExtras'), route.indexOf('export const LINKED_GOALS'))
+  assert.doesNotMatch(body, /referrer|pathname/, 'no referrer branch')
+})
+
+test('a goal link (/new?empty=1&goal=presentation) makes a blank slate whose Ask Slatebox opens on the goal\'s question', async () => {
+  const { goalLink, LINKED_GOALS, creationRoute, START_EXTRAS } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const { startGoal } = await import('../web/app/imports/api/common/start-goals.mjs')
+  assert.equal(goalLink('?empty=1&goal=presentation'), 'presentation')
+  assert.equal(goalLink('?goal=Course'), 'course')
+  for (const bad of ['', '?goal=', '?goal=infographic', '?goal=own', '?goal=%%%', '?goal=presentation2']) assert.equal(goalLink(bad), null, bad)
+  // every linked goal is an ask goal the first turn knows (its question is Slatebox's turn)
+  for (const id of LINKED_GOALS) assert.equal(startGoal(id)?.kind, 'ask', id)
+  // the tile's link is a blank slate, for a first visitor and a member alike, and names the presentation goal
+  const tile = START_EXTRAS.present.to.slice(START_EXTRAS.present.to.indexOf('?'))
+  assert.equal(creationRoute({ search: tile }), 'blank')
+  assert.equal(creationRoute({ search: tile, member: true }), 'blank')
+  assert.equal(goalLink(tile), 'presentation')
+  // wired: GetStarted hands the goal to the canvas, the canvas asks the conversation, the conversation opens its question
+  const started = await readSource('web/app/imports/ui/pages/GetStarted.jsx')
+  assert.match(started, /const goal = goalLink\(`\?\$\{params\.toString\(\)\}`\)/)
+  assert.match(started, /goal \? \{ openGoal: goal \}/)
+  const canvas = await readSource('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /const goal = routeLocation\.state\?\.openGoal/)
+  assert.match(canvas, /setLibraryRequest\(goal \? \{ goal, nonce: Date\.now\(\) \}/)
+  const talk = await readSource('web/app/imports/ui/components/NativeCanvasConversation.jsx')
+  assert.match(talk, /const linked=library\.goal \? startGoal\(library\.goal\) : null\n\s*if\(linked\?\.kind==='ask'\) \{ setView\(null\); askGoal\(linked\) \}/)
+})
+
 // posture 2026-12-11, fun P2-1, P2-2 and P2-6: one text door, Skip says what it makes, and courses and presentations on
 // the start page, the one a visitor came for first.
 test('the start page: one text entry, an example board instead of Skip, and Learn something / Make a presentation', async () => {
@@ -570,12 +611,11 @@ test('the start page: one text entry, an example board instead of Skip, and Lear
   assert.deepEqual(startExtras({}), ['learn', 'present'])
   assert.deepEqual(startExtras({ search: '?ref=courses' }), ['learn', 'present'])
   assert.deepEqual(startExtras({ search: '?ref=presentations' }), ['present', 'learn'])
-  assert.deepEqual(startExtras({ referrer: 'https://slatebox.com/presentations/' }), ['present', 'learn'])
-  assert.deepEqual(startExtras({ referrer: 'https://slatebox.com/product/presentations/' }), ['present', 'learn'])
-  assert.deepEqual(startExtras({ referrer: 'https://slatebox.com/courses/' }), ['learn', 'present'])
-  assert.deepEqual(startExtras({ search: '%%%', referrer: 'not a url' }), ['learn', 'present'])
+  assert.deepEqual(startExtras({ search: '?ref=Presentations' }), ['present', 'learn'], 'any case')
+  assert.deepEqual(startExtras({ search: '%%%' }), ['learn', 'present'])
   assert.equal(START_EXTRAS.learn.to, '/library?kind=course')
-  assert.equal(START_EXTRAS.present.to, '/new?empty=1', 'the empty slate, whose first turn offers Make a presentation')
+  assert.equal(START_EXTRAS.present.to, '/new?empty=1&goal=presentation', 'the empty slate, opened on Make a presentation')
+  assert.equal(START_EXTRAS.present.line, 'Name a topic and Slatebox makes the slides.')
   const { startGoal } = await import('../web/app/imports/api/common/start-goals.mjs')
   assert.equal(startGoal('presentation')?.label, 'Make a presentation', 'the tile names the goal the empty slate offers')
   for (const extra of Object.values(START_EXTRAS)) assert.doesNotMatch(`${extra.title} ${extra.line}`, /\bAI\b|[A-Z]{4,}/)
