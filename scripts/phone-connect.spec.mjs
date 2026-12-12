@@ -131,8 +131,11 @@ test('the 390 layout: the simple bar with Connect fits with thumb-sized buttons,
   expect(chip.x).toBeGreaterThanOrEqual(0)
   expect(chip.x + chip.width).toBeLessThanOrEqual(390)
   expect(chip.y + chip.height).toBeLessThanOrEqual(844)
+  // above the floating undo/redo pill and zoom slider, which reach about 166px up from the canvas's foot (r2w2-1213 walk:
+  // at bottom 52px they covered "Connecting." and Cancel)
+  expect(844 - (chip.y + chip.height), 'clear of the floating controls').toBeGreaterThanOrEqual(166)
   const cancel = await page.getByRole('button', { name: 'Cancel' }).boundingBox()
-  expect(cancel.height).toBeGreaterThanOrEqual(40)
+  expect(cancel.height).toBeGreaterThanOrEqual(44)
   expect(cancel.width).toBeGreaterThanOrEqual(44)
   await context.close()
 })

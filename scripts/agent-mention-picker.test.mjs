@@ -113,6 +113,11 @@ test('a board slate\'s Ask Slatebox routes @name and its chip\'s Ask in chat to 
   assert.match(workshop, /<ConversationComposer [^\n]*\n\s+mentions=\{mentionList\.length \? \{ items: mentionList, invite: null \} : null\}/)
   // Ask in chat: replying to that agent, the box focused, the request taken once
   assert.match(workshop, /const \[chatWith, setChatWith\] = useAtom\(openChatWithAtom\)\n\s+useEffect\(\(\) => \{\n\s+if \(!chatWith\?\.agentId\) return\n\s+setReplyingTo\(chatWith\.agentId\)\n\s+setChatWith\(null\)\n\s+requestAnimationFrame\(\(\) => input\.current\?\.focus\(\)\)/)
+  // and again once the details' popover has given focus back to the chip (r2w2-1213 walk: the box lost it at ~440 ms)
+  for (const [name, src] of [['workshop', workshop], ['native', native]]) {
+    assert.match(src, /const again ?= ?setTimeout\(\(\) ?=> ?\{ ?if ?\(document\.activeElement ?!== ?input\.current\) input\.current\?\.focus\(\) ?\}, ?600\)/, name)
+    assert.match(src, /return \(\) => clearTimeout\(again\)/, name)
+  }
   // the message goes to the agent before any board edit, drawing or routed card; the agent's own example never does
   const route = workshop.indexOf('const route = routeMessage(said, { agents, replyingTo })')
   assert.ok(route > 0 && route < workshop.indexOf('intentRouter.current.route(said'), 'routed to the agent before the intent router and the board')

@@ -218,6 +218,10 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     setReplyingTo(chatWith.agentId)
     setChatWith(null)
     requestAnimationFrame(()=>input.current?.focus())
+    // the agent's details close as this opens, and their popover gives focus back to the chip once it has gone (r2w2-1213
+    // walk: the box lost focus at about 440 ms): the box takes it again after that
+    const again=setTimeout(()=>{if(document.activeElement!==input.current) input.current?.focus()},600)
+    return () => clearTimeout(again)
   }, [chatWith?.nonce])
   // What Slatebox's AI is told of the conversation: its own turns, and an agent's as what this page
   // knows for certain ("GitHub was asked this and suggested 2 notes"), so "make notes about those"

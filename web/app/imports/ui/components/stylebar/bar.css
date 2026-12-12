@@ -285,10 +285,11 @@
 }
 .sb-line-tool-status__cancel:hover { background: var(--sb-hover, #edf0e5); }
 .sb-line-tool-status__cancel:focus-visible { outline: 2px solid var(--sb-focus, #1f6feb); outline-offset: 2px; }
-/* On a phone it sits near the foot of the canvas, clear of the note the line starts from, of its
-   bar and of the zoom slider under it. */
-.sb-line-tool-status[data-mode='phone'] { top: auto; bottom: 52px; border-radius: 16px; font-size: 12.5px; padding: 6px 6px 6px 12px; }
-.sb-line-tool-status[data-mode='phone'] .sb-line-tool-status__cancel { min-height: 40px; }
+/* On a phone it sits above the canvas's floating controls: the undo and redo pill (left) and the zoom slider (right)
+   reach about 166px up from the canvas's foot at 390 wide, and at bottom: 52px they covered the chip's first word and
+   its Cancel (r2w2-1213 walk, TEST v2.28.0). Cancel is thumb-sized (44px), as every phone control. */
+.sb-line-tool-status[data-mode='phone'] { top: auto; bottom: 176px; border-radius: 16px; font-size: 12.5px; padding: 6px 6px 6px 12px; }
+.sb-line-tool-status[data-mode='phone'] .sb-line-tool-status__cancel { min-height: 44px; }
 
 /* Notes a recipe keeps up to date (MaintainedBar): the notice on top, Open and Ask Slatebox under it. */
 /* (its anchor has no width, so without max-content the bar shrank to its longest word: a tall thin column) */
