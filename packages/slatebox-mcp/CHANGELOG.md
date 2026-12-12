@@ -13,6 +13,19 @@ release's highlights.
 
 ## [Unreleased]
 
+- **A presentation in one call.** `create_presentation` (and `presentations.create`) takes a `topic` or an
+  `outline` as well as a slate: the points are drawn as a mind map on a new slate your team can edit, and the
+  deck is planned in the same call. `mode: "preview"` plans it and saves nothing.
+- **The same tools as the hosted server.** The client now has `courses.fromSlate` (a course from your own
+  slates), `team.fromSlate` (a team from the people on a shared slate) and `presentations.coach.keep`, which
+  the hosted `/mcp` already served (307 methods before, 310 now).
+- **Plain tool text.** Typed tool descriptions and method titles say "model settings" and "agent" in place
+  of "AI", and drop the old catalog labels; the server describes itself with the same one sentence as
+  `server.json` and the README.
+- **`slatebox describe` gives the whole index.** With nothing asked it prints what the MCP `describe` tool
+  answers: the rules, the limits, three example scripts and what it makes, then the areas, slates and
+  presentations first.
+
 ## [0.22.1] - 2026-12-08
 
 ### Fixed

@@ -91,6 +91,8 @@ export const ARTIFACTS = {
       { file: 'packages/slatebox-mcp/package.json', keys: [['version']] },
       // The MCP registry entry carries the version twice.
       { file: 'packages/slatebox-mcp/server.json', keys: [['version'], ['packages', 0, 'version']] },
+      // The hosted /mcp names the same release as its serverInfo.version (server/mcp/meteor.js).
+      { file: 'web/app/server/mcp/mcp-release.json', keys: [['version']] },
     ],
     lockKeys: [['packages', 'packages/slatebox-mcp', 'version']],
     // The README's install steps name this release, slatebox-mcp@X.Y.Z (npm install, npx and its

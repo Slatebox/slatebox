@@ -159,7 +159,9 @@ test('canonicals: a person\'s item points at the app; Slatebox\'s own keep the s
   const user = { slug: 'tour-ab12', status: 'published', kind: 'presentation', origin: 'user', title: 'Tour', summary: 'x' }
   assert.match(libraryItemHead(user, app), /href="https:\/\/app\.test\/library\/tour-ab12"/)
   assert.doesNotMatch(libraryItemHead(user, app), /noindex/, 'an approved item (no listing) is indexed as before')
-  assert.match(libraryItemHead({ ...user, origin: 'builtin' }, app), /href="https:\/\/site\.test\/gallery\/tour-ab12\/"/)
+  // Restated (agent reach 2026-12-13): the site page once the site has built it (its manifest lists the slug), else here
+  assert.match(libraryItemHead({ ...user, origin: 'builtin' }, { ...app, siteSlugs: new Set(['tour-ab12']) }), /href="https:\/\/site\.test\/gallery\/tour-ab12\/"/)
+  assert.match(libraryItemHead({ ...user, origin: 'builtin' }, app), /href="https:\/\/app\.test\/library\/tour-ab12"/)
   const course = { slug: 'c-1', status: 'published', publishedVersion: 1, kind: 'course', origin: 'user', title: 'C', summary: 'x', course: { visibility: 'public', indexable: true } }
   assert.match(courseHead(course, app), /href="https:\/\/app\.test\/library\/c-1"/)
   assert.match(courseHead({ ...course, origin: 'builtin' }, app), /href="https:\/\/site\.test\/courses\/c-1\/"/)

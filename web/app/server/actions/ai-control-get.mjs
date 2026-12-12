@@ -14,7 +14,7 @@ export async function requireAIControlAdmin(principal, deps, doing = 'read AI co
 
 export const aiControlGet = defineAction({
   id: 'ai.control.get',
-  title: 'AI control',
+  title: 'Model settings control',
   description:
     'Returns the AI control snapshot: every part of Slatebox and what it follows, the providers (what each is, its address) and which have an active key (a fingerprint, never the key), the provider presets, the models with their prices, the bindings, the default model, agents, prompt heads, the global switch, and health. Administrators only.',
   toolset: 'admin',
@@ -33,7 +33,7 @@ export const aiControlGet = defineAction({
 
 export const aiControlEffective = defineAction({
   id: 'ai.control.effective',
-  title: 'Effective AI binding',
+  title: 'Effective model binding',
   description:
     'Shows which model each part of Slatebox (or one) answers with for a person (userId; none = someone not signed in): the provider and model, and where that comes from (its own choice, the part it follows, the default, the built-in default, or the person\'s or team\'s own AI). usage true adds each part\'s calls, failed calls and spend over the last 24 hours. Administrators only.',
   toolset: 'admin',
@@ -58,7 +58,7 @@ export const aiControlEffective = defineAction({
 
 export const aiControlHealth = defineAction({
   id: 'ai.control.health',
-  title: 'AI control health',
+  title: 'Model settings health',
   description:
     'Lists AI control problems: documents skipped because they failed their checks (that part uses the default), keys the settings file still holds that could not be moved to the backend, and published prompts that fell back to their built-in text. warnings lists models with no price (charged at the dearest rate) and providers in use with no active key. An empty list means nothing is wrong. Administrators only.',
   toolset: 'admin',

@@ -747,3 +747,29 @@ test("wantsBrowserPage: a GET or HEAD that asks for HTML and not an event stream
   assert.equal(wantsBrowserPage(req("GET", "text/htmlx")), false);
   assert.equal(wantsBrowserPage(req("GET", "application/xhtml+xml")), false);
 });
+
+// Agent reach 2026-12-13 (B9): directories show the server card's serverInfo.version as the server's version, and it
+// said "1.0" (the action contract's version) while the package was 0.22.1. The hosted server now names the slatebox-mcp
+// release it matches (server/mcp/mcp-release.json, moved by scripts/release.mjs with the package), as the stdio package
+// names its own (packages/slatebox-mcp/src/server.js).
+test("the server card's serverInfo.version is the slatebox-mcp package version, kept in step by the release", async () => {
+  const json = async (path) => JSON.parse(await readFile(new URL(`../${path}`, import.meta.url), "utf8"));
+  const pkg = await json("packages/slatebox-mcp/package.json");
+  const release = await json("web/app/server/mcp/mcp-release.json");
+  const registryEntry = await json("packages/slatebox-mcp/server.json");
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
+  assert.equal(release.version, pkg.version, "mcp-release.json names the package's version");
+  assert.equal(registryEntry.version, pkg.version);
+  assert.equal(registryEntry.packages[0].version, pkg.version);
+  // the server Meteor mounts passes it (never the contract's "1.0")
+  const meteor = await readFile(new URL("../web/app/server/mcp/meteor.js", import.meta.url), "utf8");
+  assert.match(meteor, /import mcpRelease from '\.\/mcp-release\.json'/);
+  assert.match(meteor, /\n {4}version: mcpRelease\.version,\n/);
+  assert.doesNotMatch(meteor, /version: CONTRACT_VERSION/);
+  // and the card says it
+  const tools = renderExecTool(buildClientManifest(createAppRegistry()));
+  assert.equal(buildServerCard({ tools, version: release.version, appOrigin: ORIGIN }).serverInfo.version, pkg.version);
+  // a slatebox-mcp release moves it with the package and server.json
+  const { ARTIFACTS } = await import("./release.mjs");
+  assert.ok(ARTIFACTS["slatebox-mcp"].versionFiles.some((vf) => vf.file === "web/app/server/mcp/mcp-release.json" && JSON.stringify(vf.keys) === '[["version"]]'));
+});

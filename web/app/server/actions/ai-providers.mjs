@@ -40,7 +40,7 @@ export async function guardControlWrite(principal, deps, { action, target, doing
 
 export const aiProvidersAdd = defineAction({
   id: 'ai.providers.add',
-  title: 'Add AI provider',
+  title: 'Add model provider',
   description:
     'Adds a model provider from a preset: meta (Meta Muse, https://api.meta.ai/v1), openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, or other with its own OpenAI-compatible address. A named preset keeps its own address and key style. models: the preset\'s suggested model ids to add with their prices. Add its key with ai.keys.add. Only a person adds an Other provider (it chooses where keys go). Administrators only.',
   toolset: 'admin',
@@ -76,7 +76,7 @@ export const aiProvidersAdd = defineAction({
 
 export const aiProvidersSave = defineAction({
   id: 'ai.providers.save',
-  title: 'Change AI provider',
+  title: 'Change model provider',
   description:
     'Changes a provider\'s name, or an Other provider\'s address, key style, tool choice and extra headers (nothing secret). A new address or key style revokes the provider\'s keys, after revokeKeys true: a key is never sent to a new address. Only a person changes where keys go. Administrators only.',
   toolset: 'admin',
@@ -112,7 +112,7 @@ export const aiProvidersSave = defineAction({
 
 export const aiProvidersArchive = defineAction({
   id: 'ai.providers.archive',
-  title: 'Archive AI provider',
+  title: 'Archive model provider',
   description:
     'Archives a provider, so no part of Slatebox can use it. Refused while a part uses one of its models. Needs a reason. A person only. Administrators only.',
   toolset: 'admin',

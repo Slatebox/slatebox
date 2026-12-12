@@ -16,7 +16,8 @@ import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
 import { newShellHead, newShellHtml, servesNewShell } from './first-load/new-shell.mjs'
-import { libraryCrawlEntries, libraryItemOutline } from './seo/meteor'
+import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
+import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { publishedDeckOf } from './methods/presentations'
 import { LibraryItems, LibraryVersions } from '../imports/api/common/models'
@@ -314,8 +315,11 @@ onPageLoad(async (sink) => {
       // what it holds in plain words (a course's stops, a deck's steps, a slate's notes): its JSON-LD's parts and the page
       // a crawler or an agent reads without running the app (seo/library-crawl.mjs); hidden once the app draws
       const outline = item ? await libraryItemOutline(item).catch(() => null) : null
-      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: libraryInfographicsHere(), coursePage, sources, outline }))
-      const main = item ? itemMainHtml(item, { appOrigin, outline }) : ''
+      // the site's gallery page is canonical only when the site has built it (seo/site-gallery.mjs; null: here)
+      const siteSlugs = item && siteOrigin ? await siteGallery.slugs().catch(() => null) : null
+      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, siteSlugs, infographicsOn: libraryInfographicsHere(), coursePage, sources, outline }))
+      // the same first action the app draws (a deck's Play, a course's quick run when quickFirst is on)
+      const main = item ? itemMainHtml(item, { appOrigin, outline, quickFirst: quickFirst(Meteor.settings) }) : ''
       if (main) sink.appendToBody(main + SSR_SCRIPT)
       // the document's <title> names the item too (search results, an agent's citation), the same words as its og:title
       const title = libraryItemTitle(item)

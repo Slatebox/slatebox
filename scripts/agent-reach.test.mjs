@@ -500,3 +500,44 @@ test('one sentence: serverInfo is the short description without "Free, ", every 
   const registry = JSON.parse(readFileSync(new URL('../packages/slatebox-mcp/server.json', import.meta.url), 'utf8'))
   assert.equal(registry.description, SHORT, 'the MCP Registry server.json')
 })
+
+// Agent reach 2026-12-13 (B3): slatebox-mcp changed in 17 files after its 0.22.1 tag and still said 0.22.1, so stdio
+// users ran the old package under the new number. packages/slatebox-mcp/scripts/version-drift.mjs warns (never fails)
+// when the published files changed since the last slatebox-mcp@* tag and the version did not move.
+test('slatebox-mcp version drift: a warning when the package changed since its tag under the same version, never a failure', async () => {
+  const { driftReport, NOT_PACKAGE, PACKAGE_DIR } = await import('../packages/slatebox-mcp/scripts/version-drift.mjs')
+  const fakeGit = ({ tag = 'slatebox-mcp@0.22.1', changed = [] } = {}) => {
+    const calls = []
+    const git = (args) => {
+      calls.push(args)
+      if (args[0] === 'describe') { if (!tag) throw new Error('no tag'); return `${tag}\n` }
+      if (args[0] === 'diff') return changed.join('\n') + (changed.length ? '\n' : '')
+      throw new Error(`unexpected git ${args.join(' ')}`)
+    }
+    return { git, calls }
+  }
+  // changed, same version: drift, with the files and how to release
+  const drifting = fakeGit({ changed: ['packages/slatebox-mcp/src/server.js', 'packages/slatebox-mcp/generated/client.json'] })
+  const report = driftReport({ git: drifting.git, version: '0.22.1' })
+  assert.equal(report.status, 'drift')
+  assert.equal(report.tag, 'slatebox-mcp@0.22.1')
+  assert.deepEqual(report.files, ['packages/slatebox-mcp/src/server.js', 'packages/slatebox-mcp/generated/client.json'])
+  assert.match(report.message, /^warning: slatebox-mcp changed in 2 files since slatebox-mcp@0\.22\.1 and still says 0\.22\.1\./)
+  assert.match(report.message, /ship --release slatebox-mcp:minor --release slatebox:patch/)
+  // it compares the tag with HEAD over the package, leaving out its tests, its changelog and itself
+  const [describeArgs, diffArgs] = drifting.calls
+  assert.deepEqual(describeArgs, ['describe', '--tags', '--abbrev=0', '--match', 'slatebox-mcp@[0-9]*', 'HEAD'])
+  assert.deepEqual(diffArgs.slice(0, 6), ['diff', '--name-only', 'slatebox-mcp@0.22.1', 'HEAD', '--', PACKAGE_DIR])
+  assert.deepEqual(diffArgs.slice(6), NOT_PACKAGE.map((path) => `:(exclude)packages/slatebox-mcp/${path}`))
+  assert.deepEqual([...NOT_PACKAGE], ['test', 'CHANGELOG.md', 'scripts'])
+  // changed and the version moved (the release commit before its tag lands), unchanged, or no tag at all: no warning
+  assert.equal(driftReport({ git: fakeGit({ changed: ['packages/slatebox-mcp/src/server.js'] }).git, version: '0.23.0' }).status, 'ok')
+  assert.equal(driftReport({ git: fakeGit().git, version: '0.22.1' }).status, 'ok')
+  assert.equal(driftReport({ git: fakeGit({ tag: '' }).git, version: '0.22.1' }).status, 'no-tag')
+  // the script never fails a run: it prints and exits 0 (no process.exit, no throw on drift)
+  const source = readFileSync(new URL('../packages/slatebox-mcp/scripts/version-drift.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /process\.exit|exitCode/)
+  // and it is not published with the package (files: src, generated, README, LICENSE)
+  const manifest = JSON.parse(readFileSync(new URL('../packages/slatebox-mcp/package.json', import.meta.url), 'utf8'))
+  assert.ok(!manifest.files.includes('scripts'))
+})

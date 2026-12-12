@@ -9,11 +9,17 @@ import { LibraryItems, LibraryVersions, SystemSettings } from '../../imports/api
 import { servedVersion } from '../../imports/api/common/library-model.mjs'
 import { CRAWL_FIELDS, OUTLINE_FIELDS, crawlCandidates, crawlEntries, itemOutline, llmsLibrarySection, mountLibraryCrawl } from './library-crawl.mjs'
 import { createIndexNow, ensureIndexNowKey, indexNowOn, mountIndexNowKey } from './indexnow.mjs'
+import { createSiteGallery } from './site-gallery.mjs'
 
 const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
 // the marketing site whose copies are some items' canonical pages (startup.js's rule): none on a self-hosted server
 const siteOrigin = () => (Meteor.settings.public?.env === 'selfhost' ? null : (Meteor.settings.public?.marketingOrigin || 'https://slatebox.com'))
 const ENTRIES_MS = 5 * 60_000
+
+// The slugs the marketing site has a gallery page for (site-gallery.mjs, read at most once per ten minutes per server):
+// an item is canonical to the site only when the site has its page, else here (and in this sitemap). One reader for
+// the crawl entries and the item pages (server/startup.js).
+export const siteGallery = createSiteGallery({ siteOrigin, fetch: (...args) => fetch(...args), log: (...args) => console.warn(...args) })
 
 // The crawlable entries, read at most once per five minutes per server (sitemap, index.json, llms.txt, /library and
 // IndexNow share them); callers in the same moment share one read.
@@ -22,9 +28,9 @@ let reading = null
 export async function libraryCrawlEntries({ fresh = false } = {}) {
   if (!fresh && cached && cached.until > Date.now()) return cached.list
   if (!reading) {
-    reading = LibraryItems.rawCollection().find(crawlCandidates(), { projection: CRAWL_FIELDS }).toArray()
-      .then((items) => {
-        const list = crawlEntries(items, { appOrigin: appOrigin(), siteOrigin: siteOrigin() })
+    reading = Promise.all([LibraryItems.rawCollection().find(crawlCandidates(), { projection: CRAWL_FIELDS }).toArray(), siteGallery.slugs()])
+      .then(([items, siteSlugs]) => {
+        const list = crawlEntries(items, { appOrigin: appOrigin(), siteOrigin: siteOrigin(), siteSlugs })
         cached = { until: Date.now() + ENTRIES_MS, list }
         return list
       })

@@ -822,7 +822,7 @@
     "/ai/control": {
       "get": {
         "operationId": "getAIControl",
-        "summary": "AI control",
+        "summary": "Model settings control",
         "description": "Returns the AI control snapshot: every part of Slatebox and what it follows, the providers (what each is, its address) and which have an active key (a fingerprint, never the key), the provider presets, the models with their prices, the bindings, the default model, agents, prompt heads, the global switch, and health. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -883,7 +883,7 @@
     "/ai/control/audit": {
       "get": {
         "operationId": "listAIControlAudit",
-        "summary": "AI control changes",
+        "summary": "Model settings changes",
         "description": "Lists changes to the agent configuration, newest first: AI control changes and ai.update (connections and feature choices at any level). Each row has who (account and the name of the person, or \"a deleted account\"; person or agent, token, and via ddp, http or exec), the action, what it changed, the reason, before and after (keys only as fingerprints), and whether it was refused. Filter by action (exact, or a prefix ending in a dot such as ai.control.), kind, id, userId, outcome and time; pass next as before for the next page. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -1018,7 +1018,7 @@
     "/ai/control/bindings": {
       "get": {
         "operationId": "listAIBindings",
-        "summary": "AI bindings",
+        "summary": "Model bindings",
         "description": "Lists every part of Slatebox that can be bound, with its choice (a model, use the default, or turned off) and what it resolves to now (provider, model and where that comes from). Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -1077,7 +1077,7 @@
       },
       "put": {
         "operationId": "setAIBindings",
-        "summary": "Set AI bindings",
+        "summary": "Set model bindings",
         "description": "Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers \"turned off by your administrator\"). With use model, fallback names a second model the part asks once when its own fails. A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
@@ -2072,7 +2072,7 @@
     "/ai/control/effective": {
       "get": {
         "operationId": "getAIControlEffective",
-        "summary": "Effective AI binding",
+        "summary": "Effective model binding",
         "description": "Shows which model each part of Slatebox (or one) answers with for a person (userId; none = someone not signed in): the provider and model, and where that comes from (its own choice, the part it follows, the default, the built-in default, or the person's or team's own AI). usage true adds each part's calls, failed calls and spend over the last 24 hours. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -2154,7 +2154,7 @@
     "/ai/control/health": {
       "get": {
         "operationId": "getAIControlHealth",
-        "summary": "AI control health",
+        "summary": "Model settings health",
         "description": "Lists AI control problems: documents skipped because they failed their checks (that part uses the default), keys the settings file still holds that could not be moved to the backend, and published prompts that fell back to their built-in text. warnings lists models with no price (charged at the dearest rate) and providers in use with no active key. An empty list means nothing is wrong. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -2209,7 +2209,7 @@
     "/ai/control/keys": {
       "get": {
         "operationId": "listAIKeys",
-        "summary": "AI keys",
+        "summary": "Model keys",
         "description": "Lists the server's provider keys (or one provider's): which key each is (a fingerprint), whether it is active, standby or revoked, who added it and when, and when it was last tested and last used. Never a key. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -2282,7 +2282,7 @@
     "/ai/control/keys/test": {
       "post": {
         "operationId": "testAIKey",
-        "summary": "Test AI key",
+        "summary": "Test model key",
         "description": "Tests a saved key (id) or one not yet saved (provider and apiKey): whether the provider is reached, takes the key, and its model answers and calls tools. A saved key keeps the outcome (last tested). Saves nothing else. The key goes only to the provider's own address. An unsaved key is a person's test. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
@@ -2553,7 +2553,7 @@
     "/ai/control/models": {
       "put": {
         "operationId": "saveAIModels",
-        "summary": "Save AI models",
+        "summary": "Save models",
         "description": "Adds or changes models: the provider that serves each, its id and name, what it can do (tools, vision, json, images, reasoning), its longest answer, and its prices in dollars per million input and output tokens (or per image). Metering charges these prices from the next call; a model with no price is charged at the dearest known rate and shown as unpriced. status disabled keeps a model out of the parts of Slatebox. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
@@ -2840,7 +2840,7 @@
     "/ai/control/models/discover": {
       "get": {
         "operationId": "discoverAIModels",
-        "summary": "Find AI models",
+        "summary": "Find models",
         "description": "Lists the models a provider reports (GET <address>/models, OpenAI-compatible providers), with its active key, to fill in the models. Writes nothing; the key goes only to the provider's own address, with no redirects. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -2911,7 +2911,7 @@
     "/ai/control/models/test": {
       "post": {
         "operationId": "testAIModel",
-        "summary": "Test AI model",
+        "summary": "Test model",
         "description": "Sends one short request to a model with its provider's active key: whether it answers and calls tools. Writes nothing. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
@@ -3018,7 +3018,7 @@
     "/ai/control/prompts": {
       "get": {
         "operationId": "listAIPrompts",
-        "summary": "AI prompts",
+        "summary": "Agent prompts",
         "description": "Lists every prompt Slatebox sends its models, by part of Slatebox: the version served now and where it comes from (built in, published or pinned by a binding), the published and previous versions, and any draft or suggestion. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -3070,7 +3070,7 @@
     "/ai/control/prompts/draft": {
       "put": {
         "operationId": "saveAIPromptDraft",
-        "summary": "Save AI prompt draft",
+        "summary": "Save agent prompt draft",
         "description": "Saves a new draft version of a prompt. Changes nothing live: a person publishes it after its checks pass. An agent's draft is marked as a suggestion. Returns the version and its lint findings. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
@@ -3461,7 +3461,7 @@
     "/ai/control/prompts/test": {
       "post": {
         "operationId": "testAIPrompt",
-        "summary": "Test AI prompt",
+        "summary": "Test agent prompt",
         "description": "Sends a prompt version (or text sent with the call) with a built-in sample through a part of Slatebox's binding (default: the prompt's own). Returns the request sent, the raw answer, whether that part could use it, the model, latency and cost. The answer is shown, never applied. Metered to the caller; 30 an hour per administrator. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
@@ -3899,7 +3899,7 @@
     "/ai/control/prompts/{id}": {
       "get": {
         "operationId": "getAIPrompt",
-        "summary": "AI prompt",
+        "summary": "Agent prompt",
         "description": "Returns one prompt: the built-in text (version 0), the text served now and where it comes from, every saved version newest first with its author, note and eval results, the values it may use, and the samples a test run can send. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -4225,7 +4225,7 @@
     "/ai/control/prompts/{id}/render": {
       "post": {
         "operationId": "renderAIPrompt",
-        "summary": "Render AI prompt",
+        "summary": "Render agent prompt",
         "description": "Renders a prompt version (or text sent with the call) into the request a built-in sample sends, and reports its lint findings. No model is called and nothing is saved. Administrators only.",
         "x-required-scope": "ai:admin:read",
         "x-slatebox": {
@@ -4617,7 +4617,7 @@
     "/ai/control/providers": {
       "post": {
         "operationId": "addAIProvider",
-        "summary": "Add AI provider",
+        "summary": "Add model provider",
         "description": "Adds a model provider from a preset: meta (Meta Muse, https://api.meta.ai/v1), openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, or other with its own OpenAI-compatible address. A named preset keeps its own address and key style. models: the preset's suggested model ids to add with their prices. Add its key with ai.keys.add. Only a person adds an Other provider (it chooses where keys go). Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
@@ -4822,7 +4822,7 @@
       },
       "put": {
         "operationId": "saveAIProvider",
-        "summary": "Change AI provider",
+        "summary": "Change model provider",
         "description": "Changes a provider's name, or an Other provider's address, key style, tool choice and extra headers (nothing secret). A new address or key style revokes the provider's keys, after revokeKeys true: a key is never sent to a new address. Only a person changes where keys go. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
@@ -4999,7 +4999,7 @@
     "/ai/control/reset": {
       "post": {
         "operationId": "resetAIControl",
-        "summary": "Reset AI control",
+        "summary": "Reset model settings",
         "description": "Returns AI configuration to its defaults. target binding removes one part's choice (surface), so it uses the default model again; bindings removes every part's choice and the default's, so the built-in default (Meta Muse Ember) answers everything; prompt returns one prompt (promptId) to its built-in text, prompts every prompt (their versions stay); all does every one. Providers, models and keys stay. AI turned off for everyone stays off. From a token, a reset that would switch back on a part an administrator turned off is refused. Needs a reason, which the audit trail keeps. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {

@@ -10,7 +10,7 @@ import { GLOBAL_MESSAGE_MAX } from '../ai-control/admin.mjs'
 // only (spec 4): the app's page, not a token.
 export default defineAction({
   id: 'ai.control.setGlobal',
-  title: 'Turn AI on or off',
+  title: 'Turn agent features on or off',
   description:
     'Turns AI on or off for everyone on this server, with the message people see while it is off (aiEnabled, message). Every server picks it up within seconds. Needs a reason. A person only. Administrators only.',
   toolset: 'admin',

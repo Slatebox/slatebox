@@ -1,7 +1,9 @@
 // The head of /library/<slug> for a share preview and a search engine (library spec §7.1): the published item's
 // title, summary and author as og:* tags, beside presentationMeta's /present ones. The canonical URL is the
-// marketing site's copy (https://slatebox.com/gallery/<slug>/), the one search engines index; a self-hosted
-// install has no marketing site and names none. Anything not published is noindex and says nothing about itself.
+// marketing site's copy (https://slatebox.com/gallery/<slug>/), the one search engines index, when the site has built
+// that page (its published manifest lists the slug: seo/site-gallery.mjs, passed in as siteSlugs); otherwise, and on a
+// self-hosted install (no marketing site), the item's own page here. Anything not published is noindex and says
+// nothing about itself.
 //
 // A course (public courses, 2026-12-03) has its own canonical page: slatebox.com/courses/<slug>/ on Slatebox Cloud (the
 // site renders it from the app's courses.page), the app's own /library/<slug> on a self-hosted server. Its share picture
@@ -11,7 +13,7 @@
 import { presentationMeta } from '../common/presentationMeta.mjs'
 import { courseAuthor, courseCanonical, isIndexable, isOpenCourse, jsonLdText } from '../../imports/api/common/learn/public-catalog.mjs'
 import { isIndexedItem } from '../../imports/api/common/library-model.mjs'
-import { itemJsonLd } from '../seo/library-crawl.mjs'
+import { canonicalUrl, itemJsonLd } from '../seo/library-crawl.mjs'
 
 // A person's item (origin user) has no page on the marketing site (the site keeps pages for Slatebox's own items only),
 // so its canonical is the app's own /library/<slug>; Slatebox's own items keep the site's page (owner 2026-12-06).
@@ -33,8 +35,6 @@ export function librarySlugOf(pathname) {
 }
 
 const KIND_NAME = { component: 'Smart component', slate: 'Slate', presentation: 'Presentation', infographic: 'Infographic' }
-// Kinds the marketing site has no copy of yet (its gallery is built from library.export's default kinds): their own page is canonical.
-const APP_CANONICAL = new Set(['infographic'])
 
 /**
  * An item page's title, the one its document <title> and its og:title both carry (search results and an agent's citation
@@ -70,21 +70,20 @@ export function withPageTitle(head, title) {
  * The tags for an item page. `item` is the published row or null; `appOrigin` the app's address; `siteOrigin` the
  * marketing site's (null on a self-hosted install).
  */
-export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = false, coursePage = null, sources = [], outline = null }) {
+export function libraryItemHead(item, { appOrigin, siteOrigin, siteSlugs = null, infographicsOn = false, coursePage = null, sources = [], outline = null }) {
   if (!item || item.status !== 'published') return '<meta name="robots" content="noindex">'
   if (item.kind === 'course') return courseHead(item, { appOrigin, siteOrigin, coursePage })
   // An infographic is a slate in the infographic format (§12): its own head (share picture, sources), whatever the
   // generation switch says (it never hides a slate). infographicsOn is no longer read.
   void infographicsOn
-  if (item.format === 'infographic' || item.kind === 'infographic') return infographicHead(item, { appOrigin, siteOrigin, sources })
+  if (item.format === 'infographic' || item.kind === 'infographic') return infographicHead(item, { appOrigin, siteOrigin, siteSlugs, sources })
   const held = isIndexedItem(item) ? [] : [NOT_INDEXED]
   const app = String(appOrigin || '').replace(/\/$/, '')
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
   const title = headTitle(item)
   const description = item.summary || ''
-  // (a public course not yet indexable has no gallery page on the site: its own page is the canonical one)
-  const site = sitePageFor(item, siteOrigin)
-  const canonical = site && !APP_CANONICAL.has(item.kind) ? `${String(site).replace(/\/$/, '')}/gallery/${item.slug}/` : `${app}/library/${item.slug}`
+  // the site's gallery page only when the site has built it (seo/library-crawl.mjs canonicalUrl: never a 404)
+  const canonical = canonicalUrl(item, { appOrigin: app, siteOrigin: sitePageFor(item, siteOrigin), siteSlugs })
   // a presentation's share picture (presentation-og.mjs: its first step as it plays, with its title)
   const image = item.kind === 'presentation' ? `${app}/library/${item.slug}/og.png${item.publishedVersion ? `?v=${item.publishedVersion}` : ''}` : null
   return [
@@ -115,17 +114,17 @@ const LICENSE_URLS = Object.freeze({
  * An infographic's head (owner 2026-12-06: /infographics, public and searchable): its share picture
  * (/library/<slug>/og.png, drawn from the published version) for chats, posts and search, and CreativeWork JSON-LD
  * naming its author, license and the sources its facts cite (public-sources.mjs: web addresses and document titles).
- * Canonical: its own page here until the site keeps a copy of each (APP_CANONICAL).
+ * Canonical: its own page here until the site has built a gallery page for it (siteSlugs).
  */
-export function infographicHead(item, { appOrigin, siteOrigin, sources = [] }) {
+export function infographicHead(item, { appOrigin, siteOrigin, siteSlugs = null, sources = [] }) {
   const app = String(appOrigin || '').replace(/\/$/, '')
   const slug = item.slug
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
   const description = item.summary || ''
   const page = `${app}/library/${slug}`
   const image = `${app}/library/${slug}/og.png${item.publishedVersion ? `?v=${item.publishedVersion}` : ''}`
-  const site = sitePageFor(item, siteOrigin)
-  const canonical = site && !APP_CANONICAL.has(item.kind) ? `${String(site).replace(/\/$/, '')}/gallery/${slug}/` : page
+  // its own page here until the site has built a gallery page for it (seo/library-crawl.mjs canonicalUrl)
+  const canonical = canonicalUrl(item, { appOrigin: app, siteOrigin: sitePageFor(item, siteOrigin), siteSlugs })
   const indexed = isIndexedItem(item)
   const license = LICENSE_URLS[item.license?.id || item.license] || LICENSE_URLS['CC-BY-4.0']
   const cited = (Array.isArray(sources) ? sources : []).slice(0, 20)
