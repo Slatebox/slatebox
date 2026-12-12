@@ -66,6 +66,10 @@ export const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 export const FRAME_STYLE = Object.freeze({ backgroundColor: '#f3f6fa', borderColor: '#9aa8ba', borderWidth: 1, borderStyle: 'dashed', foregroundColor: '#2c3a4b', textXAlign: 'left', textYAlign: 'top', fontSize: 16 })
 export const LEGEND_STYLE = Object.freeze({ backgroundColor: '#fff8db', borderColor: '#e0c35a', foregroundColor: '#3d3418', fontSize: 13 })
 export const NOTE_STYLE = Object.freeze({ backgroundColor: '#23aad6', foregroundColor: '#000000' })
+// A legend note's role (the engine's `role` key, stored as options.sbRole on both engine shapes): about the
+// diagram, not in it, so no export writes it as a node (mermaid/export.mjs isDecoration) and screen readers
+// hear it as the legend (data-sb-role). B21, 2026-12-12.
+export const LEGEND_ROLE = 'legend'
 
 /**
  * The architecture views' legend (layout 'c4'): ONE note beside the diagram at its top left (owner
@@ -144,7 +148,8 @@ export function legendCard(notes) {
 const LAYOUT = Object.freeze({ gapX: 70, gapY: 90, noteHeight: 70, minWidth: 140, maxWidth: 320, charWidth: 7.5, margin: 40, frameTitle: 36 })
 const STYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'opacity', 'textXAlign', 'textYAlign', 'textOffset', 'textLines', 'groupId']
 // What a run changes on a note of its own when its look moves on (never its place or size).
-const RESTYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'textXAlign', 'textYAlign', 'textOffset', 'textLines', 'groupId']
+// (role: a legend drawn before its role was written gains it on the next run)
+const RESTYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'textXAlign', 'textYAlign', 'textOffset', 'textLines', 'groupId', 'role']
 // Two values of a look key the same (no offset is { x: 0, y: 0 }; no paragraph styles is []; lists and
 // points by value), so a look already as wanted is never sent again.
 function sameLook(key, a, b) {
@@ -229,7 +234,11 @@ export function readSlate(slate) {
       x: Number(optionOf(node, 'xPos') ?? optionOf(node, 'x') ?? 0), y: Number(optionOf(node, 'yPos') ?? optionOf(node, 'y') ?? 0),
       width: Number(optionOf(node, 'width') ?? 120), height: Number(optionOf(node, 'height') ?? 80),
       locked: Boolean(optionOf(node, 'locked') || optionOf(node, 'isLocked')),
-      style: Object.fromEntries(STYLE_KEYS.map((k) => [k, optionOf(node, k)]).filter(([, v]) => v !== undefined)),
+      style: {
+        ...Object.fromEntries(STYLE_KEYS.map((k) => [k, optionOf(node, k)]).filter(([, v]) => v !== undefined)),
+        // (the engine's role key is stored as sbRole)
+        ...(typeof node?.options?.sbRole === 'string' && { role: node.options.sbRole }),
+      },
       link: optionOf(node, 'link') ?? null,
     })
     for (const association of node?.relationships?.associations || []) {
@@ -680,8 +689,8 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // row: the rows are no longer wanted, so the run removes them, R5, and the box takes their words)
   const card = c4 && legendNotes.length ? legendCard(legendNotes.map((n) => ({ ...n, text: cleanText(n.text) }))) : null
   if (card) {
-    items.set('card:box', { kind: 'note', legend: true, card: { dx: 0, dy: 0, width: card.width, height: card.height }, key: 'card:box', text: card.text, shape: 'rectangle', style: { ...card.style, groupId: null }, link: card.link, linkSoon: card.linkSoon })
-  } else for (const n of legendNotes) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE, textYAlign: 'middle' }, link: n.link || null, linkSoon: Boolean(n.linkSoon), anchor: n.anchor || 'legend' })
+    items.set('card:box', { kind: 'note', legend: true, card: { dx: 0, dy: 0, width: card.width, height: card.height }, key: 'card:box', text: card.text, shape: 'rectangle', style: { ...card.style, groupId: null, role: LEGEND_ROLE }, link: card.link, linkSoon: card.linkSoon })
+  } else for (const n of legendNotes) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE, textYAlign: 'middle', role: LEGEND_ROLE }, link: n.link || null, linkSoon: Boolean(n.linkSoon), anchor: n.anchor || 'legend' })
 
   // Places for new notes: the layout, moved to sit with the recipe's notes already on the slate
   // (the median shift of the ones placed), else to the right of everything on the slate.

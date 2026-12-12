@@ -16,7 +16,7 @@ import { recordFromView } from '../../imports/api/common/infographics/model.mjs'
 import { promptRef } from '../ai-control/prompts/index.mjs'
 import { abortOf, cutOff, toolArgs } from './answer.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
-import { contentFrom, contentProblems, dropUnbackedProductClaims, dropUnsourcedClaims, normalizeContent, PLAN_TOOL, planRequest, retryTurns, tidyTimelines, withIcons } from './content.mjs'
+import { contentFrom, contentProblems, dropUnbackedProductClaims, dropUnsourcedClaims, headerCells, normalizeContent, PLAN_TOOL, planRequest, retryTurns, tidyComparisons, tidyTimelines, withIcons } from './content.mjs'
 import { comparisonAsk, listOf, requestedCounts, sectionForCount } from './compare.mjs'
 import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
@@ -87,6 +87,9 @@ export function planAdvice(content, { topic = '', facts = [] } = {}) {
   }
   const placeholders = sections.flatMap((s) => (listOf(s) || []).filter((item) => PLACEHOLDER_LABEL.test(String(item?.label ?? '').trim()) && !String(item?.note ?? '').trim()))
   if (placeholders.length) advice.push(`${placeholders.length} ${placeholders.length === 1 ? 'item says' : 'items say'} nothing (${placeholders.slice(0, 3).map((i) => `"${i.label}"`).join(', ')}): name every step, stage or event by what happens in it, from the facts or the person's words; when you cannot, show fewer and say so in the subtitle, never a numbered placeholder.`)
+  // a comparison cell that only repeats a header says nothing (edges B26: phase names in every cell on thin input)
+  const echoes = headerCells(content)
+  if (echoes.length) advice.push(`${echoes.length} comparison ${echoes.length === 1 ? 'cell only repeats' : 'cells only repeat'} a row or column name (${echoes.slice(0, 3).map((c) => `${c.row} / ${c.column}: "${c.text}"`).join(', ')}): put in each cell what its fact says about that column for that row, or leave the row out.`)
   if (data.length < 2 && (facts || []).length >= 4) advice.push('The page shows one data section: show two or three, each a different kind that fits its facts (stat, bar, timeline, comparison, process ...), so the page is full.')
   return advice
 }
@@ -103,11 +106,14 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
   // nor a sentence about a product that no fact backs (content.mjs dropUnbackedProductClaims)
   const { content: said, dropped: unsaid } = dropUnbackedProductClaims(claimed, facts)
   // a timeline's pills never repeat its labels (content.mjs tidyTimelines)
-  const { content: dated, fixed: renumbered } = tidyTimelines(said)
+  const { content: timed, fixed: renumbered } = tidyTimelines(said)
+  // a comparison cell never only repeats its row's or a column's name (content.mjs tidyComparisons)
+  const { content: dated, fixed: echoed } = tidyComparisons(timed)
   // every icon word names an icon the page draws (content.mjs withIcons)
   const { content } = withIcons(dated)
   if (dropped.length) fixed.push(`left out ${dropped.length} comparison ${dropped.length === 1 ? 'claim' : 'claims'} no source backs (${dropped.slice(0, 4).join('; ')})`)
   if (unsaid.length) fixed.push(`left out ${unsaid.length} ${unsaid.length === 1 ? 'sentence' : 'sentences'} about a product no source backs (${unsaid.slice(0, 4).join('; ')})`)
+  if (echoed) fixed.push(`printed ${echoed} comparison ${echoed === 1 ? 'cell' : 'cells'} that only repeated a row or column name as a dash`)
   if (renumbered) fixed.push(`numbered ${renumbered} timeline ${renumbered === 1 ? 'event' : 'events'} whose date only repeated its label`)
   const problems = contentProblems(content, { checkContent, maxSections })
   // what code fixes is the frame (a title, a hero, ids): a plan that draws nothing from the fact sheet (G1's looping
