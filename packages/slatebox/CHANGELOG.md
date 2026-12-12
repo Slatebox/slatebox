@@ -13,8 +13,28 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-12
+
+### Highlights
+
 - New installs get Slatebox 2.27.0 (`ghcr.io/slatebox/slatebox@sha256:975acc69…`, built and signed by GitHub from the
   v2.27.0 tag), in place of 2.20.0. Its settings and commands are the same.
+
+### Added
+
+- **agent-reach:** canonicals only to site pages that exist; crawler actions match the app; MCP version and CLI index ([4f68ed40](https://github.com/Slatebox/slatebox/commit/4f68ed407e1a8cbb16c8b246575e94ac1354da74))
+
+### Changed
+
+- Runs slatebox-mcp [0.23.0](https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp%400.23.0) (was 0.22.1).
+
+### Fixed
+
+- **slatebox:** install the signed 2.22.0 image ([7b465fdd](https://github.com/Slatebox/slatebox/commit/7b465fddc647fe18f2e977a951100eedb6841803))
+- **slatebox:** install the signed 2.24.0 image ([a093340e](https://github.com/Slatebox/slatebox/commit/a093340e080c0db5816da813d5415a69686cc30f))
+- **slatebox:** install the signed 2.26.0 image ([ce266b84](https://github.com/Slatebox/slatebox/commit/ce266b84a55efb1348299633ed8501f969dc4b44))
+- **ci:** green CI on Node 22.13 and honest Mac suites ([33a9e839](https://github.com/Slatebox/slatebox/commit/33a9e83990d4c22470130eb3eb4aeaef788f995d))
+- **slatebox:** install the signed 2.27.0 image ([7228930d](https://github.com/Slatebox/slatebox/commit/7228930d6ac6b25dd74aa02fdd3d2a07c318c668))
 
 ## [0.7.0] - 2026-12-12
 
@@ -417,7 +437,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.1...HEAD
+[0.7.1]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.0...slatebox%400.7.1
 [0.7.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.6.0...slatebox%400.7.0
 [0.6.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.6...slatebox%400.6.0
 [0.5.6]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.5...slatebox%400.5.6
