@@ -4,7 +4,7 @@
 // Meteor-free: server/shapes/meteor.js supplies the signed API request and the SVG fetch, so the
 // service runs in node:test with mocked answers. Answers are kept in memory for a while (a repeat
 // of the same words costs no API call); failures are never kept.
-import { optimize } from 'svgo'
+import { optimize } from '../common/svgo.cjs'
 import { SVGPathData } from 'svg-pathdata'
 import { prepareShape } from 'slateboxjs/shapes'
 import { ShapeProblem } from './shape-core.mjs'
