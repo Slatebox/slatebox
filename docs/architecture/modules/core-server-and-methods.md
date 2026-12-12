@@ -26,6 +26,7 @@ flowchart LR
     ga_yciwpmsgod5l[/"Core business methods<br>Business logic methods and integrations"/]
     ga_yzzmkkfehe3i["Primary server actions<br>Primary actions for accounts, agents, agents"]
   end
+  ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
   ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
   ga_yciwpmsgod5l <-->|"uses / calls"| ga_djsavcbrnuw3
