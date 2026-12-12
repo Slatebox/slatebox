@@ -24931,6 +24931,10 @@
                               "quickDone": {
                                 "type": "boolean",
                                 "description": "You finished the quick run: the stops left are the full course's, from the first one the badge needs."
+                              },
+                              "next": {
+                                "type": "string",
+                                "description": "After the quick run: the stop the full course goes on at, by name."
                               }
                             }
                           },
@@ -25141,6 +25145,10 @@
                             "quickDone": {
                               "type": "boolean",
                               "description": "You finished the quick run: the stops left are the full course's, from the first one the badge needs."
+                            },
+                            "next": {
+                              "type": "string",
+                              "description": "After the quick run: the stop the full course goes on at, by name."
                             }
                           }
                         },
@@ -25647,6 +25655,10 @@
                             "quickDone": {
                               "type": "boolean",
                               "description": "You finished the quick run: the stops left are the full course's, from the first one the badge needs."
+                            },
+                            "next": {
+                              "type": "string",
+                              "description": "After the quick run: the stop the full course goes on at, by name."
                             }
                           }
                         },

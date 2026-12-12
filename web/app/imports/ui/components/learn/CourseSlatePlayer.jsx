@@ -61,7 +61,7 @@ import { isAssessment, teachingStep } from '../../../api/common/learn/assessment
 import { checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
 import { QUICK_WORDS, fullCoursePath, offersQuick, quickRunPath, quickTour } from '../../../api/common/learn/course-quick.mjs'
 import { quickResume } from '../../../api/common/learn/course-quick-resume.mjs'
-import { FINISH_WORDS, groupedCount, groupedPlace, quickFinish, shareResult } from '../../../api/common/learn/course-finish.mjs'
+import { FINISH_WORDS, badgePercent, groupedCount, groupedPlace, quickFinish, shareResult } from '../../../api/common/learn/course-finish.mjs'
 import { QUICK_MINUTES, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
 import CourseBar from './CourseBar'
 import CoursePoster from './CoursePoster'
@@ -240,7 +240,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // counts the same steps (stopsLeft and leftWords both read stepsLeft), so the two always agree
   const left = useMemo(() => (recalling ? null : stopsLeft({ tour, script, progress, path: state.course?.path })), [recalling, tour, script, progress, state.course])
   const course = useCourseBar({
-    tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : quickRun ? `${QUICK_WORDS.title} · ${state.item.title}` : state.item.title, start, isMet, percent: recalling ? null : progress?.percent ?? null,
+    tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : quickRun ? `${QUICK_WORDS.title} · ${state.item.title}` : state.item.title, start, isMet, percent: recalling ? null : badgePercent(progress),
     left, onSave: save, onClose,
     // the bar's "Stop 1 of 47 · about 50 min": the course's minutes, the quick run's ten, none for a recall
     minutes: recalling ? null : quickRun ? QUICK_MINUTES : state.course?.minutes ?? null,
@@ -747,6 +747,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     Promise.resolve(save?.(course.index)).catch(() => {})
     landed(stop)
   }, [quickDone])
+  // the address moves to the finale with its finish line (CoursePlayer's onPlace: course-quick.mjs stopUrl), so a reload
+  // or a shared link lands on the finale, never the stop before it (the settled step that names it may never come)
+  useEffect(() => { if (quickDone && stop) onPlace?.(stop) }, [quickDone])
   useEffect(() => {
     const el = quickDoneRef.current
     if (!quickDone || !el) return undefined

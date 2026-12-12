@@ -157,6 +157,19 @@ export const quickFirst = (settings) => settings?.public?.learn?.quickFirst === 
 
 /** Where a course's quick run plays (the player's ?run=quick). */
 export const quickRunPath = (slug) => `/library/${encodeURIComponent(String(slug ?? ''))}/play?run=quick`
+/**
+ * The player's address naming stop `stopId` (?step=, every other parameter kept: ?run=quick stays), so Back, a reload
+ * and a shared link come back to it; the quick run's finale too, once its finish line shows. `pathname` and `search`
+ * window.location's. → the address, or null when it already names that stop or the id is not a stop id.
+ */
+export function stopUrl(pathname, search, stopId) {
+  const id = typeof stopId === 'string' ? stopId : ''
+  if (!/^[A-Za-z0-9_.~-]{1,120}$/.test(id)) return null
+  const params = new URLSearchParams(String(search || ''))
+  if (params.get('step') === id) return null
+  params.set('step', id)
+  return `${String(pathname || '')}?${params.toString()}`
+}
 /** Where the full course goes on from the quick run: the stop the badge still needs first, else the course's start. */
 export function fullCoursePath(slug, stopId = null) {
   const at = typeof stopId === 'string' && /^[A-Za-z0-9_.~-]{1,120}$/.test(stopId) ? `?step=${encodeURIComponent(stopId)}` : ''

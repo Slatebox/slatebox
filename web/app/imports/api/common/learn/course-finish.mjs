@@ -86,6 +86,35 @@ export function stopsToFinish(steps, index = 0) {
   return place.count ? Math.max(0, place.count - 1 - place.index) : 0
 }
 
+/**
+ * The badge's percent, the one number the course bar ("36% of the badge") and the finale's card both say (TEST walk
+ * 2026-12-13: the quick run's finale card and the bar said different numbers). `progress` the server's ({ percent,
+ * complete }) or a bare percent. Whole and within 0..100; 100 only once the badge's rules are met: a progress not
+ * complete stops at 99 (199 of 200 steps rounds to 100, but the badge is not earned). → a whole number, or null when
+ * there is no percent yet.
+ */
+export function badgePercent(progress) {
+  const own = progress !== null && typeof progress === 'object'
+  if (own && progress.complete === true) return 100
+  const raw = own ? progress.percent : progress
+  if (raw === null || raw === undefined || raw === '') return null
+  const p = Number(raw)
+  if (!Number.isFinite(p)) return null
+  const whole = Math.max(0, Math.min(100, Math.round(p)))
+  return own ? Math.min(99, whole) : whole
+}
+
+/**
+ * What a place line says after the quick run (its finale saved as the place, course-quick-resume.mjs finishLeft
+ * quickDone): the stop the full course goes on at ("Next: Passwords and MFA"), else "Continue the full course".
+ * Never the finale's own "Step 44 of 44". '' for any other place (the mid-course "Step N of M" stays).
+ */
+export function afterQuickWords(finish) {
+  if (!finish?.quickDone) return ''
+  const next = typeof finish.next === 'string' ? finish.next.trim().slice(0, 120) : ''
+  return next ? `Next: ${next}` : QUICK_WORDS.continue
+}
+
 /** The public address of a course (its page): what a learner shares. */
 export function coursePageUrl(origin, slug) {
   const s = String(slug ?? '')

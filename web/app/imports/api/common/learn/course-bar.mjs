@@ -11,7 +11,7 @@
 import { DEFAULT_TYPE, ERA_PALETTES } from './course-script.mjs'
 import { cleanBeat, cleanCam, nearestStop } from './course-resume.mjs'
 import { placeWords } from './course-opening.mjs'
-import { groupedPlace, questionWords } from './course-finish.mjs'
+import { badgePercent, groupedPlace, questionWords } from './course-finish.mjs'
 
 /** What a stop is called on the bar (its aria label and the place line). */
 export const STOP_WORDS = Object.freeze({
@@ -101,12 +101,12 @@ export function courseBarModel({ title = '', eras = [], tour, index = 0, reached
       ...(i === index && beats > 1 && { fill: Math.max(0, Math.min(1, (beat + 1) / beats)) }),
     }
   })
-  const p = Number(percent)
   return {
     crumb: barCrumb({ title, eras, stop }), palette: paletteOf(era), accent: paletteOf(era).accent, era: era.id,
     segments, limit, place: steps.length ? `Step ${index + 1} of ${steps.length}` : '',
     line: grouped ? groupedLine(steps, index, minutes) : placeWords({ index, count: steps.length, minutes }),
-    percent: Number.isFinite(p) && percent !== null ? Math.max(0, Math.min(100, Math.round(p))) : null,
+    // the one badge percent (course-finish.mjs badgePercent): the finale's card says the same number
+    percent: badgePercent(percent),
     left: Number.isInteger(left?.count) ? left.count : null,
     tabStop: barTabStop(segments, index),
   }

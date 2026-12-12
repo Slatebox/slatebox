@@ -18,7 +18,7 @@ import learnApi from '../../api/client/learn'
 import { coursePlayable } from '../../api/common/learn/course-play.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { guestChoiceKey, startAsk } from '../../api/common/learn/course-start.mjs'
-import { QUICK_WORDS, asksQuick } from '../../api/common/learn/course-quick.mjs'
+import { QUICK_WORDS, asksQuick, stopUrl } from '../../api/common/learn/course-quick.mjs'
 import CourseSlatePlayer from '../components/learn/CourseSlatePlayer'
 import CertificateToast from '../components/learn/CertificateToast'
 import CourseUpdatedNote from '../components/learn/CourseUpdatedNote'
@@ -86,11 +86,8 @@ export default function CoursePlayer() {
 
   // the address names the stop the learner is on (Back and reload come back to it)
   const onPlace = useCallback((stop) => {
-    if (!stop?.id) return
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('step') === stop.id) return
-    params.set('step', stop.id)
-    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}`)
+    const to = stopUrl(window.location.pathname, window.location.search, stop?.id)
+    if (to) window.history.replaceState(window.history.state, '', to)
   }, [])
   const onClose = useCallback(() => navigate(`/library/${state?.item?.slug || slug}`), [navigate, state?.item?.slug, slug])
 

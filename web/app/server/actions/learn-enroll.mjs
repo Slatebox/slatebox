@@ -57,7 +57,7 @@ const placeOutput = {
 const finishOutput = {
   type: ['object', 'null'],
   description: 'How far the nearest finish is from where you left off: the stops left, counted as you count them (a knowledge check is one stop), the finale included, and which run that is (quick: the quick run you were taking; full: the full course).',
-  properties: { left: { type: 'integer' }, run: { type: 'string', enum: ['quick', 'full'] }, quickDone: { type: 'boolean', description: 'You finished the quick run: the stops left are the full course\'s, from the first one the badge needs.' } },
+  properties: { left: { type: 'integer' }, run: { type: 'string', enum: ['quick', 'full'] }, quickDone: { type: 'boolean', description: 'You finished the quick run: the stops left are the full course\'s, from the first one the badge needs.' }, next: { type: 'string', description: 'After the quick run: the stop the full course goes on at, by name.' } },
 }
 const progressOutput = {
   type: 'object',
