@@ -15,6 +15,7 @@
 //
 // MIT, runs without Meteor; server/startup.js appends it to the body of /canvas/<id> (and canvasShellHead() to the head).
 import { NEW_SHELL_FONT } from './new-shell.mjs'
+import { SHELL_BOARD, canvasShellBoardHtml } from './canvas-shell-board.mjs'
 
 /** The page's ids and words (scripts/canvas-cold.test.mjs reads them). */
 export const CANVAS_SHELL_ID = 'sb-canvas'
@@ -67,17 +68,53 @@ const STYLE = '<style>'
   + `html.sb-drawn #${CANVAS_SHELL_ID}{display:none}`
   + '</style>'
 
-// Dark mode as the app keeps it (the boot splash reads the same key).
-const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANVAS_SHELL_ID + '");'
-  + 'if(el&&localStorage.getItem("mui-mode")==="dark")el.className="sb-dark"}catch(e){}})()</script>'
+// The slate's first view (canvas-shell-board.mjs), when the shell carries one: the notes where the engine will draw them,
+// the name in the header's place (a 24 px line, larger than the header's own 20 px name, which paints over it), and the
+// opening line at the foot. The notes are the largest paint now: each one's words are set a little larger than the
+// engine sets them, so the engine's paint of the same note is never larger.
+const BOARD_STYLE = '<style>'
+  + `#${CANVAS_SHELL_ID}.sb-canvas-board{display:block;padding:0}`
+  + `#${CANVAS_SHELL_ID}.sb-canvas-board .sb-canvas-top{position:absolute;top:0;left:0;right:0;height:${SHELL_BOARD.headerPx}px;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:0 20px;text-align:left}`
+  + `#${CANVAS_SHELL_ID}.sb-canvas-board h1{max-width:none;font-size:24px;line-height:1.2;letter-spacing:-.01em;-webkit-line-clamp:1;padding-bottom:0}`
+  + `#${CANVAS_SHELL_ID}.sb-canvas-board .sb-canvas-kind{display:none}`
+  + `#${CANVAS_SHELL_ID}.sb-canvas-board .sb-canvas-line{position:absolute;left:0;right:0;bottom:16px;font-size:14px;text-align:center}`
+  + `#${CANVAS_SHELL_ID} .sb-canvas-view{position:absolute;top:${SHELL_BOARD.headerPx}px;left:0;right:0;bottom:0;overflow:hidden}`
+  + `#${CANVAS_SHELL_ID} .sb-canvas-world{position:absolute;left:0;top:0;transform-origin:0 0}`
+  + `#${CANVAS_SHELL_ID} .sb-l{position:absolute;left:0;top:0;overflow:visible;fill:none;stroke-linecap:round}`
+  + `#${CANVAS_SHELL_ID} .sb-n{position:absolute;box-sizing:border-box;display:flex;padding:7px 5px;isolation:isolate;transform-origin:50% 50%}`
+  + `#${CANVAS_SHELL_ID} .sb-n>i{position:absolute;inset:0;z-index:-1;box-sizing:border-box}`
+  + `#${CANVAS_SHELL_ID} .sb-n>span{position:relative;flex:none;line-height:1.3;white-space:pre-line;overflow-wrap:anywhere}`
+  + '</style>'
+
+// Dark mode as the app keeps it (the boot splash reads the same key). With a board: each note grows to its words as the
+// engine's notes do (never shrinks), then the board is framed in the area under the header as the engine frames it
+// (PanZoom.fit, canvas-shell-board.mjs shellFit): fitted, never past 100%, centered. It runs before the first paint.
+const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANVAS_SHELL_ID + '");if(!el)return;'
+  + 'if(localStorage.getItem("mui-mode")==="dark")el.classList.add("sb-dark")}catch(e){}'
+  + 'try{var v=el.querySelector(".sb-canvas-view"),w=v&&v.firstChild;if(!w)return;'
+  + 'var W=+w.getAttribute("data-w"),H=+w.getAttribute("data-h"),n=w.children,b=0,i;'
+  + 'for(i=0;i<n.length;i++)if(n[i].className==="sb-n")b=Math.max(b,n[i].offsetTop+n[i].offsetHeight);'
+  + 'H=Math.max(H,b+' + SHELL_BOARD.padding + ');w.style.height=H+"px";'
+  + 'var cw=v.clientWidth,ch=v.clientHeight,s=Math.min(cw/W,ch/H,1);'
+  + 'w.style.transform="translate("+(cw-W*s)/2+"px,"+(ch-H*s)/2+"px) scale("+s+")"}catch(e){}})()</script>'
 
 /** For the <head> of a page served with the shell: the name's face, asked for at once (the name waits for it). */
 export const canvasShellHead = () => `<link rel="preload" href="${CANVAS_SHELL_FONT}" as="font" type="font/woff2" crossorigin>`
 
-/** The shell for a public slate's name (`title`, from slateShareText); '' without one. */
-export function canvasShellHtml(title) {
+/**
+ * The shell for a public slate's name (`title`, from slateShareText); '' without one. With `board` (canvasShellBoard, the
+ * same public slate's first view) its notes are drawn where the engine will draw them; without, five empty outlines.
+ */
+export function canvasShellHtml(title, { board = null } = {}) {
   const name = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
   if (!name) return ''
+  const drawn = canvasShellBoardHtml(board)
+  if (drawn) {
+    const background = board.background ? ` style="background:${esc(board.background)}"` : ''
+    return `${STYLE}${BOARD_STYLE}<main id="${CANVAS_SHELL_ID}" class="sb-canvas-board" aria-labelledby="sb-canvas-title"${background}>${drawn}`
+      + `<div class="sb-canvas-top"><p class="sb-canvas-kind">${esc(CANVAS_SHELL_WORDS.kind)}</p><h1 id="sb-canvas-title">${esc(name)}</h1></div>`
+      + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p></main>${SCRIPT}`
+  }
   const notes = SHELL_NOTES.map(([x, y, w, h]) => `<i class="sb-canvas-note" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')
   return `${STYLE}<main id="${CANVAS_SHELL_ID}" aria-labelledby="sb-canvas-title"><div aria-hidden="true">${notes}</div>`
     + `<p class="sb-canvas-kind">${esc(CANVAS_SHELL_WORDS.kind)}</p><h1 id="sb-canvas-title">${esc(name)}</h1>`
