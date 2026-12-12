@@ -73,7 +73,8 @@ export function stepForScreen(step, screen = {}, { boxes = null } = {}) {
 /**
  * The step as a phone lights it: on a phone (PHONE_SCREEN) a lit note that the landed camera does not show whole
  * (between the caption band and the controls) is dimmed like any neighbor, so a hand-written phone frame never shows a
- * half-lit note at its edge. `lit: 'all'` becomes the notes on screen. Wide screens and exports keep the step's lit.
+ * half-lit note at its edge. `lit: 'all'` becomes the notes on screen; `cut` lists every note the phone does not show
+ * whole (a label there is not lit with its row). Wide screens and exports keep the step's lit.
  * boxes: each note's box on the slate, by id. inset: the pixels the host's controls cover along the bottom.
  */
 export function litOnScreen(step, screen = {}, boxes = null, { inset = 0 } = {}) {
@@ -97,8 +98,10 @@ export function litOnScreen(step, screen = {}, boxes = null, { inset = 0 } = {})
     return onScreen(b.x, b.y) && onScreen(b.x + b.width, b.y) && onScreen(b.x, b.y + b.height) && onScreen(b.x + b.width, b.y + b.height)
   }
   const kept = lit.filter(whole)
-  if (!every && kept.length === lit.length) return step
-  return { ...step, lit: kept }
+  // every note the phone cuts, so a cut label in a lit row is not lit with it (presentationDim litWithGround `off`)
+  const cut = [...boxes.keys()].map(String).filter((id) => !whole(id))
+  if (!every && kept.length === lit.length && !cut.length) return step
+  return { ...step, lit: kept, cut }
 }
 
 /** The stage for an aspect ratio (width / height), DECK_STAGE_HEIGHT pixels high. */

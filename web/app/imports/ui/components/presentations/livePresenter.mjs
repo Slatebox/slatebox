@@ -65,7 +65,8 @@ export function emphasis(deck, index, ids, notes = null, override = null) {
   // a learn mode beat (`override`: { lit: [ids] | null, dim }) lights its own focus instead of the step's
   const dim = override?.dim ?? step?.dim ?? styleDim
   const litList = override ? override.lit : (!step || step.lit === 'all' ? null : step.lit)
-  const lit = !litList ? null : litWithGround(litList, notes?.boxes, { labels: notes?.labels })
+  const off = !override && Array.isArray(step?.cut) ? new Set(step.cut) : null
+  const lit = !litList ? null : litWithGround(litList, notes?.boxes, { labels: notes?.labels, off })
   const hidden = new Set(step?.hide || [])
   const decor = new Set(deck.decor || [])
   const out = new Map()

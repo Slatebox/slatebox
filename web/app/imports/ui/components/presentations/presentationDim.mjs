@@ -29,9 +29,9 @@ function sameRow(label, cell) {
 /**
  * The notes a step lights: `lit` (its own notes) with the labels in their rows and every note they
  * are drawn on. `boxes`: Map id → { x, y, width, height } in one space. `labels`: ids of notes with
- * no fill. → Set of ids.
+ * no fill. `off`: ids the screen does not show whole (a phone), never lit as a row's label. → Set of ids.
  */
-export function litWithGround(lit, boxes, { labels = null } = {}) {
+export function litWithGround(lit, boxes, { labels = null, off = null } = {}) {
   const out = new Set([...(lit || [])].map(String))
   if (!boxes?.size || !out.size) return out
   // A room drawing lit anywhere is lit whole (rooms/layout.mjs roomDrawingKey): the bars a reveal draws into a poll
@@ -45,7 +45,8 @@ export function litWithGround(lit, boxes, { labels = null } = {}) {
     labels.forEach((raw) => {
       const id = String(raw)
       const box = boxes.get(id)
-      if (!out.has(id) && valid(box) && cells.some((cell) => sameRow(box, cell))) out.add(id)
+      // a label the screen cuts (`off`: a phone's litOnScreen) is a neighbor, not part of a lit row
+      if (!out.has(id) && !off?.has(id) && valid(box) && cells.some((cell) => sameRow(box, cell))) out.add(id)
     })
   }
   const shown = [...out].map((id) => boxes.get(id)).filter(valid)

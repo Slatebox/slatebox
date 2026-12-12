@@ -20,6 +20,7 @@ import { WORKSHOP_DECK_ASK, WORKSHOP_STYLE, boardDress, boardStyleOf, normalizeP
 import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { litOnScreen, stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
+import { emphasis } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { cameraFor } from 'slateboxjs'
 import { readFileSync } from 'node:fs'
 import { workshopScenes } from '../web/app/imports/ui/components/presentations/workshopScenes.mjs'
@@ -512,6 +513,26 @@ test('every catalog deck step reads on a 390 by 844 phone: a written phone frame
     })
   }
   assert.ok(written > 0, 'the catalog has steps with written phone frames')
+})
+
+test('on a 390 phone the live player lights no note the screen cuts, save a ground behind a lit note (catalog decks)', () => {
+  const holds = (outer, inner) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height
+  for (const entry of CATALOG_DECKS) {
+    const content = catalogDeckContent(entry, applyPlanToJSON)
+    const slate = typeof content.deck.slateJSON === 'string' ? JSON.parse(content.deck.slateJSON) : content.deck.slateJSON
+    const notes = slateNoteBoxes(slate.nodes)
+    const deck = content.deck.deck
+    const ids = slate.nodes.map((node) => String(node.options?.id))
+    deck.steps.forEach((step, at) => {
+      if (!step.phone) return
+      const seen = litOnScreen(step, PHONE, notes.boxes)
+      const levels = emphasis({ ...deck, steps: deck.steps.map((one, k) => (k === at ? seen : one)) }, at, ids, notes)
+      const shown = (seen.lit || []).map((id) => notes.boxes.get(String(id))).filter(Boolean)
+      const decor = new Set(deck.decor || [])
+      const halfLit = (seen.cut || []).filter((id) => levels.get(id) === 1 && !decor.has(id) && !shown.some((inner) => holds(notes.boxes.get(id), inner)))
+      assert.deepEqual(halfLit, [], `${entry.slug} step ${at}`)
+    })
+  }
 })
 
 test('a written phone frame is kept on a phone and the notes it cuts are not lit; a step with no phone frame grows to hold its notes', () => {
