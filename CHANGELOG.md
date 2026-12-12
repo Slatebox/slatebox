@@ -20,6 +20,21 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.21.0] - 2026-12-12
+
+### Changed
+
+- **public-pages:** the app starts in slices and the library draws once (TBT 0.79-0.84 s -> 0.43-0.53 s, /library CLS 0.11 -> 0.003) ([bfce446d](https://github.com/Slatebox/slatebox/commit/bfce446d11652581bd2cbfdef07a7adeff1e5cca))
+
+### Fixed
+
+- **present:** on a phone a cut label is not lit with its row (zero-trust 390 walk) ([0113268a](https://github.com/Slatebox/slatebox/commit/0113268ae35e5593a717c9812d406807b24ba08c))
+- **copy, courses:** agent words in token permissions; one pinned MCP sentence; guest ask beside the course, never over Next ([fc0b0e53](https://github.com/Slatebox/slatebox/commit/fc0b0e536df44de29743ef963e0dd88e7ff607ee))
+- **present:** phone presenter bar fits 360-414; SVG player dims cut notes on a phone; published board decks keep the presenter's style ([cda96905](https://github.com/Slatebox/slatebox/commit/cda96905bbfff7247146a0cee08f320968f9c61e))
+- **integrations:** Review tools names new tools instead of 'Nothing changed' ([9be6b1bd](https://github.com/Slatebox/slatebox/commit/9be6b1bddffb9dc39231d5032eb8d345e69f1f62))
+- **library:** hold /library still after the hand-off (CLS 0.103) ([6af8288f](https://github.com/Slatebox/slatebox/commit/6af8288fce1e61803ad30bd7368478ba68f32e53))
+- **slatebox:** install the signed 2.20.0 image ([963ae993](https://github.com/Slatebox/slatebox/commit/963ae9939bb905420b1dc1cc041b0bd5c24d24d8))
+
 ## [2.20.0] - 2026-12-11
 
 ### Added
@@ -3351,7 +3366,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.20.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.21.0...HEAD
+[2.21.0]: https://github.com/Slatebox/slatebox/compare/v2.20.0...v2.21.0
 [2.20.0]: https://github.com/Slatebox/slatebox/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/Slatebox/slatebox/compare/v2.18.1...v2.19.0
 [2.18.1]: https://github.com/Slatebox/slatebox/compare/v2.18.0...v2.18.1
