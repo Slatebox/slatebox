@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import {
-  PHONE_BANNER_KEY, PHONE_GATE_COPY, PHONE_CANVAS_WELCOME, bannerHiddenOn, dismissPhoneBanner, isPhoneView, phoneBanner, readPhoneView, subscribePhoneView,
+  PHONE_BANNER_KEY, PHONE_GATE_COPY, PHONE_CANVAS_WELCOME, bannerHiddenOn, dismissPhoneBanner, isPhoneView, phoneBanner, phoneViewStore, readPhoneView, subscribePhoneView,
   PHONE_CANVAS_EDIT_WELCOME, PHONE_EDIT_KEY, PHONE_MODE_COPY, phoneCanvasMode, readPhoneEditing, writePhoneEditing,
   PHONE_MORE_TOOLS, PHONE_NOTE_LIMITS, openMadeSlateEditing,
 } from '../web/app/imports/ui/common/phoneView.mjs'
@@ -76,6 +76,34 @@ test('subscribePhoneView hears a resize, a turn of the phone and a change of poi
   win.fire('resize'); win.fireQuery()
   assert.equal(calls, 3)
   assert.doesNotThrow(() => subscribePhoneView(null, () => {})())
+})
+
+test('phoneViewStore asks the window once, then only when the window says something changed', () => {
+  const win = fakeWindow({ width: 1024, height: 768, coarse: false })
+  let asked = 0
+  const realMatch = win.matchMedia
+  win.matchMedia = (q) => { asked += 1; return realMatch(q) }
+  const store = phoneViewStore(win)
+  let heard = 0
+  const stop = store.subscribe(() => { heard += 1 })
+  for (let i = 0; i < 50; i += 1) assert.equal(store.read(), false)
+  const once = asked
+  assert.ok(once <= 2, `a render's reads are free after the first (asked ${once})`)
+  win.innerWidth = 393; win.innerHeight = 852; win.coarse = true
+  assert.equal(store.read(), false, 'no event yet: the kept answer')
+  win.fire('resize')
+  assert.equal(store.read(), true, 'a resize brings the new answer')
+  assert.equal(heard, 1, 'subscribers hear the change')
+  win.fire('orientationchange')
+  assert.equal(heard, 1, 'no change, no news')
+  win.coarse = false; win.fireQuery()
+  assert.equal(store.read(), false)
+  assert.equal(heard, 2)
+  stop()
+  win.coarse = true; win.fire('resize')
+  assert.equal(heard, 2, 'unsubscribed')
+  assert.equal(phoneViewStore(null).read(), false, 'no window (server render): false')
+  assert.match(ui('common/usePhoneView.js'), /useSyncExternalStore\(store\.subscribe, store\.read, \(\) => false\)/)
 })
 
 test('banner: no store pages set: view mode and Tap Edit, no button and no "coming soon"', () => {

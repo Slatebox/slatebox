@@ -1,7 +1,7 @@
 // Five-field cron and its next time in a time zone (enterprise/common/recipes/cron.mjs).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nextAfter, parseCron, isValidCron, shortestGapMinutes, CronError } from '../enterprise/common/recipes/cron.mjs'
+import { nextAfter, parseCron, isValidCron, shortestGapMinutes, CronError, localParts } from '../enterprise/common/recipes/cron.mjs'
 
 const at = (iso) => new Date(iso).getTime()
 
@@ -73,4 +73,34 @@ test('DST: a time that comes twice runs once, the first time', () => {
 
 test('a person in Puerto Rico who picks 03:00 gets 03:00 there (07:00Z), not 03:00 UTC', () => {
   assert.equal(nextAfter('0 3 * * *', 'America/Puerto_Rico', at('2026-11-30T20:00:00Z')).toISOString(), '2026-12-01T07:00:00.000Z')
+})
+
+test('UTC wall-clock parts come from the Date and match what Intl says for UTC', () => {
+  // localParts reads UTC from the Date (no formatToParts): the manifests check their schedules in UTC as they load.
+  const intl = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', weekday: 'short' })
+  const days = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }
+  let ms = at('2024-02-28T23:59:00Z')
+  for (let k = 0; k < 3000; k += 1) {
+    const p = Object.fromEntries(intl.formatToParts(new Date(ms)).map(({ type, value }) => [type, value]))
+    const want = { year: Number(p.year), month: Number(p.month), day: Number(p.day), hour: Number(p.hour) % 24, minute: Number(p.minute), weekday: days[p.weekday] }
+    assert.deepEqual(localParts(ms, 'UTC'), want, new Date(ms).toISOString())
+    ms += 7_919 * 60_000 + 13_000 // a prime number of minutes (and some seconds): every hour, weekday and leap day in turn
+  }
+  // a zone other than UTC still goes through Intl
+  assert.deepEqual(localParts(at('2026-11-27T12:00:00Z'), 'Europe/Berlin'), { year: 2026, month: 11, day: 27, hour: 13, minute: 0, weekday: 5 })
+})
+
+test('checking a manifest schedule in UTC asks Intl nothing (each recipe does it as it loads, in the browser too)', () => {
+  // Through Intl the hourly schedule alone was ~1,000 formatToParts calls: a 50 ms task on a phone.
+  const real = Intl.DateTimeFormat.prototype.formatToParts
+  let calls = 0
+  Intl.DateTimeFormat.prototype.formatToParts = function counted(...args) { calls += 1; return real.apply(this, args) }
+  try {
+    for (const cron of ['0 * * * *', '0 */6 * * *', '0 3 * * *', '30 7 * * 1', '*/15 * * * *']) assert.ok(shortestGapMinutes(cron, 'UTC', Date.UTC(2026, 0, 5)) >= 15)
+    assert.equal(calls, 0)
+    nextAfter('0 3 * * *', 'Europe/Berlin', Date.UTC(2026, 0, 5))
+    assert.ok(calls > 0, 'another zone still goes through Intl')
+  } finally {
+    Intl.DateTimeFormat.prototype.formatToParts = real
+  }
 })

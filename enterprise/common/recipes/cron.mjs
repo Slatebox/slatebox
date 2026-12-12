@@ -96,8 +96,17 @@ function formatterFor(tz) {
 }
 const WEEKDAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }
 
-/** The wall-clock parts of an instant in a time zone. */
+/**
+ * The wall-clock parts of an instant in a time zone. UTC is read from the Date itself: every recipe's manifest checks
+ * its schedules in UTC when it is defined (manifest.mjs, shortestGapMinutes over a week), in the browser too, and
+ * through Intl that was about 1,000 formatToParts calls, a 50 ms task on a phone as the enterprise chunk loaded
+ * (public pages TBT 4, 2026-12-13). The same parts as Intl gives for 'UTC' (scripts/recipe-cron.test.mjs).
+ */
 export function localParts(ms, tz = 'UTC') {
+  if (tz === 'UTC') {
+    const d = new Date(ms)
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), weekday: d.getUTCDay() }
+  }
   const parts = {}
   for (const { type, value } of formatterFor(tz).formatToParts(new Date(ms))) parts[type] = value
   return { year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour) % 24, minute: Number(parts.minute), weekday: WEEKDAYS[parts.weekday] }

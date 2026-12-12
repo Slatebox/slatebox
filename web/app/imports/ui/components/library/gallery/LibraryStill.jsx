@@ -11,9 +11,12 @@ import { oneTaskEach } from '../../../../api/client/boot-slices.mjs'
 
 // Each picture is drawn in a task of its own, one after another, so the cards on screen never draw as one long task.
 const inTurn = oneTaskEach()
-// A picture with many notes draws them a slice at a time, giving the page back in between (the engine's renderStill
-// slice, engine-lean 2026-12-12): one big slate's picture was still a ~0.2 s task on /library at 4x CPU.
-export const STILL_SLICE = 24
+// A picture draws its notes a slice at a time, giving the page back in between (the engine's renderStill slice,
+// engine-lean 2026-12-12). Two notes a slice (public pages TBT 4, 2026-12-13): the cost is in the lines, about 13 ms
+// each at 4x CPU (the engine finds where a line meets each note's outline), so a slice of 24 notes, or of 8 with 15
+// lines between them, was still a 0.1-0.25 s task on /library. Measured on the library's first 12 slates at 4x CPU:
+// blocking time 1,517 ms at 24, 558 at 8, 181 at 3, 73 at 2; the whole drawing takes as long either way (3.1 s).
+export const STILL_SLICE = 2
 
 const contents = new Map()
 /** The published content of an item, fetched once per page visit. */
