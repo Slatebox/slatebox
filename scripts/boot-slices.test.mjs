@@ -459,10 +459,12 @@ function loaderDocument({ readyState = 'loading', visibility = 'visible', frames
   const listeners = {}
   const timers = []
   const rafs = []
+  const removed = []
+  const parent = { removeChild: (el) => removed.push(el.getAttribute('src')) }
   const tags = [
     { attrs: { src: '/abc.js?meteor_js_resource=true', integrity: 'sha512-S1', crossorigin: 'anonymous' } },
     { attrs: { src: '/def.js?meteor_js_resource=true' } },
-  ].map((t) => ({ getAttribute: (name) => t.attrs[name] ?? null }))
+  ].map((t) => ({ parentNode: parent, getAttribute: (name) => t.attrs[name] ?? null }))
   const document = {
     readyState,
     visibilityState: visibility,
@@ -475,7 +477,7 @@ function loaderDocument({ readyState = 'loading', visibility = 'visible', frames
   const code = BUNDLE_LOADER.replace(/^<script>|<\/script>$/g, '')
   // eslint-disable-next-line no-new-func
   new Function(...Object.keys(scope), code)(...Object.values(scope))
-  return { appended, listeners, timers, rafs, document }
+  return { appended, removed, listeners, timers, rafs, document }
 }
 
 test('the page names its bundle in inert tags, and the loader asks for it once the page has painted, in order', () => {
@@ -526,6 +528,9 @@ test('the loader: after the page is parsed and the next frame has painted; at on
     ['/abc.js?meteor_js_resource=true', false, 'sha512-S1', 'anonymous'],
     ['/def.js?meteor_js_resource=true', false, null, null],
   ])
+  // each inert tag goes once its real script is in: the live page holds one tag per bundle file, as before (browser
+  // checks count script[src*="/<hash>.js"])
+  assert.deepEqual(doc.removed, ['/abc.js?meteor_js_resource=true', '/def.js?meteor_js_resource=true'])
   // the backstop timer (a frame that never comes) does not load the app a second time
   doc.timers.find((t) => t.ms === 1000).fn()
   assert.equal(doc.appended.length, 2)
