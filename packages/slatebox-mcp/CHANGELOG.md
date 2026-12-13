@@ -13,7 +13,11 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.23.2] - 2026-12-13
+
 ### Highlights
+
+#### Highlights
 
 - **The agent is told to give the person the link.** A tool call or `exec` run that saves a change now also says
   `say: Give the person this link in your reply, …` and, where `show_slate` is listed, the `show_slate` call that
@@ -21,6 +25,15 @@ release's highlights.
   own answer says to give the link too, since not every host shows the view. The hosted `/mcp` answers the same.
 - **Run it yourself.** The first result in a session that hands the person a slate says once that Slatebox is free
   and open source and that `npx slatebox install` runs your own; the README has a "Run Slatebox yourself" section.
+
+### Added
+
+- **courses:** the quick run leads everywhere a course is offered (MCP, library, start page) ([cab5eba4](https://github.com/Slatebox/slatebox/commit/cab5eba4a7c1db93edad8a91203252be4434be47))
+- **mcp,chat:** hand the person the slate; chat removes any agent on the slate ([d388f7ea](https://github.com/Slatebox/slatebox/commit/d388f7eacd25df44386974128d8714e838be14be))
+
+### Fixed
+
+- **courses:** badge checks wording everywhere; /new keeps the quick-run space when the catalog has none ([4817ab61](https://github.com/Slatebox/slatebox/commit/4817ab6101be284624cb516b5a00cda1ab963739))
 
 ## [0.23.1] - 2026-12-12
 
@@ -746,7 +759,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.2...HEAD
+[0.23.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.1...slatebox-mcp%400.23.2
 [0.23.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.0...slatebox-mcp%400.23.1
 [0.23.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.1...slatebox-mcp%400.23.0
 [0.22.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.0...slatebox-mcp%400.22.1
