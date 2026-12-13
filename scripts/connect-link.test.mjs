@@ -53,7 +53,10 @@ test('connected: its disconnect and, on a slate it is not on yet, its invite', a
   assert.deepEqual(out.disconnect, { actionId: 'integrations.disconnect', args: { integrationId: 'int-1' } })
   assert.deepEqual(out.invite, { actionId: 'integrations.invite', args: { shareId: 'slate-1', integrationId: 'int-1' } })
   const here = await rig({ integrations: [{ integrationId: 'int-1', galleryId: 'github', kind: 'mcp', status: 'active' }], agents: [{ connectionId: 'c-9', galleryId: 'github', name: 'GitHub', status: 'active', mine: true }] }).connectLink(ana, { cardId: 'github', shareId: 'slate-1' })
-  assert.deepEqual(here.onSlate, { connectionId: 'c-9', name: 'GitHub' })
+  // its integration rides along (the agent's own, else the person's row), so a chat removal can hide its menus card
+  assert.deepEqual(here.onSlate, { connectionId: 'c-9', name: 'GitHub', integrationId: 'int-1' })
+  const own = await rig({ integrations: [{ integrationId: 'int-1', galleryId: 'github', kind: 'mcp', status: 'active' }], agents: [{ connectionId: 'c-9', integrationId: 'int-9', galleryId: 'github', name: 'GitHub', status: 'active', mine: true }] }).connectLink(ana, { cardId: 'github', shareId: 'slate-1' })
+  assert.equal(own.onSlate.integrationId, 'int-9')
   assert.equal(here.invite, null, 'already here')
   // signed out at the vendor: connect again, still disconnectable
   const lapsed = await rig({ integrations: [{ integrationId: 'int-1', galleryId: 'github', kind: 'mcp', status: 'needs_sign_in' }] }).connectLink(ana, { cardId: 'github' })

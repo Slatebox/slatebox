@@ -1,13 +1,18 @@
 // "Disconnect GitHub": destructive, so nothing happens until the person confirms here. Confirm runs
 // the link's own disconnect (integrations.disconnect for an integration, the vendor's own for Canva or
 // Vanta) or, for "remove GitHub from this slate", takes its agent off this slate (connectors.disconnect).
-// Cancel runs nothing.
+// Cancel runs nothing. Removed from this slate by chat, its agent's "Show <agent> in your menus?" card goes too, at once
+// and after a reload, the same as Remove on the agent's chip (AgentsOnSlate, removedAgentCards).
 import React, { useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { runDisconnect } from '../../../api/common/chat-intents/connect-card.mjs'
 import { VendorCardFrame, callAction, sayError, useConnectLink } from './connect-shared'
+import { removedIntegrationsAtom } from '../agentPresenceAtoms.mjs'
+import { rememberRemovedAgentCard } from '../presence/removedAgentCards.mjs'
 
 export default function DisconnectCard({ intent, shareId = null, onSettled = null }) {
   const cardId = intent?.args?.cardId
@@ -16,6 +21,7 @@ export default function DisconnectCard({ intent, shareId = null, onSettled = nul
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const [settled, setSettled] = useState(null)
+  const setRemovedIntegrations = useSetAtom(removedIntegrationsAtom)
   if (loadError) return <Typography variant="body2" role="alert" data-chat-card-error="">{loadError}</Typography>
   if (!link) return <Typography variant="body2" color="text.secondary" data-chat-card-loading="">Checking {intent?.args?.vendor || 'it'}…</Typography>
   const name = link.card?.name || cardId
@@ -29,6 +35,11 @@ export default function DisconnectCard({ intent, shareId = null, onSettled = nul
       if (!outcome.ok) {
         setNote(outcome.message || '')
         return
+      }
+      const gone = from === 'slate' ? outcome.removedIntegrationId : null
+      if (gone) {
+        setRemovedIntegrations((ids) => (ids.includes(gone) ? ids : [...ids, gone]))
+        rememberRemovedAgentCard(Meteor.userId(), gone)
       }
       const said = from === 'slate' ? `${name} left this slate.` : `${name} is disconnected.`
       setSettled(said)

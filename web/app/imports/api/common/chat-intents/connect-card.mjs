@@ -84,12 +84,14 @@ export async function saveConsent({ link, call, tools }) {
   })
 }
 
-/** Confirm on the disconnect card (never before): this slate's agent, or the person's whole connection. */
+/** Confirm on the disconnect card (never before): this slate's agent, or the person's whole connection.
+ * From the slate → { ok, removedIntegrationId }: the integration whose agent left (null when the link names none). */
 export async function runDisconnect({ link, call, from = 'account' }) {
   if (from === 'slate') {
     if (!link?.onSlate?.connectionId) return { ok: false, message: `${link?.card?.name || 'It'} isn't on this slate.` }
     await call('connectors.disconnect', { connectionId: link.onSlate.connectionId })
-    return { ok: true }
+    // which integration's agent left, so the card can hide its "Show <agent> in your menus?" card the way Remove does
+    return { ok: true, removedIntegrationId: link.onSlate.integrationId || link.integrationId || null }
   }
   if (!link?.disconnect?.actionId) return { ok: false, message: `${link?.card?.name || 'It'} isn't connected.` }
   await call(link.disconnect.actionId, { ...(link.disconnect.args || {}) })

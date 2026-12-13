@@ -237,6 +237,40 @@ test('disconnect from this slate: Cancel keeps it on this slate', async () => {
   await card.done()
 })
 
+test('disconnect from this slate by chat: Confirm removes its agent and its menus card stays gone, as Remove does', async () => {
+  // removedAgentCards reads the page's localStorage (jsdom's here); the stub's userId is 'ana'
+  Object.defineProperty(globalThis, 'localStorage', { value: win.localStorage, configurable: true, writable: true })
+  win.localStorage.clear()
+  const { removedAgentCards } = await import('../web/app/imports/ui/components/presence/removedAgentCards.mjs')
+  const { getDefaultStore } = await import('app:jotai')
+  const { removedIntegrationsAtom } = await import('../web/app/imports/ui/components/agentPresenceAtoms.mjs')
+  const store = getDefaultStore()
+  store.set(removedIntegrationsAtom, [])
+  answers = {
+    'integrations.connectLink': linkOf('github', { name: 'GitHub', job: '', lands: '', cost: '', kind: 'mcp', signIn: 'oauth' }, { state: 'connected', integrationId: 'int-gh', onSlate: { connectionId: 'c-1', name: 'GitHub', integrationId: 'int-gh' }, disconnect: { actionId: 'integrations.disconnect', args: { integrationId: 'int-gh' } } }),
+    'connectors.disconnect': { ok: true },
+    'integrations.disconnect': { ok: true },
+  }
+  calls.length = 0
+  const card = await mount(h(ChatIntentCard, { intent: intent('disconnect', 'github', 'GitHub', { from: 'slate' }), shareId: 'slate-1' }))
+  await click(card.host.querySelector('[data-disconnect-confirm]'))
+  assert.deepEqual(calls.map((c) => c.name), ['integrations.connectLink', 'connectors.disconnect'])
+  assert.deepEqual(calls[1].args, { connectionId: 'c-1' })
+  assert.match(card.host.textContent, /GitHub left this slate/)
+  assert.deepEqual(store.get(removedIntegrationsAtom), ['int-gh'], 'gone on this page at once')
+  assert.deepEqual(removedAgentCards('ana'), ['int-gh'], 'and kept for after a reload')
+  await card.done()
+  // disconnecting the whole connection is not a slate removal: nothing is kept for the menus card
+  win.localStorage.clear()
+  store.set(removedIntegrationsAtom, [])
+  const account = await mount(h(ChatIntentCard, { intent: intent('disconnect', 'github', 'GitHub', { from: 'account' }) }))
+  await click(account.host.querySelector('[data-disconnect-confirm]'))
+  assert.match(account.host.textContent, /GitHub is disconnected/)
+  assert.deepEqual(store.get(removedIntegrationsAtom), [])
+  assert.deepEqual(removedAgentCards('ana'), [])
+  await account.done()
+})
+
 test('disconnect: nothing runs until Confirm; Cancel runs nothing', async () => {
   const link = linkOf('github', { name: 'GitHub', job: 'Code and issues', lands: '', cost: '', kind: 'mcp', signIn: 'oauth' }, { state: 'connected', integrationId: 'int-gh', disconnect: { actionId: 'integrations.disconnect', args: { integrationId: 'int-gh' } } })
   answers = { 'integrations.connectLink': link, 'integrations.disconnect': { ok: true } }
