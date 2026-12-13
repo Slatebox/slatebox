@@ -57,8 +57,10 @@ export default function Library() {
   const [drawn, setDrawn] = useState(false)
   // three featured quick runs (courses everywhere, 2026-12-13), read with the rest so the first draw holds them
   const quickRuns = useFeaturedQuickRuns()
-  // the server's page of this library (its words in the HTML) gives way once the first list is here (page-drawn.mjs)
-  const listed = drawn || ((!loading || Boolean(error)) && statsSettled && quickRuns.settled)
+  const showsQuickRuns = !filters.q && (!filters.kind || filters.kind === 'course')
+  // the server's page of this library (its words in the HTML) gives way once the first list is here (page-drawn.mjs);
+  // it waits for the quick runs only where they are drawn
+  const listed = drawn || ((!loading || Boolean(error)) && statsSettled && (quickRuns.settled || !showsQuickRuns))
   useEffect(() => { if (listed) markPageDrawn() }, [listed])
   // drawn once, it stays: a later list (a filter, Show more) changes the cards, never the page around them
   useEffect(() => { if (listed) setDrawn(true) }, [listed])
@@ -143,7 +145,7 @@ export default function Library() {
       {/* the courses this person started and has not finished: back to the stop they left (nothing until there is one) */}
       <ContinueCourses surface="library" />
       {/* three courses to play in about 10 minutes, each opening its quick run at once: All and Courses, not while searching */}
-      {!filters.q && (!filters.kind || filters.kind === 'course') && <QuickRunCards runs={quickRuns.runs} surface="library" />}
+      {showsQuickRuns && <QuickRunCards runs={quickRuns.runs} surface="library" />}
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
         <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value })} variant="scrollable" allowScrollButtonsMobile aria-label="Kind">
           {kindTabsFor(tabsShown(stats)).map(tab => <Tab key={tab.label} value={tab.id ?? 'all'} label={tab.label} />)}

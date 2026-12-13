@@ -11,7 +11,7 @@ export const FEATURED_QUICK_RUNS = 3
 /** The words around them (UI copy: plain, US spelling, "agent" not "AI"). */
 export const QUICK_RUNS_WORDS = Object.freeze({
   heading: 'Quick runs, about 10 minutes each',
-  line: 'Each quick run plays the opening, a few core lessons and two badge checks on one slate. Your progress carries into the full course.',
+  line: 'Each quick run plays the opening, a few core lessons and badge checks on one slate. Your progress carries into the full course.',
   more: 'All courses',
   offer: QUICK_WORDS.offer,
 })

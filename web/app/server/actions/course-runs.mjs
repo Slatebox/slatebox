@@ -16,7 +16,7 @@ export const QUICK_RUNS_MAX = 3
 const QUICK_LINK = /^(https?:\/\/[^\s/?#]+)\/library\/[A-Za-z0-9_-]{1,120}\/play\?run=quick$/
 
 /** What the agent tells the person with the links (no title of a person's course: those stay in the result, as data). */
-export const QUICK_RUN_SAY = 'Offer the quick run first: about 10 minutes on the course slate, the opening, a few core lessons and two badge checks. The full course is one click away, and the badge needs it.'
+export const QUICK_RUN_SAY = 'Offer the quick run first: about 10 minutes on the course slate, the opening, a few core lessons and badge checks. The full course is one click away, and the badge needs it.'
 
 /**
  * The quick runs a result names, at most QUICK_RUNS_MAX, in the order found: each object's quickRunUrl (a course card,

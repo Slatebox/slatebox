@@ -8184,7 +8184,7 @@ declare namespace slatebox.library {
       /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
-      /** A course with a quick run: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
+      /** A course with a quick run, in a list of courses (kind course), a search, or one item read: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
       quickRunUrl?: string;
       preview?: {
         kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
@@ -8295,7 +8295,7 @@ declare namespace slatebox.library {
       /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
-      /** A course with a quick run: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
+      /** A course with a quick run, in a list of courses (kind course), a search, or one item read: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
       quickRunUrl?: string;
       preview?: {
         kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
@@ -8599,7 +8599,7 @@ declare namespace slatebox.library.review {
       /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
-      /** A course with a quick run: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
+      /** A course with a quick run, in a list of courses (kind course), a search, or one item read: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
       quickRunUrl?: string;
       preview?: {
         kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";

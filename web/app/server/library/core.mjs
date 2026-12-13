@@ -441,7 +441,9 @@ export function createLibraryCore(deps) {
     const sort = input.sort === 'popular' ? { popularity: -1, publishedAt: -1, _id: 1 } : { publishedAt: -1, _id: 1 }
     const limit = Math.min(Math.max(Number(input.limit) || 24, 1), LIBRARY_LIMITS.listLimit)
     const { rows, next, total } = await page(selector, sort, input.cursor, limit)
-    const quick = await quickRunsOf(rows)
+    // a list of courses, or a search, names each course's quick run (an agent hands it on: course-runs.mjs); a browse of
+    // every kind does not, so an agent looking for a slate or a component is not told to hand the person a course
+    const quick = input.kind === 'course' || q ? await quickRunsOf(rows) : new Map()
     // The first page also counts what each category holds under the same kind, words and audience (the category
     // itself left out), so the gallery offers only the category chips that lead somewhere.
     const facets = input.cursor ? null : await categoryFacets(selector, input.kind === 'integration' ? INTEGRATION_CATEGORIES : LIBRARY_CATEGORIES)

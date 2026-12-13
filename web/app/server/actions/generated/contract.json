@@ -30284,7 +30284,7 @@
               },
               "quickRunUrl": {
                 "type": "string",
-                "description": "A course with a quick run: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
+                "description": "A course with a quick run, in a list of courses (kind course), a search, or one item read: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
               },
               "preview": {
                 "type": "object",
@@ -33409,7 +33409,7 @@
                 },
                 "quickRunUrl": {
                   "type": "string",
-                  "description": "A course with a quick run: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
+                  "description": "A course with a quick run, in a list of courses (kind course), a search, or one item read: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
                 },
                 "preview": {
                   "type": "object",
@@ -33713,7 +33713,7 @@
               },
               "quickRunUrl": {
                 "type": "string",
-                "description": "A course with a quick run: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
+                "description": "A course with a quick run, in a list of courses (kind course), a search, or one item read: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
               },
               "preview": {
                 "type": "object",
