@@ -20,6 +20,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.30.0] - 2026-12-13
+
+### Changed
+
+- **canvas:** frame workshop boards in the server shell the way a phone shows them ([54625725](https://github.com/Slatebox/slatebox/commit/5462572557255048225c0d458ea5b1192216406f))
+- **canvas:** put a phone's camera on the workshop board before the slate loads ([73f8164f](https://github.com/Slatebox/slatebox/commit/73f8164f99396025c21bac08d4305813ef2f0cc1))
+
+### Fixed
+
+- **zapier:** the lock records @yeoman/types, so npm ci passes on every Node (roscoe's post-ship suite: test:zapier red) ([1d35ac46](https://github.com/Slatebox/slatebox/commit/1d35ac4637821487c45115ab8f4eb4c38f197b20))
+- **agents:** focus after the agent details close; removed agent's menus card stays gone ([bc4eb3ea](https://github.com/Slatebox/slatebox/commit/bc4eb3eab746128300ad2f5a32a64bb36d50544f))
+- **agents:** removing an agent by chat hides its menus card too, after a reload, as Remove does ([c28119b8](https://github.com/Slatebox/slatebox/commit/c28119b8b93bada4cc3af0988459a46789ee6fda))
+
 ## [2.29.0] - 2026-12-13
 
 ### Changed
@@ -3522,7 +3535,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.29.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.30.0...HEAD
+[2.30.0]: https://github.com/Slatebox/slatebox/compare/v2.29.0...v2.30.0
 [2.29.0]: https://github.com/Slatebox/slatebox/compare/v2.28.0...v2.29.0
 [2.28.0]: https://github.com/Slatebox/slatebox/compare/v2.27.0...v2.28.0
 [2.27.0]: https://github.com/Slatebox/slatebox/compare/v2.26.1...v2.27.0
