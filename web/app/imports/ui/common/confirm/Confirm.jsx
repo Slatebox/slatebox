@@ -11,6 +11,8 @@ import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
 import React, { Component } from 'react'
 import { ThemeProvider } from '@mui/material/styles'
+import { CacheProvider } from '@emotion/react'
+import appEmotionCache from '../appEmotionCache.mjs'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import TextField from '@mui/material/TextField'
@@ -36,14 +38,17 @@ class Confirm extends Component {
     // synchronous commit so the ref is populated before we return the instance.
     const root = createRoot(containerElement)
     let instance = null
+    // its own root, so it takes the app's Emotion cache itself (appEmotionCache.mjs): one cache, one style tag
     flushSync(() => {
       root.render(
-        <Confirm
-          createConfirmProps={props}
-          ref={(r) => {
-            instance = r
-          }}
-        />
+        <CacheProvider value={appEmotionCache()}>
+          <Confirm
+            createConfirmProps={props}
+            ref={(r) => {
+              instance = r
+            }}
+          />
+        </CacheProvider>
       )
     })
     return instance

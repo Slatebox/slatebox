@@ -14,7 +14,7 @@ import { ThemeProvider, useColorScheme } from '@mui/material/styles'
 import { CacheProvider } from '@emotion/react'
 // The app's styles go through its own copy of Emotion's cache, which runs stylis without Meteor's live-binding setters
 // (about 115 ms of a phone's load of /courses: scripts/emotion-cache-vendor.mjs says why).
-import createEmotionCache from '../imports/ui/common/emotionCache.mjs'
+import appEmotionCache from '../imports/ui/common/appEmotionCache.mjs'
 import CssBaseline from '@mui/material/CssBaseline'
 import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
@@ -263,8 +263,8 @@ Meteor.startup(() => {
   //   hostUrl: `${Meteor.settings.public.baseUrl}/`,
   // })
   const root = createRoot(document.querySelector('#react-target'))
-  // key 'css': the class names stay as Emotion's default cache makes them
-  const emotionCache = createEmotionCache({ key: 'css' })
+  // key 'css': the class names stay as Emotion's default cache makes them (the same cache the Confirm dialog's root takes)
+  const emotionCache = appEmotionCache()
   // The first render as a transition: React draws the app in slices that yield to the browser (a phone's main thread
   // was blocked for one long task here), and the page the server sent stays readable meanwhile.
   startTransition(() => {
