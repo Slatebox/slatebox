@@ -1,7 +1,8 @@
 // The icon packs a person sees in the icon picker (the iconPacks publication, server/publications.js): their own private
-// packs, every public pack and their team's packs, headers only, at most ICON_PACKS_MAX. Their own packs come first and
-// are never cut: the publication used to take any 500 with no order, so on a server with many public packs a person's
-// own could be left out (edges A16, 2026-12-13). Pure: the publication passes the reads in; scripts/icon-packs-visible.test.mjs.
+// packs, every public pack and their team's packs, headers only. Their own packs come first and are never cut (all of them,
+// live, however many); other people's fill the rest of ICON_PACKS_MAX. The publication used to take any 500 with no
+// order, so on a server with many public packs a person's own could be left out (edges A16, 2026-12-13). Pure: the
+// publication passes the reads in; scripts/icon-packs-visible.test.mjs.
 
 export const ICON_PACKS_MAX = 500
 

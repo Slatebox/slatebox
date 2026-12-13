@@ -152,4 +152,5 @@ test('a page back from the back-forward cache with its person still a guest gave
   assert.equal(abandonedSignIn({ persisted: true, guest: false }), false, 'a member: the sheet takes the kept choice')
   assert.equal(abandonedSignIn({}), false)
   assert.equal(abandonedSignIn({ persisted: 'yes', guest: true }), false)
+  assert.equal(abandonedSignIn({ persisted: true, guest: true, formOpen: true }), false, 'the account form still open: a sign-in under way')
 })

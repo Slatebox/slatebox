@@ -4,7 +4,7 @@
 // it, and the agents' resting pointers, tags and step lists sit above the bottom chrome.
 // Run: node --test scripts/corner-dock.test.mjs
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, PHONE_ZOOM_ROOM, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
 
@@ -147,13 +147,17 @@ test('the dock is as wide as its widest item, never a fixed 380px column that sq
 // Edges A13 (2026-12-13): at 390 the guest's save card (100vw - 32px wide, 16px in) ran its right end over the top of the
 // engine's phone zoom column (12px from the right edge, 40px buttons, about 150px up from the foot, above the dock's
 // 110px line). On a phone the dock stops short of that column, and every card in it with it.
-test('on a phone the dock (and the save card in it) stops short of the engine\'s zoom column at the right edge', () => {
-  const engine = readFileSync(new URL('../web/app/node_modules/slateboxjs/src/core/ZoomSlider.ts', import.meta.url), 'utf8')
-  // the engine's phone layout this room is measured from: under 600px, 12px from the right, 40px buttons
-  assert.match(engine, /const narrow = width < 600;/)
-  assert.match(engine, /const edge = narrow \? 12 : 16;/)
-  assert.match(engine, /const side = narrow \|\| this\.options\.position === "top-right" \? `right: \$\{edge\}px;` : `left: \$\{edge\}px;`;/)
-  assert.match(engine, /width:\$\{narrow \? 40 : 28\}px/)
+test('on a phone the dock (and the save card in it) stops short of the engine\'s zoom column at the right edge', (t) => {
+  // the engine's phone layout this room is measured from: under 600px, 12px from the right, 40px buttons. Its source is
+  // there when the engine is linked (the build box, the suite); a packed engine ships dist only (as sticky-note.test.mjs).
+  const source = new URL('../web/app/node_modules/slateboxjs/src/core/ZoomSlider.ts', import.meta.url)
+  if (existsSync(source)) {
+    const engine = readFileSync(source, 'utf8')
+    assert.match(engine, /const narrow = width < 600;/)
+    assert.match(engine, /const edge = narrow \? 12 : 16;/)
+    assert.match(engine, /const side = narrow \|\| this\.options\.position === "top-right" \? `right: \$\{edge\}px;` : `left: \$\{edge\}px;`;/)
+    assert.match(engine, /width:\$\{narrow \? 40 : 28\}px/)
+  } else t.diagnostic('slateboxjs source not linked: the engine\'s zoom layout is not read here')
   assert.equal(DOCK_MAX_WIDTH.phone, `calc(100vw - var(--sb-canvas-right, 0px) - 16px - ${PHONE_ZOOM_ROOM}px)`)
   for (const width of [320, 360, 390, 430, 599]) {
     const zoomLeft = width - 12 - (40 + 2) // its right edge, its buttons and its 1px border either side

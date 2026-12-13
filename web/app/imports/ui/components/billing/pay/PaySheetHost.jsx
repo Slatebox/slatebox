@@ -209,7 +209,7 @@ export default function PaySheetHost({ children = null }) {
   // Back from a sign-in that left the page (a phone's redirect to Google) without finishing it: the browser shows this page
   // again from its back-forward cache, still a guest, and the kept choice is forgotten (account-first.mjs abandonedSignIn).
   useEffect(() => {
-    const onPageShow = (event) => { if (abandonedSignIn({ persisted: event.persisted, guest: guestHere() })) dropPendingPay(tabStorage()) }
+    const onPageShow = (event) => { if (abandonedSignIn({ persisted: event.persisted, guest: guestHere(), formOpen: formWasOpen.current })) dropPendingPay(tabStorage()) }
     window.addEventListener('pageshow', onPageShow)
     return () => window.removeEventListener('pageshow', onPageShow)
   }, [])

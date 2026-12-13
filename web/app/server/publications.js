@@ -123,7 +123,7 @@ Meteor.publish(CONSTANTS.publications.iconPacks, async function () {
     const user = await Meteor.userAsync()
     // bounded: iconPacksSelector passes a limit on each read (500 in all)
     const selector = await iconPacksSelector((query, options) => IconPacks.find(query, options).fetchAsync(), { userId: this.userId, orgId: user?.orgId })
-    return IconPacks.find(selector, { fields: { icons: 0 } }) // bounded: their own packs, then others by _id, 500 in all
+    return IconPacks.find(selector, { fields: { icons: 0 } }) // bounded: the person's own packs (live, a person's few), then others by _id up to 500 in all
   }
   return null
 })
