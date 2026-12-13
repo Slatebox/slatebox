@@ -80,7 +80,8 @@ test('a page view sends nothing to any other address, and the interface fonts co
     await visitor.page.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {})
     const elsewhere = visitor.requests.filter(url => !url.startsWith(box.url + '/') && !url.startsWith('data:') && !url.startsWith('blob:'))
     assert.deepEqual([...new Set(elsewhere.map(url => new URL(url).origin))], [], 'requests to other addresses')
-    assert.ok(visitor.requests.some(url => url === `${box.url}/fonts/fonts.css`), 'the font stylesheet is requested from the instance')
+    // the page links the stylesheet by a name that changes with its content (scripts/fonts-css-hash.mjs)
+    assert.ok(visitor.requests.some(url => /^\/fonts\/fonts\.[0-9a-f]{10}\.css$/.test(url.slice(box.url.length)) && url.startsWith(`${box.url}/`)), 'the font stylesheet is requested from the instance')
     // The browser has the interface font itself, not a fallback.
     const loaded = await visitor.page.evaluate(async () => {
       await document.fonts.ready

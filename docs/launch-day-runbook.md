@@ -54,6 +54,8 @@ kubectl --context roscoe-k8s top pods -n slatebox                      # app pod
 kubectl --context roscoe-k8s -n slatebox logs -l app=slatebox-prod --since=5m | grep -E '\[busy\]|launch-indexes|dynamic-import-cache'
 curl -s -o /dev/null -w '%{http_code} %{time_total}\n' https://app.slatebox.com/   # under 0.5 s
 curl -sI https://app.slatebox.com/fonts/fonts.css | grep -i cf-cache-status       # HIT after the ship
+# the page links fonts.<hash>.css (2026-12-13, scripts/fonts-css-hash.mjs): kept a year, immutable
+curl -sI "https://app.slatebox.com$(curl -s https://app.slatebox.com/ | grep -o '/fonts/fonts\.[0-9a-f]\{10\}\.css' | head -1)" | grep -iE 'cache-control|cf-cache-status'
 ```
 
 Cloudflare analytics: requests, cached %, 5xx. Mongo: `kubectl top pod mongo-0 -n slatebox` under 2 cores.
