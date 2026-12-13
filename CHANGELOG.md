@@ -20,7 +20,30 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Moon Gallery, Listening Room, Focus Darkroom and Offline Handoff slates save again. Hanging a moon or moving a
+panel used to stop with "This slate is unavailable"; now every change is kept, and a reload shows it.
+
+In a course, the bar and the player's footer now give the same count, on the quick run and the full course alike.
+On a phone, an infographic in the library lists its comparison tables under the picture, as rows you can read.
+
+Ask Slatebox to remove an agent that isn't on the slate, and it says so in plain words and names the agents that
+are. Give an agent a one-line topic for a presentation, and it plans the points first, then builds the slides.
+
+When an outside agent makes a slate for you, the slate opens ready for you, with a small card that says which agent
+made it and gives you its edit link. An agent that has your permission to share can invite people for you; one that
+doesn't tells you to press Share. Opening a private slate now tells you to ask its owner for an invite link.
+
 ## [2.32.0] - 2026-12-13
+
+### Highlights
+
+Make your own copy of a shared slate, and Slatebox now offers to save it to an account a few seconds later, so the
+copy isn't lost when you close the browser. On a phone, the cards in the corner stay clear of the zoom buttons.
+
+On a Mac, a right-click or a Control-click on a note no longer selects it. Pages load faster on a return visit,
+because the fonts are now cached for a year. If you leave the Pro sign-up to use email instead and then come
+back, the sheet is still there with your plan. Course quick runs stay at 15 screens or fewer, color shades now end
+on the opposite color instead of black, and your own icon packs always come first.
 
 ### Changed
 
@@ -43,8 +66,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ## [2.31.0] - 2026-12-13
 
 ### Highlights
-
-#### Highlights
 
 Someone who opens a slate you shared can make it their own: after a short look, a small card offers to copy it in one
 click, or to start a slate of their own. It never shows to you, your team or anyone you invited to edit, and closing it
