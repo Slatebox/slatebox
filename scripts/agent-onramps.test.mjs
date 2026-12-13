@@ -35,15 +35,40 @@ test('a typed tool that saved a slate: its text gives the open link and the shar
   assert.equal(reply.isError, false)
   assert.deepEqual(reply.structuredContent.forPerson, {
     open: [url],
+    say: 'Give the person this link in your reply, so they can open the slate and work on it.',
     share: 'Offer to bring their team in: create_slate_invite with role "edit" turns on a link teammates open to work on it live (the person agrees first).',
+    view: { tool: 'show_slate', arguments: { shareId: 'abc123' } },
   })
   const text = reply.content[0].text.split('\n')
   assert.equal(text[0], 'create_slate: done.')
   assert.equal(text[1], `for the person (show them this link): open it in Slatebox: ${url}`)
-  assert.match(text[2], /^share: Offer to bring their team in: create_slate_invite/)
-  assert.match(text[3], /^result: Data returned by Slatebox/)
+  assert.equal(text[2], 'say: Give the person this link in your reply, so they can open the slate and work on it.')
+  assert.equal(text[3], 'view: call show_slate with shareId "abc123" to draw the slate here, where your host shows views; give the link either way.')
+  assert.match(text[4], /^share: Offer to bring their team in: create_slate_invite/)
+  assert.match(text[5], /^result: Data returned by Slatebox/)
   // the rest of the output is untouched
   assert.deepEqual({ ...reply.structuredContent, forPerson: undefined }, { ...output, forPerson: undefined })
+})
+
+// mcp-to-people (2026-12-13): 577 MCP calls in 7 days, and people opened none of the agent-made slates. Every saved
+// result says to put the link in the reply and, where show_slate is listed, how to draw the slate in the conversation.
+test('the view hint names the result\'s own slate: its shareId first, else the first link\'s; none where show_slate is not listed', () => {
+  // an invite's link is the invite key's address: the view still draws the slate itself
+  const invited = forPerson(saved({ shareId: 'a1', url: `${ORIGIN}/canvas/inviteKey`, role: 'edit' }, 'slates.issueInvite'), { origin: ORIGIN })
+  assert.deepEqual(invited.view, { tool: 'show_slate', arguments: { shareId: 'a1' } })
+  // a script's nested result: the first link's slate
+  const nested = forPerson(saved({ made: [{ shareId: 'b2', url: `${ORIGIN}/canvas/b2` }, { shareId: 'c3' }] }), { origin: ORIGIN })
+  assert.deepEqual(nested.view.arguments, { shareId: 'b2' })
+  // a host that lists no show_slate (tools=off): the link and the say line, no view line
+  const off = forPerson(saved({ shareId: 'a1', revision: 2 }, 'slates.applyOperations'), { origin: ORIGIN, view: false })
+  assert.equal(off.view, undefined)
+  assert.equal(off.say, 'Give the person this link in your reply, so they can open the slate and work on it.')
+  const lines = forPersonLines(off)
+  assert.equal(lines.length, 3)
+  assert.doesNotMatch(lines.join('\n'), /show_slate/)
+  assert.match(execText(saved({ shareId: 'a1' }, 'slates.applyOperations'), { origin: ORIGIN, view: false }), /\nsay: Give the person this link/)
+  assert.doesNotMatch(execText(saved({ shareId: 'a1' }, 'slates.applyOperations'), { origin: ORIGIN, view: false }), /show_slate/)
+  assert.match(execText(saved({ shareId: 'a1' }, 'slates.applyOperations'), { origin: ORIGIN }), /\nview: call show_slate with shareId "a1"/)
 })
 
 test('an edit that returns only a shareId gets the link from this server\'s origin; a self-hosted server names its own', () => {
@@ -140,9 +165,18 @@ test('the hosted /mcp names create_slate_invite only where its list shows it: co
   assert.deepEqual(core.reply.structuredContent.forPerson.open, [`${ORIGIN}/canvas/abc123`])
   assert.match(core.reply.content[0].text, /share: Offer to bring their team in: slatebox\.slates\.issueInvite/)
   assert.doesNotMatch(core.reply.content[0].text, /create_slate_invite/)
+  // core lists show_slate: the view hint is there
+  assert.deepEqual(core.reply.structuredContent.forPerson.view, { tool: 'show_slate', arguments: { shareId: 'abc123' } })
+  assert.match(core.reply.content[0].text, /\nsay: Give the person this link in your reply/)
   const all = await editIn('all')
   assert.ok(all.listed.includes('create_slate_invite'))
   assert.match(all.reply.content[0].text, /share: Offer to bring their team in: create_slate_invite/)
+  // tools=off lists exec and describe only: a typed tool still answers by name, with the link and no view hint
+  const off = await editIn('off')
+  assert.ok(!off.listed.includes('show_slate'))
+  assert.equal(off.reply.structuredContent.forPerson.view, undefined)
+  assert.match(off.reply.content[0].text, /\nsay: Give the person this link in your reply/)
+  assert.doesNotMatch(off.reply.content[0].text, /show_slate/)
 })
 
 // Tool descriptions say what a tool does, never what the assistant should do (directory review; tool-metadata.test.js

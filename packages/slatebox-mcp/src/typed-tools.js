@@ -62,6 +62,9 @@ export function typedExecArgs(tool, args = {}) {
 const CANVAS_LINK = /^https?:\/\/[^\s/?#]+\/canvas\/([A-Za-z0-9_-]{1,80})(?:[?#][^\s]*)?$/;
 export const PERSON_LINKS_MAX = 3;
 const INVITE_METHOD = "slates.issueInvite";
+// What the agent is told to do with the link (MCP served 577 calls in 7 days, and people opened none of the agent-made
+// slates): put it in the reply, not only a description of the slate.
+export const PERSON_SAY = "Give the person this link in your reply, so they can open the slate and work on it.";
 
 export const savedSomething = (output) =>
   output?.status === "completed" && (output.calls || []).some((call) => call?.ok && call.mode === "save");
@@ -130,16 +133,19 @@ export function quickRunsForPerson(output, { origin = null } = {}) {
 
 export function quickRunLines(next) {
   if (!next?.quickRuns?.length) return [];
-  return [`for the person (hand them this link first): ${QUICK_OFFER}: ${next.quickRuns.join(" | ")}`, `say: ${next.say || QUICK_RUN_SAY}`];
+  return [`for the person (hand them this link first): ${QUICK_OFFER}: ${next.quickRuns.join(" | ")}`, `say: ${next.quickRunSay || next.say || QUICK_RUN_SAY}`];
 }
 
-export function forPerson(output, { origin = null, via = "tool" } = {}) {
-  const saved = savedForPerson(output, { origin, via });
+export function forPerson(output, { origin = null, via = "tool", view = true } = {}) {
+  const saved = savedForPerson(output, { origin, via, view });
   const runs = quickRunsForPerson(output, { origin });
-  return runs ? { ...(saved || {}), ...runs } : saved;
+  if (!runs) return saved;
+  if (!saved) return runs;
+  // Both: the saved slate keeps its own say; the quick run's say rides beside it.
+  return { ...saved, quickRuns: runs.quickRuns, quickRunSay: runs.say };
 }
 
-function savedForPerson(output, { origin, via }) {
+function savedForPerson(output, { origin, via, view }) {
   if (!savedSomething(output)) return null;
   const open = slateLinksIn(output.result, { origin });
   if (!open.length) return null;
@@ -148,21 +154,38 @@ function savedForPerson(output, { origin, via }) {
   const share = invited
     ? "Send the invitation link to the team: anyone holding it joins with its role."
     : `Offer to bring their team in: ${how} turns on a link teammates open to work on it live (the person agrees first).`;
-  return { open, share };
+  // The slate drawn in the conversation (show_slate's view), where the host lists show_slate: its shareId, the
+  // result's own first, else the first link's.
+  const shown = view ? viewShareId(output.result, open) : null;
+  return { open, say: PERSON_SAY, share, ...(shown && { view: { tool: "show_slate", arguments: { shareId: shown } } }) };
+}
+
+/** The shareId show_slate draws for a result: its own shareId, else the first canvas link's id; null for neither. */
+export function viewShareId(result, open = []) {
+  if (result && typeof result === "object" && typeof result.shareId === "string" && SHARE_ID.test(result.shareId)) return result.shareId;
+  const first = CANVAS_LINK.exec(open[0] || "");
+  return first ? first[1] : null;
 }
 
 export function forPersonLines(next) {
   if (!next) return [];
-  const open = next.open?.length ? [`for the person (show them this link): open it in Slatebox: ${next.open.join(" | ")}`, `share: ${next.share}`] : [];
+  const open = next.open?.length
+    ? [
+      `for the person (show them this link): open it in Slatebox: ${next.open.join(" | ")}`,
+      `say: ${next.say}`,
+      ...(next.view ? [`view: call show_slate with shareId "${next.view.arguments.shareId}" to draw the slate here, where your host shows views; give the link either way.`] : []),
+      `share: ${next.share}`,
+    ]
+    : [];
   return [...open, ...quickRunLines(next)];
 }
 
 // via: "tool" when the host lists create_slate_invite, else "exec" (the core list leaves it out, and a host calls
 // only what it was shown).
-export function typedToolText(tool, output, { origin = null, via = "tool" } = {}) {
+export function typedToolText(tool, output, { origin = null, via = "tool", view = true } = {}) {
   const lines = [];
   if (output.status === "completed") {
-    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null));
+    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null));
   } else if (output.status === "confirmation_required") {
     const reasons = (output.confirmation?.reasons || [])
       .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : "") + (r.count ? ` (${r.count})` : ""))
@@ -178,13 +201,13 @@ export function typedToolText(tool, output, { origin = null, via = "tool" } = {}
   return lines.join("\n");
 }
 
-export function typedToolResult(tool, output, { origin = null, via = "tool" } = {}) {
+export function typedToolResult(tool, output, { origin = null, via = "tool", view = true } = {}) {
   // A tool with a view: the token and the picture go to the view (_meta), never to the model.
   const withView = tool.ui ? uiToolResult(tool, output) : null;
   if (withView) return withView;
-  const next = forPerson(output, { origin, via });
+  const next = forPerson(output, { origin, via, view });
   return {
-    content: [{ type: "text", text: typedToolText(tool, output, { origin, via }) }],
+    content: [{ type: "text", text: typedToolText(tool, output, { origin, via, view }) }],
     structuredContent: next ? { ...output, forPerson: next } : output,
     isError: output.status === "failed",
   };

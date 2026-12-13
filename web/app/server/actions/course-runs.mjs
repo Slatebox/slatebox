@@ -52,5 +52,5 @@ export function quickRunsForPerson(output, { origin = null } = {}) {
 /** The lines a host's model reads first, or [] for none. */
 export function quickRunLines(next) {
   if (!next?.quickRuns?.length) return []
-  return [`for the person (hand them this link first): ${QUICK_WORDS.offer}: ${next.quickRuns.join(' | ')}`, `say: ${next.say || QUICK_RUN_SAY}`]
+  return [`for the person (hand them this link first): ${QUICK_WORDS.offer}: ${next.quickRuns.join(' | ')}`, `say: ${next.quickRunSay || next.say || QUICK_RUN_SAY}`]
 }

@@ -98,6 +98,14 @@ export async function runDisconnect({ link, call, from = 'account' }) {
   return { ok: true }
 }
 
+/** Confirm on the card for an agent on this slate named in words: its own connection, gallery card or not.
+ * → { ok, removedIntegrationId } (null when the agent names no integration). */
+export async function runSlateAgentRemove({ args, call }) {
+  if (typeof args?.connectionId !== 'string' || !args.connectionId) return { ok: false, message: `${args?.vendor || 'It'} isn't on this slate.` }
+  await call('connectors.disconnect', { connectionId: args.connectionId })
+  return { ok: true, removedIntegrationId: typeof args.integrationId === 'string' && args.integrationId ? args.integrationId : null }
+}
+
 /** Invite on the invite card: one of the person's integrations onto this slate, no new sign-in. */
 export async function runInvite({ link, call, shareId }) {
   if (!link?.invite?.actionId) return { ok: false, message: `Connect ${link?.card?.name || 'it'} first.` }

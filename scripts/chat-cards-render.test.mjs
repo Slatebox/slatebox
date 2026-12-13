@@ -271,6 +271,44 @@ test('disconnect from this slate by chat: Confirm removes its agent and its menu
   await account.done()
 })
 
+// r2w4-1213 walk B: a custom MCP agent ("remove Walk Ideas from this slate") has no gallery card, so its removal card
+// is the agent's own connection: no gallery read, Remove takes it off and its menus card stays gone.
+test('remove a custom agent from this slate by chat: no gallery read; Remove runs connectors.disconnect on its connection', async () => {
+  Object.defineProperty(globalThis, 'localStorage', { value: win.localStorage, configurable: true, writable: true })
+  win.localStorage.clear()
+  const { removedAgentCards } = await import('../web/app/imports/ui/components/presence/removedAgentCards.mjs')
+  const { getDefaultStore } = await import('app:jotai')
+  const { removedIntegrationsAtom } = await import('../web/app/imports/ui/components/agentPresenceAtoms.mjs')
+  const store = getDefaultStore()
+  store.set(removedIntegrationsAtom, [])
+  answers = { 'connectors.disconnect': { ok: true } }
+  calls.length = 0
+  const agent = { intent: 'integrations.disconnect', actionId: 'connectors.disconnect', card: 'disconnect', args: { vendor: 'Walk Ideas', connectionId: 'c-w', integrationId: 'i-w', from: 'slate' }, confirm: true, personOnly: true, mcpTool: 'remove_agent' }
+  const card = await mount(h(ChatIntentCard, { intent: agent, shareId: 'slate-1' }))
+  assert.deepEqual(calls, [], 'nothing read or run before the click')
+  assert.match(card.host.textContent, /Remove Walk Ideas from this slate\?/)
+  assert.ok(card.host.querySelector('[data-disconnect-agent]'))
+  await click(card.host.querySelector('[data-disconnect-confirm]'))
+  assert.deepEqual(calls, [{ name: 'connectors.disconnect', args: { connectionId: 'c-w' } }])
+  assert.match(card.host.textContent, /Walk Ideas left this slate/)
+  assert.deepEqual(store.get(removedIntegrationsAtom), ['i-w'])
+  assert.deepEqual(removedAgentCards('ana'), ['i-w'])
+  await card.done()
+  // Cancel runs nothing; a refusal is said on the card
+  calls.length = 0
+  const kept = []
+  const cancel = await mount(h(ChatIntentCard, { intent: agent, shareId: 'slate-1', onSettled: (said) => kept.push(said) }))
+  await click(cancel.host.querySelector('[data-disconnect-cancel]'))
+  assert.deepEqual(calls, [])
+  assert.deepEqual(kept, ['Kept Walk Ideas on this slate.'])
+  await cancel.done()
+  answers = { 'connectors.disconnect': () => { throw Object.assign(new Error('x'), { reason: 'That agent is not on this slate any more.' }) } }
+  const gone = await mount(h(ChatIntentCard, { intent: agent, shareId: 'slate-1' }))
+  await click(gone.host.querySelector('[data-disconnect-confirm]'))
+  assert.match(gone.host.textContent, /That agent is not on this slate any more\./)
+  await gone.done()
+})
+
 test('disconnect: nothing runs until Confirm; Cancel runs nothing', async () => {
   const link = linkOf('github', { name: 'GitHub', job: 'Code and issues', lands: '', cost: '', kind: 'mcp', signIn: 'oauth' }, { state: 'connected', integrationId: 'int-gh', disconnect: { actionId: 'integrations.disconnect', args: { integrationId: 'int-gh' } } })
   answers = { 'integrations.connectLink': link, 'integrations.disconnect': { ok: true } }

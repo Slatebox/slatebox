@@ -37,6 +37,7 @@ import { CLASSES_ROWS } from './classes.mjs'
 import { TEAM_ROWS } from './team.mjs'
 
 export { cleanRequest, foldName, resolveVendor, vendorNames } from './words.mjs'
+export { resolveSlateAgent, slateAgentsForIntents } from './connect.mjs'
 
 // Every area's rows: the one list of what Ask Slatebox can do by words (scripts/conversational-parity.test.mjs and
 // scripts/conversational-guard.test.mjs read it).

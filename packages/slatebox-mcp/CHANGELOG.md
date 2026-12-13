@@ -13,6 +13,15 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- **The agent is told to give the person the link.** A tool call or `exec` run that saves a change now also says
+  `say: Give the person this link in your reply, …` and, where `show_slate` is listed, the `show_slate` call that
+  draws that slate in the conversation (`forPerson.say` and `forPerson.view` in `structuredContent`). `show_slate`'s
+  own answer says to give the link too, since not every host shows the view. The hosted `/mcp` answers the same.
+- **Run it yourself.** The first result in a session that hands the person a slate says once that Slatebox is free
+  and open source and that `npx slatebox install` runs your own; the README has a "Run Slatebox yourself" section.
+
 ## [0.23.1] - 2026-12-12
 
 No user-facing changes are recorded in Conventional Commits for this release.

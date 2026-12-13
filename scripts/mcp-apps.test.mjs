@@ -376,6 +376,8 @@ test("show_slate: the model reads what the slate is; the token and the picture g
     shareId: "demo", name: "Demo", url: "https://slatebox.test/canvas/demo", revision: result.structuredContent.result.revision, nodeCount: 2, canEdit: true,
   });
   assert.match(result.content[0].text, /^show_slate: done\.\nThe slate "Demo" \(2 notes\) is shown to the person\. It opens at https:\/\/slatebox\.test\/canvas\/demo\./);
+  // not every host draws the view: the agent still gives the link (mcp-to-people, 2026-12-13)
+  assert.match(result.content[0].text, /\nsay: Give the person this link in your reply too: not every host shows the view/);
 
   // The view refreshes with it (here at this test server's address).
   const refreshed = await fetch(base + VIEW_PATH, { headers: { Authorization: `Bearer ${view.token}` } });

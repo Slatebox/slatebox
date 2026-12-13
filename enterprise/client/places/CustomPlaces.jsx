@@ -8,14 +8,14 @@
 //                         in (Remove) and what was answered Not now (Show here)
 // Both call the same registry actions (places.suggested, places.keepSuggested, places.notNowSuggested). A Keep or a
 // Not now tells every place on this page to read its rows again (PLACES_CHANGED).
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import PlaceSuggestionsCard from './PlaceSuggestionsCard'
 import { placesApi } from './places-api'
 import { useAtomValue } from 'jotai'
 import { removedIntegrationsAtom, rosterExtrasAtom } from '/imports/ui/components/agentPresenceAtoms.mjs'
-import { placeCardsShown } from '../../common/custom-places.mjs'
+import { placeCardsShown, rosterGained } from '../../common/custom-places.mjs'
 import { forgetRemovedAgentCards, removedAgentCards } from '/imports/ui/components/presence/removedAgentCards.mjs'
 
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
@@ -65,7 +65,7 @@ function OneServer({ server, settings, onDone }) {
 
 /** Ask Slatebox: a confirm card per custom agent with places still to answer. Draws nothing otherwise. */
 export function ChatPlaceSuggestions() {
-  const [all, setServers] = useSuggested({ pending: true })
+  const [all, setServers, readSuggested] = useSuggested({ pending: true })
   const [notes, setNotes] = useState([])
   // An agent removed from the slate: its card goes with it (placeCardsShown), on this page and after a reload (kept in
   // this browser for this person, removedAgentCards); invited again, it is back and forgotten.
@@ -74,6 +74,12 @@ export function ChatPlaceSuggestions() {
   const userId = Meteor.userId()
   const onRoster = (Array.isArray(roster) ? roster : []).map((entry) => entry?.integrationId).filter(Boolean)
   useEffect(() => { forgetRemovedAgentCards(userId, onRoster) }, [userId, onRoster.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  // An agent invited after this chat opened: its card is read again now, not after a reload.
+  const rosterSeen = useRef(null)
+  useEffect(() => {
+    if (rosterGained(rosterSeen.current, onRoster)) readSuggested()
+    rosterSeen.current = onRoster
+  }, [onRoster.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const removed = [...removedHere, ...removedAgentCards(userId)]
   const servers = placeCardsShown(all, removed, roster)
   if (!servers.length && !notes.length) return null

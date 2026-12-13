@@ -103,7 +103,7 @@ test('the board chat reads the router after feedback and before the library, the
   const src = read('imports/ui/components/workshop/WorkshopConversation.jsx')
   const body = src.slice(src.indexOf('async function submit('))
   const at = (marker) => { const i = body.indexOf(marker); assert.ok(i >= 0, marker); return i }
-  const route = at('intentRouter.current.route(said, { board: model, boardOwns: boardReads })')
+  const route = at('intentRouter.current.route(said, { board: model, boardOwns: boardReads')
   assert.ok(at('await loadGrammar()') < route, 'the board\'s sentences are loaded before routing')
   assert.ok(at('isFeedbackRequest(said)') < route, 'feedback first')
   for (const later of ['lib?.catalogAddRequest(said)', 'pickBoard(boards, said', 'await drawOnSlate(said)', 'await propose(message, target)'])
