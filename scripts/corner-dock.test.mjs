@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
+import { chromeFootInset, dockReserve, dockRightRoom, DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_RIGHT_VAR, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -139,8 +139,62 @@ test('on a phone Undo/Redo is a column (two 40px buttons): the dock rests above 
 test('the dock is as wide as its widest item, never a fixed 380px column that squeezes the recipe row past its reserved box', () => {
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
   assert.doesNotMatch(dock, /^\s*width: /m)
-  assert.match(dock, /maxWidth: 'calc\(100vw - var\(--sb-canvas-right, 0px\) - 32px\)'/)
+  // never past the canvas's right (Ask Slatebox beside it), nor under a phone's zoom column (viewer follow-ups 2026-12-13)
+  assert.match(dock, /maxWidth: DOCK_MAX_WIDTH,/)
+  assert.equal(DOCK_MAX_WIDTH, `calc(100vw - 16px - var(${DOCK_RIGHT_VAR}, calc(var(--sb-canvas-right, 0px) + 16px)))`)
   assert.match(dock, /'& > \[data-corner-dock-item\]': \{ pointerEvents: 'auto', maxWidth: '100%' \}/)
+})
+
+// growth-1213 TEST walk A (2026-12-13): on a 390px phone the viewer card (calc(100vw - 32px) wide, from the dock's 16px
+// left) ran under the top of the engine's zoom column (12px from the canvas's right, 42px wide, + / 100% / - / fit, 12px
+// off the foot). The dock now keeps clear of the column whenever it reaches up beside the dock.
+const phoneZoom = (innerWidth, innerHeight, canvasRight = 0) => ({ left: innerWidth - canvasRight - 12 - 42, right: innerWidth - canvasRight - 12, top: innerHeight - 12 - 152, bottom: innerHeight - 12 })
+/** The right edge of a dock item asking for `want` px, as DOCK_MAX_WIDTH clamps it (the dock's left is 16px). */
+const itemRight = ({ innerWidth, room, want }) => 16 + Math.min(want, innerWidth - 16 - room)
+test('dockRightRoom: a phone\'s zoom column beside the dock is never under a dock item (390, 360 and 412 px)', () => {
+  assert.equal(DOCK_RIGHT_VAR, '--sb-dock-right-room')
+  for (const [innerWidth, innerHeight] of [[390, 844], [360, 740], [412, 915]]) {
+    const zoom = phoneZoom(innerWidth, innerHeight)
+    // the dock rests 8px above a phone's Undo/Redo column (about 102px tall), so its bottom is about 110px off the foot
+    const dockBottom = innerHeight - 110
+    assert.ok(zoom.top < dockBottom, 'the column reaches up beside the dock')
+    const room = dockRightRoom({ innerWidth, zoom, dockBottom })
+    // the viewer card and the save card ask for the whole width less 32px on a phone
+    const right = itemRight({ innerWidth, room, want: innerWidth - 32 })
+    assert.ok(right + 8 <= zoom.left, `${innerWidth}px: the card ends at ${right}, the column starts at ${zoom.left}`)
+    // and still a usable card: no narrower than 280px on a 360px phone
+    assert.ok(right - 16 >= 280, `${innerWidth}px: ${right - 16}px wide`)
+  }
+  // the old width (no room kept) ran under it: the walk's finding, restated
+  const zoom = phoneZoom(390, 844)
+  assert.ok(itemRight({ innerWidth: 390, room: 16, want: 358 }) > zoom.left)
+})
+
+test('dockRightRoom: without a zoom column beside the dock, the room is the canvas\'s right + 16px, as before', () => {
+  assert.equal(dockRightRoom({ innerWidth: 390 }), 16)
+  assert.equal(dockRightRoom({ innerWidth: 1440, canvasRight: 420 }), 436, 'Ask Slatebox open beside the canvas')
+  // hidden (display none measures 0 wide) or none drawn yet
+  assert.equal(dockRightRoom({ innerWidth: 390, zoom: { left: 0, right: 0, top: 0, bottom: 0 }, dockBottom: 734 }), 16)
+  assert.equal(dockRightRoom({ innerWidth: 390, zoom: null, dockBottom: 734 }), 16)
+  // a wide screen's pill (beside the add button, 21px off the foot, about 34px tall) sits below the dock's 67px line
+  const pill = { left: 1440 - 76 - 200, right: 1440 - 76, top: 900 - 21 - 34, bottom: 900 - 21 }
+  assert.equal(dockRightRoom({ innerWidth: 1440, zoom: pill, dockBottom: 900 - 67 }), 16)
+  // a narrow canvas beside Ask Slatebox (the column at the canvas's own right edge): clear of it, past the panel
+  const beside = phoneZoom(1000, 800, 480)
+  assert.equal(dockRightRoom({ innerWidth: 1000, canvasRight: 480, zoom: beside, dockBottom: 690 }), 1000 - beside.left + 8)
+  assert.equal(dockRightRoom({ innerWidth: 'x', zoom: beside, dockBottom: 690 }), 16)
+})
+
+test('the dock measures the zoom column as it places itself, and again once the engine has drawn it', () => {
+  const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
+  assert.match(dock, /const zoom = document\.querySelector\('#slateCanvas \.slatebox-zoom-slider, \.slatebox-zoom-slider'\)\?\.getBoundingClientRect\(\) \|\| null/)
+  assert.match(dock, /\n\s*const room = dockRightRoom\(\{ innerWidth: window\.innerWidth, canvasRight, zoom, dockBottom: node\.getBoundingClientRect\(\)\.bottom \}\)\n/)
+  assert.match(dock, /if \(root\.style\.getPropertyValue\(DOCK_RIGHT_VAR\) !== `\$\{room\}px`\) root\.style\.setProperty\(DOCK_RIGHT_VAR, `\$\{room\}px`\)/)
+  assert.match(dock, /const later = setTimeout\(place, 1500\)/)
+  assert.match(dock, /root\.style\.removeProperty\(DOCK_RIGHT_VAR\)/)
+  // the engine's phone column: 12px off the canvas's right, 40px buttons (the geometry the tests above use)
+  const css = read('web/app/imports/ui/common/main.css')
+  assert.match(css, /@media\(min-width:600px\)\{#slateCanvas \.slatebox-zoom-slider\{left:auto!important;right:76px!important;bottom:21px!important\}\}/, 'only a tablet up moves it')
 })
 
 // posture 2026-12-11, fun P2-7: at 390 two growth cards covered most of the canvas. A phone shows one at a time.

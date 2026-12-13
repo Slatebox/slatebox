@@ -47,6 +47,30 @@ export const UNDO_RISE_VAR = '--sb-undo-redo-rise'
 export const DOCK_BOTTOM = `max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(${UNDO_RISE_VAR}, 0px) + 8px), calc(var(${HUDDLE_TOP_VAR}, 0px) + 8px))`
 
 /**
+ * How much of the window's right side the dock keeps clear, in px from the right edge (the canvas page writes it here
+ * while the dock is up). The dock's widest items (the save card, the viewer card: calc(100vw - 32px) on a phone) used
+ * to run under a phone's zoom control, the engine's slim column at the canvas's right edge (growth-1213 walk A: the
+ * viewer card covered the column's top at 390px).
+ */
+export const DOCK_RIGHT_VAR = '--sb-dock-right-room'
+/** The dock's maxWidth: from its 16px left to the room DOCK_RIGHT_VAR keeps (without it, the canvas's right + 16px). */
+export const DOCK_MAX_WIDTH = `calc(100vw - 16px - var(${DOCK_RIGHT_VAR}, calc(var(--sb-canvas-right, 0px) + 16px)))`
+
+/**
+ * The room dockRightRoom keeps, in px from the window's right edge: the canvas's right (Ask Slatebox beside it) + 16px,
+ * or, while the zoom control (zoom: its box in viewport px, 0 wide when hidden) reaches up beside the dock (its top above
+ * the dock's bottom, dockBottom in viewport px), everything from the control's left edge, plus gap.
+ */
+export function dockRightRoom({ innerWidth, canvasRight = 0, zoom = null, dockBottom = null, gap = 8 } = {}) {
+  const base = Math.max(0, Math.round(Number(canvasRight) || 0)) + 16
+  const width = Number(innerWidth)
+  if (!zoom || !(zoom.right > zoom.left) || !(zoom.bottom > zoom.top) || !Number.isFinite(width)) return base
+  // a control wholly below the dock (a wide screen's pill beside the add button) is not beside it
+  if (Number.isFinite(Number(dockBottom)) && zoom.top >= Number(dockBottom)) return base
+  return Math.max(base, Math.round(width - zoom.left + gap))
+}
+
+/**
  * From the canvas's bottom edge up to the dock's top, in px (never under the Undo/Redo row's 67px):
  * what the Pen and the agents' resting pointers keep clear of.
  */
