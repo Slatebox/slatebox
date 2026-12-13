@@ -38,10 +38,14 @@ export const rank = (id, pathStepId, era, prompt, items, { top, title = 'Rank it
  * Estimate on a number line: one marker (mode 'point') or a range (mode 'range'), on a linear or log scale. `answer`
  * and `reveal` are secrets; `anchors` are sourced values shown from the start.
  */
-export const estimate = (id, pathStepId, era, prompt, { scale = 'linear', range, unit, format, mode = 'point', answer, tolerance, anchors, reveal, factId, title = 'Estimate it' }) => ({
+export const estimate = (id, pathStepId, era, prompt, { scale = 'linear', range, unit, format, mode = 'point', answer, tolerance, anchors, reveal, factId, needs, derive = false, title = 'Estimate it' }) => ({
   ...base(id, pathStepId, era, 'estimate', title, 'how-much', prompt),
   scale, range: [...range], unit, ...(format && { format }), mode, answer, ...(tolerance && { tolerance }),
   ...(anchors && { anchors: anchors.map((a) => ({ ...a })) }), reveal, factId,
+  // the other facts its answer rests on (course-coverage.mjs): each must be covered before it is asked
+  ...(needs && { needs: [...needs] }),
+  // worked out from what was taught and what the prompt gives (27 x 27): the teach-before-test gate needs only its facts
+  ...(derive && { derive: true }),
 })
 
 /**

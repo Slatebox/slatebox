@@ -21,12 +21,20 @@
 //           needs only its facts), and any number inside a choice answer or a match target the prompt does not give.
 //       What a learner has seen before a stop: the words drawn for each earlier stop (its notes; never a graded
 //       question's board), and what each earlier ungraded step released once answered (a prediction's or an
-//       estimate's reveal, a practice timeline's true spots, a practice tree's or flow's places). A prediction is the
-//       one way to ask before teaching ("Your guess"): it is never scored and its reveal follows straight away.
+//       estimate's reveal, a practice timeline's true spots, a practice tree's or flow's places).
+//       Never ask what was not covered (owner 2026-12-13, standing rule, which replaces "a prediction is the one way to ask
+//       before teaching"): every step with a right answer is held to the same gate, graded or not. A guess, an estimate, a
+//       practice timeline, tree or flow, and a ranking with an answer must come after what teaches it too; its own reveal
+//       never counts for itself. Only a poll, a spectrum, a reflection or a ranking with no answer may come first.
+//       course-coverage.mjs holds the library courses to the same rule on explicit coverage data (covers and needs).
 import { noteId } from './course-layout.mjs'
 
 /** The interactive step kinds a learner is scored on: an era check's questions, and a one-question check. */
 export const GRADED_STOP_KINDS = Object.freeze(['eraCheck', 'check'])
+/** The ungraded step kinds that still hold a right answer: the gate holds them to teach before you test too. */
+export const ANSWER_STEP_KINDS = Object.freeze(['predict', 'estimate', 'timeline', 'tree', 'pipeline'])
+/** Whether an ungraded step asks something with a right answer (a ranking only when it carries one). */
+export const asksAnswer = (step) => Boolean(step) && (ANSWER_STEP_KINDS.includes(step.kind) || (step.kind === 'rank' && Array.isArray(step.answer)))
 export const MONTH_NAMES = Object.freeze(['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'])
 const NUMBER_WORDS = Object.freeze(['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'])
 const TENS = Object.freeze({ 30: 'thirty', 40: 'forty', 50: 'fifty', 60: 'sixty', 70: 'seventy', 80: 'eighty', 90: 'ninety', 100: 'hundred' })
@@ -117,10 +125,11 @@ export function keyFactsByExhibit(script, path = []) {
 
 /** A month on a month axis (whole months from year 0: ym) as "July 2024". */
 export const monthLabel = (at) => `${MONTH_NAMES[((at % 12) + 12) % 12]} ${Math.floor(at / 12)}`
-/** The ways a page may write a month: "July 2024", "Jul 2024", "2024-07". */
+/** The ways a page may write a month: "July 2024", "Jul 2024", "2024-07", and a day in it ("November 30, 2022"). */
 const monthVariants = (at) => {
   const y = Math.floor(at / 12), m = ((at % 12) + 12) % 12
-  return [`${MONTH_NAMES[m]} ${y}`, `${MONTH_NAMES[m].slice(0, 3)} ${y}`, `${y}-${String(m + 1).padStart(2, '0')}`]
+  const days = Array.from({ length: 31 }, (_, d) => `${MONTH_NAMES[m]} ${d + 1}, ${y}`)
+  return [`${MONTH_NAMES[m]} ${y}`, `${MONTH_NAMES[m].slice(0, 3)} ${y}`, `${y}-${String(m + 1).padStart(2, '0')}`, ...days]
 }
 /** The ways a page may write a number: as given, with thousands commas, as a word (to twenty, and the tens). */
 export function numberVariants(n) {
@@ -140,6 +149,8 @@ export function numberVariants(n) {
   }
   big(1e9, 'billion', 'b')
   big(1e6, 'million', 'm')
+  // a round number of thousands as people write it: "32K names", "32 thousand"
+  if (Number.isInteger(value) && value >= 1000 && value < 1e6 && value % 1000 === 0) { out.add(`${value / 1000}k`); out.add(`${value / 1000} thousand`) }
   return [...out]
 }
 const NUMBER = /(?<![\w.,])\d[\d,]*(?:\.\d+)?/g
@@ -175,7 +186,12 @@ export function answerTokens(q) {
       }
       break
     case 'estimate':
-      if (Number.isFinite(q.answer)) out.push({ label: `the answer ${q.answer}${q.unit === 'percent' || q.format === 'percent' ? '%' : ''}`, any: numberVariants(q.answer), near: q.answer })
+      if (Number.isFinite(q.answer)) {
+        const percent = q.unit === 'percent' || q.format === 'percent'
+        // a fall in percent is written as the size of the fall ("an 18% drop")
+        const any = percent && q.answer < 0 ? [...numberVariants(q.answer), ...numberVariants(-q.answer)] : numberVariants(q.answer)
+        out.push({ label: `the answer ${q.answer}${percent ? '%' : ''}`, any, near: q.answer })
+      }
       break
     case 'single': fromWords('the answer', q.answer); break
     case 'multi': for (const a of list(q.answer)) fromWords('an answer', a); break
@@ -297,7 +313,24 @@ export function visibleByStop(compiled, { script, path = [] } = {}) {
   return Object.assign(words.map((w) => teachText(w.join(' \n '))), { revealed })
 }
 
-/** The graded questions at each graded stop: [{ i, stop, step, questions: [{ q, index }] }]. */
+/**
+ * An ungraded answer step as the question it asks, in the shape the gate reads (answerTokens, answerWords): a guess's
+ * right choice, an estimate's number, a timeline's chips, a tree's cards, a flow's placed pieces, a ranking's order.
+ */
+export function stepQuestion(step) {
+  const own = { prompt: step.prompt || step.title || '', factId: step.factId, ...(Array.isArray(step.factIds) && { factIds: step.factIds }), ...(step.taughtAs && { taughtAs: step.taughtAs }), ...(step.derive === true && { derive: true }) }
+  switch (step.kind) {
+    case 'predict': return { ...own, type: 'single', answer: Number.isInteger(step.answer) ? step.choices?.[step.answer] : step.answer }
+    case 'estimate': return { ...own, type: 'estimate', answer: step.answer, unit: step.unit, format: step.format }
+    case 'timeline': return { ...own, type: 'place', chips: list(step.chips), unit: step.unit }
+    case 'tree': return { ...own, type: 'tree', cards: list(step.cards) }
+    case 'pipeline': return { ...own, type: 'slot', pieces: list(step.pieces) }
+    case 'rank': return { ...own, type: 'rank', items: list(step.answer) }
+    default: return null
+  }
+}
+
+/** The questions at each stop that asks one (graded, or ungraded with an answer): [{ i, stop, step, guess, questions: [{ q, index }] }]. */
 function gradedStops(compiled, { script, path }) {
   const tour = list(compiled?.tour?.steps)
   const steps = new Map(list(script?.steps).map((s) => [s.id, s]))
@@ -305,10 +338,15 @@ function gradedStops(compiled, { script, path }) {
   const ids = new Set(tour.map((t) => t.id))
   const out = []
   tour.forEach((stop, i) => {
-    if (!GRADED_STOP_KINDS.includes(stop.kind)) return
     const [b, qn] = String(stop.id).split('~')
     const step = steps.get(b)
     if (!step) return
+    // a guess, an estimate or a practice board with an answer asks too: its reveal comes after it, never before it
+    if (!GRADED_STOP_KINDS.includes(stop.kind)) {
+      const q = b === stop.id && asksAnswer(step) ? stepQuestion(step) : null
+      if (q) out.push({ i, stop, step, guess: true, questions: [{ q, index: 0 }] })
+      return
+    }
     if (step.kind === 'check') {
       const q = oneQuestionOf(step, checks)
       if (q) out.push({ i, stop, step, questions: [{ q: { ...q, factId: q.factId || step.factId }, index: 0 }] })
@@ -325,8 +363,9 @@ function gradedStops(compiled, { script, path }) {
 }
 
 /**
- * The gate. → { checked: number of graded questions, problems: [{ stop (1-based), stopId, stepId, question (0-based),
- * prompt, missing: [{ kind: 'fact'|'phrase'|'token'|'unnamed', id?, text }] }] }
+ * The gate. → { checked: number of questions asked (graded, and ungraded with an answer), problems: [{ stop (1-based),
+ * stopId, stepId, question (0-based), prompt, missing: [{ kind: 'fact'|'phrase'|'token'|'unnamed', id?, text }],
+ * guess?: the step kind, when an ungraded step asks it }] }
  */
 export function teachBeforeTest(compiled, { script, path = [] } = {}) {
   const facts = lessonFacts(path)
@@ -334,7 +373,7 @@ export function teachBeforeTest(compiled, { script, path = [] } = {}) {
   const revealedBy = (i) => new Set(seen.revealed.slice(0, i).flat())
   const problems = []
   let checked = 0
-  for (const { i, stop, step, questions } of gradedStops(compiled, { script, path })) {
+  for (const { i, stop, step, guess, questions } of gradedStops(compiled, { script, path })) {
     const before = seen.slice(0, i).join(' \n ')
     const revealed = revealedBy(i)
     for (const { q, index } of questions) {
@@ -358,14 +397,17 @@ export function teachBeforeTest(compiled, { script, path = [] } = {}) {
         if (target.length && target.filter((w) => shown.has(w)).length / target.length < ANSWER_SHOWN) missing.push({ kind: 'unnamed', text: `its answer ("${answerWords(q).slice(0, 80)}")` })
       }
       for (const token of answerTokens(q)) if (!token.any.some((way) => holds(before, way)) && !(token.near !== undefined && taughtNear(before, token.near))) missing.push({ kind: 'token', text: token.label })
-      if (missing.length) problems.push({ stop: i + 1, stopId: stop.id, stepId: step.id, question: index, prompt: text(q.prompt), missing })
+      if (missing.length) problems.push({ stop: i + 1, stopId: stop.id, stepId: step.id, question: index, prompt: text(q.prompt), missing, ...(guess && { guess: step.kind }) })
     }
   }
   return { checked, problems }
 }
 
+/** How a problem line names an ungraded step that asks before it teaches. */
+const GUESS_WORDS = Object.freeze({ predict: 'a guess', estimate: 'an estimate', timeline: 'a practice timeline', tree: 'a practice tree', pipeline: 'a practice flow', rank: 'a ranking with an answer' })
 /** A problem as one plain line: "stop 13, "In which month…": July 2024 for Published in the Official Journal". */
 export function teachProblemLine(p) {
   const what = p.missing.map((m) => (m.kind === 'fact' ? `the fact "${m.text.slice(0, 90)}"` : m.kind === 'phrase' ? `"${m.text.slice(0, 90)}"` : m.kind === 'token' ? m.text : m.text)).join('; ')
-  return `stop ${p.stop} (${p.stepId}${p.question ? ` question ${p.question + 1}` : ''}), "${p.prompt.slice(0, 80)}": ${what} not taught before it`
+  const kind = p.guess ? `, ${GUESS_WORDS[p.guess] || 'a guess'}` : ''
+  return `stop ${p.stop} (${p.stepId}${p.question ? ` question ${p.question + 1}` : ''}${kind}), "${p.prompt.slice(0, 80)}": ${what} not taught before it`
 }

@@ -24,7 +24,8 @@ export const ARTIFACTS = Object.freeze({
 const exhibit = (id, era, artifacts, keyFacts = null) => ({ id, kind: 'exhibit', era, title: `Moment ${id}`, pathStepId: `read-${id}`, when: '1900', hero: { scene: 'timeline', alt: 'A timeline' }, artifacts, whatChanged: `Something changed at ${id} that mattered to how people baked.`, whyItMattered: `It opened the way for what came after ${id}.`, ...(keyFacts && { keyFacts }) })
 // teach before you test (course-teach.mjs): what the checks after a moment ask, its room says first
 const TAUGHT = Object.freeze({
-  e2: ['Yeast makes dough rise.', 'The bread slicer came in 1928.'],
+  // the guess after this room (what came next) is covered here first: owner 2026-12-13, never ask what was not covered
+  e2: ['Yeast makes dough rise.', 'The bread slicer came in 1928.', 'Roller mills came next.'],
   e3: ['Toasters came before sliced bread.', 'A loaf bakes for about 40 minutes.'],
 })
 

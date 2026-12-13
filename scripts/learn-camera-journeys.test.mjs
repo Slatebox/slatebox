@@ -144,11 +144,17 @@ test('the storyboard: the course map first, the question on the road, the era en
   assert.ok(holdsMiddle(gpt1.at(-1).box, R.get('pin:x-transformer').box))
   // a paper read at its own stop is not pushed into twice
   assert.ok(!stop(AI_C, 'x-alexnet').beats?.some((b) => b.id === 'inspect'))
-  // an estimate asked before its moment: no context first (it would show the answer), the truth shown after the answer
+  // an estimate asked after its moment (owner 2026-12-13: never ask what was not covered): framed with the moment that
+  // taught it first, and no pull back once answered (the truth is the room just seen)
   const est = stop(AI_C, 'q-estimate-alexnet').beats
-  assert.equal(restIndex(est), 0)
-  assert.equal(est[1].after, true)
-  assert.ok(holdsMiddle(est[1].box, R.get('moment:x-alexnet').box))
+  assert.equal(restIndex(est), 1)
+  assert.equal(est[0].id, 'context')
+  assert.ok(holdsMiddle(est[0].box, R.get('moment:x-alexnet').box))
+  assert.equal(est.length, 2)
+  // a practice timeline: framed with its era first, the true spots shown on the rail after the answer
+  const line = stop(AI_C, 'q-timeline-era-1').beats
+  assert.equal(line[restIndex(line) + 1].after, true)
+  assert.ok(holdsMiddle(line[restIndex(line) + 1].box, R.get('rail:ch-era-1').box))
   // an era check over the era's rail
   const check = stop(AI_C, 'c-check-era-1').beats
   assert.ok(holdsMiddle(check[0].box, R.get('rail:ch-era-1').box))
@@ -337,14 +343,15 @@ test('every Next that plays a camera move changes the counter: the first press o
 
 test('a gated stop: Next goes on through the approach, is held at the rest until answered, then plays the follow-through', async () => {
   const s = await stage()
-  const i = at('q-estimate-alexnet')
+  // a practice timeline (the estimates now follow their rooms and play no follow-through: owner 2026-12-13)
+  const i = at('q-timeline-era-1')
   const gate = TOUR.steps[i].gate
   await s.player.goTo(i, { instant: true, beat: 'rest' })
   const next = s.q('[data-learn-next]')
   assert.equal(next.getAttribute('aria-disabled'), 'true')
   assert.equal(next.textContent, 'Answer to continue')
   await s.player.next()
-  assert.equal(s.player.beat(), 0, 'held at the rest')
+  assert.equal(s.player.beat(), restIndex(TOUR.steps[i].beats), 'held at the rest')
   s.player.setGate(gate.component, { answered: true, passed: true })
   assert.equal(next.getAttribute('aria-disabled'), 'false')
   await s.player.next()

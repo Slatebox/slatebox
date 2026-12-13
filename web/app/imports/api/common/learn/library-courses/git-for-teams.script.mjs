@@ -4,15 +4,31 @@
 // one shared slate.
 //
 // Every interactive step names what it teaches and uses the component that shows it best: a spectrum for where you
-// stand, a ranking for what comes first, a prediction before the reveal, a pipeline for steps that feed each other, and
+// stand, a ranking for what comes first, a prediction after the room that answers it, a pipeline for steps that feed each other, and
 // in the checks a timeline, matches, an estimate and trees (undo commands by kind; branches made from branches). Every
 // graded truth names its fact (git-for-teams.mjs); every fact names its page. Quotes are 15 words or fewer, verbatim,
 // each named. Art is the app's own kit: no project or company logo. Plain words and US spelling.
 import { pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
 export const QUICK_RUN = Object.freeze(['ch-open', 'x-why-version-control', 'c-check-why-version-control', 'x-tracking-changes', 'c-check-tracking-changes', 'x-history-and-undo'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-why-version-control': ['why-f2', 'why-f3', 'why-f4', 'why-f5'],
+  'x-tracking-changes': ['track-f1', 'track-f2', 'track-f3', 'track-f4', 'track-f5'],
+  'x-history-and-undo': ['hist-f1', 'hist-f2', 'hist-f4', 'hist-f5', 'hist-f6'],
+  'x-branches': ['br-f2', 'br-f3', 'br-f5'],
+  'x-remotes': ['pr-f7'],
+  'x-pull-requests-and-review': ['pr-f1', 'pr-f2', 'pr-f3', 'pr-f4'],
+  'x-conflicts': ['con-f1', 'con-f2', 'con-f3', 'con-f4', 'con-f5', 'con-f6'],
+})
 
 const VERIFIED = '2026-12-05'
 /** Software Carpentry's "Version Control with Git" (CC BY 4.0, Copyright (c) The Carpentries). */
@@ -110,12 +126,12 @@ export function gitScript(path) {
     rank('q-pain', 'why-version-control', 'opening', 'What causes your team the most trouble with shared files?', ['Lost work', 'Overwriting each other', 'Not knowing who changed what', 'Too many near-identical copies'], { title: 'Rank it, then see the class', direction: 'most trouble first' }),
     // ---- lesson 1
     chapter('ch-why', 'why', 'why-version-control', 'Lesson 1', 'Why version control', { scene: 'learning', alt: 'Books under a lamp: a record you can always go back to.' }),
+    X.why,
     predict('q-predict-tracked', 'why-version-control', 'why', 'You accept every tracked change in a shared document. What happens to the record of who suggested each one, and why?',
       ['It is lost', 'It moves to a history tab', 'It stays as comments', 'It is emailed to everyone'],
       'It is lost',
       'As soon as you accept tracked changes, their history is gone: who suggested each change, why, and when. A commit keeps it.',
       'why-f5', [A.basics.url]),
-    X.why,
     eraCheck('why', 'check-why-version-control', 'Check: why version control'),
     // ---- lesson 2
     chapter('ch-tracking', 'tracking', 'tracking-changes', 'Lesson 2', 'How a change becomes a commit', { scene: 'science-lab', alt: 'A workbench: changes prepared with care before they are recorded.' }),
@@ -137,12 +153,12 @@ export function gitScript(path) {
     eraCheck('tracking', 'check-tracking-changes', 'Check: how a change becomes a commit'),
     // ---- lesson 3
     chapter('ch-history', 'history', 'history-and-undo', 'Lesson 3', 'Go back in time', { scene: 'road-ahead', alt: 'A road stretching back to the horizon: every commit along the way.' }),
+    X.history,
     predict('q-predict-undo', 'history-and-undo', 'history', 'A commit with a mistake is already in the shared repository. Which command undoes it so everyone gets the fix?',
       ['git revert', 'git restore', 'git add', 'git status'],
       'git revert',
       'git revert makes a new commit that reverses the one with the mistake, so everyone who pulls gets the fix. git restore returns files not yet committed to an earlier state, or brings back a file from an earlier commit, while git revert reverses changes already committed to the local and project repositories.',
       'hist-f6', [A.history.url]),
-    X.history,
     eraCheck('history', 'check-history-and-undo', 'Check: go back in time'),
     // ---- lesson 4
     chapter('ch-branches', 'branches', 'branches', 'Lesson 4', 'Branches: work side by side', { scene: 'growth-summit', alt: 'Paths climbing a hill side by side and meeting at the top.' }),
@@ -174,12 +190,12 @@ export function gitScript(path) {
     eraCheck('review', 'check-pull-requests-and-review', 'Check: pull requests and review'),
     // ---- lesson 6
     chapter('ch-conflicts', 'conflicts', 'conflicts', 'Lesson 6', 'Conflicts, and how to resolve them', { scene: 'city-skyline', alt: 'A busy skyline: many people building on the same ground.' }),
+    X.conflicts,
     predict('q-predict-conflict', 'conflicts', 'conflicts', 'You and a teammate both changed the same line of the same file. What does Git do when you pull?',
       ['Marks the conflict for you to resolve', 'Keeps the newest change', 'Keeps your change', 'Deletes both changes'],
       'Marks the conflict for you to resolve',
       'Git will not let one change overwrite the other blindly: it marks the conflict in the file and waits for you to resolve it.',
       'con-f2', [A.conflict.url]),
-    X.conflicts,
     eraCheck('conflicts', 'check-conflicts', 'Check: conflicts'),
     // ---- closing
     rank('q-habit-first', 'conflicts', 'conflicts', 'Which habit would cut your team\'s conflicts the most?', ['Pull before starting new work', 'Use topic branches', 'Make smaller commits', 'Push work when it is done'], { title: 'Rank it, then see the class', direction: 'biggest effect first' }),
@@ -199,7 +215,7 @@ export function gitScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Manrope', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Derived from \'Version Control with Git\', Copyright (c) The Carpentries (https://carpentries.org), CC BY 4.0. Changes: restructured as an interactive Slatebox course with new visuals and checks. Not endorsed by The Carpentries.', who: 'The Carpentries', license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
       { what: 'Includes material adapted from GitHub Docs (branches, pull requests and reviews), © GitHub, Inc. Changes: summarized and restructured with new visuals and checks. Not endorsed by GitHub.', who: 'GitHub, Inc.', license: 'CC BY 4.0', url: 'https://github.com/github/docs#license' },

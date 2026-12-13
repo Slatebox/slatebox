@@ -14,9 +14,25 @@ import { estimate, rank, reflect, spectrum, assertSourced } from './interactions
 import { segment } from './ai-code.mjs'
 import { LESSONS, LLMVIZ_AUTHOR, LLMVIZ_COPYRIGHT, LLMVIZ_GPTMODEL, LLMVIZ_PROGRAM, LLMVIZ_REPO, MIT_NOTICE, TRANSFORMER_EXPLAINER, VERIFIED, VIZ_EXCERPTS, VIZ_LECTURES, VIZ_NOT_ENDORSED, WALKTHROUGH } from './viz-code.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-integers', 'x-embedding', 'c-check-embedding', 'q-norm-value', 'x-layer-norm', 'c-check-layer-norm', 'x-attend'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-embedding', 'c-check-embedding', 'x-layer-norm', 'q-norm-value', 'c-check-layer-norm', 'x-attend'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-embedding': ['tv-f3', 'tv-f4', 'tv-f5', 'tv-f6', 'tv-f7', 'tv-f8', 'tv-f9'],
+  'x-layer-norm': ['tv-f10', 'tv-f11', 'tv-f13', 'tv-f15'],
+  'x-attend': ['tv-f19', 'tv-f20', 'tv-f21', 'tv-f22', 'tv-f23'],
+  'x-softmax': ['tv-f24', 'tv-f25', 'tv-f27', 'tv-f28'],
+  'x-mlp': ['tv-f30', 'tv-f31', 'tv-f32', 'tv-f33'],
+  'x-stacking': ['tv-f35', 'tv-f36', 'tv-f37', 'tv-f38', 'tv-f39'],
+  'x-output': ['tv-f40', 'tv-f41', 'tv-f42', 'tv-f44', 'tv-f47'],
+})
 
 // One token's descent: each lesson a layer deeper, its own signal color on a near-black ground. Each palette passes WCAG
 // AA (ink and muted 4.5:1 on bg and bg2, accent 3:1 on bg): palettes of the earlier catalog courses, checked by the
@@ -117,49 +133,49 @@ export function transformerScript(path) {
     { ...rank('q-want', 'embedding', 'opening', 'What do you most want to see inside the model?', ['How attention picks what matters', 'Where the parameters are', 'How the next token is chosen', 'How words become numbers'], { title: 'Rank it, then see the class', direction: 'most wanted first' }), journey: { before: ['question-in-context'] } },
     // ---- lesson 1
     chapter('ch-embedding', 'embedding', 'embedding', 'Lesson 1', 'Tokens become vectors', { scene: 'data-cloud', alt: 'A cloud of points in a space of meaning.' }),
+    X.embedding,
     predict('q-predict-integers', 'embedding', 'embedding', 'The token indices are whole numbers (A is 0, B is 1, C is 2). Where else inside the model do whole numbers show up?',
       ['Nowhere: from here on it is all decimals', 'In every layer\'s output', 'Only in the attention scores', 'In the final probabilities'],
       'Nowhere: from here on it is all decimals',
       'The token indices are the first and only integers in the model. Each picks a column of learned decimals, and the rest is arithmetic on them.',
       'tv-f3', [A.walkEmbed.url]),
-    X.embedding,
     segment('embedding', 'embedding', T5(747, 1105), 'Go deeper, watch: word embeddings', 'Word embeddings: directions in a high-dimensional space that carry meaning.'),
     eraCheck('embedding', 'check-embedding', 'Check: tokens become vectors'),
     // ---- lesson 2
     chapter('ch-norm', 'norm', 'layer-norm', 'Lesson 2', 'Layer norm: same scale, every column', { scene: 'science-lab', alt: 'A workbench: every column on the same scale.' }),
+    X.norm,
     // worked out with the card's own formula: mean 4, M2 / C = 4 / 4 = 1, (3 - 4) / sqrt(1 + 1e-5) = -1.0000
     estimate('q-norm-value', 'layer-norm', 'norm', 'Layer norm on the column 3, 3, 5, 5: subtract the mean, divide by the standard deviation (here 1). Each 3 becomes?', {
       range: [-3, 3], unit: 'number', format: 'plain', answer: -1, tolerance: { kind: 'abs', full: 0, half: 1 },
       reveal: 'The goal is a column whose average is 0 and whose standard deviation is 1: subtract the mean, divide by the standard deviation. The mean is 4. Each value is 1 away from it, so the variance (M2 / C, as the card computes it) is 1 and so is the standard deviation: (3 - 4) / 1 = -1, and each 5 becomes 1.', factId: 'tv-f11', title: 'Estimate it',
     }),
-    X.norm,
     eraCheck('norm', 'check-layer-norm', 'Check: layer norm'),
     // ---- lesson 3
     chapter('ch-attention', 'attention', 'attend', 'Lesson 3', 'Self-attention: columns talk', { scene: 'team-meeting', alt: 'A table of people.' }),
+    X.attention,
     predict('q-predict-scale', 'attend', 'attention', 'Each score is divided by the square root of A, the length of the query and key vectors. Why?',
       ['So large scores do not swamp the softmax', 'To make every score positive', 'To hide the future tokens', 'To save memory'],
       'So large scores do not swamp the softmax',
       'The scaling keeps large values from dominating the softmax that comes next. The mask, not the scaling, is what hides the future.',
       'tv-f20', [A.walkAttention.url]),
-    X.attention,
     segment('attend', 'attention', T6(269, 762), 'Go deeper, watch: the attention pattern, and masking', 'The attention pattern from queries and keys, then masking so no token sees the ones after it.'),
     eraCheck('attention', 'check-attend', 'Check: self-attention'),
     // ---- lesson 4
     chapter('ch-softmax', 'softmax', 'softmax', 'Lesson 4', 'Softmax: scores into shares', { scene: 'growth-summit', alt: 'A path to a summit.' }),
+    X.softmax,
     // worked out: e^2 / (e^2 + e^1 + e^0) = 0.6652
     estimate('q-softmax-share', 'softmax', 'softmax', 'Softmax raises e to each score and divides by the total. Three scores: 2, 1 and 0. What share does the first one get?', {
       range: [0, 100], unit: 'percent', format: 'percent', answer: 67, tolerance: { kind: 'abs', full: 3, half: 10 },
       reveal: 'e to the 2 is about 7.39, e to the 1 about 2.72, e to the 0 is 1; 7.39 / 11.11 is about 67%. The others get about 24% and 9%.', factId: 'tv-f24', title: 'Estimate it',
     }),
-    X.softmax,
     eraCheck('softmax', 'check-softmax', 'Check: softmax'),
     // ---- lesson 5
     chapter('ch-mlp', 'mlp', 'mlp', 'Lesson 5', 'Projection, residual and the MLP', { scene: 'learning', alt: 'Books under a lamp.' }),
+    X.mlp,
     estimate('q-mlp-width', 'mlp', 'mlp', 'The MLP widens each column to four times its size, then narrows it back. nano-gpt\'s columns hold 48 numbers: how wide is that?', {
       range: [0, 400], unit: 'number', format: 'plain', answer: 192, tolerance: { kind: 'abs', full: 0, half: 24 },
       reveal: 'In the MLP each column goes through on its own: a linear layer with bias to 4 times C, a GELU, and a linear layer with bias back to C. 4 x 48 = 192 (c_fc: C to C * 4), then c_proj brings it back to 48.', factId: 'tv-f31', title: 'Estimate it',
     }),
-    X.mlp,
     segment('mlp', 'mlp', T7(367, 938), 'Go deeper, watch: inside a multilayer perceptron', 'Inside the multilayer perceptron: up, a nonlinearity, and back down, and how it might store a fact.'),
     eraCheck('mlp', 'check-mlp', 'Check: projection, residual and the MLP'),
     // ---- lesson 6
@@ -170,12 +186,12 @@ export function transformerScript(path) {
     eraCheck('stack', 'check-stacking', 'Check: stack the blocks'),
     // ---- lesson 7
     chapter('ch-output', 'output', 'output', 'Lesson 7', 'The output: scores, shares, one token', { scene: 'road-ahead', alt: 'A road ahead.' }),
+    X.output,
     predict('q-predict-temperature', 'output', 'output', 'Divide the logits by a higher temperature before the softmax. What happens to the probabilities?',
       ['They spread out, closer to even', 'They pile onto the top token', 'Nothing changes', 'They stop adding up to 1'],
       'They spread out, closer to even',
       'Temperature: the logits are divided by it before the softmax. A higher temperature brings the logits closer together, so the exponentials differ less and the distribution is more uniform; lower concentrates it on the likeliest tokens.',
       'tv-f44', [A.walkOutput.url]),
-    X.output,
     segment('output', 'output', T5(1222, 1563), 'Go deeper, watch: unembedding, and softmax with temperature', 'The unembedding matrix turns the last vector into scores; softmax with a temperature turns them into a choice.'),
     rank('q-temperature-uses', 'output', 'output', 'Where would you want the lowest temperature, the most predictable choice?', ['Pulling numbers out of an invoice', 'Writing a unit test', 'Drafting a product name', 'Brainstorming workshop ideas'], { title: 'Rank it, then see the class', direction: 'lowest temperature first' }),
     eraCheck('output', 'check-output', 'Check: the output'),
@@ -194,7 +210,7 @@ export function transformerScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: `Code adapted from LLM Visualization (${LLMVIZ_REPO}), ${LLMVIZ_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: LLMVIZ_AUTHOR, license: 'MIT', url: 'https://opensource.org/license/mit' },
       { what: `Videos: 3Blue1Brown, Deep Learning chapters 5 to 7, embedded with YouTube's own player and never copied. Lesson pages on 3blue1brown.com cited and linked. ${VIZ_NOT_ENDORSED}`, who: '3Blue1Brown', license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },

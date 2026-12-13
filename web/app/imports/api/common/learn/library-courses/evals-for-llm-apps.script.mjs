@@ -3,16 +3,32 @@
 // one short named quote where it helps), the learner's own prediction, estimate, flow, ranking or stance, and the
 // lesson's knowledge check.
 //
-// Every interactive step names what it teaches and uses the component that shows it best: a prediction before the
-// whack-a-mole story, an estimate for the judge agreement figure, a flow for critique shadowing, rankings of what to
+// Every interactive step names what it teaches and uses the component that shows it best: a prediction after the
+// whack-a-mole story, a spectrum on trusting an agent judge, a flow for critique shadowing, rankings of what to
 // build first, spectrums for where the learner's team stands today. Every graded truth names its fact
 // (evals-for-llm-apps.mjs); every fact names its page. Quotes are 15 words or fewer, verbatim, each named. Art is the
 // app's own kit; no logo.
 import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
 export const QUICK_RUN = Object.freeze(['ch-open', 'x-beyond-vibes', 'c-check-beyond-vibes', 'x-assertions', 'c-check-assertions', 'x-look-at-data'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-beyond-vibes': ['e-f1', 'e-f2', 'e-f3', 'e-f4', 'e-f5'],
+  'x-assertions': ['e-f6', 'e-f7'],
+  'x-look-at-data': ['e-f9', 'e-f10', 'e-f12'],
+  'x-pass-fail': ['e-f13', 'e-f14', 'e-f15', 'e-f16'],
+  'x-llm-judge': ['e-f17', 'e-f18', 'e-f19', 'e-f20'],
+  'x-criteria-drift': ['e-f23', 'e-f24', 'e-f25'],
+  'x-three-levels': ['e-f26', 'e-f27', 'e-f8'],
+})
 
 export const EVALS_VERIFIED = '2026-12-06'
 export const EVALS_NOT_ENDORSED = 'Not affiliated with or endorsed by Hamel Husain, Latent Space, or the papers\' authors.'
@@ -108,12 +124,12 @@ export function evalsScript(path) {
     spectrum('q-start-confidence', 'beyond-vibes', 'opening', 'Before we start: how sure are you that your team could prove its LLM app got better after a change?', ['Not at all', 'We have the numbers'], { title: 'How sure are you?' }),
     // ---- lesson 1
     chapter('ch-vibes', 'vibes', 'beyond-vibes', 'Lesson 1', 'Beyond vibe checks', { scene: 'road-ahead', alt: 'A road ahead.' }),
+    X.vibes,
     predict('q-predict-whack', 'beyond-vibes', 'vibes', 'A team with no evals patches its prompt to fix one complaint. What most often happens next?',
       ['A different failure shows up', 'The app is fixed for good', 'Nothing changes', 'Users stop complaining'],
       'A different failure shows up',
       'Without evals, fixing one failure mode tends to surface another: a game of whack-a-mole. Evals let you see everything a change moves.',
       'e-f4', [A.needsEvals.url]),
-    X.vibes,
     eraCheck('vibes', 'check-beyond-vibes', 'Check: beyond vibe checks'),
     // ---- lesson 2
     chapter('ch-assert', 'assert', 'assertions', 'Lesson 2', 'Level 1: fast assertions on every change', { scene: 'science-lab', alt: 'A workbench.' }),
@@ -132,10 +148,8 @@ export function evalsScript(path) {
     eraCheck('expert', 'check-pass-fail', 'Check: pass or fail, with a critique'),
     // ---- lesson 5
     chapter('ch-judge', 'judge', 'llm-judge', 'Lesson 5', 'An LLM as the judge', { scene: 'civic-building', alt: 'A courthouse.' }),
-    estimate('q-judge-agreement', 'llm-judge', 'judge', 'How often do two people agree when they compare chatbot answers? (A 2023 study measured it.)', {
-      range: [0, 100], unit: 'percent', format: 'percent', answer: 80, tolerance: { kind: 'abs', full: 5, half: 15 },
-      reveal: 'About 80%. In a 2023 study, strong LLM judges like GPT-4 matched human preferences with over 80% agreement, the same level as between humans. So a judge is only as good as its agreement with your people.', factId: 'e-f17', title: 'Estimate it',
-    }),
+    // where you stand before the study's number: an opinion, nothing to get right (the badge check asks the number, after the room)
+    spectrum('q-judge-trust', 'llm-judge', 'judge', 'Before this lesson: how far would you trust an agent to judge your app\'s answers instead of a person?', ['Not at all', 'As much as a person'], { title: 'Where do you stand?' }),
     X.judge,
     eraCheck('judge', 'check-llm-judge', 'Check: an LLM as the judge'),
     // ---- lesson 6
@@ -176,7 +190,7 @@ export function evalsScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Facts and short named quotes from Hamel Husain\'s "Your AI Product Needs Evals" and his LLM-as-a-judge guide, cited and linked, never copied beyond the quotes.', who: 'Hamel Husain', license: 'Cited, not copied', url: S.hamelEvals },
       { what: 'Facts and one short quote from Latent Space (AI News, March and October 2024; Benchmarks 201), cited and linked.', who: 'Latent Space', license: 'Cited, not copied', url: S.latentEvals },

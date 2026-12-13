@@ -1,7 +1,7 @@
 // The guided script of "Your first week here: an onboarding course you copy and make yours" (course v2, camera 2;
 // imports/api/common/learn/course-script.mjs has the schema): a section per lesson, each teaching first (its exhibit:
 // the pages it cites, one short named quote where it helps), then practice with a hint, then the badge check. A guess
-// before the teaching is only ever a prediction or an estimate, never scored.
+// (a prediction or an estimate, never scored) comes after the teaching it asks about (owner 2026-12-13).
 //
 // Interactions, each picked for its concept: an estimate for Gallup's onboarding figure, a tree for which sign a moment
 // builds, a ranking of what helps most in week one, a prediction of where sign-in gaps hide, spectrums for where the
@@ -9,9 +9,23 @@
 // names its fact (your-first-week-here.mjs); every fact names its page. Art is the app's own kit; no logo.
 import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
 export const QUICK_RUN = Object.freeze(['ch-open', 'x-first-weeks', 'c-check-first-weeks', 'x-four-signs', 'c-check-four-signs', 'x-buddy-and-mentor'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-first-weeks': ['ob-f1', 'ob-f2', 'ob-f3', 'ob-f4', 'ob-f5', 'ob-f6'],
+  'x-four-signs': ['ob-f7', 'ob-f8', 'ob-f9', 'ob-f10', 'ob-f11', 'ob-f12'],
+  'x-buddy-and-mentor': ['ob-f13', 'ob-f14', 'ob-f15', 'ob-f16', 'ob-f17'],
+  'x-secure-day-one': ['ob-f18', 'ob-f20', 'ob-f21', 'ob-f22', 'ob-f23'],
+  'x-make-it-yours': ['ob-f26', 'ob-f27', 'ob-f28', 'ob-f29', 'ob-f30', 'ob-f31', 'ob-f32', 'ob-f33'],
+})
 
 export const FIRST_WEEK_VERIFIED = '2026-12-08'
 export const FIRST_WEEK_NOT_ENDORSED = 'Not affiliated with or endorsed by Gallup, SHRM, CISA or NIST.'
@@ -109,13 +123,13 @@ export function firstWeekScript(path) {
     chapter('ch-open', 'opening', 'first-weeks', 'A Slatebox course', 'Your first week here', { scene: 'welcome-desk', alt: 'A welcome desk with a laptop, a badge, a key and a teammate waving hello.' },
       'Five lessons for a first week that works: why it matters, four signs of settling in, a buddy and a mentor, secure accounts from day one, and a course you keep current. Take it as a new hire, or as the manager planning the week.'),
     spectrum('q-start-confidence', 'first-weeks', 'opening', 'Before we start: how sure are you that your team\'s next new hire will have a great first week?', ['Not at all', 'Completely sure'], { title: 'How sure are you?' }),
-    // ---- lesson 1: guess, then the figures
+    // ---- lesson 1: the figures, then recall one
     chapter('ch-weeks', 'weeks', 'first-weeks', 'Lesson 1', 'Why the first weeks decide so much', { scene: 'road-ahead', alt: 'A road ahead.' }),
-    { ...estimate('q-guess-onboarding', 'first-weeks', 'weeks', 'Your guess: what share of employees strongly agree their organization does a great job onboarding new people?', {
+    X.weeks,
+    { ...estimate('q-guess-onboarding', 'first-weeks', 'weeks', 'What share of employees strongly agree their organization does a great job onboarding new people?', {
       range: [0, 100], unit: 'percent', format: 'percent', answer: 12, tolerance: { kind: 'abs', full: 5, half: 15 },
       reveal: 'Only 12 percent, in Gallup\'s finding. Most people remember a first week that did not keep the promise.', factId: 'ob-f1', title: 'Your guess',
     }), hint: 'Think of the first weeks you and your friends have had. Would most call them great?' },
-    X.weeks,
     eraCheck('weeks', 'check-first-weeks', 'Badge check: why the first weeks matter'),
     // ---- lesson 2: teach, practice the tree
     chapter('ch-signs', 'signs', 'four-signs', 'Lesson 2', 'Four signs a new hire is settling in', { scene: 'growth-summit', alt: 'A path up a hill.' }),
@@ -146,14 +160,14 @@ export function firstWeekScript(path) {
     X.people,
     spectrum('q-buddy-before', 'buddy-and-mentor', 'people', 'In your own last first week, did you have someone you could ask anything?', ['No one to ask', 'A great buddy']),
     eraCheck('people', 'check-buddy-and-mentor', 'Badge check: a buddy and a mentor'),
-    // ---- lesson 4: predict, teach, then what changed
+    // ---- lesson 4: teach, then where the gaps are, then what changed
     chapter('ch-secure', 'secure', 'secure-day-one', 'Lesson 4', 'Secure from day one', { scene: 'civic-building', alt: 'A front door.' }),
+    X.secure,
     predict('q-predict-gaps', 'secure-day-one', 'secure', 'Where does CISA say multifactor sign-in most often has gaps?',
       ['Recently onboarded staff', 'The CEO\'s account', 'Accounts of people who left', 'Shared printers'],
       'Recently onboarded staff',
       'Recently onboarded staff, and people who just moved to a new phone. That is why MFA belongs on the day-one list, checked by a control, not a promise.',
       'ob-f18', [A.cisaSmb.url]),
-    X.secure,
     X.dated,
     eraCheck('secure', 'check-secure-day-one', 'Badge check: secure from day one'),
     // ---- lesson 5: stance, teach, keep it current
@@ -192,7 +206,7 @@ export function firstWeekScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Lora', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Facts and one short named quote from Gallup\'s "Why the Onboarding Experience Is Key for Retention" (2018-02-27), including the SHRM figures it reports, cited and linked.', who: 'Gallup', license: 'Cited, not copied', url: S.gallup },
       { what: 'Facts from Wikipedia\'s "Onboarding" article (its summaries of Bauer and Erdogan\'s adjustment research and Ostroff and Kozlowski\'s mentoring study), cited and linked; nothing copied (the article is CC BY-SA 4.0).', who: 'Wikipedia contributors', license: 'Cited, not copied', url: S.wiki },

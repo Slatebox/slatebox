@@ -841,7 +841,11 @@ test('live courses: nothing the server keeps reaches the client, and each fits t
         }
       }
     }
-    for (const n of ['175000000000', '1.75e11', '15.3']) assert.ok(!json.includes(n), `${c.name}: ${n} stays on the server`)
+    for (const n of ['175000000000', '1.75e11']) assert.ok(!json.includes(n), `${c.name}: ${n} stays on the server`)
+    // 15.3% is taught in the AlexNet room now, before its estimate asks it (owner 2026-12-13: never ask what was not
+    // covered), so the room's words carry it; the estimate's own board still holds no answer
+    for (const slate of client.slates) for (const board of slate.boards || []) assert.ok(!JSON.stringify(board).includes('15.3'), `${c.name}: ${board.id} holds no 15.3`)
+    assert.ok(client.slates.some((slate) => (slate.boards || []).some((b) => b.kind === 'estimate')), `${c.name}: the estimate boards are checked`)
     assert.equal(c.out.slates.length, 1, c.name)
     assert.deepEqual(c.out.stats.over, [], c.name)
     const [row] = c.out.stats.slates

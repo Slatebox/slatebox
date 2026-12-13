@@ -67,7 +67,7 @@ import { DOMAIN_ALLOWLIST, ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, R
 import { METER_CEILINGS } from '../ai-control/catalogue.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { sectionTitleFrom } from '../../imports/api/common/learn/section-title.mjs'
-import { TAUGHT_AS_WORDS, answerWords, teachBeforeTest, teachWords } from '../../imports/api/common/learn/course-teach.mjs'
+import { TAUGHT_AS_WORDS, answerWords, asksAnswer, stepQuestion, teachBeforeTest, teachWords } from '../../imports/api/common/learn/course-teach.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
@@ -1563,7 +1563,7 @@ export function partSteps(rawSteps, ctx) {
         const answer = fit ? choices[fit.at(raw.answer)] : undefined
         if (!prompt || choices.length < 2 || !answer || !reveal) { dropped.push({ what: base.id, why: 'incomplete prediction' }); continue }
         const cites = cite(raw.citeIds)
-        // a prediction is the one question asked before its teaching: "Your guess", never scored, its reveal straight after
+        // a guess: "Your guess", never scored, its reveal straight after; it comes after the exhibit that teaches its answer (teachFirst)
         steps.push({ ...base, title: 'Your guess', interactionId: base.id, ...teaches, prompt, choices, answer, reveal, ...(cites.length && { cites }) })
         break
       }
@@ -2091,14 +2091,17 @@ export function frameQuestions(parts, { sources, sensitive = [], minutes, now = 
 /**
  * Teach before you test (owner 2026-12-08): a question that asks what no earlier stop taught (course-teach.mjs
  * teachBeforeTest on the compiled draft) is mended, never refused (the bar never refuses), and the person is told what
- * changed (taughtFirstNote). In order:
+ * changed (taughtFirstNote). Never ask what was not covered (owner 2026-12-13): a guess, an estimate or a practice
+ * board with an answer is held to it too, so it is mended the same way. In order:
  *   - a question whose teaching exhibit (taughtBy) comes after it moves into the first section check after that
  *     exhibit, when its own check keeps at least one question;
+ *   - a guess, estimate or practice board asked before its section's first exhibit moves to just after that exhibit;
  *   - a question that named no taught words names the sentence of an earlier exhibit that says its answer (the one
  *     holding most of the answer's words, at least half of them), and that exhibit as taughtBy;
  *   - what is still missing goes into the room of the exhibit that teaches it (taughtBy when it comes first, else the
  *     last exhibit before the question) as a key fact: the question's own taughtAs words, or a timeline chip's date
- *     ("Apollo 11: 1969"). An explanation is never copied there: it is released only once the learner answers.
+ *     ("Apollo 11: 1969"). An explanation or a guess's reveal is never copied there: it is released only once the
+ *     learner answers. A guess still untaught keeps the item failing, and the author is told what to teach first.
  * Kept only when fewer questions are then untaught, the course still compiles, and no other gate item starts failing.
  * Pure. → { parts, taught: [{ sectionId, stepId, exhibit, question, line?, moved? }] }
  */
@@ -2121,7 +2124,9 @@ export function teachFirst(parts, { sources, sensitive = [], minutes = null, now
   const taught = []
   const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
   const flat = () => out.flatMap((part) => part.steps.map((step) => ({ part, step })))
-  const questionAt = (step, index) => (step.kind === 'eraCheck' ? list(step.questions)[index] : step.question)
+  // a guess, an estimate or a practice board is its own question: what is named on it is written back to the step
+  const questionAt = (step, index) => (step.kind === 'eraCheck' ? list(step.questions)[index] : step.kind === 'check' ? step.question : asksAnswer(step) ? stepQuestion(step) : null)
+  const named = (step, q) => { if (asksAnswer(step) && q) { step.taughtAs = q.taughtAs; if (q.taughtBy) step.taughtBy = q.taughtBy } }
   // 1. a question asked before the exhibit it names moves to the first section check after that exhibit
   for (const problem of [...before.problems].reverse()) {
     const all = flat()
@@ -2136,6 +2141,18 @@ export function teachFirst(parts, { sources, sensitive = [], minutes = null, now
     from.questions = from.questions.filter((x) => x !== q)
     into.step.questions = [...list(into.step.questions), q]
     taught.push({ sectionId: into.part.sectionId, stepId: into.step.id, exhibit: all[teacher].step.title, question: into.step.questions.length - 1, moved: true })
+  }
+  // 1b. a guess, an estimate or a practice board asked before its section's first exhibit goes just after that exhibit
+  for (const problem of before.problems.filter((p) => p.guess)) {
+    const part = out.find((p) => p.steps.some((x) => x.id === problem.stepId))
+    if (!part) continue
+    const at = part.steps.findIndex((x) => x.id === problem.stepId)
+    if (part.steps.slice(0, at).some((x) => x.kind === 'exhibit')) continue
+    const next = part.steps.findIndex((x, k) => k > at && x.kind === 'exhibit')
+    if (next < 0) continue
+    const [step] = part.steps.splice(at, 1)
+    part.steps.splice(next, 0, step)
+    taught.push({ sectionId: part.sectionId, stepId: step.id, exhibit: part.steps[next - 1].title, question: 0, moved: true })
   }
   // 2 and 3: name the words that teach it, then teach what is still missing in an earlier exhibit
   const placed = run(out)
@@ -2153,6 +2170,7 @@ export function teachFirst(parts, { sources, sensitive = [], minutes = null, now
       if (found) {
         q.taughtAs = found.sentence
         q.taughtBy = found.exhibit.title
+        named(step, q)
         taught.push({ sectionId: earlier.find((f) => f.step === found.exhibit).part.sectionId, stepId: step.id, exhibit: found.exhibit.title, question: problem.question, named: true })
       }
     }
@@ -2483,7 +2501,7 @@ export const GATE_WORDS = Object.freeze({
   'column-share': 'swap a sorting question for a different kind',
   'interaction-fit': 'match each question to what it teaches',
   'interaction-useful': 'give learners something to keep from it',
-  'teach-before-test': 'teach what each question asks before it asks it: a key fact in an earlier exhibit, or make the question a "Your guess" prediction',
+  'teach-before-test': 'teach what each question and guess asks before it asks it: a key fact in an earlier exhibit, or move it after the exhibit that teaches it',
 })
 /** At most this many improvements are offered (and applied by one "yes"): one revision of each named section. */
 export const COACH_LIMITS = Object.freeze({ suggestions: 3, minWords: 4 })

@@ -648,7 +648,8 @@ const SHORT_DRAFT = varied({
   sections: [
     { title: 'The start of the race', span: '1957', palette: 'deep', steps: [
       { kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' },
-      exhibit('Sputnik 1', ['a4'], '1957-10'),
+      // the guess after this room asks who launched it, so the room says it (owner 2026-12-13)
+      exhibit('Sputnik 1', ['a4'], '1957-10', { keyFacts: ['The Soviet Union launched Sputnik 1.'] }),
       { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
     ], check: sputnikCheck },
     { title: 'Apollo', span: '1961 to 1969', palette: 'transformer', steps: [
@@ -673,7 +674,9 @@ const reviewOf = (options) => {
 const TWELVE = 'The Apollo program carried twelve astronauts to the Moon.'
 const reviseOf = (options) => {
   const asked = promptTextOf(options)
-  const base = [{ kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' }, exhibit('Sputnik 1', ['a4'], '1957-10')]
+  // the guess after the Sputnik room asks who launched it, so the room says it (owner 2026-12-13: never ask what was not covered)
+  const sputnik = { keyFacts: ['The Soviet Union launched Sputnik 1.'] }
+  const base = [{ kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' }, exhibit('Sputnik 1', ['a4'], '1957-10', sputnik)]
   const predict = { kind: 'predict', teaches: 'decide', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] }
   // its section check mixes kinds as the draft's does (a one-answer question, a timeline, an estimate)
   // (as the agent now writes them: the estimate names the exhibit and words that teach it, teach before you test)
@@ -681,7 +684,7 @@ const reviseOf = (options) => {
   if (/depth/i.test(asked)) {
     return { title: 'The start of the race, in depth', steps: [
       { kind: 'chapter', headline: 'A beeping ball, in depth', body: 'Why Sputnik frightened a nation, in depth.', scene: 'science-lab' },
-      exhibit('Sputnik 1', ['a4'], '1957-10', { whyItMattered: 'In depth: it made space a race of nations.' }),
+      exhibit('Sputnik 1', ['a4'], '1957-10', { whyItMattered: 'In depth: it made space a race of nations.', ...sputnik }),
       exhibit('The Apollo program', ['a2'], '1961', { keyFacts: [TWELVE] }),
       { kind: 'chapter', headline: 'The shock', body: 'Schools changed their science lessons.' },
       { kind: 'chapter', headline: 'The answer', body: 'A new agency, NASA.' },
@@ -1882,7 +1885,8 @@ function worseRound() {
     revised += 1
     return { title: 'The start of the race', steps: [
       { kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' },
-      exhibit('Sputnik 1', ['a4'], '1957-10'),
+      // the guess after this room asks who launched it, so the room says it (owner 2026-12-13)
+      exhibit('Sputnik 1', ['a4'], '1957-10', { keyFacts: ['The Soviet Union launched Sputnik 1.'] }),
       { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
     ], check: { questions: sputnikCheck.questions.slice(0, 2) } }
   }
@@ -2029,7 +2033,7 @@ test('a kept improve round that leaves the blocker in place offers the manual pa
     revised += 1
     return { title: 'The start of the race', steps: [
       { kind: 'chapter', headline: 'A beeping ball, in depth', body: 'Why Sputnik frightened a nation.', scene: 'science-lab' },
-      exhibit('Sputnik 1', ['a4'], '1957-10'),
+      exhibit('Sputnik 1', ['a4'], '1957-10', { keyFacts: ['The Soviet Union launched Sputnik 1.'] }),
       { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
     ], check: { questions: sputnikCheck.questions.slice(0, 2) } }
   }

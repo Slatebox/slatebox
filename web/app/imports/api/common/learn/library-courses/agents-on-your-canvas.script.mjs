@@ -1,7 +1,8 @@
 // The guided script of "Put an agent on your team's canvas: MCP, tools and approvals" (course v2, camera 2;
 // imports/api/common/learn/course-script.mjs has the schema): a section per lesson, each teaching first (its exhibit:
 // the posts, specification pages and docs it cites, one short named quote where it helps), then practice with a hint,
-// then the badge check. A guess before the teaching is only ever a prediction or an estimate, never scored.
+// then the badge check. A guess (a prediction or an estimate, never scored) comes after the teaching it asks about
+// (owner 2026-12-13: never ask what was not covered).
 //
 // Interactions, each picked for its concept: a prediction about what the most successful teams used, a tree for which
 // pattern fits a job, a flow for one tool call over MCP, an estimate for the context a full tool list costs, a ranking
@@ -10,9 +11,23 @@
 // (agents-on-your-canvas.mjs); every fact names its page. Art is the app's own kit; no logo.
 import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
 export const QUICK_RUN = Object.freeze(['ch-open', 'x-simplest-thing', 'c-check-simplest-thing', 'x-five-patterns', 'c-check-five-patterns', 'x-mcp-plug'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-simplest-thing': ['ag-f1', 'ag-f2', 'ag-f3', 'ag-f4', 'ag-f5'],
+  'x-five-patterns': ['ag-f7', 'ag-f8', 'ag-f9', 'ag-f10', 'ag-f11', 'ag-f12', 'ag-f13', 'ag-f14', 'ag-f15', 'ag-f44', 'ag-f45'],
+  'x-mcp-plug': ['ag-f16', 'ag-f18', 'ag-f20', 'ag-f21', 'ag-f22', 'ag-f24'],
+  'x-person-in-the-loop': ['ag-f27', 'ag-f30', 'ag-f32', 'ag-f33'],
+  'x-least-agency': ['ag-f35', 'ag-f36', 'ag-f46', 'ag-f37', 'ag-f38', 'ag-f39', 'ag-f40', 'ag-f41'],
+})
 
 export const AGENTS_VERIFIED = '2026-12-08'
 export const AGENTS_NOT_ENDORSED = 'Not affiliated with or endorsed by Anthropic, the Model Context Protocol project or OWASP.'
@@ -127,14 +142,14 @@ export function agentsScript(path) {
     chapter('ch-open', 'opening', 'simplest-thing', 'A Slatebox course', 'Put an agent on your team\'s canvas', { scene: 'agent-canvas', alt: 'A shared canvas of cards, an agent\'s cursor drafting a new one, and Approve and Deny buttons under a person\'s hand.' },
       'Five lessons: when an agent is worth it, the patterns that work, MCP in plain words, a person in the loop, and what to switch off. Slatebox is the worked example; the ideas fit any team and any agent.'),
     spectrum('q-start-confidence', 'simplest-thing', 'opening', 'Before we start: how sure are you that you could let an agent edit your team\'s work without it doing something you did not want?', ['Not at all', 'Completely sure'], { title: 'How sure are you?' }),
-    // ---- lesson 1: predict, then the post
+    // ---- lesson 1: the post, then what the best teams shared
     chapter('ch-simple', 'simple', 'simplest-thing', 'Lesson 1', 'Workflows, agents, and the simplest thing that works', { scene: 'road-ahead', alt: 'A road ahead.' }),
+    X.simple,
     predict('q-predict-simple', 'simplest-thing', 'simple', 'Across dozens of teams building agents, what did the most successful ones have in common?',
       ['Simple, composable patterns', 'The most complex framework', 'The biggest model available', 'Fully autonomous agents'],
       'Simple, composable patterns',
       'Simple, composable patterns: not complex frameworks. Start with the simplest thing, and add steps only when they earn their cost.',
       'ag-f4', [A.bea.url]),
-    X.simple,
     eraCheck('simple', 'check-simplest-thing', 'Badge check: workflows and agents'),
     // ---- lesson 2: teach, practice the tree
     chapter('ch-patterns', 'patterns', 'five-patterns', 'Lesson 2', 'Five workflow patterns', { scene: 'data-cloud', alt: 'Linked points.' }),
@@ -159,14 +174,14 @@ export function agentsScript(path) {
       factId: 'ag-f10',
     }),
     eraCheck('patterns', 'check-five-patterns', 'Badge check: five patterns'),
-    // ---- lesson 3: predict, teach, practice the flow, guess, then Slatebox's server
+    // ---- lesson 3: teach, then before MCP, practice the flow, guess, then Slatebox's server
     chapter('ch-mcp', 'mcp', 'mcp-plug', 'Lesson 3', 'MCP: one plug for many tools', { scene: 'city-skyline', alt: 'A skyline of services.' }),
+    X.mcp,
     predict('q-predict-before-mcp', 'mcp-plug', 'mcp', 'Before MCP, how did an assistant connect to each new data source?',
       ['A custom integration for each one', 'One shared standard', 'It could not connect at all', 'By email'],
       'A custom integration for each one',
       'Every new source needed its own custom implementation. MCP replaces that with one open standard any assistant can speak.',
       'ag-f16', [A.mcpNews.url]),
-    X.mcp,
     { ...pipeline('q-tool-call', 'mcp-plug', 'mcp', 'One tool, from connecting to calling: what happens first, and what next?', {
       slots: [
         { id: 'connect', label: 'First', caption: 'The host opens a client for the server.' },
@@ -181,7 +196,7 @@ export function agentsScript(path) {
       decoys: ['Paste a password into the chat'],
       factId: 'ag-f20', title: 'Practice: assemble the flow',
     }), hint: 'A client cannot list tools before it is connected, and the model cannot call a tool it has not seen.' },
-    { ...estimate('q-guess-context', 'mcp-plug', 'mcp', 'Your guess: listing every Slatebox tool would take about how many tokens of an assistant\'s context?', {
+    { ...estimate('q-guess-context', 'mcp-plug', 'mcp', 'Listing every Slatebox tool would take about how many tokens of an assistant\'s context?', {
       scale: 'log', range: [1000, 1000000], unit: 'number', format: 'count', answer: 103000, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       reveal: 'About 103,000 tokens, before you type a word. So Slatebox lists about ten core tools (about 7,000 tokens) and every other tool still answers by name.', factId: 'ag-f24', title: 'Your guess',
     }), hint: 'Each tool carries a name, a description and a full input schema. Think thousands of tokens for ten tools, then scale up.' },
@@ -227,7 +242,7 @@ export function agentsScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Facts and one short named quote from Anthropic\'s "Building effective agents" (2024-12-19) and "Introducing the Model Context Protocol" (2024-11-25), cited and linked, never copied beyond the quote.', who: 'Anthropic', license: 'Cited, not copied', url: S.bea },
       { what: 'Facts and short named quotes from the Model Context Protocol docs and specification (Tools, version 2025-11-25), cited and linked.', who: 'Model Context Protocol', license: 'Cited, not copied', url: S.mcpTools },

@@ -234,9 +234,11 @@ test('the evals course: published, cited and never adapted (no code card, no vid
   assert.match(facts['e-f28'].check, /9 Jun 2023/)
   assert.match(facts['e-f29'].check, /March 29, 2024/)
   assert.match(facts['e-f31'].check, /October 29, 2024/)
-  // the agreement estimate is the study's figure
+  // the agreement figure is the study's, asked only after the room that states it (owner 2026-12-13: never ask what was
+  // not covered): before the room, the learner only says where they stand, a spectrum with no right answer
   assert.match(facts['e-f17'].check, /over 80% agreement/)
-  assert.equal(stepOf('evals-for-llm-apps', 'q-judge-agreement').answer, 80)
+  assert.equal(stepOf('evals-for-llm-apps', 'q-judge-agreement'), undefined)
+  assert.equal(stepOf('evals-for-llm-apps', 'q-judge-trust').kind, 'spectrum')
   assert.equal(checkOf('evals-for-llm-apps', 'check-llm-judge').questions[1].answer, 80)
   // every check opens on a classic question; the gate's interaction and canvas items pass
   for (const step of entry.steps.filter((s) => s.kind === 'check')) assert.ok(['single', 'multi', 'truefalse', 'order', 'match'].includes(step.questions[0].type), step.stepId)

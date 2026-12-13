@@ -13,9 +13,23 @@
 // words, US spelling, "agent" not "AI".
 import { rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
 export const QUICK_RUN = Object.freeze(['ch-open', 'x-phishing', 'q-spot-tells', 'c-check-phishing', 'x-passwords-mfa', 'c-check-passwords-mfa', 'x-social-engineering'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-phishing': ['phishing-f1', 'phishing-f2', 'phishing-f3', 'phishing-f4'],
+  'x-passwords-mfa': ['passwords-f1', 'passwords-f2', 'passwords-f3', 'passwords-f4'],
+  'x-social-engineering': ['social-f1', 'social-f2', 'social-f3'],
+  'x-data-handling': ['data-f1', 'data-f2', 'data-f3'],
+  'x-incident-reporting': ['report-f1', 'report-f2', 'report-f3', 'report-f4'],
+})
 
 const VERIFIED = '2026-12-04'
 
@@ -156,7 +170,7 @@ export function securityScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Typefaces: Space Grotesk, Inter and IBM Plex Mono', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },
       { what: 'Hero art: the Slatebox infographic kit', who: 'Slatebox LLC and contributors', license: 'MIT', url: 'https://github.com/Slatebox/slatebox' },

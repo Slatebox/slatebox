@@ -12,9 +12,25 @@ import { estimate, rank, reflect, spectrum, assertSourced } from './interactions
 import { AUTHOR, MIT_LICENSE_URL, MIT_NOTICE, NOT_ENDORSED, segment } from './ai-code.mjs'
 import { ATTENTION_PAPER, LM_EXCERPTS, LM_LECTURES, LM_VERIFIED, MINBPE_BASE, MINBPE_BASIC, MINBPE_COPYRIGHT, MINBPE_README, MINBPE_REGEX, MINBPE_REPO, SUBWORD_PAPER, TIKTOKEN_README } from './lm-code.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-roundtrip', 'x-text-to-tokens', 'c-check-text-to-tokens', 'q-hangul-bytes', 'x-bytes', 'c-check-bytes', 'x-pair-counts'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-text-to-tokens', 'q-predict-roundtrip', 'c-check-text-to-tokens', 'x-bytes', 'q-hangul-bytes', 'c-check-bytes', 'x-pair-counts'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-text-to-tokens': ['t-f1', 't-f2', 't-f3'],
+  'x-bytes': ['t-f5', 't-f7', 't-f8'],
+  'x-pair-counts': ['t-f10', 't-f11', 't-f12'],
+  'x-training': ['t-f15', 't-f16', 't-f17', 't-f18', 't-f36'],
+  'x-encode-decode': ['t-f20', 't-f21', 't-f22', 't-f23'],
+  'x-split-and-special': ['t-f24', 't-f27', 't-f28', 't-f29'],
+  'x-why-tokens-matter': ['t-f30', 't-f31', 't-f33', 't-f34', 't-f35'],
+})
 
 // One phosphor color per lesson on near-black grounds: the deep AI track's palettes, each already checked by the
 // course-page contrast test (ink and muted 4.5:1 on bg and bg2, accent 3:1 on bg).
@@ -87,6 +103,8 @@ export function tokenizerScript(path) {
       code: { ...LM_EXCERPTS.tkEncode, caption: 'Encode replays the learned merges on new text: always the pair learned first, until no pair left has a merge.' },
       quote: { text: 'each token corresponds to about 4 bytes', by: 'tiktoken README (OpenAI)', source: TIKTOKEN_README, check: 'each token corresponds to about 4 bytes', verifiedAt: LM_VERIFIED },
       buildsOn: [{ id: 'x-training', label: 'The merges, in order' }],
+      // why decode replaces bad bytes, which the guess after this room asks
+      keyFacts: ['Merges work on bytes, not characters, so a token can end halfway through a multi-byte character.'],
     }),
     split: exhibit('split-and-special', 'split', lesson('split-and-special').title, '0:57:36', 'civic-building', 'A building with marked doors: each chunk keeps to its own room.', [A.regex, A.readme], {
       ...notes('split-and-special'),
@@ -107,59 +125,59 @@ export function tokenizerScript(path) {
     spectrum('q-start-confidence', 'text-to-tokens', 'opening', 'Before we start: how well could you explain what a token is, and where it comes from?', ['Not at all', 'Line by line'], { title: 'How sure are you?' }),
     // ---- lesson 1
     chapter('ch-tokens', 'tokens', 'text-to-tokens', 'Lesson 1', 'Text in, integers out', { scene: 'learning', alt: 'Books under a lamp.' }),
+    X.tokens,
     predict('q-predict-roundtrip', 'text-to-tokens', 'tokens', 'You encode a paragraph into tokens, then decode the tokens. What comes back?',
       ['Exactly the same text', 'The text, minus punctuation', 'A summary of the text', 'Lowercase text'],
       'Exactly the same text',
       'Byte pair encoding is reversible and lossless: decode gives back the very text you encoded.',
       't-f3', [A.tiktoken.url]),
-    X.tokens,
     watch('text-to-tokens', 'tokens', L(350, 896), 'Go deeper, watch: tokenization by example', 'Tokenization in a web page that colors each token, and the odd places it splits.'),
     eraCheck('tokens', 'check-text-to-tokens', 'Check: text in, integers out'),
     // ---- lesson 2
     chapter('ch-bytes', 'bytes', 'bytes', 'Lesson 2', 'Bytes first: UTF-8', { scene: 'data-cloud', alt: 'Linked points.' }),
+    X.bytes,
     estimate('q-hangul-bytes', 'bytes', 'bytes', 'The Korean greeting 안녕하세요 is 5 characters. How many bytes is it in UTF-8?', {
       range: [0, 30], unit: 'number', format: 'plain', answer: 15, tolerance: { kind: 'abs', full: 0, half: 5 },
-      reveal: '15 bytes. In UTF-8, each character is encoded as a sequence of 1 to 4 bytes, and each of these characters takes 3. A byte-level tokenizer starts from all 15.', factId: 't-f5', title: 'Estimate it',
+      reveal: '15 bytes. In UTF-8, each character is encoded as a sequence of 1 to 4 bytes, and each of these characters takes 3. A byte-level tokenizer starts from all 15.', factId: 't-f5', title: 'Estimate it', derive: true,
     }),
-    X.bytes,
     watch('bytes', 'bytes', L(896, 1367), 'Go deeper, watch: Unicode and its byte encodings', 'Strings in Python, Unicode code points, and the byte encodings: ASCII, UTF-8, UTF-16, UTF-32.'),
     eraCheck('bytes', 'check-bytes', 'Check: bytes first'),
     // ---- lesson 3
     chapter('ch-pairs', 'merge', 'pair-counts', 'Lesson 3', 'Count the pairs, merge the most common', { scene: 'team-meeting', alt: 'A table of people.' }),
+    X.pairs,
     predict('q-predict-first-merge', 'pair-counts', 'merge', 'In "aaabdaaabac", which pair of neighbors appears most often, so becomes the first merge?',
       ['a then a', 'a then b', 'b then a', 'a then c'],
       'a then a',
       'a, a appears 4 times (aaa twice gives two pairs each), a, b twice, the rest once: training takes the highest count.',
       't-f12', [A.base.url]),
-    X.pairs,
     watch('pair-counts', 'merge', L(1430, 2098), 'Go deeper, watch: the BPE algorithm, counting and merging', 'A walk through byte pair encoding, then counting consecutive pairs and merging the most common one.'),
     eraCheck('merge', 'check-pairs', 'Check: count and merge'),
     // ---- lesson 4
     chapter('ch-train', 'train', 'training', 'Lesson 4', 'Train: merge, mint, repeat', { scene: 'city-skyline', alt: 'A skyline.' }),
+    X.train,
     estimate('q-gpt4-merges', 'training', 'train', 'A vocabulary of about 100K reproduces GPT-4\'s tokenizer. About how many of those tokens are merges?', {
       scale: 'log', range: [1e2, 1e6], unit: 'number', format: 'count', answer: 99744, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
-      reveal: 'All but the first 256: 100,000 - 256 = 99,744 merges, each found by one pass of the loop.', factId: 't-f36', title: 'Estimate it',
+      reveal: 'All but the first 256: 100,000 - 256 = 99,744 merges, each found by one pass of the loop.', factId: 't-f36', title: 'Estimate it', needs: ['t-f15'], derive: true,
     }),
-    X.train,
     watch('training', 'train', L(2098, 2360), 'Go deeper, watch: the training loop and the compression ratio', 'Adding the loop that keeps merging, and how much shorter the token list gets.'),
     eraCheck('train', 'check-training', 'Check: train'),
     // ---- lesson 5
     chapter('ch-codec', 'codec', 'encode-decode', 'Lesson 5', 'Encode and decode', { scene: 'road-ahead', alt: 'A road ahead.' }),
+    X.codec,
     predict('q-predict-replace', 'encode-decode', 'codec', 'Decode reads the joined bytes with errors="replace". Why might a list of tokens not be valid UTF-8?',
       ['A token can hold part of a character', 'Tokens are always valid UTF-8', 'Merges remove bytes', 'Special tokens are not bytes'],
       'A token can hold part of a character',
       'Merges work on bytes, not characters, so a token can end halfway through a multi-byte character. Replacing bad bytes keeps decode from failing.',
       't-f20', [A.basic.url]),
-    X.codec,
     watch('encode-decode', 'codec', L(2567, 3456), 'Go deeper, watch: decoding tokens, then encoding strings', 'Decoding tokens back to a string, then encoding a string into tokens with the learned merges.'),
     eraCheck('codec', 'check-encode-decode', 'Check: encode and decode'),
     // ---- lesson 6
     chapter('ch-split', 'split', 'split-and-special', 'Lesson 6', 'Split first, and special tokens', { scene: 'civic-building', alt: 'A building with marked doors.' }),
+    X.split,
     estimate('q-gpt4-count', 'split-and-special', 'split', 'GPT-4\'s tokenizer reads "hello123!!!? (안녕하세요!) 😉": 23 characters. How many tokens does it make?', {
       range: [0, 40], unit: 'number', format: 'plain', answer: 12, tolerance: { kind: 'abs', full: 0, half: 4 },
       reveal: '12 tokens, minbpe\'s and tiktoken\'s alike: whole words and digit runs merge well; the Korean and the emoji take several tokens each.', factId: 't-f27', title: 'Estimate it',
     }),
-    X.split,
     watch('split-and-special', 'split', L(3456, 4298), 'Go deeper, watch: regex patterns that force splits', 'The GPT-2 regex that splits text by category before any merge, tried on examples.'),
     eraCheck('split', 'check-split-and-special', 'Check: split first, and special tokens'),
     // ---- lesson 7
@@ -182,7 +200,7 @@ export function tokenizerScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: `Code adapted from minbpe (${MINBPE_REPO}), ${MINBPE_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: AUTHOR, license: 'MIT', url: MIT_LICENSE_URL },
       { what: `Lecture by ${AUTHOR}, embedded with YouTube's own player and never copied. ${NOT_ENDORSED}`, who: AUTHOR, license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },

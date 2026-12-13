@@ -11,9 +11,25 @@
 import { estimate, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { AUTHOR, EXCERPTS, LECTURES, MIT_LICENSE_URL, MIT_NOTICE, NANOGPT_COPYRIGHT, NANOGPT_MODEL, NANOGPT_PREPARE, NANOGPT_REPO, NANOGPT_TRAIN, NOT_ENDORSED, VERIFIED, segment } from './ai-code.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
 export const QUICK_RUN = Object.freeze(['ch-open', 'x-next-character', 'c-check-next-character', 'x-baseline', 'c-check-baseline', 'x-weighted-average'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-next-character': ['g-f1', 'g-f2', 'g-f4', 'g-f5', 'g-f37'],
+  'x-baseline': ['g-f6', 'g-f7', 'g-f8'],
+  'x-weighted-average': ['g-f9', 'g-f10', 'g-f11', 'g-f12'],
+  'x-self-attention': ['g-f13', 'g-f14', 'g-f15', 'g-f16', 'g-f38'],
+  'x-transformer-block': ['g-f18', 'g-f19', 'g-f20', 'g-f21', 'g-f22', 'g-f39', 'g-f40'],
+  'x-scale-up': ['g-f24', 'g-f26', 'g-f27', 'g-f41', 'g-f28'],
+  'x-to-chatgpt': ['g-f31', 'g-f32', 'g-f33', 'g-f34', 'g-f35'],
+})
 
 /** The papers the course cites (arXiv abstract pages; the attention paper's HTML for the words inside it). */
 export const PAPERS = Object.freeze({
@@ -77,6 +93,8 @@ export function gptScript(path) {
       ...notes('weighted-average'),
       code: { ...EXCERPTS.ngAttend, caption: 'Scores from queries and keys, the mask fills the future with minus infinity, a softmax turns what is left into weights, and the output is those weights times the values.' },
       buildsOn: [{ id: 'x-baseline', label: 'Beyond one step back' }],
+      // what the softmax guess after this room asks: the weights add up to 1
+      keyFacts: ['A softmax turns scores into weights that add up to 1, so the output is a weighted average of the values.'],
     }),
     selfAttention: exhibit('self-attention', 'self-attention', lesson('self-attention').title, '1:02:00', 'team-meeting', 'A table of people: each asks, each answers, each shares.', [A.model, A.attention], {
       ...notes('self-attention'),
@@ -107,11 +125,11 @@ export function gptScript(path) {
     spectrum('q-start-confidence', 'next-character', 'opening', 'Before we start: how well could you explain what a transformer block does?', ['Not at all', 'Line by line'], { title: 'How sure are you?' }),
     // ---- lesson 1
     chapter('ch-data', 'data', 'next-character', 'Lesson 1', 'Predict the next character', { scene: 'learning', alt: 'Books under a lamp.' }),
+    X.data,
     estimate('q-text-size', 'next-character', 'data', 'How many characters long is the tiny Shakespeare text?', {
       scale: 'log', range: [1e4, 1e8], unit: 'number', format: 'count', answer: 1115394, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       reveal: '1,115,394 characters, about 1 MB: small enough to train on in minutes.', factId: 'g-f2', title: 'Estimate it',
     }),
-    X.data,
     segment('next-character', 'data', L(472, 1331), 'Go deeper, watch: the data, tokenization and batches', 'Reading the data, character tokenization, the train and validation split, and batches.'),
     eraCheck('data', 'check-next-character', 'Check: predict the next character'),
     // ---- lesson 2
@@ -122,41 +140,41 @@ export function gptScript(path) {
     eraCheck('baseline', 'check-baseline', 'Check: the bar to beat'),
     // ---- lesson 3
     chapter('ch-average', 'average', 'weighted-average', 'Lesson 3', 'Attention is a weighted average', { scene: 'data-cloud', alt: 'Linked points.' }),
+    X.average,
     predict('q-predict-softmax', 'weighted-average', 'average', 'After the mask and the softmax, the weights one position gives to the positions it may see add up to what?',
       ['1', '0', 'The number of positions', 'It depends on the text'],
       '1',
       'A softmax turns scores into weights that add up to 1, so the output is a true weighted average of the values. Masked positions get weight 0.',
       'g-f12', [A.attention.url]),
-    X.average,
     segment('weighted-average', 'average', L(2533, 3618), 'Go deeper, watch: three versions of averaging the past', 'Averaging past context with loops, with a matrix multiply, then with a softmax. The author corrects himself at 0:57:00: tokens from the future cannot communicate.'),
     eraCheck('average', 'check-weighted-average', 'Check: attention is a weighted average'),
     // ---- lesson 4
     chapter('ch-self-attention', 'self-attention', 'self-attention', 'Lesson 4', 'Self-attention', { scene: 'team-meeting', alt: 'A table of people.' }),
+    X.selfAttention,
     predict('q-predict-scale', 'self-attention', 'self-attention', 'Without the 1 over square root of head size scaling, with a large head size, what happens to the softmax?',
       ['It gets very peaked, with tiny gradients', 'It spreads out evenly', 'Nothing changes', 'It gives negative weights'],
       'It gets very peaked, with tiny gradients',
       'Large dot products push the softmax toward one position, into regions with extremely small gradients. Scaling keeps it soft enough to learn.',
       'g-f15', [A.attention.url]),
-    X.selfAttention,
     segment('self-attention', 'self-attention', L(3618, 4751), 'Go deeper, watch: positional encoding and self-attention', 'Positional encoding, self-attention itself, and six notes on it, ending with why scores are divided by the square root of the head size.'),
     eraCheck('self-attention', 'check-self-attention', 'Check: self-attention'),
     // ---- lesson 5
     chapter('ch-block', 'block', 'transformer-block', 'Lesson 5', 'The transformer block', { scene: 'city-skyline', alt: 'A skyline.' }),
-    estimate('q-layernorm-params', 'transformer-block', 'block', 'Warm up: one LayerNorm at n_embd = 768 has a weight and a bias per channel. How many parameters?', {
-      range: [0, 4000], unit: 'number', format: 'count', answer: 1536, tolerance: { kind: 'abs', full: 50, half: 300 },
-      reveal: 'Each LayerNorm has a weight and a bias of size n_embd: 768 weights and 768 biases, 1,536. Now count a whole block.', factId: 'g-f21', title: 'Estimate it',
-    }),
     X.block,
+    estimate('q-layernorm-params', 'transformer-block', 'block', 'One LayerNorm at n_embd = 768 has a weight and a bias per channel. How many parameters?', {
+      range: [0, 4000], unit: 'number', format: 'count', answer: 1536, tolerance: { kind: 'abs', full: 50, half: 300 },
+      reveal: 'Each LayerNorm has a weight and a bias of size n_embd: 768 weights and 768 biases, 1,536. Now count a whole block.', factId: 'g-f21', title: 'Estimate it', derive: true,
+    }),
     segment('transformer-block', 'block', L(4751, 5869), 'Go deeper, watch: multi-head attention, feed-forward, residuals and layernorm', 'Multi-head attention, the feed-forward layer, residual connections and layernorm. A correction at 1:20:05: normalize by the head size.'),
     eraCheck('block', 'check-transformer-block', 'Check: the transformer block'),
     // ---- lesson 6
     chapter('ch-scale', 'scale', 'scale-up', 'Lesson 6', 'Scale it up and read nanoGPT', { scene: 'growth-summit', alt: 'A path to a summit.' }),
+    X.scale,
     predict('q-predict-vocab', 'scale-up', 'scale', 'GPT-2\'s vocabulary has 50,257 tokens, but nanoGPT\'s config says 50,304. Why the extra 47?',
       ['Padded to a multiple of 64 for speed', 'Extra special tokens', 'A typo in the config', 'Room for new words later'],
       'Padded to a multiple of 64 for speed',
       'The config\'s own comment: padded up to the nearest multiple of 64 for efficiency.',
       'g-f24', [A.model.url]),
-    X.scale,
     segment('scale-up', 'scale', L(5869, 6533), 'Go deeper, watch: scaling up, and a walk through nanoGPT', 'Scaling the model up with dropout, encoder and decoder blocks, and a quick walk through nanoGPT at 1:46:22.'),
     eraCheck('scale', 'check-scale-up', 'Check: scale it up'),
     // ---- lesson 7
@@ -178,7 +196,7 @@ export function gptScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: `Code adapted from nanoGPT (${NANOGPT_REPO}), ${NANOGPT_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: AUTHOR, license: 'MIT', url: MIT_LICENSE_URL },
       { what: `Lecture by ${AUTHOR}, embedded with YouTube's own player and never copied. ${NOT_ENDORSED}`, who: AUTHOR, license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },
