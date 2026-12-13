@@ -47,6 +47,7 @@ import { storedIntent } from '../../../api/common/chat-intents/index.mjs'
 import { facilitationContext } from '../../../api/client/chatFacilitation.js'
 import RoutedIntentCard, { useCardHost } from '../chat-cards/RoutedIntentCard.jsx'
 import { revealSuggestion } from '../AgentPresenceListener'
+import { focusChatBox } from '../presence/agentDetailsFocus.mjs'
 
 const LibraryView = lazy(loadLibrary)
 const LibraryCards = lazy(() => loadLibrary().then(m => ({ default: m.LibraryCards })))
@@ -204,16 +205,14 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (!chatWith?.agentId) return
     setReplyingTo(chatWith.agentId)
     setChatWith(null)
-    requestAnimationFrame(() => input.current?.focus())
-    // the agent's details close as this opens, and their popover gives focus back to the chip once it has gone (r2w2-1213
-    // walk: the box lost focus at about 440 ms): the box takes it again after that
-    // (kept in a ref and cleared only on unmount: setChatWith(null) above re-runs this effect at once, and a cleanup here
-    // cancelled the retry 7 ms after it was set; r2w2-1213 re-walk)
-    clearTimeout(refocus.current)
-    refocus.current = setTimeout(() => { if (document.activeElement !== input.current) input.current?.focus() }, 600)
+    // the box takes focus and keeps it while the agent's details close: once their popover has gone, never a gap on the
+    // page body (focusChatBox; r2w3-1213 walk B: body from ~180 to ~600 ms with the old 600 ms retry)
+    // (kept in a ref and stopped only on unmount: setChatWith(null) above re-runs this effect at once, and a cleanup here
+    // would stop it 7 ms after it started; r2w2-1213 re-walk)
+    requestAnimationFrame(() => { holdFocus.current?.(); holdFocus.current = focusChatBox(() => input.current) })
   }, [chatWith?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
-  const refocus = useRef(null)
-  useEffect(() => () => clearTimeout(refocus.current), [])
+  const holdFocus = useRef(null)
+  useEffect(() => () => holdFocus.current?.(), [])
   const locked = board.saving
   const stale = Boolean(preview && preview.revision !== revision)
   // A drawing proposal is made against the slate's notes as they were when it was asked for. Once

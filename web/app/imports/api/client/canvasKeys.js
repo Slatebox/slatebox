@@ -11,8 +11,12 @@
  * What keeps the keyboard: a field a person types in, anything in a dialog, a menu or list
  * while it is open, the conversation, the slate settings, and any other part of the page that works with the keys
  * itself. A control reached with the keyboard (Tab, the arrows, Enter, Space) keeps it too, so
- * nothing changes for a person who does not use a pointer.
+ * nothing changes for a person who does not use a pointer. So does a control a menu gives the keyboard back to when it
+ * is closed with Escape (a key, so a keyboard return), and one a part of the page gave focus back to on purpose as it
+ * closed (returnFocus in focusReturn.mjs: the agent details, closed with a click outside).
  */
+import { clearReturnedFocus, focusWasReturnedTo } from './focusReturn.mjs'
+
 const typing = [
   'input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"])' +
     ':not([type="file"]):not([type="submit"]):not([type="reset"]):not([type="image"])',
@@ -34,8 +38,9 @@ const pressedControls = [
 const tools = '.MuiDrawer-root, .sb-board-toolbar'
 // Elsewhere, parts of a page that are worked with the arrows, Home and End themselves.
 const worksWithKeys = '[role="slider"], [role="spinbutton"], [role="listbox"], [role="tree"], [role="grid"], [role="menu"], [role="menubar"], [role="application"]'
-// Keys that move the keyboard on purpose or work the control it is on.
-const steering = new Set(['Tab', 'Enter', ' ', 'Spacebar', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'])
+// Keys that move the keyboard on purpose or work the control it is on. Escape closes a menu or a dialog, which gives the
+// keyboard back to the control that opened it: a keyboard return, so that control keeps it (r2w3-1213 walk B).
+const steering = new Set(['Escape', 'Tab', 'Enter', ' ', 'Spacebar', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'])
 
 /** Whether the keyboard should stay on `element` once a press has left it there. */
 export function keepsKeyboard(element, canvas) {
@@ -60,7 +65,8 @@ export function watchCanvasKeys(canvas) {
   let byPointer = false
   let pressed = false
   // A press opened a menu or a dialog, which has the keyboard until it closes. However it closes
-  // (a choice, Escape, its own button), the keyboard then comes back to the control that opened it.
+  // (a choice, Escape, its own button), the keyboard then comes back to the control that opened it, and is handed back
+  // from there unless it was closed with Escape (a key) or gave focus back on purpose (returnFocus).
   let lent = false
   let timer = 0
   let looks = 0
@@ -75,6 +81,8 @@ export function watchCanvasKeys(canvas) {
     }
     const active = document.activeElement
     lent = Boolean(active?.closest?.(dialogs))
+    // Given back on purpose as something closed (returnFocus): it stays there.
+    if (focusWasReturnedTo(active)) return
     if (!keepsKeyboard(active, area)) active.blur()
   }
   const soon = () => {
@@ -82,7 +90,7 @@ export function watchCanvasKeys(canvas) {
     looks = 0
     timer = setTimeout(look, 0)
   }
-  const down = () => { byPointer = true; pressed = true }
+  const down = () => { byPointer = true; pressed = true; clearReturnedFocus() }
   const up = () => { pressed = false; if (byPointer) soon() }
   const key = event => { if (steering.has(event.key)) { byPointer = false; lent = false; clearTimeout(timer) } }
   // Focus that moves by itself is looked at only when a menu or dialog is giving the keyboard

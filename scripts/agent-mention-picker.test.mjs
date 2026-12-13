@@ -112,15 +112,17 @@ test('a board slate\'s Ask Slatebox routes @name and its chip\'s Ask in chat to 
   assert.match(workshop, /const mentionList = mentionItems\(agents, \{ replyingTo: replying\?\.agentId \?\? null \}\)/)
   assert.match(workshop, /<ConversationComposer [^\n]*\n\s+mentions=\{mentionList\.length \? \{ items: mentionList, invite: null \} : null\}/)
   // Ask in chat: replying to that agent, the box focused, the request taken once
-  assert.match(workshop, /const \[chatWith, setChatWith\] = useAtom\(openChatWithAtom\)\n\s+useEffect\(\(\) => \{\n\s+if \(!chatWith\?\.agentId\) return\n\s+setReplyingTo\(chatWith\.agentId\)\n\s+setChatWith\(null\)\n\s+requestAnimationFrame\(\(\) => input\.current\?\.focus\(\)\)/)
-  // and again once the details' popover has given focus back to the chip (r2w2-1213 walk: the box lost it at ~440 ms)
+  assert.match(workshop, /const \[chatWith, setChatWith\] = useAtom\(openChatWithAtom\)\n\s+useEffect\(\(\) => \{\n\s+if \(!chatWith\?\.agentId\) return\n\s+setReplyingTo\(chatWith\.agentId\)\n\s+setChatWith\(null\)\n/)
+  // and keeps it while the details' popover closes, with no gap on the page body (r2w3-1213 walk B: the old 600 ms retry
+  // left it on the body from ~180 to ~600 ms; focusChatBox, in a real popover: agent-details-focus.test.mjs)
   for (const [name, src] of [['workshop', workshop], ['native', native]]) {
-    assert.match(src, /refocus\.current ?= ?setTimeout\(\(\) ?=> ?\{ ?if ?\(document\.activeElement ?!== ?input\.current\) input\.current\?\.focus\(\) ?\}, ?600\)/, name)
-    // the effect clears its own chatWith, which re-runs it: a cleanup there cancelled the retry at once (r2w2-1213 re-walk),
-    // so the timer is cleared only on unmount
+    assert.match(src, /requestAnimationFrame\(\(\) ?=> ?\{ ?holdFocus\.current\?\.\(\); ?holdFocus\.current ?= ?focusChatBox\(\(\) ?=> ?input\.current\) ?\}\)/, name)
+    // the effect clears its own chatWith, which re-runs it: a cleanup there stopped the hold at once (r2w2-1213 re-walk),
+    // so it is stopped only on unmount
     const effect = src.slice(src.indexOf('useAtom(openChatWithAtom)'), src.indexOf('}, [chatWith?.nonce])'))
     assert.doesNotMatch(effect, /return \(\) =>/, name + ': no cleanup in the chatWith effect')
-    assert.match(src, /useEffect\(\(\) => \(\) => clearTimeout\(refocus\.current\), \[\]\)/, name)
+    assert.match(src, /useEffect\(\(\) => \(\) => holdFocus\.current\?\.\(\), \[\]\)/, name)
+    assert.match(src, /import \{ ?focusChatBox ?\} from '\.\.?\/(\.\.\/)?presence\/agentDetailsFocus\.mjs'/, name)
   }
   // the message goes to the agent before any board edit, drawing or routed card; the agent's own example never does
   const route = workshop.indexOf('const route = routeMessage(said, { agents, replyingTo })')

@@ -53,6 +53,7 @@ import {cardForPending,pressCard,startIntent} from '../../api/common/chat-intent
 import {facilitationContext} from '../../api/client/chatFacilitation.js'
 import ChatCard from './chat-cards/facilitation-cards.jsx'
 import {slateCarriesFacts} from './infographics/factsModel.mjs'
+import {focusChatBox} from './presence/agentDetailsFocus.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -217,16 +218,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(!chatWith?.agentId) return
     setReplyingTo(chatWith.agentId)
     setChatWith(null)
-    requestAnimationFrame(()=>input.current?.focus())
-    // the agent's details close as this opens, and their popover gives focus back to the chip once it has gone (r2w2-1213
-    // walk: the box lost focus at about 440 ms): the box takes it again after that
-    // (kept in a ref and cleared only on unmount: setChatWith(null) above re-runs this effect at once, and a cleanup here
-    // cancelled the retry 7 ms after it was set; r2w2-1213 re-walk)
-    clearTimeout(refocus.current)
-    refocus.current=setTimeout(()=>{if(document.activeElement!==input.current) input.current?.focus()},600)
+    // the box takes focus and keeps it while the agent's details close: once their popover has gone, never a gap on the
+    // page body (focusChatBox; r2w3-1213 walk B: body from ~180 to ~600 ms with the old 600 ms retry)
+    // (kept in a ref and stopped only on unmount: setChatWith(null) above re-runs this effect at once, and a cleanup here
+    // would stop it 7 ms after it started; r2w2-1213 re-walk)
+    requestAnimationFrame(()=>{holdFocus.current?.();holdFocus.current=focusChatBox(()=>input.current)})
   }, [chatWith?.nonce])
-  const refocus=useRef(null)
-  useEffect(() => () => clearTimeout(refocus.current), [])
+  const holdFocus=useRef(null)
+  useEffect(() => () => holdFocus.current?.(), [])
   // What Slatebox's AI is told of the conversation: its own turns, and an agent's as what this page
   // knows for certain ("GitHub was asked this and suggested 2 notes"), so "make notes about those"
   // has something to point at. Never the agent's own words: they were written from an outside

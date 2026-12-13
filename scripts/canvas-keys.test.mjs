@@ -155,3 +155,43 @@ test('watchCanvasKeys: with no canvas on the page nothing is blurred', async () 
   await press($('plain'))
   assert.equal(document.activeElement, $('plain'))
 })
+
+// r2w3-1213 walk B: a menu opened by a press and closed with Escape gives the keyboard back to its control, and the
+// pointer rule then blurred it (~244 ms later), leaving it on the page body. Escape is a key: a keyboard return keeps it.
+test('watchCanvasKeys: a menu opened by a press and closed with Escape leaves the keyboard on the control that opened it', async () => {
+  stop = keys.watchCanvasKeys(canvas)
+  const menu = document.createElement('div')
+  menu.className = 'MuiPopover-root'
+  document.body.append(menu)
+  await press($('plain'))
+  const item = document.createElement('button')
+  menu.append(item)
+  item.focus()
+  fire(item, 'keydown', { key: 'Escape' })
+  menu.remove()
+  $('plain').focus()
+  await settle(300)
+  assert.equal(document.activeElement, $('plain'))
+})
+
+// Focus a part of the page gives back on purpose as it closes (returnFocus: the agent details, closed with a click
+// outside) stays where it was given; the next press clears that, and the pointer rule applies again.
+test('watchCanvasKeys: focus given back with returnFocus stays; the next press hands the keyboard back as before', async () => {
+  const { returnFocus } = await import('../web/app/imports/api/client/focusReturn.mjs')
+  stop = keys.watchCanvasKeys(canvas)
+  const menu = document.createElement('div')
+  menu.className = 'MuiPopover-root'
+  document.body.append(menu)
+  await press($('plain'))
+  // a click outside closes it, and it gives focus back on purpose
+  fire(menu, 'pointerdown')
+  fire(menu, 'pointerup')
+  fire(menu, 'click')
+  menu.remove()
+  assert.equal(returnFocus($('plain')), true)
+  await settle(300)
+  assert.equal(document.activeElement, $('plain'), 'given back: it stays')
+  await press($('plain'))
+  assert.equal(document.activeElement, document.body, 'pressed again: handed back')
+  assert.equal(returnFocus(null), false)
+})

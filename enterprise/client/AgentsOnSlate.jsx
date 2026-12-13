@@ -35,6 +35,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { McpConnections } from './collections'
 import InviteWalkthrough from './InviteWalkthrough'
+import { rememberRemovedAgentCard } from '/imports/ui/components/presence/removedAgentCards.mjs'
 import { agentColor, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, removedIntegrationsAtom, rosterExtrasAtom } from '/imports/ui/components/agentPresenceAtoms.mjs'
 import { askableAgentsAtom, conversationOpen, openChatWithAtom } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
@@ -394,11 +395,15 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
     }
   }
   // Removed: its chip and pointer leave this page at once, even during its join greeting (useAgentPresence), and so
-  // does Ask Slatebox's "Show <agent> in your menus?" card for it (ChatPlaceSuggestions, placeCardsShown).
+  // does Ask Slatebox's "Show <agent> in your menus?" card for it (ChatPlaceSuggestions, placeCardsShown), after a reload too.
   const remove = () => Meteor.callAsync('connectors.disconnect', { connectionId: c._id })
     .then(() => {
       if (c.agentId) setRemoved((ids) => (ids.includes(c.agentId) ? ids : [...ids, c.agentId]))
-      if (c.integrationId) setRemovedIntegrations((ids) => (ids.includes(c.integrationId) ? ids : [...ids, c.integrationId]))
+      if (c.integrationId) {
+        setRemovedIntegrations((ids) => (ids.includes(c.integrationId) ? ids : [...ids, c.integrationId]))
+        // and stays gone after a reload, until it is invited again (r2w3-1213 walk B)
+        rememberRemovedAgentCard(Meteor.userId(), c.integrationId)
+      }
     })
     .catch((e) => setNote(errorText(e)))
   const changeSees = (sees) => {
