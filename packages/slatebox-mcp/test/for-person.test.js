@@ -147,3 +147,19 @@ test("the README says how to run Slatebox yourself: npx slatebox install, npx sl
   assert.match(readme, /docker run -d --name slatebox -p 7070:7070 -v slatebox-data:\/data ghcr\.io\/slatebox\/slatebox/);
   assert.match(readme, /show_slate/);
 });
+
+test("a saved slate that also names a quick run keeps both says: the slate's own, and the quick run's beside it", () => {
+  for (const surface of [local, hosted]) {
+    const both = cases[cases.length - 1];
+    const next = surface.forPerson(both, { origin: ORIGIN });
+    const slateOnly = surface.forPerson(cases[0], { origin: ORIGIN });
+    assert.equal(next.say, slateOnly.say, "the saved slate's say is not overwritten");
+    assert.equal(next.quickRunSay, local.QUICK_RUN_SAY);
+    assert.deepEqual(next.quickRuns, [`${ORIGIN}/library/e/play?run=quick`]);
+    const lines = surface.forPersonLines(next);
+    assert.ok(lines.includes(`say: ${slateOnly.say}`), lines.join("\n"));
+    assert.ok(lines.includes(`say: ${local.QUICK_RUN_SAY}`), lines.join("\n"));
+    const readOnly = surface.forPerson(cases[6], { origin: ORIGIN });
+    assert.equal(readOnly.say, local.QUICK_RUN_SAY, "a read naming quick runs says the quick run's line");
+  }
+});
