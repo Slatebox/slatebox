@@ -64,6 +64,12 @@ const io = {
     const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: SIGNUP_FIELDS })
     return user ? signupKeysOf(user) : []
   },
+  // the library courses an account started and the stops it reached (funnel-core.mjs catchUpCourses): read only, by
+  // the enrollments' indexed userId and guestId; the learn side is read when called (it imports this file)
+  async courseReached(userId) {
+    const { learn } = await import('../learn/meteor.js')
+    return learn.enrollments?.reachedStops ? learn.enrollments.reachedStops(userId) : []
+  },
   // what an account has done so far: read only, by indexed fields, one row each at most
   async state(userId) {
     const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, 'pro.status': 1 } })

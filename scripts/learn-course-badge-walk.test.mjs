@@ -301,6 +301,47 @@ test('growth: course-stop at each mark of different stops reached, once each, ne
   assert.equal(g.events('course-stop').length, before)
 })
 
+// 2026-12-13 (PROD): a guest is made when a visitor presses Start and opens its first stops at once; the page's report
+// that makes the account's people row comes a moment later, and a step for an account with no row is not counted. A
+// learner who opened 8 stops was counted from stop 7, and most had no course-start or course-stop at all. The report
+// that makes the row now catches up (funnel-core.mjs catchUpCourses, enrollments reachedStops).
+test('growth: a guest who opens stops before its people row exists is caught up when the row is made, once each', async () => {
+  const stores = { events: memory(), days: memory(), people: memory() }
+  let w = null
+  const accounts = { gina: { createdAt: new Date(), isAnonymous: true } }
+  const recorder = createGrowthFunnel({
+    ...stores, on: () => true, log: { warn() {} },
+    io: { account: async (id) => accounts[id] ?? null, state: async () => null, courseReached: (id) => w.svc.reachedStops(id) },
+  })
+  const calls = []
+  w = await world({ funnel: (accountId, step, kind) => { calls.push(recorder.step({ userId: accountId, step, kind })) } })
+  const events = (step) => [...stores.events.rows.values()].filter((r) => r.step === step)
+  const gina = { kind: 'guest', userId: 'gina' }
+  const state = await w.svc.enroll(gina, { itemId: AI.slug })
+  const tour = state.slates.tour
+  const save = courseSaver({ call: (input) => w.svc.step(gina, input), itemId: ITEM, tour, stepIds: state.script.steps.map((s) => s.id) })
+  for (let i = 0; i < 6; i += 1) await save(i)
+  await Promise.all(calls)
+  assert.equal(events('course-start').length + events('course-stop').length, 0, 'no people row yet: nothing counted (the PROD loss)')
+  assert.deepEqual(await w.svc.reachedStops('gina'), [{ itemId: ITEM, stops: 6 }])
+  // the page's report with the guest's id makes the row: the start and stops 1 to 6 are counted then
+  const since = new Date().toISOString().slice(0, 10)
+  const out = await recorder.visit({ userId: 'gina', input: { source: 'chatgpt.com', first: true, since } })
+  assert.deepEqual(events('course-start').map((r) => [r.kind, r.source]), [[ITEM, 'chatgpt.com']])
+  assert.deepEqual(events('course-stop').map((r) => r.kind), ['stop-1', 'stop-2', 'stop-3', 'stop-4', 'stop-5', 'stop-6'])
+  assert.ok(out.counted.includes('course-stop'))
+  // from now on the server counts each new stop as it is opened; a later report counts nothing twice
+  await save(6)
+  await save(7)
+  await Promise.all(calls)
+  await recorder.visit({ userId: 'gina', input: { source: 'chatgpt.com', first: false, since } })
+  assert.deepEqual(events('course-stop').map((r) => r.kind), ['stop-1', 'stop-2', 'stop-3', 'stop-4', 'stop-5', 'stop-6', 'stop-7', 'stop-8'])
+  assert.equal(events('course-start').length, 1)
+  // an account with no enrollments, or one that cannot be read, reports as before
+  assert.deepEqual(await w.svc.reachedStops('nobody'), [])
+  assert.deepEqual(await w.svc.reachedStops(''), [])
+})
+
 test('growth: a recorder that throws or fails never stops the course', async () => {
   for (const funnel of [() => { throw new Error('down') }, async () => { throw new Error('down') }]) {
     const w = await world({ funnel, onIssued: () => { throw new Error('down') } })

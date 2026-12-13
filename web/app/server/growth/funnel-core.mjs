@@ -36,7 +36,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, COURSE_QUICK_STEPS, COURSE_STOP_STEPS, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, COURSE_QUICK_STEPS, COURSE_STOP_STEPS, COURSE_STOP_MARKS, PROJECT_COURSE_KIND, courseStopReport, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
@@ -145,7 +145,9 @@ export function readVisit(input) {
  * stores: { events, days, people } (raw Mongo collections)
  * io: { account(userId) -> { createdAt, isAnonymous } | null, state(userId) -> { slate, share, invite, activated, paid: { kind: bool } },
  *       keepFirstTouch(userId, { source, campaign, day, probe? }) (optional), forgetFirstTouch(userId) (optional),
- *       signupKeys(userId) -> [hashed identity] (optional: without it, or with none, a sign-up counts once per account) }
+ *       signupKeys(userId) -> [hashed identity] (optional: without it, or with none, a sign-up counts once per account),
+ *       courseReached(userId) -> [{ itemId, stops }] (optional: the library courses the account has started and how many
+ *       different stops of each it has reached; see catchUpCourses) }
  * signups: the raw collection of sign-up identity rows (optional, see the top of this file).
  * on(): whether this server is Slatebox Cloud.
  */
@@ -419,6 +421,47 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     return counted
   }
 
+  /**
+   * The course steps an account reached before its people row existed (2026-12-13). A guest is made when a visitor
+   * presses Start, and the learner's first stops are opened at once; the page's report that makes the people row comes
+   * a moment later, and a step for an account with no row is not counted. On PROD a learner who opened 8 stops was
+   * counted from stop 7, and most learners had no course-start or course-stop at all, so the funnel could not show the
+   * step from stop 1 to stop 2. Read when a report comes in (at most once per recheckMs per account): each course the
+   * account started (course-start) and each stop mark it reached (course-stop), every one still kept once per account.
+   */
+  const caught = new Map()
+  async function catchUpCourses(person) {
+    if (typeof io.courseReached !== 'function' || person.source === EXISTING) return []
+    const last = caught.get(person._id)
+    if (last !== undefined && now() - last < recheckMs) return []
+    caught.delete(person._id)
+    caught.set(person._id, now())
+    if (caught.size > remembered) caught.delete(caught.keys().next().value)
+    let list
+    try {
+      list = await io.courseReached(person._id)
+    } catch (error) {
+      log.warn?.(`growth: course catch-up not read (${error?.message})`)
+      return []
+    }
+    const marked = person.steps || {}
+    const counted = []
+    for (const entry of Array.isArray(list) ? list.slice(0, 50) : []) {
+      const course = courseStepKind(entry?.itemId)
+      if (!course || course === PROJECT_COURSE_KIND) continue
+      if (!marked[courseMark('course-start', course)] && (await reach(person, 'course-start', course))) counted.push('course-start')
+      const stops = Math.floor(Number(entry.stops) || 0)
+      for (const n of COURSE_STOP_MARKS) {
+        if (n > stops) break
+        const report = courseStopReport(course, n)
+        const stop = report && readCourseStop(report)
+        if (!stop || marked[courseMark('course-stop', stop.mark)]) continue
+        if (await reach(person, 'course-stop', report)) counted.push('course-stop')
+      }
+    }
+    return counted
+  }
+
   const safely = (fn, fallback) => async (...args) => {
     try {
       return await fn(...args)
@@ -461,6 +504,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     if (report.first && (await reach(person, 'visit'))) counted.push('visit')
     if (report.human && (await reach(person, 'first-input'))) counted.push('first-input')
     counted.push(...(await reconcile(person, account)))
+    counted.push(...(await catchUpCourses(person)))
     return { counted }
   }
 

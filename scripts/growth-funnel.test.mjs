@@ -752,6 +752,36 @@ test('course stops: once per account, course and mark, under the account\'s sour
   }
 })
 
+test('course catch-up: the report that makes a people row counts the course steps reached before it, once, never for an older account', async () => {
+  const reached = { g1: [{ itemId: 'ai-2010-2026', stops: 3 }, { itemId: PROJECT_COURSE_KIND, stops: 5 }, { itemId: 'bad id!', stops: 2 }], old: [{ itemId: 'ai-2010-2026', stops: 4 }] }
+  let reads = 0
+  const t = setup({ accounts: { g1: { createdAt: new Date(T0), isAnonymous: true }, old: { createdAt: new Date(T0 - 400 * 864e5), isAnonymous: false }, boom: { createdAt: new Date(T0), isAnonymous: true } } })
+  const funnel = createGrowthFunnel({ ...t.stores, on: () => true, now: () => t.clock.at, log: { warn() {} },
+    io: { account: async (id) => t.accounts[id] ?? null, state: async () => ({ paid: {} }), courseReached: async (id) => { reads += 1; if (id === 'boom') throw new Error('down'); return reached[id] || [] } } })
+  const out = await funnel.visit({ userId: 'g1', input: { source: 'show-hn', first: true, since: '2026-11-27' } })
+  assert.deepEqual(out.counted.filter((c) => c.startsWith('course')), ['course-start', 'course-stop', 'course-stop', 'course-stop'])
+  assert.equal(t.count('course-stop', 'show-hn', 'stop-3'), 1)
+  assert.equal(t.count('course-start', 'show-hn', 'ai-2010-2026'), 1)
+  assert.equal(t.count('course-stop', 'show-hn', 'stop-4'), 0, 'a project course and an unclean id are never counted')
+  // read at most once per recheck per account
+  await funnel.visit({ userId: 'g1', input: { source: 'show-hn', first: false, since: '2026-11-27' } })
+  assert.equal(reads, 1)
+  // later, further on: only the new marks
+  reached.g1[0].stops = 5
+  t.clock.at += 11 * 60_000
+  const later = await funnel.visit({ userId: 'g1', input: { source: 'show-hn', first: false, since: '2026-11-27' } })
+  assert.deepEqual(later.counted.filter((c) => c.startsWith('course')), ['course-stop', 'course-stop'])
+  assert.equal(t.count('course-stop', 'show-hn', 'stop-1'), 1)
+  assert.equal(t.count('course-start', 'show-hn', 'ai-2010-2026'), 1)
+  // an account from before the funnel counts only what it pays: not read at all
+  const before = reads
+  await funnel.visit({ userId: 'old', input: { source: 'direct', first: true, since: '2026-11-27' } })
+  assert.equal(reads, before)
+  // a read that fails never loses the visit
+  const failed = await funnel.visit({ userId: 'boom', input: { source: 'direct', first: true, since: '2026-11-27' } })
+  assert.ok(failed.counted.includes('visit'))
+})
+
 test('course stops are hooked where a learner opens a stop (learn.courseStep), never for an agent', () => {
   const enrollments = read('web/app/server/learn/enrollments.mjs')
   assert.match(enrollments, /if \(event === 'open' && principal\.kind !== 'agent'\) countStops\(learner, item, reached\.before, reached\.after\)/)

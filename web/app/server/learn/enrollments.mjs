@@ -732,7 +732,34 @@ export function createEnrollments({
     return { learner, item, doc }
   }
 
+  /**
+   * The growth funnel's catch-up (funnel-core.mjs catchUpCourses, 2026-12-13): the library courses an account (a member,
+   * or a guest by its own id) has started, and how many different stops of each course's tour it has reached, counted
+   * as step counts them (seen ids that are stops of the tour). Read only, by the indexed userId and guestId: at most 50 enrollments.
+   * → [{ itemId, stops }]
+   */
+  async function reachedStops(accountId) {
+    if (typeof accountId !== 'string' || !accountId) return []
+    const cursor = enrollments.find({ $or: [{ userId: accountId }, { guestId: accountId }] }, { projection: { itemId: 1, version: 1, seen: 1 } })
+    const docs = (await (typeof cursor.limit === 'function' ? cursor.limit(50) : cursor).toArray()).slice(0, 50)
+    const out = []
+    for (const doc of docs) {
+      if (typeof doc?.itemId !== 'string') continue
+      let stops = 0
+      try {
+        const item = await items.findOne({ _id: doc.itemId })
+        if (item) {
+          const inTour = new Set(await orderOf(item, await versionOf(item, doc.version)))
+          stops = (doc.seen || []).filter((id) => inTour.has(id)).length
+        }
+      } catch { /* a course that can no longer be read: started, no stops */ }
+      out.push({ itemId: doc.itemId, stops })
+    }
+    return out
+  }
+
   return {
+    reachedStops,
     /**
      * learn.enroll: start (or pick up) a library course. Idempotent: an enrollment already made answers as it is.
      * latest: true moves an enrollment to the course's latest published version; an enrollment on a built-in version
