@@ -14,8 +14,8 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 // Restated (viewer-to-signup, 2026-12-13): a guest's Make this slate your own (on someone else's slate) right after the
 // guest's own save card, which never shows on the same slate.
 test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['guestSave', 'viewerCopy', 'together', 'teammate', 'live', 'recipes'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 6)
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'teammate', 'live', 'recipes'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 7)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
@@ -49,6 +49,7 @@ test('every corner item renders into the dock in its place; none keeps its own f
     'web/app/imports/ui/components/GuestSaveNudge.jsx': 'guestSave',
     'web/app/imports/ui/components/TeammateNudge.jsx': 'teammate',
     'web/app/imports/ui/components/ViewerCopyCard.jsx': 'viewerCopy',
+    'web/app/imports/ui/components/JoinerKeepCard.jsx': 'joinerKeep',
   }
   for (const [path, order] of Object.entries(items)) {
     const source = read(path)
@@ -210,9 +211,11 @@ test('the guest save card and its pill never ask for more than the dock gives th
 // Restated (viewer-to-signup, 2026-12-13): the viewer card is a growth card too, last, so it waits for any other.
 test('on a phone at most one growth card shows (guest save, then together, then teammate, then the viewer card); wide screens show all', async () => {
   const { GROWTH_CARDS, visibleCards } = await import('../web/app/imports/api/common/corner-dock.mjs')
-  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'together', 'teammate', 'viewerCopy'])
+  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy'])
   assert.deepEqual(visibleCards({ phone: true, cards: ['viewerCopy', 'together'] }), ['together'], 'the viewer card waits on a phone')
   assert.deepEqual(visibleCards({ phone: true, cards: ['viewerCopy', 'live'] }), ['viewerCopy', 'live'])
+  // the joiner's keep card (shared-link sign-up 2026-12-13) comes right after the save card, before the others
+  assert.deepEqual(visibleCards({ phone: true, cards: ['viewerCopy', 'together', 'joinerKeep'] }), ['joinerKeep'])
   const all = ['teammate', 'live', 'guestSave', 'together', 'recipes']
   const phone = visibleCards({ phone: true, cards: all })
   assert.equal(phone.filter((card) => GROWTH_CARDS.includes(card)).length, 1)

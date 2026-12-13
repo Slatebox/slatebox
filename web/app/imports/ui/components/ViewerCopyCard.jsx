@@ -33,6 +33,7 @@ import {
 import copySlate from '../../api/client/copySlate'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import usePhoneView from '../common/usePhoneView'
+import useDialogOpen from '../common/useDialogOpen'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { keepPendingViewer, reportViewer } from './viewerCopyReport'
 
@@ -95,7 +96,10 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
     return () => { clearInterval(timer); done.abort() }
   }, [eligible, engaged])
 
-  const showing = eligible && engaged
+  // It waits while a dialog is open (shared-link sign-up 2026-12-13: a TEST walk found it armed under a dialog's backdrop,
+  // where it could not be pressed): never drawn, said as shown or armed there.
+  const dialogUp = useDialogOpen(eligible && engaged)
+  const showing = eligible && engaged && !dialogUp
   // Shown: said once per slate in a tab (an account's is counted once anyway); armed a moment after it appears. On a phone
   // the dock keeps it hidden while another growth card is up (corner-dock.mjs GROWTH_CARDS): said and armed only once
   // it is really on the screen.

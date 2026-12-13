@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import {
-  PHONE_BANNER_KEY, PHONE_GATE_COPY, PHONE_CANVAS_WELCOME, bannerHiddenOn, dismissPhoneBanner, isPhoneView, phoneBanner, phoneViewStore, readPhoneView, subscribePhoneView,
-  PHONE_CANVAS_EDIT_WELCOME, PHONE_EDIT_KEY, PHONE_MODE_COPY, phoneCanvasMode, readPhoneEditing, writePhoneEditing,
+  PHONE_BANNER_KEY, PHONE_GATE_COPY, bannerHiddenOn, dismissPhoneBanner, isPhoneView, phoneBanner, phoneViewStore, readPhoneView, subscribePhoneView,
+  PHONE_EDIT_KEY, PHONE_MODE_COPY, phoneCanvasMode, readPhoneEditing, writePhoneEditing,
   PHONE_MORE_TOOLS, PHONE_NOTE_LIMITS, openMadeSlateEditing,
 } from '../web/app/imports/ui/common/phoneView.mjs'
 import { emptySlatesCopy } from '../web/app/imports/ui/common/emptySlates.mjs'
@@ -156,8 +156,8 @@ test('banner: dismissed stays dismissed; blocked storage still shows it and dism
 test('the phone copy says agent, never AI, and uses US spelling', () => {
   const banner = phoneBanner({ storage: memory() })
   const words = [banner.text, banner.editLine, ...banner.stores.map((s) => s.label),
-    PHONE_GATE_COPY.line, PHONE_GATE_COPY.kindLine, PHONE_GATE_COPY.action.label, PHONE_CANVAS_WELCOME, PHONE_MORE_TOOLS,
-    PHONE_CANVAS_EDIT_WELCOME, ...Object.values(PHONE_MODE_COPY), ui('components/PhoneModeButton.jsx'),
+    PHONE_GATE_COPY.line, PHONE_GATE_COPY.kindLine, PHONE_GATE_COPY.action.label, PHONE_MORE_TOOLS,
+    ...Object.values(PHONE_MODE_COPY), ui('components/PhoneModeButton.jsx'),
     ui('components/PhoneAppBanner.jsx'), ui('components/PhoneViewGate.jsx'), ui('components/stylebar/PhoneTextSheet.jsx'),
   ].join('\n')
   assert.doesNotMatch(words, /\bAI\b/)
@@ -201,7 +201,9 @@ test('the canvas: the engine hears read-only in a phone\'s view mode, per gestur
   assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/)
   assert.match(canvas, /setCanManageSlate\(Boolean\(Meteor\.userId\(\) && !viewOnly && /)
   assert.match(canvas, /readOnly=\{Boolean\(asEmbed\) \|\| phoneView\}/)
-  assert.match(canvas, /!phoneView && keepOffer\?\.key === id/)
+  // the keep offer is the joiner card's now (JoinerKeepCard), in the corner dock, which on a phone shows one growth card
+  // at a time; it waits for a change of theirs, so a phone in view mode never meets it on arrival
+  assert.match(canvas, /keep=\{keepOffer\?\.key === id \? keepOffer : null\}/)
   // Every render-time permission reads the phone-aware value.
   const render = canvas.slice(canvas.indexOf('const viewOnly ='))
   assert.doesNotMatch(render.replace(/setCanManageSlate\([^\n]*\n/, ''), /!accessLevel\.current\.isReadOnly/)
@@ -446,13 +448,15 @@ test('Edit is remembered per slate in this tab until Done; blocked or junk stora
   assert.equal(readPhoneEditing(junk, 'abc'), false)
 })
 
-test('the phone mode copy and welcome', () => {
+test('the phone mode copy; no welcome dialog on a shared slate (the banner and Edit say it)', () => {
   assert.deepEqual(PHONE_MODE_COPY, { edit: 'Edit', editHint: 'Edit this slate', done: 'Done', doneHint: 'Done editing', comment: 'Comment' })
   // The spoken name starts with the words on the button (label in name).
   assert.ok(PHONE_MODE_COPY.editHint.startsWith(PHONE_MODE_COPY.edit))
   assert.ok(PHONE_MODE_COPY.doneHint.startsWith(PHONE_MODE_COPY.done))
-  assert.equal(PHONE_CANVAS_WELCOME, 'You can view this slate here.')
-  assert.equal(PHONE_CANVAS_EDIT_WELCOME, 'This slate opens in view mode on a phone. Tap Edit to make changes.')
+  // shared-link sign-up 2026-12-13: a phone visitor met five layers at once (banner, this dialog, cookie bar, Made-with,
+  // the viewer card); the dialog said what the banner says. It is gone, and the arrival line is not drawn on a phone.
+  const phoneView = ui('common/phoneView.mjs')
+  assert.doesNotMatch(phoneView, /PHONE_CANVAS_(EDIT_)?WELCOME/)
 })
 
 test('the canvas wires Edit and Done into the bar under it, through the engine\'s read-only, and keeps comments in view mode', () => {
@@ -474,7 +478,9 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(canvas, /if \(!tapped\?\.options\?\.isComment\) return/)
   assert.match(canvas, /handleNodeCreated\(addNote\(slate\.current, \{ key: 'comment' \}\)\)/)
   assert.match(canvas, /comment=\{viewComment \? addViewComment : null\}/)
-  assert.match(canvas, /PHONE_CANVAS_EDIT_WELCOME/)
+  // no welcome dialog for a phone visitor (canvas-welcome.mjs arrivalLineShows: the banner says it)
+  assert.doesNotMatch(canvas, /PHONE_CANVAS_(EDIT_)?WELCOME/)
+  assert.match(canvas, /arrivalLineShows\(\{ phone: onPhoneRef\.current \}\)/)
   // View mode opens clean: Ask Slatebox is under the canvas, not opened by itself.
   assert.match(canvas, /const openConversationNow = openConversation && !phoneViewRef\.current && \(!onPhoneRef\.current \|\| phoneOpensConversation\)\n/)
   // Editing on a phone, it opens by itself only for a slate that starts as a conversation.
@@ -482,8 +488,9 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| \(sBase\.options\?\.creationBrief && !agentMade\) \|\| phoneOpensWelcome\(sBase\)\)/)
   assert.match(canvas, /setNativeChatOpen\(openConversationNow\)/)
   // No parallel lock: view mode reaches the engine only through isReadOnly.
-  // (8: an own slate opening editing sets it as a slate made here does: arrival-phone-launch.test.mjs)
-  assert.equal(canvas.match(/phoneViewRef\.current/g).length, 8)
+  // (8: an own slate opening editing sets it as a slate made here does: arrival-phone-launch.test.mjs; 7 since the
+  // shared-slate welcome dialog, which read it for its phone words, is gone: 2026-12-13)
+  assert.equal(canvas.match(/phoneViewRef\.current/g).length, 7)
   const bar = ui('components/CanvasBottomBar.jsx')
   assert.match(bar, /export default function CanvasBottomBar\(\{ conversation, huddle, add = null, mode = null, comment = null \}\)/)
   assert.match(bar, /\{huddle && <HuddleUp variant="bar" \/>\}\n\s*\{mode\}/)

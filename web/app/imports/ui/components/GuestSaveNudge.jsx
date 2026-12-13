@@ -24,6 +24,7 @@ import { passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
 import { browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { AFTER_SAVE_WORDS, afterGuestSave } from '../common/guestRegistration.mjs'
 import usePhoneView from '../common/usePhoneView'
+import useDialogOpen from '../common/useDialogOpen'
 import {
   AGENT_KEPT_EVENT, COPIED_ASK_MS, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_SESSION_KEY, ONE_CLICK_COPY,
   SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
@@ -44,6 +45,8 @@ const matches = (query) => typeof window.matchMedia === 'function' && window.mat
 const listening = () => Boolean(document.querySelector('[data-live-bar],[data-live-badge]'))
 // The viewer card (ViewerCopyCard) up: one sign-up card at a time, never stacked with it.
 const viewerCardUp = () => Boolean(document.querySelector('[data-viewer-copy-card]'))
+// …nor with the joiner card (JoinerKeepCard: a guest who kept someone else's slate)
+const joinerCardUp = () => Boolean(document.querySelector('[data-joiner-keep-card]'))
 /** When the viewer card made this slate as a copy (ms), or 0 (guest-save.mjs viewerCopiedKey). */
 const copiedAtOf = (shareId) => Number(read(viewerCopiedKey(shareId))) || 0
 const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim())
@@ -163,6 +166,7 @@ export default function GuestSaveNudge() {
   // cards whose outcome was said (each card on screen is its own object)
   const answered = useRef(new WeakSet())
   const guest = Boolean(user?.guest)
+  const dialogUp = useDialogOpen(guest)
   const loaded = Boolean(shareId && slate && slate.shareId === shareId)
   const notes = loaded ? slateNoteCount(slate) : 0
 
@@ -259,7 +263,8 @@ export default function GuestSaveNudge() {
   const phone = matches('(max-width: 600px)')
   const screen = phone ? 'phone' : 'wide'
   // the Save your work dialog open (More ways, the account menu): one sign-up ask at a time
-  const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening() || registration?.registrationOpen === true || viewerCardUp()
+  // and any dialog open (dialog-open.mjs): the card is never drawn or armed under a backdrop
+  const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening() || registration?.registrationOpen === true || viewerCardUp() || joinerCardUp() || dialogUp
   const thisSlate = opened.current.shareId === shareId
   const seen = loaded && Boolean(read(nudgeSeenKey(shareId)))
   const keptHere = loaded && guest && ((keptNow.current.shareId === shareId) || Boolean(read(agentKeptKey(shareId))))

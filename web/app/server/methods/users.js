@@ -150,6 +150,17 @@ export async function getUserName(userId) {
   return userName
 }
 
+/**
+ * The name a slate's sharer shows to the people who open it (shared-link sign-up, 2026-12-13): the profile's first and
+ * last name only, never the email's local part (getUserName's fallback put "shared by <email local part>" in front of
+ * anyone with the link), and nothing for a guest. '' when there is none.
+ */
+export async function getSharerName(userId) {
+  const user = typeof userId === 'string' && await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, profile: 1 } })
+  if (!user || user.isAnonymous) return ''
+  return `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 80)
+}
+
 // Names an account. A guest becomes a registered account here, and only by choosing its own
 // password in the same call (sent over the app's TLS connection like any sign-up form).
 method[CONSTANTS.methods.users.identify] = async (opts) => {

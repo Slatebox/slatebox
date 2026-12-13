@@ -74,7 +74,8 @@ import {
 import { Comments } from '../../api/common/models'
 import initAIConversation from '../../api/common/initAIConversation'
 import { sheetBackAfterDrop, watchNoteDrag } from '../../api/common/sheet-drag.mjs'
-import KeepNativeSlate from '../components/KeepNativeSlate'
+import JoinerKeepCard, { markJoinerEdit } from '../components/JoinerKeepCard'
+import SharedArrivalLine from '../components/SharedArrivalLine'
 import useCanvasTheme from '../common/useCanvasTheme'
 import useDrillLinks from '../common/useDrillLinks'
 import { opensOnClick } from '../../api/common/drill-links.mjs'
@@ -109,7 +110,7 @@ import { releaseAskChip } from '../common/askChipPress.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
 import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera, noteBackFrom } from '../common/drillVeil'
 import DrillHint from '../components/DrillHint'
-import { arrivedByDrill, browserStorage, markWelcomeSeen, sharedWelcomeLine, welcomeDue } from '../../api/common/canvas-welcome.mjs'
+import { arrivalLineShows, arrivedByDrill, browserStorage, markWelcomeSeen, sharedWelcomeLine, welcomeDue } from '../../api/common/canvas-welcome.mjs'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
@@ -167,7 +168,7 @@ import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
 import { mergeNoteLimits, roleNoteLimits } from '../../api/common/group-edit.mjs'
 import { PHONE_CONNECT_COPY, connectNotes, connectableNote, phoneConnectStep } from '../common/phoneConnect.mjs'
-import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, phoneOpensWelcome, phoneStartsEditing, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
+import { PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, phoneOpensWelcome, phoneStartsEditing, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
 import PhoneModeButton from '../components/PhoneModeButton'
 import addNote from '../components/node/addNote'
 import { useNoteOnDoubleClick } from '../common/newNote.mjs'
@@ -408,6 +409,8 @@ export default function Canvas() {
   }
   const [guestEditLink, setGuestEditLink] = React.useState(null)
   const [keepOffer, setKeepOffer] = React.useState(null)
+  // the line someone reads on opening a slate shared with them (canvas-welcome.mjs): { key, line }, never a dialog
+  const [arrival, setArrival] = React.useState(null)
   const nativeProof = React.useRef(null)
   function editProof(create = false) {
     if (nativeProof.current?.key === id) return nativeProof.current.value
@@ -739,6 +742,8 @@ export default function Canvas() {
             guestCollaboratorId: collaborator.current?.instanceId,
           })
           if (result?.canKeep) setKeepOffer({ key:id, proof, slateId:slateBase.options.id, visitor:collaborator.current?.instanceId })
+          // their own change saved, while they have no saved account: the joiner card counts it (JoinerKeepCard, joiner-keep.mjs)
+          if (edit) markJoinerEdit(id, edit.type)
           rememberSaved(id, slate.current)
           if (edit === pendingEdit) pendingEdit = null
         }
@@ -930,21 +935,17 @@ export default function Canvas() {
         // normal access and quota checks above; resume only this same live room.
         const live = slateBase.livePresentation
         const resuming = live?.expiresAt > Date.now() && livePresentationTicket(id)?.sessionId === live.sessionId
-        // Interactive slates show the available action or viewing permission on the board.
+        // What someone opening a slate shared with them may do there: one line at the top of the canvas, never a dialog
+        // (shared-link sign-up 2026-12-13: the old welcome dialog held the live room until its OK was pressed, and covered
+        // the viewer card). Nothing here is awaited: the room is joined at once. Not on a phone, whose view-mode banner
+        // says the same (one layer); never on a drill, and a visitor without an account reads it once (canvas-welcome.mjs).
         if (!resuming && !slateBase.creative && !asEmbed && !slateBase.options.isEmbedded &&
           !slateBase.options.basedOnTemplate && Meteor.userId() !== slateBase.userId &&
           (!isGuest || slateBase.options.isUnlisted || slateBase.options.isPublic) &&
-          // never on a drill, and a visitor without an account sees it once (canvas-welcome.mjs)
+          arrivalLineShows({ phone: onPhoneRef.current }) &&
           welcomeDue({ signedIn: Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous, drilled: arrivedByDrillRef.current, local: browserStorage('localStorage'), session: browserStorage('sessionStorage') })) {
           markWelcomeSeen({ local: browserStorage('localStorage'), session: browserStorage('sessionStorage') })
-          await confirmService.show({
-            theme,
-            title: 'Welcome to Slatebox!',
-            message: phoneViewRef.current
-              ? (accessLevel.current.isReadOnly ? PHONE_CANVAS_WELCOME : PHONE_CANVAS_EDIT_WELCOME)
-              : sharedWelcomeLine({ verb, owner: isGuest ? trackGuest.slateOwnerUserName : '' }),
-            actionItems: [{ label: 'OK', return: true }],
-          })
+          setArrival({ key: id, line: sharedWelcomeLine({ verb, owner: isGuest ? trackGuest.slateOwnerUserName : '' }) })
         }
 
         const userBaseData = {
@@ -2286,6 +2287,14 @@ export default function Canvas() {
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               sameTeam={Boolean(viewer.orgId && viewer.orgId === slateOrgId.current)}
               editor={!grantedReadOnly.current || showTools} commenter={Boolean(accessLevel.current.isCommentOnly)} />}
+            {/* Keep what you made here (joiner-keep.mjs): someone with no saved account who took part on someone else's
+                slate (an edit link, live beside its owner), after a change of theirs is saved or a minute live, never on
+                arrival. Keep this slate where the server allows it (the canvas's keep offer). */}
+            {!overlayKind && id && !asEmbed && <JoinerKeepCard key={id} shareId={id} loaded={boardLoaded && Boolean(slate.current)}
+              embedded={embeddedView} keep={keepOffer?.key === id ? keepOffer : null}
+              isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
+              sameTeam={Boolean(viewer.orgId && viewer.orgId === slateOrgId.current)}
+              editor={!grantedReadOnly.current && !accessLevel.current.isCommentOnly} />}
           </div>
           {/* On a phone the strip has a row of its own under the canvas, so it covers no card. */}
           {/* On a phone Print / Export PDF has a row of its own under the canvas too. */}
@@ -2377,8 +2386,7 @@ export default function Canvas() {
         <MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} />
       </div>}
       {newerDrawing && <div role="status" style={{position:'fixed',left:16,bottom:72,zIndex:6,background:theme.palette.background.paper,padding:8}}>A teammate updated this drawing. <button onClick={()=>window.location.reload()}>Reload drawing</button></div>}
-      {!asEmbed && !creativeKind && !phoneView && keepOffer?.key === id &&
-        <KeepNativeSlate key={id} routeKey={id} proof={keepOffer.proof} slateId={keepOffer.slateId} visitor={keepOffer.visitor} />}
+      {arrival?.key === id && !asEmbed && <SharedArrivalLine key={id} line={arrival.line} onDone={() => setArrival(null)} />}
       {/* A guest's slate that opened filled (a library copy, an example): two or three agent requests that fit it, once. */}
       {!asEmbed && !overlayKind && <AgentStarters shareId={id} slate={nativeBoard} available={canShowConversation}
         open={nativeChatOpen} minimised={minimised} busy={proposing} />}

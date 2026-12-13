@@ -10,7 +10,7 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
 import { activatedFilter, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
-import { SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, viewerStepKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
+import { SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, joinerStepKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -273,6 +273,24 @@ Meteor.methods({
     if ((step === 'viewer-signup') !== (user?.isAnonymous === false)) return false
     return growth.step({ userId: this.userId, step, kind })
   },
+  // "Keep what you made here" (joiner-keep.mjs, growth.mjs JOINER_STEPS): { step, kind }. shown, clicked and dismissed by
+  // a guest or a visitor with no account (by the day, under the source their browser remembers); kept (the guest account
+  // the keep made) and signup (a saved account, after a keep or a Start) by an account only. Once per account per step
+  // and kind (funnel-core).
+  async [CONSTANTS.methods.growth.joiner](input) {
+    if (!on() || !input || typeof input !== 'object') return false
+    const step = { shown: 'joiner-card-shown', clicked: 'joiner-card-clicked', dismissed: 'joiner-card-dismissed', kept: 'joiner-kept', signup: 'joiner-signup' }[input.step]
+    const kind = step ? joinerStepKind(step, input.kind) : null
+    if (!kind) return false
+    if (!this.userId) {
+      if (!JOINER_ANONYMOUS_STEPS.includes(step)) return false
+      return growth.anonymousStep({ step, kind, source: cleanLabel(input.source), campaign: cleanLabel(input.campaign ?? ''), probe: input.probe === true, headers: this.connection?.httpHeaders || {} })
+    }
+    const user = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { isAnonymous: 1 } })
+    // a sign-up is a saved account's; everything else the card's own, which only a guest sees
+    if ((step === 'joiner-signup') !== (user?.isAnonymous === false)) return false
+    return growth.step({ userId: this.userId, step, kind })
+  },
   // The pay sheet (pay funnel): shown, with where it was opened, or closed without paying, with how far the person got
   // (before-account, before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
   async [CONSTANTS.methods.growth.pay](input) {
@@ -334,6 +352,9 @@ Meteor.methods({
     // what the viewer card on someone else's slate brings (viewer-readout.mjs): shown, pressed, copies, sign-ups (live.viewerCopy)
     const { viewerCopyReadout } = await import('./viewer-readout.mjs')
     if (live) live.viewerCopy = viewerCopyReadout(rows, { now })
+    // what "Keep what you made here" brings (joiner-readout.mjs): shown, pressed, kept, sign-ups, the shared-join links (live.joinerKeep)
+    const { joinerReadout } = await import('./joiner-readout.mjs')
+    if (live) live.joinerKeep = joinerReadout(rows, { now })
     return { on: true, ...growthSummary(rows, { now, weeks }), ...(live && { live }) }
   },
 })
@@ -357,6 +378,9 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library,
 // the viewer card shown, pressed, put away, a copy, a sign-up: a few a minute per connection and per address
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.viewer, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.viewer, clientAddress: () => true }, 60, 60000)
+// the joiner card shown, pressed, put away, kept, a sign-up: the same few a minute
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.joiner, connectionId: () => true }, 10, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.joiner, clientAddress: () => true }, 60, 60000)
 
 // a card shown, a tap or two and a skip: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.foundUs, connectionId: () => true }, 10, 60000)

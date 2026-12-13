@@ -207,9 +207,8 @@ export const PHONE_MORE_TOOLS = 'More tools on a larger screen.'
 // rotate handle. Moving, resizing, text and delete stay.
 export const PHONE_NOTE_LIMITS = Object.freeze({ canConnect: false, canRotate: false })
 
-// The welcome on a slate someone else shared: a reader views it; anyone who may change it hears of Edit.
-export const PHONE_CANVAS_WELCOME = 'You can view this slate here.'
-export const PHONE_CANVAS_EDIT_WELCOME = 'This slate opens in view mode on a phone. Tap Edit to make changes.'
+// (No welcome dialog on a slate someone else shared, shared-link sign-up 2026-12-13: the view-mode banner and the Edit
+// button already say what a phone visitor can do; the dialog was a second layer over the same words.)
 
 // View mode and edit mode on a phone (2026-12-01, owner): a slate opens in view mode; Edit turns on
 // full editing, as the sharing allows, until Done. Edit is remembered for that slate in this tab

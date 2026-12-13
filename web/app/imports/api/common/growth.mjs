@@ -20,6 +20,7 @@
 import { FOUND_US_STEPS } from './found-us.mjs'
 import { MADE_WITH_REF, madeWithSurface } from './made-with.mjs'
 import { VIEWER_COPY_REF, viewerOffer, viewerSurface } from './viewer-copy.mjs'
+import { JOINER_REF, joinerFrom, joinerMomentOf, joinerOffer } from './joiner-keep.mjs'
 
 export const GROWTH_STORAGE_KEY = 'sb-growth'
 /** The address parameter that marks our own probe and test traffic (?probe=1). */
@@ -518,9 +519,36 @@ export function viewerStepKind(step, kind) {
   return offer === undefined ? surface : null
 }
 
+// Side steps too (shared-link sign-up, 2026-12-13, joiner-keep.mjs): "Keep what you made here", the card someone with no
+// account (or a guest) gets after taking part on someone else's slate: a change made through an edit link, or time live
+// beside someone. joiner-card-shown and joiner-card-dismissed, kind the moment (edit, live); joiner-card-clicked, kind
+// '<moment>-<offer>' (keep or start); joiner-kept, kind the moment (the guest account the keep made); and joiner-signup,
+// kind '<moment>-<offer>': the account signed up within JOINER_SIGNUP_DAYS of a keep or a Start (said by the saved
+// account's page). Once per account per step and kind; a visitor with no account (shown, clicked, dismissed) is counted by
+// the day under the source their browser remembers. No ids, no names, no slate content.
+export const JOINER_STEPS = Object.freeze(['joiner-card-shown', 'joiner-card-clicked', 'joiner-card-dismissed', 'joiner-kept', 'joiner-signup'])
+/** The joiner steps a visitor with no account may report (a keep makes a guest account first; a sign-up is an account). */
+export const JOINER_ANONYMOUS_STEPS = Object.freeze(['joiner-card-shown', 'joiner-card-clicked', 'joiner-card-dismissed'])
+export const JOINER_STEP_LABELS = Object.freeze({
+  'joiner-card-shown': 'Saw Keep what you made here on someone else\'s slate',
+  'joiner-card-clicked': 'Pressed Keep this slate or Start your own slate',
+  'joiner-card-dismissed': 'Put away Keep what you made here',
+  'joiner-kept': 'Kept someone else\'s slate they worked on in My slates',
+  'joiner-signup': 'Signed up after a keep or Start from someone else\'s slate',
+})
+const JOINER_OFFER_STEPS = new Set(['joiner-card-clicked', 'joiner-signup'])
+/** A joiner step's kind as kept: the moment, or '<moment>-<offer>' for a click or a sign-up; anything else null. */
+export function joinerStepKind(step, kind) {
+  if (!JOINER_STEPS.includes(step) || typeof kind !== 'string') return null
+  const [moment, offer, ...rest] = kind.split('-')
+  if (rest.length || !joinerMomentOf(moment)) return null
+  if (JOINER_OFFER_STEPS.has(step)) return joinerOffer(offer) ? `${moment}-${offer}` : null
+  return offer === undefined ? moment : null
+}
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',
@@ -648,6 +676,7 @@ export function referrerHost(referrer) {
  * it was pressed on is the campaign (share, embed, present, follow, library, course, certificate, room), so the funnel
  * says which shared surface brings people; an unknown surface is none.
  * Start your own slate on the viewer card (viewer-copy.mjs: ref=viewer-copy&from=<surface>) the same: share, public, embed.
+ * And a shared slate's own ways in (joiner-keep.mjs: ref=shared-join&from=<from>): edit, live (the joiner card), header (Try free).
  * With ?probe=1 the result also says probe: true (our own probe and test traffic).
  */
 export function sourceFromLocation({ search = '', path = '/', referrer = '' } = {}) {
@@ -658,7 +687,7 @@ export function sourceFromLocation({ search = '', path = '/', referrer = '' } = 
     params = new URLSearchParams()
   }
   const raw = params.get('ref') ?? params.get('utm_source')
-  const campaign = cleanLabel(params.get('utm_campaign') ?? '') || (raw === MADE_WITH_REF ? madeWithSurface(params.get('from')) : raw === VIEWER_COPY_REF ? viewerSurface(params.get('from')) : null) || null
+  const campaign = cleanLabel(params.get('utm_campaign') ?? '') || (raw === MADE_WITH_REF ? madeWithSurface(params.get('from')) : raw === VIEWER_COPY_REF ? viewerSurface(params.get('from')) : raw === JOINER_REF ? joinerFrom(params.get('from')) : null) || null
   const probe = params.get(PROBE_PARAM) === '1' ? { probe: true } : {}
   if (raw !== null && raw.trim()) return { source: cleanLabel(raw) || OTHER, campaign, tagged: true, ...probe }
   const host = referrerHost(referrer)

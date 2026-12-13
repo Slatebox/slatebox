@@ -4,6 +4,12 @@
 //   - never on a drill (a step in or out of a linked slate here: the history entry carries fromShareId);
 //   - a visitor with no account sees it at most once: remembered in localStorage and in the session
 //     (either one is enough, so private mode or blocked storage still keeps it to once per visit).
+// Shared-link sign-up (2026-12-13): it is no longer a dialog. It was an `await confirmService.show(...)` that every
+// first-time opener had to press OK on, before the live room was even joined (a TEST walk: the owner's avatar showed only
+// after OK), and it covered the viewer card, which armed under its backdrop. Its only content was "you can view this".
+// Now it is one line at the top of the canvas (SharedArrivalLine.jsx: role status, read out once, gone after
+// ARRIVAL_LINE_MS) and the room is joined at once. On a phone it is not shown at all: the view-mode banner there already
+// says what the visitor can do, so the phone has one layer, not two.
 // Pure, apart from the storages handed in.
 
 export const WELCOME_SEEN_KEY = 'sb-canvas-welcome-seen'
@@ -62,3 +68,9 @@ export function sharedWelcomeLine({ verb = '', owner = '' } = {}) {
   const name = typeof owner === 'string' ? owner.trim() : ''
   return name && !/^guest$/i.test(name) ? `${can}, shared by ${name}.` : `${can}.`
 }
+
+/** How long the arrival line stays before it goes by itself (a close button takes it away sooner). */
+export const ARRIVAL_LINE_MS = 6_000
+
+/** Whether the arrival line is drawn: never on a phone (its view-mode banner says the same, one layer instead of two). */
+export const arrivalLineShows = ({ phone = false } = {}) => !phone

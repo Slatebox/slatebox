@@ -6,7 +6,7 @@ import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
-import { getUserName } from './users'
+import { getSharerName } from './users'
 import { recordGuestAdmission } from './guest-admission.mjs'
 import { refundBalance } from './wallet'
 import { removeAccountAfterRefund } from '../wallet-stripe.mjs'
@@ -321,7 +321,8 @@ async function admitSlateGuest(slateId, viewer, visitor) {
     return { allow: false }
   // Anyone with the link is admitted, however many people visit. The receipt is the
   // 24-hour access record other code checks.
-  const slateOwner = await getUserName(slate.userId)
+  // the sharer's own name for the people who open it, never their email's local part (getSharerName)
+  const slateOwner = await getSharerName(slate.userId)
   await recordGuestAdmission({ views: GuestViews.rawCollection() }, slate, viewer, visitor)
   // A guest on a team's slate, once an hour per guest: someone outside the team (or no account).
   if (slate.orgId && slate.shareId && viewer?.orgId !== slate.orgId) {
