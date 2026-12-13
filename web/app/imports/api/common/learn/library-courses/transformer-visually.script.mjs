@@ -105,6 +105,9 @@ export function transformerScript(path) {
       code: { ...VIZ_EXCERPTS.vzSoftmax, caption: 'Pass 1 finds the largest score in the row up to the diagonal (i <= tIdxY), starting from 0. Pass 2 adds up e to each score minus that max. The two are stored; each share is then exp(p - max) divided by the sum.' },
       beforeAfter: { before: 'Scores 2, 1, 0', after: 'Shares 67%, 24%, 9%' },
       buildsOn: [{ id: 'x-attend', label: 'Attention scores' }],
+      // the values the softmax sums rest on (2026-12-13 review): the lesson 7 badge check works out a share at
+      // temperature 2 (e to the 1 and e to the 0.5), and no screen gave e before
+      keyFacts: ['e is about 2.72: e to the 0.5 is about 1.65, e to the 1 about 2.72 and e to the 2 about 7.39.'],
     }),
     mlp: exhibit('mlp', 'mlp', lesson('mlp').title, 'MLP', 'learning', 'Books under a lamp: where a model may keep what it learned.', [A.model, A.walkMlp, A.mlp], {
       ...notes('mlp'),

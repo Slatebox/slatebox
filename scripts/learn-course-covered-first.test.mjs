@@ -169,3 +169,31 @@ test('the public builder mends a guess asked before its section\'s first exhibit
   // its reveal stays off the slate: only the room's own words teach it
   for (const p of out.parts) for (const s of p.steps) assert.ok(!(s.keyFacts || []).includes(guess.reveal))
 })
+
+test('the teaching lines no fact names stay on a screen before the question that rests on them, in every run that asks it (2026-12-13 review)', async () => {
+  const { teachText, visibleByStop } = await import('../web/app/imports/api/common/learn/course-teach.mjs')
+  // each of these questions names a fact that does not hold its whole answer: the rest is a key fact line written for
+  // it, which the fact-based check above cannot see. Dropping one of these lines must fail here.
+  const LINES = [
+    ['gpt-from-scratch', 'q-predict-softmax', 'A softmax turns scores into weights that add up to 1'],
+    ['tokenizer-from-scratch', 'q-predict-replace', 'a token can end halfway through a multi-byte character'],
+    ['bigrams-to-mlp', 'q-table-explodes', 'A counting table needs one row for every possible context'],
+    ['transformer-visually', 'c-check-output~q3', 'e to the 0.5 is about 1.65, e to the 1 about 2.72'],
+  ]
+  for (const [slug, stopId, line] of LINES) {
+    const entry = entryOf(slug)
+    const out = compiled.get(slug)
+    const seen = visibleByStop(out, { script: entry.script, path: entry.steps })
+    const words = new Map()
+    out.tour.steps.forEach((stop, i) => { const b = String(stop.id).split('~')[0]; words.set(b, `${words.get(b) || ''} \n ${seen[i] || ''}`) })
+    let asked = 0
+    for (const [run, tour] of Object.entries(playedRuns(out, entry.script))) {
+      const at = tour.steps.findIndex((s) => s.id === stopId)
+      if (at < 0) continue
+      asked += 1
+      const before = tour.steps.slice(0, at).map((s) => words.get(String(s.id).split('~')[0]) || '').join(' \n ')
+      assert.ok(before.includes(teachText(line)), `${slug} ${run} run: "${line}" is on a screen before ${stopId}`)
+    }
+    assert.ok(asked > 0, `${slug}: ${stopId} is a stop of the course`)
+  }
+})
