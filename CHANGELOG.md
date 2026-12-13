@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.31.0] - 2026-12-13
+
 ### Highlights
+
+#### Highlights
 
 Someone who opens a slate you shared can make it their own: after a short look, a small card offers to copy it in one
 click, or to start a slate of their own. It never shows to you, your team or anyone you invited to edit, and closing it
@@ -30,6 +34,17 @@ Every course now leads with its quick run, about 10 minutes on the course slate.
 library and under Learn something on the start page, and an agent that lists courses hands you the quick run first.
 When an agent saves a slate for you, it puts the link in its reply and can draw the slate right in the conversation.
 In Ask Slatebox, "take DeepWiki off this slate" removes that agent, and "add DeepWiki" invites it.
+
+### Added
+
+- **growth:** Make this slate your own for guests viewing someone else's slate ([c23eb4ff](https://github.com/Slatebox/slatebox/commit/c23eb4ff52bfc579ab7828c987979ba586e2c315))
+- **courses:** the quick run leads everywhere a course is offered (MCP, library, start page) ([cab5eba4](https://github.com/Slatebox/slatebox/commit/cab5eba4a7c1db93edad8a91203252be4434be47))
+- **mcp,chat:** hand the person the slate; chat removes any agent on the slate ([d388f7ea](https://github.com/Slatebox/slatebox/commit/d388f7eacd25df44386974128d8714e838be14be))
+
+### Fixed
+
+- **growth:** viewer card counts only real sign-ups and real impressions ([bb3de186](https://github.com/Slatebox/slatebox/commit/bb3de186920a6cd5de55bb3a09c8184255eb9bde))
+- **courses:** badge checks wording everywhere; /new keeps the quick-run space when the catalog has none ([4817ab61](https://github.com/Slatebox/slatebox/commit/4817ab6101be284624cb516b5a00cda1ab963739))
 
 ## [2.30.0] - 2026-12-13
 
@@ -3546,7 +3561,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.30.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.31.0...HEAD
+[2.31.0]: https://github.com/Slatebox/slatebox/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/Slatebox/slatebox/compare/v2.29.0...v2.30.0
 [2.29.0]: https://github.com/Slatebox/slatebox/compare/v2.28.0...v2.29.0
 [2.28.0]: https://github.com/Slatebox/slatebox/compare/v2.27.0...v2.28.0
