@@ -263,14 +263,19 @@ for (const [device, tag] of phones) {
       await phone.evaluate(async (bid) => {
         const v2 = window.slate.v2
         const area = document.querySelector('#slateCanvas').getBoundingClientRect()
+        // The connecting chip sits over the canvas (bottom 176 px since r2w2's phone fix): the note to tap must be above it,
+        // or the tap lands on the chip (a 390-wide phone put the other note under it).
+        const chip = document.querySelector('[role="status"][aria-label="Connecting notes"]')?.getBoundingClientRect()
+        const floor = Math.min(area.bottom - 140, chip ? chip.top - 40 : Infinity)
         const center = () => { const r = v2.getNode(bid).svgGroup.node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }
-        const inside = (p) => p.x > area.left + 20 && p.x < area.right - 20 && p.y > area.top + 80 && p.y < area.bottom - 140
+        const inside = (p) => p.x > area.left + 20 && p.x < area.right - 20 && p.y > area.top + 80 && p.y < floor
+        const middle = () => ({ x: area.left + area.width / 2, y: (area.top + 80 + floor) / 2 })
         for (let tries = 0; tries < 4 && !inside(center()); tries += 1) {
           const at = center()
-          const delta = { x: area.left + area.width / 2 - at.x, y: area.top + area.height / 2 - at.y }
+          const delta = { x: middle().x - at.x, y: middle().y - at.y }
           v2.panBy(delta)
           await new Promise(r => setTimeout(r, 200))
-          if (!inside(center()) && Math.hypot(center().x - (area.left + area.width / 2), center().y - (area.top + area.height / 2)) > Math.hypot(delta.x, delta.y)) {
+          if (!inside(center()) && Math.hypot(center().x - middle().x, center().y - middle().y) > Math.hypot(delta.x, delta.y)) {
             v2.panBy({ x: -2 * delta.x, y: -2 * delta.y })
             await new Promise(r => setTimeout(r, 200))
           }
