@@ -20,6 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+Someone who opens a slate you shared can make it their own: after a short look, a small card offers to copy it in one
+click, or to start a slate of their own. It never shows to you, your team or anyone you invited to edit, and closing it
+keeps it closed for that slate.
+
+Every course now leads with its quick run, about 10 minutes on the course slate. Three quick runs sit at the top of the
+library and under Learn something on the start page, and an agent that lists courses hands you the quick run first.
+When an agent saves a slate for you, it puts the link in its reply and can draw the slate right in the conversation.
+In Ask Slatebox, "take DeepWiki off this slate" removes that agent, and "add DeepWiki" invites it.
+
 ## [2.30.0] - 2026-12-13
 
 ### Changed
