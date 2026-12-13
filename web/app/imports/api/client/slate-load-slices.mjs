@@ -57,12 +57,20 @@ export function mirrorLoadedOptions(facade, engine) {
  * @param {{ loadJSON: Function, v2?: object, settleLoad?: Function, holdUntilLoaded?: Function }} slate the app's canvas:
  *   the engine's v1 facade (`new Slatebox.slate().init()`, its v2 slate at `.v2`), or a v2 slate itself
  * @param {object} slateJson
- * @param {{ pause?: () => Promise<unknown>, now?: () => number, budget?: number, size?: number, lineSize?: number }} options
+ * @param {{ pause?: () => Promise<unknown>, now?: () => number, budget?: number, size?: number, lineSize?: number, fit?: boolean }} options
+ *   `fit: false` leaves the camera where the host put it (a workshop board on a phone, framed before the load:
+ *   createSlate.js phoneBoardCamera), instead of fitting it to the notes once they are in.
  */
-export async function loadSlateInSlices(slate, slateJson, { pause = null, now = () => Date.now(), budget = LOAD_SLICE.ms, size = LOAD_SLICE.notes, lineSize = LOAD_SLICE.lines } = {}) {
+export async function loadSlateInSlices(slate, slateJson, { pause = null, now = () => Date.now(), budget = LOAD_SLICE.ms, size = LOAD_SLICE.notes, lineSize = LOAD_SLICE.lines, fit = true } = {}) {
   const pieces = loadPieces(slateJson, size, lineSize)
   const engine = slate?.v2 ?? slate
   if (pieces.length === 1 || typeof engine?.settleLoad !== 'function' || typeof engine?.loadJSON !== 'function' || typeof pause !== 'function') {
+    if (!fit && typeof engine?.loadJSON === 'function') {
+      // (json, preserve: replace what was on the canvas, skipZoom), then what the facade's own loadJSON does after it
+      await engine.loadJSON(JSON.stringify(slateJson), false, true)
+      mirrorLoadedOptions(slate, engine)
+      return 1
+    }
     await slate.loadJSON(JSON.stringify(slateJson))
     return 1
   }
@@ -75,7 +83,7 @@ export async function loadSlateInSlices(slate, slateJson, { pause = null, now = 
       }
       const last = i === pieces.length - 1
       // (json, preserve: merge after the first, skipZoom: all but the last, useMainCanvas, the piece)
-      await engine.loadJSON(JSON.stringify(piece.json), i > 0, !last, undefined, { partial: true, linesOnly: piece.linesOnly })
+      await engine.loadJSON(JSON.stringify(piece.json), i > 0, !last || !fit, undefined, { partial: true, linesOnly: piece.linesOnly })
     }
     engine.settleLoad()
   }

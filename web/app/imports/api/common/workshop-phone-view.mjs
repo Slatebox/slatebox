@@ -55,3 +55,36 @@ export function fitWidthView(region, view, padding = 16, maxZoom = 1) {
   const y = region.height + padding * 2 <= height ? region.y + region.height / 2 - height / 2 : region.y - padding
   return { scale: view.w / width, x, y }
 }
+
+/**
+ * The boards drawn by a kit of their own (slateboxjs/boards/still KIT_KINDS): their phone arrangement is the kit's
+ * (boardLayoutFor), not lanes one a row, so phoneBoardRegion leaves them to the canvas.
+ */
+export const KIT_BOARD_KINDS = Object.freeze(['launch-plan', 'hiring-plan', 'pipeline', 'budget', 'nest', 'grid', 'axis'])
+
+/** The rulebook (slateboxjs/workshops/behaviour) a board needs before it can be laid out, as the canvas decides it. */
+export const boardNeedsRules = workshop => Boolean(workshop?.behaviour || workshop?.rank || workshop?.truth || workshop?.tally?.as === 'distribution')
+
+/**
+ * Where a phone's canvas frames a workshop board (`workshop`, at `origin`) on a canvas `viewWidth` wide: the box the
+ * canvas fits to its width (boardViewBox at phoneBoardFrame's zoom), with the layout and lane size it is drawn in. Null
+ * for a board drawn by a kit. `model` is slateboxjs/workshops/model (workshopLanePlaces, boardChromeBox, chromeScaleAt,
+ * CHROME_MAX_SCALE, workshopReserve), handed in so this module stays free of the engine: the server's shell and the
+ * canvas's first camera (createSlate.js) both call it. The chrome is the board's as the canvas draws it (native.ts
+ * chromeOptions): not in focus, not a draft, narrow with one lane a row, its name given the room the board keeps.
+ */
+export function phoneBoardRegion(workshop, { origin, viewWidth, lanesPerRow, model }) {
+  if (!workshop || KIT_BOARD_KINDS.includes(workshop.kind)) return null
+  const layout = { lanesPerRow: lanesPerRow(viewWidth, workshop) }
+  const size = model.workshopLanePlaces(workshop, { layout })
+  let room
+  try { room = model.workshopReserve(workshop, {}).width } catch { room = undefined }
+  const chromeOptions = zoom => ({ layout, focused: false, draft: false, narrow: layout.lanesPerRow === 1, room,
+    scale: zoom ? Math.min(model.CHROME_MAX_SCALE, model.chromeScaleAt(zoom)) : 1, tagScale: 1 })
+  const chromeAt = zoom => {
+    const box = model.boardChromeBox(workshop, size, chromeOptions(zoom))
+    return { x: origin.x + box.x, y: origin.y + box.y, width: box.width, height: box.height }
+  }
+  const { box, zoom } = phoneBoardFrame(at => boardViewBox({ origin, size, chrome: chromeAt(at), clear: PHONE_VIEW.clear }), viewWidth)
+  return { region: box, zoom, layout, size, chromeOptions }
+}

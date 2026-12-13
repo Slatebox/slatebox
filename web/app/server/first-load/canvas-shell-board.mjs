@@ -26,8 +26,8 @@ import { publicSlate } from '../common/share-image.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { lanesPerRow, workshopOrigin } from '../../imports/api/common/workshop-look.mjs'
-import { PHONE_VIEW, boardViewBox, fitWidthView, phoneBoardFrame } from '../../imports/api/common/workshop-phone-view.mjs'
-import { CHROME_MAX_SCALE, boardChromeBox, boardChromeShapes, chromeScaleAt, workshopLanePlaces, workshopReserve } from 'slateboxjs/workshops/model'
+import { KIT_BOARD_KINDS, PHONE_VIEW, fitWidthView, phoneBoardRegion } from '../../imports/api/common/workshop-phone-view.mjs'
+import * as engineModel from 'slateboxjs/workshops/model'
 
 /** The engine's framing (slateboxjs PanZoom.fit) and the bounds of what the HTML carries. */
 export const SHELL_BOARD = Object.freeze({
@@ -219,9 +219,7 @@ function inkOf(value) {
 // The notes moved so the framed area's top-left corner (ox, oy) is 0, 0.
 const shifted = (notes, ox, oy) => notes.map((note) => ({ ...note, x: round(note.x - ox), y: round(note.y - oy) }))
 
-// The boards drawn by a kit of their own (slateboxjs/boards/still KIT_KINDS): their phone arrangement follows the
-// screen's exact width, which the server does not know, so their first view is framed whole on every screen.
-export const KIT_BOARD_KINDS = Object.freeze(['launch-plan', 'hiring-plan', 'pipeline', 'budget', 'nest', 'grid', 'axis'])
+export { KIT_BOARD_KINDS }
 // The width a phone's first view is laid out for when the window's own is not known yet (the narrowest common phone):
 // a board whose box fits it is shown at 100% on every phone, as the canvas shows it.
 const PHONE_WIDTH = 360
@@ -234,25 +232,14 @@ const PHONE_WIDTH = 360
  */
 function phoneBoardOf(input, limits) {
   const workshop = input.creative?.model?.workshop
-  if (!workshop || KIT_BOARD_KINDS.includes(workshop.kind)) return null
+  if (!workshop) return null
   try {
-    const layoutOf = (model) => ({ lanesPerRow: lanesPerRow(PHONE_WIDTH, model) })
-    const preview = slatePreview(input, { layout: layoutOf })
-    if (!preview.drawnFromModel) return null
-    const layout = layoutOf(workshop)
     const origin = workshopOrigin(input.options, Array.isArray(input.nodes) ? input.nodes : [])
-    const size = workshopLanePlaces(workshop, { layout })
-    // The board's chrome as the canvas draws it (native.ts chromeOptions): not in focus, not a draft, narrow with one
-    // lane a row, its name given the room the board keeps; at a zoom under 75% its words grow (chromeScaleAt).
-    let room
-    try { room = workshopReserve(workshop, {}).width } catch { room = undefined }
-    const chromeOptions = (zoom) => ({ layout, focused: false, draft: false, narrow: layout.lanesPerRow === 1, room,
-      scale: zoom ? Math.min(CHROME_MAX_SCALE, chromeScaleAt(zoom)) : 1, tagScale: 1 })
-    const chromeAt = (zoom) => {
-      const box = boardChromeBox(workshop, size, chromeOptions(zoom))
-      return { x: origin.x + box.x, y: origin.y + box.y, width: box.width, height: box.height }
-    }
-    const { box: region } = phoneBoardFrame((zoom) => boardViewBox({ origin, size, chrome: chromeAt(zoom), clear: PHONE_VIEW.clear }), PHONE_WIDTH)
+    const framed = phoneBoardRegion(workshop, { origin, viewWidth: PHONE_WIDTH, lanesPerRow, model: engineModel })
+    if (!framed) return null
+    const { region, size, chromeOptions } = framed
+    const preview = slatePreview(input, { layout: (model) => ({ lanesPerRow: lanesPerRow(PHONE_WIDTH, model) }) })
+    if (!preview.drawnFromModel) return null
     // Only what can be in the first view across: a phone's window is under 600 wide, centered on the board.
     const half = Math.max(PHONE_VIEW.under / 2, region.width / 2 + PHONE_VIEW.pad)
     const middle = region.x + region.width / 2
@@ -260,7 +247,7 @@ function phoneBoardOf(input, limits) {
       (x, w) => x < middle + half && x + w > middle - half)
     if (!drawn?.notes.length) return null
     // The board's name, where its title row draws it (its legend's chips stay the canvas's).
-    const title = boardChromeShapes(workshop, size, chromeOptions()).find((shape) => shape.t === 'text' && shape.role === 'board-title')
+    const title = engineModel.boardChromeShapes(workshop, size, chromeOptions()).find((shape) => shape.t === 'text' && shape.role === 'board-title')
     const name = title && plainWords(title.text, 120).replace(/\s+/g, ' ').trim()
     const titleSize = Math.min(60, Math.max(8, finite(title?.size, 18)))
     const label = name ? { x: origin.x + finite(title.x, 0), y: origin.y + finite(title.y, 0) - titleSize, text: name,
