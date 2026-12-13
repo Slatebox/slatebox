@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Courses never ask what they have not taught yet. Every guess, estimate, quiz and badge question now comes after the
+screen that teaches its answer, in the full course and in the quick run. A permanent check keeps all 19 library courses
+that way, and a course you build with the agent follows the same rule: a question placed before its lesson is moved
+after it or flagged with a note that says why.
+
+Every course and quick run opens on a screen you can pass, so Next is never locked on the first screen. Quick runs stay
+at 15 screens or fewer. On a phone, the "Make your own" chip waits until the finale.
+
 ## [2.34.0] - 2026-12-13
 
 ### Highlights
