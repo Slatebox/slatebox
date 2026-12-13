@@ -14,12 +14,20 @@
 // from its model the way the slate's card draws them (slate-preview.mjs); a slate drawn as a board of another kind
 // (a creative model that fills the page) has none.
 //
+// On a phone the canvas shows a workshop board another way (workshop-phone-view.mjs): its lanes one per row, at its full
+// width (100% on a phone), from its top. Framed whole (a quarter of its size) the server's notes were smaller than the
+// canvas's, so the canvas's paint became the largest: 9.3 s on a phone for 'Our week' (walk C, 2026-12-13). A workshop
+// slate's first view carries that phone view too, and the shell shows it on a window under 600 wide.
+//
 // MIT, runs without Meteor: server/startup.js reads the slate and canvas-shell.mjs draws what this returns.
 // a workshop board's rules, which drawing its notes needs (server/main.js loads them too)
 import 'slateboxjs/workshops/behaviour'
 import { publicSlate } from '../common/share-image.mjs'
 import { safeColor, slateViewModel } from '../mcp/slate-view.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
+import { lanesPerRow, workshopOrigin } from '../../imports/api/common/workshop-look.mjs'
+import { PHONE_VIEW, boardViewBox, fitWidthView, phoneBoardFrame } from '../../imports/api/common/workshop-phone-view.mjs'
+import { CHROME_MAX_SCALE, boardChromeBox, boardChromeShapes, chromeScaleAt, workshopLanePlaces, workshopReserve } from 'slateboxjs/workshops/model'
 
 /** The engine's framing (slateboxjs PanZoom.fit) and the bounds of what the HTML carries. */
 export const SHELL_BOARD = Object.freeze({
@@ -124,25 +132,10 @@ function fillOf(value) {
   return safeColor(value) || safeColor(value.split('-')[0]) || null
 }
 
-/**
- * The first view of a public slate as the shell draws it, or null (nothing to draw: not public, a board of its own, no
- * notes). Coordinates are relative to the framed area's top-left corner, in slate units; `w` and `h` are its size.
- */
-export function canvasShellBoard(input, limits = SHELL_BOARD) {
-  if (!input || !publicSlate(input)) return null
-  const kind = input.creative?.model?.kind
-  if (kind && kind !== 'workshop') return null
-  let slate = input
-  if (kind === 'workshop') {
-    try {
-      const preview = slatePreview(input)
-      if (!preview.drawnFromModel) return null
-      // the preview's white card background is the card's, not the canvas's
-      slate = { ...preview, options: { ...preview.options, containerStyle: input.options.containerStyle } }
-    } catch {
-      return null
-    }
-  }
+// A slate's notes as the shell draws them, in slate units (not yet shifted to a framed area): what the engine draws of
+// each note anyone sees as words, the lines between them, and the box of every note the engine draws (`box`, which a
+// fit frames). `visible(x, w)`: whether a note at x, w wide may be in the first view (left out, every note may).
+function drawnSlate(slate, limits, visible = () => true) {
   const stored = (Array.isArray(slate.nodes) ? slate.nodes : []).filter((node) => node?.options && node.options.id !== undefined && node.options.id !== null)
   // The framing counts every note the engine will draw (comment notes too: the engine draws them on the slate).
   let minX = Infinity
@@ -159,9 +152,6 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
     maxY = Math.max(maxY, y + h)
   }
   if (!Number.isFinite(minX) || maxX - minX > 2e5 || maxY - minY > 2e5) return null
-  const pad = limits.padding
-  const ox = minX - pad
-  const oy = minY - pad
 
   const raw = new Map(stored.map((node) => [String(node.options.id).slice(0, 128), node.options]))
   const laidOut = stored.length <= limits.maxLayoutNotes
@@ -169,7 +159,7 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
   // Notes anyone sees as words on the slate; never a comment note, never a picture.
   const candidates = view.nodes.filter((note) => {
     const o = raw.get(note.id)
-    return o && !o.isComment && !note.picture && note.w > 0 && note.h > 0
+    return o && !o.isComment && !note.picture && note.w > 0 && note.h > 0 && visible(finite(o.x ?? o.xPos, 0), sizeOf(o).w)
   })
   // The largest first when there are too many (they decide the largest paint), drawn in the slate's own order.
   const kept = new Set((candidates.length > limits.maxNotes ? [...candidates].sort((a, b) => b.w * b.h - a.w * a.h).slice(0, limits.maxNotes) : candidates).map((note) => note.id))
@@ -184,8 +174,8 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
     const inset = textInset(String(o.shape || note.shape || 'rectangle').toLowerCase())
     const size = sizeOf(o)
     notes.push({
-      x: round(finite(o.x ?? o.xPos, 0) - ox),
-      y: round(finite(o.y ?? o.yPos, 0) - oy),
+      x: finite(o.x ?? o.xPos, 0),
+      y: finite(o.y ?? o.yPos, 0),
       w: round(size.w),
       h: round(size.h),
       text: words,
@@ -208,7 +198,6 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
       under: note.under,
     })
   }
-  if (!notes.length) return null
   const lines = []
   let pathBudget = limits.maxPath
   for (const line of view.lines) {
@@ -218,14 +207,127 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
     pathBudget -= d.length
     lines.push({ d, color: line.color ?? '#5f6b66', width: line.width ?? 2, dash: line.dash, opacity: line.opacity })
   }
+  return { box: { minX, minY, maxX, maxY }, notes, lines, background: view.background }
+}
+
+// The chrome's ink: a color, or a theme variable's fallback ('var(--slatebox-board-title, #1f3d33)'), else the title's own.
+function inkOf(value) {
+  const fallback = /^var\(--[\w-]+,\s*([^()]+|[a-z]+\([^()]*\))\)$/i.exec(String(value ?? '').trim())?.[1]
+  return safeColor(value) || safeColor(fallback) || '#1f3d33'
+}
+
+// The notes moved so the framed area's top-left corner (ox, oy) is 0, 0.
+const shifted = (notes, ox, oy) => notes.map((note) => ({ ...note, x: round(note.x - ox), y: round(note.y - oy) }))
+
+// The boards drawn by a kit of their own (slateboxjs/boards/still KIT_KINDS): their phone arrangement follows the
+// screen's exact width, which the server does not know, so their first view is framed whole on every screen.
+export const KIT_BOARD_KINDS = Object.freeze(['launch-plan', 'hiring-plan', 'pipeline', 'budget', 'nest', 'grid', 'axis'])
+// The width a phone's first view is laid out for when the window's own is not known yet (the narrowest common phone):
+// a board whose box fits it is shown at 100% on every phone, as the canvas shows it.
+const PHONE_WIDTH = 360
+
+/**
+ * A workshop slate's first view on a phone, framed as the canvas frames it there (useWorkshopOnCanvas, with
+ * workshop-phone-view.mjs): the lanes one per row, the board with its title row and legend at its full width, from its
+ * top. Null for a board drawn by a kit, or one this build cannot draw. `region` is the box the shell's script fits to
+ * the window's width (PanZoom.fitWidth, fitWidthView), relative to the area's top-left corner like the notes.
+ */
+function phoneBoardOf(input, limits) {
+  const workshop = input.creative?.model?.workshop
+  if (!workshop || KIT_BOARD_KINDS.includes(workshop.kind)) return null
+  try {
+    const layoutOf = (model) => ({ lanesPerRow: lanesPerRow(PHONE_WIDTH, model) })
+    const preview = slatePreview(input, { layout: layoutOf })
+    if (!preview.drawnFromModel) return null
+    const layout = layoutOf(workshop)
+    const origin = workshopOrigin(input.options, Array.isArray(input.nodes) ? input.nodes : [])
+    const size = workshopLanePlaces(workshop, { layout })
+    // The board's chrome as the canvas draws it (native.ts chromeOptions): not in focus, not a draft, narrow with one
+    // lane a row, its name given the room the board keeps; at a zoom under 75% its words grow (chromeScaleAt).
+    let room
+    try { room = workshopReserve(workshop, {}).width } catch { room = undefined }
+    const chromeOptions = (zoom) => ({ layout, focused: false, draft: false, narrow: layout.lanesPerRow === 1, room,
+      scale: zoom ? Math.min(CHROME_MAX_SCALE, chromeScaleAt(zoom)) : 1, tagScale: 1 })
+    const chromeAt = (zoom) => {
+      const box = boardChromeBox(workshop, size, chromeOptions(zoom))
+      return { x: origin.x + box.x, y: origin.y + box.y, width: box.width, height: box.height }
+    }
+    const { box: region } = phoneBoardFrame((zoom) => boardViewBox({ origin, size, chrome: chromeAt(zoom), clear: PHONE_VIEW.clear }), PHONE_WIDTH)
+    // Only what can be in the first view across: a phone's window is under 600 wide, centered on the board.
+    const half = Math.max(PHONE_VIEW.under / 2, region.width / 2 + PHONE_VIEW.pad)
+    const middle = region.x + region.width / 2
+    const drawn = drawnSlate({ ...preview, options: { ...preview.options, containerStyle: input.options.containerStyle } }, limits,
+      (x, w) => x < middle + half && x + w > middle - half)
+    if (!drawn?.notes.length) return null
+    // The board's name, where its title row draws it (its legend's chips stay the canvas's).
+    const title = boardChromeShapes(workshop, size, chromeOptions()).find((shape) => shape.t === 'text' && shape.role === 'board-title')
+    const name = title && plainWords(title.text, 120).replace(/\s+/g, ' ').trim()
+    const titleSize = Math.min(60, Math.max(8, finite(title?.size, 18)))
+    const label = name ? { x: origin.x + finite(title.x, 0), y: origin.y + finite(title.y, 0) - titleSize, text: name,
+      fontSize: round(titleSize * limits.textBias), color: inkOf(title.color) } : null
+    let minX = region.x
+    let minY = region.y
+    let maxX = region.x + region.width
+    let maxY = region.y + region.height
+    for (const item of label ? [...drawn.notes, { x: label.x, y: label.y, w: 0, h: 0 }] : drawn.notes) {
+      minX = Math.min(minX, item.x)
+      minY = Math.min(minY, item.y)
+      maxX = Math.max(maxX, item.x + item.w)
+      maxY = Math.max(maxY, item.y + item.h)
+    }
+    const ox = Math.floor(minX)
+    const oy = Math.floor(minY)
+    return {
+      w: round(maxX - ox),
+      h: round(maxY - oy),
+      ox,
+      oy,
+      region: { x: round(region.x - ox), y: round(region.y - oy), width: round(region.width), height: round(region.height) },
+      pad: PHONE_VIEW.pad,
+      notes: shifted(drawn.notes, ox, oy),
+      lines: drawn.lines,
+      title: label ? { ...label, x: round(label.x - ox), y: round(label.y - oy) } : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The first view of a public slate as the shell draws it, or null (nothing to draw: not public, a board of its own, no
+ * notes). Coordinates are relative to the framed area's top-left corner, in slate units; `w` and `h` are its size. A
+ * workshop slate has its phone view too (`phone`, phoneBoardOf), the one the shell shows on a window under 600 wide.
+ */
+export function canvasShellBoard(input, limits = SHELL_BOARD) {
+  if (!input || !publicSlate(input)) return null
+  const kind = input.creative?.model?.kind
+  if (kind && kind !== 'workshop') return null
+  let slate = input
+  if (kind === 'workshop') {
+    try {
+      const preview = slatePreview(input)
+      if (!preview.drawnFromModel) return null
+      // the preview's white card background is the card's, not the canvas's
+      slate = { ...preview, options: { ...preview.options, containerStyle: input.options.containerStyle } }
+    } catch {
+      return null
+    }
+  }
+  const drawn = drawnSlate(slate, limits)
+  if (!drawn?.notes.length) return null
+  const { minX, minY, maxX, maxY } = drawn.box
+  const pad = limits.padding
+  const ox = minX - pad
+  const oy = minY - pad
   return {
     w: round(maxX - minX + pad * 2),
     h: round(maxY - minY + pad * 2),
     ox: round(ox),
     oy: round(oy),
-    background: view.background,
-    notes,
-    lines,
+    background: drawn.background,
+    notes: shifted(drawn.notes, ox, oy),
+    lines: drawn.lines,
+    ...(kind === 'workshop' && { phone: phoneBoardOf(input, limits) }),
   }
 }
 
@@ -253,18 +355,38 @@ function noteHtml(note) {
   return `<div class="sb-n" style="${esc(box.join(';'))}"><i style="${esc(bg.join(';'))}"></i>${text}</div>`
 }
 
-/** The board's HTML: the framed area (sized here, placed by the shell's script), lines under the notes, the notes. */
-export function canvasShellBoardHtml(board) {
-  if (!board?.notes?.length) return ''
-  const under = board.notes.filter((note) => note.under).map(noteHtml).join('')
-  const over = board.notes.filter((note) => !note.under).map(noteHtml).join('')
-  const lines = board.lines.length
-    ? `<svg class="sb-l" aria-hidden="true" width="${board.w}" height="${board.h}" viewBox="${board.ox} ${board.oy} ${board.w} ${board.h}">`
-      + board.lines.map((line) => `<path d="${esc(line.d)}" stroke="${esc(line.color)}" stroke-width="${round(Math.min(line.width, 40))}"`
+// A framed area's lines (in slate units, under the notes) and its notes.
+function linesHtml(lines, area) {
+  return lines.length
+    ? `<svg class="sb-l" aria-hidden="true" width="${area.w}" height="${area.h}" viewBox="${area.ox} ${area.oy} ${area.w} ${area.h}">`
+      + lines.map((line) => `<path d="${esc(line.d)}" stroke="${esc(line.color)}" stroke-width="${round(Math.min(line.width, 40))}"`
         + `${line.dash ? ` stroke-dasharray="${line.dash === 'dotted' ? '2 4' : '8 6'}"` : ''}${line.opacity !== null && line.opacity !== undefined ? ` opacity="${line.opacity}"` : ''}/>`).join('')
       + '</svg>'
     : ''
-  return `<div class="sb-canvas-view"><div class="sb-canvas-world" data-w="${board.w}" data-h="${board.h}" style="width:${board.w}px;height:${board.h}px">${under}${lines}${over}</div></div>`
+}
+function areaHtml(area, attributes) {
+  const under = area.notes.filter((note) => note.under).map(noteHtml).join('')
+  const over = area.notes.filter((note) => !note.under).map(noteHtml).join('')
+  const title = area.title
+    ? `<b class="sb-t" style="${esc(`left:${area.title.x}px;top:${area.title.y}px;font-size:${area.title.fontSize}px;color:${area.title.color}`)}">${esc(area.title.text)}</b>`
+    : ''
+  return `<div ${attributes} data-w="${area.w}" data-h="${area.h}" style="width:${area.w}px;height:${area.h}px">${under}${linesHtml(area.lines, area)}${over}${title}</div>`
+}
+
+/**
+ * The board's HTML: the framed area (sized here, placed by the shell's script), lines under the notes, the notes. With a
+ * phone view, both: the shell's script keeps the one for the window (under 600 wide, the phone's) before the first paint,
+ * and the stylesheet shows only that one should the script not run. The phone's carries the box its script fits to the
+ * window's width (`data-fit`: x, y, width, height, padding; workshop-phone-view.mjs fitWidthView).
+ */
+export function canvasShellBoardHtml(board) {
+  if (!board?.notes?.length) return ''
+  const phone = board.phone?.notes?.length ? board.phone : null
+  const wide = areaHtml(board, phone ? 'class="sb-canvas-world sb-d"' : 'class="sb-canvas-world"')
+  const narrow = phone
+    ? areaHtml(phone, `class="sb-canvas-world sb-p" data-fit="${[phone.region.x, phone.region.y, phone.region.width, phone.region.height, phone.pad].join(' ')}"`)
+    : ''
+  return `<div class="sb-canvas-view">${wide}${narrow}</div>`
 }
 
 /**
@@ -274,4 +396,14 @@ export function canvasShellBoardHtml(board) {
 export function shellFit(view, board) {
   const scale = Math.min(view.w / board.w, view.h / board.h, 1)
   return { scale, x: (view.w - board.w * scale) / 2, y: (view.h - board.h * scale) / 2 }
+}
+
+/**
+ * How the shell's script frames a phone view in the window: as the canvas shows a board on a phone (PanZoom.fitWidth,
+ * workshop-phone-view.mjs fitWidthView), its box at the window's width, never past 1, from its top. Returns the area's
+ * scale and where its top-left corner goes; the script is the same expression.
+ */
+export function shellPhoneFit(view, phone) {
+  const { scale, x, y } = fitWidthView(phone.region, view, phone.pad, 1)
+  return { scale, x: -x * scale, y: -y * scale }
 }

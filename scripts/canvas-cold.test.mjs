@@ -6,17 +6,26 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { CANVAS_SHELL_FONT, CANVAS_SHELL_ID, CANVAS_SHELL_WORDS, SHELL_NOTES, canvasShellHead, canvasShellHtml, canvasShellId } from '../web/app/server/first-load/canvas-shell.mjs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createRequire } from 'node:module'
+import { CANVAS_SHELL_FONT, CANVAS_SHELL_ID, CANVAS_SHELL_WORDS, SHELL_NOTES, canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle } from '../web/app/server/first-load/canvas-shell.mjs'
 import { LOAD_SLICE, loadPieces, loadSlateInSlices, mirrorLoadedOptions } from '../web/app/imports/api/client/slate-load-slices.mjs'
 import { slateShareText } from '../web/app/server/common/share-image.mjs'
-import { SHELL_BOARD, SHELL_BOARD_FIELDS, canvasShellBoard, fontStack, shellFit, textInset } from '../web/app/server/first-load/canvas-shell-board.mjs'
+import { KIT_BOARD_KINDS, SHELL_BOARD, SHELL_BOARD_FIELDS, canvasShellBoard, fontStack, shellFit, shellPhoneFit, textInset } from '../web/app/server/first-load/canvas-shell-board.mjs'
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { importInSlices } from '../web/app/imports/api/client/sliced-import.mjs'
 import { firstPaintOf, paintBudget } from './public-paint-budget.mjs'
+import { PHONE_VIEW, boardViewBox, fitWidthView, isPhoneView, phoneBoardFrame } from '../web/app/imports/api/common/workshop-phone-view.mjs'
+import '../web/app/imports/api/common/board-chat.mjs'
+import { cardAnswer, firstSlatePlan } from '../web/app/imports/api/common/first-slate.mjs'
+import { firstSlateContent } from '../web/app/server/first-slate-board.mjs'
 import { CANVAS_BUDGET, SLOW_4G, blockingAfter, canvasVerdict } from './canvas-cold-budget.mjs'
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '../web/app')
+// the engine as the app resolves it (web/app/node_modules: the root may not link it)
+const engine = (id) => import(pathToFileURL(createRequire(join(app, 'package.json')).resolve(id)).href)
+const { boardChromeBox, workshopLanePlaces, workshopReserve } = await engine('slateboxjs/workshops/model')
+const { KIT_KINDS } = await engine('slateboxjs/boards/still')
 const read = (path) => readFileSync(join(app, path), 'utf8')
 
 // The page as the server composes it for a public slate: the static head (client/main.html), the shell in the body.
@@ -47,16 +56,21 @@ test('the shell names a public slate, escaped, over five empty note outlines, an
   for (const none of ['', '   ', null, undefined, 42]) assert.equal(canvasShellHtml(none), '', String(none))
 })
 
-test('only a public slate with a real name has one: a private or unlisted slate keeps the boot splash', () => {
+test('only a public slate has one, under its name or a plain one: a private or unlisted slate keeps the boot splash', () => {
   const slate = (options) => ({ options: { id: 's1', name: 'Launch plan', ...options } })
   assert.equal(slateShareText(slate({ isPublic: true }))?.title, 'Launch plan')
+  assert.equal(canvasShellTitle(slate({ isPublic: true })), 'Launch plan')
   for (const options of [{ isPublic: false }, { isPublic: true, isPrivate: true }, { isPublic: true, isUnlisted: true }, { isPublic: true, name: 'Untitled slate' }]) {
     assert.equal(slateShareText(slate(options)), null, JSON.stringify(options))
   }
-  // the server appends it from the public slate's share text only, on the slate's own canvas address
+  for (const options of [{ isPublic: false }, { isPublic: true, isPrivate: true }, { isPublic: true, isUnlisted: true }, { isPublic: false, name: 'Untitled slate' }]) {
+    assert.equal(canvasShellTitle(slate(options)), null, JSON.stringify(options))
+  }
+  assert.equal(canvasShellTitle(null), null)
+  // the server appends it from the public slate's read only, on the slate's own canvas address
   const startup = read('server/startup.js')
-  assert.match(startup, /import \{ canvasShellHead, canvasShellHtml, canvasShellId \} from '\.\/first-load\/canvas-shell\.mjs'/)
-  assert.match(startup, /if \(pathType === 'canvas' && sharedText\?\.title && canvasShellId\(pathname\) === slateId\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title, \{ board \}\)\)/)
+  assert.match(startup, /import \{ canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle \} from '\.\/first-load\/canvas-shell\.mjs'/)
+  assert.match(startup, /const shellTitle = pathType === 'canvas' && canvasShellTitle\(shared\)\s*if \(shellTitle && canvasShellId\(pathname\) === slateId\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board \}\)\)/)
   // sharedText is the public-slate query's: isPublic, never private, never unlisted
   assert.match(startup, /\{ shareId: slateId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \}/)
   assert.match(startup, /const sharedText = shared && slateShareText\(shared\)/)
@@ -75,7 +89,7 @@ test('the name paints from the HTML, over the boot splash, within the public pag
   assert.deepEqual(verdict.problems, [])
   assert.ok(verdict.blocking.length <= 3)
   // the server asks for the face only with the shell
-  assert.match(read('server/startup.js'), /sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(sharedText\.title, \{ board \}\)\)/)
+  assert.match(read('server/startup.js'), /sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board \}\)\)/)
 })
 
 test('the shell stays until the app has drawn the slate, and the app\'s header and dialogs stay above it', () => {
@@ -562,4 +576,189 @@ test('the MCP view and the shell put a note that holds both x and xPos in the sa
   assert.deepEqual([a.x, a.y, b.x, b.y], [40, 30, 400, 30])
   const board = canvasShellBoard(slate)
   assert.deepEqual(board.notes.map((note) => [note.x + board.ox, note.y + board.oy]), [[40, 30], [400, 30]])
+})
+
+// perf/canvas-board-phone-1213: a workshop board on a phone. The canvas shows it with its lanes one per row, at its full
+// width (100% on a phone), from its top (useWorkshopOnCanvas); the shell framed it whole, at about a quarter of that, so
+// the canvas's paint of the same notes was larger and became the LCP (walk C: 'Our week' 9.3 s). The shell's phone view
+// uses the canvas's own layout and camera rules (workshop-phone-view.mjs).
+
+test('a phone\'s board framing: the board with its chrome and the toolbar\'s room, at its full width, never past 100%, from its top', () => {
+  assert.equal(isPhoneView(412), true)
+  assert.equal(isPhoneView(599), true)
+  assert.equal(isPhoneView(600), false)
+  assert.deepEqual(PHONE_VIEW, { under: 600, pad: 24, focusPad: 16, clear: 52 })
+  // the box: the board's lanes and its title row and legend above them, and 52 above that for the floating buttons
+  assert.deepEqual(boardViewBox({ origin: { x: 400, y: 40 }, size: { width: 244, height: 1418 }, chrome: { x: 400, y: -64, width: 260, height: 1522 }, clear: 52 }),
+    { x: 400, y: -116, width: 260, height: 1574 })
+  // no chrome: the board alone
+  assert.deepEqual(boardViewBox({ origin: { x: 10, y: 20 }, size: { width: 100, height: 50 } }), { x: 10, y: 20, width: 100, height: 50 })
+  // the zoom shows the box's width with 24 each side; never past 100%; the chrome at that zoom is fitted (two rounds)
+  const asked = []
+  const grows = (zoom) => { asked.push(zoom); return { x: 0, y: 0, width: zoom && zoom < 1 ? 700 : 600, height: 900 } }
+  const frame = phoneBoardFrame(grows, 412)
+  assert.deepEqual(asked, [undefined, 412 / 648, 412 / 748])
+  assert.deepEqual(frame, { box: { x: 0, y: 0, width: 700, height: 900 }, zoom: 412 / 748 })
+  assert.equal(phoneBoardFrame(() => ({ x: 0, y: 0, width: 244, height: 900 }), 412).zoom, 1)
+  // shown as slateboxjs PanZoom.fitWidth shows a region: a tall board from its top less the padding, centered across
+  const tall = fitWidthView({ x: 400, y: -116, width: 244, height: 1574 }, { w: 412, h: 759 }, 24, 1)
+  assert.deepEqual(tall, { scale: 1, x: 400 + 122 - 206, y: -116 - 24 })
+  // a short one in the middle, top to bottom too; a wide one fitted to the width
+  assert.deepEqual(fitWidthView({ x: 0, y: 0, width: 200, height: 100 }, { w: 400, h: 800 }, 24, 1), { scale: 1, x: -100, y: -350 })
+  const wide = fitWidthView({ x: 0, y: 0, width: 752, height: 100 }, { w: 400, h: 800 }, 24, 1)
+  assert.equal(wide.scale, 0.5)
+  assert.deepEqual([wide.x, wide.y], [-24, 50 - 800])
+  // the canvas frames a phone's board with these very functions
+  const hook = read('imports/ui/components/workshop/useWorkshopOnCanvas.js')
+  assert.match(hook, /import \{ PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame \} from '\.\.\/\.\.\/\.\.\/api\/common\/workshop-phone-view\.mjs'/)
+  assert.match(hook, /const clear = Math\.max\(isPhoneView\(measure\(\)\) \? PHONE_VIEW\.clear : 0, stripClear\(\) \/ Math\.max\(0\.05, zoom \|\| 1\)\)/)
+  assert.match(hook, /return boardViewBox\(\{ origin: board\.origin, size: \{ width: w, height: h \}, chrome, clear \}\)/)
+  assert.match(hook, /if \(isPhoneView\(measure\(\)\)\) \{\s*const pad = only && focusRef\.current \? PHONE_VIEW\.focusPad : PHONE_VIEW\.pad/)
+  assert.match(hook, /engine\.fitToWidth\(phoneBoardFrame\(bounds, element\.clientWidth, pad\)\.box, pad, 1\)/)
+  // the canvas's phone layout: one lane a row (a kit board takes its own narrow arrangement)
+  assert.match(hook, /const layoutFor = width => kit \? kits\.boardLayoutFor\(width\) : \{ lanesPerRow: lanesPerRow\(width, first\.model\.workshop\) \}/)
+})
+
+const ourWeek = () => {
+  const week = firstSlateContent(firstSlatePlan(cardAnswer('week')), { today: new Date(Date.UTC(2026, 11, 10)) })
+  return { ...week, options: { ...week.options, isPublic: true } }
+}
+
+test('\'Our week\' on a phone: the shell draws the canvas\'s phone board, lanes one a row, at 100%, where the canvas draws it', () => {
+  const slate = ourWeek()
+  const board = canvasShellBoard(slate)
+  const phone = board.phone
+  assert.ok(phone, 'a workshop slate has a phone view')
+  const workshop = slate.creative.model.workshop
+  const origin = slate.options.workshopOrigin
+  // the canvas's phone layout and its box (the board's lanes and chrome, room for the buttons above)
+  const layout = { lanesPerRow: 1 }
+  const size = workshopLanePlaces(workshop, { layout })
+  const chrome = boardChromeBox(workshop, size, { layout, focused: false, draft: false, narrow: true, room: workshopReserve(workshop, {}).width, scale: 1, tagScale: 1 })
+  const box = boardViewBox({ origin, size, chrome: { x: origin.x + chrome.x, y: origin.y + chrome.y, width: chrome.width, height: chrome.height }, clear: PHONE_VIEW.clear })
+  assert.deepEqual({ x: phone.region.x + phone.ox, y: phone.region.y + phone.oy, width: phone.region.width, height: phone.region.height }, box)
+  assert.ok(size.width < 360 && size.height > 1000, 'one lane a row: narrow and tall')
+  // the lanes stack: every lane's name sits at the same x, one under the other
+  const lanes = workshop.lanes.map((lane) => phone.notes.find((note) => note.text === lane.label))
+  assert.ok(lanes.every(Boolean), 'every lane is drawn')
+  assert.equal(new Set(lanes.map((note) => note.x)).size, 1)
+  assert.ok(lanes.every((note, i) => i === 0 || note.y > lanes[i - 1].y))
+  // on a 412 px phone (under the 64 px header) it is shown at 100%, from its top, as the canvas shows it
+  const view = { w: 412, h: 823 - SHELL_BOARD.headerPx }
+  const fit = shellPhoneFit(view, phone)
+  const camera = fitWidthView(box, view, PHONE_VIEW.pad, 1)
+  assert.equal(fit.scale, 1)
+  assert.equal(camera.scale, 1)
+  // a note lands on screen where the canvas puts it: (world - camera) * scale
+  for (const note of phone.notes) {
+    assert.equal(Math.round((note.x * fit.scale + fit.x) * 10), Math.round((note.x + phone.ox - camera.x) * camera.scale * 10))
+    assert.equal(Math.round((note.y * fit.scale + fit.y) * 10), Math.round((note.y + phone.oy - camera.y) * camera.scale * 10))
+  }
+  // the whole board framed (the usual view) is about a quarter of that on the same phone: why the canvas's paint won
+  assert.ok(shellFit(view, board).scale < 0.3)
+  // each card's words are a little larger than the canvas sets them (nothing the canvas paints over them is larger)
+  const card = phone.notes.find((note) => note.text === 'Write the weekly update')
+  assert.ok(card && card.fontSize > 15 && card.fontSize === board.notes.find((note) => note.text === card.text).fontSize)
+  // the board's name, where its title row is drawn
+  assert.equal(phone.title.text, 'Our week')
+  assert.ok(phone.title.fontSize > 18)
+  // only what can be in a phone's first view across: nothing past 300 either side of the board's middle
+  const middle = box.x + box.width / 2
+  assert.ok(phone.notes.every((note) => note.x + phone.ox < middle + 300 && note.x + phone.ox + note.w > middle - 300))
+  assert.ok(phone.notes.some((note) => note.text.startsWith('How this board works')), 'the note beside it, at its edge')
+})
+
+// The shell's own script, run against a stand-in for the page (the few DOM calls it makes).
+function runShellScript(html, width, height) {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1]
+  const worlds = []
+  const re = /<div class="(sb-canvas-world[^"]*)"([^>]*)>/g
+  let match
+  while ((match = re.exec(html))) {
+    const attrs = Object.fromEntries([...match[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(([, k, v]) => [k, v]))
+    worlds.push({ className: match[1], attrs, style: {}, children: [], getAttribute: (name) => attrs[name] ?? null })
+  }
+  const view = {
+    clientWidth: width, clientHeight: height, kids: [...worlds],
+    get firstChild() { return this.kids[0] },
+    querySelector: (selector) => view.kids.find((world) => world.className.split(' ').includes(selector.slice(1))) ?? null,
+    removeChild(child) { this.kids = this.kids.filter((world) => world !== child) },
+  }
+  const el = { classList: { add() {} }, querySelector: () => view }
+  new Function('document', 'localStorage', script)({ getElementById: () => el }, { getItem: () => null })
+  return view.kids
+}
+
+test('the shell\'s script keeps the phone view on a phone and frames it as the canvas does; any wider window keeps the usual view', () => {
+  const board = canvasShellBoard(ourWeek())
+  const html = canvasShellHtml('Our week', { board })
+  assert.equal((html.match(/class="sb-canvas-world/g) || []).length, 2)
+  assert.ok(html.includes('<div class="sb-canvas-world sb-d" data-w="'))
+  const fit = board.phone.region
+  assert.ok(html.includes(`<div class="sb-canvas-world sb-p" data-fit="${fit.x} ${fit.y} ${fit.width} ${fit.height} ${PHONE_VIEW.pad}" data-w="${board.phone.w}"`))
+  // should the script not run, the stylesheet shows only the view for the window
+  assert.ok(html.includes('@media (max-width:599.98px){#sb-canvas .sb-d{display:none}}@media (min-width:600px){#sb-canvas .sb-p{display:none}}'))
+  // a phone: the usual view is taken out, the phone view placed at 100% from its top
+  const [kept] = runShellScript(html, 412, 759)
+  const phoneKids = runShellScript(html, 412, 759)
+  assert.equal(phoneKids.length, 1)
+  assert.ok(kept.className.includes('sb-p'))
+  const want = shellPhoneFit({ w: 412, h: 759 }, board.phone)
+  assert.equal(kept.style.transform, `translate(${want.x}px,${want.y}px) scale(${want.scale})`)
+  // a narrow phone: smaller than 100%, still the board's full width
+  const [small] = runShellScript(html, 280, 600)
+  const narrow = shellPhoneFit({ w: 280, h: 600 }, board.phone)
+  assert.ok(narrow.scale < 1)
+  assert.equal(small.style.transform, `translate(${narrow.x}px,${narrow.y}px) scale(${narrow.scale})`)
+  // a laptop: the phone view is taken out, the whole board framed as before
+  const [usual, ...rest] = runShellScript(html, 1440, 836)
+  assert.equal(rest.length, 0)
+  assert.ok(usual.className.includes('sb-d'))
+  const whole = shellFit({ w: 1440, h: 836 }, { w: board.w, h: Math.max(board.h, SHELL_BOARD.padding) })
+  assert.equal(usual.style.transform, `translate(${whole.x}px,${whole.y}px) scale(${whole.scale})`)
+  // a slate with no board has one view, framed as before on any window
+  const plain = canvasShellHtml('S', { board: canvasShellBoard(publicSlateOf([noteOf('a')])) })
+  assert.ok(!plain.includes('sb-p') || plain.indexOf('class="sb-canvas-world sb-p"') < 0)
+  const [only] = runShellScript(plain, 412, 759)
+  assert.ok(only.style.transform.startsWith('translate('))
+  // the page with both views still paints its words from the HTML within the public pages' budget
+  const page = servedPage('Our week').replace(canvasShellHtml('Our week'), html)
+  assert.ok(page.includes('sb-p'))
+  const paint = firstPaintOf(page)
+  assert.equal(paint.lcpInHtml, true)
+  assert.deepEqual(paintBudget(page, { '/app.css': 1500, '/fonts/fonts.css': 600, [CANVAS_SHELL_FONT]: 25000 }).problems, [])
+})
+
+test('a board drawn by a kit keeps one view (its phone arrangement follows the exact screen width), and a broken model none', () => {
+  assert.deepEqual([...KIT_BOARD_KINDS].sort(), [...KIT_KINDS].sort())
+  const slate = ourWeek()
+  const kit = { ...slate, creative: { model: { kind: 'workshop', workshop: { ...slate.creative.model.workshop, kind: 'pipeline' } } } }
+  const board = canvasShellBoard(kit)
+  if (board) assert.equal(board.phone ?? null, null)
+  // an ordinary slate has no phone view: the canvas frames it the same way on every screen (PanZoom.fit)
+  assert.equal(canvasShellBoard(publicSlateOf([noteOf('a')])).phone, undefined)
+})
+
+test('a public slate nobody named still paints its notes from the HTML, under a plain title said once', () => {
+  const untitled = publicSlateOf([noteOf('a', { text: 'Big idea', width: 300, height: 160, fontSize: 28 })], { name: 'Untitled slate' })
+  assert.equal(slateShareText(untitled), null, 'its share card still carries no name')
+  const title = canvasShellTitle(untitled)
+  assert.equal(title, 'A slate on Slatebox')
+  assert.equal(title, CANVAS_SHELL_WORDS.kind)
+  assert.equal(canvasShellTitle({ ...untitled, options: { ...untitled.options, name: '' } }), 'A slate on Slatebox')
+  assert.equal(canvasShellTitle({ ...untitled, options: { ...untitled.options, name: 'untitled' } }), 'A slate on Slatebox')
+  const html = canvasShellHtml(title, { board: canvasShellBoard(untitled) })
+  assert.ok(html.includes('<h1 id="sb-canvas-title">A slate on Slatebox</h1>'))
+  assert.ok(html.includes('>Big idea</span>'))
+  assert.equal((html.match(/A slate on Slatebox/g) || []).length, 1, 'said once')
+  // without a first view: the plain shell, the line said once too
+  const bare = canvasShellHtml(title)
+  assert.equal((bare.match(/A slate on Slatebox/g) || []).length, 1)
+  const paint = firstPaintOf(servedPage(title))
+  assert.equal(paint.lcpInHtml, true)
+  // a named slate keeps both lines
+  assert.equal((canvasShellHtml('Launch plan').match(/A slate on Slatebox/g) || []).length, 1)
+  assert.ok(canvasShellHtml('Launch plan').includes('<h1 id="sb-canvas-title">Launch plan</h1>'))
+  // a private, unlisted or not public slate still has none, named or not
+  for (const options of [{ isPublic: false }, { isPrivate: true }, { isUnlisted: true }]) assert.equal(canvasShellTitle({ ...untitled, options: { ...untitled.options, ...options } }), null)
 })

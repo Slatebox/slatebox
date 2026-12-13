@@ -6,6 +6,7 @@ import { attachWorkshop, rulebookLoaded, validateWorkshop, workshopLanePlaces, w
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
+import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
 import { boardsCounterRecordId } from '../../../api/common/slate-boards.mjs'
 import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide } from '../../../api/common/board-undo.mjs'
@@ -594,11 +595,10 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       const { width: w, height: h } = kit ? board.bounds : workshopLanePlaces(shown.current ?? board.value, { layout: board.layout })
       // Taking a check: the course bar and the check strip lie over the top of the canvas; the question (the board's
       // title row) starts below them.
-      const clear = Math.max(measure() < 600 ? 52 : 0, stripClear() / Math.max(0.05, zoom || 1))
+      // (The server's first view of a public slate frames a phone's board with the same box: workshop-phone-view.mjs.)
+      const clear = Math.max(isPhoneView(measure()) ? PHONE_VIEW.clear : 0, stripClear() / Math.max(0.05, zoom || 1))
       const chrome = (zoom && board.frameAt?.(zoom)) || board.frame || board.bounds
-      const left = Math.min(board.origin.x, chrome.x), top = Math.min(board.origin.y, chrome.y) - clear
-      const right = Math.max(board.origin.x + w, chrome.x + chrome.width), bottom = Math.max(board.origin.y + h, chrome.y + chrome.height)
-      return { x: left, y: top, width: right - left, height: bottom - top }
+      return boardViewBox({ origin: board.origin, size: { width: w, height: h }, chrome, clear })
     }
     // How far down the canvas (px) the check strip reaches, while the learner takes a check; 0 otherwise.
     const stripClear = () => {
@@ -632,11 +632,10 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       if (live.current !== board) return
       // A phone shows the board at its full width: in focus its frame (8 outside it) takes 8 of the margin, so the board
       // is shown at the size it always was and its grips stay a finger's size.
-      if (measure() < 600) {
-        const pad = only && focusRef.current ? 16 : 24
+      if (isPhoneView(measure())) {
+        const pad = only && focusRef.current ? PHONE_VIEW.focusPad : PHONE_VIEW.pad
         // fitToWidth's zoom (its padding is in world units): never past 100%; the chrome at that zoom is fitted.
-        const zoomFor = box => Math.min(1, element.clientWidth / (box.width + pad * 2))
-        engine.fitToWidth(bounds(zoomFor(bounds(zoomFor(bounds())))), pad, 1)
+        engine.fitToWidth(phoneBoardFrame(bounds, element.clientWidth, pad).box, pad, 1)
       } else {
         // A wide canvas shows all of it, in the middle of what a person can see: the canvas is
         // the area beside an open conversation and below the toolbar, less the row at its foot

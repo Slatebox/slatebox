@@ -5,9 +5,9 @@
 // canvas chunk and slates.open had all arrived. Now that name is in the HTML, larger than anything the app draws over it,
 // so the largest paint is the server's.
 //
-// Shown only for a slate anyone may find and open (share-image.mjs publicSlate, with a real name: slateShareText), the
-// same slates whose name the page's share card already carries; any other slate keeps the boot splash, so a private
-// slate's name is never in a page served to someone who may not open it. Never on an embed (/canvas/<id>/<note>/<embed>).
+// Shown only for a slate anyone may find and open (share-image.mjs publicSlate), under its name (slateShareText, the name
+// the page's share card already carries) or, for one nobody named, a plain 'A slate on Slatebox' (canvasShellTitle); any
+// other slate keeps the boot splash, so a private slate's name is never in a page served to someone who may not open it. Never on an embed (/canvas/<id>/<note>/<embed>).
 //
 // It stays on screen until the app has drawn the slate (Canvas.jsx marks the page drawn: page-drawn.mjs), never only the
 // app's header or its own loading mark; leaving the address, or 12 s, hands off too (client/main.jsx ServerPageHandOff).
@@ -16,6 +16,8 @@
 // MIT, runs without Meteor; server/startup.js appends it to the body of /canvas/<id> (and canvasShellHead() to the head).
 import { NEW_SHELL_FONT } from './new-shell.mjs'
 import { SHELL_BOARD, canvasShellBoardHtml } from './canvas-shell-board.mjs'
+import { PHONE_VIEW } from '../../imports/api/common/workshop-phone-view.mjs'
+import { publicSlate, slateShareText } from '../common/share-image.mjs'
 
 /** The page's ids and words (scripts/canvas-cold.test.mjs reads them). */
 export const CANVAS_SHELL_ID = 'sb-canvas'
@@ -84,19 +86,41 @@ const BOARD_STYLE = '<style>'
   + `#${CANVAS_SHELL_ID} .sb-n{position:absolute;box-sizing:border-box;display:flex;padding:7px 5px;isolation:isolate;transform-origin:50% 50%}`
   + `#${CANVAS_SHELL_ID} .sb-n>i{position:absolute;inset:0;z-index:-1;box-sizing:border-box}`
   + `#${CANVAS_SHELL_ID} .sb-n>span{position:relative;flex:none;line-height:1.3;white-space:pre-line;overflow-wrap:anywhere}`
+  + `#${CANVAS_SHELL_ID} .sb-t{position:absolute;white-space:nowrap;font-weight:700;line-height:1.2;font-family:system-ui,sans-serif}`
+  // a workshop board's phone view on a window under 600 wide, its usual view on any other (the script keeps only one)
+  + `@media (max-width:${PHONE_VIEW.under - 0.02}px){#${CANVAS_SHELL_ID} .sb-d{display:none}}@media (min-width:${PHONE_VIEW.under}px){#${CANVAS_SHELL_ID} .sb-p{display:none}}`
   + '</style>'
 
-// Dark mode as the app keeps it (the boot splash reads the same key). With a board: each note grows to its words as the
-// engine's notes do (never shrinks), then the board is framed in the area under the header as the engine frames it
-// (PanZoom.fit, canvas-shell-board.mjs shellFit): fitted, never past 100%, centered. It runs before the first paint.
+// Dark mode as the app keeps it (the boot splash reads the same key). With a board: a window under 600 wide keeps the
+// board's phone view when it has one, any other its usual view (the other is taken out). Each note grows to its words as
+// the engine's notes do (never shrinks). The usual view is framed in the area under the header as the engine frames a
+// slate (PanZoom.fit, canvas-shell-board.mjs shellFit): fitted, never past 100%, centered. A phone view is framed as the
+// canvas frames a board on a phone (PanZoom.fitWidth, shellPhoneFit): its box at the window's width, never past 100%,
+// from its top. It runs before the first paint.
 const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANVAS_SHELL_ID + '");if(!el)return;'
   + 'if(localStorage.getItem("mui-mode")==="dark")el.classList.add("sb-dark")}catch(e){}'
   + 'try{var v=el.querySelector(".sb-canvas-view"),w=v&&v.firstChild;if(!w)return;'
+  + 'var cw=v.clientWidth,ch=v.clientHeight,p=v.querySelector(".sb-p");'
+  + 'if(p&&cw<' + PHONE_VIEW.under + '){v.removeChild(w);w=p}else if(p)v.removeChild(p);'
   + 'var W=+w.getAttribute("data-w"),H=+w.getAttribute("data-h"),n=w.children,b=0,i;'
   + 'for(i=0;i<n.length;i++)if(n[i].className==="sb-n")b=Math.max(b,n[i].offsetTop+n[i].offsetHeight);'
+  + 'var f=w.getAttribute("data-fit");'
+  + 'if(f){f=f.split(" ").map(Number);w.style.height=Math.max(H,b)+"px";'
+  + 'var q=f[4],ww=Math.max(cw,f[2]+q*2),k=cw/ww,hh=ch/k,x=f[0]+f[2]/2-ww/2,y=f[3]+q*2<=hh?f[1]+f[3]/2-hh/2:f[1]-q;'
+  + 'w.style.transform="translate("+(-x*k)+"px,"+(-y*k)+"px) scale("+k+")";return}'
   + 'H=Math.max(H,b+' + SHELL_BOARD.padding + ');w.style.height=H+"px";'
-  + 'var cw=v.clientWidth,ch=v.clientHeight,s=Math.min(cw/W,ch/H,1);'
+  + 'var s=Math.min(cw/W,ch/H,1);'
   + 'w.style.transform="translate("+(cw-W*s)/2+"px,"+(ch-H*s)/2+"px) scale("+s+")"}catch(e){}})()</script>'
+
+/**
+ * The name the shell shows for a slate (the startup's public-slate read), or null for none: a public slate's own name
+ * (slateShareText), or for a public slate nobody named ('Untitled slate', or no name) a plain one, so its notes still
+ * paint from the HTML. A private or unlisted slate has none.
+ */
+export function canvasShellTitle(slate) {
+  if (!slate || !publicSlate(slate)) return null
+  return slateShareText(slate)?.title || CANVAS_SHELL_WORDS.kind
+}
 
 /** For the <head> of a page served with the shell: the name's face, asked for at once (the name waits for it). */
 export const canvasShellHead = () => `<link rel="preload" href="${CANVAS_SHELL_FONT}" as="font" type="font/woff2" crossorigin>`
@@ -108,15 +132,17 @@ export const canvasShellHead = () => `<link rel="preload" href="${CANVAS_SHELL_F
 export function canvasShellHtml(title, { board = null } = {}) {
   const name = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
   if (!name) return ''
+  // (an untitled slate's plain name is that line already: said once)
+  const kindLine = name === CANVAS_SHELL_WORDS.kind ? '' : `<p class="sb-canvas-kind">${esc(CANVAS_SHELL_WORDS.kind)}</p>`
   const drawn = canvasShellBoardHtml(board)
   if (drawn) {
     const background = board.background ? ` style="background:${esc(board.background)}"` : ''
     return `${STYLE}${BOARD_STYLE}<main id="${CANVAS_SHELL_ID}" class="sb-canvas-board" aria-labelledby="sb-canvas-title"${background}>${drawn}`
-      + `<div class="sb-canvas-top"><p class="sb-canvas-kind">${esc(CANVAS_SHELL_WORDS.kind)}</p><h1 id="sb-canvas-title">${esc(name)}</h1></div>`
+      + `<div class="sb-canvas-top">${kindLine}<h1 id="sb-canvas-title">${esc(name)}</h1></div>`
       + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p></main>${SCRIPT}`
   }
   const notes = SHELL_NOTES.map(([x, y, w, h]) => `<i class="sb-canvas-note" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')
   return `${STYLE}<main id="${CANVAS_SHELL_ID}" aria-labelledby="sb-canvas-title"><div aria-hidden="true">${notes}</div>`
-    + `<p class="sb-canvas-kind">${esc(CANVAS_SHELL_WORDS.kind)}</p><h1 id="sb-canvas-title">${esc(name)}</h1>`
+    + `${kindLine}<h1 id="sb-canvas-title">${esc(name)}</h1>`
     + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p></main>${SCRIPT}`
 }
