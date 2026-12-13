@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Open a shared slate and you go straight to it: the "Welcome to Slatebox!" dialog is gone, and the viewer card never
+sits under another dialog. Join a slate with an edit link or in a live session without an account, make a change, and
+a small card offers to keep what you made. "Not now" means not again on that slate.
+
+On a Mac, Control-click on a note opens the menu and no longer drags the note. The browser console stays quiet unless
+you turn debugging on. Sign up and you land in the slate you made as a guest, or on the start page, never in an empty
+list.
+
 ## [2.33.0] - 2026-12-13
 
 ### Highlights
