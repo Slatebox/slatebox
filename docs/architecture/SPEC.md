@@ -2,7 +2,7 @@
 
 The central system built and managed by the Slatebox software.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 76940f9. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 408fe48. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -59,7 +59,7 @@ Serves the main application, handles its backend methods, and provides its API. 
 - **Recipes and automation**: Workflows and webhooks to synchronize external platforms like GitHub and Slack directly with workspaces. Folders: `enterprise/recipes` and `enterprise/server/recipes`.
 - **Agents and usage**: Orchestrates model providers, prompt bindings, custom agents, and assistant-driven board automation. Folders: `web/app/server/agent-reach`, `web/app/server/agents`, `web/app/server/ai-control/prompts` and `web/app/server/methods/ai`.
 - **Learning and classrooms**: LMS features including educational classrooms, course curriculums, assignment trackers, and certification badges. Folders: `web/app/imports/api/common/learn/library-courses`, `web/app/server/attestations`, `web/app/server/classroom` and `web/app/server/learn` and 1 more.
-- **Infographics and diagrams**: Imports and compiles visual assets from sources like Mermaid, Excalidraw, and PowerPoint. Folders: `web/app/imports/api/common/infographics/components`, `web/app/imports/api/common/infographics/kit`, `web/app/imports/api/common/mermaid` and `web/app/server/actions/infographics` and 2 more.
+- **Infographics and diagrams**: Imports and compiles visual assets from sources like Mermaid, Excalidraw, and PowerPoint. Folders: `web/app/imports/api/common/infographics/kit`, `web/app/imports/api/common/mermaid`, `web/app/server/actions/infographics` and `web/app/server/diagram-import` and 1 more.
 - **Shared core API**: Common data structures for element styling, visual templates, canvas slates, and presentation view layers. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/library-slates` and `web/app/imports/api/common/markdown` and 2 more.
 - **Core server and methods**: Meteor server boot routines, core business logic methods, and primary server actions. Folders: `web/app/api`, `web/app/server/admin`, `web/app/server/agent-policy` and `web/app/server/bootstrap` and 39 more.
 - **Authentication and identity**: Manages user credential verification, single sign-on federation, SCIM provisioning, and secure route gateways. Folders: `web/app/server/credentials`, `web/app/server/link-protection`, `web/app/server/lti` and `web/app/server/oauth` and 3 more.
