@@ -152,12 +152,15 @@ Meteor.methods({
     return oauth.describeRequest(requestId)
   },
   // The person's answer: returns { redirectTo }, the address the browser goes to next.
-  async [CONSTANTS.methods.oauth.decide]({ requestId, allow, scopes }) {
+  // quiet: the browser sends Do Not Track or Global Privacy Control (growth.mjs privacySignal), so the connection this
+  // makes is not counted in the growth funnel (onConnect is skipped for its code).
+  async [CONSTANTS.methods.oauth.decide]({ requestId, allow, scopes, quiet = false }) {
     check(requestId, String)
     check(allow, Boolean)
     check(scopes, Match.Maybe([String]))
+    check(quiet, Boolean)
     try {
-      return await oauth.decide({ requestId, user: await currentUser(this.userId), allow, scopes })
+      return await oauth.decide({ requestId, user: await currentUser(this.userId), allow, scopes, quiet })
     } catch (error) {
       if (error.code) throw new Meteor.Error(error.code, error.message)
       throw error

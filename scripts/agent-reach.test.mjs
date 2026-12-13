@@ -262,7 +262,7 @@ test('/mcp reports how each tool call ended: the run\'s status and calls, or fai
     async close() {}
   }
   const sdk = { Server, StreamableHTTPServerTransport, ListToolsRequestSchema: 'list', CallToolRequestSchema: 'call' }
-  const tools = { server: {}, instructions: 'x', instructionsExecOnly: 'x', exec: { name: 'exec' }, describe: { name: 'describe' }, typed: [], prompts: [], resources: [], resourceTemplates: [] }
+  const tools = { server: {}, instructions: 'x', instructionsExecOnly: 'x', exec: { name: 'exec' }, describe: { name: 'describe' }, typed: [{ name: 'create_slate_invite', title: 'Invite', method: 'slates.issueInvite', kind: 'write', core: false, inputSchema: { type: 'object' } }], prompts: [], resources: [], resourceTemplates: [] }
   let answer = { body: { status: 'failed', calls: [{ method: 'slates.issueInvite', ok: false, code: 'insufficient_scope' }], logs: [], error: { code: 'insufficient_scope', message: 'no' } } }
   const registry = { get: () => null, run: async () => { if (answer instanceof Error) throw answer; return answer } }
   const handle = createMcpHandler({
@@ -278,6 +278,10 @@ test('/mcp reports how each tool call ended: the run\'s status and calls, or fai
   await call()
   answer = Object.assign(new Error('rate_limited'), { code: 'rate_limited' })
   await call()
+  // a typed tool reports its ending too (review 2026-12-13: only exec was covered)
+  answer = { body: { status: 'failed', calls: [{ method: 'slates.issueInvite', ok: false, code: 'insufficient_scope' }], logs: [], error: { code: 'insufficient_scope', message: 'no' } } }
+  await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'create_slate_invite', arguments: { shareId: 'abc', role: 'edit' } } } }, res())
+  assert.deepEqual(events.pop(), { surface: 'mcp', client: 'Cursor', tool: 'create_slate_invite', status: 'failed', calls: [{ method: 'slates.issueInvite', ok: false, code: 'insufficient_scope' }] })
   assert.deepEqual(events, [
     { surface: 'mcp', client: 'Cursor', tool: 'exec', status: 'failed', calls: [{ method: 'slates.issueInvite', ok: false, code: 'insufficient_scope' }] },
     { surface: 'mcp', client: 'Cursor', tool: 'exec', status: 'failed', calls: [] },

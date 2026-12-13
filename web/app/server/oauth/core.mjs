@@ -447,8 +447,9 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       }
       await apiTokens.insertAsync(doc)
       // onConnect({ userId, client }): a new connection was made (the growth funnel's agent door, agent-slates-opened
-      // 2026-12-13). Never waited on, and nothing it throws reaches the token response.
-      if (onConnect) Promise.resolve().then(() => onConnect({ userId: doc.userId, client: doc.name })).catch(() => {})
+      // 2026-12-13). Never waited on, and nothing it throws reaches the token response. Not for a code the person's browser
+      // asked not to be tracked on (quiet: Do Not Track or Global Privacy Control at the consent).
+      if (onConnect && row.quiet !== true) Promise.resolve().then(() => onConnect({ userId: doc.userId, client: doc.name })).catch(() => {})
       return issued(doc, access.value, refresh.value)
     },
 
@@ -565,7 +566,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
 
   // The person's answer. user is the signed-in account (null when signed out). scopes, when
   // given, narrows the request; it never adds to it. Returns where to send the browser.
-  async function decide({ requestId, user, allow, scopes }) {
+  async function decide({ requestId, user, allow, scopes, quiet = false }) {
     if (!user?._id) throw consentError('sign_in_required', 'Sign in to Slatebox to connect this app.')
     if (user.isAnonymous) throw consentError('guest_account', 'Guest accounts cannot connect apps. Create an account or sign in first.')
     const request = await pending(requestId)
@@ -596,6 +597,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       createdAt: now(),
       expiresAt: now() + CODE_SECONDS * 1000,
       usedAt: null,
+      // the person's browser asked not to be tracked (Do Not Track, Global Privacy Control): no onConnect at the exchange
+      ...(quiet === true && { quiet: true }),
       // A used code is kept a day, so a replay still finds it and ends what it issued.
       purgeAt: new Date(now() + PURGE_AFTER_MS),
     })

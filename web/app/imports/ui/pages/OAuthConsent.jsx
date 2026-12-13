@@ -12,6 +12,7 @@ import VerifiedIcon from '@mui/icons-material/Verified'
 import CONSTANTS from '../../api/common/constants'
 import BrandBar from '../common/BrandBar'
 import { tokenPermissions } from '../../api/common/token-permissions.mjs'
+import { privacySignal } from '../../api/common/growth.mjs'
 import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection, FinePrint, SPACE } from '../common/AccountLayout'
 
 // /oauth/consent?request=<id>: an MCP app (Claude, ChatGPT, an editor) asked to act as this
@@ -50,7 +51,7 @@ export default function OAuthConsent() {
     setBusy(true)
     setError('')
     try {
-      const decided = await Meteor.callAsync(CONSTANTS.methods.oauth.decide, { requestId, allow, scopes: chosen })
+      const decided = await Meteor.callAsync(CONSTANTS.methods.oauth.decide, { requestId, allow, scopes: chosen, quiet: privacySignal() })
       window.location.assign(decided.redirectTo)
     } catch (requestError) {
       setError(requestError.reason || requestError.message)
