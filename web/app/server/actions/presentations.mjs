@@ -211,7 +211,7 @@ const createOutput = {
     drawn: {
       type: 'object',
       description: 'With a topic or an outline: what was drawn on the new slate before it was presented.',
-      properties: { notes: { type: 'integer' }, lines: { type: 'integer' } },
+      properties: { notes: { type: 'integer' }, lines: { type: 'integer' }, planned: { type: 'boolean', description: 'True when the Slatebox agent planned the points from a topic alone.' } },
       required: ['notes', 'lines'],
     },
     automatic: { type: 'boolean', description: 'True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why.' },
@@ -226,6 +226,8 @@ export const MAX_DECK_SOURCE_CHARS = 4000
 export const MIN_DECK_NOTES = 3
 const POINTS_NEEDED =
   'A topic alone gives Slatebox nothing to show yet: give its points as outline (one per line, indented for detail), or draw them on a slate first and give its shareId.'
+const POINTS_UNPLANNED =
+  'The Slatebox agent could not plan points for this topic just now: give its points as outline (one per line, indented for detail), or try again.'
 
 const countNotes = (item) => 1 + (item.children || []).reduce((sum, child) => sum + countNotes(child), 0)
 
@@ -259,10 +261,41 @@ export function deckSourceModel(input) {
   return model
 }
 
+// A topic alone of one line (or a title and one point) holds too little to draw: the Slatebox agent plans its points
+// (deps.planDeckPoints) where this server can, and they are drawn as an outline under the person's own words.
+function needsPlannedPoints(input) {
+  if (input.shareId !== undefined || input.outline !== undefined || input.topic === undefined) return false
+  try {
+    deckSourceModel(input)
+    return false
+  } catch (error) {
+    return error?.code === 'needs_points'
+  }
+}
+
+async function plannedSource(principal, input, deps) {
+  let outline = null
+  try {
+    outline = await deps.planDeckPoints({ userId: principal.userId, topic: input.topic, brief: input.brief || '' })
+  } catch (error) {
+    // a meter refusal (the person's own answer: 402 with its pay action) or a sign-in is said as it is
+    if (error?.error !== 'points-unavailable') throw error
+  }
+  if (typeof outline !== 'string' || !outline.trim()) throw problem(503, 'unavailable', POINTS_UNPLANNED, { details: { needed: MIN_DECK_NOTES } })
+  // the person's topic (its first line, as they wrote it) is the central idea and names the slate
+  const lines = input.topic.replace(/\r\n?/g, '\n').split('\n').filter((line) => line.trim())
+  const head = oneLine((lines[0] || '').trim().replace(/^(?:#{1,6}|[-*+•]|\d{1,4}[.)])\s+/, '')) || DECK_TITLE
+  const given = lines.slice(1).map((line) => line.trim()).filter(Boolean)
+  // a point the person gave stays, first, beside the agent's
+  return { topic: head, outline: [...given.map((point) => point.replace(/^(?:[-*+•]|\d{1,4}[.)])\s+/, '')), outline].join('\n') }
+}
+
 async function drawDeckSource(principal, input, { deps, mode, now }) {
   const user = await deps.loadUser(principal.userId)
   if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
-  const model = deckSourceModel(input)
+  const planned = needsPlannedPoints(input) && typeof deps.planDeckPoints === 'function' ? await plannedSource(principal, input, deps) : null
+  const source = planned ? { ...input, ...planned } : input
+  const model = deckSourceModel(source)
   let preset
   try {
     preset = user.orgId ? (await deps.teamNoteLook?.(user.orgId)) ?? undefined : undefined
@@ -275,10 +308,10 @@ async function drawDeckSource(principal, input, { deps, mode, now }) {
   } catch (error) {
     throw mermaidProblem(error)
   }
-  const name = oneLine(input.topic !== undefined && input.outline !== undefined ? input.topic : model.root.text || '') || DECK_TITLE
+  const name = oneLine(source.topic !== undefined && source.outline !== undefined ? source.topic : model.root.text || '') || DECK_TITLE
   const start = { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] }
   const { slate: content } = applyImportPlans(deps, start, drawn.plans, 'Create a presentation')
-  const counts = { notes: drawn.notes, lines: drawn.lines }
+  const counts = { notes: drawn.notes, lines: drawn.lines, ...(planned && { planned: true }) }
   if (mode === 'preview') return { content, counts, shareId: null, url: null }
   const made = await createImportedSlate(principal, user, content, { deps, now, projectId: input.projectId, source: 'mermaid' })
   return { content, counts, shareId: made.shareId, url: made.url }
@@ -292,7 +325,7 @@ const createInput = {
       type: 'string',
       minLength: 1,
       maxLength: MAX_DECK_SOURCE_CHARS,
-      description: 'Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points).',
+      description: 'Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points), and a topic of one line has its points planned by the Slatebox agent (counted with the plan, as one request).',
     },
     outline: {
       type: 'string',
@@ -316,9 +349,21 @@ function checkCreateInput(input) {
   if (input.projectId !== undefined && !drawn) throw problem(400, 'invalid_request', 'projectId is for a new slate drawn from topic or outline.')
 }
 
-async function createDeck(principal, input, { deps, mode, now }) {
+async function createDeck(principal, input, ctx) {
   checkCreateInput(input)
+  const { deps } = ctx
   if (!deps.createPresentation) throw problem(503, 'unavailable', 'Presentations cannot be made on this server.')
+  // a topic whose points the agent plans: the points and Present's plan are one metered request (deps.deckRequest), its
+  // allowance and its pay rules as Present's; a guest is refused before anything is asked or counted
+  if (needsPlannedPoints(input) && typeof deps.planDeckPoints === 'function' && typeof deps.deckRequest === 'function') {
+    const user = await deps.loadUser(principal.userId)
+    if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
+    return deps.deckRequest(principal.userId, () => makeDeck(principal, input, ctx))
+  }
+  return makeDeck(principal, input, ctx)
+}
+
+async function makeDeck(principal, input, { deps, mode, now }) {
   const preview = mode === 'preview'
   const source = input.shareId === undefined ? await drawDeckSource(principal, input, { deps, mode, now }) : null
   const shareId = source ? source.shareId : input.shareId
@@ -370,13 +415,13 @@ export const presentationsCreate = defineAction({
   id: 'presentations.create',
   title: 'Present',
   description:
-    `Make a presentation from a slate, a topic or an outline, ${CREATE_SAYS} Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points: they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it.`,
+    `Make a presentation from a slate, a topic or an outline, ${CREATE_SAYS} Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points (one line is enough: the Slatebox agent plans its points, in the same request as the plan): they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it.`,
   toolset: 'slates',
   ...CREATE_FLAGS,
   mounts: { http: { method: 'POST', path: '/presentations', operationId: 'createPresentation' } },
   input: createInput,
   load: (principal, input, ctx) => (input.shareId === undefined ? null : loadSlate(true)(principal, input, ctx)),
-  tool: { name: 'create_presentation', core: true, title: 'Create a presentation', description: 'Make a presentation (slides) from a topic, an outline or a slate: the Slatebox agent composes a styled deck (its steps, layouts and captions) that flies across the canvas. A topic or an outline is drawn as a mind map on a new slate first, in the same call. Returns the steps and a link that plays it.' },
+  tool: { name: 'create_presentation', core: true, title: 'Create a presentation', description: 'Make a presentation (slides) from a topic, an outline or a slate: the Slatebox agent composes a styled deck (its steps, layouts and captions) that flies across the canvas. A topic or an outline is drawn as a mind map on a new slate first, in the same call (a one-line topic has its points planned by the agent). Returns the steps and a link that plays it.' },
   precheck(_principal, input) {
     checkCreateInput(input)
   },

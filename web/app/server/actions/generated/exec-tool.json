@@ -10601,7 +10601,7 @@
     {
       "name": "create_presentation",
       "title": "Create a presentation",
-      "description": "Make a presentation (slides) from a topic, an outline or a slate: the Slatebox agent composes a styled deck (its steps, layouts and captions) that flies across the canvas. A topic or an outline is drawn as a mind map on a new slate first, in the same call. Returns the steps and a link that plays it.\n\nMake a presentation from a slate, a topic or an outline, with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points: they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it.",
+      "description": "Make a presentation (slides) from a topic, an outline or a slate: the Slatebox agent composes a styled deck (its steps, layouts and captions) that flies across the canvas. A topic or an outline is drawn as a mind map on a new slate first, in the same call (a one-line topic has its points planned by the agent). Returns the steps and a link that plays it.\n\nMake a presentation from a slate, a topic or an outline, with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points (one line is enough: the Slatebox agent plans its points, in the same request as the plan): they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10616,7 +10616,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4000,
-            "description": "Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points)."
+            "description": "Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points), and a topic of one line has its points planned by the Slatebox agent (counted with the plan, as one request)."
           },
           "outline": {
             "type": "string",

@@ -10,7 +10,7 @@
 //     control serves (spec S5): the above with retry prompts for every branch, plus custom shapes,
 //     the canvas conversation's exec chat (system, fix-it prompt), the Slatebox agent's request
 //     envelope, presentation planning (each intention, a template, a brief, a refinement, a
-//     conversation's kept system text) and the library refine turn. Compared byte for byte with
+//     conversation's kept system text, the points planned from a one-line topic) and the library refine turn. Compared byte for byte with
 //     scripts/fixtures/ai-request/prompt-sites.golden.json (captured from 4ffde9cf, before the
 //     prompts moved to server/ai-control/prompts).
 //   node scripts/ai-request-golden.mjs --used [webAppRoot]   the prompt ids those sites asked the
@@ -704,6 +704,13 @@ async function recordPresentations(methods, calls) {
   const before = calls.length
   try { await createPresentationFor({ userId: 'ana', shareId: 'share1', brief: 'Focus on the budget "and" the guests', preview: true }) } catch {}
   out['presentation:brief'] = calls.length > before ? clone(timeless(calls.at(-1))) : { sent: null }
+  // create_presentation from a one-line topic (A16b): the points planned before the slate is drawn
+  const { planDeckPointsFor } = await import(pathToFileURL(TARGET_ROOT + 'server/methods/presentations.js').href)
+  for (const [name, request] of [['presentation:points', { topic: 'Why our team should adopt OKRs' }], ['presentation:pointsBrief', { topic: 'Spring launch "plan"', brief: 'For the board, keep it short' }]]) {
+    const at = calls.length
+    try { await planDeckPointsFor({ userId: 'ana', ...request }) } catch (e) { if (process.env.GOLDEN_DEBUG) console.error(name, e) }
+    out[name] = calls.length > at ? clone(timeless(calls.at(-1))) : { sent: null }
+  }
   return out
 }
 
