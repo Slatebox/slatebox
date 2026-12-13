@@ -20,6 +20,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.32.0] - 2026-12-13
+
+### Changed
+
+- **confirm:** the Confirm dialog renders inside the app's Emotion cache (edges C9) ([1a9fad70](https://github.com/Slatebox/slatebox/commit/1a9fad708c5f81b31f5f98ba5c19eaa2916730b2))
+- **uploads:** read removed slates without recentTouches/searchText, 50 at a time (speed P2-6) ([3db9438b](https://github.com/Slatebox/slatebox/commit/3db9438b8dd1248cb01e1d3bcd3d0851ce02331b))
+- **server:** every server timer runs on one server or says why it is per server (speed P2-1) ([f1548d86](https://github.com/Slatebox/slatebox/commit/f1548d86e0156e79d203333dd52b00f0d55e0c5b))
+- **first-paint:** the page links fonts.<hash>.css, kept a year, immutable (speed P2-5) ([15116a29](https://github.com/Slatebox/slatebox/commit/15116a29d614db0396a198f836f827cf3eb85cb7))
+
+### Fixed
+
+- **slatebox:** install the signed 2.31.0 image ([d07a8d37](https://github.com/Slatebox/slatebox/commit/d07a8d37c9c2205f080616f9f41012070b6776fb))
+- **growth:** save card on a fresh viewer copy; dock clear of a phone's zoom column ([c3e35ed3](https://github.com/Slatebox/slatebox/commit/c3e35ed39bb7334bd6ee29ad4832601ec1ca5f51))
+- **colors:** shades end on the base's opposite color, not black; drop the unused svg-text-to-path (edges C11) ([14ba8563](https://github.com/Slatebox/slatebox/commit/14ba85631a28a3826da835a073ccb683d68e3d05))
+- **icon-packs:** a person's own packs come first and are never cut by the 500 limit (edges A16) ([ecd4a031](https://github.com/Slatebox/slatebox/commit/ecd4a031225c6f77bb4efd48d9ddff42ac427b82))
+- **courses:** the quick run is held to 15 screens as played, each badge check question counted (edges A12) ([112461e7](https://github.com/Slatebox/slatebox/commit/112461e7ad671a43c7738bfcea0a6fea2ff7c9e5))
+- **canvas:** on a phone the save card stops short of the zoom column (edges A13) ([a1741406](https://github.com/Slatebox/slatebox/commit/a1741406a1333a4ea6d6e5e5d64560a7a98a22ec))
+- **icon-packs:** say why the publication's finds are bounded (publication-bounds) ([52b64b23](https://github.com/Slatebox/slatebox/commit/52b64b23be6d6ea13c79ce6760c372a646856e9d))
+- **fonts:** self-host browser test and offline warm list follow the hashed fonts stylesheet ([e9186d85](https://github.com/Slatebox/slatebox/commit/e9186d85f11f5e18eab6e5c1c9a07d0393b69a7a))
+
 ## [2.31.0] - 2026-12-13
 
 ### Highlights
@@ -3561,7 +3581,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.31.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.32.0...HEAD
+[2.32.0]: https://github.com/Slatebox/slatebox/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/Slatebox/slatebox/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/Slatebox/slatebox/compare/v2.29.0...v2.30.0
 [2.29.0]: https://github.com/Slatebox/slatebox/compare/v2.28.0...v2.29.0
