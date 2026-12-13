@@ -18,6 +18,8 @@ import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from 
 import { homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle } from './first-load/canvas-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
+import { courseShellHead, courseShellHtml, courseShellSlug } from './first-load/course-shell.mjs'
+import { createCourseShellReader } from './first-load/course-shell-read.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
@@ -295,6 +297,22 @@ onPageLoad(async (sink) => {
     return
   }
 
+  // A library course's player (/library/<slug>/play): its first stop in the HTML, framed where the player's camera will
+  // frame it, so the largest paint is the server's (server/first-load/course-shell.mjs). Hidden once the course slate has
+  // drawn that stop (CourseSlatePlayer marks the page drawn). Any other item's player is as it was.
+  const playSlug = courseShellSlug(pathname)
+  if (playSlug) {
+    appendDefaults(sink)
+    const view = await courseShells.read(playSlug, requestSearch(sink.request, urlPath)).catch((error) => { console.error('[course-shell]', error?.message); return null })
+    if (view) {
+      sink.appendToHead(courseShellHead(view))
+      sink.appendToBody(courseShellHtml(view))
+      // the player's own title (CoursePlayer sets the same once enrolled)
+      if (sink.request) pageTitles.set(sink.request, `${view.title} · Slatebox Learn`)
+    }
+    return
+  }
+
   // A library item's page: its title, summary and author for share previews, and the marketing site's copy as the
   // canonical page (server/library/item-meta.mjs). Unpublished or unknown items are noindex.
   const librarySlug = librarySlugOf(pathname)
@@ -434,6 +452,28 @@ onPageLoad(async (sink) => {
     if (coursesHead) sink.appendToHead(coursesHead)
   }
 })
+
+// The course shell's reads (server/first-load/course-shell-read.mjs): the published course item by slug, its version, its
+// tour (the course slate's presentation) and the course slate, each by an indexed field.
+const courseShells = createCourseShellReader({
+  findItem: (slug, fields) => LibraryItems.findOneAsync({ slug, status: 'published', kind: 'course' }, { fields }),
+  findVersion: (itemId, n) => LibraryVersions.findOneAsync({ itemId, n }, { fields: { 'content.kind': 1, 'content.script': 1, 'content.course': 1, 'content.steps': 1, 'content.eras': 1, compiled: 1 } }),
+  findDeck: (id) => SlatePresentations.findOneAsync({ _id: id }, { fields: { deck: 1 } }),
+  findSlate: (shareId, fields) => Slates.findOneAsync({ shareId }, { fields }),
+})
+
+// The request's query as a search string ('?run=quick&step=…'): server-render 0.4.4 gives it as sink.request.url.query.
+function requestSearch(request, urlPath = '') {
+  const query = request?.query || request?.url?.query
+  if (query && typeof query === 'object') {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) if (typeof value === 'string') params.set(key, value)
+    return `?${params}`
+  }
+  const raw = typeof request?.url === 'string' ? request.url : urlPath
+  const at = String(raw || '').indexOf('?')
+  return at >= 0 ? String(raw).slice(at) : ''
+}
 
 // A public slate's first view for the canvas shell (canvas-shell-board.mjs), or null: only a slate anyone may find and
 // open (public, never private, never unlisted), and only the fields the shell draws from (SHELL_BOARD_FIELDS: never a

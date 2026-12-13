@@ -24,8 +24,12 @@ import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, s
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 import { composeCamera } from '../../common/gpuCamera.mjs'
+import { browserPause } from '../../../api/client/boot-slices.mjs'
+import { loadPieces } from '../../../api/client/slate-load-slices.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
+// What counts as the learner using the course page (mountLearner: boards further on are drawn while it is idle after it).
+const PRIME_EVENTS = Object.freeze(['pointerdown', 'keydown', 'wheel'])
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
 
 // How long a step takes, from the press to settled (plan B22: Back to a far step and the finale took about 3 s). A step
@@ -136,6 +140,44 @@ export function emphasis(deck, index, ids, notes = null, override = null) {
 export function stageSurface(deck, slateJSON) {
   const kept = deck?.style ? cleanStyleRef(deck.style)?.overrides?.bg : null
   return kept || slateJSON?.options?.containerStyle?.backgroundColor || '#ffffff'
+}
+
+/**
+ * A course slate loaded a few notes at a time (course cold load, 2026-12-13). One loadJSON drew all 489 notes of a course
+ * slate in one task (1.4 s of a phone's main thread at 4x, most of the course's TBT); the engine's partial loads
+ * (loadJSON `partial`, then settleLoad: canvas-cold's slate-load-slices.mjs) draw the same notes and lines in pieces,
+ * giving the page the thread back once a slice has run SLICE_LOAD.ms. A small slate, an engine without settleLoad, or a
+ * page with no way to pause loads in one go, as before.
+ */
+export const SLICE_LOAD = Object.freeze({ notes: 2, lines: 1, ms: 8, min: 60 })
+export async function loadPresentedInSlices(slate, presented, { pause = null, now = () => Date.now(), budget = SLICE_LOAD.ms } = {}) {
+  const count = Array.isArray(presented?.nodes) ? presented.nodes.length : 0
+  if (typeof slate?.settleLoad !== 'function' || typeof pause !== 'function' || count < SLICE_LOAD.min) {
+    return Promise.resolve(slate.loadJSON(presented, false, true)).then(() => 1)
+  }
+  const pieces = loadPieces(presented, SLICE_LOAD.notes, SLICE_LOAD.lines)
+  const run = async () => {
+    let since = now()
+    for (const [i, piece] of pieces.entries()) {
+      if (i > 0 && now() - since >= budget) {
+        await pause()
+        since = now()
+      }
+      // (json, preserve: merge after the first, skipZoom: the camera is the presenter's, useMainCanvas, the piece)
+      await slate.loadJSON(piece.json, i > 0, true, undefined, { partial: true, linesOnly: piece.linesOnly })
+    }
+    // the settle (paint order, lines under the notes, the view cull) is a task of its own, never the last piece's
+    await pause()
+    slate.settleLoad()
+  }
+  // One document load while the pieces come in (holdUntilLoaded, as slate-load-slices.mjs holds the canvas's): a note
+  // placed outside a load puts every line back under the notes at once (Slate nodeGeometryChanged), once per note.
+  let start
+  const whole = new Promise((resolve) => { start = resolve }).then(run)
+  const held = typeof slate.holdUntilLoaded === 'function' ? slate.holdUntilLoaded(whole) : whole
+  start()
+  await held
+  return pieces.length
 }
 
 const CSS = `
@@ -325,7 +367,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // Every note drawn in its own face from the start, as the canvas draws it (slateFaces.mjs), so
   // the player wraps each note's words exactly as the canvas does.
   const facesBefore = await loadSlateFaces(presented, { doc })
-  await slate.loadJSON(presented, false, true)
+  // learn mode loads the course slate in slices (loadPresentedInSlices); a deck loads as it always did
+  if (learning) await loadPresentedInSlices(slate, presented, { pause: browserPause(win0), now: () => (win0?.performance?.now?.() ?? Date.now()) })
+  else await slate.loadJSON(presented, false, true)
   try { if (learning) slate.enablePanZoom?.(); else slate.disablePanZoom?.() } catch { /* already off */ }
   // The faces the notes are drawn in, as the canvas loads them (the slate's own fonts).
   try { await slate.loadAllFonts?.() } catch { /* fonts are a nicety */ }
@@ -457,6 +501,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const beatsAt = (index) => (learning ? playedBeats(deck.steps[index], { phone: size().w < 600 }) : [{ id: 'rest', rest: true }])
   async function goTo(index, { instant = false, beat = 'rest' } = {}) {
     if (!deck.steps[index]) return
+    // learn mode: the boards this stop shows are drawn before the camera moves (mountLearner ensure: drawn on demand)
+    learner?.ensure(index)
     const list = beatsAt(index)
     const b = beatIndex(list, beat)
     const from = current
@@ -634,7 +680,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).
   const learner = learning ? await mountLearner({
-    doc, root, canvas, slate, camera, deck, calm, size, options: learnerOptions(learnOptions, slateJSON), goTo: (i, o) => goTo(i, o), current: () => current, noteBoxes: notes.boxes,
+    doc, root, canvas, slate, camera, deck, calm, size, options: learnerOptions(learnOptions, slateJSON), goTo: (i, o) => goTo(i, o), current: () => current, noteBoxes: notes.boxes, start,
     beat: () => beatAt, beatsAt, frameOf: (pseudo) => stepTarget(pseudo, { inset, calm }),
     side: () => side, insets: () => ({ top, inset }), base: (index) => targetFor(index), onTop: (px) => {
       const next = Math.max(0, Math.round(Number(px) || 0))
@@ -717,7 +763,7 @@ export function learnerOptions(options, slateJSON) {
  * step n" pill), the smart component boards (only the current stop's take answers), gates, exploring and its keys.
  * Everything it adds to the page is player chrome beside the canvas; nothing it does reaches the slate or its room.
  */
-async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, onTop, noteBoxes = new Map(), beat = () => 0, beatsAt = null, frameOf = null }) {
+async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, onTop, noteBoxes = new Map(), beat = () => 0, beatsAt = null, frameOf = null, start = null }) {
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
@@ -797,41 +843,142 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   if (display) root.style.setProperty('--slatebox-board-display-font', display)
   const boards = new Map()
   const scopes = new Map()
-  if (typeof attach === 'function') {
-    for (const spec of specs) {
-      if (!spec?.id || !spec.model) continue
-      const id = String(spec.id)
-      try {
-        // a board may be shown as its host first draws it (`shown`: a check's first question), its model kept for answers
-        const board = attach(slate, spec.shown || spec.model, {
-          readOnly: true, answering: true, controls: 'off', chrome: true,
-          // learn mode's look (the engine's lesson): one plain instruction line, no editor rule chips; an emptied tray
-          // folds (still a place to drop back); headers in the course's display face and the era's colors; a size up
-          lesson: true,
-          // the board sits just under the slate's own callout and question notes: its title grows a little to read at a
-          // stop framed from further out, never the overview's 6x that ran under those notes in every flight
-          // (a phone station says how much: course-phone-play.mjs, none at all)
-          chromeMaxScale: Number.isFinite(spec.chromeMaxScale) ? spec.chromeMaxScale : 1.6,
-          ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }), ...(spec.layout && { layout: spec.layout }),
-          // a reflection's card shows the learner's own words when they come back (kept for them, never on the board)
-          ...(spec.written && { written: spec.written }),
-          // a kit board (a timeline, an estimate or a spectrum: kind axis; a tree: kind nest) draws with its kit, found by the
-          // board's own kind (never the catalog's: a "timeline" is an axis board)
-          ...(kitOf(spec) && { kit: kitOf(spec) }),
-          // a paired spectrum: this learner's own earlier answer, so the board draws how far they moved
-          ...(spec.earlier && { earlier: spec.earlier }),
-          // an axis board answered and graded before: the truth released to this learner (true spots, drift lines)
-          ...(spec.model?.kind === 'axis' && spec.release?.truth && { release: { truth: spec.release.truth } }),
-          onChange: (model, change) => answer(id, model, change),
-        })
-        boards.set(id, board)
-        if (spec.scope) scopes.set(id, `${spec.scope}:`)
-      } catch (error) {
-        console.warn(`The course's board ${id} could not be drawn.`, error)
+  // Boards not drawn yet, by id (course cold load, 2026-12-13): a course slate's 24 boards were all drawn before its first
+  // stop (757 nodes, 1.6 s of a phone's main thread at 4x). Now the first stop's boards are drawn before its cut, every
+  // other board just before the camera moves to a stop that shows it (ensure, from goTo), when asked for (board(id): a
+  // learner's saved answers drawn into it), and, once the learner has used the page, the next stops' while it is idle.
+  const waiting = new Map()
+  for (const spec of specs) if (spec?.id && spec.model && !waiting.has(String(spec.id))) waiting.set(String(spec.id), spec)
+  // A board is drawn as one document load (holdUntilLoaded) until its notes are all made, then the lines go under the
+  // notes once (keepLinesUnderNotes): drawn outside a load, each of its notes put every line of the slate back under
+  // every note as it was placed (Slate nodeGeometryChanged), 0.8 s of a phone's main thread for one board at 4x.
+  function asOneLoad(draw) {
+    if (typeof slate?.holdUntilLoaded !== 'function') return draw()
+    let settle
+    slate.holdUntilLoaded(new Promise((resolve) => { settle = resolve }))
+    let board = null
+    try { board = draw() } finally {
+      Promise.resolve(board?.whenDrawn?.()).catch(() => {}).then(() => {
+        settle()
+        try { slate.keepLinesUnderNotes?.() } catch { /* an older engine */ }
+      })
+    }
+    return board
+  }
+  function attachOne(id) {
+    const spec = waiting.get(id)
+    if (!spec || typeof attach !== 'function') return boards.get(id) || null
+    waiting.delete(id)
+    asOneLoad(() => attachSpec(id, spec))
+    return boards.get(id) || null
+  }
+  function attachSpec(id, spec) {
+    try {
+      // a board may be shown as its host first draws it (`shown`: a check's first question), its model kept for answers
+      const board = attach(slate, spec.shown || spec.model, {
+        readOnly: true, answering: true, controls: 'off', chrome: true,
+        // learn mode's look (the engine's lesson): one plain instruction line, no editor rule chips; an emptied tray
+        // folds (still a place to drop back); headers in the course's display face and the era's colors; a size up
+        lesson: true,
+        // the board sits just under the slate's own callout and question notes: its title grows a little to read at a
+        // stop framed from further out, never the overview's 6x that ran under those notes in every flight
+        // (a phone station says how much: course-phone-play.mjs, none at all)
+        chromeMaxScale: Number.isFinite(spec.chromeMaxScale) ? spec.chromeMaxScale : 1.6,
+        ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }), ...(spec.layout && { layout: spec.layout }),
+        // a reflection's card shows the learner's own words when they come back (kept for them, never on the board)
+        ...(spec.written && { written: spec.written }),
+        // a kit board (a timeline, an estimate or a spectrum: kind axis; a tree: kind nest) draws with its kit, found by the
+        // board's own kind (never the catalog's: a "timeline" is an axis board)
+        ...(kitOf(spec) && { kit: kitOf(spec) }),
+        // a paired spectrum: this learner's own earlier answer, so the board draws how far they moved
+        ...(spec.earlier && { earlier: spec.earlier }),
+        // an axis board answered and graded before: the truth released to this learner (true spots, drift lines)
+        ...(spec.model?.kind === 'axis' && spec.release?.truth && { release: { truth: spec.release.truth } }),
+        onChange: (model, change) => answer(id, model, change),
+      })
+      boards.set(id, board)
+      if (spec.scope) scopes.set(id, `${spec.scope}:`)
+      return board
+    } catch (error) {
+      console.warn(`The course's board ${id} could not be drawn.`, error)
+      return null
+    }
+  }
+  // The part of the slate stop `index` shows: its box and its beats' boxes, and as much again around them (a stop's
+  // neighbors show at its edges and along the way in).
+  function regionOf(index) {
+    const step = steps[index]
+    const boxes = [step?.box, step?.narrow, ...(Array.isArray(step?.beats) ? step.beats.map((b) => b?.box) : [])]
+      .filter((b) => b && [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0)
+    if (!boxes.length) return null
+    const x0 = Math.min(...boxes.map((b) => b.x))
+    const y0 = Math.min(...boxes.map((b) => b.y))
+    const x1 = Math.max(...boxes.map((b) => b.x + b.width))
+    const y1 = Math.max(...boxes.map((b) => b.y + b.height))
+    const mx = (x1 - x0) / 2
+    const my = (y1 - y0) / 2
+    return { x0: x0 - mx, y0: y0 - my, x1: x1 + mx, y1: y1 + my }
+  }
+  /** The boards stop `index` shows, not drawn yet: its own (its gate's, its boards) and any whose corner is in its region. */
+  function boardsFor(index) {
+    const ids = new Set(stopBoards(steps[index]).filter((id) => waiting.has(id)))
+    const region = regionOf(index)
+    if (region) {
+      for (const [id, spec] of waiting) {
+        const o = spec.origin
+        if (o && Number.isFinite(o.x) && Number.isFinite(o.y) && o.x >= region.x0 && o.x <= region.x1 && o.y >= region.y0 && o.y <= region.y1) ids.add(id)
       }
     }
-    await Promise.all([...boards.values()].map((board) => board.whenDrawn?.()).filter(Boolean))
+    return [...ids]
   }
+  /** Draws the boards stop `index` shows (each in the same task as the move to it). → the boards drawn now. */
+  function ensure(index) {
+    if (!waiting.size || !steps[index]) return []
+    return boardsFor(index).map(attachOne).filter(Boolean)
+  }
+  if (typeof attach === 'function') {
+    // the first stop's own boards (its gate's, its boards: the rest of its region is under the matte at its rest), each in
+    // a task of its own; a host that names no first stop (or one past the deck) gets every board drawn at once, as before
+    const pause = browserPause(win)
+    const first = []
+    if (Number.isInteger(start) && steps[start]) {
+      for (const id of stopBoards(steps[start]).filter((one) => waiting.has(one))) {
+        if (first.length && pause) await pause()
+        const board = attachOne(id)
+        if (board) first.push(board)
+      }
+    } else first.push(...[...waiting.keys()].map(attachOne).filter(Boolean))
+    await Promise.all(first.map((board) => board.whenDrawn?.()).filter(Boolean))
+  }
+  // Once the learner has used the page (a key, a press, the wheel), the boards of the stops on either side of the one on
+  // screen are drawn while the page is idle and no flight is under way, one a turn, so Next rarely waits for one. Never
+  // before: a learner who only looks costs nothing more than the first stop.
+  let primed = false
+  let idleJob = null
+  const idleQueue = []
+  const later = (fn) => (typeof win?.requestIdleCallback === 'function' ? win.requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 60))
+  const cancelLater = (job) => (typeof win?.cancelIdleCallback === 'function' ? win.cancelIdleCallback(job) : clearTimeout(job))
+  function drawSoon(index) {
+    if (!primed || !waiting.size) return
+    for (const k of [index + 1, index - 1, index + 2]) if (steps[k]) for (const id of boardsFor(k)) if (!idleQueue.includes(id)) idleQueue.push(id)
+    if (idleJob !== null || !idleQueue.length) return
+    const run = () => {
+      idleJob = null
+      if (flying) { idleJob = later(run); return }
+      while (idleQueue.length && !waiting.has(idleQueue[0])) idleQueue.shift()
+      const id = idleQueue.shift()
+      if (id) attachOne(id)
+      if (idleQueue.length) idleJob = later(run)
+    }
+    idleJob = later(run)
+  }
+  const prime = () => {
+    if (primed) return
+    primed = true
+    for (const type of PRIME_EVENTS) root.removeEventListener(type, prime, true)
+    drawSoon(Math.max(0, current()))
+  }
+  for (const type of PRIME_EVENTS) root.addEventListener(type, prime, { capture: true, passive: true })
   let active = new Set()
   // Boards the player answers from its keyboard row (keyAnswered(spec), key-focus.mjs keyAnswerable): their own notes
   // leave the tab order (a link a note holds stays). Enter on such a note only selected it ("Node selected: …") and
@@ -1286,9 +1433,11 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       matte.style.width = `${rect.width}px`
       matte.style.height = `${rect.height}px`
     },
+    ensure,
     /** The camera came to rest on a stop: its boards take answers, its explore box holds the view, and it is said. */
     landed(index, b = beat()) {
       flying = false
+      drawSoon(index)
       const resting = atRest(index, b)
       if (resting) activate(index)
       else {
@@ -1305,6 +1454,10 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     destroy() {
       if (exploreTimer) clearTimeout(exploreTimer)
       if (sayTimer) clearTimeout(sayTimer)
+      if (idleJob !== null) cancelLater(idleJob)
+      idleJob = null
+      waiting.clear()
+      for (const type of PRIME_EVENTS) root.removeEventListener(type, prime, true)
       reachWatch?.disconnect()
       win?.removeEventListener?.('keydown', onKey, true)
       root.removeEventListener('wheel', onWheel, { capture: true })
@@ -1330,8 +1483,11 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
         const held = Boolean(steps[i]?.gate) && nextHeld({ beat: beat(), rest: restIndex(list), open: open(i) })
         return !held && !(i >= count - 1 && beat() >= list.length - 1)
       },
-      /** A board on the slate (the host draws the learner's own view of it: board(id).update(view)). */
-      board: (id) => boards.get(String(id)) || null,
+      /**
+       * A board on the slate (the host draws the learner's own view of it: board(id).update(view)), drawn now if it was
+       * not yet (null for a board this slate does not have).
+       */
+      board: (id) => boards.get(String(id)) || attachOne(String(id)),
       /** What the host knows of a component (from the server: answered, passed, tries): Next follows it at once. */
       setGate(id, known = {}) {
         state.set(String(id), { ...(state.get(String(id)) || {}), ...known })

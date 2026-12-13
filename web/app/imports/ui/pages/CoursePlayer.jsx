@@ -26,6 +26,8 @@ import { PlayLoading } from '../components/SlateLoading'
 import { PLAY_BG, PLAY_INK } from '../components/library/playLoading.mjs'
 import readLibraryItem from '../components/library/libraryItemRead'
 import CoursePoster from '../components/learn/CoursePoster'
+import { markPageDrawn } from '../../api/client/page-drawn.mjs'
+import { courseShellUp, whenPageDrawn } from '../../api/client/course-shell.mjs'
 
 const UNAVAILABLE = 'This course can’t be opened just now. Try again in a moment.'
 
@@ -43,11 +45,14 @@ export default function CoursePlayer() {
   const [quick] = useState(() => asksQuick(location.search))
   // the course's title on its poster while the learner is enrolled (the item /play read already: one shared read)
   const [poster, setPoster] = useState(null)
+  // a course served with its first stop (server/first-load/course-shell.mjs) keeps that stop up instead: no poster, and
+  // the read waits until the course has drawn (page-drawn.mjs), so the enrollment is never queued behind it
+  const [shell] = useState(() => courseShellUp())
   useEffect(() => {
     let gone = false
-    Promise.resolve().then(() => readLibraryItem(slug)).then((answer) => { if (!gone && answer?.item?.title) setPoster(answer.item) }, () => {})
+    ;(shell ? whenPageDrawn() : Promise.resolve()).then(() => (gone ? null : readLibraryItem(slug))).then((answer) => { if (!gone && answer?.item?.title) setPoster(answer.item) }, () => {})
     return () => { gone = true }
-  }, [slug])
+  }, [slug, shell])
   // a visitor or a guest plays the lessons first and is asked to sign in just before the first badge check
   // (course-start.mjs checkAsk); continuing as a guest is remembered for this course in this browser
   const account = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
@@ -90,6 +95,8 @@ export default function CoursePlayer() {
     if (to) window.history.replaceState(window.history.state, '', to)
   }, [])
   const onClose = useCallback(() => navigate(`/library/${state?.item?.slug || slug}`), [navigate, state?.item?.slug, slug])
+  // the server's first stop gives way to the reason the course did not open (page-drawn.mjs)
+  useEffect(() => { if (failure) markPageDrawn() }, [failure])
 
   if (failure) {
     return (
@@ -102,7 +109,7 @@ export default function CoursePlayer() {
   }
   if (!state) {
     // the Slatebox mark waits on until the course slate has drawn its first stop (CourseSlatePlayer keeps it up)
-    return (
+    return courseShellUp() ? null : (
       <>
         <PlayLoading label="Loading course" bg={PLAY_BG} ink={PLAY_INK} />
         {poster && <CoursePoster title={poster.title} summary={poster.summary || ''} kicker={quick ? QUICK_WORDS.title : undefined} bg={PLAY_BG} ink={PLAY_INK} />}

@@ -135,7 +135,7 @@ function fillOf(value) {
 // A slate's notes as the shell draws them, in slate units (not yet shifted to a framed area): what the engine draws of
 // each note anyone sees as words, the lines between them, and the box of every note the engine draws (`box`, which a
 // fit frames). `visible(x, w)`: whether a note at x, w wide may be in the first view (left out, every note may).
-function drawnSlate(slate, limits, visible = () => true) {
+export function drawnSlate(slate, limits, visible = () => true) {
   const stored = (Array.isArray(slate.nodes) ? slate.nodes : []).filter((node) => node?.options && node.options.id !== undefined && node.options.id !== null)
   // The framing counts every note the engine will draw (comment notes too: the engine draws them on the slate).
   let minX = Infinity
@@ -318,11 +318,11 @@ export function canvasShellBoard(input, limits = SHELL_BOARD) {
   }
 }
 
-const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
+export const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 const JUSTIFY = { left: 'flex-start', center: 'center', right: 'flex-end' }
 const ALIGN = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }
 
-function noteHtml(note) {
+export function noteHtml(note) {
   const box = [`left:${note.x}px`, `top:${note.y}px`, `width:${note.w}px`, `min-height:${note.h}px`,
     `justify-content:${JUSTIFY[note.alignX]}`, `align-items:${ALIGN[note.alignY] || 'center'}`]
   if (note.rotate) box.push(`transform:rotate(${round(note.rotate)}deg)`)
@@ -343,7 +343,7 @@ function noteHtml(note) {
 }
 
 // A framed area's lines (in slate units, under the notes) and its notes.
-function linesHtml(lines, area) {
+export function linesHtml(lines, area) {
   return lines.length
     ? `<svg class="sb-l" aria-hidden="true" width="${area.w}" height="${area.h}" viewBox="${area.ox} ${area.oy} ${area.w} ${area.h}">`
       + lines.map((line) => `<path d="${esc(line.d)}" stroke="${esc(line.color)}" stroke-width="${round(Math.min(line.width, 40))}"`

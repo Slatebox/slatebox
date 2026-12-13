@@ -73,7 +73,7 @@ test('captions sit close under what their step frames, in type sized for the scr
 
 test('the canvas and the player wait for the slate\'s own faces before drawing it, from the page itself (no font host)', async () => {
   assert.match(read('imports/api/client/createSlate.js'), /await loadSlateFaces\(loaded\)\n\s+await loadSlateInSlices\(slate, loaded,/)
-  assert.match(read('imports/ui/components/presentations/livePresenter.mjs'), /await loadSlateFaces\(presented, \{ doc \}\)\n\s+await slate\.loadJSON/)
+  assert.match(read('imports/ui/components/presentations/livePresenter.mjs'), /await loadSlateFaces\(presented, \{ doc \}\)\n(?:\s+\/\/[^\n]*\n)?\s+(?:if \(learning\) await loadPresentedInSlices\(slate, presented, [^\n]*\n\s+else )?await slate\.loadJSON\(presented, false, true\)/)
   const declared = new Set(['anton', 'space grotesk'])
   const json = { nodes: [{ options: { fontFamily: 'Anton' } }, { options: { fontFamily: 'Space Grotesk', fontWeight: 'bold' } }, { options: { fontFamily: 'Arial, sans-serif' } }, { options: { fontFamily: 'Fraunces', fontStyle: 'italic' } }] }
   assert.deepEqual(slateFaces(json, declared), ['16px "Anton"', 'bold 16px "Space Grotesk"'])
