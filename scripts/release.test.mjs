@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync, readFileSync } from 'node:fs'
 import {
-  addGeneratedLine, highlightsReminder, runsLines, artifactForTag, compareSemver, curatedUnreleased, extractSection, generatedBody, nextVersion,
+  addGeneratedLine, missingHighlights, highlightsText, runsLines, artifactForTag, compareSemver, curatedUnreleased, extractSection, generatedBody, nextVersion,
   sectionBody, tagPattern, ARTIFACTS, writeSection, moveVersionText,
   checkImagePin,
   imagePinLag,
@@ -136,13 +136,55 @@ test('a pinned commit on a repository whose default branch is master (the relay)
   assert.ok(seen.includes('fetch --quiet origin HEAD'), 'fetches the default branch, not main')
 })
 
-test('a minor or major app release without Highlights gets a reminder, never a failure', () => {
-  assert.match(highlightsReminder({ name: 'app', current: '2.1.4', version: '2.2.0', curated: '' }), /^reminder: 2\.2\.0 is a minor release with no Highlights/)
-  assert.match(highlightsReminder({ name: 'app', current: '2.1.4', version: '3.0.0', curated: '' }), /major release/)
-  assert.equal(highlightsReminder({ name: 'app', current: '2.1.4', version: '2.2.0', curated: 'Notes.' }), '')
-  assert.equal(highlightsReminder({ name: 'app', current: '2.1.4', version: '2.1.5', curated: '' }), '')
-  assert.equal(highlightsReminder({ name: 'app', current: '2.1.4', version: '2.2.0-rc.1', curated: '' }), '')
-  assert.equal(highlightsReminder({ name: 'slatebox', current: '0.2.3', version: '0.3.0', curated: '' }), '')
+test('a minor or major app release without Highlights is refused; patches, prereleases and npm packages are not', () => {
+  assert.match(missingHighlights({ name: 'app', current: '2.1.4', version: '2.2.0', curated: '' }), /^2\.2\.0 is a minor release with no Highlights\..*Nothing was released\.$/)
+  assert.match(missingHighlights({ name: 'app', current: '2.1.4', version: '3.0.0', curated: '' }), /major release/)
+  // a bare "### Highlights" heading with nothing under it is still no Highlights
+  assert.match(missingHighlights({ name: 'app', current: '2.1.4', version: '2.2.0', curated: '### Highlights' }), /no Highlights/)
+  assert.equal(missingHighlights({ name: 'app', current: '2.1.4', version: '2.2.0', curated: 'Notes.' }), '')
+  assert.equal(missingHighlights({ name: 'app', current: '2.1.4', version: '2.1.5', curated: '' }), '')
+  assert.equal(missingHighlights({ name: 'app', current: '2.1.4', version: '2.2.0-rc.1', curated: '' }), '')
+  assert.equal(missingHighlights({ name: 'slatebox', current: '0.2.3', version: '0.3.0', curated: '' }), '')
+})
+
+test('notes that start with their own Highlights heading show it once (2.31.0 showed it twice)', () => {
+  assert.equal(highlightsText('### Highlights\n\nPeople can copy a slate.'), 'People can copy a slate.')
+  assert.equal(sectionBody('### Highlights\n\nPeople can copy a slate.', ''), '### Highlights\n\nPeople can copy a slate.')
+  assert.equal(highlightsText('People can copy a slate.\n\n### Highlights of the week'), 'People can copy a slate.\n\n### Highlights of the week')
+})
+
+test('the release command refuses a minor app release with no Highlights before it writes anything', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const path = await import('node:path')
+  const { spawnSync } = await import('node:child_process')
+  const script = new URL('./release.mjs', import.meta.url).pathname
+  const dir = mkdtempSync(path.join(tmpdir(), 'release-highlights-'))
+  try {
+    const sh = (cmd, args) => spawnSync(cmd, args, { cwd: dir, encoding: 'utf8' })
+    sh('git', ['init', '--quiet', '--initial-branch=main'])
+    writeFileSync(path.join(dir, 'cliff.toml'), '')
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'x', version: '2.1.4' }) + '\n')
+    const changelog = (notes) => `# Changelog\n\n## [Unreleased]\n\n${notes}## [2.1.4] - 2026-12-01\n\n### Fixed\n\n- a fix\n`
+    writeFileSync(path.join(dir, 'CHANGELOG.md'), changelog(''))
+    for (const args of [['app', 'minor', '--dry-run'], ['app', 'minor', '--any-branch'], ['app', 'major', '--dry-run']]) {
+      const run = sh(process.execPath, [script, ...args])
+      assert.equal(run.status, 1, `${args.join(' ')} exits 1`)
+      assert.match(run.stderr, /release: 2\.\d\.0|release: 3\.0\.0/)
+      assert.match(run.stderr, /with no Highlights/)
+    }
+    assert.equal(readFileSync(path.join(dir, 'CHANGELOG.md'), 'utf8'), changelog(''), 'nothing written')
+    assert.equal(readFileSync(path.join(dir, 'package.json'), 'utf8'), JSON.stringify({ name: 'x', version: '2.1.4' }) + '\n')
+    // with Highlights it gets past the refusal (and stops later, at the missing tag, in this bare repo)
+    writeFileSync(path.join(dir, 'CHANGELOG.md'), changelog('People can copy a slate in one click.\n\n'))
+    const ok = sh(process.execPath, [script, 'app', 'minor', '--dry-run'])
+    assert.doesNotMatch(ok.stderr, /Highlights/)
+    // a patch never needs Highlights
+    writeFileSync(path.join(dir, 'CHANGELOG.md'), changelog(''))
+    assert.doesNotMatch(sh(process.execPath, [script, 'app', 'patch', '--dry-run']).stderr, /Highlights/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('an app release moves the version the app shows in What\'s new', async () => {

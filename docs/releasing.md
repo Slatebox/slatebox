@@ -70,8 +70,10 @@ Every minor or major app release carries Highlights (owner rule, 2026-11-26). Th
 `scripts/build-changelog.mjs` in the site repository turns them into slatebox.com/changelog and its
 `feed.json`, and What's new in the app's Help and support opens that page at the release line. Write a
 few plain sentences for people who use Slatebox, not a commit list: what they can do now, in US spelling,
-saying "agent" rather than "AI" where it means something that acts. The rule never stops a ship: a minor or
-major `app` release with an empty `[Unreleased]` prints a reminder and carries on. Patch releases need none.
+saying "agent" rather than "AI" where it means something that acts. Since 2026-12-13 the rule is enforced:
+a minor or major `app` release with an empty `[Unreleased]` (or only a bare "Highlights" heading) is refused
+before anything is written, so the ship's release step fails with nothing pushed. Write the notes, commit
+them, and ship again. Patch releases, prereleases and the npm packages need none.
 
 The app's version lives in two files that move together: `package.json` and
 `web/app/imports/ui/common/release.json` (what What's new reads for its unread dot).
