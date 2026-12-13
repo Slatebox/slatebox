@@ -11,6 +11,7 @@ import {
   SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, editTally, pendingSave, quietNow, readPendingSave, sessionShowing,
   GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey, opensFilled,
   savedSince, slateNoteCount,
+  COPIED_ASK_MS, COPIED_FRESH_MS, SAVE_AFTER_COPY_MOMENT, VIEWER_COPIED_PREFIX, copiedCounts, freshCopy, viewerCopiedKey,
   LEAVE_FRESH_MS, LEAVE_LOOKED_MS, LEFT_HIDDEN_MS, createLeaveWatch, leaveAskedKey, SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_ON_LEAVE_MOMENT, TITLE_MAX, cardSlateName, leaveCounts, leavingByTop, saveCardWords,
 } from '../web/app/imports/api/common/guest-save.mjs'
 import { COPY, OWN_KEY_COPY, route } from '../web/app/server/metering/policy.mjs'
@@ -250,7 +251,7 @@ test('the nudge after a Keep: both conversations mark it, the nudge asks with th
   assert.match(nudge, /window\.addEventListener\(AGENT_KEPT_EVENT, onKept\)/)
   // a Keep new since the card last showed, or one kept before a reload on a slate the card never showed on
   assert.match(nudge, /const kept = loaded && guest && \(\(keptNow\.current\.shareId === shareId && keptNow\.current\.at > lastShown\.current\) \|\|\n\s*\(!seen && Boolean\(read\(agentKeptKey\(shareId\)\)\)\)\)/)
-  assert.match(nudge, /\n    kept,\n    shared,\n    leaving,\n  \} : null/)
+  assert.match(nudge, /\n    kept,\n    shared,\n    leaving,\n    copied,\n  \} : null/)
   // the seen mark first (once per slate) and the session's count, then the meter's numbers (none off Cloud), then shown
   assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)\n\s*session\.write\(NUDGE_SESSION_KEY, /)
   assert.match(nudge, /if \(reason !== 'kept' \|\| Meteor\.settings\.public\?\.metered !== true\) \{ show\(null\); return \}\n\s*Meteor\.callAsync\(CONSTANTS\.methods\.meter\.agentAllowance\)\.then\(show, \(\) => show\(null\)\)/)
@@ -352,7 +353,7 @@ test('every showing of the nudge is counted by the rule that showed it, and its 
   assert.match(nudge, /const tally = editTally\(edits\.current, at, opened\.current\.at\)/)
   assert.match(nudge, /pause = setTimeout\(again, EDIT_PAUSE_MS \+ 50\)/)
   assert.match(nudge, /editCounts\(\{ openedAt: opened\.current\.at, editedAt: edits\.current\.lastAt, now, edits: edits\.current\.count \}\)/)
-  assert.match(nudge, /\n    edited,\n    kept,\n    shared,\n    leaving,\n  \} : null/)
+  assert.match(nudge, /\n    edited,\n    kept,\n    shared,\n    leaving,\n    copied,\n  \} : null/)
   // never under the guest's hand: a press held or a key just pressed waits, then asks again
   assert.match(nudge, /const busy = !quietNow\(\{ \.\.\.hands\.current, now \}\)/)
   assert.match(nudge, /const reason = !card && state \? nudgeReason\(\{ \.\.\.state, busy \}\) : null/)
@@ -374,8 +375,10 @@ test('every showing of the nudge is counted by the rule that showed it, and its 
 // growth-dirs 2026-12-06: phones ask on the two rules where the guest made the slate theirs, never on the notes or time
 // rules (a phone opens slates in view mode, so those would ask people who are only looking), and the card renders there.
 test('on a phone: the nudge asks after a Keep, a share tried or the guest\'s own changes, never on notes or time alone', () => {
-  assert.deepEqual([...PHONE_RULES], ['kept', 'share', 'edit'])
+  // Restated (viewer follow-ups, 2026-12-13): a copy made from the viewer card asks there too
+  assert.deepEqual([...PHONE_RULES], ['kept', 'share', 'edit', 'copy'])
   const base = { guest: true, own: true, phone: true, notes: 0, openNotes: 0, openedMs: 0 }
+  assert.equal(nudgeReason({ ...base, copied: true }), 'copy')
   assert.equal(nudgeReason({ ...base, kept: true }), 'kept')
   assert.equal(nudgeReason({ ...base, notes: 1, edited: true }), 'edit')
   assert.equal(nudgeReason({ ...base, notes: 6 }), null)
@@ -569,4 +572,70 @@ test('save card: hidden then shown within 5 s is not left; hidden 30 s is; pageh
   leave.stop()
   t.mock.timers.tick(60_000)
   assert.equal(left, 2, 'stopped with the page: nothing later')
+})
+
+// growth-1213 TEST walk A (2026-12-13): a guest pressed Make your own copy on the viewer card, landed on their own copy,
+// and the save card waited for their 2nd own change: it did not show by itself within 30 s. Now it asks a few seconds
+// after the copy lands (COPIED_ASK_MS), or right after their first pan, zoom or click on it, once they pause.
+test('a fresh copy from the viewer card: the save card asks about 10 s after it lands, or right after the first pan or click', () => {
+  assert.equal(VIEWER_COPIED_PREFIX, 'slatebox:viewer-copied:')
+  assert.equal(viewerCopiedKey('abc'), 'slatebox:viewer-copied:abc')
+  assert.ok(COPIED_ASK_MS >= 8000 && COPIED_ASK_MS <= 15000, 'the brief: about 8 to 15 s')
+  const copiedAt = 1_000_000
+  const openedAt = copiedAt + 900
+  // fresh: opened just after the mark (a reload soon after too), not one made long ago, and never with no mark
+  assert.equal(freshCopy({ copiedAt, openedAt }), true)
+  assert.equal(freshCopy({ copiedAt, openedAt: copiedAt + COPIED_FRESH_MS }), true)
+  assert.equal(freshCopy({ copiedAt, openedAt: copiedAt + COPIED_FRESH_MS + 1 }), false)
+  assert.equal(freshCopy({ copiedAt: 0, openedAt }), false)
+  assert.equal(freshCopy({ copiedAt, openedAt: copiedAt - 1 }), false, 'a slate opened before the copy was made')
+  // by time alone: not before COPIED_ASK_MS
+  assert.equal(copiedCounts({ copiedAt, openedAt, now: openedAt + COPIED_ASK_MS - 1 }), false)
+  assert.equal(copiedCounts({ copiedAt, openedAt, now: openedAt + COPIED_ASK_MS }), true)
+  assert.equal(copiedCounts({ copiedAt, openedAt, now: openedAt + 30_000 }), true, 'shows within the 30 s the walk waited')
+  // a pan or click on the copy: once the guest pauses, and never while it settles
+  assert.equal(copiedCounts({ copiedAt, openedAt, now: openedAt + 5000, inputAt: openedAt + 4000 }), false, 'not under their hand')
+  assert.equal(copiedCounts({ copiedAt, openedAt, now: openedAt + 4000 + EDIT_PAUSE_MS, inputAt: openedAt + 4000 }), true)
+  assert.equal(copiedCounts({ copiedAt, openedAt, now: openedAt + 2000, inputAt: openedAt + 100 }), false, 'settling')
+  assert.equal(copiedCounts({ copiedAt, openedAt, now: openedAt + EDIT_SETTLE_MS, inputAt: openedAt + 100 }), true)
+  assert.equal(copiedCounts({ copiedAt, openedAt, now: openedAt + 5000, inputAt: openedAt - 50 }), false, 'the press that made the copy is not one on it')
+  // an old copy, or a slate that is no copy, never asks by this rule
+  assert.equal(copiedCounts({ copiedAt: 0, openedAt, now: openedAt + 60_000, inputAt: openedAt + 4000 }), false)
+  assert.equal(copiedCounts({ copiedAt, openedAt: copiedAt + COPIED_FRESH_MS + 5, now: copiedAt + COPIED_FRESH_MS + 60_000 }), false)
+})
+
+test('the copy rule respects the card\'s limits: once per slate, a session\'s first showing, never over another card or the conversation, phones too', () => {
+  const base = { guest: true, own: true, notes: 3, openNotes: 3, copied: true }
+  assert.equal(nudgeReason(base), 'copy')
+  assert.equal(nudgeReason({ ...base, phone: true }), 'copy')
+  for (const off of [{ guest: false }, { own: false }, { covered: true }, { busy: true }, { seen: true }, { session: 'second' }, { session: null }]) {
+    assert.equal(nudgeReason({ ...base, ...off }), null, JSON.stringify(off))
+  }
+  // a Keep, a share or leaving still say their own words
+  assert.equal(nudgeReason({ ...base, kept: true }), 'kept')
+  assert.equal(nudgeReason({ ...base, shared: true }), 'share')
+  assert.equal(nudgeReason({ ...base, edited: true }), 'copy', 'the copy is the moment it became theirs')
+  assert.equal(nudgeMoment('copy'), SAVE_AFTER_COPY_MOMENT)
+  assert.equal(SAVE_AFTER_COPY_MOMENT, 'save-after-copy')
+  const words = saveCardWords({ reason: 'copy', name: 'Team retro' })
+  assert.deepEqual(words, { title: 'Keep \u201cTeam retro\u201d', body: 'This copy is yours, but only in this browser. Save it to open it on your phone and invite your team.' })
+  assert.doesNotMatch(words.body, /\bAI\b|\$|\bPro\b|price|month|unlimited/i)
+})
+
+test('the page: the viewer card marks the copy it made; the save card times it, hears pans and clicks, and never stacks with the viewer card', () => {
+  const card = read('web/app/imports/ui/components/ViewerCopyCard.jsx')
+  // marked before the copy opens, so the save card on it knows it is fresh
+  assert.match(card, /localStorage\.setItem\(viewerCopiedKey\(copied\), String\(Date\.now\(\)\)\)[\s\S]*?navigate\(`\/canvas\/\$\{copied\}`\)/)
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  assert.match(nudge, /const copiedAtOf = \(shareId\) => Number\(read\(viewerCopiedKey\(shareId\)\)\) \|\| 0/)
+  // asked again once the copy settles and once COPIED_ASK_MS has gone by (nothing else re-renders the card by then)
+  assert.match(nudge, /copyTimers\.current = freshCopy\(\{ copiedAt: copiedAtOf\(shareId\), openedAt: opened\.current\.at \}\)\n\s*\? \[EDIT_SETTLE_MS, COPIED_ASK_MS\]\.map\(\(ms\) => setTimeout\(\(\) => tick\(n => n \+ 1\), ms \+ 50\)\)/)
+  assert.match(nudge, /copyTimers\.current\.forEach\(clearTimeout\)\n\s*window\.removeEventListener\('wheel', wheel, \{ capture: true \}\)/)
+  // a press (click, a drag's pan) or a wheel (a trackpad's pan or zoom) on the slate open now
+  assert.match(nudge, /const down = \(\) => \{ hands\.current\.pressed = true; inputNow\.current = \{ shareId: opened\.current\.shareId, at: Date\.now\(\) \} \}/)
+  assert.match(nudge, /window\.addEventListener\('wheel', wheel, \{ capture: true, passive: true \}\)/)
+  assert.match(nudge, /const copied = loaded && guest && thisSlate && copiedCounts\(\{\n\s*copiedAt: copiedAtOf\(shareId\), openedAt: opened\.current\.at, now, inputAt: inputNow\.current\.shareId === shareId \? inputNow\.current\.at : 0,\n\s*\}\)/)
+  // one sign-up card at a time: never beside the viewer card
+  assert.match(nudge, /const viewerCardUp = \(\) => Boolean\(document\.querySelector\('\[data-viewer-copy-card\]'\)\)/)
+  assert.match(nudge, /registration\?\.registrationOpen === true \|\| viewerCardUp\(\)/)
 })

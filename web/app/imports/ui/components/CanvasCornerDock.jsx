@@ -17,7 +17,7 @@
 import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
-import { DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, dockReserve, visibleCards } from '../../api/common/corner-dock.mjs'
+import { DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockReserve, dockRightRoom, visibleCards } from '../../api/common/corner-dock.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 
@@ -66,22 +66,31 @@ export default function CanvasCornerDock({ hidden = false }) {
       // Hidden (a narrow window showing the chat): only the Undo/Redo row is reserved.
       const dockTop = node.offsetParent === null && getComputedStyle(node).display === 'none' ? null : node.getBoundingClientRect().top
       root.style.setProperty('--sb-corner-reserve', `${dockReserve({ dockTop, innerHeight: window.innerHeight, canvasBottom })}px`)
+      // Clear of a phone's zoom control (the engine's slim column at the canvas's right edge), never under it.
+      const zoom = document.querySelector('#slateCanvas .slatebox-zoom-slider, .slatebox-zoom-slider')?.getBoundingClientRect() || null
+      const canvasRight = parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0
+      const room = dockRightRoom({ innerWidth: window.innerWidth, canvasRight, zoom, dockBottom: node.getBoundingClientRect().bottom })
+      if (root.style.getPropertyValue(DOCK_RIGHT_VAR) !== `${room}px`) root.style.setProperty(DOCK_RIGHT_VAR, `${room}px`)
       window.dispatchEvent(new Event(DOCK_RESIZED))
       // The chips the fit keeps clear of (the recipe row, Listen to a call) moved with the dock, though
       // their own size did not change (an item came or went under them, a huddle's tiles showed).
       canvasReserve.changed()
     }
     place()
+    // The zoom control is drawn by the engine after the board loads.
+    const later = setTimeout(place, 1500)
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
     watch?.observe(node)
     window.addEventListener('resize', place)
     // Moved without changing size (a huddle's tiles came or went under it, Undo/Redo became a column).
     window.addEventListener(DOCK_MOVE, place)
     return () => {
+      clearTimeout(later)
       watch?.disconnect()
       window.removeEventListener('resize', place)
       window.removeEventListener(DOCK_MOVE, place)
       root.style.removeProperty('--sb-corner-reserve')
+      root.style.removeProperty(DOCK_RIGHT_VAR)
     }
   }, [hidden])
   return (
@@ -97,8 +106,9 @@ export default function CanvasCornerDock({ hidden = false }) {
         alignItems: 'flex-start',
         gap: 1,
         // As wide as its widest item (the Listening bar's 380px, the recipe row's two chips side by side,
-        // never squeezed so a chip wraps or runs past its reserved box), never past the canvas's right.
-        maxWidth: 'calc(100vw - var(--sb-canvas-right, 0px) - 32px)',
+        // never squeezed so a chip wraps or runs past its reserved box), never past the canvas's right, and never under
+        // a phone's zoom column (DOCK_RIGHT_VAR, measured in place()).
+        maxWidth: DOCK_MAX_WIDTH,
         // Only the items take presses: the gaps between them are the canvas's.
         pointerEvents: 'none',
         '& > [data-corner-dock-item]': { pointerEvents: 'auto', maxWidth: '100%' },

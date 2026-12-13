@@ -25,10 +25,10 @@ import { browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { AFTER_SAVE_WORDS, afterGuestSave } from '../common/guestRegistration.mjs'
 import usePhoneView from '../common/usePhoneView'
 import {
-  AGENT_KEPT_EVENT, EDIT_PAUSE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_SESSION_KEY, ONE_CLICK_COPY,
+  AGENT_KEPT_EVENT, COPIED_ASK_MS, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_SESSION_KEY, ONE_CLICK_COPY,
   SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
   LEAVE_FRESH_MS, createLeaveWatch, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
-  pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount,
+  copiedCounts, freshCopy, pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount, viewerCopiedKey,
 } from '../../api/common/guest-save.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -42,6 +42,10 @@ const today = () => new Date().toISOString().slice(0, 10)
 const matches = (query) => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
 // The Listening UI (Slatebox Live's bar and badge) sits bottom left too.
 const listening = () => Boolean(document.querySelector('[data-live-bar],[data-live-badge]'))
+// The viewer card (ViewerCopyCard) up: one sign-up card at a time, never stacked with it.
+const viewerCardUp = () => Boolean(document.querySelector('[data-viewer-copy-card]'))
+/** When the viewer card made this slate as a copy (ms), or 0 (guest-save.mjs viewerCopiedKey). */
+const copiedAtOf = (shareId) => Number(read(viewerCopiedKey(shareId))) || 0
 const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim())
 
 /**
@@ -102,17 +106,19 @@ function GoogleMark() {
  *
  * When (guest-save.mjs nudgeReason): right after a Keep, a share tried, or as the guest leaves with something to keep
  * (the pointer leaving the page by its top edge: leavingByTop, leaveCounts); after the guest's 2nd own change on it
- * (NUDGE_EDITS, once they pause); or when the slate reaches 5 notes. Never under the guest's hand (a press held, a drag,
+ * (NUDGE_EDITS, once they pause); a few seconds after the guest made it their own copy from the viewer card, or right
+ * after their first pan or click on that copy (copiedCounts, ViewerCopyCard marks the copy); or when the slate reaches
+ * 5 notes. Never beside the viewer card. Never under the guest's hand (a press held, a drag,
  * a key pressed in the last TYPING_QUIET_MS: quietNow). At most once a browser session (NUDGE_SESSION_KEY), plus once
  * more after a later meaningful moment (a Keep, a share tried, leaving); once per slate otherwise. On a phone only after
- * a Keep, a share tried or the guest's own changes (PHONE_RULES); never over the conversation (under the canvas below
+ * a Keep, a share tried, the guest's own changes or a copy from the viewer card (PHONE_RULES); never over the conversation (under the canvas below
  * 1000px wide), the Listening UI or the Save your work dialog.
  *
  * What it says (save-v2, saveCardWords): the slate's own name and what saving does at that moment. It takes no press for
  * SAVE_CARD_ARM_MS as it appears (no sign-in or Not now by accident). Not now, Escape, or SAVE_CARD_IGNORE_MS untouched
  * fold it into a small Save button in the same corner, which opens it again.
  *
- * Counted in the growth funnel by the rule that showed it (nudgeMoment: save-after-keep, save-after-share, save-on-leave,
+ * Counted in the growth funnel by the rule that showed it (nudgeMoment: save-after-keep, save-after-share, save-on-leave, save-after-copy,
  * save-after-edit, save-nudge): shown; clicked with the offer (google, passkey, sign-up for More ways); and, once a
  * Google or passkey save from the card ends, converted with its offer (reportSaveConverted, from the saved account).
  * Beside those, its context and outcome (reportSaveCard, growth.mjs SAVE_CARD_STEPS): why, phone or wide, how long the
@@ -145,6 +151,9 @@ export default function GuestSaveNudge() {
   const keptNow = useRef({ shareId: null, at: 0 })
   const sharedNow = useRef({ shareId: null, at: 0 })
   const leftNow = useRef({ shareId: null, at: 0 })
+  // the guest's latest pan, zoom or click on the slate open now (the copy rule: copiedCounts), and its timers
+  const inputNow = useRef({ shareId: null, at: 0 })
+  const copyTimers = useRef([])
   const lastShown = useRef(0)
   // the guest's hands: a press held (a drag, a resize) and the last key pressed (quietNow)
   const hands = useRef({ pressed: false, lastKeyAt: 0 })
@@ -174,6 +183,11 @@ export default function GuestSaveNudge() {
     cardNow.current = null
     setCard(null)
     setFolded(null)
+    // a fresh copy from the viewer card: asked again once it settles and once COPIED_ASK_MS has gone by
+    copyTimers.current.forEach(clearTimeout)
+    copyTimers.current = freshCopy({ copiedAt: copiedAtOf(shareId), openedAt: opened.current.at })
+      ? [EDIT_SETTLE_MS, COPIED_ASK_MS].map((ms) => setTimeout(() => tick(n => n + 1), ms + 50))
+      : []
   }, [loaded, shareId, guest])
 
   // A one-click save from the card ended: the account is a member now (Google: after the popup, or the redirect back
@@ -212,7 +226,9 @@ export default function GuestSaveNudge() {
     const leave = createLeaveWatch({ onLeft: () => outcome('left') })
     const onHide = () => { if (document.visibilityState === 'hidden') leave.hidden(); else leave.shown() }
     const onPageHide = () => leave.pageHide()
-    const down = () => { hands.current.pressed = true }
+    const down = () => { hands.current.pressed = true; inputNow.current = { shareId: opened.current.shareId, at: Date.now() } }
+    // a wheel or trackpad pan or zoom: asked again once the guest pauses
+    const wheel = () => { inputNow.current = { shareId: opened.current.shareId, at: Date.now() }; clearTimeout(pause); pause = setTimeout(again, EDIT_PAUSE_MS + 50) }
     const up = () => { if (hands.current.pressed) { hands.current.pressed = false; clearTimeout(pause); pause = setTimeout(again, EDIT_PAUSE_MS + 50) } }
     const key = () => { hands.current.lastKeyAt = Date.now() }
     window.addEventListener('resize', again)
@@ -226,9 +242,12 @@ export default function GuestSaveNudge() {
     window.addEventListener('pointerup', up, true)
     window.addEventListener('pointercancel', up, true)
     window.addEventListener('keydown', key, true)
+    window.addEventListener('wheel', wheel, { capture: true, passive: true })
     return () => {
       clearTimeout(pause)
       leave.stop()
+      copyTimers.current.forEach(clearTimeout)
+      window.removeEventListener('wheel', wheel, { capture: true })
       window.removeEventListener('resize', again); window.removeEventListener(AGENT_KEPT_EVENT, onKept); window.removeEventListener(SHARE_ATTEMPT_EVENT, onShare)
       window.removeEventListener(GUEST_EDIT_EVENT, onEdit)
       document.removeEventListener('mouseout', onOut); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', onPageHide)
@@ -240,7 +259,7 @@ export default function GuestSaveNudge() {
   const phone = matches('(max-width: 600px)')
   const screen = phone ? 'phone' : 'wide'
   // the Save your work dialog open (More ways, the account menu): one sign-up ask at a time
-  const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening() || registration?.registrationOpen === true
+  const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening() || registration?.registrationOpen === true || viewerCardUp()
   const thisSlate = opened.current.shareId === shareId
   const seen = loaded && Boolean(read(nudgeSeenKey(shareId)))
   const keptHere = loaded && guest && ((keptNow.current.shareId === shareId) || Boolean(read(agentKeptKey(shareId))))
@@ -262,6 +281,10 @@ export default function GuestSaveNudge() {
   // changes made before the slate settled (it opening), or on another slate, do not count
   const edited = loaded && guest && thisSlate && edits.current.shareId === shareId &&
     editCounts({ openedAt: opened.current.at, editedAt: edits.current.lastAt, now, edits: edits.current.count })
+  // a fresh copy from the viewer card, open COPIED_ASK_MS or panned or clicked on since it opened
+  const copied = loaded && guest && thisSlate && copiedCounts({
+    copiedAt: copiedAtOf(shareId), openedAt: opened.current.at, now, inputAt: inputNow.current.shareId === shareId ? inputNow.current.at : 0,
+  })
   const busy = !quietNow({ ...hands.current, now })
   const state = loaded ? {
     guest,
@@ -276,6 +299,7 @@ export default function GuestSaveNudge() {
     kept,
     shared,
     leaving,
+    copied,
   } : null
   const reason = !card && state ? nudgeReason({ ...state, busy }) : null
   // due but under the guest's hand: asked again shortly, once their hands are off

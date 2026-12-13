@@ -1,7 +1,8 @@
 // "Make this slate your own" (viewer-copy.mjs): a guest looking at someone else's slate (a shared link, a public slate, an
 // embed) gets a small card once they have engaged (VIEWER_ENGAGE_MS on the canvas, or a pan, zoom or click and a pause).
 // Make your own copy makes a guest copy in one click (slates.copy: a guest account first when there is none), with a small
-// burst, and opens it: the copy is the guest's own slate, so the save-your-work card takes over there (GuestSaveNudge).
+// burst, and opens it: the copy is the guest's own slate, so the save-your-work card takes over there (GuestSaveNudge),
+// a few seconds after it lands or right after the guest's first pan or click on it (the copy is marked: viewerCopiedKey).
 // Start your own slate opens /new?ref=viewer-copy&from=<surface>. Not now (or Escape) puts it away on that slate for good.
 // Never for the slate's owner, its team, an editor, a commenter or a member (viewerCardEligible); Slatebox Cloud only.
 //
@@ -24,7 +25,7 @@ import ContentCopy from '@mui/icons-material/ContentCopy'
 import { useLocation, useNavigate } from '../router'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { isCloudEdition } from '../../api/common/edition.mjs'
-import { SAVE_CARD_ARM_MS } from '../../api/common/guest-save.mjs'
+import { SAVE_CARD_ARM_MS, viewerCopiedKey } from '../../api/common/guest-save.mjs'
 import {
   VIEWER_COPY_WORDS, VIEWER_INPUTS, dismissViewerCard, isViewerInput, viewerCanCopy, viewerCardEligible, viewerCopyAsked,
   viewerCopyHref, viewerCopyName, viewerDismissed, viewerEngaged, viewerStartHref, viewerSurfaceOf, VIEWER_COPY_PARAM,
@@ -129,6 +130,8 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
     try {
       // The server makes the copy from the stored slate (slates.copy); a visitor gets a guest account first.
       const copied = await copySlate(shareId, { name: viewerCopyName(name) })
+      // the save card asks on the copy a few seconds after it lands (guest-save.mjs copiedCounts)
+      try { localStorage.setItem(viewerCopiedKey(copied), String(Date.now())) } catch { /* private mode: it waits for an edit */ }
       keepPendingViewer(from, 'copy')
       reportViewer('copy', from, { retryMs: 5000 })
       cheerCopy(copyButton.current)
