@@ -16,6 +16,7 @@ import { estimateMinutes } from './course-quality.mjs'
 import { claimedAuthority } from './course-policy.mjs'
 import { continuePlace } from './course-resume.mjs'
 import { linkedInAddUrl } from './badge-share.mjs'
+import { QUICK_WORDS, offersQuick, quickRunPath } from './course-quick.mjs'
 
 export const CATALOG_LIMITS = Object.freeze({
   quickHitMinutes: 15, // Quick hits: 15 minutes or less
@@ -219,6 +220,10 @@ export function courseCard(item, version, { appOrigin = '', scenes = null, trend
     id: item._id,
     slug,
     title: clip(item.title || content.course?.title || 'A course', 140),
+    // the quick run first (courses everywhere, 2026-12-13: zero enrollments in the 14 hours after quick-run-first went
+    // live): the link a card, an agent's answer and the site hand a person, "Quick run, about 10 minutes"; null for a
+    // course without one (its playUrl is the way in)
+    quickRunUrl: offersQuick(script) ? `${app}${quickRunPath(slug)}` : null,
     summary: clip(item.summary || content.course?.summary || '', 240),
     topic,
     topicTitle: topic ? topicTitle(topic) : null,
@@ -502,6 +507,8 @@ export function slimContent(content, compiled = null) {
       eras: (script.eras || []).map((e) => pick(e, ['id', 'title', 'palette'])),
       steps: script.steps.map((s) => ({
         ...pick(s, ['id', 'kind', 'era', 'pathStepId', 'questionCount']),
+        // the quick run's marks (course-quick.mjs): a card names the quick run only when the course offers one
+        ...(s.quick === true && { quick: true }),
         ...(typeof s.title === 'string' && { title: s.title.slice(0, 120) }),
         ...(Array.isArray(s.questions) && { questions: s.questions.map(() => 1) }),
         ...(s.hero?.scene && { hero: { scene: s.hero.scene } }),
@@ -523,5 +530,17 @@ const plainLine = (value) => clip(String(value ?? '').replace(/\b(?:https?:\/\/|
 export function llmsLine(entry) {
   const parts = [`${entry.minutes} min`, entry.topicTitle].filter(Boolean).join(', ')
   const title = plainLine(entry.title) || 'A course'
-  return `- [${title}](${entry.url}): ${plainLine(entry.summary) || title}${parts ? ` (${parts})` : ''}`
+  // a course with a quick run names it, so an agent can hand a person the ten-minute way in (quickRunOffer)
+  const quick = quickRunOffer(entry)
+  return `- [${title}](${entry.url}): ${plainLine(entry.summary) || title}${parts ? ` (${parts})` : ''}${quick ? ` ${quick.label}: ${quick.url}` : ''}`
+}
+
+const QUICK_LINK = /^https?:\/\/[^\s/?#]+\/library\/[A-Za-z0-9_-]{1,120}\/play\?run=quick$/
+/**
+ * A course's quick run as a person is offered it: { label: "Quick run, about 10 minutes", url }, or null for a course
+ * without one. `card` is a course card (courseCard) or anything with its quickRunUrl; only a quick-run address counts.
+ */
+export function quickRunOffer(card) {
+  const url = typeof card?.quickRunUrl === 'string' ? card.quickRunUrl : ''
+  return QUICK_LINK.test(url) ? { label: QUICK_WORDS.offer, url } : null
 }

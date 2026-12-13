@@ -49,6 +49,7 @@ import EnterpriseSlot from '../common/EnterpriseSlot'
 import StartInterview from '../components/start/StartInterview'
 import YourTiles from '../components/start/YourTiles'
 import ForYou from '../components/personal/ForYou'
+import QuickRuns from '../components/learn/QuickRuns'
 import { tileBuildWords } from '../../api/common/personal-tiles.mjs'
 import { sectionHeading, space } from '../common/AccountLayout'
 
@@ -389,6 +390,10 @@ export default function FirstSlate() {
           </ButtonBase>
         })}
       </Box>
+
+      {/* three courses to play in about 10 minutes, under Learn something (courses everywhere, 2026-12-13); not for a
+          visitor who came to make a presentation (?ref=presentations puts that tile first) */}
+      {extras[0]?.id === 'learn' && <QuickRuns surface="start" />}
 
       <YourTiles tiles={tiles} icons={icons} busy={Boolean(tileBusy)} error={tileError}
         onBuild={tile => buildTile(tile)} onRebuild={tile => buildTile(tile, { fresh: true })} onRename={renameTile} onRemove={removeTile} />

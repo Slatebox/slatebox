@@ -14,6 +14,7 @@
 
 import { SLATEBOX_DESCRIPTION_SERVER } from '../../imports/api/common/slatebox-description.mjs'
 import { toolUiMeta, uiToolResult } from '../mcp/slate-view.mjs'
+import { quickRunLines, quickRunsForPerson } from './course-runs.mjs'
 
 export const CLIENT_DOCS_URL = 'https://docs.slatebox.com/developers/slateboxapi/exec/'
 
@@ -381,10 +382,18 @@ export function slateLinksIn(result, { origin = null } = {}) {
 }
 
 /**
- * What the agent passes on to the person after a run that saved a change, or null: { open: [links], share }.
- * via: 'tool' (a typed tool names create_slate_invite) or 'exec' (a script names slatebox.slates.issueInvite).
+ * What the agent passes on to the person, or null: after a run that saved a change, { open: [links], share }; and for
+ * a result that names courses with a quick run (course-runs.mjs, courses everywhere 2026-12-13), { quickRuns: [links],
+ * say }, a read included. via: 'tool' (a typed tool names create_slate_invite) or 'exec' (a script names
+ * slatebox.slates.issueInvite).
  */
 export function forPerson(output, { origin = null, via = 'tool' } = {}) {
+  const saved = savedForPerson(output, { origin, via })
+  const runs = quickRunsForPerson(output, { origin })
+  return runs ? { ...(saved || {}), ...runs } : saved
+}
+
+function savedForPerson(output, { origin, via }) {
   if (!savedSomething(output)) return null
   const open = slateLinksIn(output.result, { origin })
   if (!open.length) return null
@@ -399,7 +408,8 @@ export function forPerson(output, { origin = null, via = 'tool' } = {}) {
 /** forPerson as the lines a host's model reads, or [] for null. */
 export function forPersonLines(next) {
   if (!next) return []
-  return [`for the person (show them this link): open it in Slatebox: ${next.open.join(' | ')}`, `share: ${next.share}`]
+  const open = next.open?.length ? [`for the person (show them this link): open it in Slatebox: ${next.open.join(' | ')}`, `share: ${next.share}`] : []
+  return [...open, ...quickRunLines(next)]
 }
 
 // via: 'tool' when the host lists create_slate_invite, else 'exec' (the core list leaves it out, and a host calls

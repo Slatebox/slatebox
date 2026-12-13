@@ -2893,7 +2893,7 @@
     {
       "name": "list_public_courses",
       "title": "List public courses",
-      "description": "Browse the public courses anyone can take, by topic, shelf or words: each with its minutes, questions, author and link.\n\nThe public courses anyone can take, made with the Slatebox agent: each as a card (title, summary, topic, tags, minutes, steps, questions, author, badge, share picture and links). Filter by topic (ai, technology, science, history, health, money, business, design, arts, language, nature, society), shelf (staff-picks, trending, new, quick-hits, or topic:<topic>) or words (q). 24 a page by default (at most 48); pass next as cursor for more. Unlisted courses and courses being checked after reports are never listed. Open to anyone.",
+      "description": "Browse the public courses anyone can take, by topic, shelf or words: each with its minutes, questions, author and link. Hand the person a course's quick run link first (quickRunUrl, about 10 minutes).\n\nThe public courses anyone can take, made with the Slatebox agent: each as a card (title, summary, topic, tags, minutes, steps, questions, author, badge, share picture and links). Filter by topic (ai, technology, science, history, health, money, business, design, arts, language, nature, society), shelf (staff-picks, trending, new, quick-hits, or topic:<topic>) or words (q). 24 a page by default (at most 48); pass next as cursor for more. Unlisted courses and courses being checked after reports are never listed. Open to anyone.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2965,7 +2965,7 @@
     {
       "name": "export_indexable_courses",
       "title": "Export indexable courses",
-      "description": "Read every public course search engines and agents may list, with its address, minutes, topic and a one-line summary, 200 a page.\n\nThe public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone.",
+      "description": "Read every public course search engines and agents may list, with its address, minutes, topic and a one-line summary, 200 a page.\n\nThe public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3163,7 +3163,7 @@
     {
       "name": "get_public_course",
       "title": "Read a public course",
-      "description": "Read one public course: what it teaches, its minutes and questions, its sources, its author and its link.\n\nOne public course by its slug, as its page shows it to anyone with the link (an unlisted course too): its card, the sections it teaches, the sources it cites, whether search engines may list it (indexable), its canonical address (slatebox.com/courses/<slug>/ on Slatebox Cloud) and, when indexable, its Course JSON-LD. A course hidden while reports are checked answers beingChecked with \"This course is being checked.\" and nothing else about it. Open to anyone.",
+      "description": "Read one public course: what it teaches, its minutes and questions, its sources, its author and its link. Hand the person its quick run link first (quickRunUrl, about 10 minutes).\n\nOne public course by its slug, as its page shows it to anyone with the link (an unlisted course too): its card, the sections it teaches, the sources it cites, whether search engines may list it (indexable), its canonical address (slatebox.com/courses/<slug>/ on Slatebox Cloud) and, when indexable, its Course JSON-LD. A course hidden while reports are checked answers beingChecked with \"This course is being checked.\" and nothing else about it. Open to anyone.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -45,7 +45,7 @@ import { courseQuality, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, s
 import { BUILDER_KINDS } from './public-builder.mjs'
 import { checkBadge, checkText, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
 import { cleanScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
-import { quickRunPath, withQuick } from '../../imports/api/common/learn/course-quick.mjs'
+import { offersQuick, quickRunPath, withQuick } from '../../imports/api/common/learn/course-quick.mjs'
 import {
   CATALOG_WORDS, COURSE_VERSION_BYTES, COURSE_VISIBILITY, isPublicCourse, publicCourseShape, readPublishChoices,
 } from '../../imports/api/common/learn/public-course-model.mjs'
@@ -511,7 +511,7 @@ export function createPublicCoursePublisher(deps) {
    * What courses.view (show_course) reads of a published course: the course, and which slates and tour it was published
    * as (the version's compiled record). A course on the catalog or unlisted (anyone with its link opens it), a built-in
    * library course, or the person's own course while it is being checked; never one taken down. → { itemId, slug,
-   * title, summary, url, version, compiled: { root, presentationId, slates: { [key]: { slateId, shareId, up } } } }
+   * title, summary, url, quickRunUrl (or null), version, compiled: { root, presentationId, slates: { [key]: { slateId, shareId, up } } } }
    */
   async function viewSource(principal, { itemId } = {}) {
     const ref = String(itemId || '')
@@ -521,8 +521,11 @@ export function createPublicCoursePublisher(deps) {
     if (!course || (course.status !== 'published' && !mine)) throw fail(404, 'not_found', 'There is no such published course.')
     const version = course.publishedVersion ? await versions.findOne({ itemId: course._id, n: course.publishedVersion }) : null
     if (!version?.compiled?.slates || !version.compiled.presentationId) throw fail(409, 'not_on_slates', 'This course has no slates to show yet. Open its page instead.', { url: url(course) })
+    // its quick run (about 10 minutes), when the published script marks one: the link show_course hands the person first
+    const script = version.content?.script
+    const quickRunUrl = Array.isArray(script?.steps) && offersQuick(script) ? `${appOrigin().replace(/\/$/, '')}${quickRunPath(course.slug)}` : null
     return {
-      itemId: course._id, slug: course.slug, title: course.title, summary: course.summary || null, url: url(course), version: version.n,
+      itemId: course._id, slug: course.slug, title: course.title, summary: course.summary || null, url: url(course), quickRunUrl, version: version.n,
       compiled: structuredClone(version.compiled),
     }
   }

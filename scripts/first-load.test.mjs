@@ -795,8 +795,8 @@ test('/library holds still after the hand-off: the stats are in before it, the c
   // TEST walk 2026-12-11: Lighthouse mobile /library CLS 0.103, the MUI search box moving once the counts and the
   // category chips landed. Nothing that arrives late may move what is already drawn.
   const page = read('imports/ui/pages/Library.jsx')
-  // the server's page gives way only once both the list and library.stats have answered (or failed)
-  assert.match(page, /const listed = drawn \|\| \(\(!loading \|\| Boolean\(error\)\) && statsSettled\)/)
+  // the server's page gives way only once the list, library.stats and the featured quick runs have answered (or failed)
+  assert.match(page, /const listed = drawn \|\| \(\(!loading \|\| Boolean\(error\)\) && statsSettled && quickRuns\.settled\)/)
   assert.match(page, /libraryApi\.stats\(\)\.then\(setStats, \(\) => setStats\(null\)\)\.finally\(\(\) => setStatsSettled\(true\)\)/)
   // the count line is always drawn, a blank line of the same height until the counts come
   assert.match(page, /<Typography variant="body2"[^>]*minHeight: '1\.43em'[^>]*data-library-count-line[^>]*>\{stats \? countLine\(stats\) : '\\u00a0'\}<\/Typography>/)

@@ -245,6 +245,12 @@ test('on Cloud the sitemap and IndexNow list only pages whose canonical is here;
   assert.ok(xml.includes(`<loc>${APP}/library/indexed-deck</loc>`))
   assert.ok(!xml.includes(`/library/launch-war-room<`))
   assert.ok(!xml.includes(`/library/${AI.slug}<`))
+  // the items canonical on the site are named in one comment with the sitemap that lists them, never as URL entries
+  const elsewhere = entries.filter((entry) => entry.canonical !== entry.url).length
+  assert.ok(elsewhere > 0)
+  assert.ok(xml.includes(`  <!-- ${elsewhere} more library item${elsewhere === 1 ? '' : 's'} ha${elsewhere === 1 ? 's its' : 've their'} canonical page on ${new URL(SITE).origin}, listed in ${new URL(SITE).origin}/sitemap.xml -->\n`), xml)
+  assert.equal((xml.match(/<loc>/g) || []).length, 1 + entries.filter((entry) => entry.canonical === entry.url).length, 'one <loc> for /library and one per page canonical here')
+  assert.ok(!sitemapXml(entries.filter((entry) => entry.canonical === entry.url), { appOrigin: APP }).includes('<!--'), 'no note when every item is here')
   // agents still see every crawlable item, with where its canonical page is
   const json = libraryIndexJson(entries, { appOrigin: APP })
   assert.equal(json.items.find((entry) => entry.slug === 'launch-war-room').canonical, `${SITE}/gallery/launch-war-room/`)

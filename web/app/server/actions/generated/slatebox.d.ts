@@ -2674,8 +2674,11 @@ declare namespace slatebox.courses {
       version?: number;
       publishedAt?: string | null;
       isNew?: boolean;
+      /** The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then). */
+      quickRunUrl?: string | null;
       /** The course page in the app. */
       url: string;
+      /** The full course. */
       playUrl?: string;
       /** The short share link (/c/<slug>). */
       shareUrl?: string;
@@ -2696,7 +2699,7 @@ declare namespace slatebox.courses {
 }
 
 declare namespace slatebox.courses {
-  /** Indexable courses. The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone. @scope slates:read */
+  /** Indexable courses. The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone. @scope slates:read */
   function export_(input: {
     cursor?: string;
   }): Promise<{
@@ -3043,8 +3046,11 @@ declare namespace slatebox.courses {
         version?: number;
         publishedAt?: string | null;
         isNew?: boolean;
+        /** The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then). */
+        quickRunUrl?: string | null;
         /** The course page in the app. */
         url: string;
+        /** The full course. */
         playUrl?: string;
         /** The short share link (/c/<slug>). */
         shareUrl?: string;
@@ -3135,8 +3141,11 @@ declare namespace slatebox.courses {
       version?: number;
       publishedAt?: string | null;
       isNew?: boolean;
+      /** The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then). */
+      quickRunUrl?: string | null;
       /** The course page in the app. */
       url?: string;
+      /** The full course. */
       playUrl?: string;
       /** The short share link (/c/<slug>). */
       shareUrl?: string;
@@ -3536,8 +3545,11 @@ declare namespace slatebox.courses {
         version?: number;
         publishedAt?: string | null;
         isNew?: boolean;
+        /** The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then). */
+        quickRunUrl?: string | null;
         /** The course page in the app. */
         url: string;
+        /** The full course. */
         playUrl?: string;
         /** The short share link (/c/<slug>). */
         shareUrl?: string;
@@ -3606,8 +3618,11 @@ declare namespace slatebox.courses {
         version?: number;
         publishedAt?: string | null;
         isNew?: boolean;
+        /** The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then). */
+        quickRunUrl?: string | null;
         /** The course page in the app. */
         url: string;
+        /** The full course. */
         playUrl?: string;
         /** The short share link (/c/<slug>). */
         shareUrl?: string;
@@ -3690,6 +3705,8 @@ declare namespace slatebox.courses {
     summary?: string | null;
     /** Where it opens in Slatebox (a published course's page; a draft has none until make_course_preview gives one). */
     url?: string | null;
+    /** A published course's quick run, about 10 minutes: the link to hand the person first. null for a draft or a course without one. */
+    quickRunUrl?: string | null;
     /** A draft's stage (interview, working, ready, declined, failed), or published. */
     stage?: string;
     sectionId?: string | null;
@@ -8167,6 +8184,8 @@ declare namespace slatebox.library {
       /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
+      /** A course with a quick run: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
+      quickRunUrl?: string;
       preview?: {
         kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;
@@ -8276,6 +8295,8 @@ declare namespace slatebox.library {
       /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
+      /** A course with a quick run: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
+      quickRunUrl?: string;
       preview?: {
         kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;
@@ -8578,6 +8599,8 @@ declare namespace slatebox.library.review {
       /** branchedFrom or forkedFrom: { itemId, version, title }; upstream (origin imported): { origin, itemId, version, digest, author, license, url, title, importedAt }, where a library package brought it from; madeFor: { kind: "for-you", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: "tile", tileId } for one built from their tile on the start page. */
       provenance?: Record<string, unknown>;
       url: string;
+      /** A course with a quick run: "Quick run, about 10 minutes" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise. */
+      quickRunUrl?: string;
       preview?: {
         kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;

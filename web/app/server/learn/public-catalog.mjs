@@ -292,7 +292,7 @@ export function createPublicCatalog({
         const entry = {
           slug: card.slug, title: card.title, summary: card.summary, minutes: card.minutes, topic: card.topic, topicTitle: card.topicTitle,
           tags: card.tags, author: card.author, origin: card.origin, staffPick: card.staffPick, badge: card.badge,
-          url: courseCanonical(card.slug, { appOrigin: appOrigin(), siteOrigin: site }), appUrl: card.url, ogImage: card.ogImage,
+          url: courseCanonical(card.slug, { appOrigin: appOrigin(), siteOrigin: site }), appUrl: card.url, quickRunUrl: card.quickRunUrl ?? null, ogImage: card.ogImage,
           publishedAt: card.publishedAt, updatedAt: item.updatedAt ? new Date(item.updatedAt).toISOString() : card.publishedAt,
         }
         return { ...entry, llms: llmsLine(entry) }

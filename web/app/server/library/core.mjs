@@ -53,6 +53,7 @@ import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { applyWorkshopEdits, validateWorkshop, rulebook } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
 import { searchPattern } from '../../imports/api/common/library-search-words.mjs'
+import { offersQuick, quickRunPath } from '../../imports/api/common/learn/course-quick.mjs'
 
 // Events only reviewers read: the refine chat's turns. The kept result reaches the author as refine_kept (its diff, no chat).
 const REVIEWER_ONLY_EVENTS = new Set(['refine_proposed'])
@@ -440,10 +441,34 @@ export function createLibraryCore(deps) {
     const sort = input.sort === 'popular' ? { popularity: -1, publishedAt: -1, _id: 1 } : { publishedAt: -1, _id: 1 }
     const limit = Math.min(Math.max(Number(input.limit) || 24, 1), LIBRARY_LIMITS.listLimit)
     const { rows, next, total } = await page(selector, sort, input.cursor, limit)
+    const quick = await quickRunsOf(rows)
     // The first page also counts what each category holds under the same kind, words and audience (the category
     // itself left out), so the gallery offers only the category chips that lead somewhere.
     const facets = input.cursor ? null : await categoryFacets(selector, input.kind === 'integration' ? INTEGRATION_CATEGORIES : LIBRARY_CATEGORIES)
-    return { items: rows.map(summary), ...(next && { next }), total, ...(facets && { facets }) }
+    return { items: rows.map((row) => withQuickRun(summary(row), quick.get(row._id))), ...(next && { next }), total, ...(facets && { facets }) }
+  }
+
+  // A course's quick run (courses everywhere, 2026-12-13): "Quick run, about 10 minutes" is the link a course in the
+  // library leads with for a person and for an agent (quickRunUrl; course-runs.mjs hands it on). Only a course whose
+  // served version marks a quick run (course-quick.mjs offersQuick) has one.
+  const servedOf = (item) => (Number.isInteger(item.pinnedVersion) ? item.pinnedVersion : item.publishedVersion)
+  const quickRunUrlOf = (item, content) => {
+    const script = content?.script
+    return item?.kind === 'course' && item.slug && Array.isArray(script?.steps) && offersQuick(script) ? `${appOrigin().replace(/\/$/, '')}${quickRunPath(item.slug)}` : null
+  }
+  const withQuickRun = (shape, quickRunUrl) => (quickRunUrl ? { ...shape, quickRunUrl } : shape)
+  /** itemId → quickRunUrl for the published courses among `rows` (one read of their served versions' marks). */
+  async function quickRunsOf(rows) {
+    const courses = rows.filter((row) => row.kind === 'course' && row.status === 'published' && Number.isInteger(servedOf(row)))
+    const out = new Map()
+    if (!courses.length) return out
+    const found = await versions.find({ $or: courses.map((row) => ({ itemId: row._id, n: servedOf(row) })) }, { projection: { itemId: 1, n: 1, 'content.script.steps.quick': 1, 'content.script.steps.kind': 1 } }).toArray()
+    for (const row of courses) {
+      const version = found.find((v) => v.itemId === row._id && v.n === servedOf(row))
+      const quickRunUrl = version ? quickRunUrlOf(row, version.content) : null
+      if (quickRunUrl) out.set(row._id, quickRunUrl)
+    }
+    return out
   }
 
   /** { all, categories: { plan: n, ... } }: a list selector's items, in all and in each category (its own category ignored). */
@@ -460,7 +485,7 @@ export function createLibraryCore(deps) {
     const thread = privileged && item.origin !== 'builtin'
       ? threadFor((await events.find({ itemId: item._id }, { sort: { at: -1, _id: -1 }, limit: 100 }).toArray()).reverse(), reviewer)
       : null
-    return { item: detail(item, privileged), version: versionShape(version), ...(thread && { thread }) }
+    return { item: withQuickRun(detail(item, privileged), item.status === 'published' ? quickRunUrlOf(item, version?.content) : null), version: versionShape(version), ...(thread && { thread }) }
   }
 
   async function stats() {

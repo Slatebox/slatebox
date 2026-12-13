@@ -691,3 +691,140 @@ test('course-quick-finale is a course side step: labeled, kept once per account 
   const core = read('web/app/server/growth/funnel-core.mjs')
   assert.match(core, /if \(COURSE_STEPS\.includes\(step\) \|\| COURSE_QUICK_STEPS\.includes\(step\)\) \{\n\s*const course = courseStepKind\(kind\)/)
 })
+
+// ---- 6. courses everywhere (2026-12-13): the quick run leads wherever a course is offered ---------------------------
+// Zero course enrollments in the 14 hours after quick-run-first went live, while the hosted MCP served hundreds of calls
+// a day. A course card, a library course and a shown course carry quickRunUrl; an agent's result names it first with
+// "hand them this link first"; the library page and the start page show three featured quick runs that open the run.
+
+test('courses everywhere: a course card and the catalog export carry the quick run; the slim content keeps its marks', async () => {
+  const { courseCard, slimContent, llmsLine, quickRunOffer } = await import('../web/app/imports/api/common/learn/public-catalog.mjs')
+  const entry = LIBRARY_COURSES.find((e) => e.slug === 'git-for-teams')
+  const item = { _id: 'builtin-course-git-for-teams', slug: 'git-for-teams', kind: 'course', origin: 'builtin', status: 'published', title: 'Git for teams', publishedVersion: 2 }
+  const content = { kind: 'course', script: entry.script, course: { title: 'Git for teams' } }
+  const full = courseCard(item, { content }, { appOrigin: 'https://app.slatebox.com/' })
+  assert.equal(full.quickRunUrl, 'https://app.slatebox.com/library/git-for-teams/play?run=quick')
+  assert.equal(full.playUrl, 'https://app.slatebox.com/library/git-for-teams/play', 'the full course stays its own link')
+  // the catalog reads cards from the slim content: the marks survive it, so the card is the same
+  const slim = slimContent(content)
+  assert.ok(slim.script.steps.some((s) => s.quick === true), 'slimContent keeps quick: true')
+  assert.ok(!slim.script.steps.some((s) => s.quick !== undefined && s.quick !== true), 'and nothing else under quick')
+  assert.equal(courseCard(item, { content: slim }, { appOrigin: 'https://app.slatebox.com' }).quickRunUrl, full.quickRunUrl)
+  // a course without one: null, and no offer
+  const plain = { kind: 'course', script: { ...entry.script, steps: entry.script.steps.map(({ quick, ...s }) => s) } }
+  assert.equal(courseCard(item, { content: plain }, { appOrigin: 'https://app.slatebox.com' }).quickRunUrl, null)
+  assert.deepEqual(quickRunOffer(full), { label: 'Quick run, about 10 minutes', url: full.quickRunUrl })
+  assert.equal(quickRunOffer({ quickRunUrl: 'https://evil.example/x' }), null, 'only a quick-run address')
+  assert.equal(quickRunOffer({ quickRunUrl: null }), null)
+  // /llms/courses.txt names it after the line; a course without one reads as before
+  assert.equal(llmsLine({ title: 'Git for teams', url: 'https://slatebox.com/courses/git-for-teams/', summary: 'Branches.', minutes: 30, topicTitle: 'Software', quickRunUrl: full.quickRunUrl }),
+    '- [Git for teams](https://slatebox.com/courses/git-for-teams/): Branches. (30 min, Software) Quick run, about 10 minutes: https://app.slatebox.com/library/git-for-teams/play?run=quick')
+  assert.equal(llmsLine({ title: 'Black holes', url: 'https://slatebox.com/courses/black-holes/', summary: 'Gravity wins.', minutes: 10, topicTitle: 'Science' }), '- [Black holes](https://slatebox.com/courses/black-holes/): Gravity wins. (10 min, Science)')
+  // the export entry and the card schema carry it
+  assert.match(read('web/app/server/learn/public-catalog.mjs'), /quickRunUrl: card\.quickRunUrl \?\? null/)
+  const contract = JSON.stringify(JSON.parse(read('web/app/server/actions/generated/contract.json')))
+  assert.match(contract, /"quickRunUrl":\{"type":\["string","null"\]/, 'the generated contract carries the card field')
+})
+
+test('courses everywhere: an agent\'s course result leads with the quick run and tells it to hand the link to the person', async () => {
+  const { forPerson, forPersonLines, typedToolText, typedToolResult } = await import('../web/app/server/actions/agent-surface.mjs')
+  const { QUICK_RUNS_MAX, quickRunsIn } = await import('../web/app/server/actions/course-runs.mjs')
+  const origin = 'https://app.slatebox.com'
+  const card = (slug, quick = true) => ({ slug, title: `Course ${slug}`, url: `${origin}/library/${slug}`, playUrl: `${origin}/library/${slug}/play`, quickRunUrl: quick ? `${origin}/library/${slug}/play?run=quick` : null })
+  // list_public_courses: a read, nothing saved, still handed on
+  const output = { status: 'completed', calls: [{ method: 'courses.catalog', ok: true, mode: 'read' }], result: { courses: [card('a'), card('b', false), card('c'), card('d'), card('e')], total: 5 } }
+  const next = forPerson(output, { origin })
+  assert.deepEqual(next.quickRuns, [`${origin}/library/a/play?run=quick`, `${origin}/library/c/play?run=quick`, `${origin}/library/d/play?run=quick`], `at most ${QUICK_RUNS_MAX}, in order, none for a course without one`)
+  assert.equal(next.open, undefined, 'a read names no slate to open')
+  const text = typedToolText({ name: 'list_public_courses' }, output, { origin })
+  const lines = text.split('\n')
+  assert.equal(lines[0], 'list_public_courses: done.')
+  assert.equal(lines[1], `for the person (hand them this link first): Quick run, about 10 minutes: ${next.quickRuns.join(' | ')}`)
+  assert.match(lines[2], /^say: Offer the quick run first: about 10 minutes .*The full course is one click away, and the badge needs it\.$/)
+  assert.match(lines[3], /^result: /, 'the data comes after')
+  assert.deepEqual(typedToolResult({ name: 'list_public_courses' }, output, { origin }).structuredContent.forPerson, next)
+  // get_public_course and list_course_shelves nest the card deeper; list_library's course items carry it too
+  assert.deepEqual(quickRunsIn({ course: card('x') }, { origin }), [`${origin}/library/x/play?run=quick`])
+  assert.deepEqual(quickRunsIn({ shelves: [{ id: 'staff-picks', courses: [card('y')] }] }, { origin }), [`${origin}/library/y/play?run=quick`])
+  // only this server's quick-run addresses: never another server's, never any other path a result carries
+  assert.deepEqual(quickRunsIn({ courses: [{ quickRunUrl: 'https://evil.example/library/a/play?run=quick' }, { quickRunUrl: `${origin}/canvas/abc` }, { quickRunUrl: `${origin}/library/a/play?run=quick&x=1` }] }, { origin }), [])
+  // nothing for a result with no course, a failed call, or a held one: as before
+  assert.equal(forPerson({ status: 'completed', calls: [], result: { items: [{ slug: 'retro' }] } }, { origin }), null)
+  assert.equal(forPerson({ ...output, status: 'failed' }, { origin }), null)
+  assert.deepEqual(forPersonLines(null), [])
+  // a run that saved a slate and names a course: both, the slate first
+  const saved = { status: 'completed', calls: [{ method: 'slates.create', ok: true, mode: 'save' }], result: { url: `${origin}/canvas/abc123`, course: card('z') } }
+  const both = forPersonLines(forPerson(saved, { origin, via: 'tool' }))
+  assert.match(both[0], /^for the person \(show them this link\): open it in Slatebox: https:\/\/app\.slatebox\.com\/canvas\/abc123$/)
+  assert.match(both[1], /^share: /)
+  assert.match(both[2], /hand them this link first\): Quick run, about 10 minutes: https:\/\/app\.slatebox\.com\/library\/z\/play\?run=quick$/)
+  // exec gets the same lines (endpoint.mjs execText reads forPersonLines(forPerson(...)))
+  assert.match(read('web/app/server/mcp/endpoint.mjs'), /lines\.push\(\.\.\.forPersonLines\(forPerson\(output, \{ origin, via: 'exec' \}\)\)\)/)
+})
+
+test('courses everywhere: show_course hands the person a published course\'s quick run first', async () => {
+  const { courseUiToolResult, courseViewPayload } = await import('../web/app/server/mcp/course-view.mjs')
+  const source = { kind: 'published', itemId: 'c1', slug: 'git-for-teams', title: 'Git for teams', url: 'https://app.slatebox.com/library/git-for-teams', quickRunUrl: 'https://app.slatebox.com/library/git-for-teams/play?run=quick', steps: [] }
+  const payload = await courseViewPayload(source, async () => null)
+  assert.equal(payload.quickRunUrl, source.quickRunUrl)
+  const shown = courseUiToolResult({ name: 'show_course' }, { status: 'completed', result: payload })
+  const lines = shown.content[0].text.split('\n')
+  assert.equal(lines[2], 'for the person (hand them this link first): Quick run, about 10 minutes: https://app.slatebox.com/library/git-for-teams/play?run=quick')
+  assert.match(lines[3], /^say: Offer the quick run first/)
+  assert.equal(shown.structuredContent.result.quickRunUrl, source.quickRunUrl)
+  // a draft (or a course without one): no line, quickRunUrl null
+  const draft = await courseViewPayload({ kind: 'draft', draftId: 'd1', title: 'A draft', stage: 'ready', steps: [] }, async () => null)
+  assert.equal(draft.quickRunUrl, null)
+  assert.doesNotMatch(courseUiToolResult({ name: 'show_course' }, { status: 'completed', result: draft }).content[0].text, /hand them this link/)
+  // the published course's source names it from its served script (public-publish.mjs viewSource)
+  const publish = read('web/app/server/learn/public-publish.mjs')
+  assert.match(publish, /const quickRunUrl = Array\.isArray\(script\?\.steps\) && offersQuick\(script\) \? `\$\{appOrigin\(\)\.replace\(\/\\\/\$\/, ''\)\}\$\{quickRunPath\(course\.slug\)\}` : null/)
+  assert.match(read('web/app/server/actions/course-view.mjs'), /quickRunUrl: course\.quickRunUrl \|\| null/)
+})
+
+test('courses everywhere: list_library and get_library_item give a course its quick run (and only a course that has one)', async () => {
+  const { makeLibrary } = await import('./library-test-stores.mjs')
+  const { library, items, versions } = makeLibrary({ slates: libraryCollection(), saveCore: null, seed: false })
+  const entry = LIBRARY_COURSES.find((e) => e.slug === 'git-for-teams')
+  const at = new Date('2026-12-01T00:00:00Z')
+  const course = (id, slug) => ({ _id: id, slug, kind: 'course', origin: 'builtin', status: 'published', title: slug, summary: 'A course.', authorName: 'Slatebox', publishedVersion: 1, versionCount: 1, publishedAt: at, counts: {} })
+  await items.insertOne(course('c1', 'git-for-teams'))
+  await versions.insertOne({ _id: 'c1:1', itemId: 'c1', n: 1, content: { kind: 'course', script: entry.script } })
+  await items.insertOne(course('c2', 'no-quick'))
+  await versions.insertOne({ _id: 'c2:1', itemId: 'c2', n: 1, content: { kind: 'course', script: { ...entry.script, steps: entry.script.steps.map(({ quick, ...s }) => s) } } })
+  const listed = await library.list(null, { kind: 'course' })
+  const byslug = Object.fromEntries(listed.items.map((i) => [i.slug, i]))
+  assert.equal(byslug['git-for-teams'].quickRunUrl, 'https://slatebox.test/library/git-for-teams/play?run=quick')
+  assert.equal('quickRunUrl' in byslug['no-quick'], false, 'absent for a course without one')
+  const got = await library.get(null, { itemId: 'git-for-teams' })
+  assert.equal(got.item.quickRunUrl, 'https://slatebox.test/library/git-for-teams/play?run=quick')
+  assert.equal('quickRunUrl' in (await library.get(null, { itemId: 'no-quick' })).item, false)
+})
+
+test('courses everywhere: three featured quick runs on the library page and under Learn something, each opening its run', async () => {
+  const { FEATURED_QUICK_RUNS, QUICK_RUNS_WORDS, featuredQuickRuns, quickRunLabel } = await import('../web/app/imports/api/common/learn/featured-quick-runs.mjs')
+  const card = (slug, extra = {}) => ({ slug, title: `T ${slug}`, minutes: 30, quickRunUrl: `https://app.slatebox.com/library/${slug}/play?run=quick`, staffPick: false, trending: 0, publishedAt: '2026-12-01T00:00:00Z', ...extra })
+  const runs = featuredQuickRuns([
+    card('old-trend', { trending: 5 }), card('no-run', { quickRunUrl: null, staffPick: true }), card('pick-b', { staffPick: true, trending: 1 }),
+    card('pick-a', { staffPick: true, trending: 2 }), card('bad slug', { staffPick: true }), card('pick-a', { staffPick: true, trending: 2 }), card('newer', { publishedAt: '2026-12-10T00:00:00Z' }),
+  ])
+  assert.equal(FEATURED_QUICK_RUNS, 3)
+  assert.deepEqual(runs.map((r) => r.slug), ['pick-a', 'pick-b', 'old-trend'], 'staff picks first, then trending; never one without a run; no repeats')
+  assert.equal(runs[0].href, '/library/pick-a/play?run=quick', 'it opens the quick run itself, no course page between')
+  assert.equal(quickRunLabel(runs[0]), 'T pick-a. Quick run, about 10 minutes.')
+  assert.deepEqual(featuredQuickRuns(null), [])
+  assert.deepEqual(featuredQuickRuns([card('x', { quickRunUrl: 'https://app.slatebox.com/library/x/play' })]), [], 'a full-course link is not a quick run')
+  // the words: plain, true (the badge still needs the full course; nothing says the course is finished in 10 minutes)
+  assert.equal(QUICK_RUNS_WORDS.offer, QUICK_WORDS.offer)
+  assert.doesNotMatch(Object.values(QUICK_RUNS_WORDS).join(' '), /\bAI\b|finish (a|the) course/i)
+  // the pages: the library (All and Courses, not while searching; its first draw waits for them) and the start page
+  const libraryPage = read('web/app/imports/ui/pages/Library.jsx')
+  assert.match(libraryPage, /\{!filters\.q && \(!filters\.kind \|\| filters\.kind === 'course'\) && <QuickRunCards runs=\{quickRuns\.runs\} surface="library" \/>\}/)
+  assert.match(libraryPage, /&& statsSettled && quickRuns\.settled\)/)
+  const start = read('web/app/imports/ui/pages/FirstSlate.jsx')
+  assert.match(start, /\{extras\[0\]\?\.id === 'learn' && <QuickRuns surface="start" \/>\}/)
+  const cards = read('web/app/imports/ui/components/learn/QuickRuns.jsx')
+  assert.match(cards, /coursesApi\.catalog\(\{ limit: 24 \}\)/, 'read through courses.catalog, as the MCP tools and the site read it')
+  assert.match(cards, /component=\{Link\}\s+to=\{run\.href\}/)
+  assert.match(cards, /data-quick-runs-waiting=\{surface\}/, 'shells hold the place on the start page while the read is out')
+})

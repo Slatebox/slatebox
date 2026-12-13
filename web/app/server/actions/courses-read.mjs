@@ -39,7 +39,8 @@ export const courseCardSchema = {
     rating: { type: ['object', 'null'], properties: { average: { type: 'number' }, count: { type: 'integer' } } },
     learners: { type: ['integer', 'null'] }, trending: { type: 'number' }, version: { type: 'integer' },
     publishedAt: { type: ['string', 'null'] }, isNew: { type: 'boolean' },
-    url: { type: 'string', description: 'The course page in the app.' }, playUrl: { type: 'string' },
+    quickRunUrl: { type: ['string', 'null'], description: 'The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then).' },
+    url: { type: 'string', description: 'The course page in the app.' }, playUrl: { type: 'string', description: 'The full course.' },
     shareUrl: { type: 'string', description: 'The short share link (/c/<slug>).' }, ogImage: { type: 'string', description: 'Its share picture, 1200 by 630.' },
   },
   required: ['id', 'slug', 'title', 'summary', 'minutes', 'steps', 'questions', 'author', 'url', 'ogImage'],
@@ -73,7 +74,7 @@ export const coursesCatalog = defineAction({
     properties: { courses: { type: 'array', items: courseCardSchema }, total: { type: 'integer' }, next: { type: 'string' }, topics: topicsSchema },
     required: ['courses', 'total', 'topics'],
   },
-  tool: { name: 'list_public_courses', title: 'List public courses', description: 'Browse the public courses anyone can take, by topic, shelf or words: each with its minutes, questions, author and link.' },
+  tool: { name: 'list_public_courses', title: 'List public courses', description: 'Browse the public courses anyone can take, by topic, shelf or words: each with its minutes, questions, author and link. Hand the person a course\'s quick run link first (quickRunUrl, about 10 minutes).' },
   handler: (principal, input, { deps }) => catalogOf(deps).catalog(principal, input),
 })
 
@@ -134,7 +135,7 @@ export const coursesExport = defineAction({
   id: 'courses.export',
   title: 'Indexable courses',
   description:
-    'The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site\'s sitemap, llms list and topic pages are built from. Open to anyone.',
+    'The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site\'s sitemap, llms list and topic pages are built from. Open to anyone.',
   toolset: 'learning',
   kind: 'read',
   scope: 'slates:read',
@@ -178,7 +179,7 @@ export const coursesPage = defineAction({
     },
     required: ['course', 'indexable', 'beingChecked'],
   },
-  tool: { name: 'get_public_course', title: 'Read a public course', description: 'Read one public course: what it teaches, its minutes and questions, its sources, its author and its link.' },
+  tool: { name: 'get_public_course', title: 'Read a public course', description: 'Read one public course: what it teaches, its minutes and questions, its sources, its author and its link. Hand the person its quick run link first (quickRunUrl, about 10 minutes).' },
   handler: (principal, input, { deps }) => catalogOf(deps).page(principal, input),
 })
 

@@ -96,7 +96,50 @@ export function slateLinksIn(result, { origin = null } = {}) {
   return links;
 }
 
+// Courses everywhere (2026-12-13): a result that names courses with a quick run leads with them, "Quick run, about 10
+// minutes", for the agent to hand the person. A port of the app's server/actions/course-runs.mjs.
+export const QUICK_RUNS_MAX = 3;
+const QUICK_LINK = /^(https?:\/\/[^\s/?#]+)\/library\/[A-Za-z0-9_-]{1,120}\/play\?run=quick$/;
+const QUICK_OFFER = "Quick run, about 10 minutes";
+export const QUICK_RUN_SAY = "Offer the quick run first: about 10 minutes on the course slate, the opening, a few core lessons and two badge checks. The full course is one click away, and the badge needs it.";
+
+export function quickRunsIn(result, { origin = null } = {}) {
+  let base = null;
+  try { base = origin ? new URL(origin).origin : null; } catch { base = null; }
+  const out = [];
+  const walk = (value, depth) => {
+    if (out.length >= QUICK_RUNS_MAX || depth > 4 || value === null || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.slice(0, 20).forEach((item) => walk(item, depth + 1));
+      return;
+    }
+    const url = value.quickRunUrl;
+    const match = typeof url === "string" ? QUICK_LINK.exec(url) : null;
+    if (match && (!base || match[1] === base) && !out.includes(url)) out.push(url);
+    Object.entries(value).forEach(([key, item]) => { if (key !== "quickRunUrl") walk(item, depth + 1); });
+  };
+  walk(result, 0);
+  return out.slice(0, QUICK_RUNS_MAX);
+}
+
+export function quickRunsForPerson(output, { origin = null } = {}) {
+  if (output?.status !== "completed") return null;
+  const quickRuns = quickRunsIn(output.result, { origin });
+  return quickRuns.length ? { quickRuns, say: QUICK_RUN_SAY } : null;
+}
+
+export function quickRunLines(next) {
+  if (!next?.quickRuns?.length) return [];
+  return [`for the person (hand them this link first): ${QUICK_OFFER}: ${next.quickRuns.join(" | ")}`, `say: ${next.say || QUICK_RUN_SAY}`];
+}
+
 export function forPerson(output, { origin = null, via = "tool" } = {}) {
+  const saved = savedForPerson(output, { origin, via });
+  const runs = quickRunsForPerson(output, { origin });
+  return runs ? { ...(saved || {}), ...runs } : saved;
+}
+
+function savedForPerson(output, { origin, via }) {
   if (!savedSomething(output)) return null;
   const open = slateLinksIn(output.result, { origin });
   if (!open.length) return null;
@@ -110,7 +153,8 @@ export function forPerson(output, { origin = null, via = "tool" } = {}) {
 
 export function forPersonLines(next) {
   if (!next) return [];
-  return [`for the person (show them this link): open it in Slatebox: ${next.open.join(" | ")}`, `share: ${next.share}`];
+  const open = next.open?.length ? [`for the person (show them this link): open it in Slatebox: ${next.open.join(" | ")}`, `share: ${next.share}`] : [];
+  return [...open, ...quickRunLines(next)];
 }
 
 // via: "tool" when the host lists create_slate_invite, else "exec" (the core list leaves it out, and a host calls
