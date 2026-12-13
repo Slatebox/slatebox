@@ -782,6 +782,25 @@ test('course catch-up: the report that makes a people row counts the course step
   assert.ok(failed.counted.includes('visit'))
 })
 
+test('course catch-up: a people row made over an hour ago is never caught up, so a deploy cannot date old stops this week', async () => {
+  const reached = {}
+  let reads = 0
+  const t = setup({ accounts: { vet: { createdAt: new Date(T0 - 30 * 864e5), isAnonymous: false } } })
+  const funnel = createGrowthFunnel({ ...t.stores, on: () => true, now: () => t.clock.at, log: { warn() {} },
+    io: { account: async (id) => t.accounts[id] ?? null, state: async () => ({ paid: {} }), courseReached: async (id) => { reads += 1; return reached[id] || [] } } })
+  // the row is made on a visit before the courses (or before this code shipped)
+  await funnel.visit({ userId: 'vet', input: { source: 'github', first: true, since: '2026-10-20' } })
+  const before = reads
+  // weeks of stops it reached while the server counted them live (or before the catch-up existed), then a visit
+  reached.vet = [{ itemId: 'ai-2010-2026', stops: 8 }]
+  t.clock.at += 61 * 60_000
+  const out = await funnel.visit({ userId: 'vet', input: { source: 'github', first: false, since: '2026-10-20' } })
+  assert.deepEqual(out.counted.filter((c) => c.startsWith('course')), [])
+  assert.equal(reads, before, 'not read at all')
+  assert.equal(t.count('course-start', 'github', 'ai-2010-2026'), 0)
+  assert.equal(t.count('course-stop', 'github', 'stop-1'), 0)
+})
+
 test('course stops are hooked where a learner opens a stop (learn.courseStep), never for an agent', () => {
   const enrollments = read('web/app/server/learn/enrollments.mjs')
   assert.match(enrollments, /if \(event === 'open' && principal\.kind !== 'agent'\) countStops\(learner, item, reached\.before, reached\.after\)/)
