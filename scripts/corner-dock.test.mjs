@@ -188,8 +188,8 @@ test('dockRightRoom: without a zoom column beside the dock, the room is the canv
 test('the dock measures the zoom column as it places itself, and again once the engine has drawn it', () => {
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
   assert.match(dock, /const zoom = document\.querySelector\('#slateCanvas \.slatebox-zoom-slider, \.slatebox-zoom-slider'\)\?\.getBoundingClientRect\(\) \|\| null/)
-  assert.match(dock, /dockRightRoom\(\{ innerWidth: window\.innerWidth, canvasRight, zoom, dockBottom: node\.getBoundingClientRect\(\)\.bottom \}\)/)
-  assert.match(dock, /root\.style\.setProperty\(DOCK_RIGHT_VAR, `\$\{room\}px`\)/)
+  assert.match(dock, /\n\s*const room = dockRightRoom\(\{ innerWidth: window\.innerWidth, canvasRight, zoom, dockBottom: node\.getBoundingClientRect\(\)\.bottom \}\)\n/)
+  assert.match(dock, /if \(root\.style\.getPropertyValue\(DOCK_RIGHT_VAR\) !== `\$\{room\}px`\) root\.style\.setProperty\(DOCK_RIGHT_VAR, `\$\{room\}px`\)/)
   assert.match(dock, /const later = setTimeout\(place, 1500\)/)
   assert.match(dock, /root\.style\.removeProperty\(DOCK_RIGHT_VAR\)/)
   // the engine's phone column: 12px off the canvas's right, 40px buttons (the geometry the tests above use)
