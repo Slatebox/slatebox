@@ -3161,6 +3161,9 @@
                       "presentation.user",
                       "presentation.brief",
                       "presentation.refine",
+                      "presentation.points",
+                      "presentation.points.user",
+                      "tool.plan-presentation-points",
                       "tool.create-presentation",
                       "tool.create-presentation.image-query",
                       "tool.create-presentation.image-prompt",
@@ -3552,6 +3555,9 @@
                       "presentation.user",
                       "presentation.brief",
                       "presentation.refine",
+                      "presentation.points",
+                      "presentation.points.user",
+                      "tool.plan-presentation-points",
                       "tool.create-presentation",
                       "tool.create-presentation.image-query",
                       "tool.create-presentation.image-prompt",
@@ -3960,6 +3966,9 @@
                 "presentation.user",
                 "presentation.brief",
                 "presentation.refine",
+                "presentation.points",
+                "presentation.points.user",
+                "tool.plan-presentation-points",
                 "tool.create-presentation",
                 "tool.create-presentation.image-query",
                 "tool.create-presentation.image-prompt",
@@ -4290,6 +4299,9 @@
                 "presentation.user",
                 "presentation.brief",
                 "presentation.refine",
+                "presentation.points",
+                "presentation.points.user",
+                "tool.plan-presentation-points",
                 "tool.create-presentation",
                 "tool.create-presentation.image-query",
                 "tool.create-presentation.image-prompt",
@@ -5142,6 +5154,9 @@
                       "presentation.user",
                       "presentation.brief",
                       "presentation.refine",
+                      "presentation.points",
+                      "presentation.points.user",
+                      "tool.plan-presentation-points",
                       "tool.create-presentation",
                       "tool.create-presentation.image-query",
                       "tool.create-presentation.image-prompt",
@@ -35588,7 +35603,7 @@
       "post": {
         "operationId": "createPresentation",
         "summary": "Present",
-        "description": "Make a presentation from a slate, a topic or an outline, with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points: they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it.",
+        "description": "Make a presentation from a slate, a topic or an outline, with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points (one line is enough: the Slatebox agent plans its points, in the same request as the plan): they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "presentations.create",
@@ -35649,7 +35664,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 4000,
-                    "description": "Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points)."
+                    "description": "Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points), and a topic of one line has its points planned by the Slatebox agent (counted with the plan, as one request)."
                   },
                   "outline": {
                     "type": "string",
@@ -35961,6 +35976,10 @@
                         },
                         "lines": {
                           "type": "integer"
+                        },
+                        "planned": {
+                          "type": "boolean",
+                          "description": "True when the Slatebox agent planned the points from a topic alone."
                         }
                       },
                       "required": [
@@ -36238,6 +36257,10 @@
                         },
                         "lines": {
                           "type": "integer"
+                        },
+                        "planned": {
+                          "type": "boolean",
+                          "description": "True when the Slatebox agent planned the points from a topic alone."
                         }
                       },
                       "required": [
@@ -66165,6 +66188,10 @@
                         },
                         "lines": {
                           "type": "integer"
+                        },
+                        "planned": {
+                          "type": "boolean",
+                          "description": "True when the Slatebox agent planned the points from a topic alone."
                         }
                       },
                       "required": [
@@ -66442,6 +66469,10 @@
                         },
                         "lines": {
                           "type": "integer"
+                        },
+                        "planned": {
+                          "type": "boolean",
+                          "description": "True when the Slatebox agent planned the points from a topic alone."
                         }
                       },
                       "required": [

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 import { CONNECT_ONLY_CARDS } from '../enterprise/common/connect-targets.mjs'
-import { INTENT_ROWS, ROUTED_ROWS, cleanRequest, matchChatIntent, needsVendors, resolveSlateAgent, resolveVendor, slateAgentsForIntents, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
+import { INTENT_ROWS, ROUTED_ROWS, cleanRequest, matchChatIntent, needsVendors, notOnSlateReply, resolveSlateAgent, resolveVendor, slateAgentsForIntents, slateNoteTexts, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { routeChatIntent } from '../web/app/imports/api/common/chat-intents/route.mjs'
 import { CONNECT_ROWS } from '../web/app/imports/api/common/chat-intents/connect.mjs'
 
@@ -139,6 +139,62 @@ test('"remove <agent> from this slate", "take <agent> off this slate" and a bare
   for (const said of ['remove this note', 'remove GitHub', 'drop the login note', 'take the notes off this slate', 'remove Walk', 'get the team out']) assert.equal(matchChatIntent(said, here), null, said)
   // "disconnect <agent>" still ends the account's sign-in, as before
   assert.equal(matchChatIntent('disconnect DeepWiki', here).args.from, 'account')
+})
+
+// growth-1213 walks: a bare "remove X" or "take X off" naming no agent here drew an empty preview. Ask Slatebox now says
+// so in words, with the agents that are here; a note that says X stays the drawing's to remove.
+test('"remove X" / "take X off" naming no agent here: a plain reply listing the agents that are, never a card or a drawing', () => {
+  const notes = ['Login flow', 'Risks', 'Ship by Friday']
+  const atSlate = { ...here, agentsHere: askable }
+  const listed = 'Agents on it: Walk Ideas, DeepWiki and Their Bot.'
+  for (const [said, who] of [
+    ['remove GitHub', 'GitHub'], ['take GitHub off', 'GitHub'], ['take GitHub off this slate', 'GitHub'], ['remove GitHub from this slate', 'GitHub'],
+    ['remove Context7', 'Context7'], ['drop PostHog', 'PostHog'], ['remove Old Helper', 'Old Helper'], ['remove the helper agent', 'helper'],
+    ['please take Neon off this slate', 'Neon'], ['kick Old Helper out', 'Old Helper'],
+  ]) {
+    assert.equal(matchChatIntent(said, atSlate), null, `${said}: no Remove card for an agent that is not here`)
+    assert.deepEqual(notOnSlateReply(said, { vendors, agentsHere: askable, noteTexts: notes }), { say: `${who} isn't on this slate. ${listed}` }, said)
+  }
+  // no agents here at all
+  assert.deepEqual(notOnSlateReply('remove DeepWiki', { vendors, agentsHere: [], noteTexts: [] }), { say: 'DeepWiki isn\'t on this slate. No agents are on it.' })
+  // here but another person's: said so, never "isn't on this slate"
+  assert.deepEqual(notOnSlateReply('remove Their Bot', { vendors, agentsHere: askable, noteTexts: notes }), { say: 'Their Bot is on this slate, but only the person who invited it or the slate\'s owner can remove it.' })
+  assert.equal(matchChatIntent('take Their Bot off this slate', atSlate), null)
+  // here and removable: the Remove card answers, not these words
+  for (const said of ['remove Walk Ideas', 'take DeepWiki off this slate']) {
+    assert.equal(notOnSlateReply(said, { vendors, agentsHere: askable, noteTexts: notes }), null, said)
+    assert.equal(matchChatIntent(said, atSlate)?.card, 'disconnect', said)
+  }
+  // the drawing's: a note says it, everyday words, the account's words, and a bare remove where the notes are unknown
+  for (const said of ['remove Risks', 'remove Login flow', 'take Risks off this slate', 'remove this note', 'remove the blue box', 'remove Blue box', 'take the notes off this slate',
+    'drop the login note', 'get the team out', 'disconnect GitHub', 'remove GitHub from my account', 'remove the GitHub integration', 'add GitHub', 'remove']) {
+    assert.equal(notOnSlateReply(said, { vendors, agentsHere: askable, noteTexts: notes }), null, said)
+  }
+  // review 2026-12-13: a diagram's own words stay the drawing's: a word of X on a note, or words that say a note
+  const diagram = ['API Gateway', 'S3', 'Lambda handler', 'Users DB']
+  for (const said of ['remove the API box', 'remove the S3 bucket', 'remove the second Lambda', 'remove the Users DB note', 'take the API Gateway off this slate',
+    'remove step 3', 'remove all TODOs', 'remove the CTA button', 'remove Old Helper card']) {
+    assert.equal(notOnSlateReply(said, { vendors, agentsHere: askable, noteTexts: diagram }), null, said)
+  }
+  assert.deepEqual(notOnSlateReply('remove GitHub', { vendors, agentsHere: askable, noteTexts: diagram }), { say: `GitHub isn't on this slate. ${listed}` })
+  assert.deepEqual(notOnSlateReply('remove the GitHub agent', { vendors, agentsHere: askable, noteTexts: diagram }), { say: `GitHub isn't on this slate. ${listed}` })
+  assert.equal(notOnSlateReply('remove GitHub', { vendors, agentsHere: askable, noteTexts: null }), null)
+  assert.ok(notOnSlateReply('remove GitHub from this slate', { vendors, agentsHere: askable, noteTexts: null }), 'with "this slate" the words say an agent')
+  // a slate's note texts, from its JSON nodes or the live engine's
+  assert.deepEqual(slateNoteTexts({ nodes: [{ options: { text: 'Risks' } }, { options: {} }, { text: 'Plain' }] }), ['Risks', 'Plain'])
+  assert.deepEqual(slateNoteTexts({ nodes: { allNodes: [{ options: { text: 'Live' } }] } }), ['Live'])
+  assert.equal(slateNoteTexts({ nodes: null }), null)
+})
+
+test('Ask Slatebox answers the not-here reply after the intent cards, before the library and the drawing preview', () => {
+  const src = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
+  const intentAt = src.indexOf('matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,')
+  const absentAt = src.indexOf('notOnSlateReply(message,{vendors,agentsHere:agents,noteTexts:slateNoteTexts(')
+  const libraryAt = src.indexOf('const lib=await libraryModule()')
+  const previewAt = src.indexOf("Meteor.callAsync(via+'.preview'")
+  assert.ok(intentAt > 0 && absentAt > intentAt && libraryAt > absentAt && previewAt > libraryAt, `${intentAt} ${absentAt} ${libraryAt} ${previewAt}`)
+  assert.match(src.slice(absentAt, libraryAt), /remember\(\{id,message,reply:absent\.say\}\)\s*return replyAnswer\(absent\.say\)/)
+  assert.match(src.slice(absentAt - 400, absentAt), /readNodes\(\)|const absent=/)
 })
 
 test('a bare "add <vendor>" typed as a name gives the invite card; everyday words stay drawing words', () => {

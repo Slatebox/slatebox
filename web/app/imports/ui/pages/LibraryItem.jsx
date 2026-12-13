@@ -27,6 +27,7 @@ import { LIVE_SLATE_WORDS, copyNoteFor, formatChip, fullViewPath, itemSources, k
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import { LibraryNextSection, useLibraryNext } from '../components/library/LibraryNext'
 import { firstStepNotes } from '../components/library/previewFrame.mjs'
+import InfographicTables from '../components/library/InfographicTables'
 import CoursePage from '../components/learn/coursePage/CoursePage'
 import CourseChecking from '../components/learn/coursePage/CourseChecking'
 import { coursePlayerPath } from '../components/learn/coursePage/coursePageModel.mjs'
@@ -178,6 +179,18 @@ export default function LibraryItem() {
     use(null)
   }, [item?.id, phoneView])
 
+  // A10: on a phone an infographic's tables are listed under it in words, row by row (its picture prints them too
+  // small). Its model (with the comparison kind's cell rule) loads only then, never on a larger screen.
+  const [tables, setTables] = useState([])
+  const tablesSlate = item && showsLiveSlate(item) && phoneView && content?.slate?.options?.infographic ? content.slate : null
+  useEffect(() => {
+    setTables([])
+    if (!tablesSlate) return undefined
+    let on = true
+    import('../components/library/infographicTablesModel.mjs').then((m) => { if (on) setTables(m.infographicTables(tablesSlate)) }).catch(() => {})
+    return () => { on = false }
+  }, [tablesSlate])
+
   if (error) {
     return (
       <AppPage>
@@ -281,6 +294,7 @@ export default function LibraryItem() {
               <Typography variant="caption" color="text.secondary">{LIVE_SLATE_WORDS.readOnly}</Typography>
             </Box>
           )}
+          {tables.length > 0 && <InfographicTables tables={tables} />}
           {live && sources.length > 0 && (
             <Box component="section" aria-labelledby="sources-heading" sx={{ mt: 2.5 }} data-infographic-sources="" data-library-sources="">
               <Typography id="sources-heading" variant="h6" component="h2" sx={{ fontSize: '1rem', mb: 0.75 }}>Sources</Typography>

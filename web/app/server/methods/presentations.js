@@ -26,6 +26,7 @@ import { workshopScenes } from '../../imports/ui/components/presentations/worksh
 import req from './ai/req'
 import { keepActionOpen, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
+import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
   LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlateCopy,
   presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
@@ -829,6 +830,36 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   }
   return { row, automatic: made.automatic, trivial: Boolean(made.trivial), reason: made.reason || '' }
 }
+
+/**
+ * create_presentation from a one-line topic (A16b): the Slatebox agent plans the points (presentationPoints.mjs) and
+ * they are drawn and presented as any slate. Counted like Present's plan: in the request it runs in (deckRequestFor
+ * holds one for the whole call, so the points and the plan are one request), else in one of its own. The model and its
+ * connection come from the presentation part's settings, never from here. → outline text, or null when the answer held
+ * too little to draw; a meter refusal (402) is thrown as it is; the agent being unreachable is 'points-unavailable'.
+ */
+export async function planDeckPointsFor({ userId, topic, brief = '' }) {
+  const user = userId ? await Meteor.users.findOneAsync(userId) : null
+  if (!user) throw new Meteor.Error('sign_in', 'Sign in to make a presentation.')
+  const { system, user: asked } = pointsPrompts({ topic: String(topic || '').slice(0, 400), brief: String(brief || '').slice(0, MAX_REFINEMENT_CHARS) })
+  const prompts = [{ role: 'user', content: [{ type: 'text', text: asked }] }]
+  const chosen = await resolveRequestConnection({ feature: 'presentation', request: { tools: true }, userId: user._id }).catch(() => null)
+  const estimateMicros = pointsEstimateMicros(system.length + asked.length,
+    planModels({ chosen }).map((model) => aiPrice(model, chosen?.scope === 'server' ? { provider: chosen.provider } : null)))
+  const response = await runAIAction({ feature: 'presentation', estimateMicros, userId: user._id }, () => {
+    const deadline = Date.now() + POINTS_TIME_LIMIT_MS
+    return req({
+      system, prompts, functions: pointsFunctions(), function_call: { name: 'planPoints' }, feature: 'presentation',
+      userId: user._id, maxTokens: POINTS_OUTPUT_TOKENS, deadline, timeoutMs: POINTS_TIME_LIMIT_MS,
+    })
+  })
+  if (!response || response.abort) throw new Meteor.Error('points-unavailable', planFailureReason(response || {}))
+  const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
+  return pointsOutline(toolUse?.input || response?.json)
+}
+
+/** One metered request for a whole create_presentation from a topic: the points and Present's plan join it. */
+export const deckRequestFor = (userId, fn) => runAIAction({ feature: 'presentation', userId }, fn)
 
 method[CONSTANTS.methods.presentations.update] = async ({
   presentationId,

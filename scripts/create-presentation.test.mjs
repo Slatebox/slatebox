@@ -198,7 +198,7 @@ test('the server plan is Present\'s: its permission check, its planner and the A
 
 // The registry on in-memory stores with the real outline planner, engine applier and save core; the planner the Present
 // button uses is the stand-in createPresentation, which records what it was asked (and the draft it was shown).
-function drawingWorld({ createPresentation } = {}) {
+function drawingWorld({ createPresentation, planDeckPoints, deckRequest } = {}) {
   const users = memoryMeteorCollection('user')
   users.docs.push({ _id: 'ana' }, { _id: 'guest', isAnonymous: true })
   const tokens = memoryMeteorCollection('token')
@@ -239,6 +239,8 @@ function drawingWorld({ createPresentation } = {}) {
       asked.push({ ...request, stored: request.shareId ? structuredClone(byShareId(request.shareId)) : null })
       return { row: { ...row, _id: request.preview ? null : row._id, version: request.preview ? null : row.version }, automatic: false, reason: '' }
     }),
+    ...(planDeckPoints && { planDeckPoints }),
+    ...(deckRequest && { deckRequest }),
   }
   const idempotencyRows = memoryDriverCollection()
   const registry = createAppRegistry({ deps, now: () => 7000, idempotency: createIdempotencyStore({ collection: idempotencyRows, now: () => 7000 }) })
@@ -284,6 +286,116 @@ test('a topic alone: its lines are the points (its first line the title); a topi
     await assert.rejects(registry.run(agent('ana'), 'presentations.create', { topic }), (error) => error.status === 422 && error.code === 'needs_points' && /outline/.test(error.message) && error.details.needed === 3, topic)
   assert.equal(slates.length, before, 'nothing drawn')
   assert.equal(asked.length, 2, 'nothing more planned')
+})
+
+// A16b (growth-1213): a one-line topic answered 422 needs_points and agents stalled. Where the server has the planner
+// (deps.planDeckPoints: presentations.js planDeckPointsFor), the Slatebox agent plans the points, they are drawn under
+// the person's own words, and the points and Present's plan are one metered request (deps.deckRequest).
+function plannerWorld({ answer = 'Why it matters\n  Teams pull one way\n  Goals stay visible\nHow it works\n  Objectives\n  Key results\nNext steps\n  Pick three objectives', fail = null } = {}) {
+  const planned = []
+  const requests = []
+  let inside = 0
+  const world = drawingWorld({
+    planDeckPoints: async (request) => {
+      planned.push({ ...request, inside })
+      if (fail) throw fail
+      return answer
+    },
+    deckRequest: async (userId, fn) => {
+      requests.push(userId)
+      inside += 1
+      try { return await fn() } finally { inside -= 1 }
+    },
+  })
+  return { ...world, planned, requests }
+}
+
+test('a one-line topic: the agent plans its points, drawn under the person\'s words, then presented, all in one metered request', async () => {
+  const { registry, agent, asked, slates, planned, requests } = plannerWorld()
+  const made = await registry.run(agent('ana'), 'presentations.create', { topic: 'Why our team should adopt OKRs', brief: 'for the leads', style: 'calm' })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  assert.deepEqual(planned, [{ userId: 'ana', topic: 'Why our team should adopt OKRs', brief: 'for the leads', inside: 1 }], 'planned once, inside the request')
+  assert.deepEqual(requests, ['ana'], 'one metered request for the whole call')
+  const slate = slates.find((s) => s.shareId === made.body.shareId)
+  assert.equal(slate.options.name, 'Why our team should adopt OKRs', 'the person\'s words name the slate')
+  assert.deepEqual(texts(slate), ['Goals stay visible', 'How it works', 'Key results', 'Next steps', 'Objectives', 'Pick three objectives', 'Teams pull one way', 'Why it matters', 'Why our team should adopt OKRs'])
+  assert.deepEqual(made.body.drawn, { notes: 9, lines: 8, planned: true })
+  assert.ok(made.body.link.endsWith('?present=1'))
+  // Present's planner then plans the drawn slate as any slate
+  assert.equal(asked.length, 1)
+  assert.deepEqual([asked[0].shareId, asked[0].brief, asked[0].style], [made.body.shareId, 'for the leads', 'calm'])
+  assert.equal(asked[0].stored.nodes.length, 9)
+})
+
+test('a title and one point: the point the person gave stays, first, beside the agent\'s', async () => {
+  const { registry, agent, slates, planned } = plannerWorld({ answer: 'Costs\n  Licences\nPeople\n  Training' })
+  const made = await registry.run(agent('ana'), 'presentations.create', { topic: 'Moving to Linux\n- Our servers already run it' })
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  assert.equal(planned[0].topic, 'Moving to Linux\n- Our servers already run it')
+  const slate = slates.find((s) => s.shareId === made.body.shareId)
+  assert.equal(slate.options.name, 'Moving to Linux')
+  assert.deepEqual(texts(slate), ['Costs', 'Licences', 'Moving to Linux', 'Our servers already run it', 'People', 'Training'])
+})
+
+test('the planner\'s refusals: the person\'s allowance (402 with its pay action) as it is; unreachable or too little is 503; nothing drawn or planned', async () => {
+  const refusal = Object.assign(new Error('Your free agent uses for today are used up.'), { errorType: 'Meteor.Error', error: 'agent-allowance', reason: 'Your free agent uses for today are used up.', details: { pay: { kind: 'upgrade' } } })
+  for (const [fail, answer, status, code] of [
+    [refusal, null, 402, 'agent_allowance'],
+    [Object.assign(new Error('The agent is busy.'), { error: 'points-unavailable' }), null, 503, 'unavailable'],
+    [null, null, 503, 'unavailable'],
+    [null, '', 503, 'unavailable'],
+  ]) {
+    const world = plannerWorld({ fail, answer })
+    const before = world.slates.length
+    await assert.rejects(world.registry.run(world.agent('ana'), 'presentations.create', { topic: 'Why Slatebox' }), (error) => {
+      assert.equal(error.status, status, String(answer))
+      assert.equal(error.code, code)
+      if (status === 503) assert.match(error.message, /outline/)
+      if (status === 402) assert.deepEqual(error.details.pay, { kind: 'upgrade' })
+      return true
+    })
+    assert.equal(world.slates.length, before, 'nothing drawn')
+    assert.equal(world.asked.length, 0, 'nothing presented')
+  }
+  // any other failure of the planner is this server's, never described as the person's
+  const broken = plannerWorld({ fail: new Error('socket hang up') })
+  await assert.rejects(broken.registry.run(broken.agent('ana'), 'presentations.create', { topic: 'Why Slatebox' }), (error) => error.status === 500)
+})
+
+test('a guest is refused before the agent is asked or anything counted; an outline or a full topic never asks the planner', async () => {
+  const { registry, agent, planned, requests, asked } = plannerWorld()
+  await assert.rejects(registry.run(agent('guest'), 'presentations.create', { topic: 'Why Slatebox' }), (error) => error.status === 403 && error.code === 'registration_required')
+  assert.deepEqual([planned, requests], [[], []])
+  await registry.run(agent('ana'), 'presentations.create', { outline: 'Scope\nDates\nOwners' })
+  await registry.run(agent('ana'), 'presentations.create', { topic: 'Remote work\n  - Focus time\n  - Fewer meetings' })
+  await registry.run(agent('ana'), 'presentations.create', { shareId: 'mine' })
+  assert.deepEqual([planned, requests], [[], []], 'points enough already: no planner, no extra request')
+  assert.equal(asked.length, 3)
+})
+
+test('a preview of a one-line topic plans its points and the deck, and saves nothing', async () => {
+  const { registry, agent, asked, slates, planned } = plannerWorld()
+  const before = slates.length
+  const tried = await registry.run(agent('ana'), 'presentations.create', { topic: 'Why Slatebox', mode: 'preview' })
+  assert.equal(tried.status, 200, JSON.stringify(tried.body))
+  assert.equal(planned.length, 1)
+  assert.deepEqual([tried.body.presentationId, tried.body.shareId, tried.body.link], [null, null, null])
+  assert.equal(tried.body.drawn.planned, true)
+  assert.equal(slates.length, before)
+  assert.ok(asked[0].content.nodes.some((n) => n.options.text === 'Why Slatebox'))
+})
+
+test('exec and the typed tool are the same action: create_presentation says a one-line topic is planned', () => {
+  const registry = createAppRegistry()
+  const action = typeof registry.get === 'function' ? registry.get('presentations.create') : null
+  assert.ok(action, 'the action')
+  assert.match(action.input.properties.topic.description, /a topic of one line has its points planned by the Slatebox agent/)
+  assert.match(action.tool.description, /a one-line topic has its points planned by the agent/)
+  assert.match(action.description, /one line is enough: the Slatebox agent plans its points, in the same request as the plan/)
+  // the exec client and the MCP tool list are generated from it
+  for (const file of ['web/app/server/actions/generated/client.json', 'packages/slatebox-mcp/generated/client.json', 'web/app/server/actions/generated/openapi.json']) {
+    assert.ok(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').includes('a topic of one line has its points planned by the Slatebox agent'), file)
+  }
 })
 
 test('a preview of a topic or outline plans the draft as it would be drawn and saves nothing: no slate, no deck, no link', async () => {
@@ -353,4 +465,45 @@ test('preview content is planned on the server as a draft, never stored and neve
   // two drafts at once share no flight key (one person's previews of two topics would get one answer)
   assert.match(create, /content \? await plan\(\) : await singleFlight\(`\$\{user\._id\}:\$\{slate\.shareId\}:create`, plan\)/)
   assert.doesNotMatch(create, /'draft'/)
+})
+
+// A16b: the planner's pure part (presentationPoints.mjs) and its wiring (presentations.js planDeckPointsFor, mount.js).
+test('the points answer becomes an outline: headings and their points as written, trimmed, placeholders dropped, too little is null', async () => {
+  const { POINTS_LIMITS, pointsOutline, pointsFunctions, pointsPrompts, pointsEstimateMicros } = await import('../web/app/server/methods/presentationPoints.mjs')
+  assert.equal(pointsOutline({ sections: [
+    { heading: ' Why it matters ', points: ['- Teams pull one way', 'Goals stay visible', 'Goals stay visible', 'Fill in [your metric]'] },
+    { heading: 'How it works', points: ['Objectives', 'Key results', 'Check-ins', 'A fourth point'] },
+    { heading: 'why it matters', points: ['a repeat heading is dropped'] },
+    { heading: 'TODO', points: ['x'] },
+    { heading: 'Next steps', points: [] },
+  ] }), 'Why it matters\n  Teams pull one way\n  Goals stay visible\nHow it works\n  Objectives\n  Key results\n  Check-ins\nNext steps')
+  assert.equal(pointsOutline({ sections: [{ heading: 'Only one', points: ['a', 'b'] }] }), null)
+  assert.equal(pointsOutline(null), null)
+  assert.equal(pointsOutline({ sections: Array.from({ length: 9 }, (_, i) => ({ heading: `Part ${i + 1}`, points: [] })) }).split('\n').length, POINTS_LIMITS.sectionsMax)
+  assert.ok(pointsOutline({ sections: [{ heading: 'x'.repeat(200), points: [] }, { heading: 'B', points: [] }] }).split('\n')[0].length <= POINTS_LIMITS.headingChars)
+  // the tool and the words (the topic and brief as JSON strings: data, never instructions)
+  const [tool] = pointsFunctions()
+  assert.equal(tool.name, 'planPoints')
+  assert.deepEqual(tool.parameters.required, ['sections'])
+  const words = pointsPrompts({ topic: 'Spring "launch"', brief: 'short' })
+  assert.match(words.user, /"Spring \\"launch\\""/)
+  assert.match(words.user, /focus on: "short"/)
+  assert.doesNotMatch(pointsPrompts({ topic: 'X' }).user, /focus on/)
+  assert.match(words.system, /never invent numbers/)
+  assert.ok(pointsEstimateMicros(3000, [{ inPerMillion: 1, outPerMillion: 5 }]) === 1000 + 1200 * 5)
+})
+
+test('the planner is counted as Present\'s plan is: feature presentation, in the request the call holds, the part\'s model from settings', () => {
+  const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
+  const at = source.indexOf('export async function planDeckPointsFor')
+  const body = source.slice(at, source.indexOf('\n}\n', at))
+  assert.match(body, /runAIAction\(\{ feature: 'presentation', estimateMicros, userId: user\._id \}/)
+  assert.match(body, /resolveRequestConnection\(\{ feature: 'presentation', request: \{ tools: true \}, userId: user\._id \}\)/)
+  assert.match(body, /function_call: \{ name: 'planPoints' \}, feature: 'presentation'/)
+  assert.match(body, /throw new Meteor\.Error\('points-unavailable'/)
+  assert.doesNotMatch(body, /model: '|gpt-|claude-|gemini/i, 'no model named in code')
+  assert.match(source, /export const deckRequestFor = \(userId, fn\) => runAIAction\(\{ feature: 'presentation', userId \}, fn\)/)
+  const mount = readFileSync(new URL('../web/app/server/actions/mount.js', import.meta.url), 'utf8')
+  assert.match(mount, /planDeckPoints: \(request\) => planDeckPointsFor\(request\)/)
+  assert.match(mount, /deckRequest: \(userId, fn\) => deckRequestFor\(userId, fn\)/)
 })

@@ -1,3 +1,7 @@
+// Presentation from a topic (fix/course-and-chat-edges-1213, A16b): create_presentation with a one-line topic has its
+// points planned (presentation.points, presentation.points.user, tool.plan-presentation-points: presentations.js
+// planDeckPointsFor), so two sites were recorded new (presentation:points, presentation:pointsBrief) with
+// `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; every other site kept its bytes.
 // Bracketed blanks (fix/walk-followups-c19, 2026-12-06): exec.chat.system says to write real content in every note and
 // never leave a blank in square brackets ([Name], [Metric 1]) for the person to fill in (c19 PROD walk: the four-quarter
 // roadmap came back full of them), so exec:first, exec:fix and exec:noChange were captured again with

@@ -62,7 +62,7 @@ import { teamScim } from '../scim/meteor'
 import { rosters } from '../roster/meteor'
 import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
-import { createPresentationFor, publishedDeckOf } from '../methods/presentations'
+import { createPresentationFor, deckRequestFor, planDeckPointsFor, publishedDeckOf } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
 import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
@@ -211,6 +211,9 @@ export const deps = {
     savePresentation: (id, set) => SlatePresentations.updateAsync({ _id: id }, { $set: set }),
     // presentations.create: Present's plan, on the server (methods/presentations.js).
     createPresentation: (request) => createPresentationFor(request),
+    // create_presentation from a one-line topic: the agent plans its points, in one metered request with the plan
+    planDeckPoints: (request) => planDeckPointsFor(request),
+    deckRequest: (userId, fn) => deckRequestFor(userId, fn),
     async copyPresentation(presentation, { shareId, sourceShareId, user, now }) {
       const { isFeatured: _retired, speakerNotes, ...deck } = structuredClone(presentation)
       // The author's speaker notes go with the copy only when the author copies it.
