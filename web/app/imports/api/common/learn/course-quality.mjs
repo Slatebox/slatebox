@@ -738,6 +738,37 @@ export function quickItem(script, { compiled = null, path = [], eraCheckQuestion
   }
 }
 
+/**
+ * The quick run's screens (QUICK_LIMITS.screens), as the learner moves through them: with the compiled course, the quick
+ * tour's own stops (the overview, each part of an exhibit, each question of a badge check, the finale); without it, the
+ * overview, one screen per step but a badge check's questions (eraCheckQuestions, else its own), and the finale. A course
+ * that marks its own run (a library course) must keep within it (an error); a run the compiler picked for a builder's
+ * course is a warning, as the builder cannot mark one. → the item, as courseQuality's.
+ */
+export function quickScreensItem(script, { compiled = null, path = [], eraCheckQuestions = {} } = {}) {
+  const label = `A quick run plays ${QUICK_LIMITS.screens} screens or fewer, each badge check question counted`
+  const steps = Array.isArray(script?.steps) ? script.steps.filter(plain) : []
+  const marked = markedQuick(script).length > 0
+  const severity = marked ? 'error' : 'warn'
+  if (!wantsQuick(script)) return { id: 'quick-screens', label, pass: true, severity, detail: `${plural(steps.length, 'step')}: short enough to need none.` }
+  const measured = Boolean(compiled?.tour)
+  const ids = marked || !measured ? quickSteps(script) : taughtQuick(compiled, { script, path }).ids
+  if (!ids.length) return { id: 'quick-screens', label, pass: true, severity, detail: 'No quick run to count.' }
+  const byId = new Map(steps.map((s) => [s.id, s]))
+  const tour = measured ? quickTour({ ...compiled.tour, quick: ids }, script) : null
+  const finale = steps.some((s) => s.kind === 'finale') ? 1 : 0
+  const screens = tour ? tour.steps.length : 1 + finale + ids.reduce((sum, id) => {
+    const step = byId.get(id)
+    return sum + (step?.kind === 'eraCheck' ? Math.max(1, questionsOf(step, eraCheckQuestions)) : 1)
+  }, 0)
+  const pass = screens <= QUICK_LIMITS.screens
+  return {
+    id: 'quick-screens', label, pass, severity,
+    detail: `${plural(screens, 'screen')} in the quick run${measured ? '' : ' (counted from the script)'}.`,
+    ...(!pass && { fixHint: `Take an exhibit out of the quick run, or a badge check with fewer questions, so it plays ${QUICK_LIMITS.screens} screens or fewer.` }),
+  }
+}
+
 // ---- the opening beat: something to do in the first stops ---------------------------------------------------------
 
 /** The stops (as played: the warm-up first, course-opening.mjs openingFirst) that must hold the opening beat. */
@@ -884,6 +915,8 @@ export function courseQuality(input = {}) {
   if (input.compiled?.tour) items.push(openingBeatItem(input.compiled, { script }))
   // a quick run of 12 stops or fewer for every course over 20 steps (2026-12-10: 77 starts, 0 completions), taught first too
   items.push(quickItem(script, { compiled: input.compiled || null, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [], eraCheckQuestions }))
+  // and 15 screens or fewer as played, a badge check's questions each counted (edges A12: 12 stops played 12 to 15 screens)
+  items.push(quickScreensItem(script, { compiled: input.compiled || null, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [], eraCheckQuestions }))
 
   // artifacts per exhibit and cites
   const bareExhibits = ofKind('exhibit').filter((step) => !Array.isArray(step.artifacts) || step.artifacts.length < 1)
