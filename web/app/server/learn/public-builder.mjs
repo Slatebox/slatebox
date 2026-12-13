@@ -1718,22 +1718,29 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
  * The kinds the opening may already start on: a poll, a where-you-stand spectrum, a guess. Anyone answers them and they
  * are never scored (course-quality.mjs openingBeatItem's fixHint names the spectrum and the prediction).
  */
-const WARM_UP_KINDS = new Set(['poll', 'spectrum', 'predict'])
+// Only a spectrum: its gate is soft (course-compile.mjs SOFT_KINDS), so Next is lit on the first screen. A poll's or a
+// guess's gate holds Next until an answer (2026-12-13: a quick run opening on a locked guess refused every press of
+// Next), so an opening that starts on one gets the spectrum in front of it.
+const WARM_UP_KINDS = new Set(['spectrum'])
+const OPENING_BOARD_KINDS = new Set(['poll', 'spectrum', 'predict'])
 
 /**
  * The warm-up a course opens on when its steps have none (edges A4, 2026-12-13): the catalog bar (course-quality.mjs
  * 'opening-beat') asks for a board anyone can answer in the first two stops a learner plays, and the agent's draft often
  * opened on chapters alone, so a course built here could never be listed. A "Before we start" spectrum (where do you
  * stand), the shape the library courses open with (course-opening.mjs warmUpStop), after the opening's leading chapters
- * (the disclaimer stays first). → { at, step }, or null when the first thing after those chapters is already a poll,
- * a spectrum or a guess. Pure.
+ * (the disclaimer stays first). → { at, step }, or null when the opening's boards right after those chapters (polls,
+ * guesses, spectrums) already hold a spectrum. Pure.
  */
 export function warmUpStep(steps, opening = null) {
   const all = list(steps)
   const era = opening?.id || 'opening'
   let at = 0
   while (at < all.length && all[at]?.kind === 'chapter' && (all[at]?.era == null || all[at].era === era)) at += 1
-  if (WARM_UP_KINDS.has(all[at]?.kind) || all.some((s) => s?.id === 'overview-warmup')) return null
+  if (all.some((s) => s?.id === 'overview-warmup')) return null
+  // the opening's own boards right after the chapters: a spectrum among them opens the course (openingFirst moves it
+  // first); a poll or a guess alone does not
+  for (let j = at; j < all.length && OPENING_BOARD_KINDS.has(all[j]?.kind); j += 1) if (WARM_UP_KINDS.has(all[j].kind)) return null
   const topic = opening?.title && opening.title !== 'The course' ? opening.title : ''
   const prompt = words(topic ? `Before we start: how much do you already know about ${topic}?` : 'Before we start: how much do you already know about this?', SCRIPT_LIMITS.prompt)
   return { at, step: { id: 'overview-warmup', kind: 'spectrum', era, title: 'Where do you stand?', interactionId: 'overview-warmup', teaches: 'stance', prompt, labels: ['Just starting', 'I know it well'] } }

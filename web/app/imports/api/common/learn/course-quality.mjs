@@ -819,7 +819,7 @@ export function openingBeatItem(compiled, { script = null, severity = 'error' } 
   return {
     id: 'opening-beat', label, pass, severity,
     detail: missing.length ? `Nothing to do in the first ${OPENING_BEAT_WITHIN} stops: ${missing.join(' and ').toLowerCase()}.` : `Opens on a board: ${found.join('; ')}.`,
-    ...(!pass && { fixHint: 'Open with one board anyone can answer before the first lesson: a "Before we start" spectrum (where do you stand?) or a "Your guess" prediction, never scored. Put it in the opening, before any exhibit or check.' }),
+    ...(!pass && { fixHint: 'Open with one board anyone can answer before the first lesson, with Next lit: a "Before we start" spectrum (where do you stand?), never scored. A guess or a poll holds Next until it is answered, so it comes after. Put it in the opening, before any exhibit or check.' }),
   }
 }
 

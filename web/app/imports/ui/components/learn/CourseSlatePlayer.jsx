@@ -62,7 +62,7 @@ import { checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common
 import { QUICK_WORDS, fullCoursePath, offersQuick, quickRunPath, quickTour } from '../../../api/common/learn/course-quick.mjs'
 import { quickResume } from '../../../api/common/learn/course-quick-resume.mjs'
 import { FINISH_WORDS, badgePercent, groupedCount, groupedPlace, quickFinish, shareResult } from '../../../api/common/learn/course-finish.mjs'
-import { QUICK_MINUTES, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
+import { QUICK_MINUTES, madeWithOnPhone, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
 import CourseBar from './CourseBar'
 import CoursePoster from './CoursePoster'
 import GuestStartAsk from './GuestStartAsk'
@@ -791,6 +791,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const cover = Math.max(0, tour.steps.findIndex((s) => s.id === '~overview'))
   const quickOffer = !recalling && !quickRun && offersQuick(script) && !progress?.complete && course.index <= cover
     ? { label: QUICK_WORDS.offer, href: quickRunPath(slug) } : null
+  // the Made with Slatebox chip on a phone: only at the end (course-opening.mjs madeWithOnPhone)
+  const chipOnPhone = madeWithOnPhone({ stop, index: course.index, count: tour.steps.length })
   const team = recalling ? null : teamExerciseNote(stop, state.course?.path)
   // the quick run's way into the full course: the first stop the badge still needs (finaleJump), else the course's start
   const fullCourseHref = quickRun ? fullCoursePath(slug, finaleJump(state.slates.tour, progress)) : null
@@ -883,9 +885,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         </Box>
       )}
       {/* "Made with Slatebox · Make your own" (made-with.mjs) for everyone but the course's author, once the stop is drawn:
-          top right under the course bar (and the check strip), below every note (they sit at zIndex 6), clear of Back and Next */}
-      <MadeWithSlatebox surface="course" show={Boolean(mounted && !failed && !state.item.byYou)} zIndex={5}
-        at={{ top: barHeight + (strip ? stripHeight : 0) + 12, right: { xs: 8, sm: 12 } }} />
+          top right under the course bar (and the check strip), below every note (they sit at zIndex 6), clear of Back and Next.
+          On a phone only at the end (course-opening.mjs madeWithOnPhone): at 390px it covered the stop's question. The
+          wrapper draws no box of its own (display: contents), so the chip keeps its place in the player. */}
+      <Box data-made-with-phone={chipOnPhone ? 'shown' : 'held'} sx={{ display: { xs: chipOnPhone ? 'contents' : 'none', sm: 'contents' } }}>
+        <MadeWithSlatebox surface="course" show={Boolean(mounted && !failed && !state.item.byYou)} zIndex={5}
+          at={{ top: barHeight + (strip ? stripHeight : 0) + 12, right: { xs: 8, sm: 12 } }} />
+      </Box>
       {/* the stage comes last in the page's order, so Tab goes top to bottom: the course bar (Close, the steps), the
           check strip and the keyboard row, then the stop and its Back and Next (K6: Tab went Back, Next, then Close).
           Its own layer (zIndex 0) keeps it under the chrome drawn before it. */}

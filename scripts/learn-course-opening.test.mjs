@@ -25,7 +25,7 @@ import 'slateboxjs/workshops/behaviour'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
-import { QUICK_MINUTES, openingBoard, openingFirst, placeWords, posterFacts, warmUpStop } from '../web/app/imports/api/common/learn/course-opening.mjs'
+import { QUICK_MINUTES, madeWithOnPhone, openingBoard, openingFirst, placeWords, posterFacts, warmUpStop } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { courseBarModel, courseSaver, orderedPoint, savePoint, startState } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { checkAsk, firstCheckIndex, isBadgeCheckStop } from '../web/app/imports/api/common/learn/course-start.mjs'
 import { stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
@@ -92,13 +92,48 @@ test('openingFirst moves only the warm-up: every other stop keeps its order, the
   assert.equal(openingFirst(late), late)
   // a scored gate, another slate or a drill never opens a course
   const stop = (extra) => ({ id: 'q', kind: 'predict', slate: 's', gate: { component: 'b', need: 'answered' }, ...extra })
-  assert.equal(warmUpStop(stop({}), 's'), true)
+  assert.equal(warmUpStop(stop({ kind: 'spectrum', gate: { component: 'b', need: 'answered', soft: true } }), 's'), true)
+  assert.equal(warmUpStop({ id: 'q', kind: 'spectrum', slate: 's', boards: ['b'] }, 's'), true, 'a board with no gate: Next is lit')
+  assert.equal(warmUpStop(stop({}), 's'), false, 'a gate that holds Next until an answer (a predict board) never opens a course')
   assert.equal(warmUpStop(stop({ gate: { component: 'b', need: 'passed' } }), 's'), false)
   assert.equal(warmUpStop(stop({ slate: 'other' }), 's'), false)
   assert.equal(warmUpStop(stop({ via: 'drill' }), 's'), false)
   assert.equal(warmUpStop(stop({ kind: 'eraCheck' }), 's'), false)
   assert.equal(warmUpStop({ id: 'c', kind: 'chapter', slate: 's' }, 's'), false, 'no board, no warm-up')
   assert.equal(openingFirst({ steps: [] }).steps.length, 0)
+})
+
+// 2026-12-13: ai-2010-2026's quick run (from the course page's filled button and the site's featured link) opened on a
+// locked prediction ("AlphaGo played Lee Sedol five games... How did the match end?", Next reading "Answer to
+// continue"): warmUpStop took any gate short of `passed`. Six more quick runs began `ch-open, q-predict-*`.
+const PREDICT_OPENERS = ['ai-2010-2026', 'accessibility-for-product-teams', 'ai-literacy-at-work', 'backprop-from-scratch', 'incident-response', 'tokenizer-from-scratch', 'transformer-visually']
+
+test('every run opens with Next lit: stop 1 never holds Next until an answer, so nobody is stopped by a cold question', async () => {
+  const { gateOpen } = await import('../web/app/imports/ui/components/presentations/learnMode.mjs')
+  const slugs = new Set(LIBRARY_COURSES.map((e) => e.slug))
+  for (const slug of PREDICT_OPENERS) assert.ok(slugs.has(slug), `${slug} is a library course`)
+  for (const entry of LIBRARY_COURSES) {
+    const full = compiled.get(entry.slug).tour
+    const quick = quickTour(full, entry.script)
+    for (const [name, tour] of [['full', openingFirst(full)], ['quick', openingFirst(quick, { from: full })]]) {
+      const first = tour.steps[0]
+      assert.ok(!first.gate?.component || first.gate.soft === true, `${entry.slug} ${name}: stop 1 (${first.id}) is a soft board`)
+      // a fresh learner, nothing answered yet: Next goes on
+      assert.equal(gateOpen(first, 0, { state: new Map() }), true, `${entry.slug} ${name}: Next is lit on ${first.id}`)
+    }
+  }
+  // the seven quick runs that start on a prediction borrow the full course's own warm-up instead
+  for (const slug of PREDICT_OPENERS) {
+    const entry = LIBRARY_COURSES.find((e) => e.slug === slug)
+    const full = compiled.get(slug).tour
+    const quick = quickTour(full, entry.script)
+    const q = openingFirst(quick, { from: full })
+    assert.equal(q.steps[0], full.steps[openingBoard(full)], `${slug}: the course's soft warm-up opens the quick run`)
+    assert.ok(q.steps.some((s) => s.id.startsWith('q-predict-')), `${slug}: the prediction is still in the run, after the warm-up`)
+    assert.notEqual(q.steps[0].kind, 'predict')
+  }
+  const ai = openingFirst(quickTour(compiled.get('ai-2010-2026').tour, LIBRARY_COURSES.find((e) => e.slug === 'ai-2010-2026').script), { from: compiled.get('ai-2010-2026').tour })
+  assert.equal(ai.steps[0].id, 'q-start-spectrum')
 })
 
 // ---- 2. resume -----------------------------------------------------------------------------------------------------
@@ -170,6 +205,30 @@ test('the poster says the course\'s length, or where a resume picks up', () => {
   assert.equal(posterFacts({ count: 47, minutes: 50, index: 11 }), 'Picking up at stop 12 of 47')
   assert.equal(posterFacts({ count: 1 }), '1 stop')
   assert.equal(posterFacts({ count: 0, minutes: 50 }), '')
+})
+
+// 2026-12-13: at 390px the "Made with Slatebox · Make your own" chip sat over the first stop's question (ai-2010-2026
+// quick run: "...Lee Sedol five games in" under it). On a phone it waits for the end; wider screens keep it all along.
+test('the Made with Slatebox chip waits for the end on a phone: never over a stop\'s question mid-course', () => {
+  const entry = LIBRARY_COURSES.find((e) => e.slug === 'ai-2010-2026')
+  const full = compiled.get(entry.slug).tour
+  const quick = openingFirst(quickTour(full, entry.script), { from: full })
+  for (const tour of [quick, openingFirst(full)]) {
+    const count = tour.steps.length
+    for (let i = 0; i < count - 1; i += 1) {
+      const stop = tour.steps[i]
+      if (stop.quickFinale || stop.kind === 'finale') continue
+      assert.equal(madeWithOnPhone({ stop, index: i, count }), false, `${stop.id}: held on a phone`)
+    }
+    assert.equal(madeWithOnPhone({ stop: tour.steps[count - 1], index: count - 1, count }), true, 'the last stop shows it')
+  }
+  assert.equal(madeWithOnPhone({ stop: quick.steps.find((s) => s.quickFinale), index: 0, count: 99 }), true, 'the quick run\'s finale')
+  assert.equal(madeWithOnPhone({ stop: { kind: 'finale' }, index: 0, count: 99 }), true)
+  assert.equal(madeWithOnPhone({}), false)
+  // the player hides it below the phone width (MUI sm, course-phone-play.mjs PHONE_MAX_WIDTH 600) until then
+  const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /const chipOnPhone = madeWithOnPhone\(\{ stop, index: course\.index, count: tour\.steps\.length \}\)/)
+  assert.match(player, /<Box data-made-with-phone=\{chipOnPhone \? 'shown' : 'held'\} sx=\{\{ display: \{ xs: chipOnPhone \? 'contents' : 'none', sm: 'contents' \} \}\}>\n\s*<MadeWithSlatebox surface="course"/)
 })
 
 // ---- 4. the poster, rendered -----------------------------------------------------------------------------------------

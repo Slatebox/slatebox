@@ -1630,9 +1630,15 @@ test('a built course opens on a warm-up board even when the agent wrote none: op
   assert.deepEqual(withWarmUp([lesson]).map((step) => step.id), ['overview-warmup', 's1-1'], 'no overview: the warm-up still opens the course')
   const poll = { id: 'overview-2', kind: 'poll', era: 'opening' }
   const steps = [chapter, poll, lesson]
-  assert.equal(withWarmUp(steps), steps, 'an opening with its own board is left as it was')
+  const spectrum = { id: 'overview-2', kind: 'spectrum', era: 'opening' }
+  const own = [chapter, spectrum, lesson]
+  assert.equal(withWarmUp(own), own, 'an opening with its own soft board is left as it was')
+  // a poll or a guess holds Next until it is answered (2026-12-13): the soft warm-up goes in front of it
+  assert.deepEqual(withWarmUp(steps).map((step) => step.id), ['overview-1', 'overview-warmup', 'overview-2', 's1-1'], 'a poll is no warm-up')
+  const pollThenSpectrum = [chapter, poll, { ...spectrum, id: 'overview-4' }, lesson]
+  assert.equal(withWarmUp(pollThenSpectrum), pollThenSpectrum, 'a spectrum among the opening boards is the warm-up (played first)')
   const guess = { id: 'overview-3', kind: 'predict', era: 'opening' }
-  assert.equal(withWarmUp([chapter, guess, lesson]).length, 3, 'a guess is a warm-up too')
+  assert.deepEqual(withWarmUp([chapter, guess, lesson]).map((step) => step.id), ['overview-1', 'overview-warmup', 'overview-3', 's1-1'], 'a guess is no warm-up')
 })
 
 test('improve keeps to the build\'s spending limit: a change starts only with room for it and the review after it', async () => {
@@ -2135,7 +2141,9 @@ test('every built course opens on a warm-up board: the opening beat passes witho
   // a draft that opens on its own poll is left as it was
   assert.equal(asDrafted.made.script.steps.some((s) => s.id === 'overview-warmup'), false)
   assert.equal(warmUpStep([{ kind: 'chapter' }, { kind: 'spectrum' }]), null)
-  assert.equal(warmUpStep([{ kind: 'chapter' }, { kind: 'poll' }]), null)
+  // a poll alone holds Next until it is answered (2026-12-13): the warm-up goes in front of it; a spectrum after it is enough
+  assert.equal(warmUpStep([{ kind: 'chapter' }, { kind: 'poll' }]).at, 1)
+  assert.equal(warmUpStep([{ kind: 'chapter' }, { kind: 'poll' }, { kind: 'spectrum' }]), null)
   assert.equal(warmUpStep([{ kind: 'chapter' }, { kind: 'chapter' }, { kind: 'exhibit' }], { id: 'opening', title: 'The Moon race' }).at, 2)
   assert.match(warmUpStep([{ kind: 'exhibit' }], { id: 'opening', title: 'The Moon race' }).step.prompt, /about The Moon race\?$/)
   // at the bar once nothing else fails: the opening beat no longer holds a person's course out of the catalog

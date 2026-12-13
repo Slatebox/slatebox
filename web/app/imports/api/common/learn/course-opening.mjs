@@ -28,18 +28,29 @@ const steps = (tour) => (Array.isArray(tour?.steps) ? tour.steps : [])
 const boardOf = (stop) => (stop?.gate?.component ? String(stop.gate.component) : (Array.isArray(stop?.boards) ? stop.boards.find(Boolean) || null : null))
 
 /**
- * Whether a stop can open the course: a board on the slate the course opens on, answered by anyone (a soft gate, or one
- * that opens on any answer), never a scored check (`passed`), never a drill into another slate.
+ * Whether a stop can open the course: a board on the slate the course opens on whose Next is lit from the start (a soft
+ * gate, or no gate at all), never a scored check (`passed`), never a drill into another slate.
+ *
+ * Never a gate that opens only on an answer either (2026-12-13): a predict board's gate is `answered`, so Next holds
+ * until a guess is dragged. ai-2010-2026's quick run opened on "AlphaGo played Lee Sedol five games... How did the match
+ * end?" with Next reading "Answer to continue": a cold trivia question as the first screen, from the course page's
+ * filled button and the site's featured quick-run link. Six more quick runs started the same way. Now those runs
+ * borrow the full course's soft warm-up, as the others already did.
  */
 export function warmUpStop(stop, slate = null) {
   if (!stop || typeof stop !== 'object' || NOT_WARM_UP.has(stop.kind) || !boardOf(stop)) return false
-  if (stop.gate?.need === 'passed' || stop.quickFinale || stop.drill || stop.via === 'drill') return false
+  if (stop.gate?.need === 'passed' || (stop.gate?.component && stop.gate.soft !== true)) return false
+  if (stop.quickFinale || stop.drill || stop.via === 'drill') return false
   return slate === null || !stop.slate || stop.slate === slate
 }
 
+/** An opening board that holds Next until it is answered (a poll, a guess): passed over on the way to a soft warm-up. */
+const heldBoard = (stop) => Boolean(stop && boardOf(stop) && !NOT_WARM_UP.has(stop.kind) && stop.gate?.need !== 'passed' && !stop.drill && stop.via !== 'drill')
+
 /**
  * The index of the opening's warm-up board in `tour`: the first warm-up stop before anything that teaches or scores
- * (only the cover, the map, chapter cards and era frames may come before it), or -1.
+ * (only the cover, the map, chapter cards, era frames and opening boards that hold Next, such as a guess, may come
+ * before it), or -1.
  */
 export function openingBoard(tour) {
   const list = steps(tour)
@@ -47,7 +58,7 @@ export function openingBoard(tour) {
   for (let i = 0; i < list.length; i += 1) {
     const stop = list[i]
     if (warmUpStop(stop, slate)) return i
-    if (!LEAD_IN.has(stop?.kind)) return -1
+    if (!LEAD_IN.has(stop?.kind) && !heldBoard(stop)) return -1
   }
   return -1
 }
@@ -103,6 +114,14 @@ export function posterFacts({ count = 0, minutes = null, index = 0 } = {}) {
   const m = minutesOf(minutes)
   return `${total} ${total === 1 ? 'stop' : 'stops'}${m ? ` · about ${m} min` : ''}`
 }
+
+/**
+ * Whether the "Made with Slatebox · Make your own" chip shows on a phone at this stop (2026-12-13): only at the end
+ * (the finale, or the last stop). On a 390px screen it sat over the first stop's question ("...Lee Sedol five games
+ * in" under it) and over every stop after; a learner mid-course is here to learn, and the finale is where making
+ * your own is the next step. Wider screens keep it in its corner all along.
+ */
+export const madeWithOnPhone = ({ stop = null, index = 0, count = 0 } = {}) => Boolean(stop?.quickFinale || stop?.kind === 'finale' || (count > 0 && index >= count - 1))
 
 /** The quick run's length, as the course page offers it (QUICK_WORDS.offer: "about 10 minutes"). */
 export const QUICK_MINUTES = 10
