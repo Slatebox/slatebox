@@ -59,7 +59,7 @@ Make your own copy of a shared slate, and Slatebox now offers to save it to an a
 copy isn't lost when you close the browser. On a phone, the cards in the corner stay clear of the zoom buttons.
 
 On a Mac, a right-click or a Control-click on a note no longer selects it. Pages load faster on a return visit,
-because the fonts are now cached for a year. If you leave the Pro sign-up to use email instead and then come
+because the fonts are now cached for a year. If you leave the Slatebox Pro sign-up to use email instead and then come
 back, the sheet is still there with your plan. Course quick runs stay at 15 screens or fewer, color shades now end
 on the opposite color instead of black, and your own icon packs always come first.
 
@@ -199,7 +199,7 @@ was made.
 ### Highlights
 
 Courses now have a clear finish line. The quick run ends on a "You finished" moment with confetti, a one-tap share
-of your result, and a way into the full course. Guests can save their progress with a free account and lose nothing.
+of your result, and a way into the full course. Guests can save their progress with an account and lose nothing.
 Come back mid-way and the library and course page tell you how many stops are left to the finish. Once you finish the
 quick run, Continue takes you straight into the full course at the first stop the badge still needs.
 
