@@ -43,6 +43,18 @@ Compare: [open-source Miro alternative](https://slatebox.com/compare/open-source
 - **Agents are teammates, over MCP.** Claude, ChatGPT, Cursor, a coding agent or your own script connects over MCP, the command line or the API and joins the slate as a named cursor. Its edits are checked as if you had made them, and removing anything waits for a person's yes.
 - **Real-time by default.** Share a link and people edit together with live cursors, guests included. Changes sync instantly over [Yjs](https://yjs.dev).
 
+## Whiteboard MCP server
+
+Slatebox is a whiteboard MCP server: add `https://app.slatebox.com/mcp` to any MCP client and your agent draws on a shared whiteboard your team edits live, as a named cursor. It is free for every registered account, MIT licensed, and `/mcp` comes with every self-hosted Slatebox.
+
+- **Whiteboard MCP server:** one live board for your agents and your team. [Whiteboard MCP servers compared](https://slatebox.com/compare/whiteboard-mcp-server/)
+- **MCP server for diagrams:** flowcharts, mind maps, Gantt plans and class, state, ER, C4 and architecture diagrams from Mermaid (`import_mermaid`); draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz and PlantUML files brought in (`import_diagram`); any slate read back as Mermaid (`export_mermaid`). [MCP servers for diagrams compared](https://slatebox.com/compare/mcp-server-for-diagrams/)
+- **Whiteboard API for AI agents:** the MCP server, an HTTP API with an OpenAPI 3.1 document, and a command line, all running one typed client. [Whiteboard APIs for agents compared](https://slatebox.com/compare/whiteboard-api-for-agents/)
+- **Let an agent draw on a shared whiteboard:** the agent's edits land on the live slate as suggestions a person keeps or discards. [MCP whiteboard](https://slatebox.com/how-to/mcp-whiteboard/)
+- **Claude MCP whiteboard:** a custom connector in Claude, or `claude mcp add` in Claude Code. [A whiteboard for Claude](https://slatebox.com/how-to/whiteboard-for-claude/)
+- **ChatGPT app for whiteboards:** in developer mode, create an app with the server URL and OAuth. [A whiteboard for ChatGPT](https://slatebox.com/how-to/whiteboard-for-chatgpt/)
+- **Meeting notes into a diagram:** paste the notes to your agent and it draws a mind map or flowchart on a slate. [How](https://slatebox.com/how-to/meeting-notes-to-diagram/)
+
 ## Quick start
 
 | Where | How |
@@ -181,6 +193,7 @@ You can also build smart components by chatting with Slatebox, or branch someone
 ## Compare
 
 - [Whiteboard MCP servers compared](https://slatebox.com/compare/whiteboard-mcp-server/)
+- [MCP servers for diagrams compared](https://slatebox.com/compare/mcp-server-for-diagrams/)
 - [An open-source whiteboard alternative](https://slatebox.com/compare/open-source-miro-alternative/)
 - [A whiteboard for Claude](https://slatebox.com/how-to/whiteboard-for-claude/)
 - [Presentation MCP servers compared](https://slatebox.com/compare/presentation-mcp-servers/)
