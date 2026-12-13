@@ -96,6 +96,11 @@ const MUTATIONS = [
   ['meteor-admin-guards', 'server/methods/recipe-conversation.js', "if (!access?.slateBase || !access.accessLevel) throw new Meteor.Error('unavailable', 'Open a slate you can see.')", ''],
   ['meteor-admin-guards', 'server/methods/chatWoot.js', 'if (Meteor.userId() && token) {', 'if (token) {'],
   ['meteor-admin-guards', 'server/methods/chatWoot.js', 'if (Meteor.settings?.public?.chatWoot?.enabled === false) return null', ''],
+  // creativeSlates.save: every creative kind saves (walk D 2026-12-13: moon gallery refused), for those who may edit, as its own kind
+  ['meteor-creative-save', 'server/methods/creative-slates.js', 'const slate = slateAsCreative(access.slateBase, board)', 'const slate = slateAsBoard(access.slateBase, board)'],
+  ['meteor-creative-save', 'server/methods/creative-slates.js', "    if (!access?.canEdit) throw unavailable()\n    // The slate as this board sees it", '    // The slate as this board sees it'],
+  ['meteor-creative-save', 'server/methods/creative-slates.js', 'if (!config || draft?.kind !== config.kind) throw unavailable()', 'if (!config) throw unavailable()'],
+  ['meteor-creative-save', 'imports/api/common/slate-boards.mjs', "if (id !== MAIN_BOARD || model.kind === 'workshop') return slateAsBoard(slate, id)", "if (model.kind === 'workshop') return slateAsBoard(slate, id)"],
 ]
 
 // run each test file as a plain script (it exits non-zero when a test fails)

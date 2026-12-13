@@ -70,6 +70,20 @@ export function slateAsBoard(slate, id = MAIN_BOARD) {
   return { ...slate, creative: record, boardId, options: { ...slate.options, ...(origin && { workshopOrigin: origin }) } }
 }
 
+/**
+ * The slate as a whole save of one creative record sees it (creativeSlates.save). A workshop board reads
+ * as slateAsBoard reads it. Any other creative kind (a moon gallery, a listening room, a darkroom, an
+ * offline handoff) is one record on the slate's first board, as boardRecords sends it: it answers the
+ * slate itself, as board "main". Null for any other board id, and for a slate with no creative record,
+ * so a save never reaches a board that is not there.
+ */
+export function slateAsCreative(slate, id = MAIN_BOARD) {
+  const model = slate?.creative?.model
+  if (!model || typeof model !== 'object') return null
+  if (id !== MAIN_BOARD || model.kind === 'workshop') return slateAsBoard(slate, id)
+  return { ...slate, boardId: MAIN_BOARD }
+}
+
 /** What a board is called, for a person choosing one: its title, or what it is. */
 export function boardTitle(board) {
   const workshop = board?.model?.workshop

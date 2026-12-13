@@ -25,7 +25,7 @@ import { reshapeBoard } from '../../imports/api/common/board-reshape.mjs'
 import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-board.mjs'
 import { moverName } from '../../imports/api/common/mover-name.mjs'
 import { storeFile } from '../common/fileStore'
-import { MAIN_BOARD, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { MAIN_BOARD, boardIdPattern, boardRecordId, boardSaveWrite, boardRecords, boardsCounter, boardsCounterRecordId, slateAsBoard, slateAsCreative, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 
 // The slate's picture store: the file store (the S3 bucket when one is set, else the database).
 const pictureStore = () => storeFile
@@ -161,8 +161,9 @@ Meteor.methods({
     if (!this.userId || !validKey(shareId) || !Number.isSafeInteger(revision) || revision < 0 || !board) throw unavailable()
     const access = await resolveCreativeSlate(shareId, this.userId)
     if (!access?.canEdit) throw unavailable()
-    // The slate as this board sees it: creative is the board's own record.
-    const slate = slateAsBoard(access.slateBase, board)
+    // The slate as this board sees it: creative is the board's own record. Another creative kind (a moon
+    // gallery, a listening room…) is the slate's one record (slateAsCreative), never a board.
+    const slate = slateAsCreative(access.slateBase, board)
     if (!slate) throw unavailable()
     const config = creativeSlates.get(slate.creative.model.kind)
     if (!config || draft?.kind !== config.kind) throw unavailable()
