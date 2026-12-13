@@ -170,6 +170,14 @@ test('"remove X" / "take X off" naming no agent here: a plain reply listing the 
     'drop the login note', 'get the team out', 'disconnect GitHub', 'remove GitHub from my account', 'remove the GitHub integration', 'add GitHub', 'remove']) {
     assert.equal(notOnSlateReply(said, { vendors, agentsHere: askable, noteTexts: notes }), null, said)
   }
+  // review 2026-12-13: a diagram's own words stay the drawing's: a word of X on a note, or words that say a note
+  const diagram = ['API Gateway', 'S3', 'Lambda handler', 'Users DB']
+  for (const said of ['remove the API box', 'remove the S3 bucket', 'remove the second Lambda', 'remove the Users DB note', 'take the API Gateway off this slate',
+    'remove step 3', 'remove all TODOs', 'remove the CTA button', 'remove Old Helper card']) {
+    assert.equal(notOnSlateReply(said, { vendors, agentsHere: askable, noteTexts: diagram }), null, said)
+  }
+  assert.deepEqual(notOnSlateReply('remove GitHub', { vendors, agentsHere: askable, noteTexts: diagram }), { say: `GitHub isn't on this slate. ${listed}` })
+  assert.deepEqual(notOnSlateReply('remove the GitHub agent', { vendors, agentsHere: askable, noteTexts: diagram }), { say: `GitHub isn't on this slate. ${listed}` })
   assert.equal(notOnSlateReply('remove GitHub', { vendors, agentsHere: askable, noteTexts: null }), null)
   assert.ok(notOnSlateReply('remove GitHub from this slate', { vendors, agentsHere: askable, noteTexts: null }), 'with "this slate" the words say an agent')
   // a slate's note texts, from its JSON nodes or the live engine's

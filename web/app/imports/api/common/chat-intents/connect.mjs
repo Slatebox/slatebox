@@ -97,6 +97,21 @@ const quoted = (phrase) => {
 const nameList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 // A name typed as a name past its first letter ("DeepWiki", "Walk Ideas", "Context7"): "remove Blue box" is not one.
 const NAMED = /[A-Z0-9]/
+// Words that say the drawing, never an agent: "remove the API box", "remove step 3", "remove all TODOs", "remove the
+// second Lambda" are the drawing's to remove (review 2026-12-13: these got "API box isn't on this slate").
+const DRAWING_WORDS = new Set(('note notes box boxes node nodes shape shapes card cards arrow arrows line lines connector connectors link links edge edges '
+  + 'step steps label labels text button buttons icon icons image images picture pictures sticky stickies item items group groups column columns row '
+  + 'rows lane lanes bucket buckets table tables section sections title heading border color colors all every each first second third last other '
+  + 'duplicate duplicates empty todo todos').split(' '))
+const wordsOf = (value) => String(value ?? '').toLowerCase().normalize('NFKC').split(/[^a-z0-9]+/).filter((w) => w.length >= 2)
+// a word of X on a note ("remove the S3 bucket" with an "S3" note, "remove the API box" with "API Gateway"): the note's
+const SHARED_SKIP = new Set(['the', 'and', 'of', 'to', 'in', 'on', 'for', 'my', 'our', 'this', 'that', 'it'])
+const onANote = (name, noteTexts) => {
+  const words = wordsOf(name).filter((w) => !SHARED_SKIP.has(w) && !DRAWING_WORDS.has(w))
+  if (!words.length) return false
+  const said = new Set(noteTexts.flatMap((t) => wordsOf(t)))
+  return words.some((w) => said.has(w))
+}
 
 /**
  * A request to take an agent off this slate that names none here, answered in plain words instead of a drawing
@@ -136,11 +151,14 @@ export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts
   // a name: a vendor's, typed as one ("DeepWiki", "Walk Ideas"), said as an agent, or capitalized with "this slate"
   const aName = Boolean(vendor) || NAMED.test(name.slice(1)) || agentWord || (slateWords && /^[A-Z]/.test(name))
   if (!aName) return null
+  // words of the drawing ("box", "step", "all") say a note, not an agent (unless it is said as an agent, or a vendor's)
+  if (!vendor && !agentWord && wordsOf(name).some((w) => DRAWING_WORDS.has(w))) return null
   // a bare "remove X" is read only where the notes are known (a note may say X)
   if (!slateWords && !agentWord && !Array.isArray(noteTexts)) return null
-  // a note that says it is what the words mean ("take Risks off this slate" with a Risks note): the drawing removes it
+  // a note that says it, or a word of it, is what the words mean ("take Risks off this slate" with a Risks note,
+  // "remove the S3 bucket" with an S3 note): the drawing removes it
   const folded = foldName(name)
-  if (Array.isArray(noteTexts) && noteTexts.some((t) => foldName(t).includes(folded))) return null
+  if (Array.isArray(noteTexts) && (noteTexts.some((t) => foldName(t).includes(folded)) || onANote(name, noteTexts))) return null
   const shown = vendor?.name || name
   const names = [...new Set(here.map((a) => a.name.trim()))]
   return { say: `${shown} isn't on this slate.${names.length ? ` Agents on it: ${nameList(names)}.` : ' No agents are on it.'}` }
