@@ -63,6 +63,12 @@ export const TEAMMATE_COPY = Object.freeze({
   failed: 'Could not make the link. Try again from Share.',
 })
 
+/** The card's title and body: "Made by <agent> for you" on a slate an agent made (reason 'agent-made'), else TEAMMATE_COPY's. */
+export function teammateCopy(reason, agentMade = null) {
+  if (reason !== 'agent-made' || typeof agentMade !== 'string' || !agentMade) return { title: TEAMMATE_COPY.title, body: TEAMMATE_COPY.body }
+  return { title: `Made by ${agentMade} for you`, body: 'Bring your team in: send an edit link and work on it together. No account needed to join.' }
+}
+
 /** Whether the last showing (a YYYY-MM-DD day, or nothing) is long enough ago to show again on `today`. */
 export function quietOver(lastDay, today, days = TEAMMATE_QUIET_DAYS) {
   if (typeof lastDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) return true
@@ -81,8 +87,11 @@ export function quietOver(lastDay, today, days = TEAMMATE_QUIET_DAYS) {
  * guest before that card has had its turn.
  */
 export function teammateReason(state) {
-  const { own, private: isPrivate, student = false, phone = false, covered = false, quiet = true, guest = false, saveSeen = false, saveShowing = false, notes = 0, baseNotes = 0, sinceMs = 0, keptAt = null, now = 0 } = state || {}
+  const { own, private: isPrivate, student = false, phone = false, covered = false, quiet = true, guest = false, saveSeen = false, saveShowing = false, notes = 0, baseNotes = 0, sinceMs = 0, keptAt = null, now = 0, agentMade = null } = state || {}
   if (!own || !isPrivate || student || phone || covered || !quiet || saveShowing) return null
+  // A slate an outside agent made for this person (agent-made.mjs): there is something to share from the start, so the
+  // card asks once the page has settled, as "Made by <agent> for you" (teammateCopy).
+  if (agentMade && !guest && sinceMs >= TEAMMATE_SETTLE_MS) return 'agent-made'
   if (guest && !saveSeen) return null
   const kept = Number.isFinite(keptAt) && keptAt > 0
   if (kept && now - keptAt >= TEAMMATE_KEPT_PAUSE_MS && sinceMs >= (guest ? TEAMMATE_MIN_MS : TEAMMATE_SETTLE_MS)) return 'kept'
@@ -94,8 +103,9 @@ export function teammateReason(state) {
  * How long until teammateReason could answer otherwise (ms, at least 0), for the page's one timer: the minute, and for a
  * kept result its pause and the settle (or a guest's minute). sinceMs, keptAt, now and guest as teammateReason reads them.
  */
-export function teammateWaitMs({ guest = false, sinceMs = 0, keptAt = null, now = 0 } = {}) {
+export function teammateWaitMs({ guest = false, sinceMs = 0, keptAt = null, now = 0, agentMade = null } = {}) {
   const minute = Math.max(0, TEAMMATE_MIN_MS - sinceMs)
+  if (agentMade && !guest) return Math.max(0, TEAMMATE_SETTLE_MS - sinceMs)
   if (!(Number.isFinite(keptAt) && keptAt > 0)) return minute
   const kept = Math.max(0, TEAMMATE_KEPT_PAUSE_MS - (now - keptAt), (guest ? TEAMMATE_MIN_MS : TEAMMATE_SETTLE_MS) - sinceMs)
   return Math.min(minute, kept)

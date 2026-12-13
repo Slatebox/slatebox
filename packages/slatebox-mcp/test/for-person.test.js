@@ -33,12 +33,14 @@ test("forPerson, its lines and the typed tool text match the hosted server's, ca
   const tool = generated.tools.typed.find((t) => t.name === "create_slate");
   for (const output of cases)
     for (const origin of [ORIGIN, null])
-      for (const via of ["tool", "exec"]) {
-        const label = JSON.stringify({ output: output.result, origin, via });
-        assert.deepEqual(local.forPerson(output, { origin, via }), hosted.forPerson(output, { origin, via }), label);
-        assert.deepEqual(local.forPersonLines(local.forPerson(output, { origin, via })), hosted.forPersonLines(hosted.forPerson(output, { origin, via })), label);
-        assert.equal(local.typedToolText(tool, output, { origin, via }), hosted.typedToolText(tool, output, { origin, via }), label);
-      }
+      for (const via of ["tool", "exec"])
+        for (const canShare of [undefined, true, false, null]) {
+          const label = JSON.stringify({ output: output.result, origin, via, canShare });
+          const o = { origin, via, ...(canShare !== undefined && { canShare }) };
+          assert.deepEqual(local.forPerson(output, o), hosted.forPerson(output, o), label);
+          assert.deepEqual(local.forPersonLines(local.forPerson(output, o)), hosted.forPersonLines(hosted.forPerson(output, o)), label);
+          assert.equal(local.typedToolText(tool, output, o), hosted.typedToolText(tool, output, o), label);
+        }
   assert.equal(local.PERSON_LINKS_MAX, hosted.PERSON_LINKS_MAX);
   assert.match(local.typedToolText(tool, cases[6], { origin: ORIGIN }), /for the person \(hand them this link first\): Quick run, about 10 minutes: https:\/\/slates\.example\.org\/library\/a\/play\?run=quick/);
 });
@@ -162,4 +164,57 @@ test("a saved slate that also names a quick run keeps both says: the slate's own
     const readOnly = surface.forPerson(cases[6], { origin: ORIGIN });
     assert.equal(readOnly.say, local.QUICK_RUN_SAY, "a read naming quick runs says the quick run's line");
   }
+});
+
+// agent-slates-opened (2026-12-13): every OAuth connection that week held slates:read and slates:write only, and the share
+// line named an invite call those tokens are refused (403 insufficient_scope). A token that cannot share is never told to.
+test("the share line names the invite call only for a token that may share; else the person shares from the slate", () => {
+  for (const surface of [local, hosted]) {
+    for (const via of ["tool", "exec"]) {
+      const without = surface.forPerson(cases[0], { origin: ORIGIN, via, canShare: false });
+      assert.equal(without.share, surface.SHARE_BY_PERSON);
+      assert.doesNotMatch(surface.forPersonLines(without).join("\n"), /issueInvite|create_slate_invite/);
+      assert.match(without.share, /presses Share on the slate/);
+      const holding = surface.forPerson(cases[0], { origin: ORIGIN, via, canShare: true });
+      assert.match(holding.share, via === "exec" ? /slatebox\.slates\.issueInvite/ : /create_slate_invite/);
+      const unknown = surface.forPerson(cases[0], { origin: ORIGIN, via, canShare: null });
+      assert.match(unknown.share, /If that answers insufficient_scope, the person presses Share on the slate/);
+    }
+    // after an invite was made, the line says to send it, whatever the scope
+    assert.equal(surface.forPerson(cases[2], { origin: ORIGIN, canShare: false }).share, surface.INVITED_SHARE);
+  }
+});
+
+test("the local server learns in the session whether its token may share, from an invite call's answer", async (t) => {
+  let next = saved({ shareId: "a1", revision: 3 }, "slates.applyOperations");
+  const exec = async () => next;
+  const server = createSlateboxMcpServer({ exec, generated, origin: ORIGIN });
+  const client = new Client({ name: "for-person-share-test", version: "1.0.0" });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  await client.connect(clientSide);
+  t.after(async () => { await client.close(); await server.close(); });
+  const run = () => client.callTool({ name: "exec", arguments: { intent: "Edit", code: "return 1" } });
+  // not known yet: both ways
+  assert.match((await run()).content[0].text, /issueInvite.*If that answers insufficient_scope/);
+  // an invite refused for the scope: from then on, the person's way only
+  next = { ...saved({ shareId: "a1", revision: 4 }, "slates.applyOperations"), calls: [
+    { n: 1, method: "slates.applyOperations", mode: "save", ok: true, status: 200, ms: 3 },
+    { n: 2, method: "slates.issueInvite", mode: "save", ok: false, status: 403, code: "insufficient_scope", ms: 2 },
+  ] };
+  await run();
+  next = saved({ shareId: "a1", revision: 5 }, "slates.applyOperations");
+  const after = await run();
+  assert.doesNotMatch(after.content[0].text, /issueInvite/);
+  assert.match(after.content[0].text, /share: To bring their team in, the person presses Share on the slate/);
+  assert.equal(after.structuredContent.forPerson.share, local.SHARE_BY_PERSON);
+});
+
+test("learnShare: an invite that worked says yes, one refused for the scope says no, anything else leaves it", async () => {
+  const { learnShare } = await import("../src/server.js");
+  const session = {};
+  assert.equal(learnShare(session, { calls: [{ method: "slates.issueInvite", ok: false, code: "slate_not_found" }] }), null);
+  assert.equal(learnShare(session, { calls: [{ method: "slates.issueInvite", ok: false, code: "insufficient_scope" }] }), false);
+  assert.equal(learnShare(session, { calls: [{ method: "slates.create", ok: true }] }), false);
+  assert.equal(learnShare(session, { calls: [{ method: "slates.issueInvite", ok: true }] }), true);
 });

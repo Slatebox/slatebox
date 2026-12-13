@@ -57,8 +57,10 @@ export function typedToolsMode(value) {
 // leads with the words people ask with (diagram, flowchart, mind map, whiteboard, brainstorm,
 // retro, Gantt plan, slides, Mermaid, working with the team), so a host picks these tools for
 // them; both instruction sets share it.
+// Slate first (agent-slates-opened 2026-12-13): agents that had Slatebox installed connected every day and called nothing
+// (codex: 57 connections, 0 calls), so the intro says what happens to such a request: it becomes a slate, not chat text.
 export const MCP_INTRO =
-  'Slatebox is an open-source (MIT) team canvas for people and agents: a live slate where a team and any MCP agent work together. These tools draw and edit diagrams, mind maps, flowcharts, whiteboards, brainstorms, retro boards, Gantt plans and presentations, and make Mermaid editable.'
+  'Slatebox is an open-source (MIT) team canvas for people and agents. Diagrams, mind maps, flowcharts, whiteboards, brainstorms, retro boards, Gantt plans, courses and slides asked for are drawn on a slate (a link the team edits live), not chat text; Mermaid becomes editable.'
 // INTEGRATIONS_LINE (conversational parity, 2026-12-04): connecting, importing and saving to another tool is work an
 // agent does by conversation too, and the person's click stays the consent (docs/conversation.md).
 export const INTEGRATIONS_LINE = 'Apps: ask for a connect link; the person approves.'
@@ -390,8 +392,8 @@ export function slateLinksIn(result, { origin = null } = {}) {
  * say }, a read included. via: 'tool' (a typed tool names create_slate_invite) or 'exec' (a script names
  * slatebox.slates.issueInvite).
  */
-export function forPerson(output, { origin = null, via = 'tool', view = true } = {}) {
-  const saved = savedForPerson(output, { origin, via, view })
+export function forPerson(output, { origin = null, via = 'tool', view = true, canShare = true } = {}) {
+  const saved = savedForPerson(output, { origin, via, view, canShare })
   const runs = quickRunsForPerson(output, { origin })
   if (!runs) return saved
   if (!saved) return runs
@@ -399,19 +401,28 @@ export function forPerson(output, { origin = null, via = 'tool', view = true } =
   return { ...saved, quickRuns: runs.quickRuns, quickRunSay: runs.say }
 }
 
-function savedForPerson(output, { origin, via, view }) {
+function savedForPerson(output, { origin, via, view, canShare }) {
   if (!savedSomething(output)) return null
   const open = slateLinksIn(output.result, { origin })
   if (!open.length) return null
   const invited = (output.calls || []).some((call) => call?.ok && call.method === INVITE_METHOD)
   const how = via === 'exec' ? 'slatebox.slates.issueInvite({ shareId, role: "edit" })' : 'create_slate_invite with role "edit"'
-  const share = invited
-    ? 'Send the invitation link to the team: anyone holding it joins with its role.'
-    : `Offer to bring their team in: ${how} turns on a link teammates open to work on it live (the person agrees first).`
+  const share = invited ? INVITED_SHARE : shareLine(how, canShare)
   // The slate drawn in the conversation (show_slate's view), where the host lists show_slate: its shareId, the
   // result's own first, else the first link's.
   const shown = view ? viewShareId(output.result, open) : null
   return { open, say: PERSON_SAY, share, ...(shown && { view: { tool: 'show_slate', arguments: { shareId: shown } } }) }
+}
+
+// The share line (agent-slates-opened 2026-12-13): every OAuth connection that week held slates:read and slates:write only,
+// so naming the invite call sent agents into 403 insufficient_scope. canShare: true (the caller holds slates:share),
+// false (it does not: the person shares from the slate), null (not known here: the call, and the person's way if refused).
+export const INVITED_SHARE = 'Send the invitation link to the team: anyone holding it joins with its role.'
+export const SHARE_BY_PERSON = 'To bring their team in, the person presses Share on the slate and copies its link (this connection lacks slates:share, so it cannot make an invite link itself).'
+export function shareLine(how, canShare = true) {
+  if (canShare === false) return SHARE_BY_PERSON
+  const offer = `Offer to bring their team in: ${how} turns on a link teammates open to work on it live (the person agrees first).`
+  return canShare === null ? `${offer} If that answers insufficient_scope, the person presses Share on the slate and copies its link instead.` : offer
 }
 
 /** The shareId show_slate draws for a result: its own shareId, else the first canvas link's id; null for neither. */
@@ -437,10 +448,10 @@ export function forPersonLines(next) {
 
 // via: 'tool' when the host lists create_slate_invite, else 'exec' (the core list leaves it out, and a host calls
 // only what it was shown).
-export function typedToolText(tool, output, { origin = null, via = 'tool', view = true } = {}) {
+export function typedToolText(tool, output, { origin = null, via = 'tool', view = true, canShare = true } = {}) {
   const lines = []
   if (output.status === 'completed') {
-    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
+    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
   } else if (output.status === 'confirmation_required') {
     const reasons = (output.confirmation?.reasons || [])
       .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : ''))
@@ -459,13 +470,13 @@ export function typedToolText(tool, output, { origin = null, via = 'tool', view 
   return lines.join('\n')
 }
 
-export function typedToolResult(tool, output, { origin = null, via = 'tool', view = true } = {}) {
+export function typedToolResult(tool, output, { origin = null, via = 'tool', view = true, canShare = true } = {}) {
   // A tool with a view: the token and the picture go to the view (_meta), never to the model.
   const withView = tool.ui ? uiToolResult(tool, output) : null
   if (withView) return withView
-  const next = forPerson(output, { origin, via, view })
+  const next = forPerson(output, { origin, via, view, canShare })
   return {
-    content: [{ type: 'text', text: typedToolText(tool, output, { origin, via, view }) }],
+    content: [{ type: 'text', text: typedToolText(tool, output, { origin, via, view, canShare }) }],
     structuredContent: next ? { ...output, forPerson: next } : output,
     isError: output.status === 'failed',
   }

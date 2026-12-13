@@ -7,6 +7,7 @@
 // over HTTP, and one drives the SDK's own OAuth client end to end.
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import express from "express";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -47,7 +48,7 @@ const pkce = () => {
   return { verifier, challenge: base64url(createHash("sha256").update(verifier).digest()) };
 };
 
-async function setup(t) {
+async function setup(t, { onConnect = null } = {}) {
   const world = makeExecWorld({ limits: { ...EXEC_LIMITS, cpuMs: 1500, wallMs: 8000 } });
   t.after(() => world.close());
   world.users.docs.push({ _id: "guest", isAnonymous: true });
@@ -73,7 +74,7 @@ async function setup(t) {
     return insertFamily(doc);
   };
   const stores = { clients: memoryMeteorCollection("client"), requests: memoryMeteorCollection("request"), codes: memoryMeteorCollection("code"), refreshFamily: family };
-  const core = createOAuthCore({ ...stores, apiTokens: world.tokens, users: world.users, origin, errors, now });
+  const core = createOAuthCore({ ...stores, apiTokens: world.tokens, users: world.users, origin, errors, now, onConnect });
   mountOAuth(app, { express, handlers, core, rateLimit: false, scopes: world.registry.neededScopes() });
   const mcpAuthenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req, { audience: core.urls.resource }));
   const apiAuthenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req));
@@ -107,14 +108,14 @@ async function setup(t) {
   const user = (id) => world.users.docs.find((doc) => doc._id === id);
 
   // The whole dance for one public client: register, authorize, consent as `as`, exchange.
-  async function grant({ scope = "slates:read slates:write", as = "owner", allowScopes, redirect = "http://127.0.0.1:7777/callback", resource = core.urls.resource } = {}) {
+  async function grant({ scope = "slates:read slates:write", as = "owner", allowScopes, quiet, redirect = "http://127.0.0.1:7777/callback", resource = core.urls.resource } = {}) {
     const client = (await register({ redirect_uris: [redirect] })).body;
     const { verifier, challenge } = pkce();
     const started = await authorize({
       response_type: "code", client_id: client.client_id, redirect_uri: redirect, code_challenge: challenge,
       code_challenge_method: "S256", state: "s-1", scope, ...(resource && { resource }),
     });
-    const decided = await core.decide({ requestId: requestIdOf(started.location), user: user(as), allow: true, scopes: allowScopes });
+    const decided = await core.decide({ requestId: requestIdOf(started.location), user: user(as), allow: true, scopes: allowScopes, ...(quiet !== undefined && { quiet }) });
     const code = new URL(decided.redirectTo).searchParams.get("code");
     const tokens = await tokenRequest({
       grant_type: "authorization_code", client_id: client.client_id, code, code_verifier: verifier, redirect_uri: redirect, ...(resource && { resource }),
@@ -309,6 +310,39 @@ test("the whole flow: consent as the person, a code bound to the client, tokens 
   const record = await world.exec.service.get({ tokenId: stored._id, userId: "owner" }, got.structuredContent.execId);
   assert.equal(record.surface, "mcp");
   assert.equal(record.tokenName, "Test Agent");
+});
+
+// agent-slates-opened (2026-12-13): an account made on the consent page to connect an agent had no growth row, so its
+// sign-up was never counted. A made connection tells onConnect (server/oauth/meteor.js: growthAgentDoor) who and which app.
+test("a made connection calls onConnect with the account and the app's name; a failing hook never breaks the token response", async (t) => {
+  const seen = [];
+  const { grant, tokenRequest, core } = await setup(t, { onConnect: (made) => { seen.push(made); throw new Error("hook down"); } });
+  const { status, tokens, client } = await grant();
+  assert.equal(status, 200);
+  assert.match(tokens.access_token, /^sbo_/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen, [{ userId: "owner", client: "Test Agent" }]);
+  // a refresh is the same connection: no second call (the code exchange is the only place a connection is made)
+  const refreshed = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: tokens.refresh_token, resource: core.urls.resource });
+  assert.equal(refreshed.status, 200);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(seen.length, 1);
+});
+
+// Review (2026-12-13): a browser that asks not to be tracked (Do Not Track, Global Privacy Control) has its growth row
+// forgotten (growth.forget); the consent it sends quiet from (OAuthConsent.jsx) must not make that row again.
+test("a consent given quietly (Do Not Track or GPC) makes the connection but never calls onConnect", async (t) => {
+  const seen = [];
+  const { grant } = await setup(t, { onConnect: (made) => seen.push(made) });
+  const { status, tokens } = await grant({ quiet: true });
+  assert.equal(status, 200);
+  assert.match(tokens.access_token, /^sbo_/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen, []);
+  const consent = readFileSync(new URL("../web/app/imports/ui/pages/OAuthConsent.jsx", import.meta.url), "utf8");
+  assert.match(consent, /oauth\.decide, \{[^}]*quiet: privacySignal\(\)/);
+  const method = readFileSync(new URL("../web/app/server/oauth/meteor.js", import.meta.url), "utf8");
+  assert.match(method, /check\(quiet, Boolean\)[\s\S]{0,200}oauth\.decide\(\{[^}]*quiet \}\)/);
 });
 
 test("PKCE: a request without S256 is refused to the client; a wrong verifier gets invalid_grant", async (t) => {

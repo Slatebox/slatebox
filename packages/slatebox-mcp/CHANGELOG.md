@@ -13,6 +13,17 @@ release's highlights.
 
 ## [Unreleased]
 
+#### Highlights
+
+- **The share line no longer sends an agent into a refusal.** After a saved change, `share:` names
+  `slatebox.slates.issueInvite` (or `create_slate_invite`) only for a token that may share. Once an invite call in the
+  session is refused for `slates:share`, the line tells the person to press Share on the slate and copy its link.
+  Until the server knows, it names the call and that fallback. The hosted `/mcp` reads the connection's scopes, so it
+  always knows.
+- **Requests become slates.** The server instructions now say that a diagram, mind map, flowchart, whiteboard,
+  brainstorm, retro board, Gantt plan, course or slides the person asks for is drawn on a slate (a link the team edits
+  live), not left as chat text.
+
 ## [0.23.2] - 2026-12-13
 
 ### Highlights
