@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
+import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, PHONE_ZOOM_ROOM, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -139,8 +139,32 @@ test('on a phone Undo/Redo is a column (two 40px buttons): the dock rests above 
 test('the dock is as wide as its widest item, never a fixed 380px column that squeezes the recipe row past its reserved box', () => {
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
   assert.doesNotMatch(dock, /^\s*width: /m)
-  assert.match(dock, /maxWidth: 'calc\(100vw - var\(--sb-canvas-right, 0px\) - 32px\)'/)
+  assert.match(dock, /maxWidth: \{ xs: DOCK_MAX_WIDTH\.phone, sm: DOCK_MAX_WIDTH\.wide \}/)
+  assert.equal(DOCK_MAX_WIDTH.wide, 'calc(100vw - var(--sb-canvas-right, 0px) - 32px)')
   assert.match(dock, /'& > \[data-corner-dock-item\]': \{ pointerEvents: 'auto', maxWidth: '100%' \}/)
+})
+
+// Edges A13 (2026-12-13): at 390 the guest's save card (100vw - 32px wide, 16px in) ran its right end over the top of the
+// engine's phone zoom column (12px from the right edge, 40px buttons, about 150px up from the foot, above the dock's
+// 110px line). On a phone the dock stops short of that column, and every card in it with it.
+test('on a phone the dock (and the save card in it) stops short of the engine\'s zoom column at the right edge', () => {
+  const engine = readFileSync(new URL('../web/app/node_modules/slateboxjs/src/core/ZoomSlider.ts', import.meta.url), 'utf8')
+  // the engine's phone layout this room is measured from: under 600px, 12px from the right, 40px buttons
+  assert.match(engine, /const narrow = width < 600;/)
+  assert.match(engine, /const edge = narrow \? 12 : 16;/)
+  assert.match(engine, /const side = narrow \|\| this\.options\.position === "top-right" \? `right: \$\{edge\}px;` : `left: \$\{edge\}px;`;/)
+  assert.match(engine, /width:\$\{narrow \? 40 : 28\}px/)
+  assert.equal(DOCK_MAX_WIDTH.phone, `calc(100vw - var(--sb-canvas-right, 0px) - 16px - ${PHONE_ZOOM_ROOM}px)`)
+  for (const width of [320, 360, 390, 430, 599]) {
+    const zoomLeft = width - 12 - (40 + 2) // its right edge, its buttons and its 1px border either side
+    const cardRight = 16 + Math.min(width - 32, width - 16 - PHONE_ZOOM_ROOM) // the card fills the dock at most
+    assert.ok(cardRight <= zoomLeft - 8, `${width}px: the card ends at ${cardRight}, the zoom column starts at ${zoomLeft}`)
+    assert.ok(16 + (width - 32) > zoomLeft, `${width}px: without the room the card would cover it`)
+  }
+  // the save card fills no more than the dock gives it, as a card and as the one-tap button
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  assert.match(nudge, /maxWidth: phone \? 'min\(100%, calc\(100vw - 32px\)\)' : 320, boxShadow: 3/)
+  assert.match(nudge, /width: phone \? 'calc\(100vw - 32px\)' : 320, maxWidth: 'min\(100%, calc\(100vw - 32px\)\)'/)
 })
 
 // posture 2026-12-11, fun P2-7: at 390 two growth cards covered most of the canvas. A phone shows one at a time.

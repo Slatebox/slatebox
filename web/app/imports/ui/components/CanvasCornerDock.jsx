@@ -17,7 +17,7 @@
 import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
-import { DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, dockReserve, visibleCards } from '../../api/common/corner-dock.mjs'
+import { DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, dockReserve, visibleCards } from '../../api/common/corner-dock.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 
@@ -97,8 +97,9 @@ export default function CanvasCornerDock({ hidden = false }) {
         alignItems: 'flex-start',
         gap: 1,
         // As wide as its widest item (the Listening bar's 380px, the recipe row's two chips side by side,
-        // never squeezed so a chip wraps or runs past its reserved box), never past the canvas's right.
-        maxWidth: 'calc(100vw - var(--sb-canvas-right, 0px) - 32px)',
+        // never squeezed so a chip wraps or runs past its reserved box), never past the canvas's right; on a phone
+        // (under 600px, as the engine lays out its zoom column) never over the zoom control at the right edge.
+        maxWidth: { xs: DOCK_MAX_WIDTH.phone, sm: DOCK_MAX_WIDTH.wide },
         // Only the items take presses: the gaps between them are the canvas's.
         pointerEvents: 'none',
         '& > [data-corner-dock-item]': { pointerEvents: 'auto', maxWidth: '100%' },

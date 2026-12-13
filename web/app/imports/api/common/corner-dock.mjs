@@ -47,6 +47,20 @@ export const UNDO_RISE_VAR = '--sb-undo-redo-rise'
 export const DOCK_BOTTOM = `max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(${UNDO_RISE_VAR}, 0px) + 8px), calc(var(${HUDDLE_TOP_VAR}, 0px) + 8px))`
 
 /**
+ * On a phone (a canvas under 600px) the engine's zoom control is a column at the canvas's right edge, 12px in, its 40px
+ * buttons stacked about 150px up from the foot (slateboxjs ZoomSlider arrange). The dock, 16px from the left, stops this far
+ * short of the window's right so a card in it (the guest's save card, 100vw - 32px wide) never covers that column's top
+ * edge (edges A13, 2026-12-13: at 390 the save card's right end sat over it). 12 + 42 + an 8px gap, rounded up.
+ */
+export const PHONE_ZOOM_ROOM = 64
+
+/** The dock's widest: on a phone, clear of the zoom column; from 600px up, the canvas's width less its two 16px edges. */
+export const DOCK_MAX_WIDTH = Object.freeze({
+  phone: `calc(100vw - var(--sb-canvas-right, 0px) - 16px - ${PHONE_ZOOM_ROOM}px)`,
+  wide: 'calc(100vw - var(--sb-canvas-right, 0px) - 32px)',
+})
+
+/**
  * From the canvas's bottom edge up to the dock's top, in px (never under the Undo/Redo row's 67px):
  * what the Pen and the agents' resting pointers keep clear of.
  */
