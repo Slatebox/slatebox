@@ -7,6 +7,9 @@
 // Only answers that are the file itself get the longer life: a 200 that is not the app's page (a
 // path under these folders that is no file falls through to the page, which must stay uncached).
 // The service worker (sw.js), the manifest and everything else keep Meteor's own headers.
+//
+// The fonts stylesheet the page links (/fonts/fonts.<10 hex>.css, scripts/fonts-css-hash.mjs) is named by its
+// content, so it is kept a year, immutable: it blocks every first paint, and a changed one is a new name.
 
 const FOLDERS = ['/fonts/', '/brand/', '/images/', '/integration-logos/', '/library/', '/voice/']
 const FONT = /\.(woff2?|ttf|otf)$/i
@@ -14,12 +17,15 @@ const ASSET = /\.(woff2?|ttf|otf|css|svg|png|jpe?g|gif|webp|avif|ico|json|mp3|wa
 
 export const FONT_CACHE = 'public, max-age=604800, stale-while-revalidate=86400'
 export const ASSET_CACHE = 'public, max-age=3600, stale-while-revalidate=86400'
+export const HASHED_CACHE = 'public, max-age=31536000, immutable'
+const HASHED = /^\/fonts\/fonts\.[0-9a-f]{10}\.css$/
 
 /** The Cache-Control for a public file at pathname, or null when Meteor's own header stays. */
 export function publicFileCacheControl(pathname) {
   if (typeof pathname !== 'string') return null
   if (!FOLDERS.some((folder) => pathname.startsWith(folder))) return null
   if (!ASSET.test(pathname)) return null
+  if (HASHED.test(pathname)) return HASHED_CACHE
   return FONT.test(pathname) ? FONT_CACHE : ASSET_CACHE
 }
 

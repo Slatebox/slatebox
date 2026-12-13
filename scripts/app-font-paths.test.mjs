@@ -18,7 +18,8 @@ const urls = (css) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/url\(\s
 
 test('the page head links the fonts stylesheet from the site root', () => {
   const head = read('client/main.html')
-  assert.match(head, /<link[^>]+rel="stylesheet"[^>]+href="\/fonts\/fonts\.css"/)
+  // by its hashed name, beside fonts.css (scripts/fonts-css-hash.mjs), so its urls resolve under /fonts/ the same way
+  assert.match(head, /<link[^>]+rel="stylesheet"[^>]+href="\/fonts\/fonts\.[0-9a-f]{10}\.css"/)
 })
 
 test('the fonts stylesheet is static, and every font it names is served beside it', () => {

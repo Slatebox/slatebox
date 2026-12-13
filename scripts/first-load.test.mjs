@@ -15,10 +15,13 @@ import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } fr
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
 import { PAINT_BUDGET, PAINT_PATHS, firstPaintOf, paintBudget, paintUrls } from './public-paint-budget.mjs'
 import { BOOT_PATHS } from './boot-tbt-budget.mjs'
+import { linkedFontsCss } from './fonts-css-hash.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
 const html = read('client/main.html')
+// the fonts stylesheet the page links, by its hashed name (scripts/fonts-css-hash.mjs)
+const FONTS_CSS = linkedFontsCss(html)
 
 // ---------- The splash in the page ----------
 
@@ -284,7 +287,7 @@ test('/ carries the start page\'s question for a first visit, served from the HT
   // and in the page budget: its words in the HTML, over the splash, its face asked for from the head
   const page = served(home).replace('</head>', `${newShellHead()}</head>`)
   const font = readFileSync(new URL(`public${NEW_SHELL_FONT}`, app)).length
-  assert.deepEqual(paintBudget(page, { '/fonts/fonts.css': 1400, '/app.css?meteor_css_resource=true': 600, [NEW_SHELL_FONT]: font }).problems, [])
+  assert.deepEqual(paintBudget(page, { [FONTS_CSS]: 1400, '/app.css?meteor_css_resource=true': 600, [NEW_SHELL_FONT]: font }).problems, [])
 })
 
 test('/ shows the question only where the app would send the visit to /new, and names that address for the app', () => {
@@ -706,8 +709,8 @@ test('budget: the library, an item page and /courses paint their words from the 
     assert.equal(paint.lcpInHtml, true, name)
     assert.equal(paint.coversSplash, true, name)
     // the app's stylesheet and the fonts, nothing else: the app's script comes after the words
-    assert.deepEqual(paint.blocking, ['/app.css?meteor_css_resource=true', '/fonts/fonts.css'], name)
-    const verdict = paintBudget(page, { '/fonts/fonts.css': 1400, '/app.css?meteor_css_resource=true': 600 })
+    assert.deepEqual(paint.blocking, ['/app.css?meteor_css_resource=true', FONTS_CSS], name)
+    const verdict = paintBudget(page, { [FONTS_CSS]: 1400, '/app.css?meteor_css_resource=true': 600 })
     assert.deepEqual(verdict.problems, [], name)
     assert.ok(verdict.criticalBytesBr <= PAINT_BUDGET.criticalBytesBr, `${name}: ${verdict.criticalBytesBr} B`)
   }
@@ -721,9 +724,9 @@ test('budget: /new paints its question from the HTML, over the splash, its title
   assert.equal(paint.coversSplash, true)
   assert.equal(paint.titleFace, NEW_SHELL_FONT)
   assert.equal(paint.titleFacePreloaded, true)
-  assert.deepEqual(paint.blocking, ['/app.css?meteor_css_resource=true', '/fonts/fonts.css'])
+  assert.deepEqual(paint.blocking, ['/app.css?meteor_css_resource=true', FONTS_CSS])
   const font = readFileSync(new URL(`public${NEW_SHELL_FONT}`, app)).length
-  const verdict = paintBudget(page, { '/fonts/fonts.css': 1400, '/app.css?meteor_css_resource=true': 600, [NEW_SHELL_FONT]: font })
+  const verdict = paintBudget(page, { [FONTS_CSS]: 1400, '/app.css?meteor_css_resource=true': 600, [NEW_SHELL_FONT]: font })
   assert.deepEqual(verdict.problems, [])
   assert.ok(verdict.criticalBytesBr >= font, 'the face counts on the path')
   assert.ok(verdict.criticalBytesBr <= PAINT_BUDGET.criticalBytesBr, `${verdict.criticalBytesBr} B`)
@@ -760,7 +763,7 @@ test('budget: it fails a page whose words wait for the app, sit under the splash
   // a script in the head that holds the parser, or one more stylesheet past the budget
   const scripted = served(itemMainHtml(ITEM, { appOrigin: APP_ORIGIN })).replace('</head>', '<script src="/slow.js"></script><link rel="stylesheet" href="/b.css"></head>')
   const verdict = paintBudget(scripted)
-  assert.deepEqual(verdict.blocking, ['/app.css?meteor_css_resource=true', '/fonts/fonts.css', '/b.css', '/slow.js'])
+  assert.deepEqual(verdict.blocking, ['/app.css?meteor_css_resource=true', FONTS_CSS, '/b.css', '/slow.js'])
   assert.ok(verdict.problems.some((p) => /4 requests block the first paint/.test(p)))
   // async, defer, module and print stylesheets do not block
   const fine = served(itemMainHtml(ITEM, { appOrigin: APP_ORIGIN })).replace('</head>', '<script async src="/a.js"></script><script defer src="/d.js"></script><script type="module" src="/m.js"></script><link rel="stylesheet" media="print" href="/p.css"></head>')

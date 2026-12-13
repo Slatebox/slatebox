@@ -7,6 +7,7 @@
 //   node scripts/public-paint-budget.mjs <url> [<url> ...]   fetches each page (its blocking stylesheets, its title's face) and
 //                                                            fails when one is over the budget
 //   node scripts/public-paint-budget.mjs --origin <origin>   the same for each of PAINT_PATHS on that origin
+// Live, each blocking request must also be kept a year or say immutable (blockingCacheProblems, speed P2-5).
 // scripts/first-load.test.mjs runs the same rules on the page as the server composes it.
 //
 // 2026-12-13 (/new LCP): /new's question (#sb-new, server/first-load/new-shell.mjs) painted first, then the app drew its
@@ -118,6 +119,23 @@ export function paintBudget(html, sizes = {}) {
   return { ok: problems.length === 0, problems, blocking: paint.blocking, htmlBytesBr, criticalBytesBr }
 }
 
+/**
+ * The blocking requests a CDN or browser may not keep: every stylesheet or script in front of the first paint is asked
+ * for on each visit unless its Cache-Control keeps it a year (max-age of 31536000 or more) or says immutable. A name that
+ * changes with the content (the fonts stylesheet, scripts/fonts-css-hash.mjs; Meteor's bundle) makes that safe.
+ * @param {Record<string, string|null>} cacheControlByHref each blocking href's Cache-Control header
+ */
+export function blockingCacheProblems(cacheControlByHref) {
+  const problems = []
+  for (const [href, value] of Object.entries(cacheControlByHref || {})) {
+    const header = String(value || '').toLowerCase()
+    const maxAge = Number(/(?:^|[,\s])max-age=(\d+)/.exec(header)?.[1] || 0)
+    if (/(?:^|[,\s])immutable(?:$|[,\s])/.test(header) || maxAge >= 31536000) continue
+    problems.push(`${href} blocks the first paint and is kept only "${value || 'no Cache-Control'}" (name it by its content and keep it a year, immutable)`)
+  }
+  return problems
+}
+
 async function main(urls) {
   const UA = 'Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'
   let failed = false
@@ -125,14 +143,21 @@ async function main(urls) {
     const html = await (await fetch(url, { headers: { 'user-agent': UA } })).text()
     const { blocking, titleFace } = firstPaintOf(html)
     const sizes = {}
+    const caching = {}
     for (const href of blocking) {
-      try { sizes[href] = br(await (await fetch(new URL(href, url), { headers: { 'user-agent': UA } })).text()) } catch { sizes[href] = 0 }
+      try {
+        const response = await fetch(new URL(href, url), { headers: { 'user-agent': UA } })
+        caching[href] = response.headers.get('cache-control')
+        sizes[href] = br(await response.text())
+      } catch { sizes[href] = 0; caching[href] = null }
     }
     if (titleFace) {
       try { sizes[titleFace] = (await (await fetch(new URL(titleFace, url), { headers: { 'user-agent': UA } })).arrayBuffer()).byteLength } catch { sizes[titleFace] = 0 }
     }
-    const verdict = paintBudget(html, sizes)
-    console.log(JSON.stringify({ url, ...verdict, sizes }))
+    const budget = paintBudget(html, sizes)
+    const problems = [...budget.problems, ...blockingCacheProblems(caching)]
+    const verdict = { ...budget, ok: problems.length === 0, problems }
+    console.log(JSON.stringify({ url, ...verdict, sizes, caching }))
     if (!verdict.ok) failed = true
   }
   process.exit(failed ? 1 : 0)
