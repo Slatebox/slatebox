@@ -96,9 +96,17 @@ async function staysMember(page, memberId, sent) {
   const from = sent.length
   await page.waitForTimeout(7000)
   expect(await who(page)).toMatchObject({ id: memberId, anonymous: false })
-  await expect(page.getByRole('button', { name: /^Account, / }).first()).not.toHaveAttribute('aria-label', 'Account, Guest')
   await page.reload()
   await page.waitForFunction(() => window.Meteor?.user()?.isAnonymous === false, null, { timeout: 30000 })
+  expect((await who(page)).id).toBe(memberId)
+  // The header names the member, never Guest. A new account lands on /new (the start page, which has no app header,
+  // activation-1213), so the header is read on My slates, the place the menu always is.
+  if (!(await page.getByRole('button', { name: /^Account, / }).count())) {
+    await page.goto(ORIGIN + '/')
+    await page.waitForFunction(() => window.Meteor?.user()?.isAnonymous === false, null, { timeout: 30000 })
+  }
+  await expect(page.getByRole('button', { name: /^Account, / }).first()).toBeVisible({ timeout: 20000 })
+  await expect(page.getByRole('button', { name: /^Account, / }).first()).not.toHaveAttribute('aria-label', 'Account, Guest')
   expect((await who(page)).id).toBe(memberId)
   expect(sent.slice(from)).not.toContain('users.createAnonymous')
 }
