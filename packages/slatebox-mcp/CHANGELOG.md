@@ -13,7 +13,9 @@ release's highlights.
 
 ## [Unreleased]
 
-#### Highlights
+## [0.23.3] - 2026-12-13
+
+### Highlights
 
 - **The share line no longer sends an agent into a refusal.** After a saved change, `share:` names
   `slatebox.slates.issueInvite` (or `create_slate_invite`) only for a token that may share. Once an invite call in the
@@ -23,6 +25,11 @@ release's highlights.
 - **Requests become slates.** The server instructions now say that a diagram, mind map, flowchart, whiteboard,
   brainstorm, retro board, Gantt plan, course or slides the person asks for is drawn on a slate (a link the team edits
   live), not left as chat text.
+
+### Added
+
+- **presentations:** a one-line topic has its points planned, not a 422 (A16b) ([bfc08609](https://github.com/Slatebox/slatebox/commit/bfc086092dcd9b392be0c8fd5cb285d5f6da5152))
+- **agent-slates:** count the agent door, end the share dead end, land agent slates in front of the person ([14f408a7](https://github.com/Slatebox/slatebox/commit/14f408a7c7ad89c5e77e7004fb889c27049b0eaf))
 
 ## [0.23.2] - 2026-12-13
 
@@ -770,7 +777,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.3...HEAD
+[0.23.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.2...slatebox-mcp%400.23.3
 [0.23.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.1...slatebox-mcp%400.23.2
 [0.23.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.0...slatebox-mcp%400.23.1
 [0.23.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.22.1...slatebox-mcp%400.23.0
