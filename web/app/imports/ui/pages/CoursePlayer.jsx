@@ -5,7 +5,7 @@
 // otherwise they pick up where they left off, on any device. The address names the stop the learner is on.
 // ?recall=<day> plays the quick recall due now (recall.mjs: the course's own check stops again, on the same slate);
 // one not due plays the course as usual. ?run=quick plays the quick run (course-quick.mjs quickTour: the opening, a few
-// core exhibits and two badge checks on the same slate, ending on the finale; its progress is the course's own). Nobody is asked to sign in before the course starts (owner 2026-12-10): a guest
+// core exhibits and badge checks on the same slate, ending on the finale; its progress is the course's own). Nobody is asked to sign in before the course starts (owner 2026-12-10): a guest
 // is asked just before their first badge check (course-start.mjs checkAsk, drawn by CourseSlatePlayer).
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'

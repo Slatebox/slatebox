@@ -72,21 +72,29 @@ export function QuickRunCards({ runs, surface, heading = true }) {
 }
 
 /**
+ * The space the three cards take, held while the read is out (grey shells) and kept, blank, when the catalog has no
+ * quick runs (a self-host with none), so the page never moves when the read settles. Nothing in it is a control.
+ */
+function QuickRunsSpace({ surface, empty }) {
+  return (
+    <Box aria-hidden="true" data-quick-runs-waiting={empty ? undefined : surface} data-quick-runs-empty={empty ? surface : undefined} sx={{ mb: 3 }}>
+      <Box sx={{ height: 32, mb: 0.5 }} />
+      <Box sx={{ height: { xs: 40, sm: 20 }, mb: 1.5 }} />
+      <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' } }}>
+        {[0, 1, 2].map((i) => <Box key={i} sx={{ minHeight: 88, borderRadius: 3, bgcolor: empty ? 'transparent' : 'action.hover' }} />)}
+      </Box>
+    </Box>
+  )
+}
+
+/**
  * Reads and draws them (the start page; the library page reads them itself so its first draw holds them). While the
- * read is out, three empty shells hold their place, so the cards arriving never push the page down.
+ * read is out, three empty shells hold their place, so the cards arriving never push the page down; a catalog with
+ * none keeps the same space blank, so nothing below jumps up either.
  */
 export default function QuickRuns({ surface }) {
   const { runs, settled } = useFeaturedQuickRuns()
-  if (!settled) {
-    return (
-      <Box aria-hidden="true" data-quick-runs-waiting={surface} sx={{ mb: 3 }}>
-        <Box sx={{ height: 32, mb: 0.5 }} />
-        <Box sx={{ height: { xs: 40, sm: 20 }, mb: 1.5 }} />
-        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' } }}>
-          {[0, 1, 2].map((i) => <Box key={i} sx={{ minHeight: 88, borderRadius: 3, bgcolor: 'action.hover' }} />)}
-        </Box>
-      </Box>
-    )
-  }
+  if (!settled) return <QuickRunsSpace surface={surface} />
+  if (!runs.length) return <QuickRunsSpace surface={surface} empty />
   return <QuickRunCards runs={runs} surface={surface} />
 }

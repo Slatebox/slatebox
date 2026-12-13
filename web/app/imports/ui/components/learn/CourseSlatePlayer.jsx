@@ -21,7 +21,7 @@
 // beside the stop, above Back and Next (course-start.mjs checkAsk, GuestStartAsk), and the course bar carries a small guest line the whole way
 // (progress saved in this browser only; Create account, back to the same stop).
 //
-// The quick run (`quick`, course-quick.mjs quickTour; 2026-12-10): the opening, a few core exhibits and two badge checks
+// The quick run (`quick`, course-quick.mjs quickTour; 2026-12-10): the opening, a few core exhibits and badge checks
 // of the same tour, the camera panning and zooming the one slate between them, ending on the course's real finale with
 // "You finished the quick run" over it. Its answers and its place are the course's own (the same saver), so they carry
 // into the full course; the badge needs the full course, and Continue the full course opens the first stop it still needs.

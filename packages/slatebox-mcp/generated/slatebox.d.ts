@@ -3188,7 +3188,7 @@ declare namespace slatebox.courses {
     slug: string;
     /** The course page. */
     url: string;
-    /** Where its quick run plays (about 10 minutes: the opening, a few core lessons and two badge checks, on the same slate; progress carries into the full course, and the badge needs the full course). Give the person both links. Absent for a course of 20 steps or fewer. */
+    /** Where its quick run plays (about 10 minutes: the opening, a few core lessons and badge checks, on the same slate; progress carries into the full course, and the badge needs the full course). Give the person both links. Absent for a course of 20 steps or fewer. */
     quickUrl?: string;
     status: string;
     reviewStatus?: string | null;

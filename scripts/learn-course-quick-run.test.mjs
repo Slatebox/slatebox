@@ -833,5 +833,11 @@ test('courses everywhere: three featured quick runs on the library page and unde
   const cards = read('web/app/imports/ui/components/learn/QuickRuns.jsx')
   assert.match(cards, /coursesApi\.catalog\(\{ limit: 24 \}\)/, 'read through courses.catalog, as the MCP tools and the site read it')
   assert.match(cards, /component=\{Link\}\s+to=\{run\.href\}/)
-  assert.match(cards, /data-quick-runs-waiting=\{surface\}/, 'shells hold the place on the start page while the read is out')
+  assert.match(cards, /data-quick-runs-waiting=\{empty \? undefined : surface\}/, 'shells hold the place on the start page while the read is out')
+  // a catalog with no quick runs (a self-host with none) keeps the same space, blank, so /new never shifts when it settles
+  const quickRuns = cards.slice(cards.indexOf('export default function QuickRuns'))
+  assert.match(quickRuns, /if \(!settled\) return <QuickRunsSpace surface=\{surface\} \/>/)
+  assert.match(quickRuns, /if \(!runs\.length\) return <QuickRunsSpace surface=\{surface\} empty \/>/, 'no runs keeps the space, not null')
+  assert.match(cards, /bgcolor: empty \? 'transparent' : 'action\.hover'/, 'the kept space is blank, not grey shells')
+  assert.doesNotMatch(cards.slice(cards.indexOf('function QuickRunsSpace'), cards.indexOf('export default function QuickRuns')), /Link|onClick|href/, 'nothing in the kept space is a control')
 })
