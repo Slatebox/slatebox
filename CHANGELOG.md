@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.33.0] - 2026-12-13
+
+### Highlights
+
 Moon Gallery, Listening Room, Focus Darkroom and Offline Handoff slates save again. Hanging a moon or moving a
 panel used to stop with "This slate is unavailable"; now every change is kept, and a reload shows it.
 
@@ -32,6 +36,20 @@ are. Give an agent a one-line topic for a presentation, and it plans the points 
 When an outside agent makes a slate for you, the slate opens ready for you, with a small card that says which agent
 made it and gives you its edit link. An agent that has your permission to share can invite people for you; one that
 doesn't tells you to press Share. Opening a private slate now tells you to ask its owner for an invite link.
+
+### Added
+
+- **library:** an infographic's tables in words on a phone (A10) ([7f732a40](https://github.com/Slatebox/slatebox/commit/7f732a403ae1152e8fabf1cf1845c99bf50d80bb))
+- **presentations:** a one-line topic has its points planned, not a 422 (A16b) ([bfc08609](https://github.com/Slatebox/slatebox/commit/bfc086092dcd9b392be0c8fd5cb285d5f6da5152))
+- **agent-slates:** count the agent door, end the share dead end, land agent slates in front of the person ([14f408a7](https://github.com/Slatebox/slatebox/commit/14f408a7c7ad89c5e77e7004fb889c27049b0eaf))
+
+### Fixed
+
+- **creative:** every creative kind saves, not only workshop boards ([59d8c99c](https://github.com/Slatebox/slatebox/commit/59d8c99c03513ba6c160193adda7780b681259c8))
+- **learn:** one place count on the course bar and the player counter ([bf930a88](https://github.com/Slatebox/slatebox/commit/bf930a888fac3cafa55712bb7c4d5cbe9f2f3bc2))
+- **chat:** 'remove X' naming no agent here gets a plain reply, not a drawing ([9c459d7d](https://github.com/Slatebox/slatebox/commit/9c459d7d09c6fca8a291aa74fba7cad48d2719ad))
+- **chat:** a diagram's own words stay the drawing's in the not-here reply ([1e043793](https://github.com/Slatebox/slatebox/commit/1e04379388c4ea66e74c88c46ce0d6a35f376298))
+- **agent-slates:** a Do Not Track or GPC consent never makes a growth row; cover typed-tool outcomes ([85f93261](https://github.com/Slatebox/slatebox/commit/85f932616243769dd8d8d02f276c8bef3d1da98e))
 
 ## [2.32.0] - 2026-12-13
 
@@ -3602,7 +3620,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.32.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.33.0...HEAD
+[2.33.0]: https://github.com/Slatebox/slatebox/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/Slatebox/slatebox/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/Slatebox/slatebox/compare/v2.30.0...v2.31.0
 [2.30.0]: https://github.com/Slatebox/slatebox/compare/v2.29.0...v2.30.0
