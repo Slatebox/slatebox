@@ -300,7 +300,11 @@ test('the chat card for an agent goes when the agent is removed from the slate, 
 
   // wired: Remove marks the agent's integration; the roster carries it; the chat card reads both
   const agents = read('enterprise/client/AgentsOnSlate.jsx')
-  assert.match(agents, /if \(c\.integrationId\) setRemovedIntegrations\(\(ids\) => \(ids\.includes\(c\.integrationId\) \? ids : \[\.\.\.ids, c\.integrationId\]\)\)/)
+  // Remove marks it on this page and keeps it for after a reload (r2w3-1213 walk B: removedAgentCards)
+  assert.match(agents, /if \(c\.integrationId\) \{\s*setRemovedIntegrations\(\(ids\) => \(ids\.includes\(c\.integrationId\) \? ids : \[\.\.\.ids, c\.integrationId\]\)\)\s*\/\/[^\n]*\n\s*rememberRemovedAgentCard\(Meteor\.userId\(\), c\.integrationId\)/)
+  // and so does removing it by chat (the Disconnect card's Remove, connectors.disconnect)
+  const disconnect = read('web/app/imports/ui/components/chat-cards/DisconnectCard.jsx')
+  assert.match(disconnect, /setRemovedIntegrations\(\(ids\) => \(ids\.includes\(gone\) \? ids : \[\.\.\.ids, gone\]\)\)\s*rememberRemovedAgentCard\(Meteor\.userId\(\), gone\)/)
   assert.match(agents, /\.\.\.\(c\.integrationId && \{ integrationId: c\.integrationId \}\)/)
   const atoms = read('web/app/imports/ui/components/agentPresenceAtoms.mjs')
   assert.match(atoms, /export const removedIntegrationsAtom = atom\(\[\]\)/)
@@ -308,5 +312,6 @@ test('the chat card for an agent goes when the agent is removed from the slate, 
   const chat = wrappers.slice(wrappers.indexOf('export function ChatPlaceSuggestions('), wrappers.indexOf('export function IntegrationPlaces('))
   assert.match(chat, /const servers = placeCardsShown\(all, removed, roster\)/)
   assert.match(chat, /useAtomValue\(removedIntegrationsAtom\)/)
+  assert.match(chat, /const removed = \[\.\.\.removedHere, \.\.\.removedAgentCards\(userId\)\]/)
   assert.match(chat, /useAtomValue\(rosterExtrasAtom\)/)
 })
