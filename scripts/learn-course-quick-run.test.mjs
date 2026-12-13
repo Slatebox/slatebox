@@ -752,14 +752,19 @@ test('courses everywhere: an agent\'s course result leads with the quick run and
   assert.equal(forPerson({ status: 'completed', calls: [], result: { items: [{ slug: 'retro' }] } }, { origin }), null)
   assert.equal(forPerson({ ...output, status: 'failed' }, { origin }), null)
   assert.deepEqual(forPersonLines(null), [])
-  // a run that saved a slate and names a course: both, the slate first
+  // a run that saved a slate and names a course: both, the slate first (its link, its own say, the show_slate view,
+  // share), then the quick run with the quick run's say (mcp-to-people + courses everywhere, growth-1213)
   const saved = { status: 'completed', calls: [{ method: 'slates.create', ok: true, mode: 'save' }], result: { url: `${origin}/canvas/abc123`, course: card('z') } }
   const both = forPersonLines(forPerson(saved, { origin, via: 'tool' }))
   assert.match(both[0], /^for the person \(show them this link\): open it in Slatebox: https:\/\/app\.slatebox\.com\/canvas\/abc123$/)
-  assert.match(both[1], /^share: /)
-  assert.match(both[2], /hand them this link first\): Quick run, about 10 minutes: https:\/\/app\.slatebox\.com\/library\/z\/play\?run=quick$/)
+  assert.match(both[1], /^say: Give the person this link in your reply/)
+  assert.match(both[2], /^view: call show_slate with shareId "abc123"/)
+  assert.match(both[3], /^share: /)
+  assert.match(both[4], /hand them this link first\): Quick run, about 10 minutes: https:\/\/app\.slatebox\.com\/library\/z\/play\?run=quick$/)
+  assert.match(both[5], /^say: Offer the quick run first: /)
+  assert.equal(both.length, 6)
   // exec gets the same lines (endpoint.mjs execText reads forPersonLines(forPerson(...)))
-  assert.match(read('web/app/server/mcp/endpoint.mjs'), /lines\.push\(\.\.\.forPersonLines\(forPerson\(output, \{ origin, via: 'exec' \}\)\)\)/)
+  assert.match(read('web/app/server/mcp/endpoint.mjs'), /lines\.push\(\.\.\.forPersonLines\(forPerson\(output, \{ origin, via: 'exec', view \}\)\)\)/)
 })
 
 test('courses everywhere: show_course hands the person a published course\'s quick run first', async () => {
