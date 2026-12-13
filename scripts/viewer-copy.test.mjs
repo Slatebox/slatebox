@@ -204,6 +204,21 @@ test('an account\'s viewer steps count once per step and kind, under the account
   ])
 })
 
+test('a viewer sign-up is a new account\'s: never one from before the funnel, nor an old account signed in again', async () => {
+  const { growth, stores } = funnel()
+  await stores.people.insertOne({ _id: 'old', source: 'existing', campaign: null })
+  await stores.people.insertOne({ _id: 'longago', source: 'shared-link', campaign: null, steps: { signup: '2026-09-01' } })
+  await stores.people.insertOne({ _id: 'fresh', source: 'shared-link', campaign: null, steps: { signup: '2026-12-13' } })
+  await stores.people.insertOne({ _id: 'lagging', source: 'shared-link', campaign: null })
+  assert.equal(await growth.step({ userId: 'old', step: 'viewer-signup', kind: 'share-start' }), false, 'an account from before the funnel')
+  assert.equal(await growth.step({ userId: 'longago', step: 'viewer-signup', kind: 'share-start' }), false, 'signed up months before')
+  assert.equal(await growth.step({ userId: 'fresh', step: 'viewer-signup', kind: 'share-start' }), true, 'signed up today')
+  assert.equal(await growth.step({ userId: 'lagging', step: 'viewer-signup', kind: 'public-copy' }), true, 'its own sign-up not counted yet')
+  // the card's other steps are not held to it
+  assert.equal(await growth.step({ userId: 'longago', step: 'viewer-card-shown', kind: 'share' }), true)
+  assert.deepEqual(counts(stores).filter((row) => row.step === 'viewer-signup').map(({ kind, n }) => [kind, n]), [['share-start', 1], ['public-copy', 1]])
+})
+
 test('a visitor with no account: shown, clicked and dismissed by the day; a copy or a sign-up needs an account', async () => {
   const { growth, stores } = funnel()
   assert.equal(await growth.anonymousStep({ step: 'viewer-card-shown', kind: 'share', source: 'shared-link' }), true)
@@ -283,6 +298,9 @@ test('the canvas mounts the card for someone who only views it, with the gates t
   assert.match(read('web/app/imports/api/client/copySlate.js'), /if \(!Meteor\.user\(\)\) await createAnonymousUser\(\)/)
   // the funnel: shown, clicked by offer, dismissed, the copy (retried: a new guest's row may lag), pending for the sign-up
   assert.match(card, /reportViewer\('shown', surface\)/)
+  // said only once it is on the screen: on a phone the dock hides it while another growth card is up
+  assert.match(card, /if \(timer \|\| !card\.current\?\.getClientRects\(\)\.length\) return/)
+  assert.match(card, /observer = new ResizeObserver\(seen\)/)
   assert.match(card, /reportViewer\('clicked', `\$\{from\}-copy`\)/)
   assert.match(card, /reportViewer\('clicked', `\$\{surface\}-start`\)/)
   assert.match(card, /reportViewer\('dismissed', surface\)/)

@@ -95,17 +95,30 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
   }, [eligible, engaged])
 
   const showing = eligible && engaged
-  // Shown: said once per slate in a tab (an account's is counted once anyway); armed a moment after it appears.
+  // Shown: said once per slate in a tab (an account's is counted once anyway); armed a moment after it appears. On a phone
+  // the dock keeps it hidden while another growth card is up (corner-dock.mjs GROWTH_CARDS): said and armed only once
+  // it is really on the screen.
   useEffect(() => {
     if (!showing) return undefined
-    try {
-      if (!sessionStorage.getItem(shownKey(shareId))) {
-        sessionStorage.setItem(shownKey(shareId), '1')
-        reportViewer('shown', surface)
-      }
-    } catch { reportViewer('shown', surface) }
-    const timer = setTimeout(() => setArmed(true), SAVE_CARD_ARM_MS)
-    return () => clearTimeout(timer)
+    let timer = null
+    let observer = null
+    const seen = () => {
+      if (timer || !card.current?.getClientRects().length) return
+      observer?.disconnect()
+      try {
+        if (!sessionStorage.getItem(shownKey(shareId))) {
+          sessionStorage.setItem(shownKey(shareId), '1')
+          reportViewer('shown', surface)
+        }
+      } catch { reportViewer('shown', surface) }
+      timer = setTimeout(() => setArmed(true), SAVE_CARD_ARM_MS)
+    }
+    seen()
+    if (!timer && typeof ResizeObserver === 'function' && card.current) {
+      observer = new ResizeObserver(seen)
+      observer.observe(card.current)
+    }
+    return () => { clearTimeout(timer); observer?.disconnect() }
   }, [showing, shareId, surface])
 
   async function makeCopy(from = surface, { pressed = true } = {}) {

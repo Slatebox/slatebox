@@ -40,6 +40,7 @@ import {
   SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
+import { VIEWER_SIGNUP_DAYS } from '../../imports/api/common/viewer-copy.mjs'
 
 /**
  * Once a day per key, in this process: fresh(key) is true the first time a key is asked on a day, false after. Holds at
@@ -318,7 +319,14 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     // the viewer card on someone else's slate (viewer-copy.mjs): once per account per step and kind, a known kind only
     if (VIEWER_STEPS.includes(step)) {
       const label = viewerStepKind(step, kind)
-      if (!label || !(await markOnce(person, courseMark(step, label)))) return false
+      if (!label) return false
+      // a sign-up is a new account's (one from before the funnel, EXISTING, never reaches here): never one whose own
+      // sign-up was counted longer ago than the card's window (an old account signed in again after pressing Start)
+      if (step === 'viewer-signup') {
+        const signedUp = person.steps?.signup
+        if (typeof signedUp === 'string' && Date.parse(`${signedUp}T00:00:00Z`) < Date.parse(`${dayOf(now())}T00:00:00Z`) - VIEWER_SIGNUP_DAYS * DAY) return false
+      }
+      if (!(await markOnce(person, courseMark(step, label)))) return false
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
     }
