@@ -165,9 +165,10 @@ test('the phone copy says agent, never AI, and uses US spelling', () => {
 })
 
 test('empty slate lists offer a start on a phone as everywhere (2026-12-03)', () => {
-  for (const type of ['mine', 'team']) {
+  // (an empty My slates opens the start page, ?again=1: feat/activation-1213)
+  for (const [type, to] of [['mine', '/new?again=1'], ['team', '/new']]) {
     const copy = emptySlatesCopy({ type, signedIn: true })
-    assert.deepEqual(copy.action, { label: 'Start a slate', to: '/new' }, type)
+    assert.deepEqual(copy.action, { label: 'Start a slate', to }, type)
     assert.ok(copy.body)
   }
   assert.doesNotMatch(ui('common/emptySlates.mjs'), /phone/, 'one list for every screen')
@@ -196,7 +197,7 @@ test('the canvas: the engine hears read-only in a phone\'s view mode, per gestur
   assert.match(canvas, /const showHuddle = Boolean\(boardLoaded && !onPhone && /)
   // The banner (which speaks of view mode) shows only while the phone views this slate: never while it edits it, and
   // never on a page with no slate (growth tick 64; scripts/phone-banner-slate.test.mjs has the rest).
-  assert.match(canvas, /const bannerSlate = phoneBannerSlate\(\{ phone: onPhone, loaded: boardLoaded, embedded: Boolean\(asEmbed\), learning: Boolean\(learnMode\.projectId\), mode: phoneMode \}\)/)
+  assert.match(canvas, /const bannerSlate = phoneBannerSlate\(\{ phone: onPhone, loaded: boardLoaded, embedded: Boolean\(asEmbed\), learning: Boolean\(learnMode\.projectId\), mode: phoneMode, settling: boardSettling \}\)/)
   assert.match(ui('components/PhoneAppBanner.jsx'), /const shown = Boolean\(phoneView && viewing && !closed && banner && !embedded && /)
   assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/)
   assert.match(canvas, /setCanManageSlate\(Boolean\(Meteor\.userId\(\) && !viewOnly && /)

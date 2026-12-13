@@ -105,7 +105,8 @@ test('#9 an empty list is a designed state with a next step, never an alert', ()
   assert.deepEqual(emptySlatesCopy({ type: 'mine', signedIn: true }), {
     title: 'No slates yet',
     body: 'Start with a blank slate, a board or a diagram. Ask Slatebox can draw the first one with you.',
-    action: { label: 'Start a slate', to: '/new' },
+    // the start page, not a blank slate (feat/activation-1213)
+    action: { label: 'Start a slate', to: '/new?again=1' },
   })
   assert.equal(emptySlatesCopy({ type: 'mine', signedIn: true, privateOnly: true }).title, 'No private slates')
   assert.equal(emptySlatesCopy({ type: 'team', signedIn: true }).title, 'No team slates yet')

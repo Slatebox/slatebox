@@ -15,8 +15,9 @@ import CONSTANTS from '../../api/common/constants'
 import { privacySignal, readRemembered } from '../../api/common/growth.mjs'
 import {
   FOUND_US_ABOVE_COOKIE, FOUND_US_AGENTS, FOUND_US_AGENT_LABELS, FOUND_US_COPY, FOUND_US_HINTS, FOUND_US_LABELS, FOUND_US_OTHER_MAX,
-  foundUsCardDue, foundUsGuess, foundUsOrder,
+  foundUsCardDue, foundUsGuess, foundUsHeldOn, foundUsOrder,
 } from '../../api/common/found-us.mjs'
+import { useLocation } from '../router'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
 const matches = (query) => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
@@ -41,6 +42,8 @@ export default function FoundUsCard() {
     return u ? { member: u.isAnonymous === false, student: Boolean(u.classroom?.student), ask: u.foundUsAsk ?? null } : null
   }, [])
   const dialogOpen = Boolean(useAtomValue(registrationDetails)?.registrationOpen)
+  // not on the start page a new account lands on: one thing at a time there (found-us.mjs foundUsHeldOn)
+  const { pathname } = useLocation()
   // 'ask' (the choices), 'agent' (which one), 'other' (the short line), 'thanks', or null (not showing)
   const [phase, setPhase] = useState(null)
   const [choice, setChoice] = useState(null)
@@ -48,7 +51,7 @@ export default function FoundUsCard() {
   const asked = useRef(false)
   const due = !asked.current && foundUsCardDue({
     member: user?.member, student: user?.student, ask: user?.ask, cloud: Meteor.settings.public?.growth?.on === true, privacy: privacySignal(), dialogOpen,
-  })
+  }) && !foundUsHeldOn(pathname)
 
   useEffect(() => {
     if (!due) return undefined

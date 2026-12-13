@@ -483,12 +483,13 @@ export const TOGETHER_CARD_STEP_LABELS = Object.freeze({
   'together-card-project': 'Started a project with a shared slate',
 })
 
-// Activated (adoption metrics, 2026-12-11): the account has a slate of its own with ACTIVATED_NOTES or more notes that
-// was saved again after it was made (revision 2 or more), so a ready-made board nobody touched does not count. Once per
-// account, found at the account's next report like slate and share (funnel-core reconcile). No kind.
+// Activated (adoption metrics, 2026-12-11; honest since feat/activation-1213): the person changed a slate of their own by
+// hand, its notes (leaving ACTIVATED_NOTES or more) or a board's cards, so a ready-made board nobody touched does not
+// count, and a board worked on does. Counted from the save itself, and caught up at the account's next report
+// (server/growth/adoption-core.mjs activatingSave, activatedRead). Once per account. No kind.
 export const ACTIVATION_STEPS = Object.freeze(['activated'])
 export const ACTIVATED_NOTES = 3
-export const ACTIVATION_STEP_LABELS = Object.freeze({ activated: 'Made a slate with 3 or more notes and changed it' })
+export const ACTIVATION_STEP_LABELS = Object.freeze({ activated: 'Changed a slate of their own by hand: 3 or more notes, or a board\'s cards' })
 
 // Side steps too (viewer-to-signup, 2026-12-13, viewer-copy.mjs): the "Make this slate your own" card a guest sees after
 // looking at someone else's slate (a shared link, a public slate, an embed). viewer-card-shown and viewer-card-dismissed,

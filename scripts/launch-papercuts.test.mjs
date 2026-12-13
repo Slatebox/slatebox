@@ -39,7 +39,7 @@ test('Create an account on the sign-in page keeps where signing in would have go
 test('a new account made on the way to an app\'s consent, or the pay sheet, goes back there', () => {
   const signUp = read('imports/ui/pages/SignUp.jsx')
   assert.match(read('imports/ui/pages/signup-return.mjs'), /const place = loginDestination\(query\)\n\s*const back = place !== '\/' \? place : loginReturn\(query\)\n\s*return back && !outsideApp\(back\) \? back : null/)
-  assert.match(signUp, /import \{ signupReturn \} from '\.\/signup-return\.mjs'/)
+  assert.match(signUp, /import \{ NEW_ACCOUNT_PLACE, signupReturn \} from '\.\/signup-return\.mjs'/)
   assert.match(signUp, /\.\.\.\(back && \{ returnAfterSave: true, loginReturn: back, loginQuery: query\.toString\(\), savedNote: 'Your account is ready\.' \}\)/)
   assert.match(signUp, /if \(hasAccount\) return <Navigate replace to=\{back \|\| '\/'\} \/>/)
   assert.match(signUp, /if \(ready\) return <Navigate replace to="\/" \/>/)

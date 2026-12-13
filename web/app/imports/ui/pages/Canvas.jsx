@@ -167,7 +167,7 @@ import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
 import { mergeNoteLimits, roleNoteLimits } from '../../api/common/group-edit.mjs'
 import { PHONE_CONNECT_COPY, connectNotes, connectableNote, phoneConnectStep } from '../common/phoneConnect.mjs'
-import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, phoneOpensWelcome, phoneStartsEditing, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
+import { BOARD_SETTLING_LINE, PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneBannerSlate, phoneCanvasMode, phoneOpensWelcome, phoneStartsEditing, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
 import PhoneModeButton from '../components/PhoneModeButton'
 import addNote from '../components/node/addNote'
 import { useNoteOnDoubleClick } from '../common/newNote.mjs'
@@ -1730,6 +1730,10 @@ export default function Canvas() {
   }, [lostWorkshop, id])
   // Until a visitor has joined, a workshop slate is read-only for them: its cards and the notes beside it.
   if (workshopSlate) accessLevel.current.isReadOnly = Boolean(grantedReadOnly.current || !workshop.editable)
+  // A board still being drawn (its lanes and cards not on the canvas yet): read-only only for that moment, so it says
+  // what is happening instead of "view mode" (phoneView.mjs phoneBannerSlate). A first build on a phone showed the typed
+  // sentence and "Slates open in view mode here." for about 10 s before the board (TEST walk 2026-12-13, t+30s).
+  const boardSettling = Boolean(workshopSlate && !workshop.ready && !workshop.failure && !lostWorkshop)
   // What the conversation proposes is drawn on the canvas until it is kept or discarded: a drawing's
   // draft in full, a workshop's proposal (drawn in place by the workshop) with the preview's caption.
   const [drawingPreview, setDrawingPreview] = React.useState(null)
@@ -1790,7 +1794,7 @@ export default function Canvas() {
   // not while editing, not on a course's step, and saying "Tap Edit" only where Edit is offered. Leaving the slate
   // takes it away (My slates, the pay sheet and a 404 have no slate, so no banner).
   const setPhoneViewSlate = useSetAtom(phoneViewSlate)
-  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), mode: phoneMode })
+  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), mode: phoneMode, settling: boardSettling })
   const bannerOfferEdit = bannerSlate ? bannerSlate.offerEdit : null
   React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit }) }, [bannerOfferEdit])
   React.useEffect(() => () => setPhoneViewSlate(null), [])
@@ -2241,6 +2245,8 @@ export default function Canvas() {
             <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{trailSpoken}</div>
             {/* While the slate opens (a new one, or one reopened), the same calm moment as /new, over the canvas. */}
             {!boardLoaded && !asEmbed && <SlateLoading fill={false} />}
+            {/* and a board still being drawn says so, until its lanes and cards land */}
+            {boardSettling && !asEmbed && <SlateLoading fill={false} label={BOARD_SETTLING_LINE} />}
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on
                 (everyone on the slate), one under the other: inside the canvas's own area, never over the panels beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (

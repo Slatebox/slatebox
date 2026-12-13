@@ -2,9 +2,9 @@
 // (server/growth/meteor.js, server/slate-save.js, server/methods/collaborators.js) hands in the store, the owner read and
 // the Cloud check; the tests hand in fakes.
 //
-// 1. Activated: an account with a slate of its own that has ACTIVATED_NOTES or more notes and was saved again after it
-//    was made (revision 2 or more). activatedFilter is the one query; funnel-core counts the side step 'activated' once
-//    per account at the account's next report, like slate and share.
+// 1. Activated: an account that changed a slate of its own by hand: its notes, leaving ACTIVATED_NOTES or more, or a
+//    board's cards (activatingSave, feat/activation-1213). Counted from the save path when it happens, and caught up at
+//    the account's next report (activatedRead), once per account.
 //
 // 2. Agent-made slates and whether a person opened them: MCP calls are many (388 a day on 2026-12-11) and few people
 //    follow them onto the canvas. One small row per slate an agent made (growthAgentSlates):
@@ -24,10 +24,77 @@ export const AGENT_SLATE_TTL_DAYS = 400
 export const AGENT_SLATE_VIAS = Object.freeze(['mcp', 'api', 'exec'])
 // slates known not to be an agent's, or already opened by both, remembered per server process (no read per refresh)
 const REMEMBER = 20000
+const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 
 /** The slates query for "activated": the account's own slate with ACTIVATED_NOTES or more notes, saved again since it was made. */
 export function activatedFilter(userId) {
   return { userId, revision: { $gte: 2 }, [`nodes.${ACTIVATED_NOTES - 1}`]: { $exists: true } }
+}
+
+// Honest activation (feat/activation-1213). The filter above alone counted a board the server or an agent drew once it
+// was saved again by itself (the HN welcome board: 81 notes, its second save only the view's position), and never a
+// first-run board, whose lanes and cards live in creative.model.workshop (one note in `nodes`). And it was read only at a
+// later page load, at most every 10 minutes, so someone who built and left was never counted. Now:
+//   - activatingSave: the save path asks it of every save. A person's or guest's own save on their own slate that changed
+//     notes, leaving ACTIVATED_NOTES or more, or that moved or changed a board's cards or lanes (source 'workshop'), is
+//     activation. A save by an agent (MCP, the API, Ask Slatebox, the Slatebox agent) or the server never is, nor a save
+//     that only moved the view.
+//   - activatedRead: the visit report's catch-up (funnel-core reconcile) asks the same of the slate event log.
+export const HUMAN_ACTORS = Object.freeze(['person', 'guest'])
+
+const ownSave = (actor, slate) =>
+  HUMAN_ACTORS.includes(actor?.kind) && isId(actor.userId) && slate?.userId === actor.userId
+
+/**
+ * A save's change (the save core's onWrite: { kind, slate (as stored before the save), set, actor, source, notes }) →
+ * whether it activates its account.
+ */
+export function activatingSave({ kind = 'saved', slate, set = {}, actor, source, notes = [] } = {}) {
+  if (kind !== 'saved' || !ownSave(actor, slate) || !Array.isArray(notes) || !notes.length) return false
+  if (source === 'workshop') return true
+  const after = Array.isArray(set?.nodes) ? set.nodes : slate.nodes
+  return Array.isArray(after) && after.length >= ACTIVATED_NOTES
+}
+
+/**
+ * The catch-up read: whether the account ever made an activating save, from the slate event log. slates, events: raw
+ * collections (find().limit().toArray(), findOne). A slate's creation (revision 1) is never one: a first-run or welcome
+ * board is made in the guest's name with all its notes. Bounded: at most `limit` slates of each kind are looked at.
+ */
+export async function activatedRead({ slates, events, userId, limit = 50 }) {
+  if (!isId(userId)) return false
+  const ids = async (filter) => (await slates.find(filter, { projection: { _id: 1 } }).limit(limit).toArray()).map(({ _id: id }) => id)
+  const human = { 'actor.userId': userId, 'actor.kind': { $in: [...HUMAN_ACTORS] }, revision: { $gte: 2 }, 'notes.0': { $exists: true } }
+  const noted = await ids(activatedFilter(userId))
+  if (noted.length && (await events.findOne({ slateId: { $in: noted }, ...human }, { projection: { _id: 1 } }))) return true
+  const boards = await ids({ userId, revision: { $gte: 2 }, 'creative.model.workshop': { $exists: true } })
+  return Boolean(boards.length && (await events.findOne({ slateId: { $in: boards }, source: 'workshop', ...human }, { projection: { _id: 1 } })))
+}
+
+/**
+ * The save path's counter. record(userId): the funnel's step 'activated' (once per account, funnel-core). An account is
+ * asked again at most every recheckMs per server process, so an hour of autosaves costs one funnel write, and an account
+ * that had no funnel row yet is asked again later. → saved(change): true when it asked.
+ */
+export function createActivation({ record, on = () => false, now = () => Date.now(), recheckMs = 10 * 60_000, log = console }) {
+  const asked = new Map()
+  function saved(change) {
+    try {
+      if (!on() || !activatingSave(change)) return false
+      const { userId } = change.actor
+      const last = asked.get(userId)
+      if (last !== undefined && now() - last < recheckMs) return false
+      asked.delete(userId)
+      asked.set(userId, now())
+      if (asked.size > REMEMBER) asked.delete(asked.keys().next().value)
+      Promise.resolve().then(() => record(userId)).catch((error) => log.warn?.(`activation not counted (${error?.message})`))
+      return true
+    } catch (error) {
+      log.warn?.(`activation not counted (${error?.message})`)
+      return false
+    }
+  }
+  return { saved }
 }
 
 /**
@@ -42,7 +109,6 @@ export function isOutsideAgent(actor) {
   return !token.startsWith('chat:') && !token.startsWith('agent:slatebox:')
 }
 
-const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 const viaLabel = (via) => (AGENT_SLATE_VIAS.includes(via) ? via : 'api')
 
 /**

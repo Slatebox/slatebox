@@ -16,10 +16,13 @@ export function emptySlatesCopy({ type, signedIn, filter = '', privateOnly = fal
   if (type === 'mine' && courseSlates > 0) {
     return { title: 'No slates of your own yet', body: `Your ${courseSlates} course ${courseSlates === 1 ? 'slate is' : 'slates are'} under Course slates, above. Start a slate of your own any time.`, action: start }
   }
+  // Nothing at all yet: the start page (the jobs, Tell Slatebox what you need, the courses), not a blank slate. A member's
+  // /new opens a blank slate (first-slate-route.mjs creationRoute), and 2 of 13 new accounts left from one with 0 or 1
+  // empty notes (PROD 2026-12-05..13, feat/activation-1213).
   return {
     title: 'No slates yet',
     body: 'Start with a blank slate, a board or a diagram. Ask Slatebox can draw the first one with you.',
-    action: start,
+    action: type === 'mine' ? { ...start, to: '/new?again=1' } : start,
   }
 }
 
