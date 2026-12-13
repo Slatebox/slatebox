@@ -82,6 +82,10 @@ export const TOP_CAMPAIGNS = 10
 export const EXISTING_AFTER_MS = 2 * 86_400_000
 // an account's state (slates, shares, payments) is read at most this often per server process
 export const RECHECK_MS = 10 * 60_000
+// the course catch-up (catchUpCourses) reads only for a people row made this recently: the steps it recovers are the
+// ones a learner reached in the moments before the row existed. A row made earlier has had its steps counted live
+// since, so its older courses are never counted at once (a deploy would stamp months of stops with that week's date)
+export const COURSE_CATCH_UP_MS = 60 * 60_000
 // at most this many different source and campaign labels a day per server process come from browsers;
 // past it a new label counts as 'other', so made-up labels cannot fill the database with rows
 export const LABELS_PER_DAY = 300
@@ -442,10 +446,14 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
    * counted from stop 7, and most learners had no course-start or course-stop at all, so the funnel could not show the
    * step from stop 1 to stop 2. Read when a report comes in (at most once per recheckMs per account): each course the
    * account started (course-start) and each stop mark it reached (course-stop), every one still kept once per account.
+   * Only while the row is new (COURSE_CATCH_UP_MS): an older row's courses were counted live, and catching up on them
+   * would date old stops at the catch-up (the first visit after a deploy) and inflate that week's course counts.
    */
   const caught = new Map()
   async function catchUpCourses(person) {
     if (typeof io.courseReached !== 'function' || person.source === EXISTING) return []
+    const rowAt = person.at instanceof Date ? person.at.getTime() : Number(person.at) || 0
+    if (!rowAt || now() - rowAt > COURSE_CATCH_UP_MS) return []
     const last = caught.get(person._id)
     if (last !== undefined && now() - last < recheckMs) return []
     caught.delete(person._id)
