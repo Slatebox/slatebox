@@ -83,6 +83,10 @@ export function askableEntries(connections, { readSelection, readView } = {}) {
     .map((c) => ({
       agentId: c.agentId,
       name: c.name,
+      // "remove Walk Ideas from this slate" in Ask Slatebox takes this connection off (chat-intents/connect.mjs)
+      connectionId: c._id,
+      integrationId: c.integrationId || null,
+      removable: Boolean(c.removable),
       color: agentColor(c.colorIndex ?? 1),
       mine: Boolean(c.mine),
       inviterName: c.inviterName || '',
@@ -182,7 +186,7 @@ export default function AgentsOnSlate({ slate, canEdit, readSelection, readView,
     return () => setExtras([])
   }, [entries, setExtras])
   // "@name" in Ask Slatebox: the one place an invited agent is asked, with the canvas's readers.
-  const askable = JSON.stringify(connections.map((c) => [c._id, c.agentId, c.name, c.colorIndex, c.mine, c.status, c.inviterName, c.galleryId]))
+  const askable = JSON.stringify(connections.map((c) => [c._id, c.agentId, c.name, c.colorIndex, c.mine, c.status, c.inviterName, c.galleryId, c.integrationId, c.removable]))
   useEffect(() => {
     setAskable(askableEntries(connections, { readSelection, readView }))
     return () => setAskable([])

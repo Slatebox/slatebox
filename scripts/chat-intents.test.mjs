@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 import { CONNECT_ONLY_CARDS } from '../enterprise/common/connect-targets.mjs'
-import { INTENT_ROWS, ROUTED_ROWS, cleanRequest, matchChatIntent, needsVendors, resolveVendor, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
+import { INTENT_ROWS, ROUTED_ROWS, cleanRequest, matchChatIntent, needsVendors, resolveSlateAgent, resolveVendor, slateAgentsForIntents, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
+import { routeChatIntent } from '../web/app/imports/api/common/chat-intents/route.mjs'
 import { CONNECT_ROWS } from '../web/app/imports/api/common/chat-intents/connect.mjs'
 
 const seen = new Set()
@@ -90,6 +91,64 @@ test('"disconnect X" confirms first; "remove X from this slate" takes its agent 
   assert.equal(here.confirm, true)
   assert.equal(matchChatIntent('remove this note', ctx), null)
   assert.equal(matchChatIntent('remove GitHub', ctx), null, 'too short to be sure: it could be a note')
+})
+
+// r2w4-1213 walk B: "remove Walk Ideas from this slate" (a custom MCP server) and "take Walk Ideas off this slate" drew an
+// empty preview; bare "add DeepWiki" drew a note about DeepWiki. The agents invited here (ctx.onSlate) are names too.
+const askable = [
+  { agentId: 'a-w', name: 'Walk Ideas', connectionId: 'c-w', integrationId: 'i-w', galleryId: null, removable: true, canAsk: true },
+  { agentId: 'a-d', name: 'DeepWiki', connectionId: 'c-d', integrationId: 'i-d', galleryId: 'deepwiki', removable: true, canAsk: true },
+  { agentId: 'a-x', name: 'Their Bot', connectionId: 'c-x', integrationId: 'i-x', removable: false, canAsk: false },
+]
+const here = { ...ctx, onSlate: slateAgentsForIntents(askable) }
+
+test('the agents Ask Slatebox may remove are the ones this person may take off: each with its connection', () => {
+  assert.deepEqual(slateAgentsForIntents(askable), [
+    { name: 'Walk Ideas', connectionId: 'c-w', integrationId: 'i-w' },
+    { name: 'DeepWiki', connectionId: 'c-d', integrationId: 'i-d', galleryId: 'deepwiki' },
+  ])
+  assert.deepEqual(slateAgentsForIntents(null), [])
+  assert.deepEqual(slateAgentsForIntents([{ name: 'No id', removable: true }]), [])
+  assert.equal(resolveSlateAgent('the Walk Ideas agent', here.onSlate)?.connectionId, 'c-w')
+  assert.equal(resolveSlateAgent('walk ideas', here.onSlate)?.connectionId, 'c-w')
+  assert.equal(resolveSlateAgent('walk', here.onSlate), null, 'the whole name only')
+  assert.equal(resolveSlateAgent('Walk Ideas', []), null)
+})
+
+test('"remove <agent> from this slate", "take <agent> off this slate" and a bare "remove <agent>" route to its removal card, custom MCP servers too', () => {
+  for (const said of ['remove Walk Ideas from this slate', 'take Walk Ideas off this slate', 'take Walk Ideas off', 'remove Walk Ideas', 'please remove the Walk Ideas agent from here', 'kick Walk Ideas out', 'remove walk ideas from this slate please', 'take off Walk Ideas from this slate']) {
+    const found = matchChatIntent(said, here)
+    assert.equal(found?.intent, 'integrations.disconnect', said)
+    assert.equal(found.card, 'disconnect', said)
+    assert.equal(found.actionId, 'connectors.disconnect', said)
+    assert.equal(found.confirm, true, said)
+    assert.deepEqual(found.args, { vendor: 'Walk Ideas', connectionId: 'c-w', integrationId: 'i-w', from: 'slate' }, said)
+    assert.equal(needsVendors(said), true, said)
+  }
+  // a gallery agent on the slate: its own connection, its card for the logo
+  assert.deepEqual(matchChatIntent('take DeepWiki off this slate', here).args, { vendor: 'DeepWiki', connectionId: 'c-d', integrationId: 'i-d', cardId: 'deepwiki', from: 'slate' })
+  // the same words routed on a board's chat (route.mjs) read the agents too
+  assert.deepEqual(routeChatIntent('remove Walk Ideas from this slate', here)?.match.args.connectionId, 'c-w')
+  // a gallery vendor named, not on the slate: "take GitHub off this slate" reaches the vendor's card, which says it is not here
+  const github = matchChatIntent('take GitHub off this slate', here)
+  assert.deepEqual(github.args, { cardId: 'github', vendor: 'GitHub', from: 'slate' })
+  assert.equal(github.actionId, 'connectors.disconnect')
+  // not this person's to remove (another person's agent on a slate they do not own): not offered
+  assert.equal(matchChatIntent('remove Their Bot', here), null)
+  // still not agents: notes, and a gallery name alone ("remove GitHub" could be a note)
+  for (const said of ['remove this note', 'remove GitHub', 'drop the login note', 'take the notes off this slate', 'remove Walk', 'get the team out']) assert.equal(matchChatIntent(said, here), null, said)
+  // "disconnect <agent>" still ends the account's sign-in, as before
+  assert.equal(matchChatIntent('disconnect DeepWiki', here).args.from, 'account')
+})
+
+test('a bare "add <vendor>" typed as a name gives the invite card; everyday words stay drawing words', () => {
+  for (const [said, cardId] of [['add DeepWiki', 'deepwiki'], ['Add DeepWiki please', 'deepwiki'], ['add Context7', 'context7'], ['add PostHog', 'posthog'], ['can you add GitHub', 'github']]) {
+    const found = matchChatIntent(said, ctx)
+    assert.equal(found?.intent, 'integrations.invite', said)
+    assert.equal(found.args.cardId, cardId, said)
+    assert.equal(found.card, 'invite', said)
+  }
+  for (const said of ['add neon', 'add a box', 'add zoom', 'add pitch', 'add a note', 'Add a sticky note', 'add Sarah']) assert.equal(matchChatIntent(said, ctx), null, said)
 })
 
 test('"what\'s connected" and its phrasings give the connected list', () => {

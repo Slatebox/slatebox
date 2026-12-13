@@ -61,9 +61,9 @@ export function toolDefinitions(generated, { typed = DEFAULT_TYPED_TOOLS } = {})
  * The MCP rendering of an exec result: structuredContent is the result itself, plus forPerson (the slate links for the
  * person) after a run that saved a change. origin: your Slatebox, for a result that names a shareId only.
  */
-export function execToolResult(result, { origin = null } = {}) {
+export function execToolResult(result, { origin = null, view = true } = {}) {
   let text = summaryLine(result);
-  const next = forPerson(result, { origin, via: "exec" });
+  const next = forPerson(result, { origin, via: "exec", view });
   for (const line of forPersonLines(next)) text += "\n" + line;
   if (result.status === "completed") text += "\nresult: " + DATA_NOTE + "\n" + JSON.stringify(result.result ?? null);
   if (result.confirmation) {
@@ -72,6 +72,20 @@ export function execToolResult(result, { origin = null } = {}) {
   }
   if (result.logs?.length) text += "\nlogs:\n" + result.logs.join("\n");
   return { content: [{ type: "text", text }], structuredContent: next ? { ...result, forPerson: next } : result, isError: result.status === "failed" };
+}
+
+// Run it yourself (owner brief 2026-12-13): the first result in a session that hands the person a slate also says, once,
+// that Slatebox is free and open source and runs anywhere with one command. Plain facts, said once, never on a refusal.
+export const SELF_HOST_LINE =
+  "run it yourself: Slatebox is free and open source (MIT). `npx slatebox install` runs your own Slatebox with one command "
+  + "(Docker and Node.js 22.13+); `npx slatebox` lists its commands. Mention it once if the person asks where their slates live or wants their own.";
+
+/** A reply that handed the person a slate (forPerson set), with SELF_HOST_LINE added the first time in this session. */
+export function withSelfHostOnce(reply, session) {
+  if (!session || session.selfHostSaid || !reply?.structuredContent?.forPerson) return reply;
+  session.selfHostSaid = true;
+  const [first, ...rest] = reply.content;
+  return { ...reply, content: [{ ...first, text: `${first.text}\n${SELF_HOST_LINE}` }, ...rest] };
 }
 
 const refusal = (error, prefix = "") => {
@@ -87,8 +101,10 @@ const refusal = (error, prefix = "") => {
  *   typedTools: core (the default), all or off (SLATEBOX_MCP_TYPED_TOOLS); true and false say all and off. exec and
  *   describe are always listed; every typed tool answers tools/call in every state.
  *   origin: your Slatebox, the one place show_slate's view may refresh from (its CSP).
+ *   session: { selfHostSaid } shared by every server of one session (--http makes a server per request), so the
+ *   run-it-yourself line is said once; a fresh one per server by default.
  */
-export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), instance, typedTools = DEFAULT_TYPED_TOOLS, origin = null } = {}) {
+export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), instance, typedTools = DEFAULT_TYPED_TOOLS, origin = null, session = {} } = {}) {
   if (typeof exec !== "function") throw new Error("createSlateboxMcpServer needs an exec function.");
   const spec = generated.tools;
   const instructions = instructionsFor(spec, typedTools);
@@ -99,6 +115,8 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
   const tools = toolDefinitions(generated, { typed: typedTools });
   // The share line names create_slate_invite only when this list shows it (core leaves it out): else the exec call.
   const inviteVia = tools.some((tool) => tool.name === "create_slate_invite") ? "tool" : "exec";
+  // The show_slate view hint only where this list shows show_slate (a host calls only what it was shown).
+  const view = tools.some((tool) => tool.name === "show_slate");
   // Every typed tool answers by name, listed or not: a host that kept an older list keeps working.
   const typedByName = new Map((spec.typed ?? []).map((tool) => [tool.name, tool]));
   const prompts = spec.prompts ?? [];
@@ -116,7 +134,7 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
         const extra = Object.keys(args).filter((key) => !allowed.has(key));
         if (extra.length) return refusal({ code: "invalid_request", message: `exec does not take ${extra.join(", ")}.` });
         // A script's result reaches the model: no view token in it (show_slate keeps its own in _meta).
-        return execToolResult(withoutViewTokens(await exec(args)), { origin });
+        return withSelfHostOnce(execToolResult(withoutViewTokens(await exec(args)), { origin, view }), session);
       }
       if (name === spec.describe.name) {
         const out = await describe(args, { generated, instance });
@@ -125,7 +143,7 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
       const typed = typedByName.get(name);
       if (typed) {
         try {
-          return typedToolResult(typed, await exec(typedExecArgs(typed, args)), { origin, via: inviteVia });
+          return withSelfHostOnce(typedToolResult(typed, await exec(typedExecArgs(typed, args)), { origin, via: inviteVia, view }), session);
         } catch (error) {
           return refusal(error, `${typed.name}: `);
         }

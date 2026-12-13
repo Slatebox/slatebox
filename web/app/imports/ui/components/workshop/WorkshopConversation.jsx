@@ -43,7 +43,7 @@ import { markAgentKept } from '../GuestSaveNudge'
 // router and cards as the slate's own Ask Slatebox, read before any board edit or drawing (chat-intents/route.mjs).
 import { createIntentRouter } from '../../../api/client/chatIntentRoute'
 import { storedRouted } from '../../../api/common/chat-intents/route.mjs'
-import { storedIntent } from '../../../api/common/chat-intents/index.mjs'
+import { slateAgentsForIntents, storedIntent } from '../../../api/common/chat-intents/index.mjs'
 import { facilitationContext } from '../../../api/client/chatFacilitation.js'
 import RoutedIntentCard, { useCardHost } from '../chat-cards/RoutedIntentCard.jsx'
 import { revealSuggestion } from '../AgentPresenceListener'
@@ -466,7 +466,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       try {
         // the board's own sentences first load, so a slate control the board reads itself ("turn on the grid") stays the board's
         await loadGrammar()
-        const routed = await intentRouter.current.route(said, { board: model, boardOwns: boardReads })
+        const routed = await intentRouter.current.route(said, { board: model, boardOwns: boardReads, onSlate: slateAgentsForIntents(agents) })
         if (routed) {
           setRequest('')
           const out = await intentRouter.current.answer(routed, { typed: !byAgent, session: cardHost.session, context: routedContext })

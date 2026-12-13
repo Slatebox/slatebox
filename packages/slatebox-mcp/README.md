@@ -25,6 +25,18 @@ The hosted server also answers at `/mcp/apps` (for example `https://app.slatebox
 
 Integration work is conversational too. With a token, the server asks your Slatebox what it serves at start (`GET /api/v1/client.json`, a public read that never carries the token) and lists those tools as well: connecting a tool, importing from Canva, Save to, recipes and Live, wherever your Slatebox runs them. The agent asks for a connect link and the person approves: sign-in, consent and outward writes are always the person's click. See [Do everything by conversation](https://github.com/Slatebox/slatebox/blob/main/docs/conversation.md).
 
+**Every result that saves a slate hands the person the link.** A tool call or `exec` run that saves a change ends its text with the slate's address, a line telling the agent to put it in its reply, the `show_slate` call that draws the slate in the conversation (where the host lists `show_slate` and shows views), and one line on inviting the team. The same are in `structuredContent.forPerson` (`open`, `say`, `view`, `share`). The hosted `/mcp` answers the same way.
+
+## Run Slatebox yourself
+
+Slatebox is free and open source (MIT), and it runs on your own machine or server with one command:
+
+```sh
+npx slatebox install
+```
+
+It asks a few short questions, shows a plan of everything it will write and run, and installs once you say yes. It needs Docker and Node.js 22.13 or newer. Plain `npx slatebox` lists the other commands (`status`, `backup`, `upgrade`, `uninstall`). With plain Docker instead: `docker run -d --name slatebox -p 7070:7070 -v slatebox-data:/data ghcr.io/slatebox/slatebox`, then `docker exec slatebox slatebox setup-link` for the first admin. Then point this package at it with `SLATEBOX_BASE_URL`. The first result in a session that hands the person a slate says this once, in one line, so an agent can pass it on when the person asks where their slates live.
+
 ## Use it from Codex or the Slatebox plugin
 
 For drawing slates from a chat, without scripts, use the [Slatebox plugin](https://github.com/Slatebox/slatebox-plugin) for Claude, ChatGPT and Codex. It connects to the hosted directory server at `https://app.slatebox.com/mcp/apps` (26 typed slate tools, OAuth sign-in) and adds skills for mind maps, flowcharts, project plans, smart boards and presentations. In Codex, `codex plugin marketplace add Slatebox/slatebox-plugin`, `codex plugin add slatebox@slatebox`, then `codex mcp login slatebox` to sign in. Use this package, or `https://app.slatebox.com/mcp`, when the agent should also run `exec` scripts.

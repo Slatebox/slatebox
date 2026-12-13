@@ -5,7 +5,7 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { loadGenerated } from "../src/generated.js";
-import { createSlateboxMcpServer, execToolResult } from "../src/server.js";
+import { SELF_HOST_LINE, createSlateboxMcpServer, execToolResult, withSelfHostOnce } from "../src/server.js";
 import * as local from "../src/typed-tools.js";
 
 const hosted = await import(new URL("../../../web/app/server/actions/agent-surface.mjs", import.meta.url));
@@ -71,4 +71,74 @@ test("with every typed tool listed, a typed tool's share line names create_slate
   assert.ok(listed.includes("create_slate_invite"));
   const typed = await client.callTool({ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } });
   assert.match(typed.content[0].text, /share: Offer to bring their team in: create_slate_invite/);
+});
+
+// mcp-to-people (2026-12-13): 577 MCP calls in 7 days, and people opened none of the agent-made slates. Every saved
+// result says to put the link in the reply and how to draw it with show_slate; the first one in a session says once
+// how to run Slatebox yourself.
+const connected = async (t, options) => {
+  const server = createSlateboxMcpServer({ generated, origin: ORIGIN, ...options });
+  const client = new Client({ name: "for-person-test", version: "1.0.0" });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  await client.connect(clientSide);
+  t.after(async () => { await client.close(); await server.close(); });
+  return client;
+};
+
+test("a saved result tells the agent to give the link and names show_slate's view of that slate", async (t) => {
+  const client = await connected(t, { exec: async () => saved({ shareId: "a1", revision: 3 }, "slates.applyOperations") });
+  for (const call of [
+    { name: "exec", arguments: { intent: "Edit", code: "return 1" } },
+    { name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } },
+  ]) {
+    const reply = await client.callTool(call);
+    assert.equal(reply.structuredContent.forPerson.say, local.PERSON_SAY, call.name);
+    assert.deepEqual(reply.structuredContent.forPerson.view, { tool: "show_slate", arguments: { shareId: "a1" } }, call.name);
+    assert.match(reply.content[0].text, /\nsay: Give the person this link in your reply, so they can open the slate and work on it\.\n/, call.name);
+    assert.match(reply.content[0].text, /\nview: call show_slate with shareId "a1" to draw the slate here/, call.name);
+  }
+});
+
+test("with typed tools off, show_slate is not listed: the link and the say line, no view hint", async (t) => {
+  const client = await connected(t, { exec: async () => saved({ shareId: "a1", revision: 3 }, "slates.applyOperations"), typedTools: "off" });
+  assert.ok(!(await client.listTools()).tools.some((tool) => tool.name === "show_slate"));
+  const reply = await client.callTool({ name: "exec", arguments: { intent: "Edit", code: "return 1" } });
+  assert.deepEqual(reply.structuredContent.forPerson.open, [`${ORIGIN}/canvas/a1`]);
+  assert.equal(reply.structuredContent.forPerson.view, undefined);
+  assert.match(reply.content[0].text, /\nsay: Give the person this link/);
+  assert.doesNotMatch(reply.content[0].text, /show_slate/);
+});
+
+test("the first result that hands the person a slate says once how to run Slatebox yourself; reads and refusals never do", async (t) => {
+  let output = saved({ shareId: "a1" }, "slates.get", null);
+  const session = {};
+  const client = await connected(t, { exec: async () => output, session });
+  const read = await client.callTool({ name: "exec", arguments: { intent: "Read", code: "return 1" } });
+  assert.doesNotMatch(read.content[0].text, /npx slatebox/, "a read hands the person nothing: not yet");
+  output = saved({ shareId: "a1", revision: 2 }, "slates.applyOperations");
+  const first = await client.callTool({ name: "exec", arguments: { intent: "Edit", code: "return 1" } });
+  assert.ok(first.content[0].text.endsWith(SELF_HOST_LINE), "said after the result, once");
+  assert.match(SELF_HOST_LINE, /free and open source \(MIT\)\. `npx slatebox install` runs your own Slatebox with one command/);
+  assert.match(SELF_HOST_LINE, /`npx slatebox` lists its commands/);
+  assert.equal(session.selfHostSaid, true);
+  const second = await client.callTool({ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } });
+  assert.doesNotMatch(second.content[0].text, /npx slatebox/, "never twice in a session");
+  // --http makes a server per request with the same session: still said once
+  const again = await connected(t, { exec: async () => output, session });
+  assert.doesNotMatch((await again.callTool({ name: "exec", arguments: { intent: "Edit", code: "return 1" } })).content[0].text, /npx slatebox/);
+  // a fresh session hears it once
+  const fresh = await connected(t, { exec: async () => output });
+  assert.match((await fresh.callTool({ name: "exec", arguments: { intent: "Edit", code: "return 1" } })).content[0].text, /npx slatebox install/);
+  // a refusal or a failed run never carries it
+  assert.equal(withSelfHostOnce({ content: [{ type: "text", text: "x" }], isError: true }, {}).content[0].text, "x");
+});
+
+test("the README says how to run Slatebox yourself: npx slatebox install, npx slatebox, and the one docker run", async () => {
+  const { readFileSync } = await import("node:fs");
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  assert.match(readme, /## Run Slatebox yourself/);
+  assert.match(readme, /npx slatebox install/);
+  assert.match(readme, /docker run -d --name slatebox -p 7070:7070 -v slatebox-data:\/data ghcr\.io\/slatebox\/slatebox/);
+  assert.match(readme, /show_slate/);
 });

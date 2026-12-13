@@ -27,7 +27,7 @@ export function createIntentRouter({ shareId }) {
     return vendorsRead
   }
   return {
-    async route(message, { board = null, boardOwns = null } = {}) {
+    async route(message, { board = null, boardOwns = null, onSlate = [] } = {}) {
       const found = routeNeedsVendors(message) ? await vendors() : []
       return routeChatIntent(message, {
         origin: Meteor.absoluteUrl(),
@@ -36,7 +36,7 @@ export function createIntentRouter({ shareId }) {
         importUnavailable: enterpriseSlots.get('chat.importUnavailable') || [],
         acceptImportCard: name => Boolean(chatCard(name)),
         rooms: roomsHere(), live: liveCanOpen(), places: enterpriseState(Meteor.settings).unlocked,
-        vendors: found, shareId, integrations: integrationsOpen(), board, boardOwns,
+        vendors: found, onSlate, shareId, integrations: integrationsOpen(), board, boardOwns,
       })
     },
     async answer(routed, { typed = true, session, context }) {

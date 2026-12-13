@@ -315,3 +315,26 @@ test('the chat card for an agent goes when the agent is removed from the slate, 
   assert.match(chat, /const removed = \[\.\.\.removedHere, \.\.\.removedAgentCards\(userId\)\]/)
   assert.match(chat, /useAtomValue\(rosterExtrasAtom\)/)
 })
+
+// r2w4-1213 walk B: an agent invited after Ask Slatebox opened never showed its "Show <agent> in your menus?" card until
+// a reload (places.suggested was read once, when the chat mounted). The roster gaining an integration reads it again.
+test('the menus card is read again when an agent joins the slate after the chat opened, never twice on mount', async () => {
+  const { rosterGained } = await import('../enterprise/common/custom-places.mjs')
+  assert.equal(rosterGained(null, ['i-walk']), false, 'the mount reads it already')
+  assert.equal(rosterGained([], ['i-walk']), true, 'invited after the chat opened')
+  assert.equal(rosterGained(['i-walk'], ['i-walk', 'i-deep']), true)
+  assert.equal(rosterGained(['i-walk', 'i-deep'], ['i-walk']), false, 'one leaving is not new')
+  assert.equal(rosterGained(['i-walk'], ['i-walk']), false)
+  assert.equal(rosterGained([], [null, '']), false)
+  const wrappers = read('enterprise/client/places/CustomPlaces.jsx')
+  const chat = wrappers.slice(wrappers.indexOf('export function ChatPlaceSuggestions('), wrappers.indexOf('export function IntegrationPlaces('))
+  assert.match(chat, /const \[all, setServers, readSuggested\] = useSuggested\(\{ pending: true \}\)/)
+  assert.match(chat, /if \(rosterGained\(rosterSeen\.current, onRoster\)\) readSuggested\(\)\s*rosterSeen\.current = onRoster/)
+  // the chat's agents carry their connection, so "remove <agent>" can take one off (chat-intents/connect.mjs)
+  const agents = read('enterprise/client/AgentsOnSlate.jsx')
+  assert.match(agents, /connectionId: c\._id,\s*integrationId: c\.integrationId \|\| null,\s*removable: Boolean\(c\.removable\),/)
+  const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
+  assert.match(native, /matchChatIntent\(message,\{vendors,onSlate:slateAgentsForIntents\(agents\),shareId,integrations:integrationsOpen\}\)/)
+  const board = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
+  assert.match(board, /onSlate: slateAgentsForIntents\(agents\)/)
+})

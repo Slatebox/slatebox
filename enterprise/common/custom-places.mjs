@@ -148,6 +148,18 @@ export function placeCardsShown(servers, removed = [], roster = []) {
   return gone.size ? list.filter((server) => !gone.has(server?.integrationId)) : list
 }
 
+/**
+ * Whether the slate's roster gained an integration since it was last read (ids before, ids now): an agent invited after
+ * Ask Slatebox opened, so its "Show <agent> in your menus?" card is read again without a reload (r2w4-1213 walk B: the
+ * chat read places.suggested once, when it mounted, before the first invite). The first read (before null) is the
+ * mount's own, never a second one.
+ */
+export function rosterGained(before, now) {
+  if (!Array.isArray(before)) return false
+  const had = new Set(before)
+  return (Array.isArray(now) ? now : []).some((id) => id && !had.has(id))
+}
+
 /** The confirm card's words for one server's pending suggestions. */
 export function confirmWords(name, pending) {
   const who = String(name || 'This agent').replace(/\s+/g, ' ').trim().slice(0, 40)

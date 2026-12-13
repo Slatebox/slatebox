@@ -95,7 +95,9 @@ export async function startMcp(argv = [], io = {}) {
   const exec = createExec({ baseUrl, token, generated: served });
   const instance = client.instance?.describe ? () => client.instance.describe({}) : undefined;
   // asked: the state a --http request names in its address (/mcp?tools=all), else this server's.
-  const createServerForRequest = (asked) => createSlateboxMcpServer({ exec, generated: served, instance, typedTools: asked || typedTools, origin: baseUrl });
+  // One session for this process: the run-it-yourself line is said once, not on every --http request's server.
+  const session = {};
+  const createServerForRequest = (asked) => createSlateboxMcpServer({ exec, generated: served, instance, typedTools: asked || typedTools, origin: baseUrl, session });
   if (!values.http) {
     if (values.port !== undefined || values.host !== undefined) throw new UsageError("--port and --host go with --http.");
     await createServerForRequest().connect(new StdioServerTransport());
