@@ -10,7 +10,7 @@ const method = {}
 
 // The opposite color, '#rrggbb' in and out: each channel flipped (255 - value). It used to be handed '#rrggbb' and parse
 // '0x1#rrggbb', which is no number, so the shades always ended at black.
-export function invertHex(hex) {
+function invertHex(hex) {
   const digits = String(hex ?? '').replace(/^#/, '')
   if (!/^[0-9a-f]{6}$/i.test(digits)) return '#000000'
   return `#${(Number.parseInt(digits, 16) ^ 0xffffff).toString(16).padStart(6, '0')}`

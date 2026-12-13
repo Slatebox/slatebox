@@ -37,14 +37,11 @@ test('shades: 18 colors from the base, through tinygradient', async () => {
   assert.ok(!out.includes('#000000'), 'no shade of a coral base is black')
 })
 
-test('invertHex flips each channel of a #rrggbb color (with or without the #); anything else is black', async () => {
-  const { invertHex } = await import('../web/app/server/methods/colors.js')
-  assert.equal(invertHex('#FF6F61'), '#00909e')
-  assert.equal(invertHex('ffffff'), '#000000')
-  assert.equal(invertHex('#000000'), '#ffffff')
-  assert.equal(invertHex('#0000ff'), '#ffff00')
-  assert.equal(invertHex('#fff'), '#000000')
-  assert.equal(invertHex(undefined), '#000000')
+test('the far stop flips each channel of the base: white to black, black to white, blue to yellow', async () => {
+  assert.equal((await palette({ type: 'shades', base: '#ffffff' }))[17], '#000000')
+  assert.equal((await palette({ type: 'shades', base: '#000000' }))[17], '#ffffff')
+  assert.equal((await palette({ type: 'shades', base: '#0000ff' }))[17], '#ffff00')
+  assert.equal((await palette({ type: 'shades', base: '#0f0' }))[17], '#ff00ff', 'a short hex base reads as tinycolor reads it')
 })
 
 test('shades with no base start from one of the house colors', async () => {

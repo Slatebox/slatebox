@@ -23,5 +23,5 @@ export async function iconPacksSelector(fetch, { userId, orgId = null, max = ICO
   const ownRows = await fetch(own, { fields: { _id: 1 }, sort: { name: 1 }, limit: max })
   const room = Math.max(0, max - ownRows.length)
   const others = room ? await fetch({ $and: [visible, { userId: { $ne: userId } }] }, { fields: { _id: 1 }, sort: { name: 1 }, limit: room }) : []
-  return { $or: [own, { _id: { $in: others.map((row) => row._id) } }] }
+  return { $or: [own, { _id: { $in: others.map(({ _id: id }) => id) } }] }
 }

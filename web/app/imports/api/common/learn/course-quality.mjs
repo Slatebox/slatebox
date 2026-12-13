@@ -757,10 +757,11 @@ export function quickScreensItem(script, { compiled = null, path = [], eraCheckQ
   const byId = new Map(steps.map((s) => [s.id, s]))
   const tour = measured ? quickTour({ ...compiled.tour, quick: ids }, script) : null
   const finale = steps.some((s) => s.kind === 'finale') ? 1 : 0
-  const screens = tour ? tour.steps.length : 1 + finale + ids.reduce((sum, id) => {
+  const screensOf = (id) => {
     const step = byId.get(id)
-    return sum + (step?.kind === 'eraCheck' ? Math.max(1, questionsOf(step, eraCheckQuestions)) : 1)
-  }, 0)
+    return step?.kind === 'eraCheck' ? Math.max(1, questionsOf(step, eraCheckQuestions)) : 1
+  }
+  const screens = tour ? tour.steps.length : 1 + finale + ids.reduce((sum, id) => sum + screensOf(id), 0)
   const pass = screens <= QUICK_LIMITS.screens
   return {
     id: 'quick-screens', label, pass, severity,
