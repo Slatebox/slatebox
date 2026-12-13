@@ -8,7 +8,7 @@
 // own sign-in in the person's window (personOnly), and an agent gets the link to hand the person
 // (integrations.connectLink, get_connect_link), never a way to consent for them. Disconnecting
 // confirms first (confirm: true).
-import { foldName, resolveVendor } from './words.mjs'
+import { cleanRequest, foldName, resolveVendor } from './words.mjs'
 
 // "connect to PostHog", "set up Slack", "link my GitHub account", "hook up Canva", "connect Slatebox to Linear",
 // "sign into GitHub", "hook PostHog up", "get PostHog connected"
@@ -84,6 +84,75 @@ const slateAgentArgs = (agent) => ({
   from: 'slate',
 })
 
+// Words a reply quotes back: the name as typed, trimmed, without "the", "my" or a trailing "agent".
+const quoted = (phrase) => {
+  let words = String(phrase ?? '').trim()
+  for (let i = 0; i < 3; i += 1) {
+    const next = words.replace(/^(?:the|my|our|a|an)\s+/i, '').replace(/\s+(?:agent|integration|connection|mcp(?:\s+server)?|server)$/i, '').trim()
+    if (next === words) break
+    words = next
+  }
+  return words.slice(0, 60)
+}
+const nameList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+// A name typed as a name past its first letter ("DeepWiki", "Walk Ideas", "Context7"): "remove Blue box" is not one.
+const NAMED = /[A-Z0-9]/
+
+/**
+ * A request to take an agent off this slate that names none here, answered in plain words instead of a drawing
+ * (growth-1213 walk: a bare "remove DeepWiki" after it had gone drew an empty preview). → { say } or null (the message
+ * goes on). Read in Ask Slatebox after matchChatIntent found no card.
+ *   agentsHere  every agent invited to this slate (askableAgentsAtom: { name, removable }), listed in the reply
+ *   vendors     the gallery's cards: a vendor's name is an agent's name
+ *   noteTexts   the slate's note texts, or null when unknown: a bare "remove X" whose X is written on a note is the
+ *               note's (the drawing removes it), so it is never answered here
+ * X must be a name: a vendor's, typed as one past its first letter, said as "the X agent", or capitalized with "from
+ * this slate" / "off this slate" ("take the notes off this slate" stays the drawing's). A bare "remove X", "drop X" or
+ * "take X off" is read only when the notes are known, and never when a note on the slate says X.
+ */
+export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts = null } = {}) {
+  const clean = cleanRequest(text)
+  if (!clean) return null
+  const found = DISCONNECT.exec(clean) || REMOVE.exec(clean)
+  const takeOff = TAKE_OFF.exec(clean)
+  const bare = !found && !takeOff ? BARE_REMOVE.exec(clean) : null
+  const fromSlate = /^(?:this\s+slate|here)$/i.test(found?.[2] || '')
+  // "disconnect X", "remove X from my account", "remove the X integration": the account's, never this slate's
+  if (found && !fromSlate) return null
+  const phrase = found ? found[1] : takeOff ? takeOff[1] : bare ? bare[1] : null
+  const name = quoted(phrase)
+  if (foldName(name).length < 2 || name.split(/\s+/).length > 5) return null
+  const here = (Array.isArray(agentsHere) ? agentsHere : []).filter((a) => a && typeof a.name === 'string' && a.name.trim())
+  const named = resolveVendor(name, here.map((a, i) => ({ id: `here${i}`, name: a.name })))
+  if (named) {
+    const agent = here[Number(named.id.slice(4))]
+    // here, and this person may remove it: the Remove card (the disconnect row) answers, not these words
+    if (agent.removable) return null
+    return { say: `${agent.name} is on this slate, but only the person who invited it or the slate's owner can remove it.` }
+  }
+  const vendor = resolveVendor(name, vendors)
+  const agentWord = /\s+agent$/i.test(String(phrase))
+  const slateWords = fromSlate || Boolean(takeOff?.[2])
+  // a name: a vendor's, typed as one ("DeepWiki", "Walk Ideas"), said as an agent, or capitalized with "this slate"
+  const aName = Boolean(vendor) || NAMED.test(name.slice(1)) || agentWord || (slateWords && /^[A-Z]/.test(name))
+  if (!aName) return null
+  // a bare "remove X" is read only where the notes are known (a note may say X)
+  if (!slateWords && !agentWord && !Array.isArray(noteTexts)) return null
+  // a note that says it is what the words mean ("take Risks off this slate" with a Risks note): the drawing removes it
+  const folded = foldName(name)
+  if (Array.isArray(noteTexts) && noteTexts.some((t) => foldName(t).includes(folded))) return null
+  const shown = vendor?.name || name
+  const names = [...new Set(here.map((a) => a.name.trim()))]
+  return { say: `${shown} isn't on this slate.${names.length ? ` Agents on it: ${nameList(names)}.` : ' No agents are on it.'}` }
+}
+
+/** The note texts of a slate (its JSON, or the live engine's v2 slate) for notOnSlateReply. */
+export function slateNoteTexts(slate) {
+  const nodes = Array.isArray(slate?.nodes) ? slate.nodes : Array.isArray(slate?.nodes?.allNodes) ? slate.nodes.allNodes : null
+  if (!nodes) return null
+  return nodes.map((node) => String(node?.options?.text ?? node?.text ?? '')).filter(Boolean)
+}
+
 const vendorArgs = (card) => ({ cardId: card.id, vendor: card.name || card.id })
 
 export const CONNECT_ROWS = Object.freeze([
@@ -128,6 +197,9 @@ export const CONNECT_ROWS = Object.freeze([
       const slateWords = found ? (fromSlate ? found[1] : null) : takeOff ? takeOff[1] : bare ? bare[1] : null
       const agent = slateWords && resolveSlateAgent(slateWords, ctx?.onSlate)
       if (agent) return { args: slateAgentArgs(agent), actionId: 'connectors.disconnect' }
+      // Ask Slatebox hands every agent here (ctx.agentsHere): a take-off naming none this person may remove is answered in
+      // words (notOnSlateReply), never a Remove card for an agent that is not here
+      if ((takeOff || (found && fromSlate)) && Array.isArray(ctx?.agentsHere)) return null
       if (takeOff) {
         const card = resolveVendor(takeOff[1], ctx?.vendors)
         return card ? { args: { ...vendorArgs(card), from: 'slate' }, actionId: 'connectors.disconnect' } : null

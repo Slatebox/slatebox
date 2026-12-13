@@ -33,7 +33,7 @@ import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {DOC_QUESTIONS,GOAL_ANSWER_MAX,goalMessage,infographicStartChipHere,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
-import {guestIntentRefusal,intentReply,matchChatIntent,needsVendors,slateAgentsForIntents,storedIntent} from '../../api/common/chat-intents/index.mjs'
+import {guestIntentRefusal,intentReply,matchChatIntent,needsVendors,notOnSlateReply,slateAgentsForIntents,slateNoteTexts,storedIntent} from '../../api/common/chat-intents/index.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import {routeImport} from '../../api/common/chat-intents/route.mjs'
 import {matchAgentConnect} from '../../api/common/chat-intents/agent-connect.mjs'
@@ -405,7 +405,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const vendors=!made && needsVendors(message) ? await chatVendors() : []
       if(turn!==asked.current) return
       // The agents invited here, gallery and custom MCP alike: "remove Walk Ideas", "take DeepWiki off this slate".
-      const intent=made ? null : matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),shareId,integrations:integrationsOpen})
+      const intent=made ? null : matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,shareId,integrations:integrationsOpen})
       // A guest asking for what only a member gets (a course from this slate): Save your work, never a card that ends at a
       // refusal; the request runs again once they have saved (useRerunWhenSaved).
       const guestAsk=guestIntentRefusal(intent,Meteor.user()?.isAnonymous===true)
@@ -418,6 +418,13 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         const reply=intentReply(intent)
         remember({id,message,reply,attach:{type:'intent',intent:storedIntent(intent)}})
         return replyAnswer(reply)
+      }
+      // "remove DeepWiki" or "take X off this slate" naming no agent here: said in plain words (with the agents that are
+      // here), never an empty drawing preview. A note that says X is the drawing's to remove.
+      const absent=made ? null : notOnSlateReply(message,{vendors,agentsHere:agents,noteTexts:slateNoteTexts({nodes:(()=>{try {return JSON.parse(readNodes())} catch {return null}})()})})
+      if(absent) {
+        remember({id,message,reply:absent.say})
+        return replyAnswer(absent.say)
       }
       // The library reads "Add a retro" and answers "what can I add?" here, with no AI call.
       const lib=await libraryModule().catch(()=>null)
