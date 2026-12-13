@@ -8,9 +8,12 @@ import CONSTANTS from '../../imports/api/common/constants'
 
 const method = {}
 
-// gratuitous theft: https://stackoverflow.com/questions/35969656/how-can-i-generate-the-opposite-color-according-to-current-color
-function invertHex(hex) {
-  return (Number(`0x1${hex}`) ^ 0xffffff).toString(16).substr(1).toUpperCase()
+// The opposite color, '#rrggbb' in and out: each channel flipped (255 - value). It used to be handed '#rrggbb' and parse
+// '0x1#rrggbb', which is no number, so the shades always ended at black.
+export function invertHex(hex) {
+  const digits = String(hex ?? '').replace(/^#/, '')
+  if (!/^[0-9a-f]{6}$/i.test(digits)) return '#000000'
+  return `#${(Number.parseInt(digits, 16) ^ 0xffffff).toString(16).padStart(6, '0')}`
 }
 
 // The stops go in as strings, not tinycolor objects. tinycolor2 ships a CommonJS and an ES module copy, and which one

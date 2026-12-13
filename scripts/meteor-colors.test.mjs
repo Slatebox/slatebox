@@ -30,10 +30,21 @@ test('shades: 18 colors from the base, through tinygradient', async () => {
   for (const c of out) assert.match(c, HEX)
   assert.equal(out[0], '#ff6f61')
   // The steps the gradient lays down today (base to its far stop), pinned so a change in the library shows.
-  assert.deepEqual(out.slice(0, 4), ['#ff6f61', '#f0685b', '#e16256', '#d25b50'])
-  // Today the far stop reads as black: invertHex is handed '#rrggbb' and returns no color. A deliberate change
-  // to the far stop updates this line.
-  assert.equal(out[17], '#000000')
+  assert.deepEqual(out.slice(0, 4), ['#ff6f61', '#f07165', '#e17368', '#d2756c'])
+  // The far stop is the base's opposite color (each channel 255 - value), not black: invertHex once parsed '0x1#rrggbb',
+  // no number, so every shade ran down to #000000.
+  assert.equal(out[17], '#00909e')
+  assert.ok(!out.includes('#000000'), 'no shade of a coral base is black')
+})
+
+test('invertHex flips each channel of a #rrggbb color (with or without the #); anything else is black', async () => {
+  const { invertHex } = await import('../web/app/server/methods/colors.js')
+  assert.equal(invertHex('#FF6F61'), '#00909e')
+  assert.equal(invertHex('ffffff'), '#000000')
+  assert.equal(invertHex('#000000'), '#ffffff')
+  assert.equal(invertHex('#0000ff'), '#ffff00')
+  assert.equal(invertHex('#fff'), '#000000')
+  assert.equal(invertHex(undefined), '#000000')
 })
 
 test('shades with no base start from one of the house colors', async () => {
