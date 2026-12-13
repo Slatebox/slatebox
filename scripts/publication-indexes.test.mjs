@@ -19,7 +19,7 @@ const PUBLICATION_READS = {
   'CONSTANTS.publications.tags': { none: 'the seeded tag catalog (a few dozen rows)' },
   'CONSTANTS.publications.aiContent': [['aiContent', ['aid']], ['aiContent', ['aid', 'aiDerived']]],
   'CONSTANTS.publications.slateOperationRuns': [['slateOperationRuns', ['slateShareId'], 'revision'], ['slateOperationRuns', ['slateShareId'], 'createdAt']],
-  'CONSTANTS.publications.iconPacks': { none: 'icon pack headers (icons left out), a few rows, limit 500' },
+  'CONSTANTS.publications.iconPacks': { none: 'icon pack headers (icons left out), a few rows: their own first, then others by name, 500 in all' },
   null: { none: 'the signed-in account, by _id' },
   'CONSTANTS.publications.users.me': { none: 'by _id' },
   'CONSTANTS.publications.shareableSlate': { none: 'by _id' },
