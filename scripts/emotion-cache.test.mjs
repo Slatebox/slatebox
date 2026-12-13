@@ -104,11 +104,14 @@ test('the app renders through the copy, with Emotion\'s default key', () => {
 // Edges C9 (2026-12-13): the Confirm dialog mounts its own React root (Confirm.create, at import), outside the app's
 // CacheProvider, so it made Emotion's default cache: a second <style data-emotion="css"> tag and stylis through Meteor's
 // live bindings. Every root takes the one cache now.
-test('the app\'s cache is made once; every React root (the app and the Confirm dialog) renders through that same cache', async () => {
+test('the app\'s cache is made once, with Emotion\'s default key', async () => {
   const { default: appEmotionCache } = await import('../web/app/imports/ui/common/appEmotionCache.mjs')
   const first = appEmotionCache()
   assert.equal(first.key, 'css')
   assert.equal(appEmotionCache(), first, 'one cache, not one per caller')
+})
+
+test('every React root (the app and the Confirm dialog) renders through that same cache', () => {
   const roots = []
   const walk = (dir) => {
     for (const name of readdirSync(dir, { withFileTypes: true })) {
