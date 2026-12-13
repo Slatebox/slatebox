@@ -3,7 +3,10 @@
 // fetched together at start (client/canvas-prefetch.js), and code no first slate needs (the enterprise chunk,
 // client/enterprise.js) waits until the slate has drawn, so it never shares a slow link with the canvas. The library,
 // an item's page and /courses wait for their own page the same way (page-drawn.mjs).
-import { hasServerPage, pageDrawn } from './page-drawn.mjs'
+import { hasCourseShell, hasServerPage, pageDrawn } from './page-drawn.mjs'
+
+/** How long the enterprise chunk waits after a course's first stop is drawn, unless the learner acts first (ms). */
+export const COURSE_QUIET_MS = 20000
 import { homeStart } from '../common/home-start.mjs'
 
 // Pages that open a slate: /new (and /start, /canvas/new, which lead there) and /canvas/<id>.
@@ -74,7 +77,7 @@ export function prefetchSlateChunks(mod, chunks = SLATE_CHUNKS) {
  * @param {Window} win
  * @param {() => void} run
  */
-export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeout = 3000, notes = 50, settle = 6000 } = {}) {
+export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeout = 3000, notes = 50, settle = 6000, courseQuiet = COURSE_QUIET_MS } = {}) {
   let done = false
   let timer = null
   const presses = ['keydown', 'pointerdown']
@@ -110,10 +113,15 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
   // enterprise slot ("Turn a call into a slate"): waiting there would pop that card in later and push the jobs down.
   const picking = () => Boolean(win.document?.querySelector?.('[data-start-talk]'))
   const started = Date.now()
+  // A course's player (its first stop served in the HTML: page-drawn.mjs hasCourseShell) needs nothing of the chunk: once
+  // the stop is drawn the chunk waits on for the learner's first key or press, or `courseQuiet` ms, so its evaluation
+  // never lands among the course's own first tasks.
+  const course = serverPage && hasCourseShell(win.document)
   const poll = () => {
     timer = null
     if (done) return
-    if ((serverPage ? pageDrawn(win.document) : drawn() || picking()) || Date.now() - started >= wait) idle()
+    if (course && pageDrawn(win.document)) timer = win.setTimeout(idle, courseQuiet)
+    else if ((serverPage ? pageDrawn(win.document) : drawn() || picking()) || Date.now() - started >= wait) idle()
     else timer = win.setTimeout(poll, every)
   }
   for (const type of presses) win.addEventListener?.(type, early, true)

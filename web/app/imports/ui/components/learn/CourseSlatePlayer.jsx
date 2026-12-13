@@ -74,6 +74,8 @@ import BoardKeys from './BoardKeys'
 import useCourseBar from './useCourseBar'
 import useComponentTaking from './useComponentTaking'
 import MadeWithSlatebox from '../MadeWithSlatebox'
+import { markPageDrawn } from '../../../api/client/page-drawn.mjs'
+import { courseShellUp } from '../../../api/client/course-shell.mjs'
 
 // The delight kit loads the first time something celebrates, never with the page.
 const cheer = (event) => import('../../delight').then(({ playDelight }) => playDelight(delightFor('course', event), { reason: event })).catch(() => {})
@@ -129,6 +131,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const hostRef = useRef(null)
   const presenter = useRef(null)
   const [mounted, setMounted] = useState(null)
+  // the course's first stop came in the page's HTML (server/first-load/course-shell.mjs) and is still up
+  const shellUp = courseShellUp()
   const [failed, setFailed] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const barHeightRef = useRef(0)
@@ -478,6 +482,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         host, Slatebox, slateJSON, deck, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
         onStep: (event) => {
           courseRef.current.onStep(event)
+          // the first stop has landed: the server's own first stop (course-shell.mjs) gives way to it (page-drawn.mjs)
+          if (!event.flying) markPageDrawn()
           if (!event.flying) { if (!recalling) onPlace?.(event.step); markClaims(); landed(event.step); readSoon.current() }
           setClaimSaid(null)
         },
@@ -532,6 +538,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     })().catch((error) => {
       console.error('The course could not be drawn:', error)
       if (alive) setFailed(true)
+      // the reason shows, never the server's stop over it
+      markPageDrawn()
     })
     return () => {
       alive = false
@@ -870,6 +878,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} top={barHeight + (strip ? stripHeight : 0)} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
       )}
       {/* the Slatebox mark on the course's own ground until the first stop is drawn (under the course bar: Close works) */}
+      {/* (none of it while the server's first stop is up: that stays the page until the stop below has landed) */}
+      {!shellUp && (<>
       {!mounted && !failed && <PlayLoading label="Loading course" bg={palette.bg} ink={palette.ink} fixed={false} />}
       {/* over it, the course's poster: its title and length (course-opening.mjs posterFacts), never an empty wait */}
       {!mounted && !failed && (
@@ -879,6 +889,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
             ...(quickRun && { count: groupedCount(tour.steps), index: groupedPlace(tour.steps, course.index).index }) })}
           bg={palette.bg} ink={palette.ink} accent={palette.accent} muted={palette.muted} fixed={false} />
       )}
+      </>)}
       {failed && (
         <Box role="alert" sx={{ position: 'absolute', top: barHeight + 24, left: '50%', transform: 'translateX(-50%)', zIndex: 7, px: 2, py: 1, borderRadius: 1.5, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           This course could not be drawn just now. Close it and open it again; your place is kept.

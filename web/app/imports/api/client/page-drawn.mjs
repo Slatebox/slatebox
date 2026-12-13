@@ -1,5 +1,6 @@
 // The hand-off from the server-rendered page to the app (public pages first paint, 2026-12-11). /library,
-// /library/<slug> and /courses arrive with their words in the HTML (server/seo/library-crawl.mjs SSR_STYLE): that page
+// /library/<slug> and /courses arrive with their words in the HTML, and a course's player (/library/<slug>/play) with its
+// first stop (server/first-load/course-shell.mjs, 2026-12-13) (server/seo/library-crawl.mjs SSR_STYLE): that page
 // is what a person reads while the app downloads, and it stays on screen until the app has drawn the same page itself,
 // never only its shell or a loading skeleton. The page says so with markPageDrawn (sb-drawn on <html>, and CSS hides
 // the server's page). The enterprise chunk waits for it too on these pages (first-load.mjs afterFirstSlate), so the
@@ -11,8 +12,15 @@
 // MIT, no Meteor, no React (scripts/first-load.test.mjs).
 
 export const DRAWN_CLASS = 'sb-drawn'
-/** Whether this page arrived with the server's own page in it (#sb-ssr: /library, an item's page, /courses). */
-export const hasServerPage = (doc = globalThis.document) => Boolean(doc?.getElementById?.('sb-ssr'))
+/** The course shell's id (server/first-load/course-shell.mjs: a course's first stop in the HTML of /library/<slug>/play). */
+export const COURSE_SHELL_ID = 'sb-course'
+/** Whether this page arrived with a course's first stop in it (the course player marks it drawn once its own stop is). */
+export const hasCourseShell = (doc = globalThis.document) => Boolean(doc?.getElementById?.(COURSE_SHELL_ID))
+/**
+ * Whether this page arrived with the server's own page in it (#sb-ssr: /library, an item's page, /courses; #sb-course: a
+ * course's player).
+ */
+export const hasServerPage = (doc = globalThis.document) => Boolean(doc?.getElementById?.('sb-ssr')) || hasCourseShell(doc)
 
 const rootOf = (doc) => doc?.documentElement ?? null
 /** Whether the app has drawn this page (or handed off another way). */
@@ -26,10 +34,17 @@ export function markPageDrawn(doc = globalThis.document) {
 }
 
 /**
+ * How long the safety net waits: 12 s, or on a course's player 30 s. A course slate is a large drawing (a phone at 4x took
+ * 18 s to draw the whole of one, 2026-12-13): taking the first stop away at 12 s left the Slatebox mark in its place.
+ */
+export const HAND_OFF_MS = Object.freeze({ page: 12000, course: 30000 })
+
+/**
  * The safety net: marks the page drawn after `wait` ms whatever happens. Returns a cancel.
  * @param {{ setTimeout: Function, clearTimeout: Function, document?: Document }} win
  */
-export function handOffAfter(win, wait = 12000) {
+export function handOffAfter(win, wait = hasCourseShell(win?.document) ? HAND_OFF_MS.course : HAND_OFF_MS.page) {
   const timer = win.setTimeout(() => markPageDrawn(win.document), wait)
   return () => win.clearTimeout(timer)
 }
+

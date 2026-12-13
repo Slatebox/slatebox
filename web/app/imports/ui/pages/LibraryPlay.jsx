@@ -5,31 +5,44 @@
 // Until the first step is drawn the Slatebox tile mark waits on the player's ground (PlayLoading): here while the item
 // is read and its player's chunk loads, then in the player itself. Both players' chunks are fetched with the read, not
 // after it, and a presentation's player takes this read's answer (libraryItemRead) instead of reading the item again.
+// A course served with its first stop in the HTML (server/first-load/course-shell.mjs) is known to be a course before
+// any read: only the course player's chunk is fetched (evaluated in slices, sliced-import-meteor.js), never the
+// presentation player's, and nothing is drawn over the server's stop while it stays up (course-shell.mjs courseShellUp).
 import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { useParams } from '../router'
 import readLibraryItem from '../components/library/libraryItemRead'
 import reportLibraryDemand from '../components/library/libraryDemand'
 import { PlayLoading } from '../components/SlateLoading'
 import { PLAY_BG, PLAY_INK, loadingLabel } from '../components/library/playLoading.mjs'
+import { slicedImport } from '../../api/client/sliced-import-meteor'
+import { hasCourseShell } from '../../api/client/page-drawn.mjs'
+import { courseShellUp, whenPageDrawn } from '../../api/client/course-shell.mjs'
 
-const loadCoursePlayer = () => import('./CoursePlayer')
+// one load for the warm-up and the lazy page (a failed fetch is tried again)
+let coursePlayerLoad = null
+// (`module` is Meteor's, per file; a test that runs this file outside Meteor has none, and slicedImport then just imports)
+const loadCoursePlayer = () => (coursePlayerLoad ??= slicedImport(typeof module === 'undefined' ? null : module, './CoursePlayer', () => import('./CoursePlayer')).catch((error) => { coursePlayerLoad = null; throw error }))
 const loadPresent = () => import('./Present')
 const CoursePlayer = lazy(loadCoursePlayer)
 const Present = lazy(loadPresent)
 
-const opening = (label) => <PlayLoading label={label} bg={PLAY_BG} ink={PLAY_INK} />
+// (the server's first stop stays the page until the course player has drawn its own: nothing over it)
+const opening = (label) => (courseShellUp() ? null : <PlayLoading label={label} bg={PLAY_BG} ink={PLAY_INK} />)
 
 export default function LibraryPlay() {
   const { slug } = useParams()
-  const [kind, setKind] = useState(null)
+  // a course served with its first stop starts its player at once: the item's read (134 KB) is not waited for
+  const [first] = useState(() => ({ slug, shell: courseShellUp() }))
+  const shellCourse = first.shell && first.slug === slug
+  const [kind, setKind] = useState(shellCourse ? 'course' : null)
   const [label, setLabel] = useState('Loading')
   useEffect(() => {
     let gone = false
-    setKind(null)
-    // the players' chunks come with the read (a failed fetch is tried again by lazy())
+    setKind(shellCourse ? 'course' : null)
+    // the players' chunks come with the read (a failed fetch is tried again by lazy()); a course's shell says it is one
     loadCoursePlayer().catch(() => {})
-    loadPresent().catch(() => {})
-    readLibraryItem(slug).then(
+    if (!hasCourseShell()) loadPresent().catch(() => {})
+    const read = () => readLibraryItem(slug).then(
       (answer) => {
         if (gone) return
         setLabel(loadingLabel(answer?.item))
@@ -38,10 +51,13 @@ export default function LibraryPlay() {
         if (answer?.item) reportLibraryDemand('play', answer.item)
       },
       // not readable here: Present says so as it says it for any presentation
-      () => { if (!gone) setKind('other') },
+      () => { if (!gone && !shellCourse) setKind('other') },
     )
+    // with the shell up, read once the course has drawn its first stop (library demand's play needs it, the stop does not)
+    if (shellCourse) whenPageDrawn().then(() => { if (!gone) read() })
+    else read()
     return () => { gone = true }
-  }, [slug])
+  }, [slug, shellCourse])
   if (!kind) return opening(label)
   return <Suspense fallback={opening(label)}>{kind === 'course' ? <CoursePlayer /> : <Present />}</Suspense>
 }
