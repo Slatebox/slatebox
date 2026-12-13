@@ -19,6 +19,7 @@
 
 import { FOUND_US_STEPS } from './found-us.mjs'
 import { MADE_WITH_REF, madeWithSurface } from './made-with.mjs'
+import { VIEWER_COPY_REF, viewerOffer, viewerSurface } from './viewer-copy.mjs'
 
 export const GROWTH_STORAGE_KEY = 'sb-growth'
 /** The address parameter that marks our own probe and test traffic (?probe=1). */
@@ -485,9 +486,36 @@ export const ACTIVATION_STEPS = Object.freeze(['activated'])
 export const ACTIVATED_NOTES = 3
 export const ACTIVATION_STEP_LABELS = Object.freeze({ activated: 'Made a slate with 3 or more notes and changed it' })
 
+// Side steps too (viewer-to-signup, 2026-12-13, viewer-copy.mjs): the "Make this slate your own" card a guest sees after
+// looking at someone else's slate (a shared link, a public slate, an embed). viewer-card-shown and viewer-card-dismissed,
+// kind the surface; viewer-card-clicked, kind '<surface>-<offer>' (copy or start); viewer-copy-made, kind the surface; and
+// viewer-signup, kind '<surface>-<offer>': the account signed up within VIEWER_SIGNUP_DAYS of a copy made or Start pressed
+// (said by the saved account's page: a Google sign-up may be another account than the guest's). Dot-free kinds (each names
+// the account's once-only mark): once per account per step and kind; a visitor with no account (shown, clicked,
+// dismissed) is counted by the day under the source their browser remembers. No ids, no names, no slate content.
+export const VIEWER_STEPS = Object.freeze(['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-copy-made', 'viewer-signup'])
+/** The viewer steps a visitor with no account may report (a copy makes a guest account first; a sign-up is an account). */
+export const VIEWER_ANONYMOUS_STEPS = Object.freeze(['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed'])
+export const VIEWER_STEP_LABELS = Object.freeze({
+  'viewer-card-shown': 'Saw Make this slate your own on someone else\'s slate',
+  'viewer-card-clicked': 'Pressed Make your own copy or Start your own slate',
+  'viewer-card-dismissed': 'Put away Make this slate your own',
+  'viewer-copy-made': 'Made their own copy of someone else\'s slate',
+  'viewer-signup': 'Signed up after a copy or Start from someone else\'s slate',
+})
+const VIEWER_OFFER_STEPS = new Set(['viewer-card-clicked', 'viewer-signup'])
+/** A viewer step's kind as kept: the surface, or '<surface>-<offer>' for a click or a sign-up; anything else null. */
+export function viewerStepKind(step, kind) {
+  if (!VIEWER_STEPS.includes(step) || typeof kind !== 'string') return null
+  const [surface, offer, ...rest] = kind.split('-')
+  if (rest.length || !viewerSurface(surface)) return null
+  if (VIEWER_OFFER_STEPS.has(step)) return viewerOffer(offer) ? `${surface}-${offer}` : null
+  return offer === undefined ? surface : null
+}
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',
@@ -614,6 +642,7 @@ export function referrerHost(referrer) {
  * "Made with Slatebox · Make your own" (made-with.mjs: ref=made-with&from=<surface>): with no utm_campaign, the surface
  * it was pressed on is the campaign (share, embed, present, follow, library, course, certificate, room), so the funnel
  * says which shared surface brings people; an unknown surface is none.
+ * Start your own slate on the viewer card (viewer-copy.mjs: ref=viewer-copy&from=<surface>) the same: share, public, embed.
  * With ?probe=1 the result also says probe: true (our own probe and test traffic).
  */
 export function sourceFromLocation({ search = '', path = '/', referrer = '' } = {}) {
@@ -624,7 +653,7 @@ export function sourceFromLocation({ search = '', path = '/', referrer = '' } = 
     params = new URLSearchParams()
   }
   const raw = params.get('ref') ?? params.get('utm_source')
-  const campaign = cleanLabel(params.get('utm_campaign') ?? '') || (raw === MADE_WITH_REF ? madeWithSurface(params.get('from')) : null) || null
+  const campaign = cleanLabel(params.get('utm_campaign') ?? '') || (raw === MADE_WITH_REF ? madeWithSurface(params.get('from')) : raw === VIEWER_COPY_REF ? viewerSurface(params.get('from')) : null) || null
   const probe = params.get(PROBE_PARAM) === '1' ? { probe: true } : {}
   if (raw !== null && raw.trim()) return { source: cleanLabel(raw) || OTHER, campaign, tagged: true, ...probe }
   const host = referrerHost(referrer)

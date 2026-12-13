@@ -331,6 +331,8 @@ const CONSTANTS = {
       library: 'growth.library',
       // the guest save card's context and outcome (imports/api/common/growth.mjs SAVE_CARD_STEPS)
       saveCard: 'growth.saveCard',
+      // the viewer card on someone else's slate: shown, pressed, put away, a copy made, a sign-up (imports/api/common/growth.mjs VIEWER_STEPS)
+      viewer: 'growth.viewer',
     },
     // Library demand from the browser (server/library/demand-meteor.js): an item's page seen, its player started, its
     // link copied, its last step reached; counted once per person or browser, item, event and day, on every server

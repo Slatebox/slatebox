@@ -37,7 +37,7 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, COURSE_QUICK_STEPS, COURSE_STOP_STEPS, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  SAVE_CARD_STEPS, readSaveCardKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 
@@ -315,6 +315,13 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
     }
+    // the viewer card on someone else's slate (viewer-copy.mjs): once per account per step and kind, a known kind only
+    if (VIEWER_STEPS.includes(step)) {
+      const label = viewerStepKind(step, kind)
+      if (!label || !(await markOnce(person, courseMark(step, label)))) return false
+      await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
     // the guest save card's context and outcome (save-v2): once per account per step and kind, a known kind only
     if (SAVE_CARD_STEPS.includes(step)) {
       const label = readSaveCardKind(step, kind)
@@ -488,13 +495,16 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
    * → whether it was counted.
    */
   async function anonymousStep({ step: name, kind = null, source = null, campaign = null, probe = false, headers = {} }) {
-    if (!on() || !(ARCH_STEPS.includes(name) || LIBRARY_STEPS.includes(name)) || privacySignalFromHeaders(headers)) return false
+    const viewer = VIEWER_ANONYMOUS_STEPS.includes(name)
+    if (!on() || !(ARCH_STEPS.includes(name) || LIBRARY_STEPS.includes(name) || viewer) || privacySignalFromHeaders(headers)) return false
     // a library step's kind is a known '<screen>-<item kind>' only (growth tick 56); none, not counted
-    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : cleanLabel(kind ?? '') || null
-    if (LIBRARY_STEPS.includes(name) && !label) return false
+    // (and a viewer card's, its surface, or '<surface>-<offer>' for a click: viewerStepKind)
+    const known = LIBRARY_STEPS.includes(name) || viewer
+    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : viewer ? viewerStepKind(name, kind) : cleanLabel(kind ?? '') || null
+    if (known && !label) return false
     const marked = probe === true || probeFromHeaders(headers)
-    // and a crawler or headless browser that runs the library's pages counts nothing there, unless it is our own probe
-    if (LIBRARY_STEPS.includes(name) && !marked && automatedFromHeaders(headers)) return false
+    // and a crawler or headless browser that runs the library's pages (or a shared slate) counts nothing there, unless it is our own probe
+    if (known && !marked && automatedFromHeaders(headers)) return false
     const admitted = admit(cleanLabel(source) || DIRECT, cleanLabel(campaign ?? '') || null)
     await bump({ step: name, kind: label, source: admitted.source, campaign: admitted.campaign, probe: marked })
     return true

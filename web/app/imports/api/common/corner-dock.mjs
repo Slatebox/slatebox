@@ -5,6 +5,7 @@
 /** Where each item sits in the stack, nearest Undo/Redo first (it grows upward). */
 export const DOCK_ORDER = Object.freeze({
   guestSave: 10, // the guest's "save your work" card
+  viewerCopy: 11, // a guest's "Make this slate your own" on someone else's slate (ViewerCopyCard): never beside the save card
   together: 12, // the owner's worked-together card, or a guest's "Join <owner>'s team" (TogetherCardDock)
   teammate: 15, // "Bring a teammate" (TeammateNudge): never beside the guest's card, so it takes the same place
   live: 20, // Listen to a call, its Listening bar or badge, Action items, a failure, Carry on listening
@@ -13,7 +14,8 @@ export const DOCK_ORDER = Object.freeze({
 
 // The growth cards (fun P2-7, posture 2026-12-11): on a phone two of them covered most of a 390px canvas. There at most
 // one shows, in this order; the rest wait (mounted, kept as they are) until it goes.
-export const GROWTH_CARDS = Object.freeze(['guestSave', 'together', 'teammate'])
+// (viewerCopy, viewer-to-signup 2026-12-13: a guest's Make this slate your own, last: it waits for any other.)
+export const GROWTH_CARDS = Object.freeze(['guestSave', 'together', 'teammate', 'viewerCopy'])
 
 /** The dock items that show: every item, but on a phone only the first growth card of GROWTH_CARDS that is up. */
 export function visibleCards({ phone = false, cards = [] } = {}) {

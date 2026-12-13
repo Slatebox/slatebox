@@ -175,6 +175,7 @@ import '../common/main.css'
 import { noteSelection } from '../../api/common/chat-selection.mjs'
 import LibrarySlot from '../components/library/LibrarySlot'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import ViewerCopyCard from '../components/ViewerCopyCard'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import LazyFactsPanel from '../components/infographics/LazyFactsPanel'
 import { slateCarriesFacts } from '../components/infographics/factsModel.mjs'
@@ -2270,6 +2271,13 @@ export default function Canvas() {
             {workshopSlate && !asEmbed && !phone && boards.filter(board => board.model?.kind === 'grid').slice(0, 1).map(board =>
               <GridPrintButton key={board.boardId} board={board} engine={slate.current?.v2} />)}
             {!overlayKind && <MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} />}
+            {/* Make this slate your own (viewer-copy.mjs): a guest who only views someone else's slate, once engaged. Granted
+                read-only by the server (a workshop's visitor before joining is not: they were invited to take part). */}
+            {!overlayKind && id && <ViewerCopyCard key={id} shareId={id} name={slate.current?.options?.name} loaded={boardLoaded && Boolean(slate.current)}
+              embedded={embeddedView} isPublic={slate.current?.options?.isPublic === true}
+              isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
+              sameTeam={Boolean(viewer.orgId && viewer.orgId === slateOrgId.current)}
+              editor={!grantedReadOnly.current || showTools} commenter={Boolean(accessLevel.current.isCommentOnly)} />}
           </div>
           {/* On a phone the strip has a row of its own under the canvas, so it covers no card. */}
           {/* On a phone Print / Export PDF has a row of its own under the canvas too. */}

@@ -10,7 +10,7 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
 import { activatedFilter, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
-import { SAVE_CARD_STEPS, readSaveCardKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
+import { SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, viewerStepKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -238,6 +238,24 @@ Meteor.methods({
     if (this.userId) return growth.step({ userId: this.userId, step, kind })
     return growth.anonymousStep({ step, kind, source: cleanLabel(input.source), campaign: cleanLabel(input.campaign ?? ''), probe: input.probe === true, headers: this.connection?.httpHeaders || {} })
   },
+  // The viewer card on someone else's slate (viewer-copy.mjs, growth.mjs VIEWER_STEPS): { step, kind }. shown, clicked and
+  // dismissed by a guest or a visitor with no account (by the day, under the source their browser remembers); copy (a copy
+  // made: the guest account the copy made) and signup (a saved account, after a copy or a Start) by an account only. An
+  // account's once per step and kind (funnel-core); a member never reports the card itself.
+  async [CONSTANTS.methods.growth.viewer](input) {
+    if (!on() || !input || typeof input !== 'object') return false
+    const step = { shown: 'viewer-card-shown', clicked: 'viewer-card-clicked', dismissed: 'viewer-card-dismissed', copy: 'viewer-copy-made', signup: 'viewer-signup' }[input.step]
+    const kind = step ? viewerStepKind(step, input.kind) : null
+    if (!kind) return false
+    if (!this.userId) {
+      if (!VIEWER_ANONYMOUS_STEPS.includes(step)) return false
+      return growth.anonymousStep({ step, kind, source: cleanLabel(input.source), campaign: cleanLabel(input.campaign ?? ''), probe: input.probe === true, headers: this.connection?.httpHeaders || {} })
+    }
+    const user = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { isAnonymous: 1 } })
+    // a sign-up is a saved account's; everything else the card's own, which only a guest sees
+    if ((step === 'viewer-signup') !== (user?.isAnonymous === false)) return false
+    return growth.step({ userId: this.userId, step, kind })
+  },
   // The pay sheet (pay funnel): shown, with where it was opened, or closed without paying, with how far the person got
   // (before-account, before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
   async [CONSTANTS.methods.growth.pay](input) {
@@ -296,6 +314,9 @@ Meteor.methods({
     // the live numbers the launch watch reads (live.madeWith)
     const { madeWithReadout } = await import('../made-with/readout.mjs')
     if (live) live.madeWith = madeWithReadout(rows, { now })
+    // what the viewer card on someone else's slate brings (viewer-readout.mjs): shown, pressed, copies, sign-ups (live.viewerCopy)
+    const { viewerCopyReadout } = await import('./viewer-readout.mjs')
+    if (live) live.viewerCopy = viewerCopyReadout(rows, { now })
     return { on: true, ...growthSummary(rows, { now, weeks }), ...(live && { live }) }
   },
 })
@@ -316,6 +337,9 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.saveCard
 // a library item opened and a copy made: a few a minute per connection, and per address so many connections do not multiply it
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library, clientAddress: () => true }, 60, 60000)
+// the viewer card shown, pressed, put away, a copy, a sign-up: a few a minute per connection and per address
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.viewer, connectionId: () => true }, 10, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.viewer, clientAddress: () => true }, 60, 60000)
 
 // a card shown, a tap or two and a skip: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.foundUs, connectionId: () => true }, 10, 60000)

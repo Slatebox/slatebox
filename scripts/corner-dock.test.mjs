@@ -11,9 +11,11 @@ import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, HUDDL
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
 // Restated (Team from a shared slate, 2026-12-10): the worked-together card sits between the guest's card and Bring a teammate.
-test('the dock\'s order: the guest card nearest Undo/Redo, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['guestSave', 'together', 'teammate', 'live', 'recipes'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 5)
+// Restated (viewer-to-signup, 2026-12-13): a guest's Make this slate your own (on someone else's slate) right after the
+// guest's own save card, which never shows on the same slate.
+test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['guestSave', 'viewerCopy', 'together', 'teammate', 'live', 'recipes'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 6)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
@@ -46,6 +48,7 @@ test('every corner item renders into the dock in its place; none keeps its own f
     'enterprise/client/recipes/CanvasRecipes.jsx': 'recipes',
     'web/app/imports/ui/components/GuestSaveNudge.jsx': 'guestSave',
     'web/app/imports/ui/components/TeammateNudge.jsx': 'teammate',
+    'web/app/imports/ui/components/ViewerCopyCard.jsx': 'viewerCopy',
   }
   for (const [path, order] of Object.entries(items)) {
     const source = read(path)
@@ -141,9 +144,12 @@ test('the dock is as wide as its widest item, never a fixed 380px column that sq
 })
 
 // posture 2026-12-11, fun P2-7: at 390 two growth cards covered most of the canvas. A phone shows one at a time.
-test('on a phone at most one growth card shows (guest save, then together, then teammate); wide screens show all', async () => {
+// Restated (viewer-to-signup, 2026-12-13): the viewer card is a growth card too, last, so it waits for any other.
+test('on a phone at most one growth card shows (guest save, then together, then teammate, then the viewer card); wide screens show all', async () => {
   const { GROWTH_CARDS, visibleCards } = await import('../web/app/imports/api/common/corner-dock.mjs')
-  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'together', 'teammate'])
+  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'together', 'teammate', 'viewerCopy'])
+  assert.deepEqual(visibleCards({ phone: true, cards: ['viewerCopy', 'together'] }), ['together'], 'the viewer card waits on a phone')
+  assert.deepEqual(visibleCards({ phone: true, cards: ['viewerCopy', 'live'] }), ['viewerCopy', 'live'])
   const all = ['teammate', 'live', 'guestSave', 'together', 'recipes']
   const phone = visibleCards({ phone: true, cards: all })
   assert.equal(phone.filter((card) => GROWTH_CARDS.includes(card)).length, 1)

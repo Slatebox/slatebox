@@ -19,6 +19,8 @@ const GuestSaveNudge = lazy(() => import('./GuestSaveNudge'))
 const TeammateNudge = lazy(() => import('./TeammateNudge'))
 const TogetherCardDock = lazy(() => import('./TogetherCardDock'))
 const FoundUsCard = lazy(() => import('./FoundUsCard'))
+// a sign-up after Make your own copy or Start on someone else's slate (viewer-copy.mjs): said once, draws nothing
+const ViewerCopySignup = lazy(() => import('./ViewerCopySignup'))
 
 function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
   const theme = useTheme()
@@ -52,6 +54,7 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
           <TeammateNudge />
           <TogetherCardDock />
           <FoundUsCard />
+          <ViewerCopySignup />
         </Suspense>
       )}
     </Paper>
