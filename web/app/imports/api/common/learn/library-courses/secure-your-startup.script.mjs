@@ -14,9 +14,25 @@
 // app's own kit: no agency logo, seal or figure.
 import { pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'x-six-areas', 'c-check-six-areas', 'q-predict-insurance', 'x-govern-identify', 'x-protect', 'c-check-govern-protect'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-six-areas', 'c-check-six-areas', 'x-govern-identify', 'q-predict-insurance', 'x-protect', 'c-check-govern-protect'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-six-areas': ['csf-f2', 'csf-f6', 'csf-f8', 'csf-f9', 'csf-f10'],
+  'x-govern-identify': ['gov-f3', 'gov-f4'],
+  'x-protect': ['pr-f1', 'pr-f2', 'pr-f3', 'pr-f9'],
+  'x-plans': ['rs-f1', 'rs-f2', 'rs-f3', 'rs-f4', 'rc-f1', 'rc-f2'],
+  'x-ransomware': ['rw-f0', 'rw-f1', 'rw-f3', 'rw-f4', 'rw-f5', 'rw-f7', 'rw-f8', 'rw-f11'],
+  'x-web-host-email': ['wh-f1', 'wh-f5', 'wh-f6', 'em-f1', 'em-f2', 'em-f3', 'em-f5'],
+  'x-insurance': ['ins-f3', 'ins-f4', 'ins-f5', 'ins-f6', 'ins-f7', 'ins-f8', 'ins-f10', 'ins-f11'],
+})
 
 const VERIFIED = '2026-12-05'
 /** The FTC's "Cybersecurity for Small Business" (September 2025): a work of the US government. */
@@ -120,12 +136,12 @@ export function startupScript(path) {
     eraCheck('wheel', 'check-six-areas', 'Check: one wheel, six areas'),
     // ---- part 2
     chapter('ch-govern', 'govern', 'govern-identify', 'Part 2', 'Govern and Identify', { scene: 'civic-building', alt: 'A building with columns: the duties a company owes.' }),
-    // one committed guess before the lesson: the reveal is the FTC's Govern list
+    X.govern,
+    // the call to make once the lesson is on the slate: the reveal is the FTC's Govern list
     predict('q-predict-insurance', 'govern-identify', 'govern', 'Deciding whether to buy cyber insurance: which area of the framework is that?', ['Govern', 'Protect', 'Respond', 'Recover'],
       'Govern',
       'Govern: the FTC lists "determine whether cybersecurity insurance is appropriate for your business" there, beside your legal duties and your suppliers.',
       'gov-f3', [A.csf.url]),
-    X.govern,
     // ---- part 3
     chapter('ch-protect', 'govern', 'protect', 'Part 3', 'Protect: the basics', { scene: 'data-cloud', alt: 'Servers linked to a cloud, each one locked.' }),
     X.protect,
@@ -139,11 +155,11 @@ export function startupScript(path) {
     eraCheck('plans', 'check-plans', 'Check: plans you test'),
     // ---- part 5
     chapter('ch-ransomware', 'ransomware', 'ransomware', 'Part 5', 'Ransomware: before and during', { scene: 'remote-desk', alt: 'A laptop on a desk at night, its screen gone dark.' }),
+    X.ransomware,
     predict('q-predict-first-move', 'ransomware', 'ransomware', 'Files on one laptop are being encrypted right now. What do you do with that laptop?', ['Disconnect it from the network, leave it on', 'Switch it off at once', 'Leave it connected and run a scan', 'Restore it from backup right away'],
       'Disconnect it from the network, leave it on',
       'Disconnect infected devices from the network without powering them down: switching them off can lose information the investigation needs.',
       'rw-f5', [A.attacks.url]),
-    X.ransomware,
     // the arrows carry the idea: how one click becomes a locked network and a ransom note. After the room, so it practices
     // what the room taught (2026-12-10 replay: before it, the order was asked blind)
     pipeline('q-attack-path', 'ransomware', 'ransomware', 'How does a ransomware attack usually begin, step by step?', {
@@ -170,11 +186,11 @@ export function startupScript(path) {
     eraCheck('hosting', 'check-web-host-email', 'Check: web host and email'),
     // ---- part 7
     chapter('ch-insurance', 'insurance', 'insurance', 'Part 7', 'Cyber insurance', { scene: 'money-growth', alt: 'Coins stacked beside a rising line: what a policy pays back.' }),
+    X.insurance,
     predict('q-predict-coverage', 'insurance', 'insurance', 'A breach means you must recover stolen data and run a customer call center. Which coverage typically pays?', ['First-party', 'Third-party', 'Neither', 'Only a separate ransom policy'],
       'First-party',
       'First-party coverage pays your own costs. It typically pays for legal counsel on notification duties, recovering lost or stolen data, customer notification and call centers, lost income from business interruption, crisis management, cyberextortion, forensics, and fees, fines and penalties.',
       'ins-f3', [A.insurance.url]),
-    X.insurance,
     eraCheck('insurance', 'check-insurance', 'Check: cyber insurance'),
     // ---- closing
     reflect('q-reflect-gaps', 'insurance', 'insurance', 'Write your company\'s top three security gaps, most urgent first.', { toRetro: true }),
@@ -192,7 +208,7 @@ export function startupScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Source: United States Federal Trade Commission, www.ftc.gov. Portions adapted from U.S. Federal Trade Commission materials ("Cybersecurity for Small Business"), which are not subject to copyright in the United States. Changes: rewritten in our own words with new visuals and checks. Not endorsed by the FTC.', who: 'Federal Trade Commission', license: 'Public domain in the US (a work of the US government)', url: 'https://www.ftc.gov/policy-notices/website-policy' },
       { what: 'NIST Cybersecurity Framework content summarized from National Institute of Standards and Technology (2024), The NIST Cybersecurity Framework (CSF) 2.0, NIST Cybersecurity White Paper 29. Republished courtesy of the National Institute of Standards and Technology. The wheel is described in words, never NIST\'s figure. Not endorsed by NIST.', who: 'National Institute of Standards and Technology', license: 'Not subject to copyright in the US; NIST grants a worldwide right to derivative works', url: 'https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications' },

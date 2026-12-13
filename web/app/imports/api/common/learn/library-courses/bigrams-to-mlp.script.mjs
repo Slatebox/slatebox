@@ -11,9 +11,25 @@ import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './in
 import { AUTHOR, MIT_LICENSE_URL, MIT_NOTICE, NOT_ENDORSED, segment } from './ai-code.mjs'
 import { ATTENTION_PAPER, LM_EXCERPTS, LM_LECTURES, LM_VERIFIED, MAKEMORE_COPYRIGHT, MAKEMORE_PY, MAKEMORE_README, MAKEMORE_REPO } from './lm-code.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'x-one-name-per-line', 'c-check-one-name-per-line', 'q-predict-zeros', 'x-bigrams', 'c-check-bigrams', 'x-sampling'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-one-name-per-line', 'c-check-one-name-per-line', 'x-bigrams', 'q-predict-zeros', 'c-check-bigrams', 'x-sampling'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-one-name-per-line': ['m-f1', 'm-f2', 'm-f3', 'm-f5'],
+  'x-bigrams': ['m-f8', 'm-f9', 'm-f10'],
+  'x-sampling': ['m-f11', 'm-f13', 'm-f15'],
+  'x-loss': ['m-f16', 'm-f17', 'm-f19'],
+  'x-neural-bigram': ['m-f20', 'm-f21', 'm-f22', 'm-f23'],
+  'x-embeddings-mlp': ['m-f24', 'm-f25', 'm-f26', 'm-f27', 'm-f28'],
+  'x-train-and-split': ['m-f29', 'm-f31', 'm-f33'],
+})
 
 // Warm grounds, one accent per lesson: the deep AI track's palettes, each already checked by the course-page contrast
 // test (ink and muted 4.5:1 on bg and bg2, accent 3:1 on bg).
@@ -87,7 +103,11 @@ export function bigramsScript(path) {
       ...notes('embeddings-mlp'),
       code: { ...LM_EXCERPTS.mmMlp, caption: 'An embedding table with one extra row for the blank token, then the MLP: a Linear layer over the joined embeddings, a tanh, and a Linear layer to the vocabulary.' },
       // how a shape becomes a count, before the check asks for one (2026-12-10 replay)
-      keyFacts: ['Counting parameters: an embedding table holds rows x width numbers; a Linear layer from a inputs to b outputs holds a x b weights plus b biases; tanh holds none. Here the embedding table is (27 + 1) x 64 = 1,792.'],
+      keyFacts: [
+        'Counting parameters: an embedding table holds rows x width numbers; a Linear layer from a inputs to b outputs holds a x b weights plus b biases; tanh holds none. Here the embedding table is (27 + 1) x 64 = 1,792.',
+        // what the table-size estimate after this room rests on (2026-12-13: it was asked before anything said it)
+        'A counting table needs one row for every possible context, so each extra character it looks back multiplies its rows by the vocabulary size.',
+      ],
       buildsOn: [{ id: 'x-neural-bigram', label: 'The same training loop' }],
     }),
     split: exhibit('train-and-split', 'split', lesson('train-and-split').title, '0:53:20', 'team-meeting', 'A table of people: some names held back to test the model fairly.', [A.code, A.readme, A.attention], {
@@ -103,21 +123,21 @@ export function bigramsScript(path) {
     spectrum('q-start-confidence', 'one-name-per-line', 'opening', 'Before we start: how well could you explain how a language model picks its next character?', ['Not at all', 'Line by line'], { title: 'How sure are you?' }),
     // ---- lesson 1
     chapter('ch-data', 'data', 'one-name-per-line', 'Lesson 1', 'One name per line', { scene: 'learning', alt: 'Books under a lamp.' }),
+    X.data,
     estimate('q-names-count', 'one-name-per-line', 'data', 'How many names are in the training file?', {
       scale: 'log', range: [1e2, 1e7], unit: 'number', format: 'count', answer: 32000, tolerance: { kind: 'ratio', full: 0.25, half: 1 },
       reveal: 'About 32K (32,033 lines): the most common names from a public US list. Small enough to train on a laptop.', factId: 'm-f3', title: 'Estimate it',
     }),
-    X.data,
     watch('one-name-per-line', 'data', P1(183, 564), 'Go deeper, watch: reading and exploring the dataset', 'Reading the names file, and a first look at the pairs of letters inside each name.'),
     eraCheck('data', 'check-one-name-per-line', 'Check: one name per line'),
     // ---- lesson 2
     chapter('ch-bigrams', 'bigrams', 'bigrams', 'Lesson 2', 'Count the bigrams', { scene: 'data-cloud', alt: 'Linked points.' }),
+    X.bigrams,
     predict('q-predict-zeros', 'bigrams', 'bigrams', 'The bigram table starts as all zeros. Before any training, what does it predict after any letter?',
       ['Every character equally likely', 'Always the letter a', 'Always the stop token', 'Nothing: it errors'],
       'Every character equally likely',
       'Its table is n by n, where n is the vocabulary size, and starts at all zeros. A row of equal logits softmaxes to equal probabilities: 1/27 each. Training is what makes some letters likelier.',
       'm-f9', [A.code.url]),
-    X.bigrams,
     watch('bigrams', 'bigrams', P1(564, 1442), 'Go deeper, watch: counting bigrams into a table', 'Counting letter pairs in a dictionary, then in a 2D tensor, drawing the table, and one token for start and end.'),
     eraCheck('bigrams', 'check-bigrams', 'Check: count the bigrams'),
     // ---- lesson 3
@@ -128,11 +148,11 @@ export function bigramsScript(path) {
     eraCheck('sampling', 'check-sampling', 'Check: sample a new name'),
     // ---- lesson 4
     chapter('ch-loss', 'loss', 'loss', 'Lesson 4', 'Score it: the loss', { scene: 'growth-summit', alt: 'A path down a slope.' }),
+    X.loss,
     estimate('q-default-loss', 'loss', 'loss', 'An even guess scores about 3.30. Where does makemore\'s default model (a tiny Transformer, not this bigram) end up on held-out names?', {
       range: [0, 10], unit: 'number', format: 'plain', answer: 1.9, tolerance: { kind: 'abs', full: 0.2, half: 0.6 },
       reveal: 'makemore\'s default model, a tiny Transformer you meet in lesson 7, reaches a test loss (negative log probability) of about 1.92 on names, from its README: far below the even guess.', factId: 'm-f19', title: 'Estimate it',
     }),
-    X.loss,
     watch('loss', 'loss', P1(3014, 3650), 'Go deeper, watch: the loss, the negative log likelihood', 'Scoring the model by the probability it gives the real data, then smoothing it with fake counts.'),
     eraCheck('loss', 'check-loss', 'Check: score it'),
     // ---- lesson 5
@@ -159,15 +179,15 @@ export function bigramsScript(path) {
     eraCheck('descent', 'check-neural-bigram', 'Check: learned by gradient descent'),
     // ---- lesson 6
     chapter('ch-mlp', 'mlp', 'embeddings-mlp', 'Lesson 6', 'Embeddings and an MLP', { scene: 'city-skyline', alt: 'A skyline.' }),
+    X.mlp,
     estimate('q-table-explodes', 'embeddings-mlp', 'mlp', 'With 27 characters, how many numbers would a counting table need to look back 3 characters?', {
       scale: 'log', range: [1e2, 1e8], unit: 'number', format: 'count', answer: 531441, tolerance: { kind: 'ratio', full: 0.1, half: 0.5 },
-      reveal: '27 x 27 x 27 contexts times 27 next characters: 531,441, most never seen in 32K names. Embeddings and an MLP share what they learn instead.', factId: 'm-f9', title: 'Estimate it',
+      reveal: '27 x 27 x 27 contexts times 27 next characters: 531,441, most never seen in 32K names. Embeddings and an MLP share what they learn instead.', factId: 'm-f9', title: 'Estimate it', derive: true,
     }),
-    X.mlp,
     // one layer counted before the check counts a whole model
     estimate('q-count-layer', 'embeddings-mlp', 'mlp', 'Warm up: the output layer goes from 64 numbers to 27 characters, with biases. How many parameters does it hold?', {
       range: [0, 5000], unit: 'number', format: 'plain', answer: 1755, tolerance: { kind: 'abs', full: 10, half: 100 },
-      reveal: '64 x 27 weights plus 27 biases: 1,755. Now count the whole model.', factId: 'm-f27', title: 'Estimate it',
+      reveal: '64 x 27 weights plus 27 biases: 1,755. Now count the whole model.', factId: 'm-f27', title: 'Estimate it', derive: true,
     }),
     watch('embeddings-mlp', 'mlp', P2(108, 1937), 'Go deeper, watch: the MLP paper, embeddings and the hidden layer', 'A walk through Bengio et al. 2003, then the embedding table, the hidden layer and the output layer.'),
     eraCheck('mlp', 'check-embeddings-mlp', 'Check: embeddings and an MLP'),
@@ -191,7 +211,7 @@ export function bigramsScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: `Code adapted from makemore (${MAKEMORE_REPO}), ${MAKEMORE_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: AUTHOR, license: 'MIT', url: MIT_LICENSE_URL },
       { what: `Lectures by ${AUTHOR}, embedded with YouTube's own player and never copied. ${NOT_ENDORSED}`, who: AUTHOR, license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },

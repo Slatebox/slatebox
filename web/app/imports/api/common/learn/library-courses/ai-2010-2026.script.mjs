@@ -11,12 +11,40 @@
 
 import { estimate, pipeline, rank, reflect, spectrum, timeline, ym, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /**
  * The quick run (course-quick.mjs): the opening, core exhibits and two practice checks. No era check: each asks about
  * every moment of its era (a timeline of all of them), which no run under 12 stops teaches first.
  */
-export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-alphago', 'x-alphago', 'x-transformer', 'x-gpt1-bert', 'q-check-transformer', 'x-chatgpt', 'q-timeline-chatgpt'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-alphago', 'q-predict-alphago', 'x-transformer', 'x-gpt1-bert', 'q-check-transformer', 'x-chatgpt', 'q-timeline-chatgpt'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-deepmind': ['deepmind-f1'],
+  'x-watson': ['watson-f1'],
+  'x-alexnet': ['alexnet-f1'],
+  'x-gans': ['gans-f1'],
+  'x-openai': ['openai-f1'],
+  'x-alphago': ['alphago-f1'],
+  'x-transformer': ['transformer-f1'],
+  'x-gpt1-bert': ['gpt1-f1', 'bert-f1'],
+  'x-gpt2': ['gpt2-f1'],
+  'x-gpt3': ['gpt3-f1'],
+  'x-alphafold': ['alphafold-f1'],
+  'x-anthropic': ['anthropic-f1'],
+  'x-chatgpt': ['chatgpt-f1'],
+  'x-gpt4-claude-llama': ['gpt4-f1'],
+  'x-eu-ai-act': ['euact-f1'],
+  'x-nobel': ['nobel-f1', 'nobel-f2'],
+  'x-mcp': ['mcp-f1'],
+  'x-deepseek-r1': ['deepseek-f1'],
+  'x-agents': ['agents-f1'],
+})
 
 const VERIFIED = '2026-12-03'
 const ARXIV = 'https://arxiv.org/abs/'
@@ -184,8 +212,6 @@ const EXHIBITS = {
     whatChanged: 'A far larger model could pick up a new task from a few examples written into the prompt, with no retraining.',
     whyItMattered: 'It showed that a large enough model can do a new task from a few examples in the prompt.',
     beforeAfter: { before: 'Retrain the model for each task', after: 'Show it a few examples in the prompt' },
-    // its month, which era 2's check asks (gpt3-f1), without its size: the estimate before this room asks that
-    keyFacts: ['In May 2020 the paper Language Models are Few-Shot Learners introduced GPT-3.'],
   }),
   alphafold: exhibit('alphafold', 'era-2', 'flask', 'A lab flask: AI as a tool for science.', [A.alphafoldBlog, A.alphafoldNature, A.alphafoldCode, A.alphafoldDb], {
     quote: quote('Proteins are essential to life, and understanding their structure can facilitate a mechanistic understanding of their function.', 'Jumper et al., DeepMind', A.alphafoldNature.url),
@@ -285,16 +311,16 @@ export function aiScript(checks, moments) {
     chapter('ch-era-1', 'era-1', '2010 to 2016', 'Deep learning takes off', 'era-1', { scene: 'science-lab', alt: 'A lab bench under a night sky: the research years.' }),
     X.deepmind, video('deepmind', 'era-1', V.thinkingGame, 'Inside DeepMind', 'Google DeepMind\'s feature documentary follows Demis Hassabis and the lab\'s long bet on systems that learn.'),
     X.watson, video('watson', 'era-1', V.watson, 'Watson on Jeopardy!', 'IBM Research on how its team built a system to answer Jeopardy! clues, puns and all.'),
-    // an estimate with a range: no options to rule out, and the width of your range is your confidence (calibration)
-    estimate('q-estimate-alexnet', 'alexnet', 'era-1', 'In the 2012 ImageNet contest, how often was AlexNet\'s top-5 guess wrong?', {
+    X.alexnet, reader('alexnet', 'era-1', A.alexnet, 'Read the AlexNet paper'), video('alexnet', 'era-1', V.feifei, 'Teaching computers to see', 'Fei-Fei Li, who led ImageNet, on why computers needed millions of labeled pictures before they could see.'),
+    // an estimate with a range, after the room that states the figure (owner 2026-12-13: never ask what was not
+    // covered): the width of your range is your confidence. No pull back once answered: the truth is the room just seen
+    { ...estimate('q-estimate-alexnet', 'alexnet', 'era-1', 'In the 2012 ImageNet contest, how often was AlexNet\'s top-5 guess wrong?', {
       range: [0, 60], unit: 'percent', format: 'percent', mode: 'range', answer: 15.3, tolerance: { kind: 'abs', full: 10, half: 10 },
       reveal: 'AlexNet, by Alex Krizhevsky, Ilya Sutskever and Geoffrey Hinton, won the 2012 ImageNet challenge with a top-5 error rate of 15.3%, far ahead of the next entry.', factId: 'alexnet-f1', title: 'Estimate, then see',
-    }),
-    X.alexnet, reader('alexnet', 'era-1', A.alexnet, 'Read the AlexNet paper'), video('alexnet', 'era-1', V.feifei, 'Teaching computers to see', 'Fei-Fei Li, who led ImageNet, on why computers needed millions of labeled pictures before they could see.'),
+    }), journey: { after: [] } },
     X.gans,
     spectrum('q-spectrum-gans', 'gans', 'era-1', 'A maker and a judge training each other: where would that pair help your team most?', ['Making new things', 'Checking things are real']),
     X.openai,
-    predict('q-predict-alphago', 'alphago', 'era-1', 'AlphaGo played Lee Sedol five games in Seoul. How did the match end?', ['5 to 0 for AlphaGo', '4 to 1 for AlphaGo', '3 to 2 for Lee Sedol', '4 to 1 for Lee Sedol'], '4 to 1 for AlphaGo', 'In March 2016 in Seoul, DeepMind\'s AlphaGo beat top Go player Lee Sedol four games to one; Lee Sedol won game four.', 'alphago-f1'),
     X.alphago, video('alphago', 'era-1', V.alphago, 'The match in Seoul', 'Google DeepMind\'s documentary on AlphaGo\'s five-game match against Lee Sedol, from inside the team.'),
     // a timeline, not a quiz question: the era's spacing (one big moment almost every year)
     timeline('q-timeline-era-1', 'alphago', 'era-1', 'When did era 1\'s moments happen?', {
@@ -307,6 +333,8 @@ export function aiScript(checks, moments) {
         { id: 'alphago', label: 'AlphaGo beats Lee Sedol', at: 2016, factId: 'alphago-f1' },
       ],
     }),
+    // after the room and the era's timeline: the score is in the AlphaGo room (owner 2026-12-13), so no pull back to it
+    { ...predict('q-predict-alphago', 'alphago', 'era-1', 'AlphaGo played Lee Sedol five games in Seoul. How did the match end?', ['5 to 0 for AlphaGo', '4 to 1 for AlphaGo', '3 to 2 for Lee Sedol', '4 to 1 for Lee Sedol'], '4 to 1 for AlphaGo', 'In March 2016 in Seoul, DeepMind\'s AlphaGo beat top Go player Lee Sedol four games to one; Lee Sedol won game four.', 'alphago-f1'), journey: { after: [] } },
     reflect('q-reflect-era-1', 'alphago', 'era-1', 'Which moment from this era surprised you most, and why?', { toRetro: true }),
     eraCheck('era-1', 'check-era-1', 'Era check: 2010 to 2016'),
     // ---- era 2
@@ -336,13 +364,14 @@ export function aiScript(checks, moments) {
       factId: 'transformer-f1' },
     X.gpt2,
     spectrum('q-spectrum-gpt2', 'gpt2', 'era-2', 'Should a lab hold back a model until it understands the risks?', ['Always hold back', 'Share right away']),
-    // a log scale makes the jump felt: GPT-2 is anchored, and GPT-3 sits two notches further along
-    estimate('q-estimate-gpt3', 'gpt3', 'era-2', 'GPT-3 was much larger than GPT-2. How many parameters did it have?', {
+    X.gpt3, reader('gpt3', 'era-2', A.gpt3, 'Read Language Models are Few-Shot Learners'),
+    // a log scale makes the jump felt: GPT-2 is anchored, and GPT-3 sits two notches further along. After its room,
+    // which states the size (owner 2026-12-13), so no pull back to it once answered
+    { ...estimate('q-estimate-gpt3', 'gpt3', 'era-2', 'GPT-3 was much larger than GPT-2. How many parameters did it have?', {
       scale: 'log', range: [1e8, 1e13], unit: 'number', format: 'count', answer: 175e9, tolerance: { kind: 'ratio', full: 0.5, half: 2 },
       anchors: [{ label: 'GPT-2: 1.5 billion', at: 1.5e9, factId: 'gpt2-f1' }],
       reveal: 'In May 2020 the paper Language Models are Few-Shot Learners introduced GPT-3, a language model with 175 billion parameters; the full GPT-2 had 1.5 billion.', factId: 'gpt3-f1', title: 'Estimate, then see',
-    }),
-    X.gpt3, reader('gpt3', 'era-2', A.gpt3, 'Read Language Models are Few-Shot Learners'),
+    }), journey: { after: [] } },
     X.alphafold, video('alphafold', 'era-2', V.alphafold, 'Solving protein folding', 'Google DeepMind\'s short film on the AlphaFold team and its result at the CASP14 contest.'),
     X.anthropic,
     // the timeline shows what a list hides: GPT-3 and AlphaFold 2 share 2020. It comes after the era's last moment
@@ -373,11 +402,12 @@ export function aiScript(checks, moments) {
     rank('q-rank-ai-act', 'eu-ai-act', 'era-3', 'Which uses of agents carry the most risk for your team?', ['Screening job applicants', 'A customer chatbot', 'Drafting emails', 'Meeting summaries'], { title: 'Sort by risk', direction: 'highest risk first' }),
     X.nobel, video('nobel', 'era-3', V.nobelPhysics, 'The physics prize', 'The Royal Swedish Academy of Sciences names John Hopfield and Geoffrey Hinton, for work that lets neural networks learn.'), video('nobel', 'era-3', V.nobelChemistry, 'The chemistry prize', 'The academy names David Baker for protein design, and Demis Hassabis and John Jumper for predicting protein structures.'),
     X.mcp, video('mcp', 'era-3', V.mcp, 'One plug for every tool', 'Anthropic explains the Model Context Protocol, an open standard that connects agents to data and tools.'),
-    estimate('q-estimate-deepseek', 'deepseek-r1', 'era-3', 'A week after DeepSeek-R1 launched, how far did Nvidia\'s share price move in one day?', {
+    X['deepseek-r1'], reader('deepseek-r1', 'era-3', A.r1, 'Read the DeepSeek-R1 paper'),
+    // after its room, which states the drop (owner 2026-12-13), so no pull back to it once answered
+    { ...estimate('q-estimate-deepseek', 'deepseek-r1', 'era-3', 'A week after DeepSeek-R1 launched, how far did Nvidia\'s share price move in one day?', {
       range: [-30, 30], unit: 'percent', format: 'percent', answer: -18, tolerance: { kind: 'abs', full: 3, half: 8 },
       reveal: 'DeepSeek launched DeepSeek-R1 on January 20, 2025. A week later, on January 27, Nvidia\'s share price dropped 18%.', factId: 'deepseek-f1', title: 'Estimate, then see',
-    }),
-    X['deepseek-r1'], reader('deepseek-r1', 'era-3', A.r1, 'Read the DeepSeek-R1 paper'),
+    }), journey: { after: [] } },
     X.agents, video('agents', 'era-3', V.claudeCode, 'An agent that writes code', 'Anthropic introduces Claude Code, an agent that reads a codebase and makes changes from the terminal.'), video('agents', 'era-3', V.donated, 'Why MCP was given away', 'Anthropic on why it built the Model Context Protocol and handed it to an open foundation.'),
     // the arrows carry the idea: one protocol between the agent and every tool, with the old way as the decoy
     pipeline('q-pipeline-agents', 'agents', 'era-3', 'How does an agent reach a team\'s files and tools?', {
@@ -409,7 +439,7 @@ export function aiScript(checks, moments) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Lora', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Typefaces: Fraunces, Lora, IBM Plex Mono and Anton', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },
       { what: 'Hero art: the Slatebox infographic kit', who: 'Slatebox LLC and contributors', license: 'MIT', url: 'https://github.com/Slatebox/slatebox' },

@@ -4,7 +4,7 @@
 // a paper specimen per moment), never a deck of single-station cuts.
 //
 // Every interactive step names what it teaches and uses the component that shows it best: a spectrum for where you
-// stand, a prediction before the reveal, a timeline for when the guidance changed, an estimate for a number to commit
+// stand, a prediction after the room that answers it, a timeline for when the guidance changed, an estimate for a number to commit
 // to, a ranking for who you call first, trees for "is a kind of" and "sits where", pipelines for steps that feed each
 // other. The ungraded ones double as a team's readiness check: only class totals are ever shown, never a person.
 //
@@ -12,9 +12,23 @@
 // only: no agency logo, no real company. Plain words, US spelling, "agent" not "AI".
 import { estimate, rank, reflect, spectrum, timeline, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-login', 'x-incidents', 'c-check-incidents', 'x-life-cycle', 'c-check-life-cycle', 'x-roles'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-incidents', 'q-predict-login', 'c-check-incidents', 'x-life-cycle', 'c-check-life-cycle', 'x-roles'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-incidents': ['inc-f1', 'inc-f2', 'inc-f3', 'inc-f4', 'inc-f5'],
+  'x-life-cycle': ['life-f2', 'life-f4', 'life-f6', 'life-f7', 'life-f8', 'life-f10', 'life-f9'],
+  'x-roles': ['roles-f1', 'roles-f2', 'roles-f3', 'roles-f5', 'roles-f7'],
+  'x-respond': ['resp-f1', 'resp-f2', 'resp-f3', 'resp-f4', 'resp-f5', 'resp-f7', 'resp-f9'],
+  'x-recover': ['rec-f2', 'rec-f3', 'rec-f4', 'rec-f5', 'rec-f6'],
+})
 
 const VERIFIED = '2026-12-05'
 const PAGE = 'https://csrc.nist.gov/pubs/sp/800/61/r3/final'
@@ -67,7 +81,10 @@ export function incidentResponseScript(path) {
     spectrum('q-start-ready', 'incidents', 'opening', 'Before we start: if ransomware hit your team tonight, how ready would you be?', ['Not ready at all', 'We have a tested plan'], { title: 'How ready are you?' }),
     // ---- lesson 1: event, adverse event, incident
     chapter('ch-incidents', 'incidents', 'incidents', 'Lesson 1', 'Event, adverse event, incident', { scene: 'remote-desk', alt: 'A desk with a laptop: most of what happens there is ordinary.' }),
-    // a committed guess before the definitions: the reveal is NIST's own line between events and incidents
+    lessonExhibit(lesson('incidents'), 'incidents', 'magnifier', 'A magnifying glass over a log: look before you call it.', [[PAGE, 'NIST\'s guide defines events, adverse events and incidents, with examples.']],
+      // the line between the two bins the check sorts into (2026-12-10 replay: a power failure looked like an incident)
+      { keyFacts: ['Every incident is an adverse event, but not every adverse event is an incident: a power failure is adverse, yet nothing acts without lawful authority, so on its own it is not an incident.'] }),
+    // a call to make once the definitions are on the slate: the reveal is NIST's own line between events and incidents
     {
       id: 'q-predict-login', pathStepId: 'incidents', era: 'incidents', kind: 'predict', title: 'Your call', interactionId: 'q-predict-login', teaches: 'decide',
       prompt: 'Someone signs in to the team\'s app at 2 a.m. Is that an incident?',
@@ -76,21 +93,18 @@ export function incidentResponseScript(path) {
       reveal: 'An event is anything observable that involves your computing assets: a sign-in attempt, a software update being installed or an app answering a request are NIST\'s own examples of events. A sign-in becomes part of an incident only when analysis shows it put information or systems at risk without authority.',
       factId: 'inc-f1', cites: [PAGE],
     },
-    lessonExhibit(lesson('incidents'), 'incidents', 'magnifier', 'A magnifying glass over a log: look before you call it.', [[PAGE, 'NIST\'s guide defines events, adverse events and incidents, with examples.']],
-      // the line between the two bins the check sorts into (2026-12-10 replay: a power failure looked like an incident)
-      { keyFacts: ['Every incident is an adverse event, but not every adverse event is an incident: a power failure is adverse, yet nothing acts without lawful authority, so on its own it is not an incident.'] }),
     eraCheck('incidents', 'check-incidents', 'Check: event or incident'),
     // ---- lesson 2: the life cycle
     chapter('ch-life-cycle', 'lifecycle', 'life-cycle', 'Lesson 2', 'Six functions, one life cycle', { scene: 'road-ahead', alt: 'A road that loops back on itself: lessons feed the next turn.' }),
-    // asked before the lesson: commit to a number, then the reveal shows how much has changed
-    estimate('q-then-days', 'life-cycle', 'lifecycle', 'When NIST\'s previous guide came out, how many days did response and recovery usually take?', {
-      range: [0, 30], unit: 'number', format: 'plain', answer: 2, tolerance: { kind: 'abs', full: 1, half: 3 },
-      reveal: 'A day or two. Today recovery often takes weeks or months.', factId: 'life-f4', title: 'Then: how long?',
-    }),
     lessonExhibit(lesson('life-cycle'), 'lifecycle', 'gear', 'Six gears turning together.', [
       [PROJECT, 'The new life cycle: preparation below, response above, improvement in between.'],
       [PAGE, 'The publication and its history: draft April 2024, final April 2025.'],
     ], { quote: { text: 'Lessons learned from performing all activities in all Functions are fed into Improvement', by: 'NIST Incident Response project', source: PROJECT, check: 'Lessons learned from performing all activities in all Functions are fed into Improvement', verifiedAt: VERIFIED } }),
+    // after the lesson: commit to the number it gave, then the reveal shows how much has changed
+    estimate('q-then-days', 'life-cycle', 'lifecycle', 'When NIST\'s previous guide came out, how many days did response and recovery usually take?', {
+      range: [0, 30], unit: 'number', format: 'plain', answer: 2, tolerance: { kind: 'abs', full: 1, half: 3 },
+      reveal: 'A day or two. Today recovery often takes weeks or months.', factId: 'life-f4', title: 'Then: how long?',
+    }),
     // practice: distance in time, not just order (the guide's own dates); nothing counts
     timeline('q-guide-history', 'life-cycle', 'lifecycle', 'When did each moment in the guide\'s history happen?', {
       unit: 'year', range: [2010, 2026], tolerance: { full: 0, half: 1 },
@@ -131,7 +145,7 @@ export function incidentResponseScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Course content adapted from NIST SP 800-61 Rev. 3', who: 'Nelson, Rekhi, Souppaya and Scarfone, National Institute of Standards and Technology', license: 'Public domain in the US (a work of the US government); NIST grants a worldwide right to derivative works', url: 'https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications' },
       { what: 'This course', who: 'Slatebox LLC and contributors', license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },

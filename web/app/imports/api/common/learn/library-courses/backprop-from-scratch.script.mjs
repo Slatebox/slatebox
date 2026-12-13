@@ -3,7 +3,7 @@
 // exhibit (a code card of micrograd's own lines, the lines the lesson is about lit: the place the camera pushes into),
 // the learner's own predictions and estimates, and the lesson's knowledge check.
 //
-// Every interactive step names what it teaches and uses the component that shows it best: a prediction before the code
+// Every interactive step names what it teaches and uses the component that shows it best: a prediction after the code
 // that answers it, an estimate on a number line for every number the chain rule produces, a tree to build the
 // expression graph, a flow for the training loop, a ranking and spectrums for where the learner stands. Every graded
 // truth names its fact (backprop-from-scratch.mjs); every fact names its page. Quotes are 15 words or fewer, verbatim,
@@ -11,9 +11,25 @@
 import { estimate, pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { AUTHOR, EXCERPTS, LECTURES, MICROGRAD_COPYRIGHT, MICROGRAD_DEMO, MICROGRAD_ENGINE, MICROGRAD_NN, MICROGRAD_REPO, MIT_LICENSE_URL, MIT_NOTICE, NOT_ENDORSED, VERIFIED, ZERO_TO_HERO_REPO, segment } from './ai-code.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-sign', 'x-derivatives', 'c-check-derivatives', 'x-value-graph', 'c-check-value-graph', 'x-backprop-by-hand'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-derivatives', 'q-predict-sign', 'c-check-derivatives', 'x-value-graph', 'c-check-value-graph', 'x-backprop-by-hand'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-derivatives': ['bp-f3', 'bp-f4'],
+  'x-value-graph': ['bp-f5', 'bp-f6', 'bp-f8'],
+  'x-backprop-by-hand': ['bp-f9', 'bp-f10'],
+  'x-backward-automatic': ['bp-f11', 'bp-f12', 'bp-f13'],
+  'x-pytorch': ['bp-f14', 'bp-f15'],
+  'x-neural-net': ['bp-f17', 'bp-f20', 'bp-f21', 'bp-f27'],
+  'x-train-it': ['bp-f22', 'bp-f23', 'bp-f24', 'bp-f25', 'bp-f26'],
+})
 
 // A blueprint look: a near-black ground per lesson with one signal color. Each passes WCAG AA (ink and muted 4.5:1 on
 // bg and bg2, accent 3:1 on bg): the palettes of the first catalog courses, checked by the course-page contrast test.
@@ -99,12 +115,12 @@ export function backpropScript(path) {
     rank('q-want', 'derivatives', 'opening', 'What do you most want from this course?', ['Read training code with confidence', 'Debug a model that will not learn', 'Explain backprop to my team', 'Build a small network myself'], { title: 'Rank it, then see the class', direction: 'most wanted first' }),
     // ---- lesson 1
     chapter('ch-derivatives', 'derivatives', 'derivatives', 'Lesson 1', 'What a derivative tells you', { scene: 'learning', alt: 'Books under a lamp: one number, and how it moves.' }),
+    X.derivatives,
     predict('q-predict-sign', 'derivatives', 'derivatives', 'y = a * b, with a = 2 and b = -3. You nudge a up by a tiny amount. What does y do?',
       ['Goes down, about 3 times the nudge', 'Goes up, about 3 times the nudge', 'Goes down, about 2 times the nudge', 'Stays the same'],
       'Goes down, about 3 times the nudge',
       'y.backward() starts y\'s own gradient at 1 and sends it back. For a product, each input\'s gradient gets the other input\'s value times the output\'s gradient: a.grad = b x y.grad and b.grad = a x y.grad. So a.grad is b, which is -3: y moves 3 times as far as the nudge, the other way. The card shows the same idea for a power.',
       'bp-f4', [A.engine.url]),
-    X.derivatives,
     segment('derivatives', 'derivatives', L(488, 1149), 'Go deeper, watch: derivatives, one input then several', 'Derivatives of a simple function, then of several inputs.'),
     eraCheck('derivatives', 'check-derivatives', 'Check: what a derivative tells you'),
     // ---- lesson 2
@@ -117,7 +133,7 @@ export function backpropScript(path) {
     // the forward pass first, on a number line: the backward pass starts from this graph's values
     estimate('q-forward-L', 'backprop-by-hand', 'by-hand', 'First the forward pass. a = 2, b = -3, c = 10, f = -2. What is L = (a * b + c) * f?', {
       range: [-20, 20], unit: 'number', format: 'plain', answer: -8, tolerance: { kind: 'abs', full: 0, half: 2 },
-      reveal: 'a * b = -6, plus 10 is 4, times -2 is -8. Now walk the gradients back from L.', factId: 'bp-f6', title: 'Estimate it',
+      reveal: 'a * b = -6, plus 10 is 4, times -2 is -8. Now walk the gradients back from L.', factId: 'bp-f6', title: 'Estimate it', derive: true,
     }),
     X.byHand,
     // one link of the chain before the check walks two (2026-12-10 replay: the card said "trace it" but showed no trace)
@@ -133,12 +149,12 @@ export function backpropScript(path) {
     eraCheck('by-hand', 'check-backprop-by-hand', 'Check: backprop by hand'),
     // ---- lesson 4
     chapter('ch-automatic', 'automatic', 'backward-automatic', 'Lesson 4', 'Make it automatic', { scene: 'road-ahead', alt: 'A road back to the start.' }),
+    X.automatic,
     predict('q-predict-plus-equals', 'backward-automatic', 'automatic', 'b = a + a, then b.backward(). If each _backward set grad with = instead of +=, what would a.grad be?',
       ['1', '2', '0', '4'],
       '1',
       'With =, the second input\'s update overwrites the first, so a.grad = 1. In micrograd each _backward adds to grad (+=) rather than setting it, so a Value used twice gets the sum of both contributions: a.grad = 2, which is right, since b = 2a.',
       'bp-f13', [A.engine.url]),
-    X.automatic,
     segment('backward-automatic', 'automatic', L(4142, 5225), 'Go deeper, watch: backward for each operation, then for the graph', 'Backward per operation, topological sort, and a bug when a node is used twice.'),
     eraCheck('automatic', 'check-backward-automatic', 'Check: make it automatic'),
     // ---- lesson 5
@@ -149,21 +165,21 @@ export function backpropScript(path) {
     eraCheck('pytorch', 'check-pytorch', 'Check: the same thing in PyTorch'),
     // ---- lesson 6
     chapter('ch-network', 'network', 'neural-net', 'Lesson 6', 'A neural network from neurons', { scene: 'team-meeting', alt: 'Many hands at one table.' }),
-    estimate('q-neuron-params', 'neural-net', 'network', 'Warm up: Neuron(3) takes 3 inputs. How many parameters does it hold?', {
+    X.network,
+    estimate('q-neuron-params', 'neural-net', 'network', 'Neuron(3) takes 3 inputs. How many parameters does it hold?', {
       range: [0, 10], unit: 'number', format: 'plain', answer: 4, tolerance: { kind: 'abs', full: 0, half: 1 },
       reveal: 'A Neuron holds one weight per input and one bias: three weights and one bias, 4. Now count a whole network, where each layer\'s inputs are the last layer\'s outputs.', factId: 'bp-f17', title: 'Estimate it',
     }),
-    X.network,
     segment('neural-net', 'network', L(6235, 7272), 'Go deeper, watch: a neural network library in micrograd', 'Building a multi-layer perceptron, a tiny dataset and its loss, and gathering the parameters.'),
     eraCheck('network', 'check-neural-net', 'Check: a neural network from neurons'),
     // ---- lesson 7
     chapter('ch-training', 'training', 'train-it', 'Lesson 7', 'Train it', { scene: 'growth-summit', alt: 'A path climbing to a summit.' }),
+    X.training,
     predict('q-predict-zero-grad', 'train-it', 'training', 'You leave model.zero_grad() out of the training loop. What happens to the gradients from step to step?',
       ['They pile up, step after step', 'They reset on their own', 'They all become 0', 'Nothing changes'],
       'They pile up, step after step',
       'Every _backward adds with +=, so without zero_grad each step\'s gradients land on top of the last step\'s, and the updates go wrong.',
       'bp-f22', [A.nn.url]),
-    X.training,
     segment('train-it', 'training', L(7272, 8206), 'Go deeper, watch: training the network', 'Gradient descent by hand, training the network, and a summary.'),
     segment('train-it', 'training', { ...LECTURES.backpropNinja(781, 6924) }, 'Stretch: backprop through tensors', 'Stretch: the same chain rule by hand through a real network\'s tensors, exercises 1 to 4.', '-ninja'),
     // practice beside the stretch video, never scored: its layers are not taught in this course
@@ -198,7 +214,7 @@ export function backpropScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: `Code adapted from micrograd (${MICROGRAD_REPO}), ${MICROGRAD_COPYRIGHT}. ${MIT_NOTICE} Changes: excerpted and annotated on the slate; no line altered.`, who: AUTHOR, license: 'MIT', url: MIT_LICENSE_URL },
       { what: `Lectures by ${AUTHOR}, embedded with YouTube's own player and never copied. ${NOT_ENDORSED}`, who: AUTHOR, license: 'YouTube Terms of Service (embed only)', url: 'https://www.youtube.com/t/terms' },

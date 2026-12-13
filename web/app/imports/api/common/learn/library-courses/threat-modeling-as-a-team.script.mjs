@@ -13,9 +13,23 @@
 // names its page. Quotes are 15 words or fewer, verbatim and named. Art is the app's own kit: no logo or poster.
 import { rank, reflect, spectrum, timeline, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
 export const QUICK_RUN = Object.freeze(['ch-open', 'x-what-it-is', 'c-check-what-it-is', 'x-values', 'x-principles', 'c-check-values-principles'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-what-it-is': ['tm-f1', 'tm-f2', 'tm-f4', 'tm-f5', 'tm-f6', 'tm-f7'],
+  'x-values': ['val-f1', 'val-f2', 'val-f3', 'val-f4', 'val-f5', 'val-f6'],
+  'x-principles': ['pri-f1', 'pri-f4'],
+  'x-patterns': ['pat-f3', 'anti-f1', 'anti-f2', 'anti-f4'],
+  'x-team-habit': ['cap-f3', 'cap-f6', 'cap-f9', 'cap-f10', 'cap-f8'],
+})
 
 const VERIFIED = '2026-12-05'
 /** The Threat Modeling Manifesto (CC BY 4.0, the Threat Modeling Manifesto working group). */
@@ -98,22 +112,22 @@ export function threatScript(path) {
     spectrum('q-start-habit', 'what-it-is', 'opening', 'Before we start: how often does your team talk through what could go wrong before it builds?', ['Never', 'For every feature'], { title: 'Where does your team start?' }),
     // ---- briefing 1
     chapter('ch-questions', 'questions', 'what-it-is', 'Briefing 1', 'Four questions', { scene: 'learning', alt: 'Books under a lamp: four questions anyone can ask.' }),
+    X.questions,
     predict('q-predict-who', 'what-it-is', 'questions', 'Who should threat model?', ['Everyone on the team', 'Only the security team', 'Only senior engineers', 'An outside auditor'],
       'Everyone on the team',
       'You. Everyone. Anyone who is concerned about the privacy, safety and security of their system.',
       'tm-f5', [MANIFESTO]),
-    X.questions,
     eraCheck('questions', 'check-what-it-is', 'Check: four questions'),
     // ---- briefings 2 and 3
     chapter('ch-values', 'values', 'values', 'Briefings 2 and 3', 'Values and principles', { scene: 'growth-summit', alt: 'Paths climbing a hill together.' }),
     X.values,
     // a ranking with the class view: which trade would change this team most
     rank('q-rank-values', 'values', 'values', 'Which value would change your team the most?', ['Fixing design issues over checkboxes', 'People over tools', 'Understanding over a snapshot', 'Doing over talking', 'Refining over one delivery'], { title: 'Rank it, then see the class', direction: 'biggest change first' }),
+    X.principles,
     predict('q-predict-when', 'principles', 'values', 'When does threat modeling do the most for a system\'s security and privacy?', ['Early, and often as the design changes', 'Once, just before launch', 'After the first incident', 'Whenever an auditor asks'],
       'Early, and often as the design changes',
       'The best use of threat modeling is early and frequent analysis, following design changes one manageable piece at a time.',
       'pri-f1', [MANIFESTO]),
-    X.principles,
     eraCheck('values', 'check-values-principles', 'Check: values and principles'),
     // ---- briefing 4
     chapter('ch-patterns', 'patterns', 'patterns', 'Briefing 4', 'Patterns and anti-patterns', { scene: 'science-lab', alt: 'A workbench: craft and science together.' }),
@@ -153,7 +167,7 @@ export function threatScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: MANIFESTO_ATTRIBUTION, who: GROUP, license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },
       { what: CAPABILITIES_ATTRIBUTION, who: CAP_GROUP, license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },

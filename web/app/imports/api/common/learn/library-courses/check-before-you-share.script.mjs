@@ -1,7 +1,8 @@
 // The guided script of "Check before you share: lateral reading for students" (course v2, camera 2;
 // imports/api/common/learn/course-script.mjs has the schema): a section per lesson, each teaching first (its exhibit:
 // the studies and posts it cites, one short named quote where it helps), then practice with a hint, then the badge
-// check. A guess before the teaching is only ever a prediction or an estimate, never scored.
+// check. A guess (a prediction or an estimate, never scored) comes after the teaching it asks about (owner 2026-12-13:
+// never ask what was not covered).
 //
 // Interactions, each picked for its concept: an estimate for the sponsored-ad figure, a prediction for which experts
 // won, a flow for the moves of lateral reading, a tree for which SIFT move fits a moment, spectrums for where the
@@ -10,9 +11,23 @@
 // teaching ("go deeper"). Art is the app's own kit; no logo.
 import { estimate, pipeline, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'x-easily-duped', 'c-check-easily-duped', 'q-predict-experts', 'x-fact-checkers', 'x-fact-checkers-restraint', 'c-check-fact-checkers'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-easily-duped', 'c-check-easily-duped', 'x-fact-checkers', 'x-fact-checkers-restraint', 'q-predict-experts', 'c-check-fact-checkers'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-easily-duped': ['lr-f3', 'lr-f4', 'lr-f5', 'lr-f6'],
+  'x-fact-checkers': ['lr-f8', 'lr-f9', 'lr-f10', 'lr-f11', 'lr-f12'],
+  'x-read-laterally': ['lr-f14', 'lr-f15', 'lr-f16', 'lr-f17', 'lr-f18', 'lr-f19', 'lr-f20'],
+  'x-sift': ['lr-f21', 'lr-f22', 'lr-f23', 'lr-f24', 'lr-f25', 'lr-f26', 'lr-f27'],
+  'x-teach-it': ['lr-f28', 'lr-f29', 'lr-f30', 'lr-f38', 'lr-f39', 'lr-f33', 'lr-f34', 'lr-f35', 'lr-f36'],
+})
 
 export const LATERAL_VERIFIED = '2026-12-08'
 export const LATERAL_NOT_ENDORSED = 'Not affiliated with or endorsed by the Digital Inquiry Group, Stanford University or Mike Caulfield.'
@@ -163,23 +178,23 @@ export function lateralScript(path) {
     chapter('ch-open', 'opening', 'easily-duped', 'A Slatebox course', 'Check before you share', { scene: 'lateral-tabs', alt: 'A page with new tabs fanning out beside it and a magnifier: reading laterally.' },
       'Five lessons on reading like a fact checker: why fluent is not savvy, leaving the page to learn about it, the four SIFT moves, and teaching it in any class. For teachers, and for their students.'),
     spectrum('q-start-confidence', 'easily-duped', 'opening', 'Before we start: how sure are you that you could tell a sponsored post from a news story at a glance?', ['Not at all', 'Completely sure'], { title: 'How sure are you?' }),
-    // ---- lesson 1: guess, then the study
+    // ---- lesson 1: the study, then recall its number
     chapter('ch-duped', 'duped', 'easily-duped', 'Lesson 1', 'Fluent is not the same as savvy', { scene: 'remote-desk', alt: 'A student at a screen.' }),
-    { ...estimate('q-guess-sponsored', 'easily-duped', 'duped', 'Your guess: what share of middle schoolers took an ad labeled "sponsored content" for a real news story?', {
+    X.duped,
+    { ...estimate('q-guess-sponsored', 'easily-duped', 'duped', 'What share of middle schoolers took an ad labeled "sponsored content" for a real news story?', {
       range: [0, 100], unit: 'percent', format: 'percent', answer: 82, tolerance: { kind: 'abs', full: 5, half: 15 },
       reveal: '82 percent: most judged by how the item looked, not by the label saying it was paid for.', factId: 'lr-f5', title: 'Your guess',
     }), hint: 'The label was small and the ad looked like a story. Did most students notice the label, or not?' },
-    X.duped,
     eraCheck('duped', 'check-easily-duped', 'Badge check: fluent is not savvy'),
-    // ---- lesson 2: predict, then the expert study
+    // ---- lesson 2: the expert study, then call who did best
     chapter('ch-checkers', 'checkers', 'fact-checkers', 'Lesson 2', 'What fact checkers do differently', { scene: 'team-meeting', alt: 'Expert readers at one table.' }),
+    X.checkers,
+    X.restraint,
     predict('q-predict-experts', 'fact-checkers', 'checkers', 'Fact checkers, PhD historians and Stanford students judged the same websites. Who was fastest and most accurate?',
       ['Fact checkers', 'Historians', 'Stanford students', 'All about the same'],
       'Fact checkers',
       'The fact checkers were the fastest and most accurate, by a wide margin; historians and students were easily deceived by unreliable sources. The fact checkers did not read more carefully: they left the page sooner, to learn who was behind it.',
       'lr-f8', [A.ed2017.url]),
-    X.checkers,
-    X.restraint,
     eraCheck('checkers', 'check-fact-checkers', 'Badge check: what fact checkers do'),
     // ---- lesson 3: teach, practice the flow, go deeper
     chapter('ch-lateral', 'lateral', 'read-laterally', 'Lesson 3', 'Leave the page to learn about the page', { scene: 'data-cloud', alt: 'Linked sites.' }),
@@ -229,7 +244,7 @@ export function lateralScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Facts and short named quotes from Stanford Graduate School of Education news (2016, 2017) and the Stanford Digital Repository record of Wineburg and McGrew, cited and linked, never copied beyond the quotes.', who: 'Stanford Graduate School of Education', license: 'Cited, not copied', url: S.ed2017 },
       { what: 'Facts and one short quote from the Digital Inquiry Group\'s Civic Online Reasoning pages and research summaries; the lessons themselves (CC BY-NC-ND 4.0 and CC BY 4.0) are linked, not adapted.', who: 'Digital Inquiry Group', license: 'Cited, not copied', url: S.corHome },

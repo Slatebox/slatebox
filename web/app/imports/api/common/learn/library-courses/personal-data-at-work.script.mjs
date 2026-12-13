@@ -13,9 +13,25 @@
 // are 15 words or fewer, verbatim from where they are named. Art is the app's own kit: no ICO image or logo, no EU emblem.
 import { pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
 export const QUICK_RUN = Object.freeze(['ch-open', 'x-what-is-personal-data', 'x-special-category', 'c-check-what-is-personal-data', 'x-collect-less', 'x-lawful-basis', 'c-check-collect-and-basis'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-what-is-personal-data': ['pd-f2', 'pd-f3', 'pd-f4', 'pd-f5'],
+  'x-special-category': ['pd-f6', 'pd-f7', 'pd-f8', 'pd-f9'],
+  'x-collect-less': ['min-f2'],
+  'x-lawful-basis': ['lb-f2', 'lb-f3', 'lb-f4', 'lb-f5', 'lb-f6', 'lb-f7', 'lb-f8'],
+  'x-subject-access': ['sar-f2', 'sar-f3', 'sar-f4', 'sar-f6', 'sar-f7', 'sar-f8'],
+  'x-breaches': ['br-f3', 'br-f4', 'br-f5'],
+  'x-who-to-tell': ['br-f6', 'br-f7'],
+})
 
 const VERIFIED = '2026-12-05'
 /** Regulation (EU) 2016/679 on EUR-Lex: the Official Journal text in English (each article has its own anchor). */
@@ -129,13 +145,13 @@ export function personalDataScript(path) {
     spectrum('q-start-confidence', 'what-is-personal-data', 'opening', 'Before we start: how sure are you about what the GDPR asks of you when you handle customer data?', ['Not at all', 'Very sure'], { title: 'How sure are you?' }),
     // ---- lesson 1: what counts
     chapter('ch-what', 'what', 'what-is-personal-data', 'Lessons 1 and 2', 'What counts as personal data', { scene: 'remote-desk', alt: 'A desk with a laptop: personal data is in everyday work.' }),
+    X['what-is-personal-data'],
     // a call people often get wrong: a work address feels like company data, but it names a person
     predict('q-predict-work-email', 'what-is-personal-data', 'what', 'A customer\'s work email, like jo.smith@acme.example, sits in your sales tool. Is it personal data?',
       ['Yes, it identifies a person', 'No, it belongs to the company', 'Only with a home address', 'Only if they are in the EU'],
       'Yes, it identifies a person',
       'A name and a corporate email address relate to a particular person, so they are personal data. Information about the company itself, like its registration number, is not.',
       'pd-f2', [A.personal.url]),
-    X['what-is-personal-data'],
     X['special-category'], reader('special-category', 'what', A.special, 'Read: what is special category data?'),
     eraCheck('what', 'check-what-is-personal-data', 'Check: what counts as personal data'),
     // ---- lessons 2 and 3: collect less, with a reason
@@ -169,12 +185,12 @@ export function personalDataScript(path) {
     eraCheck('access', 'check-subject-access', 'Check: when someone asks for their data'),
     // ---- lesson 5: breaches
     chapter('ch-breach', 'breach', 'breaches', 'Lessons 6 and 7', 'A breach at 4pm on a Friday', { scene: 'city-skyline', alt: 'A skyline at dusk: the weekend is starting, the clock is not stopping.' }),
+    X.breaches,
     predict('q-predict-friday', 'breaches', 'breach', 'Friday, 4pm: a colleague emails a spreadsheet of 300 customers\' names and card-payment history to the wrong client. What happens next?',
       ['Report it to the regulator within 72 hours if a risk is likely', 'Wait until Monday to decide', 'Nothing: it was an accident', 'Report it only if the client complains'],
       'Report it to the regulator within 72 hours if a risk is likely',
       'Sending personal data to the wrong recipient is a breach, accident or not. If a risk to people is likely, you must notify the ICO, the regulator, within 72 hours of becoming aware, weekends included; if it is unlikely, you do not have to report it, but you should document why.',
       'br-f4', [A.breach.url, A.art33.url]),
-    X.breaches,
     // the class's own order of real incidents by risk to people, before the graded check (kept: a team's shared view)
     rank('q-rank-risk', 'breaches', 'breach', 'Which of these incidents puts the people in the data most at risk?', ['A stolen laptop with an unencrypted customer database', 'A staff phone list left on a train', 'An invoice emailed to the wrong customer', 'A deleted file restored from backup within the hour'], { title: 'Rank it, then see the class', direction: 'highest risk first' }),
     X['who-to-tell'], reader('who-to-tell', 'breach', A.breach, 'Read the ICO guide to personal data breaches'),
@@ -197,7 +213,7 @@ export function personalDataScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Fraunces', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Text adapted from What is personal data? (ICO guidance), restructured and explained in plain words with new questions and visuals', who: 'Information Commission\u2019s Office, What is personal data?, undated; read 5 December 2026, licensed under the Open Government Licence', license: 'Open Government Licence v3.0', url: ICO.personal },
       { what: 'Text adapted from What is special category data? (ICO guidance), restructured and explained in plain words with new questions and visuals', who: 'Information Commission\u2019s Office, What is special category data?, undated; read 5 December 2026, licensed under the Open Government Licence', license: 'Open Government Licence v3.0', url: ICO.special },

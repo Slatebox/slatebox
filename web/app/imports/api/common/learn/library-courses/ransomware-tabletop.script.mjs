@@ -9,9 +9,21 @@
 import { pipeline, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { NIST_IR_CITATION } from './incident-response.script.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'x-prepare', 'c-check-prepare', 'q-first-move', 'x-during', 'c-check-during', 'x-after'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-prepare', 'c-check-prepare', 'x-during', 'q-first-move', 'c-check-during', 'x-after'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-prepare': ['rw-f2', 'rw-f4', 'rw-f19', 'rw-f20'],
+  'x-during': ['rw-f8', 'rw-f9', 'rw-f10', 'rw-f11', 'rw-f12', 'rw-f13', 'rw-f23'],
+  'x-after': ['rw-f14', 'rw-f15', 'rw-f16', 'rw-f21', 'rw-f22', 'rw-f18', 'rw-f24'],
+})
 
 const VERIFIED = '2026-12-05'
 const PAGE = 'https://csrc.nist.gov/pubs/sp/800/61/r3/final'
@@ -61,7 +73,8 @@ export function ransomwareScript(path, preReads = []) {
     { id: 'c-check-prepare', pathStepId: 'check-prepare', era: 'prepare', kind: 'eraCheck', title: 'Check: before', slateRef: 'check-prepare' },
     // ---- briefing 2: during
     chapter('ch-during', 'during', 'during', 'Briefing 2', 'During: contain, clean out, tell', { scene: 'data-cloud', alt: 'Servers linked to a cloud, one of them cut off.' }),
-    // one committed guess before the briefing: the reveal is NIST's containment example
+    briefing(lesson('during'), 'during', 'lock', 'A padlock on a cut cable: contain, then clean out.', [[PAGE, 'Respond: categorize by type, contain, eradicate, coordinate and notify.']]),
+    // the first move, once the briefing has shown it: the reveal repeats NIST's containment example
     {
       id: 'q-first-move', pathStepId: 'during', era: 'during', kind: 'predict', title: 'Your first move', interactionId: 'q-first-move', teaches: 'decide',
       prompt: 'Files on one laptop are being encrypted right now. What is the first move?',
@@ -70,7 +83,6 @@ export function ransomwareScript(path, preReads = []) {
       reveal: 'Contain first: NIST\'s example is moving a compromised computer onto an isolated network, so the incident stops spreading.',
       factId: 'rw-f8', cites: [PAGE],
     },
-    briefing(lesson('during'), 'during', 'lock', 'A padlock on a cut cable: contain, then clean out.', [[PAGE, 'Respond: categorize by type, contain, eradicate, coordinate and notify.']]),
     // the class order starts the team's argument at inject 2
     rank('q-after-note', 'during', 'during', 'A ransom note threatens to publish copied files. What should your team do first?', ['Contain the infected systems', 'Brief leadership', 'Ask legal about notification duties', 'Check the backups', 'Draft a customer message'], { title: 'Rank it, then see the class', direction: 'first move at the top' }),
     // who hears what: NIST orders the first two (coordinate once the incident is analyzed and prioritized); notifying
@@ -116,7 +128,7 @@ export function ransomwareScript(path, preReads = []) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Anton', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Briefings adapted from NIST SP 800-61 Rev. 3', who: 'Nelson, Rekhi, Souppaya and Scarfone, National Institute of Standards and Technology', license: 'Public domain in the US (a work of the US government); NIST grants a worldwide right to derivative works', url: 'https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications' },
       { what: 'This course and its invented scenario', who: 'Slatebox LLC and contributors', license: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' },

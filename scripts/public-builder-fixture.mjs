@@ -59,7 +59,8 @@ export const DRAFT = {
   sections: [
     { title: 'The start of the race', span: '1957 to 1961', palette: 'deep', steps: [
       { kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it all.', scene: 'science-lab' },
-      { kind: 'exhibit', title: 'Sputnik 1', when: '1957-10', artifactIds: ['a4'], whatChanged: 'A satellite circled the Earth.', whyItMattered: 'It started the space race.', scene: 'data-cloud', alt: 'Servers and a cloud' },
+      // never ask what was not covered (owner 2026-12-13): the guess after this room asks who launched it, so the room says it
+      { kind: 'exhibit', title: 'Sputnik 1', when: '1957-10', artifactIds: ['a4'], whatChanged: 'A satellite circled the Earth.', whyItMattered: 'It started the space race.', keyFacts: ['The Soviet Union launched Sputnik 1.'], scene: 'data-cloud', alt: 'Servers and a cloud' },
       { kind: 'exhibit', title: 'A made-up moment', artifactIds: ['a99'], whatChanged: 'x', whyItMattered: 'y' },
       { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
       { kind: 'reflect', prompt: 'What would you have bet on in 1957?' },
@@ -248,8 +249,9 @@ export function varied(draft) {
   out.sections = out.sections.map((section, i) => {
     const steps = section.steps.map((step, j) => (i > 0 && step.kind === 'poll' ? { kind: 'spectrum', prompt: step.prompt, labels: ['No', 'Yes'], teaches: 'stance' } : named(step)))
     const at = steps.findIndex((step) => step.kind === 'exhibit')
-    // teach before you test: the section check's estimate (how many walked on the Moon) is said in its first room
-    const facts = new Set([...(steps[at].keyFacts || []), 'The Apollo program carried twelve astronauts to the Moon.'])
+    // teach before you test: the section check's estimate (how many walked on the Moon) is said in its first room, and
+    // the practice timeline right after it asks only years that room gives (owner 2026-12-13: a practice board is a test too)
+    const facts = new Set([...(steps[at].keyFacts || []), 'The Apollo program carried twelve astronauts to the Moon.', 'Sputnik 1 flew in 1957, Apollo 11 landed in 1969 and Apollo 17 flew in 1972.'])
     steps[at] = { ...steps[at], keyFacts: [...facts] }
     steps.splice(at + 1, 0, { kind: 'timeline', prompt: 'Put the moments on their years.', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }, { label: 'Apollo 17', at: 1972 }], citeIds: ['a4', 'a1', 'a2'], teaches: 'when' })
     const classic = section.check.questions[0]

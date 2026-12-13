@@ -104,9 +104,12 @@ test('feedback is mixed into the flow: each era has a stance (spectrum or rank),
     assert.ok(between.some((step) => step.kind === 'reflect'), era.id)
     assert.ok(between.some((step) => step.kind === 'video'), era.id)
   }
-  // a predict or an estimate comes right before the exhibit that reveals it
-  for (const step of stepsOf('predict')) assert.equal(SCRIPT.steps[SCRIPT.steps.indexOf(step) + 1].id, step.revealStepId, step.id)
-  for (const step of stepsOf('estimate')) assert.equal(SCRIPT.steps[SCRIPT.steps.indexOf(step) + 1].id, `x-${step.pathStepId}`, step.id)
+  // a predict or an estimate comes after the exhibit that teaches its answer (owner 2026-12-13: never ask what was not
+  // covered; it came right before its exhibit until then), within the same era
+  const at = (id) => SCRIPT.steps.findIndex((s) => s.id === id)
+  for (const step of stepsOf('predict')) assert.ok(at(step.revealStepId) >= 0 && at(step.revealStepId) < at(step.id), step.id)
+  for (const step of stepsOf('estimate')) assert.ok(at(`x-${step.pathStepId}`) >= 0 && at(`x-${step.pathStepId}`) < at(step.id), step.id)
+  for (const step of [...stepsOf('predict'), ...stepsOf('estimate')]) assert.equal(SCRIPT.steps[at(`x-${step.pathStepId}`)].era, step.era, step.id)
   // the closing spectrum pairs with the opening one, so the learner sees how far they moved
   assert.equal(SCRIPT.steps.find((step) => step.id === 'q-end-spectrum').pairsWith, SCRIPT.steps.find((step) => step.kind === 'spectrum').interactionId)
   // a one-question check asks its own question on a taught fact, never a copy of a badge question (2026-12-10 replay:

@@ -14,9 +14,25 @@
 // app's own kit: no W3C, WAI or EU mark.
 import { estimate, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-principle', 'x-four-principles', 'x-accessibility-act', 'c-check-four-principles', 'x-images', 'x-contrast', 'c-check-perceivable'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-four-principles', 'q-predict-principle', 'x-accessibility-act', 'c-check-four-principles', 'x-images', 'x-contrast', 'c-check-perceivable'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-four-principles': ['pour-f1', 'pour-f2', 'pour-f3', 'pour-f4', 'pour-f5', 'pour-f7'],
+  'x-accessibility-act': ['pour-f8', 'pour-f10', 'pour-f11'],
+  'x-images': ['img-f1', 'img-f2', 'img-f3', 'img-f4', 'img-f5', 'img-f6'],
+  'x-contrast': ['ct-f1', 'ct-f2'],
+  'x-keyboard': ['kb-f1', 'kb-f2', 'kb-f3', 'kb-f4', 'kb-f6'],
+  'x-forms': ['fm-f1', 'fm-f3', 'fm-f4', 'fm-f5'],
+  'x-errors': ['fm-f2', 'fm-f8'],
+})
 
 const VERIFIED = '2026-12-05'
 /** WCAG 2.2, the latest published version (W3C Recommendation, 12 December 2024): quoted only, never modified. */
@@ -136,13 +152,13 @@ export function accessibilityScript(path) {
     spectrum('q-start-confidence', 'four-principles', 'opening', 'Before we start: how sure are you that someone using only a keyboard or a screen reader could finish your product\'s main task?', ['Not at all', 'Very sure'], { title: 'How sure are you?' }),
     // ---- lesson 1: principles
     chapter('ch-principles', 'principles', 'four-principles', 'Lessons 1 and 2', 'Four principles, and why buyers ask', { scene: 'civic-building', alt: 'A public building with a ramp and steps: more than one way in.' }),
+    X['four-principles'], reader('four-principles', 'principles', A.principles, 'Read the WAI module on principles'),
     // a principle people often misplace: keyboard support feels like a technical detail, but it is about operating
     predict('q-predict-principle', 'four-principles', 'principles', 'Your custom dropdown works with a mouse, but the Tab key skips it. Which principle does it fail?',
       ['Operable', 'Perceivable', 'Understandable', 'Robust'],
       'Operable',
       'Functionality available from the keyboard belongs under operable, and it helps keyboard users and people using speech recognition. A component that hides its name and role from assistive technology would fail robust.',
       'pour-f5', [A.principles.url]),
-    X['four-principles'], reader('four-principles', 'principles', A.principles, 'Read the WAI module on principles'),
     X['accessibility-act'], reader('accessibility-act', 'principles', A.eaaScope, 'Read Article 2: what the Act covers'),
     eraCheck('principles', 'check-four-principles', 'Check: principles and the Act'),
     // ---- lessons 2 and 3: images and contrast
@@ -150,12 +166,12 @@ export function accessibilityScript(path) {
     X.images,
     // the learner writes real alt text (private; their own words, carried into the retro if they like)
     reflect('q-write-alt', 'images', 'perceive', 'A bar chart on your pricing page shows sign-ups doubling from March to June. Write the alt text you would give it.', { toRetro: true }),
-    // a number to commit to before the criterion is shown
+    X.contrast, reader('contrast', 'perceive', A.contrast, 'Read Success Criterion 1.4.3 in WCAG 2.2'),
+    // the number the criterion gives, committed to once it is shown
     estimate('q-estimate-contrast', 'contrast', 'perceive', 'Body text on its background: what contrast ratio must it reach at level AA (1 is no contrast, 21 is black on white)?', {
       range: [1, 21], unit: 'number', format: 'plain', answer: 4.5, tolerance: { kind: 'abs', full: 0.5, half: 1.5 },
       reveal: 'WCAG 1.4.3 Contrast (minimum), level AA: body text, including text shown as a picture, needs a contrast of 4.5:1 or more with what is behind it. Large text and controls need 3:1.', factId: 'ct-f1', title: 'Estimate, then see',
     }),
-    X.contrast, reader('contrast', 'perceive', A.contrast, 'Read Success Criterion 1.4.3 in WCAG 2.2'),
     eraCheck('perceive', 'check-perceivable', 'Check: images and contrast'),
     // ---- lesson 4: keyboard
     chapter('ch-operate', 'operate', 'keyboard', 'Lesson 5', 'Keyboard and focus', { scene: 'remote-desk', alt: 'A desk with a keyboard: every action within reach of the keys.' }),
@@ -185,7 +201,7 @@ export function accessibilityScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Anton', text: 'Manrope', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Based on the W3C Web Accessibility Initiative (WAI) Curricula on Web Accessibility: foundation modules (What is Web Accessibility; Principles, Standards, and Checks), developer modules (Images; Forms), designer modules (Visual Design; Interaction Design; Forms Design) and the content author module Images. Changes: restructured as an interactive Slatebox course, rewritten in our own words, with new questions and visuals', who: 'Daniel Montalvo and Shadi Abou-Zahra, eds. Copyright © 2026 World Wide Web Consortium (W3C®). Date: Updated 31 August 2022. https://www.w3.org/WAI/curricula/. Not endorsed by W3C or WAI', license: 'CC BY 4.0', url: CC_BY_4 },
       { what: 'Short quotations, unmodified, from Web Content Accessibility Guidelines (WCAG) 2.2, W3C Recommendation 12 December 2024, https://www.w3.org/TR/WCAG22/', who: 'Copyright © 2020-2024 World Wide Web Consortium', license: 'W3C Document License (quoted, not modified)', url: W3C_DOC_LICENSE },

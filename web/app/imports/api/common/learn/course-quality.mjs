@@ -684,19 +684,20 @@ export function journeyItems(compiled, { severity = 'error' } = {}) {
 }
 
 /**
- * Teach before you test (owner 2026-12-08, standing rule): every graded question comes after the stops that teach what
- * it asks (course-teach.mjs teachBeforeTest, measured on the compiled tour). A question before its teaching is only
- * ever a prediction ("Your guess": never scored, its reveal straight after). `path` holds a library course's facts.
- * → the item, as courseQuality's.
+ * Teach before you test (owner 2026-12-08, standing rule), and never ask what was not covered (owner 2026-12-13): every
+ * question comes after the stops that teach what it asks (course-teach.mjs teachBeforeTest, measured on the compiled
+ * tour), graded or not: a badge check's questions, and every guess, estimate or practice board with a right answer.
+ * Only a poll, a spectrum, a reflection or a ranking with no answer may come before its teaching. `path` holds a library
+ * course's facts. → the item, as courseQuality's.
  */
 export function teachItem(compiled, { script, path = [], severity = 'error' } = {}) {
   const { checked, problems } = teachBeforeTest(compiled, { script, path })
   const shown = problems.slice(0, 3).map(teachProblemLine).join('. ')
   return {
-    id: 'teach-before-test', label: 'Every question comes after the stops that teach what it asks', pass: problems.length === 0, severity,
+    id: 'teach-before-test', label: 'Every question and guess comes after the stops that teach what it asks', pass: problems.length === 0, severity,
     ...(problems.length && {
-      detail: `${problems.length} of ${checked} questions ask what was not taught before them: ${shown}${problems.length > 3 ? ` and ${problems.length - 3} more` : ''}.`,
-      fixHint: 'Teach what each question asks in an earlier exhibit (a key fact, in the words its source uses), move the question after the exhibit that teaches it, or make it a "Your guess" prediction whose reveal comes straight after.',
+      detail: `${problems.length} of ${checked} questions and guesses ask what was not taught before them: ${shown}${problems.length > 3 ? ` and ${problems.length - 3} more` : ''}.`,
+      fixHint: 'A course may only ask what an earlier stop taught. Teach what each question or guess asks in an earlier exhibit (a key fact, in the words its source uses), or move it after the exhibit that teaches it. A guess counts too: it is never scored, but it still needs its answer taught first. Only a poll, a spectrum or a reflection may come before the teaching.',
     }),
   }
 }

@@ -12,9 +12,25 @@
 // institution). AI is the subject, so the copy says AI; plain words and US spelling.
 import { estimate, rank, reflect, spectrum, assertSourced } from './interactions.mjs'
 import { quickRun } from '../course-quick.mjs'
+import { withCovers } from '../course-covers.mjs'
 
 /** The quick run (course-quick.mjs): the opening, core exhibits and badge checks it plays, each check after what teaches it. */
-export const QUICK_RUN = Object.freeze(['ch-open', 'q-predict-article-4', 'x-article-4', 'x-when-it-applies', 'c-check-article-4', 'x-banned-uses', 'x-risk-tiers', 'c-check-risk-tiers'])
+export const QUICK_RUN = Object.freeze(['ch-open', 'x-article-4', 'x-when-it-applies', 'c-check-article-4', 'x-banned-uses', 'x-risk-tiers', 'c-check-risk-tiers'])
+
+/**
+ * What each teaching screen covers (course-coverage.mjs, owner 2026-12-13: never ask what was not covered): the facts it
+ * states, checked against what it draws. Every question, guess and practice board asks only facts an earlier screen
+ * of the same run covers, in the full course and in the quick run.
+ */
+export const COVERS = Object.freeze({
+  'x-article-4': ['lit-f1', 'lit-f4', 'lit-f12'],
+  'x-when-it-applies': ['lit-f8', 'lit-f5', 'lit-f6', 'lit-f7'],
+  'x-banned-uses': ['risk-f1', 'risk-f2', 'risk-f9'],
+  'x-risk-tiers': ['risk-f4', 'risk-f5', 'risk-f6', 'risk-f7', 'risk-f8', 'risk-f10'],
+  'x-human-oversight': ['over-f1', 'over-f2', 'over-f4', 'over-f5'],
+  'x-deployer-duties': ['over-f6', 'dep-f1', 'dep-f2', 'dep-f3'],
+  'x-people-and-data': ['ppl-f2', 'ppl-f5', 'ppl-f6', 'ppl-f7'],
+})
 
 const VERIFIED = '2026-12-05'
 /** Regulation (EU) 2024/1689 on EUR-Lex, as amended by Regulation (EU) 2026/1744: the English consolidated text of 27 July
@@ -110,13 +126,13 @@ export function aiLiteracyScript(path) {
     rank('q-where-ai', 'article-4', 'opening', 'Where does AI show up most often in your week?', ['Writing and editing', 'Meeting notes', 'Search and research', 'Code or data'], { title: 'Rank it, then see the class', direction: 'most often first' }),
     // ---- lesson 1: Article 4
     chapter('ch-article-4', 'article-4', 'article-4', 'Lesson 1', 'What Article 4 asks of your team', { scene: 'civic-building', alt: 'A public building: a law that applies to every team.' }),
-    // a confident claim that is wrong, as an AI tool might put it: commit to an answer, then read the article itself
+    X['article-4'], reader('article-4', 'article-4', A.art4, 'Read Article 4'),
+    // a confident claim that is wrong, as an AI tool might put it, once the article is on the slate: check it against the source
     predict('q-predict-article-4', 'article-4', 'article-4', 'A chatbot tells you, sounding sure, that Article 4 makes every employee pass a certified AI exam. What does Article 4 actually ask?',
       ['Measures that support AI literacy', 'A certified exam for every employee', 'A license to use AI tools', 'Nothing until 2030'],
       'Measures that support AI literacy',
       'Article 4: providers and deployers of AI systems shall take measures to support the development of AI literacy of their staff and of others who operate or use AI systems on their behalf, suited to the people and the context. It names no exam, and since its 2026 rewrite it says no set level has to be guaranteed. Check a confident answer against its source.',
       'lit-f1', [A.art4.url]),
-    X['article-4'], reader('article-4', 'article-4', A.art4, 'Read Article 4'),
     X['when-it-applies'],
     eraCheck('article-4', 'check-article-4', 'Check: what Article 4 asks'),
     // ---- lesson 2: risk
@@ -165,7 +181,7 @@ export function aiLiteracyScript(path) {
     camera: 2,
     eras: ERAS,
     type: { display: 'Space Grotesk', text: 'Inter', mono: 'IBM Plex Mono' },
-    steps: quickRun(steps, QUICK_RUN),
+    steps: quickRun(withCovers(steps, COVERS), QUICK_RUN),
     credits: [
       { what: 'Text: Regulation (EU) 2024/1689 as amended by Regulation (EU) 2026/1744 (consolidated text of 27 July 2026; Articles 3, 4, 5, 14, 26, 50, 99 and 113, and Annex III), explained in plain words with new questions and visuals', who: '© European Union, https://eur-lex.europa.eu (only the Official Journal text is authentic)', license: 'EUR-Lex reuse policy (Commission Decision 2011/833/EU)', url: LEGAL_NOTICE },
       { what: 'Typefaces: Space Grotesk, Inter and IBM Plex Mono', who: 'Their designers, self-hosted by Slatebox', license: 'SIL Open Font License 1.1', url: 'https://openfontlicense.org/' },

@@ -58,19 +58,26 @@ test('a check asked before the lesson that teaches it fails the gate; the same c
   assert.deepEqual(gate(e).problems, [])
 })
 
-test('predict-then-reveal passes: a guess before its room is never scored, its reveal teaches it, and its answer is not drawn first', () => {
+test('never ask what was not covered (owner 2026-12-13): a guess before its room fails the gate; after it, it passes and the room draws its answer', () => {
   const e = entryOf('ai-2010-2026')
   const out = compiled(e)
-  // "Estimate, then see" asks AlexNet's error rate before its room: the room does not draw that fact (it would be on
-  // the slate before the guess), and a later question that rests on it counts it taught by the reveal
+  // "Estimate, then see" asks AlexNet's error rate after its room now: the room draws the fact, so the guess asks only
+  // what the slate has shown (it came before the room until 2026-12-13, its reveal counted as the teaching)
   const keyFacts = [...keyFactsByExhibit(e.script, e.steps).values()].flat().join(' ')
-  assert.ok(!keyFacts.includes('15.3'))
-  assert.ok(!JSON.stringify(out.slates).includes('15.3'), 'the guess\'s answer stays on the server')
+  assert.ok(keyFacts.includes('15.3'))
   const guess = stopOf(out, 'q-estimate-alexnet')
-  assert.ok(guess > 0 && guess < stopOf(out, 'x-alexnet'), 'the guess comes before the room that answers it')
+  assert.ok(guess > stopOf(out, 'x-alexnet'), 'the guess comes after the room that answers it')
   assert.equal(out.tour.steps[guess].kind, 'estimate', 'ungraded: a guess, never a scored question')
-  assert.ok(visibleByStop(out, { script: e.script }).revealed[guess].includes('alexnet-f1'))
   assert.deepEqual(gate(e, out).problems, [])
+  // the same guess moved back before its room: the gate fails it, though it is never scored (its reveal does not count)
+  const steps = [...e.script.steps]
+  const [moved] = steps.splice(steps.findIndex((s) => s.id === 'q-estimate-alexnet'), 1)
+  steps.splice(steps.findIndex((s) => s.id === 'x-alexnet'), 0, moved)
+  const early = { ...e.script, steps }
+  const problems = gate(e, compiled(e, early), early).problems
+  const asked = problems.find((p) => p.stepId === 'q-estimate-alexnet')
+  assert.ok(asked && asked.guess === 'estimate' && asked.missing.some((m) => m.kind === 'fact' && m.id === 'alexnet-f1'), JSON.stringify(problems.map(teachProblemLine)))
+  assert.match(teachProblemLine(asked), /\(q-estimate-alexnet, an estimate\)/)
   // a prediction is titled as a guess by the public builder, and its reveal is required (partSteps)
   const made = partsFromDraft({ title: 'T', overview: { steps: [] }, sections: [{ title: 'S', steps: [
     { kind: 'predict', prompt: 'Who launched it?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a1'] },
@@ -131,9 +138,14 @@ test('a guess teaches only what its reveal says: a reveal naming one example of 
   assert.deepEqual(revealedFactIds(guess, facts), ['inc-f1'], 'the reveal states the whole fact now')
   const old = { ...guess, reveal: 'A sign-in attempt is NIST\'s own example of an event. It becomes part of an incident only when analysis shows it put information or systems at risk without authority.' }
   assert.deepEqual(revealedFactIds(old, facts), [], 'the old reveal said one example, not the fact')
-  const script = { ...e.script, steps: e.script.steps.map((s) => (s.id === 'q-predict-login' ? old : s)) }
-  const problems = gate(e, compiled(e, script), script).problems.filter((p) => p.stopId === 'c-check-incidents')
-  assert.ok(problems.some((p) => p.missing.some((m) => m.kind === 'fact' && m.id === 'inc-f1')), 'the old course fails the gate at stop 9')
+  // the guess comes after its room now (owner 2026-12-13), so the room draws the whole fact whatever the reveal says;
+  // put back before the room with the old reveal, the guess itself fails, and so does the check that rests on it
+  const steps = e.script.steps.filter((s) => s.id !== 'q-predict-login')
+  steps.splice(steps.findIndex((s) => s.id === 'x-incidents'), 0, old)
+  const script = { ...e.script, steps }
+  const problems = gate(e, compiled(e, script), script).problems
+  assert.ok(problems.some((p) => p.stepId === 'q-predict-login' && p.guess === 'predict'), 'the guess before its room fails')
+  assert.ok(problems.filter((p) => p.stopId === 'c-check-incidents').some((p) => p.missing.some((m) => m.kind === 'fact' && m.id === 'inc-f1')), 'the old course fails the gate at its check')
   // a course with no fact list (a public course) still trusts its guesses' ids
   assert.deepEqual(revealedFactIds({ kind: 'predict', reveal: 'Yes.', factId: 'p-1' }), ['p-1'])
   // a pipeline before its room counted as teaching the facts its pieces named (rw-f1, "phishing or scam emails")
@@ -147,9 +159,9 @@ test('a practice station\'s facts are drawn in their room: no practice timeline 
   const e = entryOf('incident-response')
   const room = keyFactsByExhibit(e.script, e.steps).get('x-life-cycle').join(' ')
   assert.ok(room.includes('August 2012') && room.includes('Act of 2014'), room)
-  // and a guess before its room keeps its answer off the slate (the course is one slate)
+  // and a guess after its room has its answer drawn there first (owner 2026-12-13: never ask what was not covered)
   const ai = entryOf('ai-2010-2026')
-  assert.ok(![...keyFactsByExhibit(ai.script, ai.steps).values()].flat().join(' ').includes('15.3'))
+  assert.ok(keyFactsByExhibit(ai.script, ai.steps).get('x-alexnet').join(' ').includes('15.3'))
 })
 
 test('every match pair in a built-in course names the fact it rests on, so the room draws it and the gate checks it', () => {
@@ -192,7 +204,7 @@ test('the quality checklist: teach-before-test on the compiled tour, a catalog l
   const item = teachItem(bare, { script: e.script, path: e.steps })
   assert.equal(item.pass, false)
   assert.match(item.detail, /stop 13 \(c-check-article-4 question 2\)/)
-  assert.match(item.fixHint, /Your guess/)
+  assert.match(item.fixHint, /A guess counts too/)
   assert.ok(isListingItem('teach-before-test'))
   const bar = qualityBar({ items: [item] })
   assert.deepEqual([bar.usable, bar.meetsBar, bar.below.map((i) => i.id)], [true, false, ['teach-before-test']], 'it publishes link only; the catalog waits')

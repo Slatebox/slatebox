@@ -24,7 +24,7 @@ import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
-import { quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
+import { quickSteps, quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
 import { QUICK_MINUTES, madeWithOnPhone, openingBoard, openingFirst, placeWords, posterFacts, warmUpStop } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { courseBarModel, courseSaver, orderedPoint, savePoint, startState } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { checkAsk, firstCheckIndex, isBadgeCheckStop } from '../web/app/imports/api/common/learn/course-start.mjs'
@@ -129,7 +129,11 @@ test('every run opens with Next lit: stop 1 never holds Next until an answer, so
     const quick = quickTour(full, entry.script)
     const q = openingFirst(quick, { from: full })
     assert.equal(q.steps[0], full.steps[openingBoard(full)], `${slug}: the course's soft warm-up opens the quick run`)
-    assert.ok(q.steps.some((s) => s.id.startsWith('q-predict-')), `${slug}: the prediction is still in the run, after the warm-up`)
+    // a prediction its quick run keeps plays after the warm-up and after the exhibit that teaches it (owner 2026-12-13:
+    // never ask what was not covered); two runs dropped theirs to stay within QUICK_LIMITS.screens
+    const kept = quickSteps(entry.script).filter((id) => id.startsWith('q-predict-'))
+    for (const id of kept) assert.ok(q.steps.findIndex((s) => s.id === id) > q.steps.findIndex((s) => s.kind === 'exhibit' || s.id.startsWith('x-')), `${slug}: ${id} plays after an exhibit`)
+    if (!['ai-literacy-at-work', 'transformer-visually'].includes(slug)) assert.ok(kept.length, `${slug}: the prediction is still in the run, after the warm-up`)
     assert.notEqual(q.steps[0].kind, 'predict')
   }
   const ai = openingFirst(quickTour(compiled.get('ai-2010-2026').tour, LIBRARY_COURSES.find((e) => e.slug === 'ai-2010-2026').script), { from: compiled.get('ai-2010-2026').tour })
