@@ -5,7 +5,9 @@
 // Run: node --import ./scripts/one-engine.mjs --test scripts/emotion-cache.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { registerHooks } from 'node:module'
 import { JSDOM } from 'jsdom'
 import { SOURCE, TARGET, vendor } from './emotion-cache-vendor.mjs'
@@ -88,9 +90,40 @@ test('in a browser: the same CSS in the page as @emotion/cache, under the same c
 })
 
 test('the app renders through the copy, with Emotion\'s default key', () => {
+  const shared = readFileSync(new URL('../web/app/imports/ui/common/appEmotionCache.mjs', import.meta.url), 'utf8')
+  assert.match(shared, /import createEmotionCache from '\.\/emotionCache\.mjs'/)
+  assert.match(shared, /createEmotionCache\(\{ key: 'css' \}\)/)
   const main = readFileSync(new URL('../web/app/client/main.jsx', import.meta.url), 'utf8')
-  assert.match(main, /import createEmotionCache from '\.\.\/imports\/ui\/common\/emotionCache\.mjs'/)
-  assert.match(main, /createEmotionCache\(\{ key: 'css' \}\)/)
+  assert.match(main, /import appEmotionCache from '\.\.\/imports\/ui\/common\/appEmotionCache\.mjs'/)
+  assert.match(main, /const emotionCache = appEmotionCache\(\)/)
+  assert.doesNotMatch(main, /createEmotionCache\(/, 'no second cache of its own')
   const render = main.slice(main.indexOf('root.render('))
   assert.ok(render.indexOf('<CacheProvider value={emotionCache}>') >= 0 && render.indexOf('<CacheProvider value={emotionCache}>') < render.indexOf('<ThemeProvider'), 'the cache wraps the theme and the app')
+})
+
+// Edges C9 (2026-12-13): the Confirm dialog mounts its own React root (Confirm.create, at import), outside the app's
+// CacheProvider, so it made Emotion's default cache: a second <style data-emotion="css"> tag and stylis through Meteor's
+// live bindings. Every root takes the one cache now.
+test('the app\'s cache is made once, with Emotion\'s default key', async () => {
+  const { default: appEmotionCache } = await import('../web/app/imports/ui/common/appEmotionCache.mjs')
+  const first = appEmotionCache()
+  assert.equal(first.key, 'css')
+  assert.equal(appEmotionCache(), first, 'one cache, not one per caller')
+})
+
+test('every React root (the app and the Confirm dialog) renders through that same cache', () => {
+  const roots = []
+  const walk = (dir) => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, name.name)
+      if (name.isDirectory()) { if (name.name !== 'node_modules') walk(path) } else if (/\.(jsx?|mjs)$/.test(name.name) && /\bcreateRoot\(/.test(readFileSync(path, 'utf8'))) roots.push(path)
+    }
+  }
+  const app = fileURLToPath(new URL('../web/app/', import.meta.url))
+  for (const dir of ['client', 'imports']) walk(join(app, dir))
+  assert.deepEqual(roots.map((p) => p.slice(app.length)).sort(), ['client/main.jsx', 'imports/ui/common/confirm/Confirm.jsx'], 'a new React root takes the app cache too')
+  const confirm = readFileSync(join(app, 'imports/ui/common/confirm/Confirm.jsx'), 'utf8')
+  assert.match(confirm, /import appEmotionCache from '\.\.\/appEmotionCache\.mjs'/)
+  const render = confirm.slice(confirm.indexOf('root.render('))
+  assert.ok(render.indexOf('<CacheProvider value={appEmotionCache()}>') >= 0 && render.indexOf('<CacheProvider value={appEmotionCache()}>') < render.indexOf('<Confirm'), 'the dialog renders inside the app cache')
 })

@@ -18,7 +18,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { gradeQuiz, readPlacements, validateWorkshop } from 'slateboxjs/workshops/model'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
-import { courseQuality, estimateMinutes, quickItem, quickMinutes } from '../web/app/imports/api/common/learn/course-quality.mjs'
+import { courseQuality, estimateMinutes, quickItem, quickMinutes, quickScreensItem } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
   QUICK_LIMITS, QUICK_WORDS, asksQuick, deriveQuick, fullCoursePath, markedQuick, offersQuick, quickFirst, quickRun, quickRunPath, quickRunUrl, quickStopCount, quickSteps, quickTour, wantsQuick, withQuick,
 } from '../web/app/imports/api/common/learn/course-quick.mjs'
@@ -119,6 +119,54 @@ test('the quality gate: every library course passes quick-run, measured on its c
     assert.equal(item.pass, true, `${entry.slug}: ${item.detail}`)
     assert.match(item.detail, /marked for the quick run, about \d+ minutes\./)
   }
+})
+
+// Edges A12 (2026-12-13): the 12-stop rule counts a badge check as one stop, so learners still saw 12 to 15 screens. Every
+// screen the learner moves through is counted too (the overview, each part of an exhibit, each question, the finale).
+test('the quality gate: every library course\'s quick run plays 15 screens or fewer, measured on its compiled tour', () => {
+  assert.equal(QUICK_LIMITS.screens, 15)
+  for (const entry of LIBRARY_COURSES) {
+    const c = compiled(entry)
+    const item = quickScreensItem(entry.script, { compiled: c, path: entry.steps, eraCheckQuestions: facts(entry) })
+    assert.equal(item.id, 'quick-screens')
+    assert.equal(item.severity, 'error', `${entry.slug}: a marked run keeps within it`)
+    assert.equal(item.pass, true, `${entry.slug}: ${item.detail}`)
+    assert.equal(item.detail, `${quickTour(c.tour, entry.script).steps.length} screens in the quick run.`)
+  }
+})
+
+test('quick-screens fails a run of 12 stops whose two badge checks ask 3 questions each, which quick-run alone let through', () => {
+  const step = (id, kind, extra = {}) => ({ id, kind, ...extra })
+  const script = (marks) => ({
+    steps: [
+      step('ch-open', 'chapter'),
+      ...Array.from({ length: 8 }, (_, i) => step(`x${i + 1}`, 'exhibit')),
+      step('e1', 'eraCheck', { questions: [{}, {}, {}] }),
+      step('e2', 'eraCheck', { questions: [{}, {}, {}] }),
+      ...Array.from({ length: 12 }, (_, i) => step(`y${i + 1}`, 'exhibit')),
+      step('f', 'finale'),
+    ].map((s) => (marks.includes(s.id) ? { ...s, quick: true } : s)),
+  })
+  const twelve = script(['ch-open', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8', 'e1', 'e2'])
+  assert.equal(quickStopCount(twelve), 12)
+  assert.equal(quickItem(twelve).pass, true, 'twelve stops: the stop rule alone passes it')
+  const long = quickScreensItem(twelve)
+  assert.equal(long.pass, false)
+  assert.equal(long.severity, 'error')
+  assert.equal(long.detail, '17 screens in the quick run (counted from the script).')
+  assert.match(long.fixHint, /15 screens or fewer/)
+  // the overview, the opening, 6 exhibits, 3 + 3 questions and the finale: 15, at the limit
+  assert.equal(quickScreensItem(script(['ch-open', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'e1', 'e2'])).pass, true)
+  // a question count from the path (eraCheckQuestions, by path step id) counts as the step's own
+  const fromPath = { steps: twelve.steps.map((s) => (s.kind === 'eraCheck' ? { id: s.id, kind: s.kind, quick: s.quick, pathStepId: `p-${s.id}` } : s)) }
+  assert.equal(quickScreensItem(fromPath, { eraCheckQuestions: { 'p-e1': 1, 'p-e2': 1 } }).pass, true, '1 question each: 13 screens')
+  // a run the compiler picked (a builder's course marks none) is a warning: the builder cannot mark one
+  const picked = { steps: twelve.steps.map(({ quick: _q, ...rest }) => rest) }
+  assert.equal(quickScreensItem(picked).severity, 'warn')
+  // courseQuality carries it
+  const found = courseQuality({ script: twelve, minutes: 30 }).items.find((i) => i.id === 'quick-screens')
+  assert.equal(found?.pass, false)
+  assert.equal(found.severity, 'error')
 })
 
 // ---- 2. a course that marks none --------------------------------------------------------------------------------------

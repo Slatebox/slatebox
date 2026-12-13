@@ -550,6 +550,38 @@ test('a sign-in that left the page (a phone\'s redirect): back as a member, the 
   }
 })
 
+// A phone's Google redirect given up with Back (edges A14b): the browser shows the page again from its back-forward cache,
+// still a guest. The kept choice goes then, so a later sign-in in the 30 minutes (the save card, the sign-in page) never
+// opens the sheet or makes a payment session by itself. A plain pageshow (a fresh load) keeps it.
+test('back from an abandoned Google redirect (pageshow from the back-forward cache, still a guest): the kept choice goes, a later sign-in opens nothing', async () => {
+  world.reset(); world.summaryMs = 0; phone = true
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  win.sessionStorage.clear()
+  const app = await mountApp({ path: '/' })
+  const pageshow = (persisted) => { const e = new win.Event('pageshow'); Object.defineProperty(e, 'persisted', { value: persisted }); win.dispatchEvent(e) }
+  try {
+    openSheet({ action: 'pro', choice: { interval: 'year' } })
+    await until(() => document.querySelector('[data-pay-account-provider="google"]'), 'the account step')
+    document.querySelector('[data-pay-account-provider="google"]').click()
+    assert.equal(kept()?.request?.action, 'pro', 'kept for the redirect')
+    pageshow(false)
+    assert.equal(kept()?.request?.action, 'pro', 'a fresh load keeps it')
+    pageshow(true)
+    assert.equal(kept(), null, 'back from the cache, still a guest: forgotten')
+    document.querySelector('[data-pay-stage] button[aria-label="Close"]').click()
+    await until(() => (stage() ?? 'closed') === 'closed', 'closed')
+    becomeMember()
+    await wait(300)
+    assert.equal(stage() ?? 'closed', 'closed', 'a later sign-in opens no sheet')
+    assert.equal(world.counts.checkoutCalls.length, 0, 'no payment session at all')
+  } finally {
+    app.unmount()
+    phone = false
+    win.sessionStorage.clear()
+  }
+})
+
 test('Use email instead: the sheet steps aside for the account form and reopens on the same plan once saved', async () => {
   world.reset(); world.summaryMs = 0; phone = false
   world.guest = true
@@ -602,6 +634,38 @@ test('Use email instead, then the account form closed while still a guest: forgo
     await wait(300)
     assert.equal(stage() ?? 'closed', 'closed')
     assert.equal(world.counts.checkoutCalls.length, 0, 'no payment session at all')
+  } finally {
+    app.unmount()
+    win.sessionStorage.clear()
+  }
+})
+
+// The account form is a sign-in under way, not a given-up one (edges A14b review): back to the page from the back-forward
+// cache with the form still open (a link in it, then Back) keeps the choice, and the save still reopens the sheet on it.
+test('Use email instead, then back from the back-forward cache with the account form still open: the choice is kept', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  world.signin.providers = [GOOGLE]
+  win.sessionStorage.clear()
+  const { registrationDetails } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const { useSetAtom } = await import('app:jotai')
+  let setForm = null
+  function Form() { setForm = useSetAtom(registrationDetails); return null }
+  const app = await mountApp({ path: '/', chat: () => h(Form) })
+  const pageshow = (persisted) => { const e = new win.Event('pageshow'); Object.defineProperty(e, 'persisted', { value: persisted }); win.dispatchEvent(e) }
+  try {
+    openSheet({ action: 'pro', choice: { interval: 'year' } })
+    await until(() => document.querySelector('[data-pay-account-email]'), 'the account step')
+    document.querySelector('[data-pay-account-email]').click()
+    await until(() => (stage() ?? 'closed') === 'closed', 'the sheet steps aside')
+    flushSync(() => setForm(current => ({ ...current, type: 'registration', registrationOpen: true })))
+    await wait(20)
+    pageshow(true)
+    assert.equal(kept()?.request?.action, 'pro', 'the form still open: kept')
+    becomeMember()
+    await until(paymentReady, 'the Payment Element')
+    assert.equal(world.counts.checkoutCalls.length, 1)
+    assert.equal(world.counts.checkoutCalls[0].interval, 'year')
   } finally {
     app.unmount()
     win.sessionStorage.clear()

@@ -60,6 +60,16 @@ export function hasPendingPay(storage) {
   try { return Boolean(storage?.getItem(PENDING_PAY_KEY)) } catch { return false }
 }
 
+/**
+ * The page came back from the browser's back-forward cache (`pageshow` with `persisted`) and its person is still a guest: a
+ * sign-in that left the page (a phone's redirect to Google) was given up with Back. The kept choice goes, so a later
+ * sign-in (the save card, the sign-in page) within the 30 minutes never opens the sheet by itself. A sign-in that finished
+ * comes back as a fresh load (`persisted` false), and a member's return is taken by the sheet, so neither drops it. The
+ * account form still open (Use email instead, back from a link in it) is a sign-in still under way: the form's own close
+ * forgets the choice if it ends with no account.
+ */
+export const abandonedSignIn = ({ persisted = false, guest = false, formOpen = false } = {}) => persisted === true && guest === true && formOpen !== true
+
 /** The sheet closed before the sign-in finished: nothing opens later. */
 export function dropPendingPay(storage) {
   try { storage?.removeItem(PENDING_PAY_KEY) } catch { /* nothing kept */ }

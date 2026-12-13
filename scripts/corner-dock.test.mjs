@@ -197,6 +197,15 @@ test('the dock measures the zoom column as it places itself, and again once the 
   assert.match(css, /@media\(min-width:600px\)\{#slateCanvas \.slatebox-zoom-slider\{left:auto!important;right:76px!important;bottom:21px!important\}\}/, 'only a tablet up moves it')
 })
 
+// Edges A13 (2026-12-13, kept from fix/polish-edges-1213 when both branches fixed the same overlap; the dock's measured
+// room above won over a fixed phone constant): the save card fills no more than the dock gives it, as a card and as the
+// one-tap button, so the dock's clamp reaches it.
+test('the guest save card and its pill never ask for more than the dock gives them', () => {
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  assert.match(nudge, /maxWidth: phone \? 'min\(100%, calc\(100vw - 32px\)\)' : 320, boxShadow: 3/)
+  assert.match(nudge, /width: phone \? 'calc\(100vw - 32px\)' : 320, maxWidth: 'min\(100%, calc\(100vw - 32px\)\)'/)
+})
+
 // posture 2026-12-11, fun P2-7: at 390 two growth cards covered most of the canvas. A phone shows one at a time.
 // Restated (viewer-to-signup, 2026-12-13): the viewer card is a growth card too, last, so it waits for any other.
 test('on a phone at most one growth card shows (guest save, then together, then teammate, then the viewer card); wide screens show all', async () => {

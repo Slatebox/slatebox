@@ -382,7 +382,7 @@ export default function GuestSaveNudge() {
     }
     return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
       <Button variant="contained" size="small" data-guest-save-pill="" startIcon={<SaveOutlined />} onClick={reopen}
-        sx={{ textTransform: 'none', fontWeight: 600, borderRadius: 999, minHeight: phone ? 44 : 32, maxWidth: phone ? 'calc(100vw - 32px)' : 320, boxShadow: 3 }}>
+        sx={{ textTransform: 'none', fontWeight: 600, borderRadius: 999, minHeight: phone ? 44 : 32, maxWidth: phone ? 'min(100%, calc(100vw - 32px))' : 320, boxShadow: 3 }}>
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name ? `Save “${name}”` : 'Save this slate'}</Box>
       </Button>
     </CornerDockItem>

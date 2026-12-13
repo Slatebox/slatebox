@@ -27,6 +27,7 @@ import {
   OrganizationSettings,
 } from '../imports/api/common/models'
 import { templateCategories } from './bootstrap/template-categories.mjs'
+import { iconPacksSelector } from './icon-packs/visible.mjs'
 import AuthManager from '../imports/api/common/AuthManager'
 import { asMemberOf, memberSelector } from './teams/memberships.mjs'
 import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
@@ -116,49 +117,13 @@ Meteor.publish(
   }
 )
 
+// Their own packs first, never cut; then other people's visible packs by name, up to 500 in all (icon-packs/visible.mjs).
 Meteor.publish(CONSTANTS.publications.iconPacks, async function () {
   if (this.userId) {
     const user = await Meteor.userAsync()
-    const query = {
-      $or: [
-        {
-          $and: [
-            {
-              userId: this.userId,
-            },
-            {
-              visibility: 'private',
-            },
-          ],
-        },
-        {
-          $and: [
-            {
-              visibility: 'public',
-            },
-          ],
-        },
-      ],
-    }
-
-    if (user?.orgId) {
-      query.$or.push({
-        $and: [
-          {
-            orgId: user.orgId,
-          },
-          {
-            visibility: 'org',
-          },
-        ],
-      })
-    }
-    // console.log(
-    //   'getting iconPacks',
-    //   JSON.stringify(query, null, 2),
-    //   IconPacks.find(query).count()
-    // )
-    return IconPacks.find(query, { fields: { icons: 0 }, limit: 500 })
+    // bounded: iconPacksSelector passes a limit on each read (500 in all)
+    const selector = await iconPacksSelector((query, options) => IconPacks.find(query, options).fetchAsync(), { userId: this.userId, orgId: user?.orgId })
+    return IconPacks.find(selector, { fields: { icons: 0 } }) // bounded: the person's own packs (live, a person's few), then others by _id up to 500 in all
   }
   return null
 })

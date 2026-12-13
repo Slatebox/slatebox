@@ -13,7 +13,7 @@ import { reportPay, useOfferLinkReport } from '../report-prompt'
 import { payTransitions } from './pay-funnel.mjs'
 import ProNudge, { proSheetClosed } from './ProNudge'
 import { preconnectStripe } from './stripe-hints.mjs'
-import { ACCOUNT_FIRST_ACTIONS, dropPendingPay, isGuestAccount, takePendingPay } from './account-first.mjs'
+import { ACCOUNT_FIRST_ACTIONS, abandonedSignIn, dropPendingPay, isGuestAccount, takePendingPay } from './account-first.mjs'
 import { wantPayHost } from '../../../common/payHostWanted'
 
 // The one pay sheet (design §2): mounted once at the app root (App.jsx), it renders nothing until a
@@ -205,6 +205,14 @@ export default function PaySheetHost({ children = null }) {
     formWasOpen.current = formOpen
     if (was && !formOpen && isGuestAccount({ userId: Meteor.userId(), user: Meteor.user() })) dropPendingPay(tabStorage())
   }, [formOpen])
+
+  // Back from a sign-in that left the page (a phone's redirect to Google) without finishing it: the browser shows this page
+  // again from its back-forward cache, still a guest, and the kept choice is forgotten (account-first.mjs abandonedSignIn).
+  useEffect(() => {
+    const onPageShow = (event) => { if (abandonedSignIn({ persisted: event.persisted, guest: guestHere(), formOpen: formWasOpen.current })) dropPendingPay(tabStorage()) }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
 
   // The pay funnel: a Pro or Business pane shown, or closed without paying (pay-funnel.mjs). A member who closed Get Pro
   // may see one note about it in a later session (ProNudge.jsx).

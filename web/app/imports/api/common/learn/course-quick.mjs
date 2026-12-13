@@ -26,6 +26,13 @@ export const QUICK_LIMITS = Object.freeze({
    * `count <= QUICK_LIMITS.max` (2026-12-13; it was `under: 12`, read as fewer than 12 in some places and at most 12 in others).
    */
   max: 12,
+  /**
+   * A quick run plays at most this many screens, counted as the learner moves through them: the overview, every part of an
+   * exhibit, every question of a badge check (each its own screen, "question 2 of 3") and the finale. The 12-stop rule
+   * counts a badge check as one stop, so a run of 12 stops with two 3-question checks played 16 screens or more (edges
+   * A12, 2026-12-13: learners saw 12 to 15). The quality gate's quick-screens item (course-quality.mjs) reads it.
+   */
+  screens: 15,
   /** The core exhibits a derived run takes: at most this many, at least `exhibitsMin` when the course has them. */
   exhibits: 4,
   exhibitsMin: 3,
