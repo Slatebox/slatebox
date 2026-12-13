@@ -125,6 +125,17 @@ export function foundUsCardDue({ member, student = false, ask, cloud, privacy = 
 }
 
 /**
+ * The start pages hold the card back (feat/activation-1213): a new account now lands on /new (the jobs, the prompt, the
+ * courses) or on the slate it made as a guest, and on a phone the card, the after-save message and the cookie notice
+ * covered the only way to start (TEST walk 2026-12-13, 390 px). It waits, still due, until the person is past the start
+ * page: on their slate, the library, My slates.
+ */
+const FOUND_US_HELD = [/^\/new(\/|$)/, /^\/start$/, /^\/canvas\/new$/, /^\/signup(\/|$)/]
+export function foundUsHeldOn(pathname = '') {
+  return FOUND_US_HELD.some((re) => re.test(String(pathname || '')))
+}
+
+/**
  * How far above the foot of the screen the card sits on a phone: clear of an unanswered cookie notice (main.css sets
  * --sb-cookie-room while the notice is on the page, 0 once it is answered), so neither covers the other.
  */

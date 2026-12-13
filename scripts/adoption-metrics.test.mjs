@@ -9,7 +9,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { ACTIVATED_NOTES, ACTIVATION_STEPS, SIDE_STEPS, STEPS } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
-import { AGENT_SLATE_TTL_DAYS, activatedFilter, isOutsideAgent, createAgentSlates, ensureAgentSlateIndexes } from '../web/app/server/growth/adoption-core.mjs'
+import { AGENT_SLATE_TTL_DAYS, activatedFilter, activatedRead, activatingSave, createActivation, isOutsideAgent, createAgentSlates, ensureAgentSlateIndexes } from '../web/app/server/growth/adoption-core.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const T0 = Date.parse('2026-12-11T12:00:00Z')
@@ -169,7 +169,7 @@ test('rows go after a while, and the made date is indexed for the watch', async 
 test('the glue: the state read asks for activated, the save core notes agent slates, the canvas arrival names the person', () => {
   const glue = read('web/app/server/growth/meteor.js')
   assert.match(glue, /activated,\n\s+share:/)
-  assert.match(glue, /exists\(Slates, activatedFilter\(userId\)\)/)
+  assert.match(glue, /activatedRead\(\{ slates: raw\(Slates\), events: slateEvents\(\), userId \}\)/)
   assert.match(glue, /agentSlates\.opened\(\{ slateId, userId \}\)/)
   assert.match(glue, /ensureAgentSlateIndexes\(agentSlateRows\)/)
   const save = read('web/app/server/slate-save.js')
@@ -188,4 +188,114 @@ test('only an outside agent\'s slate counts: not a person, not an Ask Slatebox c
   assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: 'chat:conn1' }), false, 'Ask Slatebox without the flag')
   assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: 'agent:slatebox:t1', builtin: 'slatebox' }), false, 'the Slatebox agent')
   assert.equal(isOutsideAgent({ kind: 'agent', userId: 'u1', tokenId: 'agent:slatebox:infographic:u1' }), false)
+})
+
+// ---- honest activation (feat/activation-1213) ----
+// PROD 2026-12-13: m5cB (23 notes) and 9JNt (9 notes) built and left without a later reload: never counted. wLBC moved
+// a first-run board's cards (they live in creative.model.workshop, one note in `nodes`): never counted. abKr's only slate,
+// the HN welcome board the server drew (81 notes), was counted after its second save, which only moved the view.
+const notes = (n) => Array.from({ length: n }, (_, i) => ({ options: { id: `n${i}` } }))
+const person = (userId = 'u1') => ({ kind: 'person', userId })
+
+test('a person\'s own save that leaves 3 notes activates; a view-only save, an agent, or someone else\'s slate never does', () => {
+  const mine = { _id: 's1', userId: 'u1', revision: 3, nodes: notes(2) }
+  assert.equal(activatingSave({ kind: 'saved', slate: mine, set: { nodes: notes(3) }, actor: person(), source: 'autosave', notes: ['n2'] }), true, 'the third note')
+  assert.equal(activatingSave({ kind: 'saved', slate: mine, set: { nodes: notes(2) }, actor: person(), source: 'autosave', notes: ['n1'] }), false, 'two notes are not yet')
+  assert.equal(activatingSave({ kind: 'saved', slate: mine, set: { nodes: notes(3) }, actor: { kind: 'guest', userId: 'u1' }, source: 'operations', notes: ['n2'] }), true, 'a guest too')
+  // the HN welcome board: 81 notes drawn by the server, then an autosave of the view only
+  const welcome = { _id: 'first-x', userId: 'u1', revision: 1, nodes: notes(81) }
+  assert.equal(activatingSave({ kind: 'saved', slate: welcome, set: { 'options.viewPort': {}, 'options.huddleEnabled': false }, actor: { kind: 'guest', userId: 'u1' }, source: 'autosave', notes: [] }), false)
+  assert.equal(activatingSave({ kind: 'created', slate: welcome, set: {}, actor: { kind: 'guest', userId: 'u1' }, source: 'first-run', notes: [] }), false, 'a creation never')
+  // an agent's save (MCP, Ask Slatebox) on the person's slate
+  assert.equal(activatingSave({ kind: 'saved', slate: mine, set: { nodes: notes(40) }, actor: { kind: 'agent', userId: 'u1', tokenId: 'chat:app', firstParty: true }, source: 'conversation', notes: ['n9'] }), false)
+  assert.equal(activatingSave({ kind: 'saved', slate: mine, set: { nodes: notes(40) }, actor: { kind: 'agent', userId: 'u1', tokenId: 'tok' }, source: 'operations', notes: ['n9'] }), false)
+  // someone else's slate (a teammate editing it)
+  assert.equal(activatingSave({ kind: 'saved', slate: mine, set: { nodes: notes(5) }, actor: person('u2'), source: 'autosave', notes: ['n4'] }), false)
+  // a save that names no notes but the slate already has many (the notes it changed are what count)
+  assert.equal(activatingSave({ kind: 'saved', slate: { ...mine, nodes: notes(9) }, set: { 'options.name': 'x' }, actor: person(), source: 'settings', notes: [] }), false)
+})
+
+test('moving a first-run board\'s card is activation, though the board keeps one note in nodes', () => {
+  const board = { _id: 'first-b', userId: 'u1', revision: 1, nodes: notes(1), creative: { model: { kind: 'workshop', workshop: { cards: [] } } } }
+  assert.equal(activatingSave({ kind: 'saved', slate: board, set: { 'creative.model.workshop': {} }, actor: person(), source: 'workshop', notes: ['card-1'] }), true)
+  assert.equal(activatingSave({ kind: 'saved', slate: board, set: { 'creative.model.workshop': {} }, actor: { kind: 'agent', userId: 'u1' }, source: 'workshop', notes: ['card-1'] }), false, 'an agent drawing the board')
+  assert.equal(activatingSave({ kind: 'saved', slate: board, set: { 'creative.undo': [] }, actor: person(), source: 'workshop', notes: [] }), false, 'no card or lane changed')
+})
+
+test('the save path counts a person\'s third-note save at once, with no later visit, once per account', async () => {
+  const { funnel, count, accounts, clock } = funnelSetup()
+  accounts.u1 = { createdAt: new Date(T0 - 60_000), isAnonymous: false }
+  // the sign-up's page load made the funnel row; nothing in the account's state yet
+  await funnel.visit({ userId: 'u1', input: { source: 'direct', first: true } })
+  assert.equal(count('activated'), 0)
+  const recorded = []
+  const activation = createActivation({ on: () => true, now: () => clock.at, log: { warn() {} }, record: async (userId) => { recorded.push(userId); return funnel.step({ userId, step: 'activated' }) } })
+  const mine = { _id: 's1', userId: 'u1', revision: 4, nodes: notes(2) }
+  const third = { kind: 'saved', slate: mine, set: { nodes: notes(3) }, actor: person(), source: 'autosave', notes: ['n2'] }
+  assert.equal(activation.saved(third), true)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(count('activated'), 1, 'counted from the save, before any later page load')
+  // the next autosaves cost nothing for a while, and never count again
+  assert.equal(activation.saved({ ...third, set: { nodes: notes(4) }, notes: ['n3'] }), false)
+  clock.at += 11 * 60_000
+  assert.equal(activation.saved({ ...third, set: { nodes: notes(5) }, notes: ['n4'] }), true, 'asked again after a while')
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(count('activated'), 1, 'once per account')
+  assert.deepEqual(recorded, ['u1', 'u1'])
+  // the welcome board's view-only autosave asks nothing
+  const off = createActivation({ on: () => true, record: async () => { throw new Error('never') } })
+  assert.equal(off.saved({ kind: 'saved', slate: { userId: 'u9', nodes: notes(81) }, set: { 'options.viewPort': {} }, actor: person('u9'), source: 'autosave', notes: [] }), false)
+  // off Slatebox Cloud nothing is asked
+  assert.equal(createActivation({ on: () => false, record: async () => { throw new Error('never') } }).saved(third), false)
+})
+
+function slateStore(docs) {
+  const all = docs.map((d) => structuredClone(d))
+  const has = (doc, filter) => Object.entries(filter).every(([path, want]) => {
+    const value = get(doc, path)
+    if (want && typeof want === 'object' && !Array.isArray(want)) {
+      if ('$exists' in want) return (value !== undefined) === want.$exists
+      if ('$gte' in want) return value >= want.$gte
+      if ('$in' in want) return want.$in.includes(value)
+    }
+    return value === want
+  })
+  return {
+    find: (filter) => ({ limit: (n) => ({ toArray: async () => all.filter((d) => has(d, filter)).slice(0, n) }) }),
+    findOne: async (filter) => all.find((d) => has(d, filter)) ?? null,
+  }
+}
+
+test('the catch-up read: a welcome board saved twice by itself is not activation; a board card move or a person\'s note edit is', async () => {
+  const welcome = { _id: 'w', userId: 'u1', revision: 2, nodes: notes(81) }
+  const welcomeEvents = [
+    { slateId: 'w', revision: 1, source: 'first-run', actor: { kind: 'guest', userId: 'u1' }, notes: notes(81).map((n) => n.options.id) },
+    { slateId: 'w', revision: 2, source: 'autosave', actor: { kind: 'guest', userId: 'u1' }, notes: [], fields: ['options.viewPort'] },
+  ]
+  // the old rule counted it: its own slate, 3+ notes, revision 2
+  assert.equal(activatedFilter('u1').revision.$gte <= welcome.revision && welcome.nodes.length >= 3, true)
+  assert.equal(await activatedRead({ slates: slateStore([welcome]), events: slateStore(welcomeEvents), userId: 'u1' }), false)
+  // an agent's edits on the person's slate are not theirs
+  const agentEdit = { slateId: 'w', revision: 3, source: 'operations', actor: { kind: 'agent', userId: 'u1', tokenId: 'tok' }, notes: ['n1'] }
+  assert.equal(await activatedRead({ slates: slateStore([{ ...welcome, revision: 3 }]), events: slateStore([...welcomeEvents, agentEdit]), userId: 'u1' }), false)
+  // the person moves a note on it: activated
+  const moved = { slateId: 'w', revision: 3, source: 'autosave', actor: { kind: 'guest', userId: 'u1' }, notes: ['n4'] }
+  assert.equal(await activatedRead({ slates: slateStore([{ ...welcome, revision: 3 }]), events: slateStore([...welcomeEvents, moved]), userId: 'u1' }), true)
+  // a first-run board (one note in nodes, its cards in creative.model.workshop) whose cards the person moved
+  const board = { _id: 'b', userId: 'u1', revision: 3, nodes: notes(1), creative: { model: { kind: 'workshop', workshop: { cards: [] } } } }
+  const boardEvents = [
+    { slateId: 'b', revision: 1, source: 'first-run', actor: { kind: 'guest', userId: 'u1' }, notes: ['n0'] },
+    { slateId: 'b', revision: 2, source: 'workshop', actor: { kind: 'person', userId: 'u1' }, notes: ['card-3'] },
+  ]
+  assert.equal(await activatedRead({ slates: slateStore([board]), events: slateStore(boardEvents), userId: 'u1' }), true)
+  assert.equal(await activatedRead({ slates: slateStore([{ ...board, revision: 1 }]), events: slateStore(boardEvents.slice(0, 1)), userId: 'u1' }), false, 'untouched')
+  assert.equal(await activatedRead({ slates: slateStore([]), events: slateStore([]), userId: '' }), false)
+})
+
+test('the glue: every save that changed something is offered to the activation counter, outside a transaction', () => {
+  const save = read('web/app/server/slate-save.js')
+  assert.match(save, /if \(change\.kind === 'saved' && !change\.session\) growthSaved\(change\)/)
+  const glue = read('web/app/server/growth/meteor.js')
+  assert.match(glue, /const activation = createActivation\(\{ on, record: \(userId\) => growth\.step\(\{ userId, step: 'activated' \}\) \}\)/)
+  assert.match(glue, /export function growthSaved\(change\) \{\n\s+activation\.saved\(change\)/)
 })

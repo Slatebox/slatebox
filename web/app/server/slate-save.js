@@ -4,7 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Slates } from '../imports/api/common/models'
 import { createSlateSaveCore } from './slate-save-core.mjs'
-import { growthAgentSlateMade, growthStep } from './growth/meteor'
+import { growthAgentSlateMade, growthSaved, growthStep } from './growth/meteor'
 import { isOutsideAgent } from './growth/adoption-core.mjs'
 import { agentMadeName, withAgentMade } from '../imports/api/common/agent-made.mjs'
 import { audit, auditContext, viaOf } from './audit/recorder.mjs'
@@ -22,6 +22,9 @@ const logSlateWrite = (change) => {
   for (const [entry, options] of slateWriteEntries(change)) {
     audit.record(entry, { ...options, deferred: Boolean(change.session) })
   }
+  // A person's or guest's own work counts as activation when it happens (growth/adoption-core.mjs activatingSave); a save
+  // inside a caller's transaction is left to the account's next report.
+  if (change.kind === 'saved' && !change.session) growthSaved(change)
   // Recipes that keep this slate in step with a file hear of the save (not awaited; a slate no
   // recipe watches costs a cached lookup).
   if (change.kind === 'saved' && change.slate?.shareId) recipeHooks.slateSaved({ shareId: change.slate.shareId, actor: change.actor || null })

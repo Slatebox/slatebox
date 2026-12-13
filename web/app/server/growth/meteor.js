@@ -9,7 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
-import { activatedFilter, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
+import { activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
 import { SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, joinerStepKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
@@ -43,6 +43,9 @@ if (Meteor.settings.public && typeof Meteor.settings.public === 'object') {
   Meteor.settings.public.growth = { on: on() }
 }
 
+// the save core's event log (server/slate-save.js SlateEvents), read here without importing the save core (it imports this)
+const slateEvents = () => Slates.rawDatabase().collection('slateEvents')
+
 const exists = async (collection, filter) => Boolean(await raw(collection).findOne(filter, { projection: { _id: 1 } }))
 
 const io = {
@@ -71,8 +74,9 @@ const io = {
     const owner = Boolean(user.orgId && user.isOrgOwner)
     const [slate, activated, sharedSlate, namedGrant, published, teammate, business, topup, ownKey] = await Promise.all([
       exists(Slates, { userId }),
-      // activated (growth.mjs ACTIVATION_STEPS): a slate of theirs with ACTIVATED_NOTES or more notes, saved again after it was made
-      exists(Slates, activatedFilter(userId)),
+      // activated (growth.mjs ACTIVATION_STEPS): a slate of theirs they changed by hand (adoption-core activatedRead): its
+      // notes, leaving ACTIVATED_NOTES or more, or a board's cards; never a board the server or an agent drew
+      activatedRead({ slates: raw(Slates), events: slateEvents(), userId }),
       // a new slate is private (private-slate-document.mjs): public or unlisted is a choice to share
       exists(Slates, { userId, $or: [{ 'options.isPublic': true }, { 'options.isUnlisted': true }] }),
       exists(SlateAccess, { owningUserId: userId, type: 'private' }),
@@ -111,6 +115,16 @@ export const foundUs = createFoundUs({
 export function growthStep(userId, step, kind = null) {
   growth.step({ userId, step, kind }).catch(() => {})
   if (step === 'signup') foundUs.ask(userId).catch(() => {})
+}
+
+/**
+ * Every save that changed something (server/slate-save.js, the save core's onWrite): when it is a person's or guest's
+ * own work that activates the account (adoption-core activatingSave), the funnel's 'activated' step now, not at a later
+ * page load. Never throws, never waits the caller.
+ */
+const activation = createActivation({ on, record: (userId) => growth.step({ userId, step: 'activated' }) })
+export function growthSaved(change) {
+  activation.saved(change)
 }
 
 /**

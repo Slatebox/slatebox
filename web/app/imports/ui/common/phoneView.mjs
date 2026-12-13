@@ -119,10 +119,17 @@ export function phoneBanner({ settings, storage, offerEdit = true } = {}) {
  *   embedded  the slate is shown inside something else (an embed, a presentation)
  *   learning  the slate is a course's step (?learn=)
  *   mode      phoneCanvasMode's answer ({ locked, offerEdit })
+ *   settling  a board still being drawn (Canvas.jsx boardSettling): read-only only until its cards land, which is not
+ *             view mode; the canvas says "Drawing the board…" then (feat/activation-1213)
  *   → { offerEdit } (Canvas.jsx hands it to PhoneAppBanner through the phoneViewSlate atom) | null
  */
-export function phoneBannerSlate({ phone, loaded, embedded, learning, mode } = {}) {
-  if (!phone || !loaded || embedded || learning || !mode?.locked) return null
+// What the canvas says while a board's lanes and cards are still being drawn: a first build, or a board reopened on a
+// slow phone. True of both, so not "Building" (the first run's own line, before the slate opens). "the", not "your": a
+// teammate's or a shared link's viewer waits on the same board, and it is not theirs (review of feat/activation-1213).
+export const BOARD_SETTLING_LINE = 'Drawing the board…'
+
+export function phoneBannerSlate({ phone, loaded, embedded, learning, mode, settling = false } = {}) {
+  if (!phone || !loaded || embedded || learning || settling || !mode?.locked) return null
   return { offerEdit: Boolean(mode.offerEdit) }
 }
 
