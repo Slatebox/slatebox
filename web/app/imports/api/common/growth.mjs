@@ -400,7 +400,8 @@ export const HUMAN_STEP_LABELS = Object.freeze({ 'first-input': 'Pressed, typed 
 // so shown against shared says whether the card works. Reported by the page (growth.teammate).
 export const TEAMMATE_STEPS = Object.freeze(['teammate-shown'])
 // And 'team-start' (growth tick 59): Share opened at its team step on a copy from "Run it with your team".
-export const TEAMMATE_REASONS = Object.freeze(['kept', 'notes', 'team-start'])
+// And 'agent-made' (agent-slates-opened 2026-12-13): the card on a slate an outside agent made for the person (agent-made.mjs).
+export const TEAMMATE_REASONS = Object.freeze(['kept', 'notes', 'team-start', 'agent-made'])
 export const TEAMMATE_STEP_LABELS = Object.freeze({ 'teammate-shown': 'Saw Bring a teammate' })
 /** A teammate-shown kind as kept: one of TEAMMATE_REASONS, or null. */
 export const teammateReasonKind = (reason) => (typeof reason === 'string' && TEAMMATE_REASONS.includes(reason) ? reason : null)

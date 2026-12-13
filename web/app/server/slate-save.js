@@ -6,6 +6,7 @@ import { Slates } from '../imports/api/common/models'
 import { createSlateSaveCore } from './slate-save-core.mjs'
 import { growthAgentSlateMade, growthStep } from './growth/meteor'
 import { isOutsideAgent } from './growth/adoption-core.mjs'
+import { agentMadeName, withAgentMade } from '../imports/api/common/agent-made.mjs'
 import { audit, auditContext, viaOf } from './audit/recorder.mjs'
 import { slateWriteEntries } from './audit/slate-entries.mjs'
 import { releaseUploads } from './upload-removal'
@@ -31,7 +32,10 @@ const logSlateWrite = (change) => {
 // A slate an agent made is noted (growthAgentSlateMade), so the funnel can tell whether a person opens it.
 const countingFirstSlate = (core) => ({
   ...core,
-  async create(request) {
+  async create(given) {
+    // a slate an outside agent makes is marked with the agent's name, and no other create carries the mark (agent-made.mjs)
+    const outside = isOutsideAgent(given?.actor)
+    const request = given?.row ? { ...given, row: withAgentMade(given.row, outside ? agentMadeName(given.actor.tokenName) : null) } : given
     const result = await core.create(request)
     const actor = request?.actor
     if (result?.created && !request.session && (actor?.kind === 'person' || actor?.kind === 'guest')) growthStep(actor.userId, 'slate')
@@ -39,7 +43,7 @@ const countingFirstSlate = (core) => ({
     // person ever opens it (growth/adoption-core.mjs)
     if (result?.created && isOutsideAgent(actor) && result.slate?._id) {
       const context = auditContext()
-      growthAgentSlateMade({ slateId: String(result.slate._id), via: viaOf(context?.principal, context) })
+      growthAgentSlateMade({ slateId: String(result.slate._id), via: viaOf(context?.principal, context), ownerId: actor?.userId || null })
     }
     return result
   },

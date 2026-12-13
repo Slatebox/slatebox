@@ -838,3 +838,63 @@ test('the page side: the beacon reports a person\'s first trusted input once, cr
   // a guest made by a crawler is marked on the account (server only)
   assert.match(read('web/app/server/methods/users.js'), /if \(automatedFromHeaders\(this\.connection\?\.httpHeaders\)\) await Meteor\.users\.updateAsync\(\{ _id: userId \}, \{ \$set: \{ automated: true \} \}\)/)
 })
+
+// --- the agent door (agent-slates-opened 2026-12-13) ---------------------------------------------
+// A people row was made only by a browser's visit report. The MCP OAuth consent page sends none, so the week's heaviest
+// agent user (Le Chat: 11 slates, 145 hand edits) and a Cursor user, both accounts made on that page to connect, had no
+// row and their signup, slate and activated steps were all dropped (step() returns early without a row).
+test('an account made to connect an agent: its row is made with source agent, and its signup and slate are counted', async () => {
+  const { funnel, stores, count, states } = setup({ accounts: { u1: { createdAt: new Date(T0 - 60_000), isAnonymous: false } } })
+  // before: a server step for the account is dropped, as on PROD
+  assert.equal(await funnel.step({ userId: 'u1', step: 'slate' }), false)
+  const { counted } = await funnel.agentDoor({ userId: 'u1', client: 'Mistral MCP client' })
+  assert.deepEqual(counted, ['signup'])
+  const row = stores.people.rows.get('u1')
+  assert.equal(row.source, 'agent')
+  assert.equal(row.campaign, 'mistral-mcp-client')
+  assert.equal(count('signup', 'agent'), 1)
+  // its agent made a slate: catching up counts the slate (and activated once it grows), as a person's own save would
+  states.u1 = { slate: true, share: false, invite: false, activated: false, paid: {} }
+  assert.deepEqual(await funnel.catchUp('u1'), ['slate'])
+  states.u1 = { ...states.u1, activated: true }
+  assert.deepEqual(await funnel.catchUp('u1'), ['activated'])
+  assert.equal(count('slate', 'agent'), 1)
+  // a second connection counts nothing twice
+  assert.deepEqual((await funnel.agentDoor({ userId: 'u1', client: 'Cursor' })).counted, [])
+  assert.equal(stores.people.rows.get('u1').campaign, 'mistral-mcp-client')
+})
+
+test('the agent door keeps a source a visit already gave, never counts an old account, a guest or a student, and is off when the funnel is', async () => {
+  const accounts = {
+    seen: { createdAt: new Date(T0 - 60_000), isAnonymous: false },
+    old: { createdAt: new Date(T0 - 400 * DAY), isAnonymous: false },
+    student: { createdAt: new Date(T0 - 60_000), isAnonymous: false, classroom: { student: true } },
+  }
+  const { funnel, stores, count } = setup({ accounts })
+  await funnel.visit({ userId: 'seen', input: { source: 'hn', first: true }, headers: {} })
+  await funnel.agentDoor({ userId: 'seen', client: 'Claude' })
+  assert.equal(stores.people.rows.get('seen').source, 'hn')
+  assert.equal(count('signup', 'agent'), 0)
+  await funnel.agentDoor({ userId: 'old', client: 'Claude' })
+  assert.equal(stores.people.rows.get('old').source, EXISTING)
+  assert.equal(count('signup'), 1, 'only the hn account signed up')
+  assert.deepEqual((await funnel.agentDoor({ userId: 'student', client: 'Claude' })).counted, [])
+  assert.equal(stores.people.rows.has('student'), false)
+  assert.deepEqual((await funnel.agentDoor({ userId: 'nobody', client: 'Claude' })).counted, [])
+  const off = setup({ on: false, accounts })
+  assert.deepEqual((await off.funnel.agentDoor({ userId: 'seen', client: 'Claude' })).counted, [])
+  assert.equal(off.stores.people.rows.size, 0)
+  // a client name that is not a clean label is no campaign
+  const bad = setup({ accounts: { u: { createdAt: new Date(T0 - 1000), isAnonymous: false } } })
+  await bad.funnel.agentDoor({ userId: 'u', client: 'https://evil.example/x' })
+  assert.equal(bad.stores.people.rows.get('u').campaign, null)
+})
+
+test('the Meteor glue: OAuth calls the agent door when a connection is made, and an agent-made slate catches its owner up', () => {
+  const oauthMeteor = read('web/app/server/oauth/meteor.js')
+  assert.match(oauthMeteor, /onConnect: growthAgentDoor/)
+  const growthMeteor = read('web/app/server/growth/meteor.js')
+  assert.match(growthMeteor, /growth\.agentDoor\(\{ userId, client \}\)/)
+  assert.match(growthMeteor, /if \(ownerId\) growth\.catchUp\(ownerId\)/)
+  assert.match(read('web/app/server/slate-save.js'), /growthAgentSlateMade\(\{[^}]*ownerId: actor\?\.userId/)
+})

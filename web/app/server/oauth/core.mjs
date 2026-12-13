@@ -145,7 +145,7 @@ const consentError = (code, message) => Object.assign(new Error(message), { code
 // secretHash, refreshSeconds, rotateRefresh } or null when it is off }.
 // offeredScopes: the scopes a token may hold on this server (the registry's neededScopes: no recipes:* or live:*
 // on a server without the enterprise code), read per request; the whole vocabulary when not given.
-export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, now = Date.now, randomBytesImpl = randomBytes }) {
+export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, now = Date.now, randomBytesImpl = randomBytes }) {
   const urls = oauthUrls(origin)
   const random = (bytes) => randomBytesImpl(bytes)
   const seconds = () => Math.floor(now() / 1000)
@@ -446,6 +446,9 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         revokedAt: null,
       }
       await apiTokens.insertAsync(doc)
+      // onConnect({ userId, client }): a new connection was made (the growth funnel's agent door, agent-slates-opened
+      // 2026-12-13). Never waited on, and nothing it throws reaches the token response.
+      if (onConnect) Promise.resolve().then(() => onConnect({ userId: doc.userId, client: doc.name })).catch(() => {})
       return issued(doc, access.value, refresh.value)
     },
 

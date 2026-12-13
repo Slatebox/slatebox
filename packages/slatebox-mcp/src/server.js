@@ -61,9 +61,9 @@ export function toolDefinitions(generated, { typed = DEFAULT_TYPED_TOOLS } = {})
  * The MCP rendering of an exec result: structuredContent is the result itself, plus forPerson (the slate links for the
  * person) after a run that saved a change. origin: your Slatebox, for a result that names a shareId only.
  */
-export function execToolResult(result, { origin = null, view = true } = {}) {
+export function execToolResult(result, { origin = null, view = true, canShare = true } = {}) {
   let text = summaryLine(result);
-  const next = forPerson(result, { origin, via: "exec", view });
+  const next = forPerson(result, { origin, via: "exec", view, canShare });
   for (const line of forPersonLines(next)) text += "\n" + line;
   if (result.status === "completed") text += "\nresult: " + DATA_NOTE + "\n" + JSON.stringify(result.result ?? null);
   if (result.confirmation) {
@@ -88,6 +88,18 @@ export function withSelfHostOnce(reply, session) {
   return { ...reply, content: [{ ...first, text: `${first.text}\n${SELF_HOST_LINE}` }, ...rest] };
 }
 
+// Whether this token may make invite links (slates:share), learned in the session from an invite call's answer: a personal
+// token's scopes are not known here, so until one is tried the share line names the call and the person's way (null).
+const INVITE_CALL = "slates.issueInvite";
+export function learnShare(session, result) {
+  for (const call of result?.calls ?? []) {
+    if (call?.method !== INVITE_CALL) continue;
+    if (call.ok) session.canShare = true;
+    else if (call.code === "insufficient_scope") session.canShare = false;
+  }
+  return session.canShare ?? null;
+}
+
 const refusal = (error, prefix = "") => {
   const shaped = { code: error.code ?? "error", status: error.status ?? 0, message: error.message };
   if (error.details !== undefined) shaped.details = error.details;
@@ -101,7 +113,7 @@ const refusal = (error, prefix = "") => {
  *   typedTools: core (the default), all or off (SLATEBOX_MCP_TYPED_TOOLS); true and false say all and off. exec and
  *   describe are always listed; every typed tool answers tools/call in every state.
  *   origin: your Slatebox, the one place show_slate's view may refresh from (its CSP).
- *   session: { selfHostSaid } shared by every server of one session (--http makes a server per request), so the
+ *   session: { selfHostSaid, canShare } shared by every server of one session (--http makes a server per request), so the
  *   run-it-yourself line is said once; a fresh one per server by default.
  */
 export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), instance, typedTools = DEFAULT_TYPED_TOOLS, origin = null, session = {} } = {}) {
@@ -134,7 +146,8 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
         const extra = Object.keys(args).filter((key) => !allowed.has(key));
         if (extra.length) return refusal({ code: "invalid_request", message: `exec does not take ${extra.join(", ")}.` });
         // A script's result reaches the model: no view token in it (show_slate keeps its own in _meta).
-        return withSelfHostOnce(execToolResult(withoutViewTokens(await exec(args)), { origin, view }), session);
+        const result = withoutViewTokens(await exec(args));
+        return withSelfHostOnce(execToolResult(result, { origin, view, canShare: learnShare(session, result) }), session);
       }
       if (name === spec.describe.name) {
         const out = await describe(args, { generated, instance });
@@ -143,7 +156,8 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
       const typed = typedByName.get(name);
       if (typed) {
         try {
-          return withSelfHostOnce(typedToolResult(typed, await exec(typedExecArgs(typed, args)), { origin, via: inviteVia, view }), session);
+          const output = await exec(typedExecArgs(typed, args));
+          return withSelfHostOnce(typedToolResult(typed, output, { origin, via: inviteVia, view, canShare: learnShare(session, output) }), session);
         } catch (error) {
           return refusal(error, `${typed.name}: `);
         }

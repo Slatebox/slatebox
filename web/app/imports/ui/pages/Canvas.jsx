@@ -184,6 +184,8 @@ import { composeCamera } from '../common/gpuCamera.mjs'
 import { noteIdsKey } from '../common/noteIdsKey.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
+import { NO_ACCESS_MESSAGE, NO_ACCESS_TITLE } from '../../api/common/no-access.mjs'
+import { agentMadeFor } from '../../api/common/agent-made.mjs'
 
 // The live-editing link (yjs, y-websocket), fetched at start (client/canvas-prefetch.js), runs in slices while the slate
 // is asked for, so the engine's own import() of it finds it ready: run when the room opened, it was a 0.19 s task of a
@@ -615,6 +617,7 @@ export default function Canvas() {
     if (slate.current.creativeKind) exportSlate.creativeKind = slate.current.creativeKind
     if (slate.current.workshopTitled) exportSlate.workshopTitled = true
     if (slate.current.firstRun) exportSlate.firstRun = slate.current.firstRun
+    if (slate.current.madeByAgent) exportSlate.madeByAgent = slate.current.madeByAgent
     setSlate(exportSlate)
   }
 
@@ -1122,6 +1125,9 @@ export default function Canvas() {
     slate.current.creativeKind = sBase.creative?.model?.kind
     // A first-run slate (methods/first-slate.js): the toolbar's one-time Share label reads it.
     slate.current.firstRun = sBase.options?.firstRun ?? null
+    // A slate an outside agent made for this person (agent-made.mjs): its name, for "Made by <agent> for you"
+    const agentMade = agentMadeFor(sBase, Meteor.userId())
+    slate.current.madeByAgent = agentMade
     slate.current.workshopTitled = workshopNamesSlate(sBase)
     setFactsHere(slateCarriesFacts(sBase))
     setNativeBoard({...sBase, routeKey:id, boardIds:slateBoards(sBase).map(board=>board.id), canConverse:Boolean(Meteor.userId() && !asEmbed && !sBase.options?.isEmbedded &&
@@ -1131,14 +1137,16 @@ export default function Canvas() {
     // authored through the conversation.
     const authored = sBase.creative?.model?.kind === 'workshop' ? sBase.creative.model.workshop : null
     const openConversation = authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
-      : !sBase.creative && Boolean(isNew || sBase.options?.creationBrief || sBase.nativeConversationRevision || !(sBase.nodes||[]).length || sBase.options?.firstRun?.welcome)
+      : !sBase.creative && Boolean(isNew || (sBase.options?.creationBrief && !agentMade) || sBase.nativeConversationRevision || !(sBase.nodes||[]).length || sBase.options?.firstRun?.welcome)
     // (a start conversation's slate, firstSlate.open, carries creationBrief: Ask Slatebox opens beside it at every width)
     // A phone's view mode opens clean: Ask Slatebox waits under the canvas until it is asked for. Editing on a phone,
     // it opens by itself only for a slate that starts as a conversation (a start talk, the agent building from
     // someone's words); a slate that is already built gets the screen (2026-12-03).
     // A launch-day welcome (Show HN, Product Hunt) opens it too, on its first arrival, so the hello is seen on a phone
     // (phoneOpensWelcome, arrival-friction-2).
-    const phoneOpensConversation = Boolean(sBase.options?.startTalk?.state === 'talk' || sBase.options?.creationBrief || phoneOpensWelcome(sBase))
+    // An agent's slate (agentMade) is already drawn: its brief is the agent's words, not the person's, so Ask Slatebox
+    // waits closed and "Bring a teammate" says who made it (agent-slates-opened 2026-12-13).
+    const phoneOpensConversation = Boolean(sBase.options?.startTalk?.state === 'talk' || (sBase.options?.creationBrief && !agentMade) || phoneOpensWelcome(sBase))
     const openConversationNow = openConversation && !phoneViewRef.current && (!onPhoneRef.current || phoneOpensConversation)
     pendingConversationFit.current = openConversationNow && !sBase.creative ? slate.current : null
     setNativeChatOpen(openConversationNow)
@@ -1297,8 +1305,8 @@ export default function Canvas() {
     history(Meteor.user() ? '/' : '/login')
     await confirmService.show({
       theme,
-      title: `No Access`,
-      message: `This slate is not accessible.`,
+      title: NO_ACCESS_TITLE,
+      message: NO_ACCESS_MESSAGE,
       actionItems: [{ label: 'OK', return: true }],
     })
   }

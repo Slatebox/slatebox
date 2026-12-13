@@ -22,6 +22,7 @@ import { withPhonesSwitch } from '../mobile/phones.mjs'
 import { integrationClients } from './integrations-meteor'
 import { licenseIssuerConfigured } from '../licenses/issuer.mjs'
 import { connectHubFlags } from '../../imports/api/common/connect-protocol.mjs'
+import { growthAgentDoor } from '../growth/meteor'
 
 /* eslint-disable camelcase, no-undef */
 const load = createRequire(
@@ -59,6 +60,8 @@ export const oauth = createOAuthCore({
   integrations: integrationClients,
   // a token here holds only the scopes some action checks (no recipes:* or live:* without the enterprise code)
   offeredScopes: () => registry.neededScopes(),
+  // an account made on the consent page to connect an agent is counted in the growth funnel (source agent)
+  onConnect: growthAgentDoor,
 })
 
 // A coding agent's diagrams on every server. Offered only on Slatebox Cloud: team addresses where the claim service is set up, moves

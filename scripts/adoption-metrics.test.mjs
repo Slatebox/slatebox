@@ -173,7 +173,7 @@ test('the glue: the state read asks for activated, the save core notes agent sla
   assert.match(glue, /agentSlates\.opened\(\{ slateId, userId \}\)/)
   assert.match(glue, /ensureAgentSlateIndexes\(agentSlateRows\)/)
   const save = read('web/app/server/slate-save.js')
-  assert.match(save, /isOutsideAgent\(actor\)[^\n]*\n[^\n]*auditContext\(\)\n[^\n]*growthAgentSlateMade\(\{ slateId: String\(result\.slate\._id\), via: viaOf\(context\?\.principal, context\) \}\)/)
+  assert.match(save, /isOutsideAgent\(actor\)[^\n]*\n[^\n]*auditContext\(\)\n[^\n]*growthAgentSlateMade\(\{ slateId: String\(result\.slate\._id\), via: viaOf\(context\?\.principal, context\), ownerId: actor\?\.userId \|\| null \}\)/)
   const arrive = read('web/app/server/methods/collaborators.js')
   assert.match(arrive, /growthArrive\(\{ slateId: String\(access\.slateId\), personKey, member: Boolean\(user && !user\.isAnonymous\), userId: user\?\._id \|\| null \}\)/)
 })

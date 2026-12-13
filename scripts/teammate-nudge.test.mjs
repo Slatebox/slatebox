@@ -90,7 +90,7 @@ test('TeammateNudge: in the dock, once per browser while quiet, its share counte
   assert.match(card, /<CornerDockItem order=\{DOCK_ORDER\.teammate\}/)
   // marked as it shows (once in TEAMMATE_QUIET_DAYS per browser). Restated (growth tick 53): the rule now says why
   // (teammateReason), and the showing is reported with it, right after the mark.
-  assert.match(card, /if \(!reason\) return\n\s*write\(TEAMMATE_SEEN_KEY, today\(\)\)\n\s*setShown\(true\)\n\s*reportShown\(reason\)/)
+  assert.match(card, /if \(!reason\) return\n\s*write\(TEAMMATE_SEEN_KEY, today\(\)\)\n\s*setShown\(true\)\n\s*setWhy\(reason\)\n\s*reportShown\(reason\)/)
   assert.match(card, /quiet: quietOver\(read\(TEAMMATE_SEEN_KEY\), today\(\)\)/)
   // the same link as the Share dialog's "Create edit link": unlisted, edit, with its source
   assert.match(card, /slateAccess\.configureLink, \{\s*slateId: slate\.options\?\.id, type: 'unlisted', permission: 'EDIT', source: send \? 'nudge-send' : 'nudge-copy',/)
@@ -179,8 +179,8 @@ test('the Keep and the start plan build mark the slate; the card reads the mark 
   assert.match(canvas, /const startBuilt = \(out\) => \{\n\s*markTeammateKept\(id\)/)
   assert.match(canvas, /onBuilt=\{startBuilt\}/)
   const card = read('web/app/imports/ui/components/TeammateNudge.jsx')
-  assert.match(card, /const wait = teammateWaitMs\(\{ guest: Boolean\(user\?\.guest\), sinceMs: since, keptAt, now: Date\.now\(\) \}\)/)
-  assert.match(card, /\}, \[loaded, shown, shareId, notes, keptAt, user\?\.guest\]\)/)
+  assert.match(card, /const wait = teammateWaitMs\(\{ guest: Boolean\(user\?\.guest\), sinceMs: since, keptAt, now: Date\.now\(\), agentMade \}\)/)
+  assert.match(card, /\}, \[loaded, shown, shareId, notes, keptAt, user\?\.guest, agentMade\]\)/)
   assert.match(card, /const keptAt = loaded \? teammateKeptAt\(read\(teammateKeptKey\(shareId\)\)\) : null/)
   assert.match(card, /keptAt,\n\s*now: Date\.now\(\),/)
   assert.match(card, /window\.addEventListener\(TEAMMATE_KEPT_EVENT, again\)/)
@@ -192,7 +192,7 @@ test('the Keep and the start plan build mark the slate; the card reads the mark 
 
 test('growth: teammate-shown is a side step, once per account, kept with its reason only', async () => {
   assert.deepEqual(TEAMMATE_STEPS, ['teammate-shown'])
-  assert.deepEqual(TEAMMATE_REASONS, ['kept', 'notes', 'team-start'])
+  assert.deepEqual(TEAMMATE_REASONS, ['kept', 'notes', 'team-start', 'agent-made'])
   assert.equal(TEAMMATE_STEP_LABELS['teammate-shown'], 'Saw Bring a teammate')
   assert.ok(SIDE_STEPS.includes('teammate-shown') && !STEPS.includes('teammate-shown'))
   assert.equal(teammateReasonKind('kept'), 'kept')
@@ -270,4 +270,80 @@ test('the Share dialog says who can open it in plain words, and a shared link ne
   // the Web Share promise resolves when a target is chosen, not when a message went out
   assert.equal(TEAMMATE_COPY.sent, 'Shared. When they open it, they can edit with you.')
   assert.doesNotMatch(TEAMMATE_COPY.sent, /\bSent\b/)
+})
+
+// ---- a slate an outside agent made (agent-slates-opened 2026-12-13) -------------------------------------------------
+// PROD, 7 days: outside agents made 15 slates, their owners edited them (one Le Chat user 145 times), and nobody brought
+// anyone in. The owner landed with Ask Slatebox open on the agent's brief ("Draft from this brief") and nothing saying an
+// agent made it.
+import { AGENT_MADE_FALLBACK, agentMadeFor, agentMadeName, withAgentMade } from '../web/app/imports/api/common/agent-made.mjs'
+import { teammateCopy } from '../web/app/imports/api/common/teammate-nudge.mjs'
+import { NO_ACCESS_MESSAGE, NO_ACCESS_TITLE } from '../web/app/imports/api/common/no-access.mjs'
+
+test('agentMadeName: the names agents connect with, as people say them; never an address or a key', () => {
+  assert.equal(agentMadeName('mistral-mcp-client'), 'Le Chat')
+  assert.equal(agentMadeName('AnthropicClaudeAI'), 'Claude')
+  assert.equal(agentMadeName('Claude'), 'Claude')
+  assert.equal(agentMadeName('Cursor'), 'Cursor')
+  assert.equal(agentMadeName('codex-mcp-client'), 'Codex')
+  assert.equal(agentMadeName('ChatGPT'), 'ChatGPT')
+  assert.equal(agentMadeName('veida-cli'), 'veida-cli')
+  for (const bad of ['tim@slatebox.com', 'https://evil.example', 'sk-abcdef1234567', 'x'.repeat(60), '', null, 42])
+    assert.equal(agentMadeName(bad), AGENT_MADE_FALLBACK, String(bad))
+})
+
+test('withAgentMade: an outside agent\'s create is marked; any other create drops the mark, so a copy never claims it', () => {
+  const row = { _id: 's', options: { name: 'Launch plan', creationBrief: 'Launch plan: a -> b' } }
+  assert.deepEqual(withAgentMade(row, 'Le Chat').options, { name: 'Launch plan', creationBrief: 'Launch plan: a -> b', madeByAgent: 'Le Chat' })
+  assert.deepEqual(withAgentMade({ _id: 's' }, 'Claude').options, { madeByAgent: 'Claude' })
+  const copied = { _id: 'c', options: { name: 'Copy', madeByAgent: 'Le Chat' } }
+  assert.deepEqual(withAgentMade(copied, null).options, { name: 'Copy' })
+  assert.equal(withAgentMade(row, null), row, 'nothing to drop: the same row')
+  // agentMadeFor: the owner only
+  const base = { userId: 'ann', options: { madeByAgent: 'Le Chat' } }
+  assert.equal(agentMadeFor(base, 'ann'), 'Le Chat')
+  assert.equal(agentMadeFor(base, 'bob'), null)
+  assert.equal(agentMadeFor(base, null), null)
+  assert.equal(agentMadeFor({ userId: 'ann', options: {} }, 'ann'), null)
+})
+
+test('"Bring a teammate" on an agent\'s slate: asks once the page settles, as "Made by <agent> for you"; never for a guest or a slate not theirs', () => {
+  const agentReady = { own: true, private: true, notes: 5, baseNotes: 5, sinceMs: TEAMMATE_SETTLE_MS, agentMade: 'Le Chat' }
+  assert.equal(teammateReason(agentReady), 'agent-made')
+  assert.equal(teammateReason({ ...agentReady, sinceMs: TEAMMATE_SETTLE_MS - 1 }), null)
+  assert.equal(teammateReason({ ...agentReady, own: false }), null)
+  assert.equal(teammateReason({ ...agentReady, private: false }), null)
+  assert.equal(teammateReason({ ...agentReady, phone: true }), null)
+  assert.equal(teammateReason({ ...agentReady, quiet: false }), null)
+  assert.equal(teammateReason({ ...agentReady, guest: true }), null)
+  assert.equal(teammateReason({ ...agentReady, agentMade: null }), null, 'without the mark, the two-notes minute rule')
+  assert.equal(teammateWaitMs({ sinceMs: 1000, agentMade: 'Le Chat' }), TEAMMATE_SETTLE_MS - 1000)
+  assert.deepEqual(teammateCopy('agent-made', 'Le Chat'), { title: 'Made by Le Chat for you', body: 'Bring your team in: send an edit link and work on it together. No account needed to join.' })
+  assert.deepEqual(teammateCopy('kept', 'Le Chat'), { title: TEAMMATE_COPY.title, body: TEAMMATE_COPY.body })
+  assert.ok(TEAMMATE_REASONS.includes('agent-made'))
+  assert.equal(teammateReasonKind('agent-made'), 'agent-made')
+})
+
+test('the glue: the save core marks agent creates, the canvas keeps Ask Slatebox closed on them and hands the card its name', () => {
+  const save = read('web/app/server/slate-save.js')
+  assert.match(save, /withAgentMade\(given\.row, outside \? agentMadeName\(given\.actor\.tokenName\) : null\)/)
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /const agentMade = agentMadeFor\(sBase, Meteor\.userId\(\)\)/)
+  assert.match(canvas, /isNew \|\| \(sBase\.options\?\.creationBrief && !agentMade\)/)
+  assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| \(sBase\.options\?\.creationBrief && !agentMade\)/)
+  assert.match(canvas, /if \(slate\.current\.madeByAgent\) exportSlate\.madeByAgent = slate\.current\.madeByAgent/)
+  const card = read('web/app/imports/ui/components/TeammateNudge.jsx')
+  assert.match(card, /typeof slate\.madeByAgent === 'string' \? slate\.madeByAgent : null/)
+  assert.match(card, /const copy = teammateCopy\(why, agentMade\)/)
+  assert.match(card, /\{copy\.title\}<\/Typography>/)
+})
+
+test('a slate this person may not open says why and the way in: an invite link from whoever sent it', () => {
+  assert.equal(NO_ACCESS_TITLE, 'This slate is private')
+  assert.match(NO_ACCESS_MESSAGE, /ask them for an invite link: they press Share on the slate and copy the link/)
+  // a missing slate is answered alike (no one learns which slates exist): the words cover it
+  assert.match(NO_ACCESS_MESSAGE, /no longer exists/)
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /title: NO_ACCESS_TITLE,\n\s*message: NO_ACCESS_MESSAGE,/)
+  assert.doesNotMatch(canvas, /This slate is not accessible/)
 })

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  UNKNOWN_CLIENT, agentSummary, cleanClient, clientFromUserAgent, createAgentUsage, dayOf,
+  UNKNOWN_CLIENT, agentSummary, cleanClient, clientFromUserAgent, createAgentUsage, dayOf, outcomeIncrements,
 } from '../web/app/server/agent-reach/usage-core.mjs'
 import {
   DEFAULT_QUESTIONS, LEASE_MS, SETTINGS_ID, WEEK_MS, analyzeAnswer, cleanQuestions, createShareOfVoice, expandTargets, searchModeOf, summarizeResults,
@@ -221,6 +221,67 @@ test('/mcp: initialize counts a connection with clientInfo name and version; too
     ['first', { userId: 'ann', via: 'mcp', client: 'Claude Desktop' }],
   ])
   assert.ok(!JSON.stringify(events).includes('secret text'), 'never the arguments')
+})
+
+// agent-slates-opened (2026-12-13): per-call errors and confirmation_required were not counted anywhere, and a pod restart
+// took the logs, so "what failed" for the week could not be answered; nor whether an agent ever tried to invite a teammate.
+test('outcomes: errors and held per tool, and invite attempts by outcome, beside the call; counts only', async () => {
+  assert.deepEqual(outcomeIncrements({ tool: 'edit_slate', status: 'completed', calls: [{ method: 'slates.applyOperations', ok: true }] }), {})
+  assert.deepEqual(outcomeIncrements({ tool: 'edit_slate', status: 'failed', calls: [] }), { 'errors.edit_slate': 1 })
+  assert.deepEqual(outcomeIncrements({ tool: 'exec', status: 'confirmation_required', calls: [{ method: 'slates.issueInvite', ok: false, held: true }] }), { 'held.exec': 1, 'invites.held': 1 })
+  assert.deepEqual(outcomeIncrements({ tool: 'exec', status: 'failed', calls: [
+    { method: 'slates.issueInvite', ok: false, code: 'insufficient_scope' }, { method: 'slates.issueInvite', ok: true }, { method: 'slates.issueInvite', ok: false, code: 'slate_not_found' },
+  ] }), { 'errors.exec': 1, 'invites.scope': 1, 'invites.made': 1, 'invites.failed': 1 })
+  assert.deepEqual(outcomeIncrements({ tool: 'Not A Tool!', status: 'failed' }), {})
+
+  const days = fakeCollection()
+  const usage = createAgentUsage({ days, firsts: fakeCollection(), now: () => T0 })
+  await usage.call({ surface: 'mcp', client: 'mistral-mcp-client', tool: 'exec' })
+  await usage.outcome({ surface: 'mcp', client: 'mistral-mcp-client', tool: 'exec', status: 'failed', calls: [{ method: 'slates.issueInvite', ok: false, code: 'insufficient_scope' }] })
+  await usage.outcome({ surface: 'mcp', client: 'mistral-mcp-client', tool: 'exec', status: 'completed', calls: [] })
+  const row = days.docs.get('2026-11-24|mcp|mistral-mcp-client')
+  assert.deepEqual({ calls: row.calls, errors: row.errors, invites: row.invites }, { calls: 1, errors: { exec: 1 }, invites: { scope: 1 } })
+  // an outcome never adds a call or a connection
+  assert.equal(row.connections, undefined)
+})
+
+test('/mcp reports how each tool call ended: the run\'s status and calls, or failed for a refusal', async () => {
+  const events = []
+  const usage = { connection: async () => {}, call: async () => {}, first: async () => {}, outcome: async (e) => events.push(e) }
+  let callHandler
+  class Server {
+    setRequestHandler(schema, fn) { if (schema === 'call') callHandler = fn }
+    async connect() {}
+    async close() {}
+  }
+  class StreamableHTTPServerTransport {
+    async handleRequest(_req, res, body) {
+      await callHandler({ params: body.params })
+      res.status(200).json({ jsonrpc: '2.0', id: body.id, result: {} })
+    }
+    async close() {}
+  }
+  const sdk = { Server, StreamableHTTPServerTransport, ListToolsRequestSchema: 'list', CallToolRequestSchema: 'call' }
+  const tools = { server: {}, instructions: 'x', instructionsExecOnly: 'x', exec: { name: 'exec' }, describe: { name: 'describe' }, typed: [], prompts: [], resources: [], resourceTemplates: [] }
+  let answer = { body: { status: 'failed', calls: [{ method: 'slates.issueInvite', ok: false, code: 'insufficient_scope' }], logs: [], error: { code: 'insufficient_scope', message: 'no' } } }
+  const registry = { get: () => null, run: async () => { if (answer instanceof Error) throw answer; return answer } }
+  const handle = createMcpHandler({
+    sdk, registry, manifest: { methods: [] }, tools, version: '1', appOrigin: null,
+    authenticate: async () => ({ kind: 'agent', userId: 'ann', tokenId: 'tok', scopes: ['slates:read', 'slates:write'] }),
+    usage, lastClientOf: async () => 'Cursor',
+  })
+  const res = () => {
+    const r = { headers: {}, statusCode: 0, setHeader: (k, v) => { r.headers[k] = v }, status: (c) => { r.statusCode = c; return r }, json: (b) => { r.body = b; return r }, on: () => {}, writeHead: () => {} }
+    return r
+  }
+  const call = () => handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'exec', arguments: { intent: 'x', code: 'return 1' } } } }, res())
+  await call()
+  answer = Object.assign(new Error('rate_limited'), { code: 'rate_limited' })
+  await call()
+  assert.deepEqual(events, [
+    { surface: 'mcp', client: 'Cursor', tool: 'exec', status: 'failed', calls: [{ method: 'slates.issueInvite', ok: false, code: 'insufficient_scope' }] },
+    { surface: 'mcp', client: 'Cursor', tool: 'exec', status: 'failed', calls: [] },
+  ])
 })
 
 test('the glue: /api/v1 counts token calls by action and User-Agent, the app\'s methods note first actions, the Overview reads the card', () => {

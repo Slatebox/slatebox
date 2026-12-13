@@ -139,9 +139,26 @@ export function growthArrive({ slateId, personKey, member = false, userId = null
   agentSlates.opened({ slateId, userId })
 }
 
-/** An agent made a slate (slate-save.js, after the save core stored it): { slateId, via }. Never throws, never waits the caller. */
-export function growthAgentSlateMade(input) {
+/**
+ * An agent made a slate (slate-save.js, after the save core stored it): { slateId, via, ownerId? }. With the owner, the
+ * funnel catches up on what the account has now done (its slate; activated once it grows), the steps a person's own
+ * save counts. Never throws, never waits the caller.
+ */
+export function growthAgentSlateMade({ ownerId = null, ...input } = {}) {
   agentSlates.made(input)
+  if (ownerId) growth.catchUp(ownerId).catch(() => {})
+}
+
+/**
+ * An agent's OAuth connection was made for an account (oauth/core.mjs onConnect): { userId, client }. An account made on
+ * the consent page to connect an agent gets its people row here (source 'agent', the client as campaign), and its
+ * sign-up is counted and asked how it heard about Slatebox, as every other way an account is made. Never throws, never
+ * waits the caller.
+ */
+export function growthAgentDoor({ userId, client = null } = {}) {
+  growth.agentDoor({ userId, client })
+    .then(({ counted }) => { if (counted.includes('signup')) foundUs.ask(userId).catch(() => {}) })
+    .catch(() => {})
 }
 
 export const promptThrottle = createDailyOnce()

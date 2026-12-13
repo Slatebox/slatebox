@@ -40,6 +40,30 @@ export function clientFromUserAgent(ua) {
 export const dayOf = (at) => new Date(at).toISOString().slice(0, 10)
 export const toolKey = (tool) => (typeof tool === 'string' && TOOL.test(tool) ? tool : null)
 
+// An invite attempt's outcome (agent-slates-opened 2026-12-13: 0 shares from 15 agent-made slates, and the invites agents
+// were told to make were refused unseen): made, held (confirmation_required), scope (403 insufficient_scope) or failed.
+export const INVITE_METHOD = 'slates.issueInvite'
+export const INVITE_OUTCOMES = Object.freeze(['made', 'held', 'scope', 'failed'])
+const inviteOutcome = (call) => (call.ok ? 'made' : call.held ? 'held' : call.code === 'insufficient_scope' ? 'scope' : 'failed')
+
+/**
+ * The counters one finished tool call adds beside its call (counts only): errors.<tool> for a run that failed (or a
+ * call refused before it ran), held.<tool> for one held for the person to agree (confirmation_required), and
+ * invites.<outcome> per invite call it made. { tool, status, calls } → { field: 1 } ({} for a plain success).
+ */
+export function outcomeIncrements({ tool, status, calls = [] }) {
+  const inc = {}
+  const key = toolKey(tool)
+  if (key && status === 'failed') inc[`errors.${key}`] = 1
+  if (key && status === 'confirmation_required') inc[`held.${key}`] = 1
+  for (const call of Array.isArray(calls) ? calls : []) {
+    if (call?.method !== INVITE_METHOD) continue
+    const field = `invites.${inviteOutcome(call)}`
+    inc[field] = (inc[field] || 0) + 1
+  }
+  return inc
+}
+
 /**
  * The recorder. days: the per-day collection (raw Mongo), firsts: one row per account. now() in ms.
  * remembered: how many accounts this process keeps as already having a first action (so a busy
@@ -56,6 +80,19 @@ export function createAgentUsage({ days, firsts, now = () => Date.now(), remembe
     const inc = connection ? { connections: 1 } : { calls: 1 }
     const key = toolKey(tool)
     if (!connection && key) inc[`tools.${key}`] = 1
+    await days.updateOne(
+      { _id: `${day}|${surface}|${name}` },
+      { $inc: inc, $setOnInsert: { day, surface, client: name, at: new Date(Date.parse(`${day}T00:00:00Z`)) } },
+      { upsert: true },
+    )
+  }
+
+  async function outcome({ surface, client, tool, status, calls }) {
+    if (!SURFACES.includes(surface)) return
+    const inc = outcomeIncrements({ tool, status, calls })
+    if (!Object.keys(inc).length) return
+    const name = cleanClient(client)
+    const day = dayOf(now())
     await days.updateOne(
       { _id: `${day}|${surface}|${name}` },
       { $inc: inc, $setOnInsert: { day, surface, client: name, at: new Date(Date.parse(`${day}T00:00:00Z`)) } },
@@ -94,6 +131,8 @@ export function createAgentUsage({ days, firsts, now = () => Date.now(), remembe
     connection: safely(({ surface = 'mcp', client }) => bump({ surface, client, connection: true })),
     /** One tool call (a typed tool, exec or describe on /mcp; an action on /api/v1). */
     call: safely(({ surface, client, tool }) => bump({ surface, client, tool })),
+    /** How a tool call ended, beside its call: errors, held for the person, and invite attempts (outcomeIncrements). */
+    outcome: safely(outcome),
     /** The first recorded action of an account: via 'app', 'mcp' or 'api'. */
     first: safely(noteFirst),
   }

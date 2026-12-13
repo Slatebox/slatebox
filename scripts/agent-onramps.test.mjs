@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { forPerson, forPersonLines, savedSomething, slateLinksIn, typedToolResult, typedToolText, PERSON_LINKS_MAX } from '../web/app/server/actions/agent-surface.mjs'
+import { forPerson, forPersonLines, savedSomething, slateLinksIn, typedToolResult, typedToolText, PERSON_LINKS_MAX, SHARE_BY_PERSON } from '../web/app/server/actions/agent-surface.mjs'
 import { createMcpHandler, execText } from '../web/app/server/mcp/endpoint.mjs'
 import { directoryOutput } from '../web/app/server/mcp/directory.mjs'
 import { describeClient } from '../web/app/server/actions/client-render.mjs'
@@ -153,7 +153,8 @@ test('the hosted /mcp names create_slate_invite only where its list shows it: co
   const editIn = async (typedTools) => {
     const handle = createMcpHandler({
       sdk, registry, manifest: { methods: [] }, tools: exec, version: '1', appOrigin: ORIGIN, typedTools,
-      authenticate: async () => ({ kind: 'agent', userId: 'ann', tokenId: 'tok', scopes: [] }),
+      // a connection that may make invite links: the share line names the call (agent-slates-opened, below, without it)
+      authenticate: async () => ({ kind: 'agent', userId: 'ann', tokenId: 'tok', scopes: ['slates:read', 'slates:write', 'slates:share'] }),
     })
     replies.length = 0
     await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} } }, res())
@@ -177,6 +178,56 @@ test('the hosted /mcp names create_slate_invite only where its list shows it: co
   assert.equal(off.reply.structuredContent.forPerson.view, undefined)
   assert.match(off.reply.content[0].text, /\nsay: Give the person this link in your reply/)
   assert.doesNotMatch(off.reply.content[0].text, /show_slate/)
+})
+
+// agent-slates-opened (2026-12-13): all 4 OAuth connections that week (and 8 of the 13 ever made) held slates:read and
+// slates:write only, the scopes the 401 asks for, and the share line told their agents to call issueInvite, which those
+// tokens are refused (403 insufficient_scope, reproduced on TEST). A connection without slates:share is told the person's way.
+test('the hosted /mcp: a read/write connection is never sent to issueInvite or create_slate_invite; the person shares from the slate', async () => {
+  let callHandler
+  class Server {
+    setRequestHandler(schema, fn) { if (schema === 'call') callHandler = fn }
+    async connect() {}
+    async close() {}
+  }
+  const replies = []
+  class StreamableHTTPServerTransport {
+    async handleRequest(_req, res, body) {
+      replies.push(await callHandler({ params: body.params }))
+      res.status(200).json({ jsonrpc: '2.0', id: body.id, result: {} })
+    }
+    async close() {}
+  }
+  const sdk = { Server, StreamableHTTPServerTransport, ListToolsRequestSchema: 'list', CallToolRequestSchema: 'call' }
+  const registry = { get: () => null, run: async () => ({ body: saved({ shareId: 'abc123', revision: 3 }, 'slates.applyOperations') }) }
+  const res = () => {
+    const r = { headers: {}, statusCode: 0, setHeader: (k, v) => { r.headers[k] = v }, status: (c) => { r.statusCode = c; return r }, json: (b) => { r.body = b; return r }, on: () => {}, writeHead: () => {} }
+    return r
+  }
+  const callAs = async (scopes, typedTools, name, args) => {
+    const handle = createMcpHandler({
+      sdk, registry, manifest: { methods: [] }, tools: exec, version: '1', appOrigin: ORIGIN, typedTools,
+      authenticate: async () => ({ kind: 'agent', userId: 'ann', tokenId: 'tok', oauth: true, scopes }),
+    })
+    replies.length = 0
+    await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } }, res())
+    return replies[0]
+  }
+  const readWrite = ['slates:read', 'slates:write']
+  const edit = ['edit_slate', { shareId: 'abc123', plan: { expectedRevision: 2, operations: [] } }]
+  const script = ['exec', { intent: 'Edit', code: 'return 1' }]
+  for (const [typedTools, [name, args]] of [['core', edit], ['all', edit], ['core', script]]) {
+    const reply = await callAs(readWrite, typedTools, name, args)
+    const text = reply.content[0].text
+    assert.doesNotMatch(text, /issueInvite|create_slate_invite/, `${typedTools} ${name}`)
+    assert.match(text, /\nshare: To bring their team in, the person presses Share on the slate and copies its link/)
+    assert.equal(reply.structuredContent.forPerson.share, SHARE_BY_PERSON)
+    // the link is still there, first
+    assert.deepEqual(reply.structuredContent.forPerson.open, [`${ORIGIN}/canvas/abc123`])
+  }
+  // with slates:share the call is named
+  const sharing = await callAs([...readWrite, 'slates:share'], 'core', ...script)
+  assert.match(sharing.content[0].text, /share: Offer to bring their team in: slatebox\.slates\.issueInvite/)
 })
 
 // Tool descriptions say what a tool does, never what the assistant should do (directory review; tool-metadata.test.js
@@ -256,4 +307,15 @@ test('/.well-known/mcp carries install, and the /mcp page has the two one-click 
   assert.match(apps, /data-install="cursor"/)
   assert.ok(apps.includes(readCursorInstallLink(oneClickInstalls(ORIGIN)[0].href).config.url), 'the full server, not /mcp/apps')
   assert.doesNotMatch(page, /<script/)
+})
+
+// agent-slates-opened (2026-12-13): agents with Slatebox installed connected daily and called nothing (codex: 57
+// connections, 0 tool calls). Every instruction set (full, core, exec-only, the directory's) says a requested diagram,
+// plan, board or course becomes a slate, not chat text.
+test('every instruction set says a requested diagram, plan, board or course is drawn on a slate, not left as chat text', async () => {
+  const { DIRECTORY_INSTRUCTIONS } = await import('../web/app/server/mcp/directory.mjs')
+  for (const [where, text] of [['full', exec.instructions], ['core', exec.instructionsCore], ['exec-only', exec.instructionsExecOnly], ['directory', DIRECTORY_INSTRUCTIONS]]) {
+    assert.match(text, /Diagrams, mind maps, flowcharts, whiteboards, brainstorms, retro boards, Gantt plans, courses and slides asked for are drawn on a slate \(a link the team edits live\), not chat text/, where)
+    if (where !== 'directory') assert.ok(text.length <= 1000, `${where}: ${text.length}`)
+  }
 })

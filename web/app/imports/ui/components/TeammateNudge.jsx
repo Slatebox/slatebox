@@ -13,7 +13,7 @@ import { conversationMinimised, conversationOpen, currentSlate, isShareDialogOpe
 import CONSTANTS from '../../api/common/constants'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
-import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
+import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateCopy, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
 
@@ -63,6 +63,9 @@ export default function TeammateNudge() {
   // an agent result kept on this slate (markTeammateKept: a Keep in either conversation, or the start plan built)
   const keptAt = loaded ? teammateKeptAt(read(teammateKeptKey(shareId))) : null
   const saveShowing = loaded && saveCardShowing()
+  // a slate an outside agent made for this person (Canvas.jsx sets it from agent-made.mjs): who made it
+  const agentMade = loaded && typeof slate.madeByAgent === 'string' ? slate.madeByAgent : null
+  const [why, setWhy] = useState(null)
 
   // A slate opening (or another one), or the guest's save card having its turn (on screen, or first marked seen):
   // the count and the clock start again, so the card waits for two more notes and a quiet minute after either.
@@ -72,6 +75,7 @@ export default function TeammateNudge() {
     if (base.current.shareId !== shareId) {
       base.current = { shareId, at: Date.now(), notes, saveSeen }
       setShown(false)
+      setWhy(null)
       setResult(null)
     } else if (!shown && (saveShowing || (saveSeen && !base.current.saveSeen))) {
       base.current = { shareId, at: Date.now(), notes, saveSeen }
@@ -80,10 +84,10 @@ export default function TeammateNudge() {
   const since = base.current.shareId === shareId ? Date.now() - base.current.at : 0
   useEffect(() => {
     if (!loaded || shown) return undefined
-    const wait = teammateWaitMs({ guest: Boolean(user?.guest), sinceMs: since, keptAt, now: Date.now() })
+    const wait = teammateWaitMs({ guest: Boolean(user?.guest), sinceMs: since, keptAt, now: Date.now(), agentMade })
     const timer = setTimeout(() => tick(n => n + 1), wait + 50)
     return () => clearTimeout(timer)
-  }, [loaded, shown, shareId, notes, keptAt, user?.guest])
+  }, [loaded, shown, shareId, notes, keptAt, user?.guest, agentMade])
   useEffect(() => {
     const again = () => tick(n => n + 1)
     window.addEventListener('resize', again)
@@ -108,12 +112,14 @@ export default function TeammateNudge() {
     sinceMs: since,
     keptAt,
     now: Date.now(),
+    agentMade,
   }) : null
   // Marked as it shows, so a reload or another slate does not show it again for a while.
   useEffect(() => {
     if (!reason) return
     write(TEAMMATE_SEEN_KEY, today())
     setShown(true)
+    setWhy(reason)
     reportShown(reason)
   }, [reason])
 
@@ -166,13 +172,14 @@ export default function TeammateNudge() {
     }
   }
 
+  const copy = teammateCopy(why, agentMade)
   const words = result?.state === 'copied' ? TEAMMATE_COPY.copied : result?.state === 'sent' ? TEAMMATE_COPY.sent
-    : result?.state === 'manual' ? TEAMMATE_COPY.selectToCopy : result?.state === 'failed' ? TEAMMATE_COPY.failed : TEAMMATE_COPY.body
+    : result?.state === 'manual' ? TEAMMATE_COPY.selectToCopy : result?.state === 'failed' ? TEAMMATE_COPY.failed : copy.body
   return <CornerDockItem order={DOCK_ORDER.teammate} growth="teammate" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
-  <Paper elevation={4} role="region" aria-label={TEAMMATE_COPY.title} data-teammate-nudge={result?.state || ''}
+  <Paper elevation={4} role="region" aria-label={copy.title} data-teammate-nudge={result?.state || ''} data-teammate-why={why || ''}
     sx={{ width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-      <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{TEAMMATE_COPY.title}</Typography>
+      <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{copy.title}</Typography>
       <IconButton size="small" aria-label="Close" onClick={dismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
     </Box>
     <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }} role={result ? 'status' : undefined}>{words}</Typography>

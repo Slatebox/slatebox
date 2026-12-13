@@ -47,7 +47,7 @@ const pkce = () => {
   return { verifier, challenge: base64url(createHash("sha256").update(verifier).digest()) };
 };
 
-async function setup(t) {
+async function setup(t, { onConnect = null } = {}) {
   const world = makeExecWorld({ limits: { ...EXEC_LIMITS, cpuMs: 1500, wallMs: 8000 } });
   t.after(() => world.close());
   world.users.docs.push({ _id: "guest", isAnonymous: true });
@@ -73,7 +73,7 @@ async function setup(t) {
     return insertFamily(doc);
   };
   const stores = { clients: memoryMeteorCollection("client"), requests: memoryMeteorCollection("request"), codes: memoryMeteorCollection("code"), refreshFamily: family };
-  const core = createOAuthCore({ ...stores, apiTokens: world.tokens, users: world.users, origin, errors, now });
+  const core = createOAuthCore({ ...stores, apiTokens: world.tokens, users: world.users, origin, errors, now, onConnect });
   mountOAuth(app, { express, handlers, core, rateLimit: false, scopes: world.registry.neededScopes() });
   const mcpAuthenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req, { audience: core.urls.resource }));
   const apiAuthenticate = async (req) => principalFromToken(await service.authenticateApiRequest(req));
@@ -309,6 +309,20 @@ test("the whole flow: consent as the person, a code bound to the client, tokens 
   const record = await world.exec.service.get({ tokenId: stored._id, userId: "owner" }, got.structuredContent.execId);
   assert.equal(record.surface, "mcp");
   assert.equal(record.tokenName, "Test Agent");
+});
+
+// agent-slates-opened (2026-12-13): an account made on the consent page to connect an agent had no growth row, so its
+// sign-up was never counted. A made connection tells onConnect (server/oauth/meteor.js: growthAgentDoor) who and which app.
+test("a made connection calls onConnect with the account and the app's name; a failing hook never breaks the token response", async (t) => {
+  const seen = [];
+  const { grant } = await setup(t, { onConnect: (made) => { seen.push(made); throw new Error("hook down"); } });
+  const { status, tokens } = await grant();
+  assert.equal(status, 200);
+  assert.match(tokens.access_token, /^sbo_/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen, [{ userId: "owner", client: "Test Agent" }]);
+  // a refresh is the same connection: no second call
+  // (the code exchange is the only place a connection is made)
 });
 
 test("PKCE: a request without S256 is refused to the client; a wrong verifier gets invalid_grant", async (t) => {

@@ -73,6 +73,8 @@ export const SIGNUP_BACKFILL_MARK = 'backfill:people-v1'
 // an account older than this is never new to the funnel, whatever the browser remembers
 export const NEW_ACCOUNT_DAYS = 365
 export const SUMMARY_WEEKS = 12
+// the source of an account an agent's connection made (agentDoor): launch-watch counts it in its agent bucket
+export const AGENT_DOOR = 'agent'
 export const TOP_SOURCES = 15
 export const TOP_CAMPAIGNS = 10
 // an account made this long before the browser's first remembered visit was here before the funnel
@@ -549,6 +551,31 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
   }
 
   /**
+   * An agent connected to an account (the MCP OAuth consent, agent-slates-opened 2026-12-13): { userId, client }. A people
+   * row is made only by a browser's visit report, and the consent page sends none, so an account made there to connect an
+   * agent (Le Chat and Cursor that week) had no row and every server step it reached (signup, slate, activated) was
+   * dropped. Its row is made here, source AGENT_DOOR and the client's name as the campaign, unless the account already has
+   * one (a visit came first: that source stands); then it catches up like a visit. An account from before the funnel is
+   * EXISTING, as a visit would make it. → { counted: [steps] }
+   */
+  async function agentDoor({ userId, client = null }) {
+    if (!on() || typeof userId !== 'string' || !userId) return { counted: [] }
+    const found = await personFor(userId, { source: AGENT_DOOR, campaign: cleanLabel(client ?? '') || null, since: null })
+    if (!found) return { counted: [] }
+    checked.delete(userId)
+    return { counted: await reconcile(found.person, found.account) }
+  }
+
+  /** A change the server saw that the account's state read may now show (an agent made it a slate): catch up, if it has a row. */
+  async function catchUp(userId) {
+    if (!on() || typeof userId !== 'string' || !userId) return []
+    const person = await people.findOne({ _id: userId })
+    if (!person) return []
+    checked.delete(userId)
+    return reconcile(person, await io.account(userId))
+  }
+
+  /**
    * Forget an account: its people row and its first touch (the browser asked, or the account went). Raw events never hold
    * its id. { signup: true } (the browser asked not to be tracked): its sign-up identity row too, at once. When the
    * account goes (no flag; called before the account is removed, so its identities can still be read): the row is
@@ -608,6 +635,8 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     prompt: safely(prompt, false),
     payStep: safely(payStep, false),
     forget: safely(forget, false),
+    agentDoor: safely(agentDoor, { counted: [] }),
+    catchUp: safely(catchUp, []),
     recheck,
   }
 }
