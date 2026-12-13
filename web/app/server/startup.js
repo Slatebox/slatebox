@@ -16,7 +16,7 @@ import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
 import { homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
-import { canvasShellHead, canvasShellHtml, canvasShellId } from './first-load/canvas-shell.mjs'
+import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle } from './first-load/canvas-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
@@ -405,10 +405,12 @@ onPageLoad(async (sink) => {
     // the app has drawn the slate): server/first-load/canvas-shell.mjs. Never a private or unlisted slate's name.
     // Its first view too (server/first-load/canvas-shell-board.mjs): the notes where the engine will draw them, so the
     // largest paint is in the first HTML even on a slate with a large note. Read with the same public-slate rule.
-    if (pathType === 'canvas' && sharedText?.title && canvasShellId(pathname) === slateId) {
+    // A public slate nobody named ('Untitled slate') has it too, under a plain title (canvasShellTitle).
+    const shellTitle = pathType === 'canvas' && canvasShellTitle(shared)
+    if (shellTitle && canvasShellId(pathname) === slateId) {
       sink.appendToHead(canvasShellHead())
       const board = await shellBoardOf(slateId).catch((error) => { console.error('[canvas-shell] first view', error?.message); return null })
-      sink.appendToBody(canvasShellHtml(sharedText.title, { board }))
+      sink.appendToBody(canvasShellHtml(shellTitle, { board }))
     }
   } else {
     appendDefaults(sink)

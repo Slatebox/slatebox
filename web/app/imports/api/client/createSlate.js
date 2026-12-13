@@ -13,6 +13,36 @@ import { backgroundColors, presetContainerStyle } from '../common/slateBackgroun
 import { claimProjectForSave } from './pendingProject.mjs'
 import { loadSlateInSlices } from './slate-load-slices.mjs'
 import { browserPause } from './boot-slices.mjs'
+import * as workshopModel from 'slateboxjs/workshops/model'
+import { PHONE_VIEW, boardNeedsRules, isPhoneView, phoneBoardRegion } from '../common/workshop-phone-view.mjs'
+import { lanesPerRow, workshopOrigin } from '../common/workshop-look.mjs'
+
+// A workshop slate opened on a phone: the camera is put where the board will be framed (useWorkshopOnCanvas: lanes one a
+// row, at the board's full width, from its top; workshop-phone-view.mjs) before any note is drawn, and the load leaves it
+// there. Fitted to the slate's own notes first (the board's notes come later), a note beside the board was drawn large in
+// the middle of the phone and became the page's largest paint, after the server's first view (9.3 s, walk C 2026-12-13).
+// Returns the framing again (for after the load), or null: not a workshop slate, not a phone, a kit's board, or a board
+// that cannot be laid out here (the load fits the camera as before).
+async function phoneBoardCamera(slate, stored) {
+  const model = stored?.creative?.model
+  const workshop = model?.kind === 'workshop' ? model.workshop : null
+  const engine = slate?.v2 ?? slate
+  const width = engine?.element?.clientWidth
+  if (!workshop || !width || !isPhoneView(width) || typeof engine?.fitToWidth !== 'function') return null
+  try {
+    // the board's rules lay out its legend (the canvas loads them before it draws the board)
+    if (boardNeedsRules(workshop)) await import('slateboxjs/workshops/behaviour')
+    const origin = workshopOrigin(stored.options, Array.isArray(stored.nodes) ? stored.nodes : [])
+    const framed = phoneBoardRegion(workshop, { origin, viewWidth: width, lanesPerRow, model: workshopModel })
+    if (!framed) return null
+    const show = () => engine.fitToWidth(framed.region, PHONE_VIEW.pad, 1)
+    show()
+    return show
+  } catch (err) {
+    console.warn('The board could not be framed before it loaded.', err)
+    return null
+  }
+}
 
 const sessionStore = () => { try { return window.sessionStorage } catch { return null } }
 
@@ -205,10 +235,12 @@ async function createSlate(
   const loaded = newSlate.creative
     ? { ...newSlate, options: { ...newSlate.options, collabTrades: { through: newSlate.creative.revision ?? 0, trades: newSlate.creative.trades ?? {} } } }
     : newSlate
+  const framedBoard = await phoneBoardCamera(slate, loaded)
   // Every note drawn in its own face from the start, as Present draws it (slateFaces.mjs): the
   // engine wraps and fits a note's words with the face it has when the note is drawn.
   await loadSlateFaces(loaded)
-  await loadSlateInSlices(slate, loaded, { pause, now: () => performance.now() })
+  await loadSlateInSlices(slate, loaded, { pause, now: () => performance.now(), fit: !framedBoard })
+  framedBoard?.()
 
   // if (currentAIContext?.aid && !currentAIContext?.isConversation) {
   //   // set initial layout
