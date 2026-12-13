@@ -77,7 +77,8 @@ test('a board still being drawn on a phone never says "view mode"; it says it is
   assert.equal(phoneBannerSlate({ phone: true, loaded: true, embedded: false, learning: false, mode, settling: true }), null)
   // once drawn, a slate this phone views still gets the banner
   assert.deepEqual(phoneBannerSlate({ phone: true, loaded: true, embedded: false, learning: false, mode: phoneCanvasMode({ phone: true, editing: false, readOnly: false }) }), { offerEdit: true })
-  assert.equal(BOARD_SETTLING_LINE, 'Drawing your board…')
+  // true for whoever waits on it: the owner, a teammate, a viewer from a shared link
+  assert.equal(BOARD_SETTLING_LINE, 'Drawing the board…')
   const canvas = app('imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /const boardSettling = Boolean\(workshopSlate && !workshop\.ready && !workshop\.failure && !lostWorkshop\)/)
   assert.match(canvas, /phoneBannerSlate\(\{ phone: onPhone, [^\n]*settling: boardSettling \}\)/)
