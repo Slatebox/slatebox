@@ -120,7 +120,7 @@ export function createListenRelay({ meter, openStt, minuteMicros, stillActive = 
       held = next
       return null
     }
-    timer = timers.setInterval(() => {
+    timer = timers.setInterval(() => { // per-pod: this relay connection's minute
       if (ended || tick) return
       tick = nextMinute().then(
         (outcome) => {

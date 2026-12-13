@@ -8,6 +8,7 @@
 // ./index.mjs at startup; does nothing (and every route answers 404) unless Cloud's key proves this is
 // Cloud and settings.cloudConnect.enabled is set.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '/server/singleton'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { AIAudit, Organizations, Permissions, SlateApiTokens } from '/imports/api/common/models'
@@ -131,9 +132,9 @@ export function startHub({ connectors }) {
     raw('connectGrants').createIndex({ installId: 1, subject: 1 }),
   ]).catch((error) => console.error('[connect-hub] indexes', error?.message))
   // servers not seen for 90 days end, once a day
-  Meteor.setInterval(() => {
-    if (hubOn()) hub.installs.expireStale().catch((error) => console.error('[connect-hub] expiry', error?.message))
-  }, 24 * 60 * 60_000)
+  singleton('connectHub.expireStale', 24 * 60 * 60_000, async () => {
+    if (hubOn()) await hub.installs.expireStale().catch((error) => console.error('[connect-hub] expiry', error?.message))
+  })
   if (hubOn()) console.log('[connect-hub] Slatebox Cloud Connect is on')
   return hub
 }

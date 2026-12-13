@@ -25,7 +25,7 @@ Meteor.methods({
 })
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.connection.report, connectionId: () => true }, 6, 60000)
 
-Meteor.setInterval(() => metrics.flush(), WINDOW_MS)
+Meteor.setInterval(() => metrics.flush(), WINDOW_MS) // per-pod: flushes this server's own connection counts
 // After the connections are closed (shutdown.mjs: hold, then spread), before the process exits.
 onTerminate(() => new Promise((resolve) => {
   setTimeout(() => { metrics.flush(); resolve() }, Meteor.isProduction ? ROLLOUT.holdMs + ROLLOUT.spreadMs + 200 : 0)

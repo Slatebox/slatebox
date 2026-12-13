@@ -231,7 +231,7 @@ export function createRoomsRouter({
     if (closed) return unsubscribe()
     // The heartbeat: a comment through every proxy, the seat checked again (removed, room ended), and the token
     // renewed before it runs out.
-    beat = timers.setInterval(async () => {
+    beat = timers.setInterval(async () => { // per-pod: this connection's heartbeat
       try {
         write(`: hb ${now()}\n\n`)
         await store.seatFor(roomId, token)

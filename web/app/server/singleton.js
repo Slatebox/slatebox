@@ -1,6 +1,6 @@
 // singleton(name, everyMs, fn, { firstAfterMs }): periodic work one server does for all of them (startup-lease.mjs
-// createSingleton). Every server-side Meteor.setInterval goes through it, or says on its line why it is per server
-// ("// per-pod: <why>"); scripts/server-timers.test.mjs keeps that true.
+// createSingleton). Every server-side setInterval (Meteor., timers. or bare) goes through it, or says on its line or
+// the line above why it is per server ("// per-pod: <why>"); scripts/server-timers.test.mjs keeps that true.
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { createSingleton } from './startup-lease.mjs'

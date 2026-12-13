@@ -269,7 +269,9 @@ test("the app's queue keeps the later wait for a file, and the suggestion store 
 
 test("deleting a slate releases the photos suggested on it, before the suggestions go", () => {
   const glue = app("server/upload-removal.js");
-  assert.match(glue, /AgentSuggestions\.rawCollection\(\)\.find\(\{ slateId: \{ \$in: ids \} \}/);
+  // the slates' suggestions are read with them (uploadKeysOfSlates; behaviour in upload-removal.test.mjs)
+  assert.match(glue, /uploadKeysOfSlates\(\{ slates: Slates\.rawCollection\(\), suggestions: AgentSuggestions\.rawCollection\(\) \}, selector\)/);
+  assert.match(readFileSync(new URL("../web/app/server/common/upload-removal.mjs", import.meta.url), "utf8"), /suggestions\.find\(\{ slateId: \{ \$in: ids \} \}/);
   for (const file of ["server/methods/users.js", "server/methods/organizations.js", "server/methods/team-member-slates.js"]) {
     const text = app(file);
     const release = text.indexOf("await releaseUploadsOfSlates(");

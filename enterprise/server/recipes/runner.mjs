@@ -646,7 +646,7 @@ export function createRunner(deps) {
     }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(Object.assign(new Error('The run took longer than 10 minutes.'), { code: 'timeout' })), limits.runMs)
-    const beat = setInterval(() => {
+    const beat = setInterval(() => { // per-pod: the lease heartbeat of a run this server took
       queue.heartbeat(run._id).then((ok) => {
         if (!ok) controller.abort(Object.assign(new Error('The run was canceled.'), { code: 'cancelled' }))
       }).catch(() => {})

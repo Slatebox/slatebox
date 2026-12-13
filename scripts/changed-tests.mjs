@@ -1,0 +1,211 @@
+// The tests a change reaches, and a run of just those (posture-1213 coverage P2-5). AGENTS.md asks for "targeted
+// checks only pre-ship (tests for changed files ...)"; until now the ship ran none, and conductors ran union suites
+// on the Mac by hand. The ship's preflight (roscoe-k8s scripts/slatebox-ship.sh) runs
+//   node scripts/changed-tests.mjs --base community/main --run
+// and stops, nothing pushed, when one is red.
+//
+// A test is chosen when it is in a root `node --test` suite (package.json test:*) and
+//   - it changed itself, or
+//   - a changed file is in its import closure (relative imports and Meteor's root paths /server, /imports, /client,
+//     which tests reach through scripts/enterprise-resolve.mjs; helpers under scripts/ count like any file), or
+//   - its text names a changed file by path (the shape tests that read a source with readFileSync: 'server/x.js',
+//     '../web/app/server/x.js', 'enterprise/server/x.mjs').
+// Each chosen test runs with its suite's own flags (--import ..., --test-concurrency=1). Suites that need a live
+// service or a container (*:live, test:self-host-image) and package-local suites (cd packages/... && ...) are left to
+// the full post-ship run.
+//
+//   node scripts/changed-tests.mjs --base <ref>          the chosen tests, as JSON
+//   node scripts/changed-tests.mjs --base <ref> --run    run them; exit 1 when one fails, 0 when none is chosen
+//   node scripts/changed-tests.mjs --files a.js b.mjs    the same for named files instead of a git range
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+export const SKIPPED_SUITES = /^test:(.*:live|self-host-image|specs|port-container)$/
+
+const posix = (path) => path.split(sep).join('/')
+const CODE = /\.(m?js|cjs|jsx|ts|tsx)$/
+
+/** Expands one suite token (a path, or a path with * in its last part) to repo-relative files. */
+function expand(root, token) {
+  if (!/[*?]/.test(token)) return existsSync(join(root, token)) ? [token] : []
+  const dir = dirname(token)
+  const pattern = new RegExp(`^${token.slice(dir.length + 1).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`)
+  if (!existsSync(join(root, dir))) return []
+  return readdirSync(join(root, dir)).filter((name) => pattern.test(name)).sort().map((name) => posix(join(dir, name)))
+}
+
+/**
+ * The root suites that run `node ... --test <files>`: { name, flags, files }. flags are the node flags of the suite
+ * (before and after --test) that are not test files.
+ */
+export function nodeSuites(root = ROOT) {
+  const { scripts = {} } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const suites = []
+  for (const [name, command] of Object.entries(scripts)) {
+    if (!name.startsWith('test:') || SKIPPED_SUITES.test(name)) continue
+    for (const segment of command.split('&&')) {
+      const m = /^\s*node\s+(.*?)--test(?:\s+(.*))?$/.exec(segment.trim())
+      if (!m) continue
+      const flags = m[1].split(/\s+/).filter(Boolean)
+      const files = []
+      for (const token of (m[2] || '').split(/\s+/).filter(Boolean)) {
+        if (token.startsWith('-')) flags.push(token)
+        else files.push(...expand(root, token))
+      }
+      if (files.length) suites.push({ name, flags, files })
+    }
+  }
+  return suites
+}
+
+const IMPORT = /(?:import\s[^'"]*?from\s*|import\s*\(\s*|import\s+|require\s*\(\s*|export\s[^'"]*?from\s*)['"]([^'"]+)['"]/g
+const EXTENSIONS = ['', '.mjs', '.js', '.jsx', '.ts', '.tsx', '/index.mjs', '/index.js', '/index.jsx', '/index.ts']
+
+function resolveImport(root, from, specifier) {
+  let base
+  if (specifier.startsWith('.')) base = resolve(dirname(from), specifier)
+  else if (/^\/(server|imports|client)\//.test(specifier)) base = join(root, 'web/app', specifier)
+  else return null
+  for (const ext of EXTENSIONS) {
+    const path = base + ext
+    if (existsSync(path) && statSync(path).isFile()) return path
+  }
+  return null
+}
+
+/** A reader of import closures over the repo, each file read once. */
+export function importGraph(root = ROOT) {
+  const direct = new Map()
+  const depsOf = (file) => {
+    if (direct.has(file)) return direct.get(file)
+    let text = ''
+    try { text = readFileSync(file, 'utf8') } catch { /* gone */ }
+    const out = []
+    for (const m of text.matchAll(IMPORT)) {
+      const found = resolveImport(root, file, m[1])
+      if (found && !found.includes(`${sep}node_modules${sep}`)) out.push(found)
+    }
+    direct.set(file, out)
+    return out
+  }
+  /** Every repo file the given file imports, directly or through others (repo-relative). */
+  return function closure(file) {
+    const seen = new Set()
+    const stack = [join(root, file)]
+    while (stack.length) {
+      for (const dep of depsOf(stack.pop())) if (!seen.has(dep)) { seen.add(dep); stack.push(dep) }
+    }
+    return new Set([...seen].map((path) => posix(relative(root, path))))
+  }
+}
+
+/** The ways a test's text may name a repo file: its repo path, and its path under web/app/ for app files. */
+function namesOf(file) {
+  const names = [file]
+  if (file.startsWith('web/app/')) names.push(file.slice('web/app/'.length))
+  return names
+}
+
+function namedIn(text, file) {
+  return namesOf(file).some((name) => {
+    let at = text.indexOf(name)
+    while (at !== -1) {
+      const before = text[at - 1]
+      const after = text[at + name.length]
+      if ((before === undefined || /['"`/(\s]/.test(before)) && (after === undefined || /['"`)\s,]/.test(after))) return true
+      at = text.indexOf(name, at + 1)
+    }
+    return false
+  })
+}
+
+/**
+ * The suite tests a change reaches.
+ * @param {{ root?: string, changed: string[] }} options changed: repo-relative paths (deleted ones too)
+ * @returns {{ suite: string, flags: string[], file: string, why: string }[]}
+ */
+export function selectTests({ root = ROOT, changed }) {
+  const wanted = new Set((changed || []).map(posix).filter((file) => CODE.test(file) || /\.(html|css|json)$/.test(file)))
+  if (!wanted.size) return []
+  const closure = importGraph(root)
+  const chosen = new Map()
+  for (const suite of nodeSuites(root)) {
+    for (const file of suite.files) {
+      if (chosen.has(file)) continue
+      let why = null
+      if (wanted.has(file)) why = 'changed'
+      if (!why) {
+        const deps = closure(file)
+        const hit = [...wanted].find((path) => deps.has(path))
+        if (hit) why = `imports ${hit}`
+      }
+      if (!why) {
+        let text = ''
+        try { text = readFileSync(join(root, file), 'utf8') } catch { /* listed, missing: check-suites says so */ }
+        const hit = [...wanted].find((path) => namedIn(text, path))
+        if (hit) why = `names ${hit}`
+      }
+      if (why) chosen.set(file, { suite: suite.name, flags: suite.flags, file, why })
+    }
+  }
+  return [...chosen.values()]
+}
+
+/** The files a git range changed (base...HEAD, so only this branch's own changes). */
+export function changedSince(base, root = ROOT) {
+  const out = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd: root, encoding: 'utf8' })
+  return out.split('\n').map((line) => line.trim()).filter(Boolean)
+}
+
+/** Runs the chosen tests, one node --test per suite (its own flags). → { failed: string[] } */
+export function runTests(chosen, { root = ROOT, log = console.log } = {}) {
+  const bySuite = new Map()
+  for (const test of chosen) {
+    const key = `${test.suite}\u0000${test.flags.join(' ')}`
+    if (!bySuite.has(key)) bySuite.set(key, { suite: test.suite, flags: test.flags, files: [] })
+    bySuite.get(key).files.push(test.file)
+  }
+  const failed = []
+  for (const { suite, flags, files } of bySuite.values()) {
+    // its own run, reported in full (spec), even when this runs inside another node --test
+    const env = { ...process.env }
+    delete env.NODE_TEST_CONTEXT
+    const run = spawnSync(process.execPath, [...flags, '--test-reporter=spec', '--test', ...files], { cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    const pass = /ℹ pass (\d+)/.exec(run.stdout || '')?.[1] ?? '?'
+    const fail = /ℹ fail (\d+)/.exec(run.stdout || '')?.[1] ?? '?'
+    log(`${run.status === 0 ? 'ok  ' : 'FAIL'} ${suite}: ${files.length} file(s), ${pass} passed, ${fail} failed`)
+    if (run.status !== 0) {
+      failed.push(suite)
+      const lines = `${run.stdout || ''}\n${run.stderr || ''}`.split('\n').filter((line) => /^not ok|✖|Error|AssertionError|expected|actual/.test(line.trim()))
+      log(lines.slice(0, 40).map((line) => `    ${line}`).join('\n'))
+    }
+  }
+  return { failed }
+}
+
+function main(argv) {
+  const at = argv.indexOf('--base')
+  const filesAt = argv.indexOf('--files')
+  let changed
+  if (filesAt !== -1) changed = argv.slice(filesAt + 1).filter((arg) => !arg.startsWith('--'))
+  else if (at !== -1 && argv[at + 1]) changed = changedSince(argv[at + 1])
+  else {
+    console.error('usage: node scripts/changed-tests.mjs --base <ref> [--run] | --files <path...> [--run]')
+    return 2
+  }
+  const chosen = selectTests({ changed })
+  if (!argv.includes('--run')) {
+    console.log(JSON.stringify({ changed: changed.length, tests: chosen }, null, 2))
+    return 0
+  }
+  console.log(`changed-tests: ${changed.length} changed file(s) reach ${chosen.length} test file(s)`)
+  if (!chosen.length) return 0
+  const { failed } = runTests(chosen)
+  if (failed.length) console.log(`changed-tests: red in ${failed.join(', ')}`)
+  return failed.length ? 1 : 0
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = main(process.argv.slice(2))

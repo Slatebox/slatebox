@@ -187,5 +187,5 @@ async function sealNow() {
 Meteor.startup(async () => {
   await ensureAuditIndexes(raw)
   Meteor.setTimeout(sealNow, 10_000)
-  Meteor.setInterval(sealNow, 30_000)
+  Meteor.setInterval(sealNow, 30_000) // per-pod: the timer only; sealNow takes the audit-sealer lease first
 })

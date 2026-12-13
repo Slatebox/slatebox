@@ -127,6 +127,7 @@ export function microsoftVendorFactory({ store, clock = Date.now, trigger, setti
     if (stale) await vendor.deactivated(null).catch(() => {})
     await vendor._graph.renew().catch(() => {})
   }
+  // per-pod: safe with many (see the top of this file): each file's last check is stored, a change is one debounced trigger
   const every = [timers.setInterval(() => void tick(), 60000), timers.setInterval(() => void tidy(), 15 * 60000)]
   for (const timer of every) timer?.unref?.()
   vendor.stop = () => every.forEach((timer) => timers.clearInterval(timer))

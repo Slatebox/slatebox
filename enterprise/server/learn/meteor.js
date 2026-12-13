@@ -7,6 +7,7 @@
 // exercise evidence (evidence.mjs): training reports and after-action reports (learnEvidenceReports), their recurring
 // sends (learnEvidenceSchedules, on the same hourly sweep), each report a source for Send to compliance tool too.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '/server/singleton'
 import { Mongo } from 'meteor/mongo'
 import CONSTANTS from '/imports/api/common/constants'
 import { Messages, Organizations, Projects } from '/imports/api/common/models'
@@ -129,10 +130,10 @@ export function startTeamLearning({ evidence = () => null } = {}) {
       }
     }
   }
-  Meteor.setInterval(() => {
-    sweep().catch(() => null)
+  singleton('teamLearning.sweep', SWEEP_MS, async () => {
+    await sweep().catch(() => null)
     // recurring training evidence that is due (evidence.mjs sweep): sent as the admin who set it up
-    trainingEvidence.sweep().catch((error) => console.error('[training evidence] sweep', error?.message)) // eslint-disable-line no-console
-  }, SWEEP_MS)
+    await trainingEvidence.sweep().catch((error) => console.error('[training evidence] sweep', error?.message)) // eslint-disable-line no-console
+  })
   return { ...service, evidence: trainingEvidence }
 }

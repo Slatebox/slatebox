@@ -1210,5 +1210,6 @@ Meteor.startup(async () => {
     setMarker: id => SystemSettings.rawCollection().updateOne({ _id: id }, { $set: { done: Date.now() } }, { upsert: true }),
     ensureIndex: (collection, spec, options) => ({ users: Meteor.users })[collection].rawCollection().createIndex(spec, options || {}),
   }).catch(error => console.error('Slatebox Pro migration M4 failed', error.message))
+  // per-pod: the timer only; runTicks takes the meter-tick lease first (one server ticks the open calls)
   if (Meteor.settings.metering?.tick !== false) Meteor.setInterval(() => { runTicks().catch(error => console.error('call ticks failed', error.message)) }, 60_000)
 })

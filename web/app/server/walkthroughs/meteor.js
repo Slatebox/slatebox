@@ -6,6 +6,7 @@
 // then it and its audio go; a recording never finished goes after six hours. A deleted slate's
 // walkthroughs go with it, and a deleted account's walkthroughs with the account.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { Slates } from '../../imports/api/common/models'
@@ -82,6 +83,6 @@ Meteor.startup(async () => {
     // a transcript a restart cut off (a ship replaces the pods) gets one more try
     for (const id of await store.stale().catch(() => [])) await processWalkthrough(id).catch(() => {})
   }
-  Meteor.setTimeout(sweep, 60_000)
-  Meteor.setInterval(sweep, 15 * 60 * 1000)
+  // one server: two retrying the same cut-off transcript would each transcribe it
+  singleton('walkthroughs.sweep', 15 * 60 * 1000, sweep, { firstAfterMs: 60_000 })
 })

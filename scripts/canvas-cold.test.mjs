@@ -15,6 +15,7 @@ import { KIT_BOARD_KINDS, SHELL_BOARD, SHELL_BOARD_FIELDS, canvasShellBoard, fon
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { importInSlices } from '../web/app/imports/api/client/sliced-import.mjs'
 import { firstPaintOf, paintBudget } from './public-paint-budget.mjs'
+import { linkedFontsCss } from './fonts-css-hash.mjs'
 import { PHONE_VIEW, boardViewBox, fitWidthView, isPhoneView, phoneBoardFrame, phoneBoardRegion } from '../web/app/imports/api/common/workshop-phone-view.mjs'
 import { lanesPerRow, workshopOrigin } from '../web/app/imports/api/common/workshop-look.mjs'
 import '../web/app/imports/api/common/board-chat.mjs'
@@ -28,6 +29,8 @@ const engine = (id) => import(pathToFileURL(createRequire(join(app, 'package.jso
 const { boardChromeBox, workshopLanePlaces, workshopReserve } = await engine('slateboxjs/workshops/model')
 const { KIT_KINDS } = await engine('slateboxjs/boards/still')
 const read = (path) => readFileSync(join(app, path), 'utf8')
+// the fonts stylesheet the page links, by its hashed name (scripts/fonts-css-hash.mjs)
+const FONTS_CSS = linkedFontsCss(read('client/main.html'))
 
 // The page as the server composes it for a public slate: the static head (client/main.html), the shell in the body.
 function servedPage(title) {
@@ -86,7 +89,7 @@ test('the name paints from the HTML, over the boot splash, within the public pag
   // the name paints once, in Manrope (a blocking face of its own), asked for from the head
   assert.equal(paint.titleFace, CANVAS_SHELL_FONT)
   assert.equal(paint.titleFacePreloaded, true)
-  const verdict = paintBudget(page, { '/app.css': 1500, '/fonts/fonts.css': 600, [CANVAS_SHELL_FONT]: 25000 })
+  const verdict = paintBudget(page, { '/app.css': 1500, [FONTS_CSS]: 600, [CANVAS_SHELL_FONT]: 25000 })
   assert.deepEqual(verdict.problems, [])
   assert.ok(verdict.blocking.length <= 3)
   // the server asks for the face only with the shell
@@ -464,7 +467,7 @@ test('a large slate\'s first view stays small: the largest notes, words and line
   const paint = firstPaintOf(page)
   assert.equal(paint.lcpInHtml, true)
   assert.equal(paint.coversSplash, true)
-  const verdict = paintBudget(page, { '/app.css': 1500, '/fonts/fonts.css': 600, [CANVAS_SHELL_FONT]: 25000 })
+  const verdict = paintBudget(page, { '/app.css': 1500, [FONTS_CSS]: 600, [CANVAS_SHELL_FONT]: 25000 })
   assert.deepEqual(verdict.problems, [])
 })
 
@@ -727,7 +730,7 @@ test('the shell\'s script keeps the phone view on a phone and frames it as the c
   assert.ok(page.includes('sb-p'))
   const paint = firstPaintOf(page)
   assert.equal(paint.lcpInHtml, true)
-  assert.deepEqual(paintBudget(page, { '/app.css': 1500, '/fonts/fonts.css': 600, [CANVAS_SHELL_FONT]: 25000 }).problems, [])
+  assert.deepEqual(paintBudget(page, { '/app.css': 1500, [FONTS_CSS]: 600, [CANVAS_SHELL_FONT]: 25000 }).problems, [])
 })
 
 test('a board drawn by a kit keeps one view (its phone arrangement follows the exact screen width), and a broken model none', () => {

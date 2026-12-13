@@ -12,6 +12,7 @@
 // build carries it) unless the kill switch settings.connectors.off is on (index.js).
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '/server/singleton'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
@@ -556,9 +557,9 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   if (installConnectOn(Meteor.settings)) {
     ConnectSignins.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {})
     // revokes Cloud did not hear, tried again every ten minutes while a pairing runs
-    Meteor.setInterval(() => {
-      if (connectHost.pairing()) vault.retryConnectRevokes().catch((error) => console.warn('[cloud-connect] revoke retry', error?.code || 'error'))
-    }, 10 * 60_000)
+    singleton('cloudConnect.revokeRetry', 10 * 60_000, async () => {
+      if (connectHost.pairing()) await vault.retryConnectRevokes().catch((error) => console.warn('[cloud-connect] revoke retry', error?.code || 'error'))
+    })
   }
   // Disconnect and a removal on Cloud end every sign-in made through Cloud (web/app/server/cloud-connect).
   connectHost.setGrantHooks(connectGrantHooks({
@@ -787,8 +788,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   const sweepMiro = () => miroService.sweep({ credentialRows: () => McpCredentials.find({ address: MIRO_ADDRESS }, { fields: { ownerId: 1, createdAt: 1 } }).fetchAsync() })
     .then((out) => out.forgotten + out.orphans > 0 && console.log('[miro]', JSON.stringify({ kind: 'sweep', ...out })))
     .catch((error) => console.warn('[miro] sweep failed', error?.message))
-  Meteor.setTimeout(sweepMiro, 5 * 60000)
-  Meteor.setInterval(sweepMiro, MIRO_RETENTION.sweepHours * 3600000)
+  singleton('miro.sweep', MIRO_RETENTION.sweepHours * 3600000, sweepMiro, { firstAfterMs: 5 * 60000 })
   // Compliance tools (Send to compliance tool on a signed-off version): each connection reaches
   // only its own tool's hosts, no redirects, a minute and a half at most for an upload (a signed-off
   // version's file is at most 20 MB, server/evidence/bundles.mjs). Vanta plugs in over its own
@@ -1016,9 +1016,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       })
       .catch((error) => console.warn('[connectors] sweep failed', error?.message))
   }
-  Meteor.setTimeout(sweep, 60000)
-  Meteor.setInterval(sweep, 3600000)
-  // Add to Slack begun at Slack and never finished in Slatebox: Slack's grant is revoked (every 5 minutes)
+  singleton('connectors.sweep', 3600000, sweep, { firstAfterMs: 60000 })
+  // Add to Slack begun at Slack and never finished in Slatebox: Slack's grant is revoked (every 5 minutes, by one server)
   const sweepInstalls = () => signIn.sweepInstalls()
     .then(({ dropped, failed }) => {
       if (dropped) console.log('[connectors]', JSON.stringify({ kind: 'install_sweep', dropped }))
@@ -1026,7 +1025,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       if (failed) console.warn('[connectors]', JSON.stringify({ kind: 'install_sweep_failed', failed }))
     })
     .catch((error) => console.warn('[connectors] install sweep failed', error?.message))
-  Meteor.setInterval(sweepInstalls, 5 * 60000)
+  singleton('connectors.installSweep', 5 * 60000, sweepInstalls)
 
   // Everyone who can read a slate sees its invited agents, live (their ghosts come with the app's
   // agentSuggestions.forSlate, like every agent's).
@@ -1097,6 +1096,7 @@ function startCloudCatalog(settings) {
     galleryCache = { at: 0, cards: null }
     if (on) run().catch((error) => console.warn('[connectors] cloud library failed', error?.message))
   })
+  // per-pod: the timer only; run() takes the catalog lease first, so one server syncs
   Meteor.setInterval(() => run().catch((error) => console.warn('[connectors] cloud library failed', error?.message)), CLOUD_LIBRARY_LIMITS.everyMs)
   return { catalog, run }
 }

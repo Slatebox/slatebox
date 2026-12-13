@@ -60,7 +60,8 @@ export async function forgetDevice() {
 // The files this page loaded before the worker ran: the worker keeps them, so the first visit is
 // enough for the next one to open offline.
 function loadedFiles() {
-  const urls = new Set(['/manifest.webmanifest', '/fonts/fonts.css'])
+  // the fonts stylesheet comes with the page's own stylesheet links below (its name changes with its content)
+  const urls = new Set(['/manifest.webmanifest'])
   try { performance.getEntriesByType('resource').forEach(entry => urls.add(entry.name)) } catch { /* Older browsers. */ }
   document.querySelectorAll('script[src]').forEach(script => urls.add(script.src))
   document.querySelectorAll('link[rel="stylesheet"][href]').forEach(link => urls.add(link.href))

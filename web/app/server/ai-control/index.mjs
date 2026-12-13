@@ -243,7 +243,7 @@ const statusHub = createStatusHub({
     bind: (surface) => resolveModel(aiControl.snapshot(), { surface }),
   }),
   generation: () => aiControl.snapshot().generation,
-  every: (fn, ms) => Meteor.setInterval(fn, ms),
+  every: (fn, ms) => Meteor.setInterval(fn, ms), // per-pod: refreshes the status this server's own subscribers see
   cancel: (handle) => Meteor.clearInterval(handle),
 })
 Meteor.publish('ai.surfaces.status', async function publishSurfacesStatus() {

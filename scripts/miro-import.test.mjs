@@ -449,7 +449,8 @@ test('the server runs the sweep daily, keeps a connected person\'s Miro sign-in 
   // behaviour in scripts/connector-sweep.test.mjs).
   // Restated 2026-12-03 (Google Classroom): its classroomLinks rows keep its sign-in from the sweep too.
   assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, microsoft: microsoftAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore \}\)/)
-  assert.match(src, /Meteor\.setInterval\(sweepMiro, MIRO_RETENTION\.sweepHours \* 3600000\)/)
+  // daily, on one server (singleton: every server's timer, one run per period)
+  assert.match(src, /singleton\('miro\.sweep', MIRO_RETENTION\.sweepHours \* 3600000, sweepMiro, \{ firstAfterMs: 5 \* 60000 \}\)/)
   assert.match(src, /limits: resolveMiroLimits\(Meteor\.settings\.connectors\?\.miroLimits\)/)
   assert.match(src, /quota,\n/)
   // The sweep is not behind the enterprise license check: deleting data is a promise.
