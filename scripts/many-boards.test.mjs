@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { makeExecWorld } from "./exec-test-world.mjs";
 import "slateboxjs/workshops/behaviour";
-import { BOARD_GAP, MAIN_BOARD, besideBoards, boardPaths, boardRecords, boardSaveWrite, boardsCounter, boardsCounterRecordId, chooseBoard, counterWrite, furtherBoardSet, nextBoardId, slateAsBoard, slateBoards } from "../web/app/imports/api/common/slate-boards.mjs";
+import { BOARD_GAP, MAIN_BOARD, besideBoards, boardPaths, boardRecords, boardSaveWrite, boardsCounter, boardsCounterRecordId, chooseBoard, counterWrite, furtherBoardSet, nextBoardId, slateAsBoard, slateAsCreative, slateBoards } from "../web/app/imports/api/common/slate-boards.mjs";
 import { componentPlacing } from "../web/app/imports/api/common/component-add.mjs";
 import { slatePreview } from "../web/app/imports/api/common/slate-preview.mjs";
 import { nativeCanvasDraft } from "../web/app/imports/api/common/native-canvas-conversation.mjs";
@@ -54,6 +54,23 @@ test("a slate's boards: the first is main (creative), the rest boards.<id> in th
     revision: "boards.b2.revision", trades: "boards.b2.trades", undo: "boards.b2.undo", origin: "boards.b2.origin" });
   assert.equal(boardPaths(MAIN_BOARD).revision, "creative.revision");
   assert.throws(() => boardPaths("B 2"), /lowercase/);
+});
+
+test("a whole save's record: a workshop board as slateAsBoard reads it; another creative kind is the slate's one record, on main only", () => {
+  const slate = twoBoards();
+  assert.deepEqual(slateAsCreative(slate, "b2"), slateAsBoard(slate, "b2"));
+  assert.deepEqual(slateAsCreative(slate), slateAsBoard(slate));
+  // Walk D 2026-12-13: a moon gallery is not a board, so slateAsBoard has nothing for it and the save was refused.
+  const moon = { _id: "m", shareId: "m", userId: "owner", options: { name: "Moon" }, nodes: [], creative: { revision: 3, model: { version: 1, kind: "moon-gallery", panels: [], hung: [] } } };
+  assert.equal(slateAsBoard(moon), null);
+  const record = slateAsCreative(moon);
+  assert.equal(record.boardId, MAIN_BOARD);
+  assert.equal(record.creative, moon.creative);
+  assert.deepEqual(boardSaveWrite(record, moon, { model: moon.creative.model, revision: 3 }).conditions["creative.revision"], 3);
+  assert.equal(slateAsCreative(moon, "b2"), null);
+  // A slate that says workshop but holds none, and a slate with no creative record, have nothing to save.
+  assert.equal(slateAsCreative({ ...moon, creative: { revision: 0, model: { version: 1, kind: "workshop" } } }), null);
+  assert.equal(slateAsCreative({ ...moon, creative: undefined }), null);
 });
 
 test("which board a call means: the one it names, the only one, or a refusal that lists them", () => {
