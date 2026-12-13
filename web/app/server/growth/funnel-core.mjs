@@ -37,10 +37,11 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, COURSE_QUICK_STEPS, COURSE_STOP_STEPS, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, JOINER_STEPS, joinerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 import { VIEWER_SIGNUP_DAYS } from '../../imports/api/common/viewer-copy.mjs'
+import { JOINER_SIGNUP_DAYS } from '../../imports/api/common/joiner-keep.mjs'
 
 /**
  * Once a day per key, in this process: fresh(key) is true the first time a key is asked on a day, false after. Holds at
@@ -332,6 +333,19 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
     }
+    // the joiner card on someone else's slate (joiner-keep.mjs): once per account per step and kind, a known kind only;
+    // a sign-up only for an account whose own sign-up is within the card's window
+    if (JOINER_STEPS.includes(step)) {
+      const label = joinerStepKind(step, kind)
+      if (!label) return false
+      if (step === 'joiner-signup') {
+        const signedUp = person.steps?.signup
+        if (typeof signedUp === 'string' && Date.parse(`${signedUp}T00:00:00Z`) < Date.parse(`${dayOf(now())}T00:00:00Z`) - JOINER_SIGNUP_DAYS * DAY) return false
+      }
+      if (!(await markOnce(person, courseMark(step, label)))) return false
+      await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
     // the guest save card's context and outcome (save-v2): once per account per step and kind, a known kind only
     if (SAVE_CARD_STEPS.includes(step)) {
       const label = readSaveCardKind(step, kind)
@@ -506,11 +520,13 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
    */
   async function anonymousStep({ step: name, kind = null, source = null, campaign = null, probe = false, headers = {} }) {
     const viewer = VIEWER_ANONYMOUS_STEPS.includes(name)
-    if (!on() || !(ARCH_STEPS.includes(name) || LIBRARY_STEPS.includes(name) || viewer) || privacySignalFromHeaders(headers)) return false
+    const joiner = JOINER_ANONYMOUS_STEPS.includes(name)
+    if (!on() || !(ARCH_STEPS.includes(name) || LIBRARY_STEPS.includes(name) || viewer || joiner) || privacySignalFromHeaders(headers)) return false
     // a library step's kind is a known '<screen>-<item kind>' only (growth tick 56); none, not counted
     // (and a viewer card's, its surface, or '<surface>-<offer>' for a click: viewerStepKind)
-    const known = LIBRARY_STEPS.includes(name) || viewer
-    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : viewer ? viewerStepKind(name, kind) : cleanLabel(kind ?? '') || null
+    // (and a joiner card's, its moment, or '<moment>-<offer>' for a click: joinerStepKind)
+    const known = LIBRARY_STEPS.includes(name) || viewer || joiner
+    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : viewer ? viewerStepKind(name, kind) : joiner ? joinerStepKind(name, kind) : cleanLabel(kind ?? '') || null
     if (known && !label) return false
     const marked = probe === true || probeFromHeaders(headers)
     // and a crawler or headless browser that runs the library's pages (or a shared slate) counts nothing there, unless it is our own probe

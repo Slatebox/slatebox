@@ -70,7 +70,8 @@ test('welcome: at most once for a visitor (localStorage or session), never on a 
 test('welcome wiring: the canvas asks welcomeDue with the drill state; a drill navigates with fromShareId', () => {
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /arrivedByDrillRef\.current = arrivedByDrill\(routeLocation\.state\)/)
-  const at = canvas.indexOf("title: 'Welcome to Slatebox!'")
+  // the welcome is a line at the top of the canvas now, never a dialog (shared-link sign-up 2026-12-13)
+  const at = canvas.indexOf('setArrival({ key: id, line: sharedWelcomeLine(')
   assert.ok(at > 0)
   const gate = canvas.slice(at - 900, at)
   assert.match(gate, /welcomeDue\(\{ signedIn: [^}]+drilled: arrivedByDrillRef\.current/)

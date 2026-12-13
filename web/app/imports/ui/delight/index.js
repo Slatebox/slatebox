@@ -39,7 +39,7 @@ export function pathEffect(engine, ids, kind) {
 
 // What the calm, still success says for the feedback bursts outside a course.
 const STILL_WORDS = Object.freeze({ added: '✓ Added',
-  revealed: '✓ Results are in', tally: '✓ Thanks, the counts are in', landed: '✓ Your board is ready' })
+  revealed: '✓ Results are in', tally: '✓ Thanks, the counts are in', landed: '✓ Your board is ready', kept: '✓ Saved to My slates' })
 
 // A calm, still success: a small note over the page, gone after a moment. No motion.
 function stillSuccess(reason) {

@@ -71,6 +71,7 @@ import { opensRoomOnArrival } from '../../api/common/educator-start.mjs'
 // (the host's own rooms, and when the presenter's screen takes up a room already open: small, so not in the chunk)
 import { HostRooms } from './rooms/host-rooms'
 import { adoptsRoom } from './rooms/room-codes.mjs'
+import { joinerStartHref } from '../../api/common/joiner-keep.mjs'
 
 // Join by phone (Present ▾ › Let people join, Ask the room): the presenter's room chrome is its own chunk, loaded
 // only when it is used (server/actions/rooms-drawing.mjs draws what goes on the slate).
@@ -482,6 +483,10 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     {!narrow && user && !guest && <MessagesMenu />}
     {!narrow && guest && <Button className="sb-save-work" variant="outlined" color="inherit" startIcon={<Save />} onClick={saveYourWork}
       aria-label="Save your work"><span className="sb-save-long">Save your work</span><span className="sb-save-short" aria-hidden="true">Save</span></Button>}
+    {/* Someone with no account on a slate shared with them: a way to start their own next to Sign in (shared-link sign-up
+        2026-12-13: the header offered Sign in only). A whole-page link, so the funnel reads ref=shared-join&from=header. */}
+    {!user && !narrow && <Button className="sb-try-free" variant="contained" color="primary" disableElevation component="a" href={joinerStartHref('header')}
+      data-try-free="">Try free</Button>}
     {!user && <Button color="inherit" variant="outlined" startIcon={narrow ? undefined : <Login />} onClick={() => navigate('/login')}>Sign in</Button>}
     {/* Send feedback, one click from the slate */}
     <FeedbackButton size="small" />
