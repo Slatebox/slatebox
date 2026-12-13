@@ -334,7 +334,7 @@ test('the menus card is read again when an agent joins the slate after the chat 
   const agents = read('enterprise/client/AgentsOnSlate.jsx')
   assert.match(agents, /connectionId: c\._id,\s*integrationId: c\.integrationId \|\| null,\s*removable: Boolean\(c\.removable\),/)
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(native, /matchChatIntent\(message,\{vendors,onSlate:slateAgentsForIntents\(agents\),shareId,integrations:integrationsOpen\}\)/)
+  assert.match(native, /matchChatIntent\(message,\{vendors,onSlate:slateAgentsForIntents\(agents\),agentsHere:agents,shareId,integrations:integrationsOpen\}\)/)
   const board = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
   assert.match(board, /onSlate: slateAgentsForIntents\(agents\)/)
 })

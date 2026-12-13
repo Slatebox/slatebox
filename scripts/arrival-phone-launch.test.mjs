@@ -21,7 +21,7 @@ test('a launch-day welcome opens Ask Slatebox on a phone, on its first arrival o
   assert.equal(phoneOpensWelcome({ options: { firstRun: {} } }), false)
   assert.equal(phoneOpensWelcome(null), false)
   const canvas = app('imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| sBase\.options\?\.creationBrief \|\| phoneOpensWelcome\(sBase\)\)/)
+  assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| \(sBase\.options\?\.creationBrief && !agentMade\) \|\| phoneOpensWelcome\(sBase\)\)/)
 })
 
 test('under the canvas the conversation keeps room for its first turns; the message box scrolls instead', () => {

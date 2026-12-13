@@ -812,7 +812,7 @@ test('courses everywhere: an agent\'s course result leads with the quick run and
   assert.match(both[5], /^say: Offer the quick run first: /)
   assert.equal(both.length, 6)
   // exec gets the same lines (endpoint.mjs execText reads forPersonLines(forPerson(...)))
-  assert.match(read('web/app/server/mcp/endpoint.mjs'), /lines\.push\(\.\.\.forPersonLines\(forPerson\(output, \{ origin, via: 'exec', view \}\)\)\)/)
+  assert.match(read('web/app/server/mcp/endpoint.mjs'), /lines\.push\(\.\.\.forPersonLines\(forPerson\(output, \{ origin, via: 'exec', view, canShare \}\)\)\)/)
 })
 
 test('courses everywhere: show_course hands the person a published course\'s quick run first', async () => {

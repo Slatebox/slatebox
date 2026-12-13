@@ -479,7 +479,7 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(canvas, /const openConversationNow = openConversation && !phoneViewRef\.current && \(!onPhoneRef\.current \|\| phoneOpensConversation\)\n/)
   // Editing on a phone, it opens by itself only for a slate that starts as a conversation.
   // (and a launch-day welcome's first arrival, so its hello is seen: arrival-phone-launch.test.mjs)
-  assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| sBase\.options\?\.creationBrief \|\| phoneOpensWelcome\(sBase\)\)/)
+  assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| \(sBase\.options\?\.creationBrief && !agentMade\) \|\| phoneOpensWelcome\(sBase\)\)/)
   assert.match(canvas, /setNativeChatOpen\(openConversationNow\)/)
   // No parallel lock: view mode reaches the engine only through isReadOnly.
   // (8: an own slate opening editing sets it as a slate made here does: arrival-phone-launch.test.mjs)
