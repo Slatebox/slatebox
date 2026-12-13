@@ -83,6 +83,17 @@ export function joinerCardEligible({ cloud = false, account = 'loading', loaded 
 }
 
 /**
+ * Whether a card mid-keep or kept stays up (review 2026-12-13): the keep is a sign-in, so while it runs the account reads
+ * 'loading' (Meteor.loggingIn) and then 'guest' before its flag arrives, and the eligibility above would take the card
+ * away under "Keeping…" and bring it back. It stays while keeping or kept, the account loading or the new guest; a saved
+ * account (member) or Not now takes it away.
+ */
+export function joinerCardStays({ status = 'ready', account = 'loading', dismissed = false } = {}) {
+  if (dismissed || (status !== 'keeping' && status !== 'kept')) return false
+  return account === 'guest' || account === 'loading' || (status === 'keeping' && account === 'none')
+}
+
+/**
  * Which moment has come, or null (not yet).
  * - edits: their own changes on this slate since it opened; saved: the server kept one (or they have an account);
  *   sinceEditMs: since the last one.

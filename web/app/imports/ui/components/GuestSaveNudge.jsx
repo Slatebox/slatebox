@@ -166,8 +166,9 @@ export default function GuestSaveNudge() {
   // cards whose outcome was said (each card on screen is its own object)
   const answered = useRef(new WeakSet())
   const guest = Boolean(user?.guest)
-  const dialogUp = useDialogOpen(guest)
   const loaded = Boolean(shareId && slate && slate.shareId === shareId)
+  // looked for only on a guest's slate (useDialogOpen polls while watching): no work on any other page
+  const dialogUp = useDialogOpen(guest && loaded)
   const notes = loaded ? slateNoteCount(slate) : 0
 
   // what became of the card (growth.mjs SAVE_CARD_OUTCOMES), once per card on screen

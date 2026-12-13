@@ -19,7 +19,7 @@ import { isCloudEdition } from '../../api/common/edition.mjs'
 import { SAVE_CARD_ARM_MS, isPersonEdit } from '../../api/common/guest-save.mjs'
 import { VIEWER_INPUTS, isViewerInput } from '../../api/common/viewer-copy.mjs'
 import {
-  JOINER_EDIT_EVENT, JOINER_WORDS, dismissJoinerCard, joinerCardEligible, joinerDismissed, joinerMoment,
+  JOINER_EDIT_EVENT, JOINER_WORDS, dismissJoinerCard, joinerCardEligible, joinerCardStays, joinerDismissed, joinerMoment,
 } from '../../api/common/joiner-keep.mjs'
 import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
@@ -72,8 +72,9 @@ export default function JoinerKeepCard({ shareId, loaded = false, overlay = fals
   const busy = useRef(false)
   const othersNow = useRef(0)
   othersNow.current = othersHere
-  // once kept, the card stays (Create a free account) while the person is the guest the keep made; saved, it goes
-  const eligible = joinerCardEligible({ cloud, account, loaded, overlay, embedded, isOwner, sameTeam, editor, dismissed }) || (status === 'kept' && account === 'guest' && !dismissed)
+  // while the keep signs in (the account loading) and once kept (Create a free account, the guest the keep made), the card
+  // stays; saved, it goes (joinerCardStays)
+  const eligible = joinerCardEligible({ cloud, account, loaded, overlay, embedded, isOwner, sameTeam, editor, dismissed }) || joinerCardStays({ status, account, dismissed })
 
   // Real participation: their own changes saved (markJoinerEdit), and time live beside someone with a pan, zoom or click.
   useEffect(() => {

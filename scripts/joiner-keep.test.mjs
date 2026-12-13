@@ -96,7 +96,7 @@ test('the viewer, save and joiner cards each wait while a dialog is open', () =>
   // the shown report and the arming run only once showing (so never under a backdrop)
   assert.match(viewerCard, /useEffect\(\(\) => \{\n\s*if \(!showing\) return undefined/)
   const save = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
-  assert.match(save, /const dialogUp = useDialogOpen\(guest\)/)
+  assert.match(save, /const loaded = .*\n.*\n\s*const dialogUp = useDialogOpen\(guest && loaded\)/, 'watched on a guest\'s slate only')
   assert.match(save, /const covered = .*\|\| dialogUp$/m)
   assert.match(save, /if \(!guest \|\| !loaded \|\| covered\) return null/)
   const card = read('web/app/imports/ui/components/JoinerKeepCard.jsx')
@@ -142,6 +142,19 @@ test('after real participation, never on arrival: a change saved and a pause, or
   assert.equal(joiner.joinerMoment({ liveMs: 60_000, interactions: 1 }), 'live')
   // an edit wins when both have come
   assert.equal(joiner.joinerMoment({ edits: 2, saved: true, sinceEditMs: 5000, liveMs: 90_000, interactions: 2 }), 'edit')
+})
+
+test('mid-keep and kept, the card stays through the sign-in (loading, then the new guest); a member or Not now ends it', () => {
+  assert.equal(joiner.joinerCardStays({ status: 'keeping', account: 'loading' }), true, 'the keep sign-in under way')
+  assert.equal(joiner.joinerCardStays({ status: 'keeping', account: 'none' }), true)
+  assert.equal(joiner.joinerCardStays({ status: 'kept', account: 'loading' }), true, 'the guest flag not arrived yet')
+  assert.equal(joiner.joinerCardStays({ status: 'kept', account: 'guest' }), true)
+  assert.equal(joiner.joinerCardStays({ status: 'kept', account: 'member' }), false, 'saved: it goes')
+  assert.equal(joiner.joinerCardStays({ status: 'kept', account: 'none' }), false, 'signed out again')
+  assert.equal(joiner.joinerCardStays({ status: 'kept', account: 'guest', dismissed: true }), false)
+  assert.equal(joiner.joinerCardStays({ status: 'ready', account: 'loading' }), false, 'nothing kept: eligibility decides')
+  assert.equal(joiner.joinerCardStays({ status: 'gone', account: 'guest' }), false)
+  assert.equal(joiner.joinerCardStays(), false)
 })
 
 test('what it offers: Keep this slate only where the server lets this visitor keep it; Start always', () => {
@@ -213,8 +226,8 @@ test('the canvas: the joiner card replaces the Keep bar; a saved change of their
   // the keep is the server's keepNativeEdit sign-in, as the bar's was, then the save-your-work dialog
   assert.match(card, /methodArguments: \[\{ keepNativeEdit: \{ key: shareId, proof: keep\.proof \} \}\]/)
   assert.match(card, /saveYourWork\(\{ message: JOINER_WORDS\.saveMessage, returnAfterSave: true \}\)/)
-  // once saved (a member), the kept card goes
-  assert.match(card, /\|\| \(status === 'kept' && account === 'guest' && !dismissed\)/)
+  // mid-keep and kept it stays (the sign-in reads 'loading' for a moment); once saved (a member), the kept card goes
+  assert.match(card, /\|\| joinerCardStays\(\{ status, account, dismissed \}\)/)
 })
 
 test('the keep is fun: a small burst from the button, a still note with reduced motion, loaded only then', () => {
