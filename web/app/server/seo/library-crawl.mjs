@@ -378,11 +378,28 @@ export function sitemapXml(all, { appOrigin }) {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...elsewhereNotes(all),
     url(`${app}/library`, newest || null),
     ...entries.map((entry) => url(entry.url, entry.updatedAt)),
     '</urlset>',
     '',
   ].join('\n')
+}
+
+/**
+ * One XML comment per other site whose pages are some items' canonical pages (the marketing site, on Cloud): how many,
+ * and the sitemap that lists them. A reader counting this sitemap's URLs (a scorecard read "1 URL" on 2026-12-13 as
+ * nothing indexed, while all 113 items were in slatebox.com's sitemap) is told where they are. Never a URL entry.
+ */
+function elsewhereNotes(all) {
+  const counts = new Map()
+  for (const entry of all || []) {
+    if (canonicalHere(entry)) continue
+    let origin = ''
+    try { origin = new URL(entry.canonical).origin } catch { continue }
+    if (/^https?:\/\/[A-Za-z0-9.:-]+$/.test(origin)) counts.set(origin, (counts.get(origin) || 0) + 1)
+  }
+  return [...counts].map(([origin, n]) => `  <!-- ${n} more library item${n === 1 ? '' : 's'} ha${n === 1 ? 's its' : 've their'} canonical page on ${origin}, listed in ${origin}/sitemap.xml -->`)
 }
 
 /** /robots.txt: crawlers welcome everywhere but the API, MCP and sign-in addresses; the sitemap named. */

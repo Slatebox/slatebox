@@ -67,6 +67,7 @@ async function publishedSource(principal, { itemId }, deps) {
   return {
     source: {
       kind: 'published', itemId: course.itemId, slug: course.slug, title: course.title, summary: course.summary, url: course.url,
+      quickRunUrl: course.quickRunUrl || null,
       steps: course.steps || [], slateTitles: course.slateTitles || {},
     },
     picture: async (key) => {
@@ -108,6 +109,7 @@ export const coursesView = defineAction({
       title: { type: ['string', 'null'] },
       summary: { type: ['string', 'null'] },
       url: { type: ['string', 'null'], description: 'Where it opens in Slatebox (a published course\'s page; a draft has none until make_course_preview gives one).' },
+      quickRunUrl: { type: ['string', 'null'], description: 'A published course\'s quick run, about 10 minutes: the link to hand the person first. null for a draft or a course without one.' },
       stage: { type: 'string', description: 'A draft\'s stage (interview, working, ready, declined, failed), or published.' },
       sectionId: { type: ['string', 'null'] },
       pending: { type: 'boolean', description: 'True when a section\'s waiting change is shown in place.' },

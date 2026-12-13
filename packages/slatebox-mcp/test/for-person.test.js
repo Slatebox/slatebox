@@ -23,6 +23,10 @@ const cases = [
   saved({ shareId: "a1", url: `${ORIGIN}/canvas/a1` }, "slates.create", "preview"),
   saved({ url: "https://other.example.com/canvas/zz", items: [{ shareId: "b2" }, { shareId: "c3" }, { shareId: "d4" }, { shareId: "e5" }] }),
   { ...saved({ shareId: "a1" }), status: "failed" },
+  // courses everywhere (2026-12-13): a read that names courses with a quick run, nested as list_course_shelves does
+  saved({ courses: [{ slug: "a", quickRunUrl: `${ORIGIN}/library/a/play?run=quick` }, { slug: "b", quickRunUrl: null }] }, "courses.catalog", "read"),
+  saved({ shelves: [{ courses: [{ quickRunUrl: `${ORIGIN}/library/c/play?run=quick` }, { quickRunUrl: "https://other.example.com/library/d/play?run=quick" }] }] }, "courses.shelves", "read"),
+  saved({ shareId: "a1", url: `${ORIGIN}/canvas/a1`, course: { quickRunUrl: `${ORIGIN}/library/e/play?run=quick` } }),
 ];
 
 test("forPerson, its lines and the typed tool text match the hosted server's, case by case", () => {
@@ -36,6 +40,7 @@ test("forPerson, its lines and the typed tool text match the hosted server's, ca
         assert.equal(local.typedToolText(tool, output, { origin, via }), hosted.typedToolText(tool, output, { origin, via }), label);
       }
   assert.equal(local.PERSON_LINKS_MAX, hosted.PERSON_LINKS_MAX);
+  assert.match(local.typedToolText(tool, cases[6], { origin: ORIGIN }), /for the person \(hand them this link first\): Quick run, about 10 minutes: https:\/\/slates\.example\.org\/library\/a\/play\?run=quick/);
 });
 
 test("exec and a typed tool on the local server hand the person the link", async (t) => {

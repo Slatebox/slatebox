@@ -9549,6 +9549,13 @@
                       ],
                       "description": "Where it opens in Slatebox (a published course's page; a draft has none until make_course_preview gives one)."
                     },
+                    "quickRunUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "A published course's quick run, about 10 minutes: the link to hand the person first. null for a draft or a course without one."
+                    },
                     "stage": {
                       "type": "string",
                       "description": "A draft's stage (interview, working, ready, declined, failed), or published."
@@ -9962,12 +9969,20 @@
                           "isNew": {
                             "type": "boolean"
                           },
+                          "quickRunUrl": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then)."
+                          },
                           "url": {
                             "type": "string",
                             "description": "The course page in the app."
                           },
                           "playUrl": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "The full course."
                           },
                           "shareUrl": {
                             "type": "string",
@@ -14996,7 +15011,7 @@
       "get": {
         "operationId": "exportIndexableCourses",
         "summary": "Indexable courses",
-        "description": "The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone.",
+        "description": "The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone.",
         "x-required-scope": "slates:read",
         "security": [
           {},
@@ -17438,12 +17453,20 @@
                                 "isNew": {
                                   "type": "boolean"
                                 },
+                                "quickRunUrl": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "description": "The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then)."
+                                },
                                 "url": {
                                   "type": "string",
                                   "description": "The course page in the app."
                                 },
                                 "playUrl": {
-                                  "type": "string"
+                                  "type": "string",
+                                  "description": "The full course."
                                 },
                                 "shareUrl": {
                                   "type": "string",
@@ -17673,12 +17696,20 @@
                               "isNew": {
                                 "type": "boolean"
                               },
+                              "quickRunUrl": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then)."
+                              },
                               "url": {
                                 "type": "string",
                                 "description": "The course page in the app."
                               },
                               "playUrl": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "The full course."
                               },
                               "shareUrl": {
                                 "type": "string",
@@ -20145,12 +20176,20 @@
                         "isNew": {
                           "type": "boolean"
                         },
+                        "quickRunUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then)."
+                        },
                         "url": {
                           "type": "string",
                           "description": "The course page in the app."
                         },
                         "playUrl": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "The full course."
                         },
                         "shareUrl": {
                           "type": "string",
@@ -27541,12 +27580,20 @@
                               "isNew": {
                                 "type": "boolean"
                               },
+                              "quickRunUrl": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The quick run, about 10 minutes (/library/<slug>/play?run=quick): the link to hand the person first. null when the course has none (playUrl then)."
+                              },
                               "url": {
                                 "type": "string",
                                 "description": "The course page in the app."
                               },
                               "playUrl": {
-                                "type": "string"
+                                "type": "string",
+                                "description": "The full course."
                               },
                               "shareUrl": {
                                 "type": "string",
@@ -28227,6 +28274,10 @@
                           },
                           "url": {
                             "type": "string"
+                          },
+                          "quickRunUrl": {
+                            "type": "string",
+                            "description": "A course with a quick run, in a list of courses (kind course), a search, or one item read: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
                           },
                           "preview": {
                             "type": "object",
@@ -29969,6 +30020,10 @@
                         "url": {
                           "type": "string"
                         },
+                        "quickRunUrl": {
+                          "type": "string",
+                          "description": "A course with a quick run, in a list of courses (kind course), a search, or one item read: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
+                        },
                         "preview": {
                           "type": "object",
                           "properties": {
@@ -30252,6 +30307,10 @@
                         },
                         "url": {
                           "type": "string"
+                        },
+                        "quickRunUrl": {
+                          "type": "string",
+                          "description": "A course with a quick run, in a list of courses (kind course), a search, or one item read: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
                         },
                         "preview": {
                           "type": "object",
@@ -32745,6 +32804,10 @@
                         },
                         "url": {
                           "type": "string"
+                        },
+                        "quickRunUrl": {
+                          "type": "string",
+                          "description": "A course with a quick run, in a list of courses (kind course), a search, or one item read: \"Quick run, about 10 minutes\" (/library/<slug>/play?run=quick), the link to hand the person first. Absent otherwise."
                         },
                         "preview": {
                           "type": "object",
