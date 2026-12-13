@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.34.0] - 2026-12-13
+
+### Highlights
+
 Open a shared slate and you go straight to it: the "Welcome to Slatebox!" dialog is gone, and the viewer card never
 sits under another dialog. Join a slate with an edit link or in a live session without an account, make a change, and
 a small card offers to keep what you made. "Not now" means not again on that slate.
@@ -27,6 +31,19 @@ a small card offers to keep what you made. "Not now" means not again on that sla
 On a Mac, Control-click on a note opens the menu and no longer drags the note. The browser console stays quiet unless
 you turn debugging on. Sign up and you land in the slate you made as a guest, or on the start page, never in an empty
 list.
+
+### Added
+
+- **activation:** count activation honestly; new accounts land in a slate ([dd7e2178](https://github.com/Slatebox/slatebox/commit/dd7e21783260b6865876abcab9ab747e7238bfb3))
+
+### Removed
+
+- **shared-link:** drop the welcome dialog, keep card for joiners, Try free, funnel ([434cb16b](https://github.com/Slatebox/slatebox/commit/434cb16ba451bb88ecb422b289770f3d2e522e14))
+
+### Fixed
+
+- **joiner-keep:** keep the card up through the keep sign-in; watch dialogs only on a guest's slate ([e28bab84](https://github.com/Slatebox/slatebox/commit/e28bab84f7282d570e8dbc1b5eb68786a234c621))
+- **activation:** the settling line says "Drawing the board…", true for viewers too ([86c16ed0](https://github.com/Slatebox/slatebox/commit/86c16ed0414389d05ce5fbf597f0f42f14929dc0))
 
 ## [2.33.0] - 2026-12-13
 
@@ -3628,7 +3645,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.33.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.34.0...HEAD
+[2.34.0]: https://github.com/Slatebox/slatebox/compare/v2.33.0...v2.34.0
 [2.33.0]: https://github.com/Slatebox/slatebox/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/Slatebox/slatebox/compare/v2.31.0...v2.32.0
 [2.31.0]: https://github.com/Slatebox/slatebox/compare/v2.30.0...v2.31.0
