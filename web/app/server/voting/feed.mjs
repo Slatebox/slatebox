@@ -63,7 +63,7 @@ export function createVoteFeed({ userId, access, readVotes, readNotes, send, now
       who = await access()
       if (!who) return false
       await refresh()
-      recheck = timers.setInterval(() => { checkAccess() }, timing.recheckMs)
+      recheck = timers.setInterval(() => { checkAccess() }, timing.recheckMs) // per-pod: this subscriber's access, checked again
       return true
     },
     get slateId() { return who?.slateId || null },

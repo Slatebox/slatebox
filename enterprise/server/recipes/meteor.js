@@ -14,6 +14,7 @@
 // settings.recipes.off is set, the install switch is off, or Cloud's key does not hold.
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '/server/singleton'
 import { Email } from 'meteor/email'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
@@ -544,9 +545,12 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
 
   // The workers. Each pass checks the switches first; a pass that fails is logged and the next one runs.
   const on = async () => !(await switches.serverOff()) && (await switches.installEnabled())
+  // per-pod: the queue drain spreads runs over servers (RECIPE_LIMITS.perProcess each); the scheduler, deliveries and reclaim take each row with a compare-and-set or a lease (queue.mjs, webhooks/outbound.mjs)
   const every = (ms, name, fn) => Meteor.setInterval(() => {
     on().then((yes) => (yes ? fn() : null)).catch((error) => console.warn(`[recipes] ${name} failed`, error?.message))
   }, ms)
+  // housekeeping one server does for all of them
+  const once = (ms, name, fn) => singleton(`recipes.${name}`, ms, () => on().then((yes) => (yes ? fn() : null)).catch((error) => console.warn(`[recipes] ${name} failed`, error?.message)))
   const drain = async () => {
     for (let k = 0; k < RECIPE_LIMITS.perProcess; k += 1) {
       const claimed = await queue.claim()
@@ -567,14 +571,14 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   Meteor.startup(async () => {
     await store.ensureIndexes()
     await readLibraryOn()
-    Meteor.setInterval(readLibraryOn, 30000)
+    Meteor.setInterval(readLibraryOn, 30000) // per-pod: refreshes this server's own copy of the switch
     seedLibraryRecipes(libraryHooks.validate).catch((error) => console.warn('[recipes] library recipes not seeded', error?.message))
     every(30000, 'scheduler', () => scheduler.tick())
     every(10000, 'queue', drain)
     every(15000, 'deliveries', () => outbound.deliverDue())
     // recipes paused for want of agent credits start again once their person can run the agent (credits-pause.mjs)
-    every(600000, 'credits', () => creditsResume.sweep())
-    every(3600000, 'sweep', async () => {
+    once(600000, 'credits', () => creditsResume.sweep())
+    once(3600000, 'sweep', async () => {
       await queue.reclaim()
       const now = new Date()
       await store.grants.updateMany({ revokedAt: null, expiresAt: { $ne: null, $lt: now } }, { $set: { revokedAt: now, reason: 'expired' } })

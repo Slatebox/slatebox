@@ -178,7 +178,7 @@ Meteor.startup(async () => {
   // Claims that lapsed (a crash mid-run): free them, now and every minute.
   const sweep = () => agentTasks.expireClaims({ isRunning: (id) => queue.isActive(id) }).catch((error) => console.error('[agents] sweep', error?.message))
   await sweep()
-  Meteor.setInterval(sweep, 60_000)
+  Meteor.setInterval(sweep, 60_000) // per-pod: isRunning asks this server's own queue
   // Tasks the Slatebox agent was given before a restart: pick them up, through the queue.
   const waiting = await AgentTasks.rawCollection().find({ assignee: 'slatebox', status: 'submitted' }).limit(LIMITS.queued).toArray()
   for (const task of waiting) runTask(task)

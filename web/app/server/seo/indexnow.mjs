@@ -142,7 +142,7 @@ export function createIndexNow({ fetch, rows, entries, key, origin, holder = 'se
     },
     start() {
       if (timer) return
-      timer = setInterval(safeRun, everyMs)
+      timer = setInterval(safeRun, everyMs) // per-pod: the timer only; run() takes the indexnow lease first
       timer.unref?.()
       const first = setTimeout(safeRun, Math.min(everyMs, 60_000))
       first.unref?.()

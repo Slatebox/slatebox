@@ -47,7 +47,7 @@ export function createIdeasFeed({ userId, access, readIdeas, send, timing = IDEA
       who = await access()
       if (!who) return false
       await refresh()
-      recheck = timers.setInterval(() => { checkAccess() }, timing.recheckMs)
+      recheck = timers.setInterval(() => { checkAccess() }, timing.recheckMs) // per-pod: this subscriber's access, checked again
       return true
     },
     get slateId() { return who?.slateId || null },

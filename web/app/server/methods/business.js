@@ -3,6 +3,7 @@
 // webhook writes through. Rules in ../business-billing.mjs. Prices are Stripe's, named in
 // settings.payments.business.monthly / .yearly; nothing here holds an amount.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -115,18 +116,18 @@ export function membersChanged(orgId, { delayMs = 0, recordedFirst = false } = {
   }, delayMs)
 }
 
-// The periodic check: every team billed through Stripe, once an hour, catches any change the
+// The periodic check (one server): every team billed through Stripe, once an hour, catches any change the
 // immediate calls missed (a member removed from another server, a failed update).
 Meteor.startup(() => {
   if (!cloudReady() || !businessOnSale(Meteor.settings)) return
-  Meteor.setInterval(async () => {
+  singleton('business.memberCheck', 60 * 60_000, async () => {
     const billed = await orgs().find({ 'business.source': 'stripe', 'business.stripeStatus': { $in: ['active', 'trialing', 'past_due'] } }, { projection: { _id: 1 } }).toArray()
     if (!cloudReady()) return
     for (const org of billed) {
       await matchBusinessMembers(businessDeps(), org._id)
         .catch(error => console.error('Business member count check failed', org._id, error.message)) // eslint-disable-line no-console
     }
-  }, 60 * 60_000)
+  })
 })
 
 // A member who accepts an invitation joins the bill (invitations are not billed until then): a

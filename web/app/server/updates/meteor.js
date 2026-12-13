@@ -8,6 +8,7 @@
 // checks the signed release on its own) takes it from there over `docker exec`.
 import { readFileSync } from 'node:fs'
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Mongo } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
@@ -135,8 +136,7 @@ if (updatesApply) {
     Meteor.startup(() => {
       const run = () => service.tick().catch((error) => console.warn('[updates] tick', error?.message))
       // The first look a minute after start, then every ten minutes (the check itself every 6 hours).
-      Meteor.setTimeout(run, 60 * 1000)
-      Meteor.setInterval(run, TICK_MS)
+      singleton('updates.tick', TICK_MS, run, { firstAfterMs: 60 * 1000 })
     })
   }
 }

@@ -100,7 +100,7 @@ export function createMethodTiming({
   function start() {
     if (timer) return
     windowStart = now()
-    timer = setInterval(flush, windowMs)
+    timer = setInterval(flush, windowMs) // per-pod: flushes this server's own method timings
     timer.unref?.()
   }
 

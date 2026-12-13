@@ -24,6 +24,7 @@ if (lagMs > 0) {
   delay.enable()
   let turnedAway = 0
   let wasBusy = false
+  // per-pod: samples this server's own event loop
   Meteor.setInterval(() => {
     const p99 = delay.percentile(99) / 1e6
     delay.reset()

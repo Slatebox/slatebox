@@ -4,6 +4,7 @@
 // Admin setting "People without an account may join rooms" and the published switch. The phone's HTTP routes
 // (http.mjs) are mounted in server/startup.js; the host actions (rooms.*) in server/actions/rooms.mjs.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
 import { randomBytes } from 'node:crypto'
@@ -193,9 +194,9 @@ Meteor.methods({
 Meteor.startup(async () => {
   await rooms.ensureIndexes().catch((error) => console.error('[rooms] indexes', error?.message)) // eslint-disable-line no-console
   await RoomAsks.rawCollection().createIndex({ slateId: 1, stepIndex: 1 }).catch((error) => console.error('[rooms] asks index', error?.message)) // eslint-disable-line no-console
-  // Rooms whose time is up end within a minute, on whichever pod looks first.
-  Meteor.setInterval(() => {
+  // Rooms whose time is up end within a minute, on one server.
+  singleton('rooms.sweep', 60 * 1000, async () => {
     if (!roomsHere()) return
-    rooms.sweep().catch((error) => console.error('[rooms] sweep', error?.message)) // eslint-disable-line no-console
-  }, 60 * 1000)
+    await rooms.sweep().catch((error) => console.error('[rooms] sweep', error?.message)) // eslint-disable-line no-console
+  })
 })

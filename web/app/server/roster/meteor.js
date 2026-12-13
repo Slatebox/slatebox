@@ -7,6 +7,7 @@
 // scripts/roster-*.test.mjs.
 import { hkdfSync } from 'node:crypto'
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Accounts } from 'meteor/accounts-base'
 import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
@@ -368,5 +369,5 @@ Meteor.startup(async () => {
     log(`indexes: ${error.message}`)
   }
   // hourly: each connection syncs once a day (dueForSync), off the hour a request would take
-  Meteor.setInterval(() => { daily() }, 60 * 60 * 1000)
+  singleton('roster.daily', 60 * 60 * 1000, () => daily())
 })

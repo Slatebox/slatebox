@@ -27,6 +27,7 @@
 // a stream's session is a server-fed CallSession built from the same dependencies as a browser's.
 // This server stopping hands each Zoom stream it holds on (onTerminate).
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '/server/singleton'
 import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
@@ -222,6 +223,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
   }
   await liveStore.ensureIndexes()
   await refresh().catch((error) => log.warn?.('[live] stored settings could not be read', error?.message))
+  // per-pod: refreshes this server's own copy of the settings
   Meteor.setInterval(() => refresh().catch((error) => log.warn?.('[live] stored settings could not be read', error?.message)), REFRESH_MS)
 
   async function person(userId) {
@@ -437,8 +439,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     if (out.swept) log.info?.(`[live] retention: swept ${out.swept} call(s)`)
     return out
   }
-  Meteor.setTimeout(() => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), 60_000)
-  Meteor.setInterval(() => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), SWEEP_EVERY_MS)
+  singleton('live.retentionSweep', SWEEP_EVERY_MS, () => sweep().catch((error) => log.warn?.('[live] the retention sweep failed', error?.message)), { firstAfterMs: 60_000 })
   // calls no server carried on (a move or a Zoom pause never resumed): their recap, and a call kept
   // with no transcript forgotten, as at their own end
   async function stranded() {
@@ -446,7 +447,8 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     if (done) log.info?.(`[live] ended ${done} call(s) no server carried on`)
     return done
   }
-  Meteor.setInterval(() => stranded().catch((error) => log.warn?.('[live] ending stranded calls failed', error?.message)), STRANDED_EVERY_MS)
+  // one server: two finalizing the same stranded call would each write its recap
+  singleton('live.stranded', STRANDED_EVERY_MS, () => stranded().catch((error) => log.warn?.('[live] ending stranded calls failed', error?.message)))
   // ---------- Zoom ----------
   const zoomStreams = createZoomStreams(collections[ZOOM_COLLECTIONS.streams].rawCollection())
   const zoomLinks = createZoomLinks(collections[ZOOM_COLLECTIONS.links].rawCollection())
@@ -677,7 +679,7 @@ function publishListening({ person, sessions }) {
       removed: (id) => { docs.delete(id); show(id, null) },
     })
     // a session whose server stopped ticking drops off within a minute
-    const sweep = Meteor.setInterval(() => { for (const [id, doc] of docs) show(id, doc) }, LISTENING_SWEEP_MS)
+    const sweep = Meteor.setInterval(() => { for (const [id, doc] of docs) show(id, doc) }, LISTENING_SWEEP_MS) // per-pod: this subscription's own rows
     this.onStop(() => { handle.stop(); Meteor.clearInterval(sweep) })
     this.ready()
   })

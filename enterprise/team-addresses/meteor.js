@@ -179,7 +179,7 @@ export async function startTeamAddresses({ isUnlocked = () => true } = {}) {
           running = false
         }
       }
-      Meteor.setInterval(pass, RECONCILE_MS)
+      Meteor.setInterval(pass, RECONCILE_MS) // per-pod: the timer only; pass takes the reconcile lease first
       Meteor.setTimeout(pass, 60_000)
     }
   } else if (cloudOn()) {

@@ -5,6 +5,7 @@
 // unless the operator sets SLATEBOX_SHARE_OF_VOICE=on. Providers that can answer with a live web
 // search (sov-core searchModeOf) are asked that way too, unless SLATEBOX_SHARE_OF_VOICE_WEB=off.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -100,6 +101,5 @@ Meteor.startup(() => {
   ensureShareOfVoiceIndexes(runs).catch((error) => console.warn(`share-of-voice: index not made (${error.message})`))
   // every hour each process asks whether the week is up; one claims the run (sov-core claim)
   const tick = () => shareOfVoice.tick().catch((error) => console.warn(`share-of-voice: ${error.message}`))
-  Meteor.setTimeout(tick, 10 * 60 * 1000)
-  Meteor.setInterval(tick, TICK_MS)
+  singleton('shareOfVoice.tick', TICK_MS, tick, { firstAfterMs: 10 * 60 * 1000 })
 })

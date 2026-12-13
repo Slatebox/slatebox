@@ -28,7 +28,7 @@ export function pollWatch(readRev, { intervalMs = 100, timers = globalThis } = {
   return (roomId, onChange) => {
     let last
     let stopped = false
-    const handle = timers.setInterval(async () => {
+    const handle = timers.setInterval(async () => { // per-pod: one watch per room this server feeds
       try {
         const rev = await readRev(roomId)
         if (stopped) return
@@ -157,7 +157,7 @@ export function createRoomFeeds({ store, watch, now = () => Date.now(), timing =
         return entry
       }
       entry.stopWatch = watch(roomId, () => changed(entry))
-      entry.ticker = timers.setInterval(() => {
+      entry.ticker = timers.setInterval(() => { // per-pod: the tally of a room this server feeds
         tick(entry)
       }, timing.tallyMs)
       return entry

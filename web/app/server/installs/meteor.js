@@ -6,6 +6,7 @@
 // SLATEBOX_INSTALL_STATS=on. Every request goes through the safe fetch, to npm's and GitHub's API
 // hosts only, and sends nothing about this server.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Mongo } from 'meteor/mongo'
 import CONSTANTS from '../../imports/api/common/constants'
 import { isInstanceAdmin } from '../permissions'
@@ -45,6 +46,5 @@ Meteor.startup(() => {
   if (!installStatsOn()) return
   InstallStats.rawCollection().createIndex({ kind: 1, day: -1 }).catch((error) => console.warn(`install-stats: index not made (${error.message})`))
   const tick = () => installStats.refresh().catch((error) => console.warn(`install-stats: ${error.message}`))
-  Meteor.setTimeout(tick, 5 * 60 * 1000)
-  Meteor.setInterval(tick, TICK_MS)
+  singleton('installStats.refresh', TICK_MS, tick, { firstAfterMs: 5 * 60 * 1000 })
 })

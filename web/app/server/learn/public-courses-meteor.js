@@ -7,6 +7,7 @@
 // here: one collection, one definition). Moderation thresholds are config: settings.learn.courseModeration (checked at
 // start: a wrong value stops the start), over public-course-model.mjs DEFAULT_COURSE_MODERATION.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { Email } from 'meteor/email'
@@ -127,8 +128,6 @@ Meteor.startup(async () => {
   if (Meteor.isTest || Meteor.isAppTest) return
   // the indexing rule once an hour, the source check every 30 minutes (a batch each run; each course claimed first,
   // so servers running the same job never check one course twice); the first runs a few minutes after start
-  Meteor.setTimeout(() => moderation.runIndexRule().catch(() => {}), 4 * 60_000)
-  Meteor.setInterval(() => moderation.runIndexRule().catch(() => {}), 3600_000)
-  Meteor.setTimeout(() => moderation.recheckSources().catch(() => {}), 6 * 60_000)
-  Meteor.setInterval(() => moderation.recheckSources().catch(() => {}), 30 * 60_000)
+  singleton('courses.indexRule', 3600_000, () => moderation.runIndexRule().catch(() => {}), { firstAfterMs: 4 * 60_000 })
+  singleton('courses.sourceCheck', 30 * 60_000, () => moderation.recheckSources().catch(() => {}), { firstAfterMs: 6 * 60_000 })
 })

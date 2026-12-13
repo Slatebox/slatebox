@@ -9,6 +9,7 @@
 // anonymous weekly install count is apart: server/installs/telemetry-core.mjs).
 import { randomBytes } from 'node:crypto'
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { Mongo } from 'meteor/mongo'
 import { Email } from 'meteor/email'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -94,6 +95,5 @@ Meteor.startup(() => {
   const sweep = () => registrations.prune()
     .then((n) => { if (n) console.log(`[install-registrations] deleted ${n}: ${RETENTION_DAYS} days without contact, or not confirmed in ${CONFIRM_DAYS} days`) })
     .catch((error) => console.warn(`install-registrations: sweep failed (${error.message})`))
-  Meteor.setTimeout(sweep, 10 * 60 * 1000)
-  Meteor.setInterval(sweep, DAY_MS)
+  singleton('installRegistrations.prune', DAY_MS, sweep, { firstAfterMs: 10 * 60 * 1000 })
 })

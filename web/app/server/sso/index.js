@@ -822,6 +822,7 @@ async function recheckDomains() {
 
 function every(name, ms, job) {
   let running = false
+  // per-pod: the timer only; takeLease (ssoLeases) lets one server run each job per period
   Meteor.setInterval(async () => {
     if (running) return
     running = true

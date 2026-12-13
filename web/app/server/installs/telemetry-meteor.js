@@ -4,6 +4,7 @@
 // Never on Slatebox Cloud, never in a development run, never while SLATEBOX_TELEMETRY=0 or
 // DO_NOT_TRACK=1 said so at start, and never after an administrator turned it off.
 import { Meteor } from 'meteor/meteor'
+import { singleton } from '../singleton'
 import { check } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { SystemSettings } from '../../imports/api/common/models'
@@ -66,6 +67,6 @@ Meteor.startup(() => {
   if (!state(null).on && state(null).locked) return
   // The first look an hour after start (a short test run sends nothing), then hourly: sent once 7 days have passed.
   const tick = () => heartbeat.tick().catch(() => {})
-  Meteor.setTimeout(tick, HOUR_MS)
-  Meteor.setInterval(tick, HOUR_MS)
+  // one server sends it (two at once could each make a different installId)
+  singleton('telemetry.heartbeat', HOUR_MS, tick, { firstAfterMs: HOUR_MS })
 })
