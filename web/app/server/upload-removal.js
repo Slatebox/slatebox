@@ -7,7 +7,7 @@ import { Mongo, MongoInternals } from 'meteor/mongo'
 import { singleton } from './singleton'
 import CONSTANTS from '../imports/api/common/constants'
 import { AgentSuggestions, Slates } from '../imports/api/common/models'
-import { createOrphanSweep, createUploadRemoval, referencedKeys, uploadKeysIn } from './common/upload-removal.mjs'
+import { createOrphanSweep, createUploadRemoval, referencedKeys, uploadKeysIn, uploadKeysOfSlates } from './common/upload-removal.mjs'
 import { dateFolder } from './common/upload-keys.mjs'
 import { deleteStoredFile, listUploadFolder, listUploadsOf, storedFileCdn } from './common/fileStore'
 import { createCdnInvalidator } from './common/cdn-invalidation.mjs'
@@ -121,16 +121,8 @@ export async function releaseUploadsOfDocs(docs) {
 
 export async function releaseUploadsOfSlates(selector) {
   try {
-    const keys = new Set()
-    const ids = []
-    const add = (value) => uploadKeysIn(value).forEach((key) => keys.add(key))
-    await Slates.rawCollection().find(selector).forEach((slate) => {
-      const { _id: slateId } = slate
-      ids.push(slateId)
-      add(slate)
-    })
-    if (ids.length) await AgentSuggestions.rawCollection().find({ slateId: { $in: ids } }, { projection: { items: 1 } }).forEach((action) => add(action.items))
-    await releaseUploads([...keys])
+    const { keys } = await uploadKeysOfSlates({ slates: Slates.rawCollection(), suggestions: AgentSuggestions.rawCollection() }, selector)
+    await releaseUploads(keys)
   } catch (error) {
     log('could not read the slates\' uploads', { name: error?.name })
   }

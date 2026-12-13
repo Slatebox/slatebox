@@ -84,6 +84,35 @@ export function uploadKeysIn(value) {
   return keys
 }
 
+// What a slate about to be removed is read with (releaseUploadsOfSlates). Everything except two fields
+// that never name a file: recentTouches (revision numbers and note ids, slate-save-core compactTouch)
+// and options.searchText (a lowercased copy of the notes' text, made from nodes, which are read). The
+// rest is read whole: a file may be named anywhere in a slate (a note's photo, a deck, a snapshot
+// kept as text), and a key not read here is never released.
+export const SLATE_FILES_PROJECTION = Object.freeze({ recentTouches: 0, 'options.searchText': 0 })
+export const SLATE_FILES_BATCH = 50
+
+/**
+ * The upload keys named by the slates matching selector, and by the agent suggestions on them, read
+ * SLATE_FILES_BATCH slates at a time (one slate's text in memory at once, not every slate's).
+ * slates and suggestions are raw MongoDB collections (or the same find() shape).
+ */
+export async function uploadKeysOfSlates({ slates, suggestions }, selector) {
+  const keys = new Set()
+  const ids = []
+  const add = (value) => uploadKeysIn(value).forEach((key) => keys.add(key))
+  const cursor = slates.find(selector, { projection: SLATE_FILES_PROJECTION, batchSize: SLATE_FILES_BATCH })
+  for await (const slate of cursor) {
+    ids.push(slate._id)
+    add(slate)
+  }
+  if (ids.length) {
+    const rows = suggestions.find({ slateId: { $in: ids } }, { projection: { items: 1 }, batchSize: SLATE_FILES_BATCH })
+    for await (const action of rows) add(action.items)
+  }
+  return { keys: [...keys], slateIds: ids }
+}
+
 const readPath = (doc, path) => path.split('.').reduce((value, part) => (value == null ? undefined : value[part]), doc)
 const IGNORED_PATHS = new Set(['lastSaved', 'revision', 'recentTouches'])
 

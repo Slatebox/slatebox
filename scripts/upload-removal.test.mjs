@@ -25,7 +25,10 @@ import {
   retryDelay,
   MAX_RETRY_MS,
   RETRY_MS,
+  SLATE_FILES_BATCH,
+  SLATE_FILES_PROJECTION,
   uploadKeysIn,
+  uploadKeysOfSlates,
 } from "../web/app/server/common/upload-removal.mjs";
 import { dateFolder, uploadKey, uploadKeyFor } from "../web/app/server/common/upload-keys.mjs";
 import { removeSuggestionsOn } from "../web/app/server/agents/suggestions.mjs";
@@ -190,6 +193,77 @@ test("the save core tells onReleased what a deleted photo note used, after the s
   assert.equal(saved.saved, true);
   assert.equal((await slates.findOne({ _id: "s1" })).nodes.some((n) => n.options.id === "a"), false);
   assert.deepEqual(errors, ["queue down"]);
+});
+
+// ---- the slates a removal reads (speed P2-6) -----------------------------------------------------
+
+// A raw collection's find(): records what it was asked, applies an exclusion projection, yields one row at a time.
+function findRecorder(rows) {
+  const asked = [];
+  const drop = (doc, projection = {}) => {
+    const out = structuredClone(doc);
+    for (const [path, keep] of Object.entries(projection)) {
+      if (keep !== 0) continue;
+      const parts = path.split(".");
+      const parent = parts.slice(0, -1).reduce((v, p) => (v == null ? undefined : v[p]), out);
+      if (parent && typeof parent === "object") delete parent[parts.at(-1)];
+    }
+    return out;
+  };
+  return {
+    asked,
+    find(selector, options = {}) {
+      asked.push({ selector, options });
+      const ids = selector._id?.$in, slateIds = selector.slateId?.$in, userId = selector.userId;
+      const hits = rows.filter((r) => (!ids || ids.includes(r._id)) && (!slateIds || slateIds.includes(r.slateId)) && (!userId || r.userId === userId));
+      return (async function* () { for (const r of hits) yield drop(r, options.projection); })();
+    },
+  };
+}
+
+test("a slate removal reads slates without recentTouches and searchText, a batch at a time, and still finds every file", async () => {
+  const [a, b, c, d] = [key(ALICE, 61), key(ALICE, 62), key(ALICE, 63), key(ALICE, 64)];
+  const slates = findRecorder([
+    { _id: "s1", userId: ALICE, nodes: [photoNote("n", a)], options: { searchText: "x".repeat(1000), name: "Trip" }, recentTouches: [{ revision: 2, notes: ["n"] }] },
+    { _id: "s2", userId: ALICE, nodes: [], options: {}, deck: JSON.stringify({ img: url(b).replace(/\//g, "\\/") }) },
+    { _id: "s3", userId: BOB, nodes: [photoNote("m", d)], options: {} },
+  ]);
+  const suggestions = findRecorder([{ _id: "g1", slateId: "s2", items: [{ photo: { url: url(c) } }] }, { _id: "g2", slateId: "s3", items: [{ photo: { url: url(d) } }] }]);
+  const { keys, slateIds } = await uploadKeysOfSlates({ slates, suggestions }, { userId: ALICE });
+  assert.deepEqual(slateIds, ["s1", "s2"]);
+  assert.deepEqual(keys.sort(), [a, b, c].sort());
+  assert.deepEqual(slates.asked, [{ selector: { userId: ALICE }, options: { projection: { recentTouches: 0, "options.searchText": 0 }, batchSize: SLATE_FILES_BATCH } }]);
+  assert.deepEqual(suggestions.asked[0].options, { projection: { items: 1 }, batchSize: SLATE_FILES_BATCH });
+  assert.ok(SLATE_FILES_BATCH > 0 && SLATE_FILES_BATCH <= 100);
+  // an exclusion projection only: a file named anywhere else in a slate is still read
+  assert.ok(Object.values(SLATE_FILES_PROJECTION).every((v) => v === 0));
+  // no slate matched: the suggestions are not read
+  const none = findRecorder([]);
+  const unasked = findRecorder([]);
+  assert.deepEqual(await uploadKeysOfSlates({ slates: none, suggestions: unasked }, { userId: "nobody" }), { keys: [], slateIds: [] });
+  assert.deepEqual(unasked.asked, []);
+});
+
+test("the two fields a removal skips never name a file the rest of the slate does not", async () => {
+  // recentTouches and options.searchText are written by the save core only: a photo note's save leaves
+  // no upload key in either, so leaving them out of the read loses nothing.
+  const k1 = key(ALICE, 71);
+  const slates = memoryMongo();
+  const core = createSlateSaveCore({ slates, events: memoryMongo(), onEventError: () => {}, onReleased: async () => {} });
+  const person = { kind: "person", userId: ALICE };
+  await core.create({ row: { _id: "s9", userId: ALICE, nodes: [], options: {} }, actor: person, source: "create" });
+  await core.save({ slateId: "s9", actor: person, source: "autosave", build: () => ({ set: { nodes: [{ ...photoNote("a", k1), options: { ...photoNote("a", k1).options, text: `see ${url(k1)}` } }] } }) });
+  const row = await slates.findOne({ _id: "s9" });
+  assert.ok(row.recentTouches.length > 0 && typeof row.options.searchText === "string");
+  assert.equal(uploadKeysIn(row.recentTouches).size, 0);
+  for (const k of uploadKeysIn(row.options.searchText)) assert.ok(uploadKeysIn(row.nodes).has(k), "a key in searchText is in nodes too");
+});
+
+test("releaseUploadsOfSlates reads through uploadKeysOfSlates (the projected, batched read)", () => {
+  const glue = app("server/upload-removal.js");
+  const body = glue.slice(glue.indexOf("export async function releaseUploadsOfSlates"), glue.indexOf("export async function removeUploadsOfAccount"));
+  assert.match(body, /await uploadKeysOfSlates\(\{ slates: Slates\.rawCollection\(\), suggestions: AgentSuggestions\.rawCollection\(\) \}, selector\)/);
+  assert.doesNotMatch(body, /\.find\(selector\)/);
 });
 
 // ---- a deleted note's file ---------------------------------------------------------------------
