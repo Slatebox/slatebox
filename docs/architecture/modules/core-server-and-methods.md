@@ -13,23 +13,23 @@ Meteor server boot routines, core business logic methods, and primary server act
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2tthyuyv5v5w("SEO<br>Search optimization, redirects, and crawling")
-    ga_3zxk6vts7r4q["Shape library services<br>Manages shapes, icons, and generations"]
-    ga_65yqnd6r36cv["Core server logic<br>Server routes, billing, and admin logic"]
+    ga_2tthyuyv5v5w("SEO<br>Indexing, library crawls and marketing…")
+    ga_3zxk6vts7r4q["Shapes<br>Shape library, generation, icons and search"]
+    ga_65yqnd6r36cv["Core server logic<br>Auth, billing, admin hooks and routes"]
     ga_djsavcbrnuw3["+34 more folders"]
-    ga_hd7f5svoyckn["Growth analytics<br>Tracks adoption, funnels, and signups"]
-    ga_johgkfms55ny["Startup routines<br>Boot routines for interviews and tiles"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared utilities and signing helpers"]
-    ga_ohcxs42cvpdi("Database indexes<br>Ensures database indexes and publications")
-    ga_pqy6vqx2q5ps("Self-host setup<br>Guards self-hosting installation and state")
-    ga_xezkghfutgyk["Team memberships<br>Manages team memberships and creation"]
-    ga_yciwpmsgod5l[/"Core business methods<br>Main business logic methods and integrations"/]
-    ga_yzzmkkfehe3i["Server actions<br>Primary server actions and API routes"]
+    ga_ftfk23lupnrw("First load<br>Canvas shell and after-paint bundle")
+    ga_hd7f5svoyckn["Growth<br>Adoption, funnels, signups and growth events"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared utilities, prompts and signing…"]
+    ga_ohcxs42cvpdi("Indexes<br>Ensures indexes and sweeps on startup")
+    ga_pqy6vqx2q5ps("Self-host setup<br>Self-hosting guards, core and state")
+    ga_xezkghfutgyk["Teams<br>Memberships and slate team collaboration"]
+    ga_yciwpmsgod5l[/"Business logic methods<br>Core business logic method handlers"/]
+    ga_yzzmkkfehe3i["Primary server actions<br>Server actions, API routes and exports"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
   ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
+  ga_djsavcbrnuw3 -->|"uses"| ga_mukiwp2qtj4t
   ga_yciwpmsgod5l <-->|"uses / calls"| ga_djsavcbrnuw3
-  ga_yciwpmsgod5l -->|"reads and writes"| ga_hd7f5svoyckn
   ga_yciwpmsgod5l -->|"uses"| ga_mukiwp2qtj4t
   ga_yciwpmsgod5l -->|"reads and writes"| ga_xezkghfutgyk
   ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
@@ -38,7 +38,8 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"calls / reads and writes"| ga_yciwpmsgod5l
 
   ga_2tthyuyv5v5w ~~~ ga_3zxk6vts7r4q
-  ga_johgkfms55ny ~~~ ga_ohcxs42cvpdi
+  ga_ftfk23lupnrw ~~~ ga_hd7f5svoyckn
+  ga_ohcxs42cvpdi ~~~ ga_pqy6vqx2q5ps
 ```
 
 As of Slatebox/slatebox @ 76940f9.
