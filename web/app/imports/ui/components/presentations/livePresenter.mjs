@@ -12,7 +12,7 @@
 // learner needs (learnMode.mjs): Next and Back of its own (buttons, keys, a tap zone), no wrap-around and no autoplay;
 // the smart component boards of the current stop take the learner's answers (every other board is view-only); a gate
 // holds Next until its question is answered and says why; any pan or zoom of the learner's own pauses the path and
-// offers "Back to step n", kept inside the stop's explore box (camera.bounds). Present mode (the default) is unchanged.
+// offers "Back to stop n", kept inside the stop's explore box (camera.bounds). Present mode (the default) is unchanged.
 // A course compiled with camera journeys (course-journey.mjs) gives its stops beats: Next plays one beat per press (a
 // pan along an era's rail, a push into a paper, a pull back to the moment a question tests), each move with its own
 // focus (everything else dimmed, never hidden); the matte frames only a stop whose boards take answers, at its rest.
@@ -20,7 +20,7 @@ import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
 import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
+import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 import { composeCamera } from '../../common/gpuCamera.mjs'
@@ -204,6 +204,10 @@ const linear = (t) => t
  *   paletteOf(step)                      the stop's era palette ({ bg, bg2, ink, accent }): the controls wear it
  *   topFor(step)                         more room the host's chrome takes over the canvas at this stop (px, under the
  *                                        course bar: a knowledge check's strip), so the stop is framed below it
+ *   place(index)                         where stop `index` is as the host's course bar counts it ({ index, count, part,
+ *                                        parts }, course-bar.mjs stopPlace): the counter, the spoken place and the pill
+ *                                        say the bar's count (the quick run counts a badge check as one stop); default:
+ *                                        every stop of the deck
  * and the controller adds next(), back(), resume(), paused(), canNext(), board(id), setGate(id, state), refresh(),
  * setTop(px) (the course bar's height) and look(view) (resume a saved explore view).
  */
@@ -717,7 +721,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
-  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null, topFor = null, keyAnswered = null } = options
+  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null, topFor = null, keyAnswered = null, place = null } = options
   // Where Next, Back and the pill move: this presenter, or the host's own move (a stack of slates, liveDeckStack.mjs,
   // moves between slates, so a Next at a door drills into the next slate)
   const move = typeof go === 'function' ? go : goTo
@@ -861,13 +865,21 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const restOf = (index) => restIndex(beatsOf(index))
   const journeyed = (index) => Array.isArray(steps[index]?.beats) && steps[index].beats.length > 0
   const atRest = (index, b = beat()) => !journeyed(index) || Boolean(beatsOf(index)[b]?.rest)
-  // The counter: the stop, and on a stop this screen plays as more than one camera move, which move ("1 / 80 · 2 of 2").
+  // The counter: the stop, and on a stop this screen plays as more than one camera move, which move ("Stop 1 of 80 · view 2 of 2").
   // A press that plays a stop's next move moves the counter too (c18/c19 walks: at 1440 the first Next on ~overview
   // plays its pull back over the whole course, and the counter that named only the stop read as a press ignored).
   // A phone keeps the plain counter: its controls row (Back, the counter, Skip, Next) has no room for more at 390.
+  // The count is the course bar's (`place`, course-bar.mjs stopPlace), in its words (learnMode.mjs whereWords): a quick run
+  // read "1 / 15 · 2 of 2" here under the bar's "Stop 1 of 10" (growth-1213 walks).
+  const placeOf = (index) => {
+    let own = null
+    if (typeof place === 'function') { try { own = place(index) } catch { own = null } }
+    return own && Number(own.count) > 0 ? own : { index, count, part: 0, parts: 1 }
+  }
   const whereText = (index, b = beat()) => {
-    const moves = journeyed(index) && size().w >= 600 ? beatsOf(index).length : 1
-    return moves > 1 ? `${index + 1} / ${count} · ${Math.min(Math.max(0, b), moves - 1) + 1} of ${moves}` : `${index + 1} / ${count}`
+    const width = size().w
+    const moves = journeyed(index) && width >= 600 ? beatsOf(index).length : 1
+    return whereWords(placeOf(index), { move: b, moves, width })
   }
   const boardOf = (nodeId) => {
     for (const [id, prefix] of scopes) if (nodeId.startsWith(prefix)) return id
@@ -1007,7 +1019,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     where.textContent = whereText(index)
     if (met || !gateNote.dataset.shown) gateNote.hidden = true
     pill.hidden = !paused
-    pill.textContent = LEARN_WORDS.resume(index + 1)
+    pill.textContent = LEARN_WORDS.resume(placeOf(index).index + 1)
     tabOrder()
   }
 
@@ -1078,7 +1090,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     paused = true
     matte.hidden = true
     refresh()
-    say(LEARN_WORDS.paused(current() + 1))
+    say(LEARN_WORDS.paused(placeOf(current()).index + 1))
   }
   const shownNow = () => visibleBox(slate.canvas?.viewbox?.(), size(), side())
   function explored() {
@@ -1288,7 +1300,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       const box = steps[index]?.explore?.box
       try { camera.bounds?.(exploreLimits(box, shownNow())) } catch { /* an older engine */ }
       refresh()
-      say(resting ? stopWords(steps[index], index, count, { open: open(index) }) : beatWords(beatsOf(index)[b], steps[index]))
+      say(resting ? stopWords(steps[index], placeOf(index).index, placeOf(index).count, { open: open(index) }) : beatWords(beatsOf(index)[b], steps[index]))
     },
     destroy() {
       if (exploreTimer) clearTimeout(exploreTimer)
@@ -1348,7 +1360,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       setTop: onTop,
       /**
        * Put back a saved explore view (A7): show `view` (world box on screen) at the current stop. It is not a pause of
-       * this visit: the "Back to step n" pill (and Back's fly-home) wait for the learner's own pan or zoom here, so a
+       * this visit: the "Back to stop n" pill (and Back's fly-home) wait for the learner's own pan or zoom here, so a
        * reload never brings back a pill from storage or the server.
        */
       async look(view) {

@@ -2,7 +2,7 @@
 // IS a slate) with the core presentation's pan and zoom, for one learner. These tests hold the unit's acceptance:
 //   - Present mode is unchanged: the recorded present-mode run equals the one recorded before learn mode existed.
 //   - Only the current stop's boards respond to input (every other board stays view-only, out of the tab order).
-//   - The explore pill: any pan or zoom pauses the path and shows "Back to step n", which flies back to the stop.
+//   - The explore pill: any pan or zoom pauses the path and shows "Back to stop n", which flies back to the stop.
 //   - No wrap-around and no autoplay.
 //   - Gates block Next and say why (a screen reader hears it; the board's instruction line pulses, or a walked
 //     version's callout).
@@ -261,7 +261,7 @@ test('no wrap-around: Back on the first stop and Next on the last say so and sta
 
 // ---- Explore --------------------------------------------------------------------------------------------------------
 
-test('explore: a pan or zoom pauses the path and shows "Back to step n", which flies back to the stop', async () => {
+test('explore: a pan or zoom pauses the path and shows "Back to stop n", which flies back to the stop', async () => {
   const explored = []
   const s = await stage({ learn: { isMet: () => true, onExplore: (e) => explored.push(e) } })
   assert.ok(s.log.some((e) => e[0] === 'enablePanZoom'), 'learn mode turns pan and zoom on')
@@ -279,10 +279,10 @@ test('explore: a pan or zoom pauses the path and shows "Back to step n", which f
   s.slate.canvas.viewbox(landed[1] + 40, landed[2] + 30, landed[3] / 2, landed[4] / 2)
   assert.equal(s.player.paused(), true)
   assert.equal(pill.hidden, false)
-  assert.equal(pill.textContent, `Back to step ${exploreStop + 1}`)
+  assert.equal(pill.textContent, `Back to stop ${exploreStop + 1}`)
   assert.equal(pill.tagName, 'BUTTON')
   await wait(30)
-  assert.match(s.q('[data-learn-spoken]').textContent, new RegExp(`Exploring\\. Press Escape, or choose Back to step ${exploreStop + 1}`))
+  assert.match(s.q('[data-learn-spoken]').textContent, new RegExp(`Exploring\\. Press Escape, or choose Back to stop ${exploreStop + 1}`))
   await wait(500)
   assert.equal(explored.length, 1, 'the host hears the pause once the gesture settles (to keep the view for resume)')
   assert.equal(explored[0].index, exploreStop)
@@ -318,7 +318,7 @@ test('explore: a pan or zoom pauses the path and shows "Back to step n", which f
   s.player.destroy()
 })
 
-test('resume a saved explore view: look(view) cuts there, with no "Back to step n" pill until the learner explores this visit', async () => {
+test('resume a saved explore view: look(view) cuts there, with no "Back to stop n" pill until the learner explores this visit', async () => {
   const s = await stage({ learn: { isMet: () => true } })
   await s.player.goTo(exploreStop, { instant: true })
   await s.player.look({ x: 13000, y: 500, width: 600, height: 375 })
@@ -330,7 +330,7 @@ test('resume a saved explore view: look(view) cuts there, with no "Back to step 
   s.q('.sbp-host').dispatchEvent(new s.win.WheelEvent('wheel', { deltaY: -120, bubbles: true }))
   assert.equal(s.player.paused(), true)
   assert.equal(s.q('[data-learn-resume]').hidden, false)
-  assert.equal(s.q('[data-learn-resume]').textContent, `Back to step ${exploreStop + 1}`)
+  assert.equal(s.q('[data-learn-resume]').textContent, `Back to stop ${exploreStop + 1}`)
   const shown = visibleBox(s.slate.canvas.viewbox(), { w: 1440, h: 900 }, Math.ceil(Math.hypot(1440, 900)) + 4)
   assert.ok(Math.abs(shown.x + shown.width / 2 - 13300) < 1 && Math.abs(shown.y + shown.height / 2 - 687.5) < 1)
   s.player.destroy()
@@ -426,11 +426,11 @@ test('screen reader: each stop is said with its place and title; a gated stop sa
   await s.player.goTo(1, { instant: true })
   await wait()
   const step = TOUR.steps[1]
-  assert.equal(s.q('[data-learn-spoken]').textContent, `Step 2 of ${TOUR.steps.length}: ${step.title}.`)
+  assert.equal(s.q('[data-learn-spoken]').textContent, `Stop 2 of ${TOUR.steps.length}: ${step.title}.`)
   assert.equal(s.q('[data-learn-spoken]').getAttribute('aria-live'), 'polite')
   await s.player.goTo(firstGate, { instant: true })
   await wait()
-  assert.equal(s.q('[data-learn-spoken]').textContent, `Step ${firstGate + 1} of ${TOUR.steps.length}: ${TOUR.steps[firstGate].title}. ${LEARN_WORDS.gate}`)
+  assert.equal(s.q('[data-learn-spoken]').textContent, `Stop ${firstGate + 1} of ${TOUR.steps.length}: ${TOUR.steps[firstGate].title}. ${LEARN_WORDS.gate}`)
   const controls = s.q('[data-learn-controls]')
   assert.equal(controls.getAttribute('role'), 'group')
   assert.equal(controls.getAttribute('aria-label'), 'Course steps')
@@ -576,8 +576,8 @@ test('learnMode: moves, gates, words, keys and boxes', () => {
   assert.equal(gateOpen({ gate: { component: 'x', need: 'passed' } }, 0, { state: new Map([['x', { answered: true }]]) }), false)
   assert.equal(gateOpen({ title: 'no gate' }, 0), true)
   assert.equal(gateWords(gated), LEARN_WORDS.gate)
-  assert.equal(stopWords(gated, 4, 10, { open: false }), 'Step 5 of 10: Poll. Answer the question on the slate to continue.')
-  assert.equal(stopWords({ title: 'Map' }, 0, 2, { paused: true }), 'Step 1 of 2: Map. Exploring. Press Escape, or choose Back to step 1, to return.')
+  assert.equal(stopWords(gated, 4, 10, { open: false }), 'Stop 5 of 10: Poll. Answer the question on the slate to continue.')
+  assert.equal(stopWords({ title: 'Map' }, 0, 2, { paused: true }), 'Stop 1 of 2: Map. Exploring. Press Escape, or choose Back to stop 1, to return.')
   assert.equal(keyAction({ key: 'Escape', target: {} }, { paused: false }), null)
   assert.equal(keyAction({ key: 'Escape', target: {} }, { paused: true }), 'resume')
   assert.equal(keyAction({ key: 'ArrowDown', target: {} }), null)

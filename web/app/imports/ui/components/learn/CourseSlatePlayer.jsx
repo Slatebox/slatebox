@@ -37,7 +37,7 @@ import { Slatebox } from 'slateboxjs'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import learnApi from '../../../api/client/learn'
-import { courseSaver } from '../../../api/common/learn/course-bar.mjs'
+import { courseSaver, stopPlace } from '../../../api/common/learn/course-bar.mjs'
 import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
 import { keyAnswerable, keysOnScreen } from '../../../api/common/learn/key-focus.mjs'
 import { isMember } from '../../../api/common/account-kind.mjs'
@@ -494,6 +494,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           isMet: (step) => isMet(step),
           onExplore: ({ view }) => courseRef.current.explore(view),
           paletteOf: (step) => eraPalette(script, step),
+          // the counter beside Back and Next counts as the bar's line does (the quick run: a badge check is one stop)
+          place: (index) => stopPlace(tour.steps, index, quickRun),
           // a graded stop (a check, an era check) brings the docked strip: the stop is framed under it
           topFor: (step) => {
             // (a check group's questions before its last carry their board in step.boards, not a gate: graded all the

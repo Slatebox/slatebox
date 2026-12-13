@@ -305,20 +305,20 @@ test('the presenter plays a beat per press: the camera moves within the stop, th
 
 // c18/c19 walks (PROD v2.13.6, 2026-12-06): at 1440 the first Next on a course's ~overview seemed ignored: it plays the
 // overview's pull back over the whole course (a camera move of the same stop) and the counter, which named only the
-// stop, still read "1 / 80". Now the counter names the move too, so no press that moves the camera reads as ignored.
+// stop, still read "1 / 80". Now the counter names the move too ("Stop 1 of 80 · view 2 of 2"), so no press that moves the camera reads as ignored.
 test('every Next that plays a camera move changes the counter: the first press on the overview at 1440 reads 2 of 2', async () => {
   const s = await stage()
   const where = () => s.q('[data-learn-where]').textContent
   await s.player.goTo(0, { instant: true, beat: 'first' })
   assert.equal(TOUR.steps[0].id, '~overview')
   const N = TOUR.steps.length
-  assert.equal(where(), `1 / ${N} · 1 of 2`, 'the cover: the first of the overview stop\'s two moves')
+  assert.equal(where(), `Stop 1 of ${N} · view 1 of 2`, 'the cover: the first of the overview stop\'s two moves')
   await s.player.next()
   assert.equal(s.player.index(), 0, 'the pull back is a move of the same stop')
-  assert.equal(where(), `1 / ${N} · 2 of 2`, 'the press shows on the counter')
+  assert.equal(where(), `Stop 1 of ${N} · view 2 of 2`, 'the press shows on the counter')
   await s.player.next()
   assert.equal(s.player.index(), 1)
-  assert.match(where(), new RegExp(`^2 / ${N}( · 1 of \\d)?$`))
+  assert.match(where(), new RegExp(`^Stop 2 of ${N}( · view 1 of \\d)?$`))
   // and on: each press that is not held by a question moves the counter
   for (let press = 0; press < 12; press += 1) {
     const before = where()
@@ -330,7 +330,7 @@ test('every Next that plays a camera move changes the counter: the first press o
   // a phone plays the overview as one move: its first press goes on to the map, as it always did
   const phone = await stage({ size: { w: 390, h: 844 } })
   await phone.player.goTo(0, { instant: true, beat: 'first' })
-  assert.equal(phone.q('[data-learn-where]').textContent, `1 / ${N}`)
+  assert.equal(phone.q('[data-learn-where]').textContent, `1 of ${N}`)
   await phone.player.next()
   assert.equal(phone.player.index(), 1)
 })

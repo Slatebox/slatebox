@@ -91,25 +91,46 @@ export function courseBarModel({ title = '', eras = [], tour, index = 0, reached
   const stop = steps[index]
   const era = stopEra(eras, stop)
   const limit = barLimit(tour, Math.max(reached, index), isMet)
+  const here = stopPlace(steps, index, grouped)
   const segments = steps.map((s, i) => {
     const e = stopEra(eras, s)
     const state = i === index ? 'current' : (i < index || seen.has(s.id)) ? (unfinished.has(s.id) ? 'todo' : 'done') : 'upcoming'
     return {
       id: s.id, index: i, era: e.id, color: paletteOf(e).accent, state,
       reachable: i !== index && i <= Math.max(index, limit),
-      label: `Step ${i + 1} of ${steps.length}: ${STOP_WORDS[s.kind] || 'Stop'}${s.title ? ', ' + s.title : ''}`,
+      label: `${placeLabel(stopPlace(steps, i, grouped))}: ${STOP_WORDS[s.kind] || 'Stop'}${s.title ? ', ' + s.title : ''}`,
       ...(i === index && beats > 1 && { fill: Math.max(0, Math.min(1, (beat + 1) / beats)) }),
     }
   })
   return {
     crumb: barCrumb({ title, eras, stop }), palette: paletteOf(era), accent: paletteOf(era).accent, era: era.id,
-    segments, limit, place: steps.length ? `Step ${index + 1} of ${steps.length}` : '',
+    segments, limit, place: steps.length ? placeLabel(here) : '',
     line: grouped ? groupedLine(steps, index, minutes) : placeWords({ index, count: steps.length, minutes }),
     // the one badge percent (course-finish.mjs badgePercent): the finale's card says the same number
     percent: badgePercent(percent),
     left: Number.isInteger(left?.count) ? left.count : null,
     tabStop: barTabStop(segments, index),
   }
+}
+
+/**
+ * Where stop `index` is, counted as the bar's line counts it: every stop of the tour, or (`grouped`: the quick run) a
+ * badge check's questions as one stop (course-finish.mjs groupedPlace). → { index, count, part, parts }. The player's
+ * own counter (learnMode.mjs whereWords, beside Back and Next) is handed this same place, so the bar and the counter
+ * never name two different counts ("1 / 15" under "Stop 1 of 10").
+ */
+export function stopPlace(steps = [], index = 0, grouped = false) {
+  const list = Array.isArray(steps) ? steps : []
+  if (grouped) return groupedPlace(list, index)
+  const count = list.length
+  return { index: count ? Math.max(0, Math.min(count - 1, Math.floor(Number(index) || 0))) : 0, count, part: 0, parts: 1 }
+}
+
+/** A place in words, no time: "Stop 6 of 10", "Stop 6 of 10, question 2 of 3" (aria labels). */
+export function placeLabel(place) {
+  if (!place?.count) return ''
+  const question = questionWords(place)
+  return `Stop ${place.index + 1} of ${place.count}${question ? `, ${question}` : ''}`
 }
 
 /**

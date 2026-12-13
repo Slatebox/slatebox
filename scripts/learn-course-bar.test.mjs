@@ -61,8 +61,8 @@ test('done, current, upcoming: what the old player\'s track showed', () => {
   const back = courseBarModel({ title: TITLE, eras: ERAS, tour, index: 2, reached: i, visited: tour.steps.slice(0, i + 1).map((s) => s.id) })
   assert.equal(back.segments[i].state, 'done')
   assert.equal(back.segments[i + 1].state, 'upcoming')
-  assert.equal(bar.place, `Step ${i + 1} of ${tour.steps.length}`)
-  assert.match(bar.segments[i].label, new RegExp(`^Step ${i + 1} of ${tour.steps.length}: Moment, `))
+  assert.equal(bar.place, `Stop ${i + 1} of ${tour.steps.length}`)
+  assert.match(bar.segments[i].label, new RegExp(`^Stop ${i + 1} of ${tour.steps.length}: Moment, `))
   for (const s of tour.steps) assert.ok(STOP_WORDS[s.kind], `${s.kind} has a word`)
 })
 
@@ -253,7 +253,7 @@ test('drawn: fixed at the top, the mono-caps breadcrumb with the era and stop in
   assert.match(html, /data-bar-progress="">36% of the badge</)
   assert.match(html, /<button[^>]*aria-label="Leave the course \(your place is kept\)"[^>]*data-bar-close=""/)
   const n = tour.steps.length
-  assert.match(html, new RegExp(`<nav[^>]*aria-label="Course steps: Step ${i + 1} of ${n}, ${i + 1} of ${n} reached"[^>]*data-bar-track=""`))
+  assert.match(html, new RegExp(`<nav[^>]*aria-label="Course steps: Stop ${i + 1} of ${n}, ${i + 1} of ${n} reached"[^>]*data-bar-track=""`))
   const source = read('imports/ui/components/learn/CourseBar.jsx')
   assert.match(source, /position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'appBar'/, 'app chrome: under dialogs and menus (MUI modal 1300), so a sign-in dialog covers the bar')
   assert.match(source, /letterSpacing: '0\.16em', textTransform: 'uppercase'/)
@@ -268,7 +268,7 @@ test('drawn: reached segments are buttons, the rest are not (no dead controls); 
   const buttons = html.match(/<button[^>]*data-bar-segment="[^"]+"/g) || []
   assert.equal(buttons.length, i, 'every reached stop but the current one')
   assert.doesNotMatch(html, /<button[^>]*data-bar-segment="x-gans"/)
-  assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Step ${poll + 1} of ${tour.steps.length}: Ranking, [^"]*"[^>]*data-bar-segment="q-start-rank"[^>]*data-state="current"`))
+  assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Stop ${poll + 1} of ${tour.steps.length}: Ranking, [^"]*"[^>]*data-bar-segment="q-start-rank"[^>]*data-state="current"`))
   assert.match(html, /<span class="[^"]*" aria-hidden="true" data-bar-segment="x-gans" data-state="upcoming" data-era="era-1"><\/span>/)
   const none = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour }) })
   assert.doesNotMatch(none, /data-bar-progress/, 'no percent until the server sends one')

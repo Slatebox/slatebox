@@ -7,7 +7,7 @@
 //   - A gated stop (tour step `gate: { component, need: 'answered' | 'passed', callout }`) holds Next until the learner
 //     has answered (or passed) its smart component. Pressing Next then says why, and the slate points at the question.
 //     Back is never gated.
-//   - Explore: any pan or zoom of the learner's own (this visit; never a view put back on load) pauses the path and offers "Back to step n". Next goes on from the
+//   - Explore: any pan or zoom of the learner's own (this visit; never a view put back on load) pauses the path and offers "Back to stop n". Next goes on from the
 //     stop (through its gate); Back, Escape and the pill fly back to the stop.
 //   - Only the current stop's boards take answers: every other board on the slate is view-only.
 //   - Camera journeys (course-journey.mjs): a stop may hold beats, one of them its rest. Next plays one beat per press
@@ -25,9 +25,9 @@ export const LEARN_WORDS = Object.freeze({
   hint: 'Hint: go Back a step and look again, then try once more.',
   last: 'This is the last step.',
   first: 'This is the first step.',
-  resume: (n) => `Back to step ${n}`,
-  paused: (n) => `Exploring. Press Escape, or choose Back to step ${n}, to return.`,
-  where: (n, of) => `Step ${n} of ${of}`,
+  resume: (n) => `Back to stop ${n}`,
+  paused: (n) => `Exploring. Press Escape, or choose Back to stop ${n}, to return.`,
+  where: (n, of) => `Stop ${n} of ${of}`,
   skipQuestion: 'Skip to the question',
   skipMoment: 'Skip to the moment',
 })
@@ -150,6 +150,26 @@ export function gateWords(step, state = new Map()) {
   const own = state.get(String(gate.component)) || {}
   const base = gate.need === 'passed' && own.answered ? LEARN_WORDS.gatePassed : LEARN_WORDS.gate
   return gate.need === 'passed' && (own.tries || 0) >= 2 ? `${base} ${gate.hint ? String(gate.hint) : LEARN_WORDS.hint}` : base
+}
+
+/**
+ * The counter beside Back and Next, in the course bar's words and count. `place` is where the stop is as the bar counts
+ * it ({ index, count, part, parts }: course-bar.mjs stopPlace; the quick run counts a badge check's questions as one
+ * stop), `move` / `moves` the camera move within the stop (camera journeys). A phone (`width` < 600) gets the bare
+ * numbers ("6 of 10": its row holds Back, the counter, Skip and Next at 390); up to 1024 px the stop and one more part
+ * (the question, else the move); wider, all of it: "Stop 6 of 10 · question 2 of 3 · view 1 of 2".
+ */
+export function whereWords(place, { move = 0, moves = 1, width = Infinity } = {}) {
+  const count = Math.max(0, Math.floor(Number(place?.count) || 0))
+  if (!count) return ''
+  const n = Math.max(0, Math.min(count - 1, Math.floor(Number(place?.index) || 0))) + 1
+  if (width < NARROW_MAX_WIDTH) return `${n} of ${count}`
+  const parts = Math.max(1, Math.floor(Number(place?.parts) || 1))
+  const more = [
+    parts > 1 ? `question ${Math.max(0, Math.min(parts - 1, Number(place?.part) || 0)) + 1} of ${parts}` : '',
+    moves > 1 ? `view ${Math.max(0, Math.min(moves - 1, Number(move) || 0)) + 1} of ${moves}` : '',
+  ].filter(Boolean)
+  return [LEARN_WORDS.where(n, count), ...(width < 1024 ? more.slice(0, 1) : more)].join(' · ')
 }
 
 /** What a screen reader hears as a stop settles: its place and title, and its question when the gate still holds. */
