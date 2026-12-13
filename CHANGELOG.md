@@ -20,6 +20,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.29.0] - 2026-12-13
+
+### Changed
+
+- **canvas:** a public slate's first-view notes come in the served HTML, so a large note is the server's paint ([cc4fdff8](https://github.com/Slatebox/slatebox/commit/cc4fdff879a241ffe0b4f089a6168a0b5a6eee8e))
+- **canvas:** the shell's first view draws a workshop slate's board notes too (slate-preview), as walk G's slate was one ([1fd28a93](https://github.com/Slatebox/slatebox/commit/1fd28a9300b976ca4c7815fd997550baa7feeb5b))
+
+### Fixed
+
+- **readme:** the Compare link names no vendor; Miro stays only in the opening (slatebox-mcp packaging test) ([88ba09d7](https://github.com/Slatebox/slatebox/commit/88ba09d7cca5a38604573a16a949787bc9abc60e))
+- **first-load:** only a page load of / is redirected; a fetch of / keeps the page and sets no mark ([841710eb](https://github.com/Slatebox/slatebox/commit/841710eb7e097079769bc199ef9b0efd5a6cb115))
+- **phone, agents:** the Connecting chip sits above the floating controls with a 44px Cancel; Ask in chat keeps the box focused ([b7ecf38c](https://github.com/Slatebox/slatebox/commit/b7ecf38c3eb35bc245786ae9de0dbac14726a990))
+- **agents, specs:** Ask in chat's refocus is not cancelled by its own state change; phone-create spec brings the added note back on screen before Delete ([d3b555c8](https://github.com/Slatebox/slatebox/commit/d3b555c85ba80da905a4293f6dec743281f0f734))
+- **canvas:** the shell's renderer loads the board rules itself and logs a first view that fails ([aa5acdec](https://github.com/Slatebox/slatebox/commit/aa5acdecb8000f2d0939171efa9c4af191051a22))
+- **canvas:** the shell draws and frames a note stored without a size at the engine's default (100x60, not the view's 160x80) ([6f848ec6](https://github.com/Slatebox/slatebox/commit/6f848ec627d469aaf449b3d3d264a629dfe33b9e))
+- **present, agents:** Present opens the latest deck; Ask in chat keeps focus; a removed agent's menus card goes; board agent turns are the agent's ([6f084203](https://github.com/Slatebox/slatebox/commit/6f0842031d4689f11f00382f3df8b377a3c41c35))
+- **agents:** Escape on an agent's details gives focus back after the popover closes ([75d66aed](https://github.com/Slatebox/slatebox/commit/75d66aede70096d901a2793fcadc598af0e17221))
+- **deps:** clear the glob and minimatch advisories Dependabot could not (its two failing security runs) ([99146057](https://github.com/Slatebox/slatebox/commit/99146057f72f89ef78e692e2b526807711d8848f))
+- **train r2w3-1213:** the canvas shell reads only what it draws; the MCP view reads x before xPos; README compare link; suite lines ([6f27c549](https://github.com/Slatebox/slatebox/commit/6f27c549ce8709b6445c1c7612055147e226cfe2))
+
 ## [2.28.0] - 2026-12-12
 
 ### Highlights
@@ -3502,7 +3522,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.28.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.29.0...HEAD
+[2.29.0]: https://github.com/Slatebox/slatebox/compare/v2.28.0...v2.29.0
 [2.28.0]: https://github.com/Slatebox/slatebox/compare/v2.27.0...v2.28.0
 [2.27.0]: https://github.com/Slatebox/slatebox/compare/v2.26.1...v2.27.0
 [2.26.1]: https://github.com/Slatebox/slatebox/compare/v2.26.0...v2.26.1
