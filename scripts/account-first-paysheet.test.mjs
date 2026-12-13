@@ -7,7 +7,7 @@ import { initialSheet, sheetReducer } from '../web/app/imports/ui/components/bil
 import { closeStage, payTransitions } from '../web/app/imports/ui/components/billing/pay/pay-funnel.mjs'
 import { payKind, readPayKind } from '../web/app/imports/api/common/growth.mjs'
 import {
-  ACCOUNT_FIRST_ACTIONS, ACCOUNT_WORDS, PENDING_PAY_KEY, PENDING_PAY_TTL_MS, accountFirst, dropPendingPay, hasPendingPay, isGuestAccount, rememberPendingPay, takePendingPay,
+  ACCOUNT_FIRST_ACTIONS, ACCOUNT_WORDS, PENDING_PAY_KEY, PENDING_PAY_TTL_MS, abandonedSignIn, accountFirst, dropPendingPay, hasPendingPay, isGuestAccount, rememberPendingPay, takePendingPay,
 } from '../web/app/imports/ui/components/billing/pay/account-first.mjs'
 
 const open = (over = {}) => sheetReducer(initialSheet, { type: 'open', request: { action: 'pro', from: 'profile', surface: 'menu' }, attemptId: 'a1', choice: { interval: 'month' }, inApp: true, ...over })
@@ -144,4 +144,12 @@ test('Use email instead steps the sheet aside: closed, the choice kept, and not 
   // the next open starts clean
   const again = sheetReducer(aside, { type: 'open', request: { action: 'pro' }, attemptId: 'a2', choice: { interval: 'year' }, inApp: true })
   assert.equal(again.aside, undefined)
+})
+
+test('a page back from the back-forward cache with its person still a guest gave up the sign-in; a fresh load or a member did not', () => {
+  assert.equal(abandonedSignIn({ persisted: true, guest: true }), true)
+  assert.equal(abandonedSignIn({ persisted: false, guest: true }), false, 'a fresh load (a finished redirect comes back as one)')
+  assert.equal(abandonedSignIn({ persisted: true, guest: false }), false, 'a member: the sheet takes the kept choice')
+  assert.equal(abandonedSignIn({}), false)
+  assert.equal(abandonedSignIn({ persisted: 'yes', guest: true }), false)
 })
