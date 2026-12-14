@@ -20,11 +20,12 @@ import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
 import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { LEARN_WORDS, backMove, beatWords, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
+import { LEARN_WORDS, backMove, beatWords, courseSwipe, exploreLimits, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 import { composeCamera } from '../../common/gpuCamera.mjs'
 import { browserPause } from '../../../api/client/boot-slices.mjs'
+import { SWIPE_HELD } from './presentationSteps.mjs'
 import { loadPieces } from '../../../api/client/slate-load-slices.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
@@ -1277,10 +1278,15 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     if (!drew) boards.get(String(step?.gate?.component))?.pulse?.()
   }
 
+  /** Where Next goes from here (nextMove), and where Back goes (backMove; `held` the path paused or not). */
+  function nextPlan(index = current()) {
+    const list = beatsOf(index)
+    return nextMove({ index, count, open: open(index), beat: beat(), beats: list.length, rest: restIndex(list) })
+  }
+  const backPlan = (index = current(), held = paused) => backMove({ index, paused: held, beat: beat() })
   function next() {
     const index = current()
-    const list = beatsOf(index)
-    const step = nextMove({ index, count, open: open(index), beat: beat(), beats: list.length, rest: restIndex(list) })
+    const step = nextPlan(index)
     if (step.kind === 'beat') return move(index, { beat: step.beat })
     // the next stop plays from its first beat: its approach, then its rest
     if (step.kind === 'go') return move(step.to, { beat: 'first' })
@@ -1290,7 +1296,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   }
   function back() {
     const index = current()
-    const step = backMove({ index, paused, beat: beat() })
+    const step = backPlan(index)
     if (step.kind === 'resume') return resume()
     if (step.kind === 'beat') return move(index, { beat: step.beat })
     // a stop before lands on its rest, never its approach played backward
@@ -1346,25 +1352,56 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const onChrome = (event) => Boolean(event.target?.closest?.(CHROME))
   const onWheel = (event) => { if (flying || onChrome(event)) return; pause(); explored() }
   const pointers = new Map()
+  // Where a press started: on a board's own note (its scope), a board's chrome or link, or a field, a swipe from there
+  // is the board's (courseSwipe)
+  const heldAt = (target) => {
+    if (target?.closest?.(SWIPE_HELD)) return true
+    const note = target?.closest?.('g[data-node-id]')
+    return Boolean(note && boardOf(String(note.getAttribute('data-node-id') || '')))
+  }
   const onDown = (event) => {
     if (onChrome(event)) return
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-    gesture = { x: event.clientX, y: event.clientY, chip: Boolean(event.target?.closest?.('[data-governed="movable"]')), panned: false }
+    gesture = { x: event.clientX, y: event.clientY, chip: Boolean(event.target?.closest?.('[data-governed="movable"]')), held: heldAt(event.target), multi: pointers.size > 1, panned: false, pausedHere: false }
   }
   const onMove = (event) => {
     if (!pointers.has(event.pointerId)) return
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (gesture && pointers.size > 1) gesture.multi = true
     if (!gesture || gesture.chip || flying) return
     if (pointers.size > 1 || isDrag(gesture, { x: event.clientX, y: event.clientY })) {
       gesture.panned = true
+      // the pan paused the path just now (a swipe that turns out to be one takes it back: onUp)
+      if (!paused && !gesture.pausedHere) gesture.pausedHere = true
       pause()
       explored()
     }
+  }
+  /**
+   * A swipe across a stop with no board, by touch (courseSwipe): Next or Back, as the tap zones and the buttons do. Its
+   * own pan paused the path on the way; the move takes that back (a Back from a pause would only resume). A swipe with
+   * nowhere to go (the first stop, a gate) brings the stop back and says why, as the button does.
+   */
+  function swiped(dir, was) {
+    const own = was.pausedHere && paused
+    if (own) {
+      paused = false
+      if (exploreTimer) { clearTimeout(exploreTimer); exploreTimer = null }
+    }
+    const plan = dir === 'next' ? nextPlan() : backPlan()
+    if (own && plan.kind !== 'go' && plan.kind !== 'beat') resume()
+    if (dir === 'next') next()
+    else back()
   }
   const onUp = (event) => {
     pointers.delete(event.pointerId)
     const was = gesture
     gesture = pointers.size ? gesture : null
+    // A swipe across a stop with no board, by touch, the last finger lifted: Next or Back
+    if (was && !pointers.size && event.pointerType === 'touch') {
+      const dir = courseSwipe(was, { x: event.clientX, y: event.clientY }, steps[current()])
+      if (dir) { swiped(dir, was); return }
+    }
     // A tap (not a pan) on the canvas itself, by touch: the right third goes on, the left third goes back.
     if (!was || was.panned || was.chip || event.pointerType !== 'touch') return
     if (isDrag(was, { x: event.clientX, y: event.clientY })) return
