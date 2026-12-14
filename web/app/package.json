@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.119",
-    "@ai-sdk/openai-compatible": "3.0.103",
+    "@ai-sdk/openai-compatible": "3.0.104",
     "@aws-sdk/client-cloudfront": "^3.1184.0",
     "@aws-sdk/client-s3": "^3.1184.0",
     "@babel/runtime": "^7.29.17",
