@@ -3,6 +3,8 @@
 // (phoneView.mjs phoneBanner). Only on a slate the phone is viewing in view mode (Canvas.jsx sets phoneViewSlate:
 // never on My slates, a page, the pay sheet or a 404, growth tick 64), and "Tap Edit" only where Edit is offered.
 // Not on the sign-in pages the phone app opens (bannerHiddenOn).
+// A slate's link served with the canvas shell paints the same box first, its lines a little larger
+// (server/first-load/canvas-shell.mjs PHONE_NOTICE): this one, drawn after the app has loaded, is never the larger paint.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useLocation } from '../router'
@@ -64,11 +66,11 @@ export default function PhoneAppBanner() {
         '& .MuiAlert-message': { py: 0.75, minWidth: 0 }, '& .MuiAlert-action': { pt: 0, mr: -0.5 },
       }}>
       <Typography component="p" sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.3 }}>{banner.text}</Typography>
-      {banner.editLine && (
-        <Typography component="p" sx={{ fontSize: 12.5, lineHeight: 1.3 }}>
-          {banner.editLine}
+      {banner.editLines.map((line) => (
+        <Typography key={line} component="p" sx={{ fontSize: 12.5, lineHeight: 1.3 }}>
+          {line}
         </Typography>
-      )}
+      ))}
       {banner.stores.length > 0 && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.75 }}>
           {banner.stores.map((store) => (

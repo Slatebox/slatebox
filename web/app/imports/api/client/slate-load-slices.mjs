@@ -52,6 +52,72 @@ export function mirrorLoadedOptions(facade, engine) {
 }
 
 /**
+ * Where the engine's fit will put the camera once every note is in (slateboxjs PanZoom.fit: every note in view, 50 around,
+ * never past 100%, centered), worked out from the stored notes before any is made: the box of the world the canvas shows,
+ * `{ x, y, width, height }` in slate units, or null (no notes, or no size to fit to). A note's place and size are read as
+ * the engine reads them (x before the v1 xPos, compat.ts; width || 100, height || 60, Node.ts).
+ * @param {object[]} nodes the stored notes ({ options })
+ * @param {{ w: number, h: number }} viewport the canvas's size in pixels
+ */
+export function fitViewOf(nodes, viewport, padding = 50) {
+  const w = Math.round(Number(viewport?.w))
+  const h = Math.round(Number(viewport?.h))
+  if (!(w > 1 && h > 1)) return null
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const node of Array.isArray(nodes) ? nodes : []) {
+    const o = node?.options
+    if (!o) continue
+    const x = Number(o.x ?? o.xPos ?? 0) || 0
+    const y = Number(o.y ?? o.yPos ?? 0) || 0
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x + (Number(o.width) > 0 ? Number(o.width) : 100))
+    maxY = Math.max(maxY, y + (Number(o.height) > 0 ? Number(o.height) : 60))
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null
+  let width = maxX - minX + padding * 2
+  let height = maxY - minY + padding * 2
+  if (width / height > w / h) height = width / (w / h)
+  else width = height * (w / h)
+  // never past 100%: a small slate sits at 1:1 in the middle
+  if (width < w) {
+    width = w
+    height = h
+  }
+  return { x: (minX + maxX) / 2 - width / 2, y: (minY + maxY) / 2 - height / 2, width, height }
+}
+
+/**
+ * Puts the canvas's camera where the load's own fit will put it, before the first note is drawn (canvas phone LCP,
+ * 2026-12-14). The load fits the camera only once its last piece is in; until then each piece was drawn at the camera the
+ * canvas started with (100%, the slate's top-left corner), larger than the server's first view (canvas-shell-board.mjs,
+ * framed as the fit frames it) under it. On a phone a wide slate is framed at a tenth of its size, so a note's words
+ * drawn at 100% were the page's largest paint, after the whole app had loaded: Lighthouse read LCP 9.5 s on TEST's
+ * 52-note public slate. Framed first, every piece is drawn at the scale the shell drew it at (a little smaller: its words
+ * are set larger), and the last piece's fit leaves the camera where it is. A board (a slate with a creative model) is
+ * framed by its own rules (createSlate.js phoneBoardCamera, its chrome in the fit): left as it was.
+ * → whether the camera was put there.
+ */
+export function frameBeforeLoad(engine, slateJson) {
+  if (typeof engine?.fitToWidth !== 'function' || slateJson?.creative?.model) return false
+  let rect = null
+  try { rect = engine.element?.getBoundingClientRect?.() } catch { rect = null }
+  const view = fitViewOf(slateJson?.nodes, { w: rect?.width || engine.element?.clientWidth, h: rect?.height || engine.element?.clientHeight })
+  if (!view) return false
+  try {
+    // fitToWidth (PanZoom.fitWidth) with no padding and the fit's own box shows exactly that box: the box is already at
+    // the canvas's proportions and never smaller than the canvas
+    engine.fitToWidth(view, 0, 1)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * Loads `slateJson` onto `slate` in pieces, giving the page the thread back between them (`pause`, e.g. scheduler.yield)
  * once `budget` ms have run. Resolves once the last piece is in and the load is settled.
  * @param {{ loadJSON: Function, v2?: object, settleLoad?: Function, holdUntilLoaded?: Function }} slate the app's canvas:
@@ -64,6 +130,7 @@ export function mirrorLoadedOptions(facade, engine) {
 export async function loadSlateInSlices(slate, slateJson, { pause = null, now = () => Date.now(), budget = LOAD_SLICE.ms, size = LOAD_SLICE.notes, lineSize = LOAD_SLICE.lines, fit = true } = {}) {
   const pieces = loadPieces(slateJson, size, lineSize)
   const engine = slate?.v2 ?? slate
+  if (fit) frameBeforeLoad(engine, slateJson)
   if (pieces.length === 1 || typeof engine?.settleLoad !== 'function' || typeof engine?.loadJSON !== 'function' || typeof pause !== 'function') {
     if (!fit && typeof engine?.loadJSON === 'function') {
       // (json, preserve: replace what was on the canvas, skipZoom), then what the facade's own loadJSON does after it

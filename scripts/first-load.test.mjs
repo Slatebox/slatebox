@@ -14,7 +14,7 @@ import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/s
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
 import { PAINT_BUDGET, PAINT_PATHS, SHOWN_FOR, firstPaintOf, paintBudget, paintUrls, questionShows } from './public-paint-budget.mjs'
-import { BOOT_PATHS } from './boot-tbt-budget.mjs'
+import { BOOT_PATHS, budgetPaths } from './boot-tbt-budget.mjs'
 import { PAINT_BY_MS, bareCanvasReasons } from './bare-canvas-paint.mjs'
 import { linkedFontsCss } from './fonts-css-hash.mjs'
 
@@ -868,7 +868,9 @@ test('budget: / is one of the public pages both budgets check by default', () =>
   assert.deepEqual(paintUrls(['--origin', 'https://t.example', 'https://t.example/library/x']), [...PAINT_PATHS.map((path) => 'https://t.example' + path), 'https://t.example/library/x'])
   assert.deepEqual(paintUrls(['https://a.example/new']), ['https://a.example/new'])
   assert.deepEqual(paintUrls(['--origin']), [])
-  assert.match(readFileSync(new URL('./boot-tbt-budget.mjs', import.meta.url), 'utf8'), /for \(const path of paths\.length \? paths : BOOT_PATHS\)/)
+  assert.deepEqual(budgetPaths(['https://t.example']), { origin: 'https://t.example', paths: [...BOOT_PATHS] })
+  assert.deepEqual(budgetPaths(['https://t.example', '/new']).paths, ['/new'])
+  assert.match(readFileSync(new URL('./boot-tbt-budget.mjs', import.meta.url), 'utf8'), /const \{ origin, paths \} = budgetPaths\(argv, process\.env\)[\s\S]*for \(const path of paths\)/)
 })
 
 test('budget: it fails a page whose words wait for the app, sit under the splash, or wait behind a script', () => {

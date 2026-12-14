@@ -97,14 +97,21 @@ function dismissed(storage) {
 // view mode and Edit makes changes. It never promises an app that is not listed.
 // offerEdit: the slate shows Edit to this person (phoneCanvasMode offerEdit). A reader has no Edit, so the banner never
 // tells them to tap it (growth tick 64): editLine is then only the view-mode words, or null when the text says them.
+// editLines: the same words a line each, as the banner draws them. "Tap Edit" is always a line of its own, so the lines
+// that do not depend on Edit are the same for everyone: the server paints those on a phone before the app has loaded
+// (server/first-load/canvas-shell.mjs, canvas phone LCP 2026-12-14), and the app's own lines are then never larger.
+export const PHONE_VIEW_LINE = 'Slates open in view mode here.'
+export const PHONE_TAP_EDIT = 'Tap Edit to make changes.'
 export function phoneBanner({ settings, storage, offerEdit = true } = {}) {
   if (dismissed(storage)) return null
   const mobile = settings?.public?.mobile ?? {}
   const stores = STORES.map(({ key, label }) => ({ label, href: storeHref(mobile[key]) })).filter((store) => store.href)
-  const tapEdit = offerEdit ? 'Tap Edit to make changes.' : null
+  const tapEdit = offerEdit ? PHONE_TAP_EDIT : null
+  const editLines = [stores.length ? PHONE_VIEW_LINE : null, tapEdit].filter(Boolean)
   return {
-    text: stores.length ? 'Slatebox works best in the app.' : 'Slates open in view mode here.',
-    editLine: stores.length ? ['Slates open in view mode here.', tapEdit].filter(Boolean).join(' ') : tapEdit,
+    text: stores.length ? 'Slatebox works best in the app.' : PHONE_VIEW_LINE,
+    editLine: editLines.length ? editLines.join(' ') : null,
+    editLines,
     stores,
   }
 }
