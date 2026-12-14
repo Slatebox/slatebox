@@ -144,11 +144,11 @@ test('the shell frames the stop as the player\'s camera does (the engine\'s came
 test('the shell\'s script frames the area for the window before the first paint, and shows the title alone for a session', () => {
   const view = viewOf('?run=quick')
   const html = courseShellHtml(view)
-  const run = ({ w, h, token = null }) => {
+  const run = ({ w, h, token = null, key = 'Meteor.loginToken' }) => {
     const dom = new JSDOM(`<!doctype html><html><head></head><body>${html}</body></html>`, { runScripts: 'dangerously', url: 'https://app.slatebox.test/library/ai-literacy-at-work/play?run=quick', beforeParse(win) {
       Object.defineProperty(win, 'innerWidth', { value: w, configurable: true })
       Object.defineProperty(win, 'innerHeight', { value: h, configurable: true })
-      if (token) win.localStorage.setItem('Meteor.loginToken', token)
+      if (token) win.localStorage.setItem(key, token)
     } })
     return dom.window.document.getElementById(COURSE_SHELL_ID)
   }
@@ -165,6 +165,8 @@ test('the shell\'s script frames the area for the window before the first paint,
   // someone with a session may be resuming elsewhere: the course's title alone
   const resuming = run({ w: 412, h: 823, token: 'abc' })
   assert.equal(resuming.className, 'sb-only')
+  // a token kept under Meteor's key with a suffix (as new-shell.mjs reads it) is a session too
+  assert.equal(run({ w: 412, h: 823, token: 'abc', key: 'Meteor.loginToken:/:/app' }).className, 'sb-only')
   // ...unless the address names the stop (the player opens there too)
   const askedHtml = courseShellHtml(viewOf(`?step=${view.stopId}`))
   assert.match(askedHtml, /var asked=true/)

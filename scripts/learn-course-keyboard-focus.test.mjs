@@ -135,7 +135,7 @@ test('K5: the keyboard row waits for the stop\'s rest beat', () => {
 
 // ---- K3, K5, K6 in the presenter (jsdom, the real Camera) --------------------------------------------------------------
 
-async function stage(learn = {}) {
+async function stage(learn = {}, { start = null } = {}) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div></body></html>')
   const win = dom.window
   const doc = win.document
@@ -176,7 +176,7 @@ async function stage(learn = {}) {
   const steps = []
   const player = await mountLiveDeck({
     host, Slatebox, slateJSON: { options: { containerStyle: { backgroundColor: '#10231c' } }, nodes: [] }, deck: TOUR, name: SLATE.title,
-    onStep: (e) => steps.push(e), mode: 'learn',
+    onStep: (e) => steps.push(e), mode: 'learn', start,
     learn: { boards: SLATE.boards, attach, isMet: () => true, onAnswer: async () => true, ...learn },
   })
   return { doc, host, player, slate, said, steps, q: (sel) => host.querySelector(sel) }
@@ -210,6 +210,25 @@ test('K3: a board answered from the keyboard row keeps its notes out of the tab 
   await wait()
   assert.ok([...plain.host.querySelectorAll(`g[data-node-id^="${keyed.scope}:"]`)].every((g) => g.getAttribute('tabindex') === '0'))
   plain.player.destroy()
+})
+
+test('K3: a keyboard-answered board drawn later (the player names its first stop: boards drawn on demand) keeps its notes out of the tab order too', async () => {
+  // CourseSlatePlayer passes start, so only the first stop's boards are drawn at mount (course cold load, 2026-12-13);
+  // a board drawn when Next reaches its stop is the keyboard row's as much as one drawn at mount
+  const s = await stage({ keyAnswered: (spec) => keyAnswerable(spec?.model) }, { start: 0 })
+  const keyedStop = TOUR.steps.findIndex((st, i) => i > 0 && (st.gate?.component || st.boards?.[0]) && keyAnswerable(SLATE.boards.find((b) => b.id === (st.gate?.component || st.boards?.[0]))?.model))
+  assert.ok(keyedStop > 0, 'a keyboard-answered stop after the first')
+  const keyed = SLATE.boards.find((b) => b.id === (TOUR.steps[keyedStop].gate?.component || TOUR.steps[keyedStop].boards?.[0]))
+  const notesOf = () => [...s.host.querySelectorAll(`g[data-node-id^="${keyed.scope}:"]`)]
+  assert.equal(notesOf().length, 0, 'not drawn before its stop')
+  await s.player.goTo(keyedStop, { instant: true })
+  await wait()
+  assert.ok(notesOf().length > 0, 'drawn on the way to its stop')
+  for (const g of notesOf()) {
+    assert.equal(g.getAttribute('tabindex'), '-1', `${g.getAttribute('data-node-id')}: not a Tab stop that only selects`)
+    assert.equal(g.querySelector('a').getAttribute('tabindex'), '0', 'a link the note holds stays in reach')
+  }
+  s.player.destroy()
 })
 
 test('K3: the engine\'s editor words are never said in learn mode', async () => {

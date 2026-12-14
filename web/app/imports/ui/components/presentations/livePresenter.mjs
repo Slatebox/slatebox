@@ -984,9 +984,11 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   // leave the tab order (a link a note holds stays). Enter on such a note only selected it ("Node selected: …") and
   // never answered (TEST keyboard walk K3, 2026-12-06); the row above the stop is the keyboard's way to answer.
   const keyedBy = (spec) => {
-    try { return Boolean(spec?.id) && boards.has(String(spec.id)) && Boolean(keyAnswered(spec)) } catch { return false /* the board keeps its notes in reach */ }
+    try { return Boolean(spec?.id) && Boolean(keyAnswered(spec)) } catch { return false /* the board keeps its notes in reach */ }
   }
-  const keyed = new Set(typeof keyAnswered === 'function' ? specs.filter(keyedBy).map((spec) => String(spec.id)) : [])
+  // (asked of the board when it is drawn, not at mount: a board drawn on demand, after the first stop, is keyed too)
+  const keyedIds = new Set(typeof keyAnswered === 'function' ? specs.filter(keyedBy).map((spec) => String(spec.id)) : [])
+  const keyed = { has: (id) => keyedIds.has(String(id)) && boards.has(String(id)) }
 
   // A learner's move or words on a board: only the current stop's board takes them (the rest are view-only anyway).
   async function answer(id, model, change) {
