@@ -491,11 +491,11 @@ export const TOGETHER_CARD_STEP_LABELS = Object.freeze({
 })
 
 // Side steps too (agent-slate-share-loop, 2026-12-14): sharing a slate an outside agent made. PROD, 7 days: agents made 21
-// slates and their owners hand-edited 13, yet 0 were shared. Each is counted for the slate's owner once per slate (the
-// store that says "first time" keeps it: server/mcp/share-offers.mjs, adoption-core.mjs), every slate counts, an account
-// from before the funnel too. Kinds:
-//   agent-slate-share-offered: an MCP result asked the agent to offer the team a way in; 'invite' (it holds
-//     slates:share and can make the link) or 'share' (it points the person to Share).
+// slates and their owners hand-edited 13, yet 0 were shared. Each is counted once per slate (the store that says "first
+// time" keeps it: server/mcp/share-offers.mjs, adoption-core.mjs), every slate counts, an account from before the funnel
+// too. The offer is counted for the account the agent works for, the link and the teammate for the slate's owner. Kinds:
+//   agent-slate-share-offered: an MCP result on a slate the agent made or changed asked it to offer the team a way in;
+//     'invite' (it holds slates:share and can make the link) or 'share' (it points the person to Share).
 //   agent-slate-link-copied: the owner copied ('copy') or sent ('send') the edit link from "Made by <agent> for you".
 //   agent-slate-teammate-joined: someone else first opened the agent-made slate on the canvas: 'member' or 'guest'.
 // No ids, no names, no slate content.
@@ -506,7 +506,7 @@ export const AGENT_SLATE_KINDS = Object.freeze({
   'agent-slate-teammate-joined': Object.freeze(['member', 'guest']),
 })
 export const AGENT_SLATE_STEP_LABELS = Object.freeze({
-  'agent-slate-share-offered': 'An agent was asked to offer the team a way onto a slate it made',
+  'agent-slate-share-offered': 'An agent was asked to offer the team a way onto a slate it made or changed',
   'agent-slate-link-copied': 'Copied or sent the edit link of a slate an agent made',
   'agent-slate-teammate-joined': 'Someone else joined a slate an agent made',
 })
