@@ -19,6 +19,7 @@
 //     never move, the new ones move down past them.
 //
 // Pure: a plan in, a plan out. The input is not changed.
+import { notePos } from 'slateboxjs/operations'
 import { DEFAULT_FONT, TEXT, wrapLines, textArea } from '../../imports/api/common/architecture/geometry.mjs'
 
 /** The engine's vertical padding around a note's words (Node.ts fitHeightToText). */
@@ -56,7 +57,8 @@ export function heightForWords(text, { width, shape = 'rectangle', fontSize = DE
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 const boxOfNode = (node) => {
   const o = node?.options || {}
-  const x = Number(o.xPos ?? o.x), y = Number(o.yPos ?? o.y), width = Number(o.width), height = Number(o.height)
+  const { x, y } = notePos(o)
+  const width = Number(o.width), height = Number(o.height)
   return [x, y, width, height].every(Number.isFinite) && width > 0 && height > 0 ? { x, y, width, height } : null
 }
 

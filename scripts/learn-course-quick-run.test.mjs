@@ -23,6 +23,7 @@ import {
   QUICK_LIMITS, QUICK_WORDS, asksQuick, deriveQuick, fullCoursePath, markedQuick, offersQuick, quickFirst, quickRun, quickRunPath, quickRunUrl, quickStopCount, quickSteps, quickTour, wantsQuick, withQuick,
 } from '../web/app/imports/api/common/learn/course-quick.mjs'
 import { quickTeachProblems, taughtQuick } from '../web/app/imports/api/common/learn/course-quick-teach.mjs'
+import { openingFirst } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { courseSaver, savePoint } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { claimAction, componentGate, finaleFill, finaleJump, slateShareOf, stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
@@ -131,8 +132,63 @@ test('the quality gate: every library course\'s quick run plays 15 screens or fe
     assert.equal(item.id, 'quick-screens')
     assert.equal(item.severity, 'error', `${entry.slug}: a marked run keeps within it`)
     assert.equal(item.pass, true, `${entry.slug}: ${item.detail}`)
-    assert.equal(item.detail, `${quickTour(c.tour, entry.script).steps.length} screens in the quick run.`)
+    // counted as the player plays it: its warm-up board first (openingFirst, borrowed from the full course; edges E5)
+    assert.equal(item.detail, `${openingFirst(quickTour(c.tour, entry.script), { from: c.tour }).steps.length} screens in the quick run.`)
   }
+})
+
+// Edges E5 (2026-12-14): the gate counted the quick run's cut (quickTour) while the player plays the run with the full
+// course's warm-up board in front of it when the run has none of its own (CourseSlatePlayer: openingFirst). A run the
+// gate passed at 15 screens played 16. User-built courses are measured the same way: the builder's readiness passes
+// the compiled course, and publish passes it as quickCompiled.
+test('quick-screens counts the run as the player plays it, its borrowed warm-up board included', () => {
+  const stop = (id, kind, extra = {}) => ({ id, kind, slate: 's1', ...extra })
+  const exhibits = Array.from({ length: 20 }, (_, i) => `x${i + 1}`)
+  const script = (quick) => ({
+    steps: [{ id: 'ch-open', kind: 'chapter' }, { id: 'w', kind: 'spectrum' }, ...exhibits.map((id) => ({ id, kind: 'exhibit' })), { id: 'f', kind: 'finale' }]
+      .map((s) => (quick.includes(s.id) ? { ...s, quick: true } : s)),
+  })
+  // the full course opens on the cover, its chapter and a soft warm-up board ("where do you stand?"); its quick run
+  // marks the chapter and exhibits only, so it borrows that board
+  const compiled = {
+    tour: {
+      steps: [stop('~overview', 'overview'), stop('ch-open', 'chapter'), stop('w', 'spectrum', { boards: ['b-w'], gate: { component: 'b-w', soft: true } }),
+        ...exhibits.map((id) => stop(id, 'exhibit')), stop('f', 'finale')],
+    },
+  }
+  const at = (n) => script(['ch-open', ...exhibits.slice(0, n - 1)])
+  const played = (marked) => openingFirst(quickTour({ ...compiled.tour, quick: markedQuick(marked) }, marked), { from: compiled.tour })
+  // 13 quick steps: the cover, 13, the finale and the borrowed board play 16 screens (the cut alone counts 15)
+  const thirteen = at(13)
+  assert.equal(quickTour({ ...compiled.tour, quick: markedQuick(thirteen) }, thirteen).steps.length, 15)
+  assert.equal(played(thirteen).steps.length, 16)
+  assert.equal(played(thirteen).steps[0].id, 'w', 'the player opens the run on the borrowed board')
+  const over = quickScreensItem(thirteen, { compiled })
+  assert.equal(over.detail, '16 screens in the quick run.')
+  assert.equal(over.pass, false)
+  assert.equal(over.severity, 'error')
+  // 12 quick steps: 15 screens as played, at the limit
+  const twelve = quickScreensItem(at(12), { compiled })
+  assert.equal(twelve.detail, '15 screens in the quick run.')
+  assert.equal(twelve.pass, true)
+  // a run that opens on a board of its own borrows nothing: counted as cut
+  const own = script(['ch-open', 'w', ...exhibits.slice(0, 11)])
+  assert.equal(quickScreensItem(own, { compiled }).detail, '15 screens in the quick run.')
+  // courseQuality passes the compiled course through, as the builder's readiness gives it, and as publish gives it for
+  // the count alone (quickCompiled)
+  for (const input of [{ compiled }, { quickCompiled: compiled }]) {
+    const found = courseQuality({ script: thirteen, minutes: 30, ...input }).items.find((i) => i.id === 'quick-screens')
+    assert.equal(found.detail, '16 screens in the quick run.', JSON.stringify(Object.keys(input)))
+    assert.equal(found.pass, false)
+  }
+})
+
+test('publish counts a user-built course\'s quick run on the compiled course, compiled once', () => {
+  const source = read('web/app/server/learn/public-publish.mjs')
+  assert.match(source, /const played = playedCourse\(entry\)\n\s*const quality = courseQuality\(\{[\s\S]*?quickCompiled: played,\n\s*\}\)/)
+  assert.match(source, /compiled = played \|\| compiledCourse\(packed\)/)
+  assert.match(source, /producerKinds: BUILDER_KINDS, quickCompiled: playedCourse\(entry\),/)
+  assert.match(read('web/app/server/learn/public-builder.mjs'), /producerKinds: BUILDER_KINDS, compiled: final\.compiled,/)
 })
 
 test('quick-screens fails a run of 12 stops whose two badge checks ask 3 questions each, which quick-run alone let through', () => {

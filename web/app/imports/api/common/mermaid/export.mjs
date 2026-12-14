@@ -3,6 +3,7 @@
 // holds (a frame, a lane) becomes a subgraph of them; a workshop's lanes and cards become
 // subgraphs of cards; a mind map that is a tree becomes a mindmap; a launch plan can be a Gantt
 // chart; and any slate can be written as a class, state or ER diagram (export-kinds.mjs). Export needs no renderer: this is plain text work, safe on the server and the client.
+import { notePos } from 'slateboxjs/operations'
 import { MermaidError } from './parse.mjs'
 import { encodeLabel, idNamer, quoted } from './text.mjs'
 import { canonicalGraph, writeCanonical } from './canonical.mjs'
@@ -59,7 +60,7 @@ function shapeOf(options) {
 }
 
 const num = (value, fallback) => (Number.isFinite(Number(value)) ? Number(value) : fallback)
-const boxOf = (o) => ({ x: num(o.xPos ?? o.x, 0), y: num(o.yPos ?? o.y, 0), width: num(o.width, 120), height: num(o.height, 80) })
+const boxOf = (o) => ({ ...notePos(o, 0), width: num(o.width, 120), height: num(o.height, 80) })
 const isFreeEnd = (a) => Boolean(a.targetPoint) || `${a.childId ?? ''}`.startsWith('__free_')
 const COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 

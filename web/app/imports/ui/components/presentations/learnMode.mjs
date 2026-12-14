@@ -15,6 +15,7 @@
 //     Back from a stop's first beat lands on the previous stop's rest (never its approach played backward). Skip
 //     (Shift+ArrowRight, the "Skip to the question" chip) goes straight to the rest, or on to the next stop's rest.
 
+import { swipeMove } from './presentationSteps.mjs'
 /** The words the learner sees and hears (US spelling; "agent", never "AI"). */
 export const LEARN_WORDS = Object.freeze({
   next: 'Next',
@@ -267,6 +268,19 @@ export function matteRect(box, shown, view, pad = 16, others = []) {
 
 /** Whether a pointer that went down at `from` and is now at `to` is a pan (not a tap): past 8 screen pixels. */
 export const isDrag = (from, to) => Boolean(from && to && Math.hypot(to.x - from.x, to.y - from.y) > 8)
+
+/**
+ * A swipe across a course stop by touch (fun P2-3, the course half): 'next' for a swipe to the left, 'back' for one to
+ * the right (presentationSteps.mjs swipeMove: more than 60 px across, less than 40 up or down), else null. Only on a
+ * stop with no board: a board's chips are dragged and its columns answered there. Never on a stop the learner explores
+ * by panning (a deep room's `explore`), never from a board, a chip, a link or a field (`gesture.held`), never with a
+ * second finger down (a pinch: `gesture.multi`). Next still holds at a gate, so a swipe never skips a question.
+ */
+export function courseSwipe(gesture, to, step) {
+  if (!gesture || gesture.held || gesture.chip || gesture.multi || !step || step.explore || stopBoards(step).length) return null
+  const move = swipeMove(gesture, to)
+  return move === 'prev' ? 'back' : move
+}
 
 /** A touch tap's side of the stage: the right third goes on, the left third goes back, the middle does nothing. */
 export function tapSide(x, width) {

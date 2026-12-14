@@ -15,6 +15,7 @@
 //     lying on another (an icon on its note, words on a panel) moves with the note it lies on, as it was drawn.
 //
 // Pure apart from the injected `apply` (applyPlanToJSON on a copy of the slate): a plan in, a plan out.
+import { notePos } from 'slateboxjs/operations'
 import { ECOSYSTEM_PAGE_ID } from '../../imports/api/common/welcome-ecosystem.mjs'
 
 /** The space kept between two notes of one drawing that were drawn over each other. */
@@ -25,7 +26,7 @@ const MAX_SCALE = 2
 const idOf = (node) => node?.options?.id ?? node?.id
 const boxOf = (node) => {
   const o = node?.options || {}
-  const box = { x: Number(o.xPos ?? o.x), y: Number(o.yPos ?? o.y), width: Number(o.width) || 0, height: Number(o.height) || 0 }
+  const box = { ...notePos(o), width: Number(o.width) || 0, height: Number(o.height) || 0 }
   return [box.x, box.y].every(Number.isFinite) && box.width > 0 && box.height > 0 ? box : null
 }
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height

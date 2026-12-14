@@ -759,7 +759,10 @@ export function quickScreensItem(script, { compiled = null, path = [], eraCheckQ
   const ids = marked || !measured ? quickSteps(script) : taughtQuick(compiled, { script, path }).ids
   if (!ids.length) return { id: 'quick-screens', label, pass: true, severity, detail: 'No quick run to count.' }
   const byId = new Map(steps.map((s) => [s.id, s]))
-  const tour = measured ? quickTour({ ...compiled.tour, quick: ids }, script) : null
+  // the run as the player plays it (CourseSlatePlayer: openingFirst, borrowing the full course's warm-up board when
+  // the run has none of its own in its opening), so a run that "passes at 15" never plays 16 (edges E5)
+  const cut = measured ? quickTour({ ...compiled.tour, quick: ids }, script) : null
+  const tour = cut ? openingFirst(cut, { from: compiled.tour }) : null
   const finale = steps.some((s) => s.kind === 'finale') ? 1 : 0
   const screensOf = (id) => {
     const step = byId.get(id)
@@ -847,6 +850,8 @@ export function openingBeatItem(compiled, { script = null, severity = 'error' } 
  *   now               Date or ms (the checks' clock; verifiedAt must be within 24 hours of it)
  *   compiled          the course compiled (compileCourse): its tour is measured by the canvas items (journeyItems)
  *                     and by teach-before-test (teachItem)
+ *   quickCompiled     the course compiled, for the quick run's screen count only (quickScreensItem), when `compiled`
+ *                     is not given: publish passes it, so a user-built course's run is counted as the player plays it
  *   path              the course's path steps when they hold facts (a library course's): teach-before-test reads them
  *   config            { reputable, shorteners, spamHosts, domainAllowlist, imageHosts } to override the lists here
  *                     (imageHosts: the hosts of the app's own image store; a hero image elsewhere fails 'links')
@@ -924,7 +929,7 @@ export function courseQuality(input = {}) {
   // a quick run of 12 stops or fewer for every course over 20 steps (2026-12-10: 77 starts, 0 completions), taught first too
   items.push(quickItem(script, { compiled: input.compiled || null, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [], eraCheckQuestions }))
   // and 15 screens or fewer as played, a badge check's questions each counted (edges A12: 12 stops played 12 to 15 screens)
-  items.push(quickScreensItem(script, { compiled: input.compiled || null, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [], eraCheckQuestions }))
+  items.push(quickScreensItem(script, { compiled: input.compiled || input.quickCompiled || null, path: Array.isArray(input.path) ? input.path : Array.isArray(course?.steps) ? course.steps : [], eraCheckQuestions }))
 
   // artifacts per exhibit and cites
   const bareExhibits = ofKind('exhibit').filter((step) => !Array.isArray(step.artifacts) || step.artifacts.length < 1)

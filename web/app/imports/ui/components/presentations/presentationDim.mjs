@@ -7,6 +7,7 @@
 //   as a comparison's row heading beside its cells.
 // Both the live stage (livePresenter.mjs) and the SVG player (BasePresent.jsx) use it.
 
+import { notePos } from 'slateboxjs/operations'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 
 const EDGE = 1
@@ -151,7 +152,7 @@ export function slateNoteBoxes(nodes, { background = null } = {}) {
     const o = node?.options || {}
     if (o.id == null) return
     const id = String(o.id)
-    boxes.set(id, { x: Number(o.xPos ?? o.x), y: Number(o.yPos ?? o.y), width: Number(o.width), height: Number(o.height) })
+    boxes.set(id, { ...notePos(o), width: Number(o.width), height: Number(o.height) })
     const text = String(o.text ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
     if (text && Number(o.fontSize) > 0) words.set(id, { text, font: Number(o.fontSize) })
     if (isLabelNote(o)) labels.add(id)

@@ -19,7 +19,7 @@ import { JSDOM } from 'jsdom'
 import { Camera } from 'slateboxjs'
 import 'slateboxjs/workshops/behaviour'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
-import { LEARN_WORDS, backMove, exploreLimits, matteRect, gateOpen, gateWords, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
+import { LEARN_WORDS, backMove, courseSwipe, exploreLimits, matteRect, gateOpen, gateWords, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 import { compileCourse, forClient } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { presentScenario } from './fixtures/present-mode-scenario.mjs'
@@ -419,6 +419,86 @@ test('a touch tap on the canvas: the right third goes on, the left third goes ba
   await wait(5)
   assert.equal(s.player.paused(), false, 'a wheel over the controls is not exploring')
   s.player.destroy()
+})
+
+// Fun P2-3 (2026-12-14, the course half): neither player swiped on a phone. On a stop with no board, a swipe across the
+// stage by touch is Next (to the left) or Back (to the right); its own pan never leaves the path paused. A swipe from a
+// board, on a stop that has one, on a stop the learner explores, or with two fingers, is not.
+test('a touch swipe on a stop with no board moves on or back; never on a board, an explore stop or a pinch', async () => {
+  const s = await stage({ learn: { isMet: () => true } })
+  const plain = (i) => i >= 0 && i < TOUR.steps.length - 1 && !stopBoards(TOUR.steps[i]).length && !TOUR.steps[i].explore
+  const at = TOUR.steps.findIndex((step, i) => i > 0 && plain(i) && plain(i + 1) && plain(i - 1))
+  assert.ok(at > 0, 'three board-less stops in a row')
+  await s.player.goTo(at, { instant: true })
+  const root = s.q('.sbp-host')
+  let id = 0
+  const pointer = (type, x, y, pid, target) => {
+    const event = new s.win.MouseEvent(type, { clientX: x, clientY: y, bubbles: true })
+    Object.defineProperty(event, 'pointerType', { value: 'touch' })
+    Object.defineProperty(event, 'pointerId', { value: pid })
+    target.dispatchEvent(event)
+  }
+  const swipe = (dx, dy = 0, target = root) => {
+    const pid = ++id
+    pointer('pointerdown', 700, 400, pid, target)
+    pointer('pointermove', 700 + dx / 2, 400 + dy / 2, pid, target)
+    pointer('pointerup', 700 + dx, 400 + dy, pid, target)
+  }
+  swipe(-120)
+  await wait(5)
+  assert.equal(s.player.index(), at + 1, 'a swipe to the left is Next')
+  assert.equal(s.player.paused(), false, 'its own pan never leaves the path paused')
+  swipe(120)
+  await wait(5)
+  assert.equal(s.player.index(), at, 'a swipe to the right is Back (not a resume of its own pause)')
+  assert.equal(s.player.paused(), false)
+  // too short, or too steep: a pan that explores, not a swipe
+  swipe(-50)
+  await wait(5)
+  assert.equal(s.player.index(), at)
+  swipe(-120, 60)
+  await wait(5)
+  assert.equal(s.player.index(), at)
+  assert.equal(s.player.paused(), true, 'a steep drag still explores')
+  await s.player.goTo(at, { instant: true })
+  // two fingers (a pinch) never step
+  pointer('pointerdown', 700, 400, 91, root)
+  pointer('pointerdown', 900, 400, 92, root)
+  pointer('pointermove', 560, 400, 91, root)
+  pointer('pointerup', 560, 400, 92, root)
+  pointer('pointerup', 560, 400, 91, root)
+  await wait(5)
+  assert.equal(s.player.index(), at, 'a pinch zooms, never steps')
+  // a stop with a board: the board's own drags, never a swipe
+  await s.player.goTo(firstGate, { instant: true })
+  swipe(-120)
+  await wait(5)
+  assert.equal(s.player.index(), firstGate, 'a swipe on a stop with a board does not advance')
+  // a stop the learner explores by panning
+  const explore = TOUR.steps.findIndex((step) => step.explore && !stopBoards(step).length)
+  if (explore >= 0) {
+    await s.player.goTo(explore, { instant: true })
+    swipe(-120)
+    await wait(5)
+    assert.equal(s.player.index(), explore, 'a swipe in a room the learner explores pans it')
+  }
+  s.player.destroy()
+})
+
+test('courseSwipe: a stop with no board, 60 px across and under 40 up or down, never held, explored or pinched', () => {
+  const plain = { id: 'x', kind: 'exhibit' }
+  const from = { x: 500, y: 400 }
+  assert.equal(courseSwipe(from, { x: 400, y: 410 }, plain), 'next')
+  assert.equal(courseSwipe(from, { x: 600, y: 390 }, plain), 'back')
+  assert.equal(courseSwipe(from, { x: 450, y: 400 }, plain), null)
+  assert.equal(courseSwipe(from, { x: 400, y: 450 }, plain), null)
+  assert.equal(courseSwipe({ ...from, held: true }, { x: 400, y: 400 }, plain), null)
+  assert.equal(courseSwipe({ ...from, chip: true }, { x: 400, y: 400 }, plain), null)
+  assert.equal(courseSwipe({ ...from, multi: true }, { x: 400, y: 400 }, plain), null)
+  assert.equal(courseSwipe(from, { x: 400, y: 400 }, { ...plain, explore: { box: {} } }), null)
+  assert.equal(courseSwipe(from, { x: 400, y: 400 }, { ...plain, boards: ['b1'] }), null)
+  assert.equal(courseSwipe(from, { x: 400, y: 400 }, { ...plain, gate: { component: 'b1', soft: true } }), null)
+  assert.equal(courseSwipe(null, { x: 400, y: 400 }, plain), null)
 })
 
 test('screen reader: each stop is said with its place and title; a gated stop says its question; controls are labelled buttons', async () => {

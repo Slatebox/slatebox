@@ -2,6 +2,7 @@
 // (connect_nodes), the same plans an agent or the canvas conversation sends. The engine's
 // applier draws them, so an import is an ordinary edit: saved by the save core, sent to everyone
 // on the slate, and readable afterwards. Plans keep to the public limits (50 operations each).
+import { notePos } from 'slateboxjs/operations'
 import { labelSize, layoutDiagram, layoutMindMap, noteSize } from './layout.mjs'
 import { syncModelPlans } from './sync.mjs'
 import { boardOfChart } from './boards.mjs'
@@ -629,7 +630,7 @@ export function importOrigin(nodes = []) {
   const boxes = nodes
     .map((node) => node?.options)
     .filter(Boolean)
-    .map((o) => ({ x: Number(o.xPos ?? o.x ?? 0), y: Number(o.yPos ?? o.y ?? 0), w: Number(o.width ?? 120), h: Number(o.height ?? 80) }))
+    .map((o) => ({ ...notePos(o, 0), w: Number(o.width ?? 120), h: Number(o.height ?? 80) }))
     .filter((b) => [b.x, b.y, b.w, b.h].every(Number.isFinite))
   if (!boxes.length) return { x: 5000, y: 5000 }
   const right = Math.max(...boxes.map((b) => b.x + b.w))

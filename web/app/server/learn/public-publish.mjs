@@ -167,6 +167,18 @@ export function learnerText(entry) {
 
 /** The knowledge checks' question counts, by path step: what the gate's "3 or more questions" reads. */
 export const eraCheckQuestionsOf = (entry) => Object.fromEntries((entry?.steps || []).filter((step) => step.kind === 'check').map((step) => [step.stepId, (step.questions || []).length]))
+/**
+ * The course compiled as publish compiles it (course-pack.mjs compiledCourse), for the quality gate's quick-run count
+ * (course-quality.mjs quickScreensItem: the run as the player plays it, its borrowed warm-up board counted), or null
+ * when it does not compile: publish refuses that with its own words.
+ */
+export const playedCourse = (entry) => {
+  try {
+    return compiledCourse({ ...entry, slug: entry?.slug || 'draft' })
+  } catch {
+    return null
+  }
+}
 /** What each knowledge check's questions play, for the quality gate's interaction items: { [stepId]: [{ type, teaches? }] }. */
 export const eraCheckKindsOf = (entry) => Object.fromEntries((entry?.steps || []).filter((step) => step.kind === 'check').map((step) => [step.stepId, (step.questions || []).map((q) => ({ type: q?.type, ...(q?.teaches && { teaches: q.teaches }) }))]))
 
@@ -273,9 +285,11 @@ export function createPublicCoursePublisher(deps) {
     const sensitive = [...new Set([...(draft.policy?.sensitive || []), ...(verdict.sensitive || [])])]
     const ownCourses = (await signaturesOf({ kind: 'course', origin: 'user', authorId: principal.userId, status: { $in: ['published', 'hidden'] } })).filter((row) => row.id !== existing?._id)
     const otherCourses = await signaturesOf({ kind: 'course', origin: 'user', status: 'published', authorId: { $ne: principal.userId } })
+    // the course compiled once, before the gate: its quick run is counted as the player plays it (edges E5)
+    const played = playedCourse(entry)
     const quality = courseQuality({
       script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), eraCheckKinds: eraCheckKindsOf(entry), sensitive,
-      rubric: draft.rubric || null, ownCourses, otherCourses, now: nowMs, producerKinds: BUILDER_KINDS,
+      rubric: draft.rubric || null, ownCourses, otherCourses, now: nowMs, producerKinds: BUILDER_KINDS, quickCompiled: played,
     })
     const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
     // the bar is for the catalog only: a course under it publishes link only (and waits for review when asked for the
@@ -305,7 +319,7 @@ export function createPublicCoursePublisher(deps) {
     const slugBase = existing?.slug
     try {
       const packed = { ...entry, slug: slugBase || 'draft' }
-      compiled = compiledCourse(packed)
+      compiled = played || compiledCourse(packed)
       // the quick run the compiler picked (course-quick.mjs), kept as data on the script's steps too (quick: true)
       pack = coursePackContent({ ...packed, script: withQuick(packed.script, compiled.tour?.quick || []) })
     } catch (error) {
@@ -472,7 +486,7 @@ export function createPublicCoursePublisher(deps) {
     const otherCourses = await signaturesOf({ kind: 'course', origin: 'user', status: 'published', authorId: { $ne: principal.userId } })
     const quality = courseQuality({
       script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), eraCheckKinds: eraCheckKindsOf(entry), sensitive,
-      rubric: draft.rubric || null, ownCourses, otherCourses, now: now(), producerKinds: BUILDER_KINDS,
+      rubric: draft.rubric || null, ownCourses, otherCourses, now: now(), producerKinds: BUILDER_KINDS, quickCompiled: playedCourse(entry),
     })
     // a review of an older course: publish reviews it again first (one agent call); here it is a warning, not a pass
     if (draft.rubric?.stale) add('rubric_current', 'The quality review has seen your latest changes', false, { severity: 'warn', detail: 'The course changed after its quality review. Publish reviews it again first, using some of the build\'s agent time.', fixHint: 'Nothing to do: publish runs the review again. Its scores must still pass.' })

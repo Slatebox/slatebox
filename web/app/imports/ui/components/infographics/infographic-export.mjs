@@ -11,6 +11,7 @@
 //     painted in (the PPTX writer's svgBlip and its PNG fallback).
 //   exportNameOf / CANVA_LABELS: file names and the words the menu uses.
 // Pure: no Meteor, no engine import.
+import { notePos } from 'slateboxjs/operations'
 import { FRAME_PRESETS, LEGACY_RECORD_VERSION, SLATE_KEY, RECORD_VERSION } from '../../../api/common/infographics/contract.mjs'
 
 /** What the menu and the Canva hand-off call each target. "as a graphic" is never called editable. */
@@ -42,7 +43,7 @@ export function recordOf(slate) {
 }
 
 const noteOptions = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : []).map((n) => n?.options).filter(Boolean)
-const boxOf = (o) => ({ x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) || 0, width: Number(o.width) || 0, height: Number(o.height) || 0 })
+const boxOf = (o) => ({ ...notePos(o, 0), width: Number(o.width) || 0, height: Number(o.height) || 0 })
 
 const meets = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 const union = (boxes) => {

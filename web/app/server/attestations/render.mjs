@@ -3,6 +3,7 @@
 // server-side SVG uses (server/common/render-svg.mjs: no environment, a time limit, a small heap),
 // and a PDF made with pdf-lib. The SVG names no outside address (a picture note is drawn as a
 // labelled box; only data: pictures are drawn), so drawing it reaches no network.
+import { notePos } from 'slateboxjs/operations'
 import getBounds from 'svg-path-bounds'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
@@ -35,8 +36,7 @@ const SHAPES = {
 
 function boxOf(node) {
   const o = node?.options || {}
-  const x = num(o.xPos ?? o.x)
-  const y = num(o.yPos ?? o.y)
+  const { x, y } = notePos(o, 0)
   const width = Math.max(1, num(o.width, 120))
   const height = Math.max(1, num(o.height, 80))
   return { x, y, width, height }

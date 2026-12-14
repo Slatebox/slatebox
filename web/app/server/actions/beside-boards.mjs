@@ -16,6 +16,7 @@
 // drawing that reaches onto it lands right of the page, past anything drawn there before (pageAreas).
 //
 // Pure apart from the injected `apply` (applyPlanToJSON on a copy of the slate): a plan in, a plan out.
+import { notePos } from 'slateboxjs/operations'
 import { BOARD_GAP, boardBoxes, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { boardRoom } from '../board-room.mjs'
 import { boardChromeBox } from 'slateboxjs/workshops/model'
@@ -30,7 +31,7 @@ const overlaps = (a, b, gap = 0) =>
 const idOf = (node) => node?.options?.id ?? node?.id
 const boxOf = (node) => {
   const o = node?.options || {}
-  const box = { x: Number(o.xPos ?? o.x), y: Number(o.yPos ?? o.y), width: Number(o.width) || 0, height: Number(o.height) || 0 }
+  const box = { ...notePos(o), width: Number(o.width) || 0, height: Number(o.height) || 0 }
   return [box.x, box.y].every(Number.isFinite) ? box : null
 }
 

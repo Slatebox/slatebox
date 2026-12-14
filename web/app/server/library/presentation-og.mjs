@@ -9,6 +9,7 @@
 // person's, or one changed since its still) gets a cover drawn from the deck: its slate's own background, the shapes
 // its first step shows drawn as they sit, and the same title band. Words are drawn as paths in the app's own faces
 // (course-og.mjs textPath), so the PNG renderer needs no font. Kept once per published version.
+import { notePos } from 'slateboxjs/operations'
 import { createHash } from 'node:crypto'
 import { OG_SIZE, loadFaces, measure, textPath, wrapTitle } from '../learn/course-og.mjs'
 
@@ -129,7 +130,7 @@ export function presentationCard(item, content) {
   const shapes = []
   for (const node of firstStepNodes(content)) {
     const o = node?.options || {}
-    const box = { x: Number(o.xPos ?? o.x), y: Number(o.yPos ?? o.y), width: Number(o.width), height: Number(o.height) }
+    const box = { ...notePos(o), width: Number(o.width), height: Number(o.height) }
     if (![box.x, box.y, box.width, box.height].every(Number.isFinite) || box.width <= 0 || box.height <= 0) continue
     const fill = hex(o.backgroundColor, null)
     const opacity = Number.isFinite(Number(o.opacity)) ? Math.max(0, Math.min(1, Number(o.opacity))) : 1

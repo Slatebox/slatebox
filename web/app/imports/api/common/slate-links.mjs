@@ -8,6 +8,8 @@
 // (options.up = { shareId }) and what level it is (options.level, e.g. 'Containers'); Living
 // architecture sets both, people set the parent in the slate's settings.
 
+import { notePos } from 'slateboxjs/operations'
+
 export const CLOUD_ORIGINS = Object.freeze(['https://app.slatebox.com', 'https://test.slatebox.com'])
 
 /** At most this many steps up a trail (server and client alike). */
@@ -78,7 +80,7 @@ export function childLinksOf(nodes, origins = [], { exclude = [] } = {}) {
     const o = n?.options || n || {}
     const to = slateLinkOf(o.link, origins)
     if (!to || skip.has(to.shareId)) continue
-    rows.push({ noteId: o.id, shareId: to.shareId, text: linkText(o.text), y: Number(o.yPos ?? o.y) || 0, x: Number(o.xPos ?? o.x) || 0 })
+    rows.push({ noteId: o.id, shareId: to.shareId, text: linkText(o.text), ...notePos(o, 0) })
   }
   rows.sort((a, b) => a.y - b.y || a.x - b.x)
   const seen = new Set()
