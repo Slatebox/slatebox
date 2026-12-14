@@ -55,7 +55,9 @@ test("with it, a flight changes the step's dims once the camera lands; the step'
 test("the library's live slate (and its full view) attaches it before the slate loads; a view-only canvas only while view-only", () => {
   const lib = read('imports/ui/components/library/LibraryLiveSlate.jsx')
   assert.ok(lib.indexOf('gpu = await composeCamera(slate') > 0)
-  assert.ok(lib.indexOf('gpu = await composeCamera(slate') < lib.indexOf('await slate.loadJSON(notesOnly'))
+  // the slate loads in slices since boot TBT (2026-12-14): the camera is still attached before the first piece
+  assert.ok(lib.indexOf('await loadSlateInSlices(slate, notesOnly') > 0)
+  assert.ok(lib.indexOf('gpu = await composeCamera(slate') < lib.indexOf('await loadSlateInSlices(slate, notesOnly'))
   assert.match(lib, /gpu\?\.destroy\(\)[\s\S]{0,80}slate\?\.destroy\?\.\(\)/)
   const canvas = read('imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /if \(!cullEngine \|\| !viewOnly\) return undefined\n\s+let gone = false\n\s+let gpu = null\n\s+composeCamera\(cullEngine/)

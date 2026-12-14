@@ -11,11 +11,13 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
-import { LIVE_SLATE_WORDS, liveSlateTakesTouches, viewerSlate } from './librarySlateModel.mjs'
+import { LIVE_SLATE_SLICE, LIVE_SLATE_WORDS, liveSlateTakesTouches, viewerSlate } from './librarySlateModel.mjs'
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import { composeCamera } from '../../common/gpuCamera.mjs'
 import { frameRegion } from './previewFrame.mjs'
+import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
+import { browserPause, runInSlices } from '../../../api/client/boot-slices.mjs'
 
 /** Every focusable thing the engine drew, out of the tab order (a focused note would scroll the page under the canvas). */
 function unfocusable(root) {
@@ -51,7 +53,9 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
     const doc = host.ownerDocument
     const canvas = doc.createElement('div')
     canvas.id = `sb-library-live-${Math.random().toString(36).slice(2, 10)}`
-    Object.assign(canvas.style, { position: 'absolute', inset: '0' })
+    // hidden while it draws in slices (laid out, so the engine measures its notes): the page shows the slate once, framed,
+    // as the one-task load showed it, never a half-drawn slate at 100% between slices (a larger paint than the framed one)
+    Object.assign(canvas.style, { position: 'absolute', inset: '0', visibility: 'hidden' })
     host.appendChild(canvas)
     setState('drawing')
     ;(async () => {
@@ -76,13 +80,22 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       gpu = await composeCamera(slate, { storage: () => doc.defaultView?.localStorage })
       if (!alive) { gpu?.destroy(); gpu = null; return }
       const { creative: _creative, boards: _boards, ...notesOnly } = json
-      await slate.loadJSON(notesOnly, false, true)
+      // a few notes at a time, the page getting the thread back between slices (slate-load-slices.mjs, as the canvas
+      // loads a slate): one loadJSON was a 0.73 s task on a phone (4x) for a 30-note deck, the longest of the item
+      // page's start (boot TBT, 2026-12-14). The camera is left alone: show() frames the slate once it is in.
+      const pause = browserPause(doc.defaultView)
+      const now = () => doc.defaultView?.performance?.now?.() ?? Date.now()
+      await loadSlateInSlices(slate, notesOnly, { pause, now, budget: LIVE_SLATE_SLICE.ms, fit: false })
+      if (!alive) return
       // the slate's smart components as their boards, drawn by the one renderer (boardRender.js), view-only
       try { await drawSlateBoards(slate, json, {}) } catch (error) { console.warn('A board on this slate could not be drawn.', error) } // eslint-disable-line no-console
       try { slate.enablePanZoom?.() } catch { /* on already */ }
       try { await slate.loadAllFonts?.() } catch { /* fonts are a nicety */ }
       if (!alive) return
-      slate.nodes?.allNodes?.forEach((node) => { try { node.centerText?.() } catch { /* a note without words */ } })
+      // each note's words placed again in their loaded faces, a few notes a slice (60 ms in one task for a 30-note deck)
+      const recenter = (slate.nodes?.allNodes || []).map((node) => () => { try { node.centerText?.() } catch { /* a note without words */ } })
+      await runInSlices(recenter, () => {}, { pause, now, budget: LIVE_SLATE_SLICE.ms, hidden: () => Boolean(doc.hidden) })
+      if (!alive) return
       // the frame asked for (a presentation's first step), as large as the box allows; else the whole slate
       const show = () => {
         const notes = (slate?.nodes?.allNodes || []).map((node) => {
@@ -94,6 +107,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
         else slate?.fitToContent?.()
       }
       show()
+      canvas.style.visibility = ''
       unfocusable(canvas)
       // the engine behind the view, for checks that read the notes as drawn (never enumerable)
       Object.defineProperty(host, 'sbLiveSlate', { value: slate, configurable: true })

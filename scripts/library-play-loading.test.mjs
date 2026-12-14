@@ -209,6 +209,55 @@ test('the live slate (item page, full view): the mark while it draws, gone once 
   await done()
 })
 
+// Boot TBT (2026-12-14): the item page's live slate was one loadJSON, a 0.73 s task on a phone (4x) for a 30-note deck,
+// and its words were placed again in one more. It now loads in slices (slate-load-slices.mjs, as the canvas does) and
+// places the words a few notes a slice, the page getting the thread back between them.
+test('the live slate draws in slices, giving the page the thread back, and frames the slate once it is in', async () => {
+  const calls = []
+  let t = 0
+  const yields = []
+  const realNow = Object.getOwnPropertyDescriptor(win.performance, 'now') || null
+  Object.defineProperty(win.performance, 'now', { value: () => t, configurable: true, writable: true })
+  win.scheduler = { yield: async () => { yields.push(t) } }
+  const allNodes = Array.from({ length: 12 }, (_, i) => ({ options: { id: `n${i}` }, centerText: () => { t += 8; calls.push(`center n${i}`) } }))
+  globalThis.__playLoad = {
+    slate: () => ({
+      loadJSON: async (json, preserve, skipZoom, _main, load = {}) => {
+        t += 15
+        if (document.querySelector('[id^="sb-library-live-"]')?.style.visibility !== 'hidden') calls.push('visible while drawing')
+        const parsed = typeof json === 'string' ? JSON.parse(json) : json
+        calls.push(`load ${parsed.nodes.length}${load.partial ? ' partial' : ''}${load.linesOnly ? ' lines' : ''} skipZoom=${skipZoom}`)
+      },
+      settleLoad: () => calls.push('settle'),
+      enablePanZoom() {}, loadAllFonts: async () => {}, fitToContent: () => calls.push('fit'), destroy() {}, nodes: { allNodes },
+    }),
+  }
+  const nodes = Array.from({ length: 12 }, (_, i) => ({ options: { id: `n${i}`, text: `Note ${i}` }, relationships: { associations: i ? [{ parentId: `n${i - 1}`, childId: `n${i}` }] : [] } }))
+  const content = { kind: 'slate', slate: { options: { name: 'T', containerStyle: {} }, nodes } }
+  try {
+    const { host, done } = await mount(React.createElement(LibraryLiveSlate, { itemId: 'item-sliced', content, title: 'T' }))
+    const box = host.querySelector('[data-library-live-slate]')
+    for (let i = 0; i < 200 && box.getAttribute('data-state') !== 'ready'; i += 1) await flush()
+    assert.equal(box.getAttribute('data-state'), 'ready')
+    const loads = calls.filter((c) => c.startsWith('load'))
+    assert.ok(!calls.includes('visible while drawing'), 'hidden while it draws in slices')
+    assert.ok(loads.length > 1, `in pieces, not one load: ${loads.join(' | ')}`)
+    assert.ok(loads.every((c) => c.includes('partial') && c.endsWith('skipZoom=true')), 'every piece partial, the camera left to the page')
+    assert.equal(calls.filter((c) => c === 'settle').length, 1, 'settled once, after the last piece')
+    assert.ok(calls.indexOf('settle') > calls.lastIndexOf(loads.at(-1)), 'settled after the last piece')
+    assert.equal(calls.filter((c) => c.startsWith('center')).length, 12, 'every note\'s words placed again')
+    assert.ok(calls.indexOf('fit') > calls.lastIndexOf('center n11'), 'framed once the words are placed')
+    assert.ok(yields.length >= 4, `the page got the thread back between slices (${yields.length} times)`)
+    const drawnCanvas = host.querySelector('[id^="sb-library-live-"]')
+    assert.equal(drawnCanvas.style.visibility, '', 'shown once framed')
+    await done()
+  } finally {
+    delete win.scheduler
+    if (realNow) Object.defineProperty(win.performance, 'now', realNow)
+    else delete win.performance.now
+  }
+})
+
 test('one library.get per item: /play and the presentation player share it; a failed read is not kept; it is read again after a while', async () => {
   let clock = 0
   const calls = []

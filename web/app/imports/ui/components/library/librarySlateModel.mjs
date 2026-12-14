@@ -77,6 +77,13 @@ export const LIVE_SLATE_WORDS = Object.freeze({
 })
 
 /**
+ * How the live slate draws (boot TBT, 2026-12-14): the item's notes a few at a time, then their words placed again once
+ * the faces are in, the page getting the thread back once a slice has run `ms` (a slice ends after the piece that crosses
+ * it, so it stays under the 50 ms a long task starts at on a phone).
+ */
+export const LIVE_SLATE_SLICE = Object.freeze({ ms: 20 })
+
+/**
  * Whether the live slate in its box on the item page takes touches (owner review 2026-12-07: on a phone the box is most
  * of the screen, so a swipe on it panned the slate instead of scrolling to Open a copy). On a touch screen the box is a
  * picture the page scrolls past, and its full view pans and zooms; with a mouse, or in the full view, it pans and zooms.
