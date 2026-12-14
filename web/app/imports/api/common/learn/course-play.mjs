@@ -74,6 +74,31 @@ export function gatesOf(tour, components = {}) {
   return out
 }
 
+/**
+ * The tour with every question of a badge check holding Next until it is answered (r7 TEST walk 2026-12-14). A check
+ * group's questions before its last carry their board in `boards`, not a gate (course-compile.mjs groupCell), so Next
+ * was lit on questions 1 and 2 and a learner could walk past them unanswered to the last, which holds for the group's
+ * pass. Each of them now carries a gate of its own, `answered` (the group is graded once every board has an answer, so
+ * no question can be right or wrong before then): `question` names the group it belongs to, and the group's own gate
+ * (`group`, on its last question) is as it was. The tour is played as it was stored, so a course published before
+ * holds the same way. A tour with nothing to hold comes back as it was (the same object).
+ */
+export function heldQuestions(tour) {
+  const list = Array.isArray(tour?.steps) ? tour.steps : null
+  if (!list) return tour
+  const groups = new Set(list.map((s) => s?.gate?.group).filter((g) => typeof g === 'string' && g))
+  if (!groups.size) return tour
+  let held = false
+  const steps = list.map((stop) => {
+    if (!stop || stop.gate || !Array.isArray(stop.boards) || !stop.boards[0]) return stop
+    const group = String(stop.id ?? '').replace(/~q\d+$/, '')
+    if (!groups.has(group)) return stop
+    held = true
+    return { ...stop, gate: { component: String(stop.boards[0]), need: 'answered', question: group } }
+  })
+  return held ? { ...tour, steps } : tour
+}
+
 /** The palette stop `step` wears: its era's, else the course's first era's, else the opening palette. */
 export function eraPalette(script, step) {
   const eras = script?.eras || []
