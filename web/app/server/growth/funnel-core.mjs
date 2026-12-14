@@ -581,8 +581,9 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : viewer ? viewerStepKind(name, kind) : joiner ? joinerStepKind(name, kind) : cleanLabel(kind ?? '') || null
     if (known && !label) return false
     const marked = probe === true || probeFromHeaders(headers)
-    // and a crawler or headless browser that runs the library's pages (or a shared slate) counts nothing there, unless it is our own probe
-    if (known && !marked && automatedFromHeaders(headers)) return false
+    // and a crawler or headless browser that runs the library's pages (or a shared slate, a Living architecture one
+    // included) counts nothing there, unless it is our own probe (fix/growth-events-verify-1214: arch steps were let through)
+    if (!marked && automatedFromHeaders(headers)) return false
     const admitted = admit(cleanLabel(source) || DIRECT, cleanLabel(campaign ?? '') || null)
     await bump({ step: name, kind: label, source: admitted.source, campaign: admitted.campaign, probe: marked })
     return true

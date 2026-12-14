@@ -308,6 +308,25 @@ test('growth: architecture steps are side steps; a visitor with no account is co
   assert.equal(await off.anonymousStep({ step: 'arch-view' }), false, 'self-hosted: nothing')
 })
 
+test('growth: a crawler or headless browser on a Living architecture slate counts nothing, our own probe is kept apart', async () => {
+  const s = growthStores()
+  const funnel = createGrowthFunnel({ events: s.events, days: s.days, people: s.people, io: { account: async () => null, state: async () => null }, on: () => true, log: { warn() {} } })
+  const headless = { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.7499.4 Safari/537.36' }
+  const crawler = { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' }
+  for (const step of ['arch-view', 'arch-make', 'arch-join']) {
+    assert.equal(await funnel.anonymousStep({ step, kind: 'acme.api', source: ARCH_REF, headers: headless }), false, `${step}: headless`)
+    assert.equal(await funnel.anonymousStep({ step, kind: 'acme.api', source: ARCH_REF, headers: crawler }), false, `${step}: crawler`)
+  }
+  assert.equal(s.rows.events.length, 0)
+  assert.equal(s.rows.days.length, 0)
+  // a person's browser still counts, and our own probe (the probe mark in its agent) is recorded, marked, never counted
+  assert.equal(await funnel.anonymousStep({ step: 'arch-view', kind: 'acme.api', source: ARCH_REF, headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/143.0 Safari/537.36' } }), true)
+  assert.equal(await funnel.anonymousStep({ step: 'arch-view', kind: 'acme.api', source: ARCH_REF, headers: { 'user-agent': 'Mozilla/5.0 HeadlessChrome/143 slatebox-probe/1' } }), true)
+  assert.equal(s.rows.events.length, 2)
+  assert.equal(s.rows.events[1].probe, true)
+  assert.equal(s.rows.days.length, 1)
+})
+
 test('wiring: the canvas shows the bar, signed-out guests are admitted only through the project rule, robots stay noindex', () => {
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /<ArchitectureViewerBar shareId=\{id\} \/>/)
