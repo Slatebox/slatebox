@@ -60,7 +60,9 @@ export function serverItemTitle(slug, doc = globalThis.document) {
   if (!page || !open || !slug) return null
   let path = ''
   try { path = new URL(open, 'http://x').pathname } catch { return null }
-  if (path !== `/library/${encodeURIComponent(slug)}` && path !== `/library/${slug}`) return null
+  // its first action: Open a copy (/library/<slug>?copy=1), or a deck's Play or a course's run (/library/<slug>/play)
+  const item = path.replace(/\/play$/, '')
+  if (item !== `/library/${encodeURIComponent(slug)}` && item !== `/library/${slug}`) return null
   const title = page.querySelector?.('h1')?.textContent?.replace(/\s+/g, ' ').trim()
   return title || null
 }

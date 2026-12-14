@@ -956,6 +956,10 @@ test('the library item\'s page comes in place: no placeholder that moves, the se
   const doc = docOf('https://app.example/library/rag-vs-fine-tuning?copy=1', '  RAG vs\n fine-tuning ')
   assert.equal(serverItemTitle('rag-vs-fine-tuning', doc), 'RAG vs fine-tuning')
   assert.equal(serverItemTitle('another-item', doc), null)
+  // a deck's first action is Play, a course's its run (library-crawl.mjs itemActions): the same item's page
+  assert.equal(serverItemTitle('deck-one', docOf('https://app.example/library/deck-one/play', 'Deck one')), 'Deck one')
+  assert.equal(serverItemTitle('course-one', docOf('https://app.example/library/course-one/play?run=quick', 'Course one')), 'Course one')
+  assert.equal(serverItemTitle('deck-one', docOf('https://app.example/library/deck-two/play', 'Deck two')), null)
   assert.equal(serverItemTitle('rag-vs-fine-tuning', { getElementById: () => null }), null)
   assert.equal(serverItemTitle('', doc), null)
   assert.equal(serverItemTitle('x', docOf('/library/x', '')), null)
