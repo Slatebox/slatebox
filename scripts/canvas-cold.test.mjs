@@ -15,7 +15,7 @@ import { KIT_BOARD_KINDS, SHELL_BOARD, SHELL_BOARD_FIELDS, canvasShellBoard, fon
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { importInSlices } from '../web/app/imports/api/client/sliced-import.mjs'
 import { firstPaintOf, paintBudget, paintUrls } from './public-paint-budget.mjs'
-import { BOOT_PATHS, budgetPaths, canvasPaths } from './boot-tbt-budget.mjs'
+import { BOOT_BUDGET, BOOT_PATHS, CANVAS_PAGE_BUDGET, budgetFor, budgetPaths, canvasPaths } from './boot-tbt-budget.mjs'
 import { PHONE_BANNER_KEY, PHONE_EDIT_KEY, phoneBanner } from '../web/app/imports/ui/common/phoneView.mjs'
 import { linkedFontsCss } from './fonts-css-hash.mjs'
 import { PHONE_VIEW, boardViewBox, fitWidthView, isPhoneView, phoneBoardFrame, phoneBoardRegion } from '../web/app/imports/api/common/workshop-phone-view.mjs'
@@ -981,6 +981,12 @@ test('the browser budget measures a slate\'s page and a tagged arrival when one 
   assert.deepEqual(budgetPaths(['https://t.example', '--canvas', 'abc']).paths, [...BOOT_PATHS, '/canvas/abc', '/canvas/abc?srsltid=x'])
   assert.deepEqual(budgetPaths(['https://t.example', '/new'], { SLATEBOX_BUDGET_SLATE: 'abc' }), { origin: 'https://t.example', paths: ['/new', '/canvas/abc', '/canvas/abc?srsltid=x'] })
   assert.deepEqual(budgetPaths(['https://t.example']).paths, [...BOOT_PATHS])
+  // a slate's page is held to the canvas's own main-thread budget, every other page to the public pages'
+  assert.equal(CANVAS_PAGE_BUDGET.tbtMs, CANVAS_BUDGET.tbtMs)
+  assert.equal(CANVAS_PAGE_BUDGET.cls, BOOT_BUDGET.cls)
+  assert.equal(budgetFor('/canvas/abc?srsltid=x'), CANVAS_PAGE_BUDGET)
+  assert.equal(budgetFor('/library'), BOOT_BUDGET)
+  assert.match(readFileSync(join(app, '../../scripts/boot-tbt-budget.mjs'), 'utf8'), /const reasons = overBudget\(counted, budgetFor\(path\)\)/)
   // the ship's static gate: SLATEBOX_PAINT_SLATE adds the slate's pages on the first URL's origin
   assert.deepEqual(paintUrls(['https://t.example/new', 'https://t.example/courses'], { SLATEBOX_PAINT_SLATE: 'abc' }),
     ['https://t.example/new', 'https://t.example/courses', 'https://t.example/canvas/abc', 'https://t.example/canvas/abc?srsltid=x'])

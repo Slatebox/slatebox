@@ -109,6 +109,13 @@ export function largestPaintReasons(entries, { serverPage = false, served = fals
   return []
 }
 
+/**
+ * A slate's page runs the canvas and its engine too: its main-thread budget is the canvas's own (canvas-cold-budget.mjs
+ * CANVAS_BUDGET, TBT 600 ms); its layout shift and largest paint are held as every page's.
+ */
+export const CANVAS_PAGE_BUDGET = Object.freeze({ ...BOOT_BUDGET, tbtMs: 600 })
+export const budgetFor = (path) => (/^\/canvas\//.test(String(path)) ? CANVAS_PAGE_BUDGET : BOOT_BUDGET)
+
 /** Over the budget? → the reasons, [] when within. */
 export function overBudget({ tbtMs, cls }, budget = BOOT_BUDGET) {
   const reasons = []
@@ -172,7 +179,7 @@ async function main(argv) {
       const runs = []
       for (let i = 0; i < 3; i += 1) runs.push(await measure(browser, origin + path))
       const counted = { tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)) }
-      const reasons = overBudget(counted)
+      const reasons = overBudget(counted, budgetFor(path))
       const paint = [...new Set(runs.flatMap((r) => r.paint))]
       if (paint.length) reasons.push(...paint)
       const errors = [...new Set(runs.flatMap((r) => r.errors))]
