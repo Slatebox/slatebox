@@ -22,11 +22,16 @@
 // question #sb-new) has to keep them as its largest paint: Chrome takes a later paint only when it is larger, and on
 // /new the app's own heading, drawn after 1.5 MB of script, painted larger than the question (Lighthouse 9.5-10.8 s).
 // Any run whose largest paint is the app's fails the page.
+//
+// 2026-12-14 (r12 walk D): /new?probe=1 measured LCP 9.4 s, /new 0.92 s. The question was served but its script kept it
+// hidden for the probe tag, and a hidden question was never checked here (no server words shown, nothing to keep). A
+// page that serves its words and leaves them hidden, with the app's paint the largest, now fails too, and /new?probe=1
+// (the address the walks measure) is one of BOOT_PATHS.
 
 // The pages measured when none is named: the public pages a visitor or a crawler arrives on. / (the site's "Open app",
 // 2026-12-13) shows a first visit the start page's question from the HTML and moves the address to /new before the app
 // starts (server/first-load/new-shell.mjs), so it is measured as it arrives, from /.
-export const BOOT_PATHS = Object.freeze(['/', '/new', '/courses', '/library'])
+export const BOOT_PATHS = Object.freeze(['/', '/new', '/new?probe=1', '/courses', '/library'])
 
 /** The budget: Lighthouse's own good marks (TBT 300 ms on a phone, CLS 0.1). */
 export const BOOT_BUDGET = Object.freeze({ tbtMs: 300, cls: 0.1 })
@@ -60,12 +65,15 @@ export const middle = (values) => {
 
 /**
  * Where the largest paint ended up. `entries`: the page's LCP entries in order ({ startTime, from: 'server' | 'app',
- * label }); `serverPage`: the page showed the server's words. → the reasons, [] when fine.
+ * label }); `serverPage`: the page showed the server's words; `served`: the HTML carried them (shown or not).
+ * → the reasons, [] when fine.
  */
-export function largestPaintReasons(entries, { serverPage = false } = {}) {
+export function largestPaintReasons(entries, { serverPage = false, served = false } = {}) {
   const last = (entries || []).at(-1)
-  if (!serverPage || !last || last.from === 'server') return []
-  return [`largest paint is the app's ${last.label || 'element'} at ${Math.round(last.startTime)} ms, not the server's words`]
+  if (!last || last.from === 'server') return []
+  if (serverPage) return [`largest paint is the app's ${last.label || 'element'} at ${Math.round(last.startTime)} ms, not the server's words`]
+  if (served) return [`the server's words were served but stayed hidden, so the largest paint is the app's ${last.label || 'element'} at ${Math.round(last.startTime)} ms`]
+  return []
 }
 
 /** Over the budget? → the reasons, [] when within. */
@@ -82,10 +90,11 @@ async function measure(browser, url) {
   const cdp = await context.newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
   await page.addInitScript(() => {
-    window.__boot = { tasks: [], shifts: [], paints: [], serverPage: false }
+    window.__boot = { tasks: [], shifts: [], paints: [], serverPage: false, served: false }
     // the server's words, if this page showed them (shown before any app script runs)
     document.addEventListener('DOMContentLoaded', () => {
       const words = document.getElementById('sb-ssr') || document.getElementById('sb-new')
+      window.__boot.served = Boolean(words)
       window.__boot.serverPage = Boolean(words && !words.hidden)
     })
     try {
@@ -112,7 +121,7 @@ async function measure(browser, url) {
   await context.close()
   const lcp = seen.paints.at(-1)
   return { tbtMs: blockingTime(seen.tasks), cls: layoutShift(seen.shifts), longest: Math.round(Math.max(0, ...seen.tasks.map((t) => t.duration))), tasks: seen.tasks.length, errors,
-    lcpMs: lcp ? Math.round(lcp.startTime) : null, lcpFrom: lcp?.from ?? null, paint: largestPaintReasons(seen.paints, { serverPage: seen.serverPage }) }
+    lcpMs: lcp ? Math.round(lcp.startTime) : null, lcpFrom: lcp?.from ?? null, paint: largestPaintReasons(seen.paints, { serverPage: seen.serverPage, served: seen.served }) }
 }
 
 async function main(argv) {

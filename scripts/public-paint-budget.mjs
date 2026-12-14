@@ -15,6 +15,12 @@
 // A page whose title waits for its own face (font-display: block, so it never paints in a smaller fallback) must ask
 // for that face from the <head>, and the face's bytes count on the first paint's path. On /new the title must wait so.
 // scripts/boot-tbt-budget.mjs checks in a browser that the largest paint stays the server's words.
+//
+// 2026-12-14 (r12 walk D): /new?probe=1 (the walkers' own address) measured LCP 9.4 s against 0.92 s for /new: the
+// question's script left it hidden for any tag it did not know (probe=1 among them), so the app's heading was the only
+// large paint. The question's script is now run here for the addresses a first visit arrives with (SHOWN_FOR), on the
+// page as served, and the page fails when one of them keeps the question hidden.
+import { runInNewContext } from 'node:vm'
 import { brotliCompressSync, constants as zlib } from 'node:zlib'
 
 // The public pages a visitor or a crawler arrives on, checked by --origin: / (the site's "Open app", 2026-12-13: a first
@@ -99,11 +105,39 @@ export function firstPaintOf(html) {
   return { page: id, lcpInHtml, coversSplash, blocking, titleFace, titleFacePreloaded, htmlBeforeLcp: before }
 }
 
+// The addresses a fresh visitor reaches /new or /start with that open the plain start page (creationRoute 'first'), so
+// the question must show for each: none, our own probe mark (the walks measure /new?probe=1), campaign tags and the ad
+// and search click ids.
+export const SHOWN_FOR = Object.freeze(['', '?probe=1', '?ref=slatebox.com&utm_source=x', '?gclid=1', '?gad_source=1&gbraid=x', '?srsltid=x', '?fbclid=x'])
+
+/**
+ * Whether /new's question shows for a fresh visitor (no storage, no cookie, no referrer) at `search`: the page's own
+ * script for #sb-new, run as the browser would before any app script. → true | false | null (no such script)
+ */
+export function questionShows(html, search = '', pathname = '/new') {
+  const text = String(html ?? '')
+  const mainEnd = text.indexOf('</main>', Math.max(0, text.indexOf('<main id="sb-new"')))
+  if (!/<main id="sb-new"/.test(text) || mainEnd < 0) return null
+  const script = /^<script>([\s\S]*?)<\/script>/.exec(text.slice(mainEnd + '</main>'.length))?.[1]
+  if (!script) return null
+  const el = { hidden: true, className: '' }
+  const store = { getItem: () => null, key: () => null, length: 0 }
+  try {
+    runInNewContext(script, {
+      document: { getElementById: (id) => (id === 'sb-new' ? el : null), referrer: '', cookie: '', documentElement: { setAttribute() {} } },
+      location: { protocol: 'https:', pathname, search, hash: '', replace() {} },
+      URLSearchParams, URL, localStorage: store, sessionStorage: store,
+    }, { timeout: 1000 })
+  } catch { return null }
+  return el.hidden === false
+}
+
 /**
  * The budget's verdict. `sizes` gives each blocking request's bytes (brotli), as fetched; a request with no size
- * counts 0 bytes but still counts as a request.
+ * counts 0 bytes but still counts as a request. `path`: the page's path; on /new and /start the question must show for
+ * each of SHOWN_FOR.
  */
-export function paintBudget(html, sizes = {}) {
+export function paintBudget(html, sizes = {}, { path = '' } = {}) {
   const paint = firstPaintOf(html)
   const htmlBytesBr = br(paint.htmlBeforeLcp)
   // the title's face is on the path when the title waits for it (woff2: its own bytes, already compressed)
@@ -112,6 +146,10 @@ export function paintBudget(html, sizes = {}) {
   if (!paint.lcpInHtml) problems.push('the page\'s words are not in the HTML (no <main id="sb-ssr">, <main id="sb-new"> or <main id="sb-canvas"> with an <h1>)')
   if (paint.page === 'sb-new' && !paint.titleFace) problems.push('/new\'s title paints in whatever face is there first, so the app\'s own heading can paint larger and become the LCP (no font-display: block face for #sb-new h1)')
   if (paint.titleFace && !paint.titleFacePreloaded) problems.push(`the title waits for ${paint.titleFace}, which nothing asks for from the <head> (<link rel="preload" as="font" crossorigin>)`)
+  if (paint.page === 'sb-new' && ['/new', '/start'].includes(String(path).replace(/\/+$/, ''))) {
+    const hidden = SHOWN_FOR.filter((search) => questionShows(html, search, path) !== true)
+    if (hidden.length) problems.push(`/new's question stays hidden for a first visit at ${hidden.map((q) => path + q).join(', ')}, so the app's heading, drawn after the whole bundle, is the LCP`)
+  }
   if (!paint.coversSplash) problems.push('the page\'s words sit under the boot splash, or go before the app has drawn the page')
   if (paint.blocking.length > PAINT_BUDGET.blockingRequests) problems.push(`${paint.blocking.length} requests block the first paint (budget ${PAINT_BUDGET.blockingRequests}): ${paint.blocking.join(', ')}`)
   if (htmlBytesBr > PAINT_BUDGET.htmlBytesBr) problems.push(`${htmlBytesBr} B (brotli) of HTML before the page's words end (budget ${PAINT_BUDGET.htmlBytesBr})`)
@@ -154,7 +192,7 @@ async function main(urls) {
     if (titleFace) {
       try { sizes[titleFace] = (await (await fetch(new URL(titleFace, url), { headers: { 'user-agent': UA } })).arrayBuffer()).byteLength } catch { sizes[titleFace] = 0 }
     }
-    const budget = paintBudget(html, sizes)
+    const budget = paintBudget(html, sizes, { path: new URL(url).pathname })
     const problems = [...budget.problems, ...blockingCacheProblems(caching)]
     const verdict = { ...budget, ok: problems.length === 0, problems }
     console.log(JSON.stringify({ url, ...verdict, sizes, caching }))

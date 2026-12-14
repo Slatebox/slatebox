@@ -7,7 +7,8 @@
 //
 // Shown only to someone the app will show that page to (first-slate-route.mjs creationRoute 'first', for someone
 // with no session): no login token, nothing started in this browser, no Save your work return, no launch-day
-// welcome, and nothing in the address beyond a site's ref and campaign tags. Everyone else keeps the boot splash.
+// welcome, and nothing in the address beyond a site's ref, campaign tags, our probe mark and ad or search click ids
+// (NEW_SHELL_PARAM; / keeps the shorter PLAIN_PARAM). Everyone else keeps the boot splash.
 // Hidden by CSS the moment the app draws (#react-target:not(:empty)), as the library's crawlable page is.
 //
 // app.slatebox.com/ (the site's "Open app", 2026-12-13): a first visit there is sent on to /start and then /new by the
@@ -134,6 +135,12 @@ export const newShellHead = () => `<link rel="preload" href="${NEW_SHELL_FONT}" 
 // The tags a visit may carry and still be a plain first visit: the site's ref (a launch-day ref aside) and campaign tags.
 const PLAIN_PARAM = '/^(ref|utm_[a-z_]+|fbclid|gclid|msclkid)$/'
 const PLAIN_PARAM_RE = new RegExp(PLAIN_PARAM.slice(1, -1))
+// /new's question shows for those and for the other tags a plain visit carries that the app never reads: our own probe
+// mark (?probe=1, growth.mjs) and the ad and search click ids. The app opens the same start page for each of them
+// (creationRoute 'first'), so the question must paint for them too. With the question hidden, the app's heading, drawn
+// after the whole bundle, is the page's LCP: Lighthouse mobile 9.4 s on TEST v2.41.1 for /new?probe=1 (r12 walk D),
+// against 0.92 s for /new. / keeps PLAIN_PARAM: its hand-off address (ARRIVAL_TAGS) would drop these.
+export const NEW_SHELL_PARAM = '/^(ref|utm_[a-z_]+|fbclid|gclid|msclkid|probe|gbraid|wbraid|gad_source|gad_campaignid|dclid|srsltid|twclid|ttclid|li_fat_id|igshid|mc_cid|mc_eid|yclid|_gl)$/'
 
 /** This browser has had a session (or started something) here: the server keeps / for it (homeRedirect). No secret. */
 export const KNOWN_COOKIE = 'sb_known'
@@ -244,7 +251,7 @@ export function newShellScript({ home = false } = {}) {
     + 'if(location.hash&&location.hash!=="#")return;'
     + `var W=${JSON.stringify(welcomes)};`
     + 'var s=new URLSearchParams(location.search),ok=true;'
-    + `s.forEach(function(v,k){if(!${PLAIN_PARAM}.test(k))ok=false;if(k==="ref"){v=v.trim().toLowerCase();if(W.indexOf(v)!==-1||W.indexOf("www."+v)!==-1)ok=false}});`
+    + `s.forEach(function(v,k){if(!${home ? PLAIN_PARAM : NEW_SHELL_PARAM}.test(k))ok=false;if(k==="ref"){v=v.trim().toLowerCase();if(W.indexOf(v)!==-1||W.indexOf("www."+v)!==-1)ok=false}});`
     + 'if(!ok)return;'
     + 'var h="";try{h=new URL(document.referrer).hostname.toLowerCase()}catch(e){}'
     + 'if(h&&W.indexOf(h)!==-1)return;'

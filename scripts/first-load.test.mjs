@@ -13,7 +13,7 @@ import { FROM_HOME_COOKIE, KNOWN_COOKIE, NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_S
 import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/sign-out.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
-import { PAINT_BUDGET, PAINT_PATHS, firstPaintOf, paintBudget, paintUrls } from './public-paint-budget.mjs'
+import { PAINT_BUDGET, PAINT_PATHS, SHOWN_FOR, firstPaintOf, paintBudget, paintUrls, questionShows } from './public-paint-budget.mjs'
 import { BOOT_PATHS } from './boot-tbt-budget.mjs'
 import { PAINT_BY_MS, bareCanvasReasons } from './bare-canvas-paint.mjs'
 import { linkedFontsCss } from './fonts-css-hash.mjs'
@@ -829,9 +829,41 @@ test('budget: /new paints its question from the HTML, over the splash, its title
   assert.ok(noCors.problems.some((p) => /nothing asks for from the <head>/.test(p)), 'a font preload without crossorigin is fetched twice')
 })
 
+// r12 walk D (2026-12-14): Lighthouse mobile on /new?probe=1 gave LCP 9.4 s (score 71) against 0.92 s for /new. The question's
+// script knew only ref, utm_*, fbclid, gclid and msclkid, so for ?probe=1 it stayed hidden and the app's heading, drawn after
+// the whole bundle, was the page's only large paint. The app opens the same start page for each of these addresses.
+test('/new\'s question shows for our probe mark and the ad and search click ids, as the app opens the start page for them', () => {
+  for (const search of ['?probe=1', '?probe=1&utm_source=x', '?gad_source=1&gbraid=x', '?wbraid=x', '?gad_campaignid=1', '?dclid=1', '?srsltid=x', '?ttclid=x', '?twclid=x', '?li_fat_id=x', '?igshid=x', '?mc_cid=x&mc_eid=y', '?yclid=x', '?_gl=x']) {
+    assert.equal(shellShows({ search }).shown, true, search)
+    assert.equal(creationRoute({ search, member: false }), 'first', search)
+  }
+  // a tag the app reads still keeps the boot splash, the probe mark beside it too
+  for (const search of ['?probe=1&job=ship', '?probe=1&empty=1', '?probe=1&ref=hn', '?pay=pro']) assert.equal(shellShows({ search }).shown, false, search)
+})
+
+test('ship paint budget: /new fails when its question stays hidden for an address a first visit arrives with', () => {
+  const page = served(newShellHtml()).replace('</head>', `${newShellHead()}</head>`)
+  const sizes = { [FONTS_CSS]: 1400, '/app.css?meteor_css_resource=true': 600, [NEW_SHELL_FONT]: 25000 }
+  assert.ok(SHOWN_FOR.includes('?probe=1') && SHOWN_FOR.includes(''))
+  for (const search of SHOWN_FOR) assert.equal(questionShows(page, search, '/new'), true, search)
+  assert.deepEqual(paintBudget(page, sizes, { path: '/new' }).problems, [])
+  assert.deepEqual(paintBudget(page, sizes, { path: '/start' }).problems, [])
+  // the script as it was on TEST v2.41.1: only ref, utm_*, fbclid, gclid and msclkid
+  const old = page.replace(/s\.forEach\(function\(v,k\)\{if\(!\/[^/]+\/\.test\(k\)\)/, 's.forEach(function(v,k){if(!/^(ref|utm_[a-z_]+|fbclid|gclid|msclkid)$/.test(k))')
+  assert.notEqual(old, page)
+  assert.equal(questionShows(old, '?probe=1', '/new'), false)
+  const verdict = paintBudget(old, sizes, { path: '/new' })
+  assert.ok(verdict.problems.some((p) => /stays hidden for a first visit at \/new\?probe=1/.test(p)), verdict.problems.join('; '))
+  // a question that never shows (its script gone) fails for every address
+  const scriptless = page.replace(/(<\/main>)<script>[\s\S]*?<\/script>/, '$1')
+  assert.ok(paintBudget(scriptless, sizes, { path: '/new' }).problems.some((p) => /stays hidden for a first visit at \/new,/.test(p)))
+  // the ship's gate passes each URL's own path (slatebox-ship-gates.sh paint_budget_gate runs it on <origin>/new)
+  assert.match(readFileSync(new URL('./public-paint-budget.mjs', import.meta.url), 'utf8'), /paintBudget\(html, sizes, \{ path: new URL\(url\)\.pathname \}\)/)
+})
+
 test('budget: / is one of the public pages both budgets check by default', () => {
   assert.deepEqual([...PAINT_PATHS], ['/', '/new', '/library', '/courses'])
-  assert.deepEqual([...BOOT_PATHS], ['/', '/new', '/courses', '/library'])
+  assert.deepEqual([...BOOT_PATHS], ['/', '/new', '/new?probe=1', '/courses', '/library'])
   assert.deepEqual(paintUrls(['--origin', 'https://test.example/']), PAINT_PATHS.map((path) => 'https://test.example' + path))
   assert.deepEqual(paintUrls(['--origin', 'https://t.example', 'https://t.example/library/x']), [...PAINT_PATHS.map((path) => 'https://t.example' + path), 'https://t.example/library/x'])
   assert.deepEqual(paintUrls(['https://a.example/new']), ['https://a.example/new'])
