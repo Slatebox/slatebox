@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Courses respond sooner. The first stop is drawn before anything else, the boards behind it load in small pieces so
+the page stays responsive while you read, and course pages skip tools a course never uses. Moving from the first
+screen into the full player no longer shifts the words or the card, and the first screen has a Close button that
+takes you back to the course page.
+
+Badge checks are fair. Every question in a badge check waits for an answer before Next moves on, so a badge cannot be
+earned with blanks, while opening and opinion screens still move on freely. The address keeps up with the stop you
+are on, so a reload or a shared link lands in the same place. On a phone, the finish card holds the Made with Slatebox
+link, and the guest sign-up ask sits in a band under the bar instead of over the board.
+
+Building a course is clearer. The builder's advice always teaches before it asks, a refusal names the screen by its
+title, the publish area shows why a course is waiting and what to do next, quotes end at whole words, and a
+disclaimer is suggested only when the topic needs one. Signed-in members also find My slates in the account menu.
+
 ## [2.36.0] - 2026-12-14
 
 ### Highlights
