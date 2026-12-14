@@ -487,6 +487,21 @@ test('every board is drawn in a task of its own: the first stop\'s and each move
   player.destroy()
 })
 
+test('a move whose boards are still being drawn is the one in hand at once: a second Next goes on from it', async () => {
+  const first = TOUR.steps.findIndex((s) => stopBoards(s).length > 0)
+  const { player, drawn, steps, scopeOf } = await stage({ start: first, log: [] })
+  await player.goTo(first, { instant: true })
+  // a stop further on with a board not drawn yet: its move waits for that board's own task
+  const later = TOUR.steps.findIndex((s, i) => i > first + 3 && stopBoards(s).some((id) => !drawn.includes(scopeOf(id))))
+  const moving = player.goTo(later, { instant: true })
+  assert.equal(player.index(), later, 'the stop asked for is the current one as the move starts (as before boards were drawn in tasks)')
+  // (a second Next pressed now reads index() and beat(): from the stop asked for, never the one being left)
+  await moving
+  assert.equal(player.index(), later)
+  assert.ok(steps.some((e) => e.index === later && !e.flying), 'and the move lands')
+  player.destroy()
+})
+
 test('the presenter yields between its own steps in learn mode: notes centred in slices, the learner in a task of its own', async () => {
   let clock = 0
   let pauses = 0

@@ -32,10 +32,10 @@ import { phoneSlate, PHONE_MAX_WIDTH } from '../../imports/api/common/learn/cour
 import { placeWords } from '../../imports/api/common/learn/course-opening.mjs'
 import { groupedCount, groupedPlace } from '../../imports/api/common/learn/course-finish.mjs'
 
-/** The shell's element id (the client's hand-off reads it: imports/api/client/course-shell.mjs). */
-
 /** A course slate's address as the shell names it (presentations.stepSlate's own rule). */
 const SLATE_ADDRESS = /^[A-Za-z0-9_-]{1,64}$/
+
+/** The shell's element id (the client's hand-off reads it: imports/api/client/course-shell.mjs). */
 export const COURSE_SHELL_ID = 'sb-course'
 
 /**
