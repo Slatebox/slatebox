@@ -305,8 +305,9 @@ test('the player opens on the warm-up, saves in the course\'s order, says the le
   assert.match(player, /const tour = useMemo\(\(\) => recallStops \|\| openingFirst\(quickStops \|\| held, \{ from: quickStops \? held : null \}\)/)
   assert.match(player, /courseSaver\(\{[\s\S]{0,400}order: state\.slates\.tour,/)
   assert.match(player, /minutes: recalling \? null : quickRun \? QUICK_MINUTES : state\.course\?\.minutes \?\? null/)
-  assert.match(player, /const quickOffer = !recalling && !quickRun && offersQuick\(script\) && !progress\?\.complete && course\.index <= cover/)
-  assert.match(player, /<CourseBar [^>]*offer=\{quickOffer\} \/>/)
+  // (the rule is course-bar-lines.mjs quickOfferShown, read by the server's first stop too: scripts/course-bar-lines.test.mjs)
+  assert.match(player, /offer: quickOfferShown\(\{ script, tour, index: course\.index, quickRun, recalling, complete: Boolean\(progress\?\.complete\) \}\)/)
+  assert.match(player, /<CourseBar [^>]*offer=\{barLines\.offer\} \/>/)
   // the poster stands with the mark until the first stop is drawn
   assert.match(player, /\{!mounted && !failed && <PlayLoading label="Loading course"[^\n]*\n[^\n]*\n\s*\{!mounted && !failed && \(\n\s*<CoursePoster title=\{state\.item\.title\}/)
   assert.match(player, /posterFacts\(\{ count: tour\.steps\.length/)

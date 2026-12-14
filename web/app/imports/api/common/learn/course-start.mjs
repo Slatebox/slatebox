@@ -17,6 +17,8 @@ export const GUEST_ASK_WORDS = Object.freeze({
   signIn: 'Sign in',
   create: 'Create account',
   continue: 'Continue as guest',
+  /** On a phone the ask is one row (the title, Sign in, this, and a close that continues as a guest): the board keeps the room. */
+  createShort: 'Sign up',
 })
 
 /** The small guest line the course bar carries for a guest the whole way (it links to sign-up, back to the same stop). */

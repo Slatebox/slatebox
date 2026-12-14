@@ -274,3 +274,94 @@ for (const [width, height] of SIZES) {
     assert.ok(out.chip.y >= out.full.b, 'under the card\'s own actions, never over them')
   })
 }
+
+// ---- on a phone the guest's ask is one row, and the stop under it stays readable (r8 TEST walk C, 2026-12-14) ----------
+// At 390 the ask was a 260 px card under the bar and the check strip, and the stop framed below it drew the board about
+// 150x190 px with words about 4 px (ai-literacy-at-work's quick run, c-check-article-4, iPhone 13: 390 x 664). On a phone
+// the ask is one row now (its title, Sign in, Sign up, and a close that continues as a guest), so the board keeps at
+// least 300 px of width and its words at least 12 px. A wide screen keeps the card as it was.
+const { phoneSlate } = await import(new URL('../web/app/imports/api/common/learn/course-phone-play.mjs', import.meta.url).href)
+const { compileCourse, forClient } = await import(new URL('../web/app/imports/api/common/learn/course-compile.mjs', import.meta.url).href)
+const { courseSlateDoc } = await import(new URL('../web/app/server/learn/course-publish.mjs', import.meta.url).href)
+const { courseSlateBoards } = await import(new URL('../web/app/server/methods/presentationStepSlateRead.mjs', import.meta.url).href)
+const { LIBRARY_COURSES } = await import(new URL('../web/app/imports/api/common/learn/library-courses/index.mjs', import.meta.url).href)
+const { GUEST_ASK_WORDS } = await import(new URL('../web/app/imports/api/common/learn/course-start.mjs', import.meta.url).href)
+const { applyPlanToJSON } = await import('slateboxjs/operations')
+const { validateWorkshop } = await import('slateboxjs/workshops/model')
+await import('slateboxjs/workshops/behaviour')
+
+/** The walk's stop as a phone frames it: its phone box and the size of its words (slate units). */
+function walkStop() {
+  const entry = LIBRARY_COURSES.find((e) => e.slug === 'ai-literacy-at-work')
+  const compiled = forClient(compileCourse(entry.script, { path: entry.steps }))
+  const doc = courseSlateDoc(compiled.slates[0], { ids: { slateId: 'crs1', shareId: 'share1' }, itemId: 'x', version: 7, now: 1, applyPlan: applyPlanToJSON, validate: validateWorkshop })
+  const laid = phoneSlate({ options: doc.options, nodes: doc.nodes }, courseSlateBoards(doc))
+  const box = laid.stops['c-check-article-4']
+  const inside = laid.json.nodes.map((n) => n.options).filter((o) => o.text && o.xPos >= box.x && o.yPos >= box.y && o.xPos + o.width <= box.x + box.width && o.yPos + o.height <= box.y + box.height)
+  return { box, words: Math.min(...inside.map((o) => Number(o.fontSize))) }
+}
+// the presenter's phone framing (livePresenter adjust + presentationCamera stepTarget): the stop edge to edge (0.96), from
+// 12 px under the ask's bottom edge down to 70 px above the window's foot
+const PHONE_FILL = 0.96
+const framed = (view, askBottom, box) => {
+  const room = view.h - FRAME_FOOT - (askBottom + 12)
+  const scale = Math.min((view.w * PHONE_FILL) / box.width, (room * PHONE_FILL) / box.height)
+  return { scale, width: box.width * scale, height: box.height * scale }
+}
+
+for (const [width, height] of [[390, 664], [1440, 900]]) {
+  test(`${width}x${height}: the guest's ask leaves the stop readable (a phone: one row, the board 300+ px wide, words 12+ px)`, async () => {
+    const boxes = await chromeBoxes(width, height)
+    // the bar and the check strip on the walk's stop (r8 walk C at 390: the ask's top at 256 = 248 + its 8 px gap);
+    // the bar's guest line steps aside while the one-row ask shows, but the room is checked with it kept
+    const top = width < 600 ? 248 : 208
+    const got = await measured(width, height, await rendered(width, height, boxes, React.createElement(GuestStartAsk, {
+      title: 'Agent literacy at work', signInTo: '/login?course=x', createTo: '/signup?course=x', onGuest: () => {}, onBottom: () => {}, top })))
+    assert.ok(got.ask, JSON.stringify(got))
+    assert.equal(got.askButtons.length, 3, 'Sign in, Create account (Sign up), Continue as guest')
+    for (const b of got.askButtons) assert.ok(b.w >= 44 && b.h >= 44, `a finger's 44px: ${JSON.stringify(b)}`)
+    if (width >= 600) {
+      // a wide screen keeps the card: the words at the left, the three labeled choices stacked at the right
+      assert.ok(got.ask.h > 120, `the wide card as it was: ${JSON.stringify(got.ask)}`)
+      return
+    }
+    assert.ok(got.ask.h <= 60, `one row on a phone: ${JSON.stringify(got.ask)}`)
+    const { box, words } = walkStop()
+    const stop = framed({ w: width, h: height }, got.ask.b, box)
+    assert.ok(stop.width >= 300, `the board is ${stop.width.toFixed(0)} px wide under the ask (at least 300)`)
+    assert.ok(words * stop.scale >= 12, `its words are ${(words * stop.scale).toFixed(1)} px (at least 12)`)
+  })
+}
+
+test('the one-row ask on a phone: its title, Sign in, Sign up (named Create account), a close named Continue as guest', async () => {
+  const boxes = await chromeBoxes(390, 664)
+  let guest = 0
+  Object.defineProperty(win, 'innerWidth', { value: 390, configurable: true })
+  Object.defineProperty(win, 'innerHeight', { value: 664, configurable: true })
+  chromeAt = boxes
+  win.document.body.innerHTML = `${CHROME_HTML}<div id="root"></div>`
+  const app = createRoot(win.document.getElementById('root'))
+  await act(async () => { app.render(React.createElement(GuestStartAsk, { title: 'x', signInTo: '/login?course=x&step=s', createTo: '/signup?course=x&step=s', onGuest: () => { guest++ }, top: 200 })) })
+  const ask = win.document.querySelector('[data-course-guest-ask]')
+  assert.ok(ask.hasAttribute('data-compact'))
+  assert.equal(ask.querySelector('#course-guest-ask-title').textContent, GUEST_ASK_WORDS.title)
+  assert.equal(ask.querySelector('#course-guest-ask-body').textContent, GUEST_ASK_WORDS.body, 'what it means, for a screen reader')
+  const signIn = ask.querySelector('[data-course-guest-signin]')
+  assert.equal(signIn.getAttribute('href'), '/login?course=x&step=s')
+  assert.equal(win.document.activeElement, signIn, 'focus starts on Sign in')
+  const create = ask.querySelector('[data-course-guest-create]')
+  assert.equal(create.textContent, GUEST_ASK_WORDS.createShort)
+  assert.equal(create.getAttribute('aria-label'), GUEST_ASK_WORDS.create)
+  assert.equal(create.getAttribute('href'), '/signup?course=x&step=s')
+  const close = ask.querySelector('[data-course-guest-continue]')
+  assert.equal(close.getAttribute('aria-label'), GUEST_ASK_WORDS.continue)
+  await act(async () => { close.dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+  assert.equal(guest, 1, 'the close continues as a guest')
+  await act(async () => { ask.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  assert.equal(guest, 2, 'and so does Escape')
+  await act(async () => { app.unmount() })
+  // the player hides the bar's guest line while the one-row ask shows on a phone (the ask says it)
+  assert.match(playerSource, /guest=\{guestAsk && mounted && phoneWindow \? null : barLines\.guest\}/)
+  assert.match(playerSource, /const phoneWindow = usePhoneWindow\(\)/)
+  assert.doesNotMatch(Object.values(GUEST_ASK_WORDS).join(' '), /\bAI\b/)
+})

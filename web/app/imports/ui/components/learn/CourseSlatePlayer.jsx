@@ -58,14 +58,15 @@ import { phoneSlate, phoneStep, playsPhone } from '../../../api/common/learn/cou
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
-import { askRoom, checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
-import { QUICK_WORDS, fullCoursePath, offersQuick, quickRunPath, quickTour } from '../../../api/common/learn/course-quick.mjs'
+import { askRoom, checkAsk, courseSignInPath } from '../../../api/common/learn/course-start.mjs'
+import { QUICK_WORDS, fullCoursePath, quickTour } from '../../../api/common/learn/course-quick.mjs'
+import { courseBarLines, guestLineShown, quickOfferShown } from '../../../api/common/learn/course-bar-lines.mjs'
 import { quickResume } from '../../../api/common/learn/course-quick-resume.mjs'
 import { FINISH_WORDS, badgePercent, groupedCount, groupedPlace, quickFinish, shareResult } from '../../../api/common/learn/course-finish.mjs'
 import { QUICK_MINUTES, madeWithOnPhone, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
 import CourseBar from './CourseBar'
 import CoursePoster from './CoursePoster'
-import GuestStartAsk from './GuestStartAsk'
+import GuestStartAsk, { usePhoneWindow } from './GuestStartAsk'
 import QuickFinish from './QuickFinish'
 import CheckBar from './CheckBar'
 import reportLibraryDemand from '../library/libraryDemand'
@@ -152,6 +153,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const shellUp = courseShellUp()
   const [failed, setFailed] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
+  const phoneWindow = usePhoneWindow()
   const barHeightRef = useRef(0)
   barHeightRef.current = barHeight
   const [components, setComponents] = useState(() => saved0)
@@ -832,14 +834,15 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     askRoomRef.current = room ? { stepId: stop?.id, room } : null
     if (Math.abs(room - was) > 4) presenter.current?.resize?.()
   }, [guestAsk, mounted, askBottom, barHeight, stop?.id])
-  const guestLine = !recalling && (account === 'guest' || account === 'none')
-    ? { line: GUEST_BAR_WORDS.line, action: GUEST_BAR_WORDS.action, to: courseSignupPath(slug, stop?.id) }
-    : null
+  // the lines under the bar's track (course-bar-lines.mjs: the server's first stop draws the same ones, so the hand-off is
+  // still): the guest line, and on a full course's opening (up to its cover) the quick run beside "Stop 1 of 47 · about 50 min"
+  // (on a phone the ask is one row, and the bar's guest line, which says the same, steps aside while it shows: the board
+  // keeps the room, r8 TEST walk C)
+  const barLines = courseBarLines({
+    line: course.bar.line, slug, stopId: stop?.id, guest: guestLineShown({ account, recalling }),
+    offer: quickOfferShown({ script, tour, index: course.index, quickRun, recalling, complete: Boolean(progress?.complete) }),
+  })
   const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
-  // a full course's opening (up to its cover) offers the quick run beside "Stop 1 of 47 · about 50 min"
-  const cover = Math.max(0, tour.steps.findIndex((s) => s.id === '~overview'))
-  const quickOffer = !recalling && !quickRun && offersQuick(script) && !progress?.complete && course.index <= cover
-    ? { label: QUICK_WORDS.offer, href: quickRunPath(slug) } : null
   // the Made with Slatebox chip on a phone: only at the end (course-opening.mjs madeWithOnPhone)
   const chipOnPhone = madeWithOnPhone({ stop, index: course.index, count: tour.steps.length })
   // the chip for everyone but the course's author, once the stop is drawn: in its corner, or folded into the quick run's
@@ -874,7 +877,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       '& [data-course-stage] g[tabindex="-1"]:focus': { outline: 'none' },
       '& [data-course-stage] g[tabindex="0"]:focus-visible': { outline: `3px solid ${palette.accent}`, outlineOffset: 4 },
     }}>
-      <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} guest={guestLine} offer={quickOffer} />
+      <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} guest={guestAsk && mounted && phoneWindow ? null : barLines.guest} offer={barLines.offer} />
       {strip && <CheckBar check={taking} top={Math.max(0, barHeight - STRIP_TUCK)} palette={palette} docked onHeight={onStripHeight} keys={keysShown} />}
       {/* an ungraded board (a spectrum, a ranking, a poll) has no strip: its keyboard row stands alone, out of sight until Tab reaches it */}
       {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} keys={keysShown} />}
