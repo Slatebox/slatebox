@@ -528,7 +528,8 @@ export function infographicPptxBuilder() {
 
   const isPng = (bytes) => bytes && bytes.length > 7 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
   const isJpeg = (bytes) => bytes && bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-  const boxOf = (o) => ({ x: num(o.xPos ?? o.x, 0), y: num(o.yPos ?? o.y, 0), w: Math.max(1, num(o.width, 100)), h: Math.max(1, num(o.height, 60)) })
+  // x/y before the stored xPos/yPos, as the engine's notePos reads a note (this builder imports nothing: copied)
+  const boxOf = (o) => ({ x: num(o.x ?? o.xPos, 0), y: num(o.y ?? o.yPos, 0), w: Math.max(1, num(o.width, 100)), h: Math.max(1, num(o.height, 60)) })
   const meets = (a, b) => a.x < b.x + b.width && a.x + a.w > b.x && a.y < b.y + b.height && a.y + a.h > b.y
 
   /** The slide's background: the slate's gradient (its stops, or its colors) or color. */

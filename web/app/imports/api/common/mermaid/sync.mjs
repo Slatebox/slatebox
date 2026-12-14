@@ -13,6 +13,7 @@
 //     it is listed in kept, and lines to it are left out
 // Plans keep to the public limits (50 operations each). A diagram that already matches the slate
 // gives no plans at all: import, canonical export and sync import is zero operations.
+import { notePos } from 'slateboxjs/operations'
 import { canonicalFromModel, canonicalGraph, mermaidShapeOf } from './canonical.mjs'
 import { diagramPlans, importNoteStyle, importOrigin, lastNoteLook, OPERATIONS_PER_PLAN } from './plan.mjs'
 import { noteSize } from './layout.mjs'
@@ -36,7 +37,7 @@ function lineStyle(edge) {
   return style
 }
 
-const boxOf = (o) => ({ x: Number(o.xPos ?? o.x ?? 0), y: Number(o.yPos ?? o.y ?? 0), width: Number(o.width ?? 120), height: Number(o.height ?? 80) })
+const boxOf = (o) => ({ ...notePos(o, 0), width: Number(o.width ?? 120), height: Number(o.height ?? 80) })
 
 /** The model drawn for new notes and frames with no frame on the slate (parse.mjs's flowchart shape). */
 function subModel(nodes, frames, edges, direction) {

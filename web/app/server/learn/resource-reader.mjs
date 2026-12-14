@@ -12,6 +12,7 @@
 // Pure apart from the injected fetch; tested against local TLS servers (scripts/learn-course-resources.test.mjs).
 //   createResourceReader({ fetch, ca? }) → { readUrl(url), fromText({ text, title }), fromUpload({ name, contentType, base64 }), fromSlate({ title, nodes }) }
 //   each → { ok: true, resource } | { ok: false, reason, message }
+import { notePos } from 'slateboxjs/operations'
 import { createHash } from 'node:crypto'
 import { FetchRefused, checkUrl, safeFetch } from '../common/safe-fetch.mjs'
 import { decodeEntities, decodePage, robotsAllow } from '../common/site-reader.mjs'
@@ -263,7 +264,7 @@ const titleFrom = (text, fallback) => (String(text ?? '').split('\n').map((l) =>
 /** A slate's notes as reading text, top to bottom and left to right (a row is notes within 40 px of each other). */
 export function slateText(nodes) {
   const notes = (Array.isArray(nodes) ? nodes : [])
-    .map((n) => ({ text: String(n?.options?.text ?? n?.text ?? '').replace(/\s+/g, ' ').trim(), x: Number(n?.options?.xPos ?? n?.x) || 0, y: Number(n?.options?.yPos ?? n?.y) || 0 }))
+    .map((n) => ({ text: String(n?.options?.text ?? n?.text ?? '').replace(/\s+/g, ' ').trim(), ...notePos({ ...n, ...n?.options }, 0) }))
     .filter((n) => n.text)
   notes.sort((a, b) => (Math.abs(a.y - b.y) > 40 ? a.y - b.y : a.x - b.x))
   return notes.map((n) => n.text).join('\n')

@@ -12,6 +12,7 @@
 // motion, never its look), read from the provenance when the slate has it.
 //
 // The deck is a played deck of the slate's own notes (presentationBake.mjs, version 5): nothing is restyled or added.
+import { notePos } from 'slateboxjs/operations'
 import { BAKED_DECK_VERSION } from './presentationBake.mjs'
 import { cleanStyleRef } from './presentationStyles.mjs'
 import { keepNotes } from '../../../api/common/speaker-notes.mjs'
@@ -30,7 +31,7 @@ const union = (boxes) => {
   const y = Math.min(...list.map((b) => b.y))
   return { x, y, width: Math.max(...list.map((b) => b.x + b.width)) - x, height: Math.max(...list.map((b) => b.y + b.height)) - y }
 }
-const boxOf = (o) => ({ x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) || 0, width: Number(o.width) || 0, height: Number(o.height) || 0 })
+const boxOf = (o) => ({ ...notePos(o, 0), width: Number(o.width) || 0, height: Number(o.height) || 0 })
 const isBackdrop = (o) => o.sbRole === 'backdrop' || o.role === 'backdrop' || (o.sbRole === 'background' && o.sbPart?.slot === 'backdrop')
 /** A slate's infographic provenance (v2) or record (v1), read only for its look's present style and its title. */
 const provenanceOf = (slate) => {

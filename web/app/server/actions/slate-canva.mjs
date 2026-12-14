@@ -11,6 +11,7 @@
 // and where it lands (the place card in the app): it writes into their Canva, which an agent with
 // access to the slate never does on its own (places.run answers runs_in_app for it). The Canva call is
 // enterprise/server/canva-handoff.mjs, on Canva's Connect API with the person's own sign-in.
+import { notePos } from 'slateboxjs/operations'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -40,8 +41,7 @@ export function notesBox(slate, margin = SLIDE_MARGIN) {
   for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) {
     const o = node?.options
     if (!o || o.hidden === true || o.isHidden === true) continue
-    const x = Number(o.xPos ?? o.x)
-    const y = Number(o.yPos ?? o.y)
+    const { x, y } = notePos(o)
     const w = Number(o.width)
     const h = Number(o.height)
     if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) continue

@@ -7,7 +7,7 @@
 // style key is one the engine's note contract takes (slateboxjs/operations NODE_STYLE_KEYS); every note is locked.
 import { quizStageBoard, workshopLayout, workshopToSlate } from 'slateboxjs/workshops/model'
 import { measureText } from '../infographics/components/text.mjs'
-import { readMediaValue } from 'slateboxjs/operations'
+import { notePos, readMediaValue } from 'slateboxjs/operations'
 
 // ---- stable ids ----------------------------------------------------------------------------------------------------
 
@@ -195,8 +195,9 @@ function drawnSize(model, style, layout) {
   let w = 0, h = 0
   for (const node of drawn.nodes || []) {
     const o = node.options || {}
-    w = Math.max(w, (o.xPos ?? o.x ?? 0) + (o.width || 0))
-    h = Math.max(h, (o.yPos ?? o.y ?? 0) + (o.height || 0))
+    const at = notePos(o, 0)
+    w = Math.max(w, at.x + (o.width || 0))
+    h = Math.max(h, at.y + (o.height || 0))
   }
   return { width: Math.ceil(w), height: Math.ceil(h + grow), notes: (drawn.nodes || []).length }
 }

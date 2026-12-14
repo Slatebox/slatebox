@@ -16,6 +16,7 @@
 // architecture, counted as one of the preview's "12 notes" and listed with them, and lying under the minimap. It is
 // now 9 points, 300 wide, locked (unlock it to move or delete it), placed under the drawing's left edge, and the
 // preview leaves it out of what it counts (isCreditNote, server/exec/conversation.mjs describeWrites).
+import { notePos } from 'slateboxjs/operations'
 import { VENDOR_PACK_IDS, vendorPackInfo } from './info.mjs'
 
 export const CREDIT_NOTE_ID = 'vendor-icon-credits'
@@ -54,7 +55,7 @@ export const creditText = (packs) => ['Icon credits', ...creditLines(packs)].joi
 
 function boxOf(nodes) {
   const boxes = (nodes || []).map(optionsOf)
-    .map((o) => ({ x: Number(o.xPos ?? o.x), y: Number(o.yPos ?? o.y), width: Number(o.width) || 0, height: Number(o.height) || 0 }))
+    .map((o) => ({ ...notePos(o), width: Number(o.width) || 0, height: Number(o.height) || 0 }))
     .filter((b) => Number.isFinite(b.x) && Number.isFinite(b.y))
   if (!boxes.length) return null
   const left = Math.min(...boxes.map((b) => b.x))

@@ -20,6 +20,7 @@
 // where only those changed, else kept as their own note. And the first time a slate wears a style,
 // the slate as it was is kept (options.styleOriginal), so "Revert to original" brings it back
 // (revertToOriginal).
+import { notePos } from 'slateboxjs/operations'
 import * as shapes from 'slateboxjs/shapes'
 import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, showsOn } from './presentationCompose.mjs'
 import { PRESENTATION_STYLES_MARKER, STYLES, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
@@ -96,7 +97,10 @@ export const sealOf = (options = {}) => hashOf(JSON.stringify([
 ]))
 
 const low = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : value ?? null)
-const boxOf = (options) => [num(options.xPos ?? options.x), num(options.yPos ?? options.y), num(options.width), num(options.height)].map((v) => Math.round(v * 10) / 10)
+const boxOf = (options) => {
+  const at = notePos(options, 0)
+  return [at.x, at.y, num(options.width), num(options.height)].map((v) => Math.round(v * 10) / 10)
+}
 /**
  * What the style made of an art note beyond its seal: its words, picture and outline (as seals, to
  * tell which of them somebody changed), its fill, ink and lock, and its box. A box that wordless art
@@ -231,12 +235,16 @@ function unworn(options) {
   const h = num(options.height)
   const same = Math.abs(w - num(base.worn?.width)) < 0.5 && Math.abs(h - num(base.worn?.height)) < 0.5 && Math.abs(angleOf(options.rotate) - num(base.worn?.angle)) < 0.01
   if (!same) return out
-  const cx = num(options.xPos ?? options.x) + w / 2
-  const cy = num(options.yPos ?? options.y) + h / 2
+  const at = notePos(options, 0)
+  const cx = at.x + w / 2
+  const cy = at.y + h / 2
   out.width = num(base.width) || w
   out.height = num(base.height) || h
+  // the place is written once, in the stored keys: a live x/y left beside it would win over it (notePos)
   out.xPos = cx - out.width / 2
   out.yPos = cy - out.height / 2
+  delete out.x
+  delete out.y
   if (base.rotate) out.rotate = base.rotate
   else delete out.rotate
   return out
@@ -474,7 +482,7 @@ function boxesOf(doc) {
   for (const node of doc.nodes || []) {
     const o = node?.options || {}
     if (o.id == null) continue
-    out.set(String(o.id), { x: num(o.xPos ?? o.x), y: num(o.yPos ?? o.y), width: num(o.width), height: num(o.height) })
+    out.set(String(o.id), { ...notePos(o, 0), width: num(o.width), height: num(o.height) })
   }
   return out
 }

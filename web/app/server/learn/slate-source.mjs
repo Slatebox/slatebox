@@ -11,6 +11,7 @@
 // notes the slate hides from them (a hidden note, one private to someone else) are skipped here.
 //
 // Pure: no Meteor, no stores. Tested in scripts/learn-course-from-slate.test.mjs.
+import { notePos } from 'slateboxjs/operations'
 import { slatePathOf } from '../../imports/api/common/drill-links.mjs'
 
 export const SLATE_SOURCE_LIMITS = Object.freeze({
@@ -99,8 +100,7 @@ export function noteVisible(node, viewerId = null) {
 
 const boxOf = (node) => {
   const o = node?.options || {}
-  const x = Number(o.xPos ?? node?.x) || 0
-  const y = Number(o.yPos ?? node?.y) || 0
+  const { x, y } = notePos({ ...node, ...o }, 0)
   return { x, y, w: Math.max(0, Number(o.width) || 0), h: Math.max(0, Number(o.height) || 0) }
 }
 const centerOf = (box) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 })

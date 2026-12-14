@@ -6,6 +6,7 @@
 // error; parts reconcile with their total (the kinds' checks); a fact with no source is kept only
 // once the person says yes (approved), and is flagged until then. Display strings are printed
 // exactly as written: nothing here reformats a person's or a source's words.
+import { notePos } from 'slateboxjs/operations'
 import { CITE_KEY, CITE_MAX_FACTS, CREDIT_TEXT, LEGACY_RECORD_VERSION, RECORD_MAX_CHARS, RECORD_VERSION, SLATE_KEY } from './contract.mjs'
 import { CITE_SCHEMA, CONTENT_SCHEMA, KIND_DATA_SCHEMAS, LEGACY_RECORD_SCHEMA, RECORD_SCHEMA } from './schema.mjs'
 import { KINDS } from './components/index.mjs'
@@ -245,8 +246,7 @@ export function sectionsOnSlate(slate) {
     const o = node?.options || {}
     const section = o.sbPart?.section
     if (!section || section === 'page') continue
-    const x = Number(o.xPos ?? o.x) || 0
-    const y = Number(o.yPos ?? o.y) || 0
+    const { x, y } = notePos(o, 0)
     const w = Number(o.width) || 0
     const h = Number(o.height) || 0
     const have = out[section]
@@ -512,7 +512,7 @@ export function linkCredit(slate, url) {
 
 // ─── where an export crops ───────────────────────────────────────────
 
-const boxOfNote = (o) => ({ x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) || 0, width: Number(o.width) || 0, height: Number(o.height) || 0 })
+const boxOfNote = (o) => ({ ...notePos(o, 0), width: Number(o.width) || 0, height: Number(o.height) || 0 })
 const overlapsBox = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 const union = (boxes) => {
   if (!boxes.length) return null

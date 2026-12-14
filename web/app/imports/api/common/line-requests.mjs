@@ -7,6 +7,8 @@
 // on the canvas; without one, a note with a single line names that line. Each request becomes one
 // canvas plan for slates.applyOperations, the same operations an agent's exec program sends.
 
+import { notePos } from 'slateboxjs/operations'
+
 const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 const unquote = (text) => String(text ?? '').trim().replace(/^[“"'‘]|[”"'’]$/g, '').trim()
 const politely = /^(?:(?:can|could|would|will) you(?: please)?\s+|please\s+|i(?:'|’)?d like (?:you to\s+)?|i want (?:you to\s+)?|let(?:'|’)?s\s+)/i
@@ -24,7 +26,7 @@ function lines(board) {
 
 function boxOf(node) {
   const o = node.options || {}
-  return { x: Number(o.xPos ?? o.x ?? 0), y: Number(o.yPos ?? o.y ?? 0), w: Number(o.width ?? 120), h: Number(o.height ?? 80) }
+  return { ...notePos(o, 0), w: Number(o.width ?? 120), h: Number(o.height ?? 80) }
 }
 
 class Refused extends Error {}

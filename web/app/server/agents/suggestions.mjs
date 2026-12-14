@@ -25,7 +25,7 @@
 //
 // No Meteor here: the store takes a MongoDB driver collection (server/agents/suggestions-meteor.js).
 import { createHash } from 'node:crypto'
-import { CONNECTOR_STYLE_KEYS, NODE_KEYS, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
+import { CONNECTOR_STYLE_KEYS, NODE_KEYS, notePos, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
 import { problem } from '../actions/errors.mjs'
 import { readWritableNote } from '../actions/note-write.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
@@ -352,7 +352,7 @@ export function waitingActions(actions = []) {
     agentId: action.agentId,
     message: action.message || null,
     boxes: action.items.filter((item) => item.state === 'pending' && item.kind === 'add' && item.node?.options).map(({ node: { options: o } }) => ({
-      x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) || 0, width: Number(o.width) || 200, height: Number(o.height) || 80,
+      ...notePos(o, 0), width: Number(o.width) || 200, height: Number(o.height) || 80,
     })),
   }))
 }

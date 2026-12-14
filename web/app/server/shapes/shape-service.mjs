@@ -3,6 +3,7 @@
 // person, the chat or an agent names ("lib:<id>", "pack:<pack>/<key>", a candidate id, a library or
 // pack shape name, a built-in name) into the value the operation contract stores. Meteor-free:
 // server/shapes/meteor.js supplies the stores, the model request and the meter. The presentation styles use the same service.
+import { notePos } from 'slateboxjs/operations'
 import { CANDIDATE_TTL_MS, DRAWINGS_PER_HOUR, GENERATION_TTL_MS, ShapeProblem, generateShapes } from './shape-core.mjs'
 import { createShapeLibrary } from './shape-library.mjs'
 import { prepareShape } from 'slateboxjs/shapes'
@@ -249,7 +250,7 @@ export function iconPlan(icon, ids, nodes = []) {
   const photo = vendorPhoto(icon)
   const operations = ids.flatMap((id) => {
     const o = nodes.find((n) => n?.options?.id === id)?.options || {}
-    const note = { x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) || 0, width: Number(o.width) || 180, height: Number(o.height) || 110 }
+    const note = { ...notePos(o, 0), width: Number(o.width) || 180, height: Number(o.height) || 110 }
     const box = vendorIconBox(note, icon.aspect)
     const groupId = typeof o.groupId === 'string' && o.groupId ? o.groupId : id
     return [

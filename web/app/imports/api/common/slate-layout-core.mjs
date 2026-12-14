@@ -8,13 +8,14 @@
 // the slate and returns a new object.
 // The notes-only part (no workshop drawing), so a page that bundles it (the site's player) carries no workshop model.
 
+import { notePos } from 'slateboxjs/operations'
+
 const DECORATION = /^(?:[a-z0-9]+:)?(?:caption|column|image|handle|gauge)-/
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0)
 
 function placeOf(options) {
   return {
-    x: num(options.xPos ?? options.x),
-    y: num(options.yPos ?? options.y),
+    ...notePos(options, 0),
     width: num(options.width),
     height: num(options.height),
   }
