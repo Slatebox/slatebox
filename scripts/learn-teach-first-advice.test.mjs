@@ -27,6 +27,16 @@ const BEFORE = [
   'A prediction asked before its exhibit is fine: it is a guess, never scored, and its reveal teaches the answer.',
   'Put a question in context before asking it, and keep a question that asks before it teaches (a prediction or an estimate) away from the moment that gives the answer.',
   'Ask the estimate before the lesson on launch weights.',
+  'Place the estimate ahead of the lesson so learners commit to a guess.',
+  'Move it so the prediction comes before the exhibit that teaches the answer.',
+  'The timeline should come before the exhibit that teaches the dates.',
+]
+// findings that REPORT the break: the review prompt asks for exactly these ("one asked before that exhibit is a finding
+// on its section"), so the builder must pass them on (review 2026-12-14: the filter dropped them too)
+const REPORTED = [
+  'The Saturn V height prediction is asked before the exhibit that teaches it; move it after the launch exhibit.',
+  'The estimate comes before the lesson on launch weights, so learners guess blind. Move it after that exhibit.',
+  'Section s2 asks the timeline question before the exhibit that teaches the dates.',
 ]
 // the rule said the right way round, and things that only sound alike
 const RIGHT = [
@@ -43,6 +53,8 @@ const RIGHT = [
 test('advisesAskingFirst: the walk\'s advice and the old prompt lines are advice to ask first; the rule itself is not', () => {
   for (const text of BEFORE) assert.equal(advisesAskingFirst(text), true, text)
   for (const text of RIGHT) assert.equal(advisesAskingFirst(text), false, text)
+  for (const text of REPORTED) assert.equal(advisesAskingFirst(text), false, text)
+  assert.deepEqual(teachFirstFindings(REPORTED.map((text) => ({ sectionId: 's1', text }))).length, REPORTED.length)
   assert.equal(advisesAskingFirst(''), false)
   assert.equal(advisesAskingFirst(null), false)
 })
