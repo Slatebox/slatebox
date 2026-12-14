@@ -5,7 +5,6 @@ import CONSTANTS from '../../imports/api/common/constants'
 
 import {
   Claims,
-  Collaboration,
   Slates,
   SystemSettings,
   VideoHelpGuides,
@@ -25,13 +24,8 @@ if ((await Claims.find({ _id: 'admin' }).countAsync()) === 0) {
   }
 }
 
-if ((await Collaboration.find().countAsync()) === 0) {
-  Collaboration.rawCollection().createIndex({
-    slateId: 1,
-    dated: 1,
-    instanceId: 1,
-  })
-}
+// No count of collaboration here: it counted every row (818k on PROD) on every server at every start, only to make an
+// index when the collection was empty. The live-edits read is indexed by pub_slate_edits (server/indexes/publications.mjs).
 
 // The old first-visit welcome dialog (its help-icon tour and video) is gone; a database that still
 // holds its text drops it here, so nothing can show it again.
