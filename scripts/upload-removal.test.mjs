@@ -1066,3 +1066,99 @@ test("the backfill stamps every unstamped document and names a collection that f
     assert.ok(ALL_INDEXES.some(([collection, spec]) => collection === name && JSON.stringify(spec) === '{"fileKeys":1}'), `${name} fileKeys index declared`);
   }
 });
+
+// ---- the backfill's reach and pace (2026-12-14 PROD verify) ---------------------------------------------------------
+// file-keys-001 read and stamped every collection not excluded, including collaboration (818k live edits) and aiContent
+// (150k agent rows), in one tight loop. Those two are delivery channels: a canvas reads collaboration only after its own
+// last save and aiContent only for the request it made, so a picture either names that a person keeps is saved onto
+// the slate, which is read. They are left out now, and the backfill pauses between batches and logs its progress.
+
+test("the backfill and the check touch only referencing collections: never collaboration or aiContent (a recording fake db)", async () => {
+  const k = key(ALICE, 1);
+  const w = await referencesWorld({
+    slates: [{ _id: "s1", nodes: [photoNote("a", k)] }],
+    users: [{ _id: "u", profile: {} }],
+    collaboration: [{ _id: "c1", slateId: "s1", pkg: { type: "onNodeImageChanged", data: { url: url(k) } } }],
+    aiContent: [{ _id: "a1", aid: "r1", node: photoNote("n", k) }],
+    slateEvents: [{ _id: "e1", type: "x" }],
+  });
+  const stamps = [];
+  const { createFileKeyReferences } = await import("../web/app/server/common/file-keys.mjs");
+  const refs = createFileKeyReferences({
+    collections: async () => Object.keys(w.colls),
+    collection: (name) => w.colls[name],
+    stamp: (coll, filter, update) => { stamps.push(coll.collectionName); return w.stamp(coll, filter, update); },
+    ready: async () => true,
+    ensureIndex: async (name) => { w.made.push(name); },
+  });
+  assert.deepEqual(await refs.backfill(), { stamped: 2, unchanged: 0, failed: [] });
+  assert.deepEqual([...new Set(w.finds.map((f) => f.collection))], ["slates", "users"], "only referencing collections are read");
+  assert.deepEqual(w.made, ["slates", "users"], "no fileKeys index on a delivery channel");
+  assert.deepEqual(stamps, ["slates", "users"]);
+  assert.equal("fileKeys" in w.colls.collaboration.docs[0], false);
+  assert.equal("fileKeys" in w.colls.aiContent.docs[0], false);
+  w.finds.length = 0;
+  assert.deepEqual([...(await refs.isUsed(new Set([k])))], [k], "the slate keeps its picture");
+  assert.deepEqual(w.finds.map((f) => f.collection), ["slates", "users"]);
+  // and their writes are left as the app wrote them (no $unset of fileKeys on every live edit)
+  await w.colls.collaboration.updateOne({ _id: "c1" }, { $set: { dated: 2 } });
+  assert.deepEqual(Object.keys(w.colls.collaboration.docs[0]).sort(), ["_id", "dated", "pkg", "slateId"]);
+  const { isReference } = await import("../web/app/server/common/file-keys.mjs");
+  for (const name of ["collaboration", "aiContent"]) assert.equal(isReference(name), false, name);
+  for (const name of (await import("../web/app/server/indexes/sweeps.mjs")).FILE_KEY_COLLECTIONS) assert.equal(isReference(name), true, `${name} is declared as holding pictures`);
+});
+
+test("a rerun of the backfill is a no-op once everything is stamped, and a run cut short picks up only what is left", async () => {
+  const k = key(ALICE, 1);
+  const w = await referencesWorld({
+    // a run cut short by the rollout: one slate stamped, one not; aiContent stamped by the old, wider run
+    slates: [{ _id: "s1", nodes: [photoNote("a", k)], fileKeys: [k] }, { _id: "s2", nodes: [textNote("b", "x")] }],
+    aiContent: [{ _id: "a1", fileKeys: [] }, { _id: "a2" }],
+  });
+  const stamps = [];
+  const stamp = w.stamp;
+  const { createFileKeyReferences } = await import("../web/app/server/common/file-keys.mjs");
+  const refs = createFileKeyReferences({ collections: async () => Object.keys(w.colls), collection: (n) => w.colls[n], stamp: (c, f, u) => { stamps.push(f._id); return stamp(c, f, u); }, ready: async () => true });
+  assert.deepEqual(await refs.backfill(), { stamped: 1, unchanged: 0, failed: [] });
+  assert.deepEqual(stamps, ["s2"], "only the unstamped slate");
+  assert.equal("fileKeys" in w.colls.aiContent.docs[1], false, "aiContent is not picked up");
+  stamps.length = 0;
+  w.finds.length = 0;
+  assert.deepEqual(await refs.backfill(), { stamped: 0, unchanged: 0, failed: [] }, "the rerun stamps nothing");
+  assert.deepEqual(stamps, []);
+  assert.deepEqual(w.finds.map((f) => [f.collection, f.filter]), [["slates", { fileKeys: null }]], "one indexed read of what is unstamped");
+  // with the flag written the step is not run at all
+  const { runStartupMigrations } = await import("../web/app/server/startup-migrations.mjs");
+  let ran = 0;
+  const out = await runStartupMigrations({ steps: [{ id: "file-keys-001", flag: "migration:file-keys-001", run: async () => { ran += 1; return { failed: [] }; } }], settings: { done: async () => true, mark: async () => {} } });
+  assert.equal(ran, 0);
+  assert.deepEqual(out.skipped, ["file-keys-001"]);
+});
+
+test("the backfill paces itself: a pause after every batch and a progress line, through common/paced.mjs", async () => {
+  const docs = Array.from({ length: 1250 }, (_, n) => ({ _id: `s${n}`, nodes: [textNote("a", "x")] }));
+  const w = await referencesWorld({ slates: docs });
+  const { createFileKeyReferences, BACKFILL_BATCH, BACKFILL_PAUSE_MS, BACKFILL_LOG_EVERY } = await import("../web/app/server/common/file-keys.mjs");
+  const { createPace } = await import("../web/app/server/common/paced.mjs");
+  assert.ok(BACKFILL_BATCH > 0 && BACKFILL_BATCH <= 1000 && BACKFILL_PAUSE_MS > 0 && BACKFILL_LOG_EVERY >= BACKFILL_BATCH);
+  const pauses = [];
+  const lines = [];
+  const pace = createPace({ batch: 500, pauseMs: 40, logEvery: 1000, pause: async (ms) => { pauses.push(ms); }, log: (line, details) => lines.push([line, details]) });
+  const refs = createFileKeyReferences({ collections: async () => ["slates"], collection: () => w.colls.slates, stamp: w.stamp, ready: async () => true, pace, log: (line, details) => lines.push([line, details]) });
+  assert.deepEqual(await refs.backfill(), { stamped: 1250, unchanged: 0, failed: [] });
+  assert.deepEqual(pauses, [40, 40], "after 500 and 1000 documents");
+  assert.deepEqual(lines.filter(([line]) => line === "progress"), [["progress", { collection: "slates", of: "1/1", done: 1000 }]]);
+  assert.ok(lines.some(([line, d]) => line === "file keys backfill collection done" && d.read === 1250), "a line when a collection is done");
+  // the default pace (no pace passed) logs through the references' log with the backfill's name
+  const quiet = await referencesWorld({ slates: Array.from({ length: 3 }, (_, n) => ({ _id: `q${n}` })) });
+  const said = [];
+  const plain = createFileKeyReferences({ collections: async () => ["slates"], collection: () => quiet.colls.slates, stamp: quiet.stamp, ready: async () => true, log: (line) => said.push(line) });
+  await plain.backfill();
+  assert.deepEqual(said, ["file keys backfill collection done"]);
+  // the pace itself: no pause inside a batch, one at its end
+  const p2 = [];
+  const small = createPace({ batch: 2, pauseMs: 5, logEvery: 0, pause: async (ms) => { p2.push(ms); } });
+  for (let i = 0; i < 5; i += 1) await small.tick();
+  assert.deepEqual(p2, [5, 5]);
+  assert.equal(small.count, 5);
+});

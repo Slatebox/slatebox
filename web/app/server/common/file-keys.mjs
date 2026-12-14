@@ -17,12 +17,17 @@
 // So a wrong answer needs a write that bypasses the driver (none in the app: file-keys-writes.js wraps the driver's
 // own Collection methods, which Meteor's collections and every rawCollection() use).
 import { uploadKeysIn } from './upload-removal.mjs'
+import { createPace } from './paced.mjs'
 
 export const FILE_KEYS = 'fileKeys'
 export const FILE_KEYS_001 = 'migration:file-keys-001'
 /** The multikey index every referencing collection carries (server/indexes/sweeps.mjs, and made on first use). */
 export const FILE_KEYS_INDEX = Object.freeze({ fileKeys: 1 })
 export const READ_BATCH = 200
+/** The backfill pauses BACKFILL_PAUSE_MS after every BACKFILL_BATCH documents and logs progress every BACKFILL_LOG_EVERY. */
+export const BACKFILL_BATCH = 500
+export const BACKFILL_PAUSE_MS = 50
+export const BACKFILL_LOG_EVERY = 10000
 
 // Collections that never hold what a person sees (a slate, a snapshot, a library item, a suggestion, a team's
 // logo...), so the reference check does not read them and their writes are left alone. Every other collection is
@@ -33,6 +38,13 @@ export const NOT_REFERENCES = new Set([
   'slateEvents', 'meterEvents', 'meterTotals', 'walletLedger', 'wallets', 'stripeEvents',
   'aiAudit', 'audit', 'aiControlAudit', 'cachedImages', 'nounProjectResults', 'nounProjectResultsMetaData',
   'startupLeases', // start-up and singleton leases
+  // Delivery channels, not places a picture is kept (2026-12-14: the backfill read all 818k + 150k of them on PROD).
+  // collaboration holds a slate's live edits; a canvas reads only those dated after its own last save
+  // (publications.js, collaboration: dated $gt asOfDate), so an edit that is saved lives on in the slate, which is read.
+  // aiContent holds an agent request's streamed rows; the canvas that asked applies them to the slate and saves it
+  // (AIContentListener), and nothing shows a row again after its request. A picture either names is kept by the
+  // slate (or its snapshots, read too) once saved, and the 7-day grace (GRACE_MS) outlasts any unsaved edit.
+  'collaboration', 'aiContent',
 ])
 
 /** Whether writes to this collection keep fileKeys true and the check reads it. */
@@ -141,7 +153,7 @@ export function installFileKeysWrites(proto, { references = isReference } = {}) 
  *   ensureIndex  optional async (name) → make the fileKeys index on a collection read for the first time
  * → { isUsed(keys) → Set, backfill() → { stamped, unchanged, failed } }
  */
-export function createFileKeyReferences({ collections, collection, stamp, ready, ensureIndex = null, log = () => {} }) {
+export function createFileKeyReferences({ collections, collection, stamp, ready, ensureIndex = null, log = () => {}, pace = null }) {
   const indexed = new Set()
   async function indexedCollection(name) {
     if (ensureIndex && !indexed.has(name)) {
@@ -190,21 +202,32 @@ export function createFileKeyReferences({ collections, collection, stamp, ready,
     return found
   }
 
-  /** Stamp every unstamped document of every referencing collection (the one-time backfill, under a lease). */
+  /**
+   * Stamp every unstamped document of every referencing collection (the one-time backfill, under a lease). Paced
+   * (common/paced.mjs): a pause after every BACKFILL_BATCH documents, so the one mongod serves the app meanwhile, and a
+   * progress line every BACKFILL_LOG_EVERY and at the end of each collection. A rerun reads only unstamped documents.
+   */
   async function backfill() {
     const report = { stamped: 0, unchanged: 0, failed: [] }
-    for (const name of (await collections()).filter(isReference)) {
+    const names = (await collections()).filter(isReference)
+    const step = pace || createPace({ batch: BACKFILL_BATCH, pauseMs: BACKFILL_PAUSE_MS, logEvery: BACKFILL_LOG_EVERY, log: (line, details) => log(`file keys backfill ${line}`, details) })
+    for (const [at, name] of names.entries()) {
+      const where = { collection: name, of: `${at + 1}/${names.length}` }
       try {
         const coll = await indexedCollection(name)
         const cursor = coll.find({ fileKeys: null }, { batchSize: READ_BATCH })
+        let read = 0
         try {
           for await (const doc of cursor) {
             if ((await stampOne(coll, doc, keysOfDocument(doc)))) report.stamped += 1
             else report.unchanged += 1
+            read += 1
+            await step.tick(where)
           }
         } finally {
           await cursor.close?.().catch?.(() => {})
         }
+        if (read) log('file keys backfill collection done', { ...where, read, stamped: report.stamped, unchanged: report.unchanged })
       } catch (error) {
         report.failed.push(name)
         log('file keys backfill failed', { collection: name, name: error?.name })
