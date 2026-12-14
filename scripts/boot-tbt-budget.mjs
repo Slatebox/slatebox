@@ -28,10 +28,43 @@
 // page that serves its words and leaves them hidden, with the app's paint the largest, now fails too, and /new?probe=1
 // (the address the walks measure) is one of BOOT_PATHS.
 
+// 2026-12-14 (canvas phone LCP): a slate's link on a phone. PROD's 60-note unlisted slate read LCP 11.2 s and TEST's
+// 52-note public slate 9.5 s (Lighthouse mobile): the server's shell (#sb-canvas) painted first, then the app's
+// view-mode box or a note the engine drew before its camera was fitted painted larger. A slate's page is measured too when
+// one is named: --canvas <share id>, or SLATEBOX_BUDGET_SLATE, adds /canvas/<id> and a tagged arrival (?srsltid=x, a
+// Google search click) to the pages, and the shell counts as the server's words: its largest paint must stay the server's.
+//
+//   node scripts/boot-tbt-budget.mjs <origin> --canvas <share id>   the public pages and the slate's (CANVAS_TAGS)
+
 // The pages measured when none is named: the public pages a visitor or a crawler arrives on. / (the site's "Open app",
 // 2026-12-13) shows a first visit the start page's question from the HTML and moves the address to /new before the app
 // starts (server/first-load/new-shell.mjs), so it is measured as it arrives, from /.
 export const BOOT_PATHS = Object.freeze(['/', '/new', '/new?probe=1', '/courses', '/library'])
+
+/** The server's own page in the HTML: the library's and /courses' (#sb-ssr), /new's question, a slate's shell. */
+export const SERVER_PAGES = Object.freeze(['sb-ssr', 'sb-new', 'sb-canvas'])
+const SERVER_SELECTOR = SERVER_PAGES.map((id) => `#${id}`).join(',')
+
+/** How a slate's page is arrived at: as a link opens it, and from a Google search result (its click id, srsltid). */
+export const CANVAS_TAGS = Object.freeze(['', '?srsltid=x'])
+
+/** A slate's pages for a share id ([] for anything that is not one). */
+export function canvasPaths(shareId) {
+  const id = String(shareId ?? '').trim()
+  return /^[A-Za-z0-9_-]{1,80}$/.test(id) ? CANVAS_TAGS.map((tag) => `/canvas/${id}${tag}`) : []
+}
+
+/**
+ * The pages a run measures: the paths named, else BOOT_PATHS; and a slate's pages (canvasPaths) for --canvas <id> or
+ * SLATEBOX_BUDGET_SLATE. → { origin, paths }
+ */
+export function budgetPaths(argv, env = {}) {
+  const args = [...(argv || [])]
+  const at = args.indexOf('--canvas')
+  const slate = at >= 0 ? args.splice(at, 2)[1] : env.SLATEBOX_BUDGET_SLATE
+  const [origin, ...paths] = args
+  return { origin, paths: [...(paths.length ? paths : BOOT_PATHS), ...canvasPaths(slate)] }
+}
 
 /** The budget: Lighthouse's own good marks (TBT 300 ms on a phone, CLS 0.1). */
 export const BOOT_BUDGET = Object.freeze({ tbtMs: 300, cls: 0.1 })
@@ -89,11 +122,11 @@ async function measure(browser, url) {
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
-  await page.addInitScript(() => {
+  await page.addInitScript((selector) => {
     window.__boot = { tasks: [], shifts: [], paints: [], serverPage: false, served: false }
     // the server's words, if this page showed them (shown before any app script runs)
     document.addEventListener('DOMContentLoaded', () => {
-      const words = document.getElementById('sb-ssr') || document.getElementById('sb-new')
+      const words = document.getElementById('sb-ssr') || document.getElementById('sb-new') || document.getElementById('sb-canvas')
       window.__boot.served = Boolean(words)
       window.__boot.serverPage = Boolean(words && !words.hidden)
     })
@@ -101,13 +134,13 @@ async function measure(browser, url) {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) {
           const el = e.element
-          window.__boot.paints.push({ startTime: e.startTime, from: el?.closest?.('#sb-ssr,#sb-new') ? 'server' : 'app', label: el ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') : null })
+          window.__boot.paints.push({ startTime: e.startTime, size: e.size, from: el?.closest?.(selector) ? 'server' : 'app', label: el ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '') : null })
         }
       }).observe({ type: 'largest-contentful-paint', buffered: true })
       new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__boot.tasks.push({ startTime: e.startTime, duration: e.duration }) }).observe({ type: 'longtask', buffered: true })
       new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__boot.shifts.push({ startTime: e.startTime, value: e.value, hadRecentInput: e.hadRecentInput }) }).observe({ type: 'layout-shift', buffered: true })
     } catch { /* an old browser: nothing measured */ }
-  })
+  }, SERVER_SELECTOR)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   // the app keeps a live connection open, so "network idle" may never come: the page's load, then its hand-off (the app
@@ -121,13 +154,13 @@ async function measure(browser, url) {
   await context.close()
   const lcp = seen.paints.at(-1)
   return { tbtMs: blockingTime(seen.tasks), cls: layoutShift(seen.shifts), longest: Math.round(Math.max(0, ...seen.tasks.map((t) => t.duration))), tasks: seen.tasks.length, errors,
-    lcpMs: lcp ? Math.round(lcp.startTime) : null, lcpFrom: lcp?.from ?? null, paint: largestPaintReasons(seen.paints, { serverPage: seen.serverPage, served: seen.served }) }
+    lcpMs: lcp ? Math.round(lcp.startTime) : null, lcpFrom: lcp?.from ?? null, lcpLabel: lcp?.label ?? null, paint: largestPaintReasons(seen.paints, { serverPage: seen.serverPage, served: seen.served }) }
 }
 
 async function main(argv) {
-  const [origin, ...paths] = argv
+  const { origin, paths } = budgetPaths(argv, process.env)
   if (!origin) {
-    console.error('usage: node scripts/boot-tbt-budget.mjs <origin> [<path> ...]')
+    console.error('usage: node scripts/boot-tbt-budget.mjs <origin> [<path> ...] [--canvas <share id>]')
     return 2
   }
   const { chromium } = await import('playwright')
@@ -135,7 +168,7 @@ async function main(argv) {
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
   let failed = 0
   try {
-    for (const path of paths.length ? paths : BOOT_PATHS) {
+    for (const path of paths) {
       const runs = []
       for (let i = 0; i < 3; i += 1) runs.push(await measure(browser, origin + path))
       const counted = { tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)) }
@@ -145,7 +178,7 @@ async function main(argv) {
       const errors = [...new Set(runs.flatMap((r) => r.errors))]
       if (errors.length) reasons.push(`page errors: ${errors.slice(0, 3).join(' | ')}`)
       if (reasons.length) failed += 1
-      console.log(`${reasons.length ? 'FAIL' : 'ok  '} ${path}  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}  LCP ${runs.map((r) => `${r.lcpMs}${r.lcpFrom === 'app' ? '(app)' : ''}`).join('/')} ms${reasons.length ? '  ' + reasons.join('; ') : ''}`)
+      console.log(`${reasons.length ? 'FAIL' : 'ok  '} ${path}  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}  LCP ${runs.map((r) => `${r.lcpMs}${r.lcpFrom === 'app' ? `(app ${r.lcpLabel})` : ''}`).join('/')} ms${reasons.length ? '  ' + reasons.join('; ') : ''}`)
     }
   } finally {
     await browser.close()

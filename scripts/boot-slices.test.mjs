@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { SLICE_MS, asMainModule, browserPause, missingModule, oneTaskEach, runInSlices } from '../web/app/imports/api/client/boot-slices.mjs'
 import { BOOT_WARM } from '../web/app/imports/api/client/boot-warm.mjs'
-import { BOOT_BUDGET, blockingTime, largestPaintReasons, layoutShift, middle, overBudget } from './boot-tbt-budget.mjs'
+import { BOOT_BUDGET, SERVER_PAGES, blockingTime, largestPaintReasons, layoutShift, middle, overBudget } from './boot-tbt-budget.mjs'
 import { importInSlices, isStylesheet, warmOrder } from '../web/app/imports/api/client/sliced-import.mjs'
 import { IN_TURNS, nextShown, shownNow } from '../web/app/imports/api/client/in-turns.mjs'
 import { BUNDLE_LOADER, bundleAfterPaint, bundleTag } from '../web/app/server/first-load/bundle-after-paint.mjs'
@@ -272,7 +272,11 @@ test('the browser budget fails a page served with its words whose largest paint 
   assert.match(cli, /window\.__boot\.served = Boolean\(words\)/)
   assert.match(cli, /largestPaintReasons\(seen\.paints, \{ serverPage: seen\.serverPage, served: seen\.served \}\)/)
   assert.match(cli, /observe\(\{ type: 'largest-contentful-paint', buffered: true \}\)/)
-  assert.match(cli, /from: el\?\.closest\?\.\('#sb-ssr,#sb-new'\) \? 'server' : 'app'/)
+  // a slate's shell is the server's words too (canvas phone LCP, 2026-12-14)
+  assert.deepEqual([...SERVER_PAGES], ['sb-ssr', 'sb-new', 'sb-canvas'])
+  assert.match(cli, /from: el\?\.closest\?\.\(selector\) \? 'server' : 'app'/)
+  assert.match(cli, /\}, SERVER_SELECTOR\)/)
+  assert.match(cli, /document\.getElementById\('sb-ssr'\) \|\| document\.getElementById\('sb-new'\) \|\| document\.getElementById\('sb-canvas'\)/)
   assert.match(cli, /const paint = \[\.\.\.new Set\(runs\.flatMap\(\(r\) => r\.paint\)\)\]\n\s+if \(paint\.length\) reasons\.push\(\.\.\.paint\)/, 'any run whose largest paint is the app\'s fails the page')
 })
 

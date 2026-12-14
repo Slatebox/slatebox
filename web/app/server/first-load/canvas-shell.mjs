@@ -5,9 +5,19 @@
 // canvas chunk and slates.open had all arrived. Now that name is in the HTML, larger than anything the app draws over it,
 // so the largest paint is the server's.
 //
-// Shown only for a slate anyone may find and open (share-image.mjs publicSlate), under its name (slateShareText, the name
-// the page's share card already carries) or, for one nobody named, a plain 'A slate on Slatebox' (canvasShellTitle); any
-// other slate keeps the boot splash, so a private slate's name is never in a page served to someone who may not open it. Never on an embed (/canvas/<id>/<note>/<embed>).
+// Shown for a slate anyone may find and open (share-image.mjs publicSlate), under its name (slateShareText, the name
+// the page's share card already carries) or, for one nobody named, a plain 'A slate on Slatebox' (canvasShellTitle). An
+// unlisted slate anyone holding its link opens (no password, no end date: slate-access.js canReadSlate) gets its name
+// only, over the five empty outlines, never its notes (canvas phone LCP 2026-12-14: whoever has the link sees the name in
+// the app's header anyway; without it the app's header was the largest paint, 9.7 s on a phone). Any other slate keeps
+// the boot splash, so a private slate's name is never in a page served to someone who may not open it. Never on an embed
+// (/canvas/<id>/<note>/<embed>).
+//
+// On a phone (a coarse pointer, the shorter side under 600: phoneView.mjs isPhoneView) the app says "Slates open in view
+// mode here." in a box under its header once the slate is drawn (PhoneAppBanner.jsx). Drawn after the whole app, over a
+// wide slate framed small, that box was the largest paint: Lighthouse read LCP 11.2 s on PROD's 60-note unlisted slate.
+// The shell paints the same box in the same place first (PHONE_NOTICE), each line a little larger, for a visitor the app
+// will show it to (not signed in, not dismissed, not embedded, not a course's step): the app's later box is never larger.
 //
 // It stays on screen until the app has drawn the slate (Canvas.jsx marks the page drawn: page-drawn.mjs), never only the
 // app's header or its own loading mark; leaving the address, or 12 s, hands off too (client/main.jsx ServerPageHandOff).
@@ -18,6 +28,7 @@ import { NEW_SHELL_FONT } from './new-shell.mjs'
 import { SHELL_BOARD, canvasShellBoardHtml } from './canvas-shell-board.mjs'
 import { PHONE_VIEW } from '../../imports/api/common/workshop-phone-view.mjs'
 import { publicSlate, slateShareText } from '../common/share-image.mjs'
+import { PHONE_BANNER_KEY, PHONE_EDIT_KEY, PHONE_SHORT_SIDE, phoneBanner } from '../../imports/ui/common/phoneView.mjs'
 
 /** The page's ids and words (scripts/canvas-cold.test.mjs reads them). */
 export const CANVAS_SHELL_ID = 'sb-canvas'
@@ -51,6 +62,23 @@ export const SHELL_NOTES = Object.freeze([
 // again larger once Manrope came, the second paint became the LCP, after the app had started to download (Lighthouse
 // read 11.3 s on one slate and 1.35 s on another, 2026-12-13).
 export const CANVAS_SHELL_FONT = NEW_SHELL_FONT
+
+/**
+ * The phone's view-mode box (PhoneAppBanner.jsx): the app's sizes (its first line 13.5 px semibold, the others 12.5 px),
+ * and how much larger the shell sets them, so the app's later paint of the same words is never strictly larger.
+ */
+export const PHONE_NOTICE = Object.freeze({ app: Object.freeze({ main: 13.5, line: 12.5 }), bias: 1.04 })
+const PHONE_NOTICE_SIZES = Object.freeze({ main: Math.round(PHONE_NOTICE.app.main * PHONE_NOTICE.bias * 10) / 10, line: Math.round(PHONE_NOTICE.app.line * PHONE_NOTICE.bias * 10) / 10 })
+
+/**
+ * The box's lines the shell paints: the app's own lines that never depend on Edit (phoneView.mjs phoneBanner with
+ * offerEdit false), for this server's settings (an app store named in settings.public.mobile changes the first line).
+ * The app adds "Tap Edit to make changes." as a line of its own for someone who may edit: smaller than the first.
+ */
+export function phoneNoticeLines(settings) {
+  const banner = phoneBanner({ settings, storage: null, offerEdit: false })
+  return banner ? [banner.text, ...banner.editLines] : []
+}
 const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
 const STYLE = '<style>'
   + `@font-face{font-family:sb-canvas-title;font-style:normal;font-weight:200 800;font-display:block;src:url(${CANVAS_SHELL_FONT}) format("woff2");unicode-range:${LATIN}}`
@@ -68,6 +96,14 @@ const STYLE = '<style>'
   + `#${CANVAS_SHELL_ID}.sb-dark .sb-canvas-kind,#${CANVAS_SHELL_ID}.sb-dark .sb-canvas-line{color:#bdcdbd}`
   + `@media (prefers-reduced-motion: reduce){#${CANVAS_SHELL_ID} .sb-canvas-line{animation:none}}`
   + `html.sb-drawn #${CANVAS_SHELL_ID}{display:none}`
+  // the phone's view-mode box, where PhoneAppBanner.jsx draws it (64 px under the top, 8 px in from each side, the theme's
+  // info colors), each line PHONE_NOTICE.bias larger than the app's (13.5 px and 12.5 px)
+  + `#${CANVAS_SHELL_ID} .sb-canvas-notice{position:absolute;z-index:1;top:calc(64px + env(safe-area-inset-top));left:8px;right:8px;box-sizing:border-box;`
+  + 'padding:8px 12px;border-radius:20px;background:#e5f6fd;color:#014361;text-align:left;font-family:sb-canvas-title,Manrope,system-ui,sans-serif;'
+  + 'box-shadow:0 3px 3px -2px rgba(0,0,0,.2),0 3px 4px 0 rgba(0,0,0,.14),0 1px 8px 0 rgba(0,0,0,.12)}'
+  + `#${CANVAS_SHELL_ID} .sb-canvas-notice[hidden]{display:none}#${CANVAS_SHELL_ID}.sb-dark .sb-canvas-notice{background:#071318;color:#b8e7fb}`
+  + `#${CANVAS_SHELL_ID} .sb-canvas-notice p{margin:0;line-height:1.3;font-size:${PHONE_NOTICE_SIZES.line}px;font-weight:400}`
+  + `#${CANVAS_SHELL_ID} .sb-canvas-notice p:first-child{font-size:${PHONE_NOTICE_SIZES.main}px;font-weight:600}`
   + '</style>'
 
 // The slate's first view (canvas-shell-board.mjs), when the shell carries one: the notes where the engine will draw them,
@@ -99,6 +135,13 @@ const BOARD_STYLE = '<style>'
 // from its top. It runs before the first paint.
 const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANVAS_SHELL_ID + '");if(!el)return;'
   + 'if(localStorage.getItem("mui-mode")==="dark")el.classList.add("sb-dark")}catch(e){}'
+  // the phone's view-mode box, for whom the app shows it: a phone, top-level, not embedded, not a course's step, the box
+  // not dismissed, nobody signed in (someone signed in may own the slate, which opens editing), not editing this slate
+  + 'try{var nt=el.querySelector(".sb-canvas-notice"),qs=location.search,id=location.pathname.split("/")[2];'
+  + 'if(nt&&window.matchMedia&&matchMedia("(pointer: coarse)").matches&&Math.min(innerWidth,innerHeight)<' + PHONE_SHORT_SIDE
+  + '&&window.self===window.top&&!/[?&]isEmbedded=true(&|$)/.test(qs)&&!/[?&]learn=/.test(qs)'
+  + '&&localStorage.getItem("' + PHONE_BANNER_KEY + '")!=="dismissed"&&!localStorage.getItem("Meteor.loginToken")'
+  + '&&(JSON.parse(sessionStorage.getItem("' + PHONE_EDIT_KEY + '")||"[]")||[]).indexOf(id)<0)nt.hidden=false}catch(e){}'
   + 'try{var v=el.querySelector(".sb-canvas-view"),w=v&&v.firstChild;if(!w)return;'
   + 'var cw=v.clientWidth,ch=v.clientHeight,p=v.querySelector(".sb-p");'
   + 'if(p&&cw<' + PHONE_VIEW.under + '){v.removeChild(w);w=p}else if(p)v.removeChild(p);'
@@ -113,13 +156,24 @@ const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANV
   + 'w.style.transform="translate("+(cw-W*s)/2+"px,"+(ch-H*s)/2+"px) scale("+s+")"}catch(e){}})()</script>'
 
 /**
- * The name the shell shows for a slate (the startup's public-slate read), or null for none: a public slate's own name
- * (slateShareText), or for a public slate nobody named ('Untitled slate', or no name) a plain one, so its notes still
- * paint from the HTML. A private or unlisted slate has none.
+ * Whether anyone holding the slate's link opens it, though nobody can find it: unlisted, not private, and its link has no
+ * password or end date (`openLink`: the startup read the link's row and found none; slate-access.js canReadSlate). Such a
+ * slate's page shows its name only (no notes: canvasShellBoard is for a public slate alone).
  */
-export function canvasShellTitle(slate) {
-  if (!slate || !publicSlate(slate)) return null
-  return slateShareText(slate)?.title || CANVAS_SHELL_WORDS.kind
+export const linkOnlySlate = (slate, { openLink = false } = {}) => Boolean(slate?.options?.isUnlisted && !slate.options.isPrivate && openLink === true)
+
+/**
+ * The name the shell shows for a slate, or null for none: a public slate's own name (slateShareText), or for a public
+ * slate nobody named ('Untitled slate', or no name) a plain one, so its notes still paint from the HTML; an unlisted slate
+ * anyone with its link opens (linkOnlySlate), its own name or the plain one. A private slate, or an unlisted one behind a
+ * password or an end date, has none.
+ */
+export function canvasShellTitle(slate, { openLink = false } = {}) {
+  if (!slate) return null
+  if (publicSlate(slate)) return slateShareText(slate)?.title || CANVAS_SHELL_WORDS.kind
+  if (!linkOnlySlate(slate, { openLink })) return null
+  const name = typeof slate.options.name === 'string' ? slate.options.name.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
+  return name && !/^untitled( slate)?$/i.test(name) ? name : CANVAS_SHELL_WORDS.kind
 }
 
 /** For the <head> of a page served with the shell: the name's face, asked for at once (the name waits for it). */
@@ -129,9 +183,12 @@ export const canvasShellHead = () => `<link rel="preload" href="${CANVAS_SHELL_F
  * The shell for a public slate's name (`title`, from slateShareText); '' without one. With `board` (canvasShellBoard, the
  * same public slate's first view) its notes are drawn where the engine will draw them; without, five empty outlines.
  */
-export function canvasShellHtml(title, { board = null } = {}) {
+export function canvasShellHtml(title, { board = null, settings = null } = {}) {
   const name = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
   if (!name) return ''
+  // the phone's view-mode box: hidden until the script finds a phone the app will show it on
+  const lines = phoneNoticeLines(settings)
+  const notice = lines.length ? `<div class="sb-canvas-notice" hidden>${lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div>` : ''
   // (an untitled slate's plain name is that line already: said once)
   const kindLine = name === CANVAS_SHELL_WORDS.kind ? '' : `<p class="sb-canvas-kind">${esc(CANVAS_SHELL_WORDS.kind)}</p>`
   const drawn = canvasShellBoardHtml(board)
@@ -139,10 +196,10 @@ export function canvasShellHtml(title, { board = null } = {}) {
     const background = board.background ? ` style="background:${esc(board.background)}"` : ''
     return `${STYLE}${BOARD_STYLE}<main id="${CANVAS_SHELL_ID}" class="sb-canvas-board" aria-labelledby="sb-canvas-title"${background}>${drawn}`
       + `<div class="sb-canvas-top">${kindLine}<h1 id="sb-canvas-title">${esc(name)}</h1></div>`
-      + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p></main>${SCRIPT}`
+      + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p>${notice}</main>${SCRIPT}`
   }
   const notes = SHELL_NOTES.map(([x, y, w, h]) => `<i class="sb-canvas-note" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')
   return `${STYLE}<main id="${CANVAS_SHELL_ID}" aria-labelledby="sb-canvas-title"><div aria-hidden="true">${notes}</div>`
     + `${kindLine}<h1 id="sb-canvas-title">${esc(name)}</h1>`
-    + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p></main>${SCRIPT}`
+    + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p>${notice}</main>${SCRIPT}`
 }

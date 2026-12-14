@@ -18,6 +18,7 @@ import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from 
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle } from './first-load/canvas-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
+import { isGuarded } from './link-protection/guard.mjs'
 import { courseShellHead, courseShellHtml, courseShellSlug } from './first-load/course-shell.mjs'
 import { createCourseShellReader } from './first-load/course-shell-read.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
@@ -48,6 +49,7 @@ import { ROOMS_PATH } from './rooms/http.mjs'
 import './bootstrap/all'
 import {
   IconPacks,
+  SlateAccess,
   Slates,
   SlatePresentations,
   SystemSettings,
@@ -440,15 +442,18 @@ onPageLoad(async (sink) => {
       appendDefaults(sink)
     }
     // A public slate's name over a quiet board, painted from the HTML while the app and the canvas download (hidden once
-    // the app has drawn the slate): server/first-load/canvas-shell.mjs. Never a private or unlisted slate's name.
+    // the app has drawn the slate): server/first-load/canvas-shell.mjs. Never a private slate's name.
     // Its first view too (server/first-load/canvas-shell-board.mjs): the notes where the engine will draw them, so the
     // largest paint is in the first HTML even on a slate with a large note. Read with the same public-slate rule.
     // A public slate nobody named ('Untitled slate') has it too, under a plain title (canvasShellTitle).
-    const shellTitle = pathType === 'canvas' && canvasShellTitle(shared)
-    if (shellTitle && canvasShellId(pathname) === slateId) {
+    // An unlisted slate anyone with its link opens has its name only (canvas phone LCP, 2026-12-14): no notes, and its
+    // share card stays the plain one (linkOnlyShellTitle); what search engines are told of it is unchanged (above).
+    const shellTitle = pathType === 'canvas' && canvasShellId(pathname) === slateId
+      && (canvasShellTitle(shared) || await linkOnlyShellTitle(slateId).catch((error) => { console.error('[canvas-shell] unlisted', error?.message); return null }))
+    if (shellTitle) {
       sink.appendToHead(canvasShellHead())
-      const board = await shellBoardOf(slateId).catch((error) => { console.error('[canvas-shell] first view', error?.message); return null })
-      sink.appendToBody(canvasShellHtml(shellTitle, { board }))
+      const board = shared ? await shellBoardOf(slateId).catch((error) => { console.error('[canvas-shell] first view', error?.message); return null }) : null
+      sink.appendToBody(canvasShellHtml(shellTitle, { board, settings: Meteor.settings }))
     }
   } else {
     appendDefaults(sink)
@@ -504,6 +509,19 @@ async function shellBoardOf(shareId) {
     { fields: { ...SHELL_BOARD_FIELDS } }
   )
   return canvasShellBoard(slate)
+}
+
+// The name the canvas shell shows for an unlisted slate, or null: only one anyone holding its link opens (unlisted, not
+// private, its link with no password and no end date: slate-access.js canReadSlate), and only its name (canvas-shell.mjs
+// canvasShellTitle; never a note). Read only for a slate that is not public.
+async function linkOnlyShellTitle(shareId) {
+  const slate = await Slates.findOneAsync(
+    { shareId, 'options.isUnlisted': true, 'options.isPrivate': { $ne: true } },
+    { fields: { _id: 1, 'options.name': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.isPublic': 1 } }
+  )
+  if (!slate) return null
+  const links = await SlateAccess.find({ slateId: slate._id, type: 'unlisted', userId: null }, { fields: { _id: 1, userId: 1, guard: 1 } }).fetchAsync()
+  return canvasShellTitle(slate, { openLink: !links.some(isGuarded) })
 }
 
 // '<meta name="robots" content="noindex">' for a slate its Living architecture opens to anyone with the

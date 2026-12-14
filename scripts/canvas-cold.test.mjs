@@ -8,13 +8,15 @@ import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
-import { CANVAS_SHELL_FONT, CANVAS_SHELL_ID, CANVAS_SHELL_WORDS, SHELL_NOTES, canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle } from '../web/app/server/first-load/canvas-shell.mjs'
-import { LOAD_SLICE, loadPieces, loadSlateInSlices, mirrorLoadedOptions } from '../web/app/imports/api/client/slate-load-slices.mjs'
+import { CANVAS_SHELL_FONT, CANVAS_SHELL_ID, CANVAS_SHELL_WORDS, PHONE_NOTICE, SHELL_NOTES, canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, linkOnlySlate, phoneNoticeLines } from '../web/app/server/first-load/canvas-shell.mjs'
+import { LOAD_SLICE, fitViewOf, frameBeforeLoad, loadPieces, loadSlateInSlices, mirrorLoadedOptions } from '../web/app/imports/api/client/slate-load-slices.mjs'
 import { slateShareText } from '../web/app/server/common/share-image.mjs'
 import { KIT_BOARD_KINDS, SHELL_BOARD, SHELL_BOARD_FIELDS, canvasShellBoard, fontStack, shellFit, shellPhoneFit, textInset } from '../web/app/server/first-load/canvas-shell-board.mjs'
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { importInSlices } from '../web/app/imports/api/client/sliced-import.mjs'
-import { firstPaintOf, paintBudget } from './public-paint-budget.mjs'
+import { firstPaintOf, paintBudget, paintUrls } from './public-paint-budget.mjs'
+import { BOOT_PATHS, budgetPaths, canvasPaths } from './boot-tbt-budget.mjs'
+import { PHONE_BANNER_KEY, PHONE_EDIT_KEY, phoneBanner } from '../web/app/imports/ui/common/phoneView.mjs'
 import { linkedFontsCss } from './fonts-css-hash.mjs'
 import { PHONE_VIEW, boardViewBox, fitWidthView, isPhoneView, phoneBoardFrame, phoneBoardRegion } from '../web/app/imports/api/common/workshop-phone-view.mjs'
 import { lanesPerRow, workshopOrigin } from '../web/app/imports/api/common/workshop-look.mjs'
@@ -60,7 +62,10 @@ test('the shell names a public slate, escaped, over five empty note outlines, an
   for (const none of ['', '   ', null, undefined, 42]) assert.equal(canvasShellHtml(none), '', String(none))
 })
 
-test('only a public slate has one, under its name or a plain one: a private or unlisted slate keeps the boot splash', () => {
+// The startup's shell: a public slate's name and first view; else an unlisted slate's name only (linkOnlyShellTitle).
+const SHELL_WIRING = /const shellTitle = pathType === 'canvas' && canvasShellId\(pathname\) === slateId\s*&& \(canvasShellTitle\(shared\) \|\| await linkOnlyShellTitle\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] unlisted', error\?\.message\); return null \}\)\)\s*if \(shellTitle\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = shared \? await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\) : null\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board, settings: Meteor\.settings \}\)\)/
+
+test('a public slate has one, under its name or a plain one; an unlisted one its name only; a private slate keeps the boot splash', () => {
   const slate = (options) => ({ options: { id: 's1', name: 'Launch plan', ...options } })
   assert.equal(slateShareText(slate({ isPublic: true }))?.title, 'Launch plan')
   assert.equal(canvasShellTitle(slate({ isPublic: true })), 'Launch plan')
@@ -71,10 +76,10 @@ test('only a public slate has one, under its name or a plain one: a private or u
     assert.equal(canvasShellTitle(slate(options)), null, JSON.stringify(options))
   }
   assert.equal(canvasShellTitle(null), null)
-  // the server appends it from the public slate's read only, on the slate's own canvas address
+  // the server appends it on the slate's own canvas address, from the public slate's read, else the unlisted one's
   const startup = read('server/startup.js')
   assert.match(startup, /import \{ canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle \} from '\.\/first-load\/canvas-shell\.mjs'/)
-  assert.match(startup, /const shellTitle = pathType === 'canvas' && canvasShellTitle\(shared\)\s*if \(shellTitle && canvasShellId\(pathname\) === slateId\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board \}\)\)/)
+  assert.match(startup, SHELL_WIRING)
   // sharedText is the public-slate query's: isPublic, never private, never unlisted
   assert.match(startup, /\{ shareId: slateId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \}/)
   assert.match(startup, /const sharedText = shared && slateShareText\(shared\)/)
@@ -93,7 +98,7 @@ test('the name paints from the HTML, over the boot splash, within the public pag
   assert.deepEqual(verdict.problems, [])
   assert.ok(verdict.blocking.length <= 3)
   // the server asks for the face only with the shell
-  assert.match(read('server/startup.js'), /sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\)\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board \}\)\)/)
+  assert.match(read('server/startup.js'), SHELL_WIRING)
 })
 
 test('the shell stays until the app has drawn the slate, and the app\'s header and dialogs stay above it', () => {
@@ -799,4 +804,186 @@ test('a workshop slate on a phone: the camera is put on the board before any not
   const camera = fitWidthView(framed.region, { w: 412, h: 759 }, PHONE_VIEW.pad, 1)
   const how = week.nodes.find((node) => node.options.id === 'first-run-how').options
   assert.ok((how.xPos + how.width - camera.x) * camera.scale <= 5, 'at most its edge shows')
+})
+
+// Canvas phone LCP (2026-12-14). On a phone, PROD's 60-note unlisted slate read LCP 11.2 s (no shell: the app's
+// "Slates open in view mode here." box was the largest paint) and TEST's 52-note public slate 9.5 s (a note the engine
+// drew before its camera was fitted, larger than the shell's same note).
+
+test('an unlisted slate anyone with its link opens gets its name only; behind a password or end date, or private, none', () => {
+  const unlisted = (options = {}) => ({ options: { id: 's1', name: 'Euler diagram', isPublic: false, isUnlisted: true, isPrivate: false, ...options } })
+  assert.equal(canvasShellTitle(unlisted(), { openLink: true }), 'Euler diagram')
+  // the link row was not read, or it has a password or an end date: nothing
+  assert.equal(canvasShellTitle(unlisted()), null)
+  assert.equal(canvasShellTitle(unlisted(), { openLink: false }), null)
+  assert.equal(linkOnlySlate(unlisted(), { openLink: 'yes' }), false, 'only a true answer counts')
+  // private wins over unlisted; a slate neither public nor unlisted has none
+  assert.equal(canvasShellTitle(unlisted({ isPrivate: true }), { openLink: true }), null)
+  assert.equal(canvasShellTitle(unlisted({ isUnlisted: false }), { openLink: true }), null)
+  // named as the header names it: spaces folded, cut at 120; nobody named it, the plain name
+  assert.equal(canvasShellTitle(unlisted({ name: '  Q3\n plan ' }), { openLink: true }), 'Q3 plan')
+  for (const name of ['Untitled slate', 'untitled', '', undefined]) assert.equal(canvasShellTitle(unlisted({ name }), { openLink: true }), CANVAS_SHELL_WORDS.kind)
+  // its share card stays the plain one (no name, no picture) and its notes are never drawn
+  assert.equal(slateShareText(unlisted()), null)
+  assert.equal(canvasShellBoard({ ...unlisted(), nodes: [noteOf('a', { text: 'secret plan' })] }), null)
+  const html = canvasShellHtml(canvasShellTitle(unlisted(), { openLink: true }))
+  assert.ok(html.includes('<h1 id="sb-canvas-title">Euler diagram</h1>'))
+  assert.equal((html.match(/class="sb-canvas-note"/g) || []).length, SHELL_NOTES.length)
+  assert.doesNotMatch(html, /class="sb-n"|<div class="sb-canvas-view">/)
+  // the startup reads its name fields only, and asks the link's own row: a guarded link (password, end date) gives none
+  const startup = read('server/startup.js')
+  const reader = /async function linkOnlyShellTitle\(shareId\) \{[\s\S]*?\n\}/.exec(startup)?.[0] ?? ''
+  assert.match(reader, /Slates\.findOneAsync\(\s*\{ shareId, 'options\.isUnlisted': true, 'options\.isPrivate': \{ \$ne: true \} \},\s*\{ fields: \{ _id: 1, 'options\.name': 1, 'options\.isUnlisted': 1, 'options\.isPrivate': 1, 'options\.isPublic': 1 \} \}/)
+  assert.match(reader, /SlateAccess\.find\(\{ slateId: slate\._id, type: 'unlisted', userId: null \}/)
+  assert.match(reader, /return canvasShellTitle\(slate, \{ openLink: !links\.some\(isGuarded\) \}\)/)
+  assert.match(startup, /import \{ isGuarded \} from '\.\/link-protection\/guard\.mjs'/)
+  // the first view is read for a public slate only
+  assert.match(startup, /const board = shared \? await shellBoardOf\(slateId\)/)
+})
+
+// The shell's script, run for its phone box against a stand-in window.
+function runNoticeScript(html, { width = 412, height = 823, coarse = true, top = true, search = '', path = '/canvas/s1', local = {}, session = {} } = {}) {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1]
+  const notice = { hidden: true }
+  const el = { classList: { add() {} }, querySelector: (selector) => (selector === '.sb-canvas-notice' ? notice : null) }
+  const win = { matchMedia: (query) => ({ matches: query === '(pointer: coarse)' && coarse }) }
+  win.self = win
+  win.top = top ? win : {}
+  const store = (values) => ({ getItem: (key) => values[key] ?? null })
+  new Function('document', 'window', 'matchMedia', 'innerWidth', 'innerHeight', 'location', 'localStorage', 'sessionStorage', script)(
+    { getElementById: () => el }, win, win.matchMedia, width, height, { search, pathname: path }, store(local), store(session))
+  return notice.hidden === false
+}
+
+test('on a phone the shell paints the app\'s view-mode box first, in its place, its lines a little larger', () => {
+  const html = canvasShellHtml('Euler diagram')
+  // the lines that never depend on Edit, hidden until the script finds a phone
+  assert.deepEqual(phoneNoticeLines(), ['Slates open in view mode here.'])
+  assert.ok(html.includes('<div class="sb-canvas-notice" hidden><p>Slates open in view mode here.</p></div></main>'))
+  const stores = { public: { mobile: { appStoreUrl: 'https://apps.example.com/slatebox' } } }
+  assert.deepEqual(phoneNoticeLines(stores), ['Slatebox works best in the app.', 'Slates open in view mode here.'])
+  assert.ok(canvasShellHtml('S', { settings: stores }).includes('<div class="sb-canvas-notice" hidden><p>Slatebox works best in the app.</p><p>Slates open in view mode here.</p></div>'))
+  // the app's box draws the same lines, "Tap Edit" a line of its own (smaller than the first, never painted by the shell)
+  const app = phoneBanner({ storage: null, offerEdit: true })
+  assert.deepEqual([app.text, ...app.editLines], ['Slates open in view mode here.', 'Tap Edit to make changes.'])
+  assert.ok(app.editLines.at(-1).length * PHONE_NOTICE.app.line < app.text.length * PHONE_NOTICE.app.main)
+  const appStores = phoneBanner({ settings: stores, storage: null, offerEdit: true })
+  assert.deepEqual(appStores.editLines, ['Slates open in view mode here.', 'Tap Edit to make changes.'])
+  for (const settings of [undefined, stores]) assert.doesNotMatch(phoneNoticeLines(settings).join(' '), /Tap Edit/)
+  // at the app's place and in its sizes (PhoneAppBanner.jsx), each set PHONE_NOTICE.bias larger, in the title's own face
+  const banner = read('imports/ui/components/PhoneAppBanner.jsx')
+  assert.match(banner, /top: 'calc\(64px \+ env\(safe-area-inset-top\)\)', left: 8, right: 8/)
+  assert.match(banner, new RegExp(`<Typography component="p" sx=\\{\\{ fontSize: ${PHONE_NOTICE.app.main}, fontWeight: 600, lineHeight: 1\\.3 \\}\\}>\\{banner\\.text\\}`))
+  assert.match(banner, new RegExp(`<Typography key=\\{line\\} component="p" sx=\\{\\{ fontSize: ${PHONE_NOTICE.app.line}, lineHeight: 1\\.3 \\}\\}>`))
+  assert.ok(PHONE_NOTICE.bias > 1)
+  const main = Number(/\.sb-canvas-notice p:first-child\{font-size:([\d.]+)px;font-weight:600\}/.exec(html)?.[1])
+  const line = Number(/\.sb-canvas-notice p\{margin:0;line-height:1\.3;font-size:([\d.]+)px;font-weight:400\}/.exec(html)?.[1])
+  assert.ok(main > PHONE_NOTICE.app.main && line > PHONE_NOTICE.app.line, `${main} ${line}`)
+  assert.match(html, /\.sb-canvas-notice\{position:absolute;z-index:1;top:calc\(64px \+ env\(safe-area-inset-top\)\);left:8px;right:8px;[^}]*font-family:sb-canvas-title,Manrope/)
+  // on the board shell too
+  assert.ok(canvasShellHtml('S', { board: canvasShellBoard(publicSlateOf([noteOf('a')])) }).includes('<div class="sb-canvas-notice" hidden>'))
+  // shown for whom the app shows it: a phone, top level, not signed in, not dismissed, not a step, not an embed, not editing
+  assert.equal(runNoticeScript(html), true)
+  assert.equal(runNoticeScript(html, { width: 823, height: 412 }), true, 'a phone on its side')
+  assert.equal(runNoticeScript(html, { width: 1440, height: 900, coarse: false }), false, 'a computer')
+  assert.equal(runNoticeScript(html, { width: 390, height: 844, coarse: false }), false, 'a narrow desktop window edits in full')
+  assert.equal(runNoticeScript(html, { width: 820, height: 1180 }), false, 'a tablet')
+  assert.equal(runNoticeScript(html, { top: false }), false, 'inside another page')
+  assert.equal(runNoticeScript(html, { search: '?isEmbedded=true' }), false)
+  assert.equal(runNoticeScript(html, { search: '?learn=p1' }), false, 'a course\'s step')
+  assert.equal(runNoticeScript(html, { search: '?srsltid=x' }), true, 'a search click')
+  assert.equal(runNoticeScript(html, { local: { [PHONE_BANNER_KEY]: 'dismissed' } }), false)
+  assert.equal(runNoticeScript(html, { local: { 'Meteor.loginToken': 't' } }), false, 'someone signed in may own it')
+  assert.equal(runNoticeScript(html, { session: { [PHONE_EDIT_KEY]: '["s1"]' } }), false, 'editing this slate')
+  assert.equal(runNoticeScript(html, { session: { [PHONE_EDIT_KEY]: '["s2"]' } }), true)
+  // the shell (and the box) go when the app has drawn the slate; the app's box shows from then
+  assert.match(html, /html\.sb-drawn #sb-canvas\{display:none\}/)
+  // the static budget fails a slate's shell without the box
+  const page = servedPage('Euler diagram')
+  assert.deepEqual(paintBudget(page, { '/app.css': 1500, [FONTS_CSS]: 600, [CANVAS_SHELL_FONT]: 25000 }).problems, [])
+  const bare = page.replace(/<div class="sb-canvas-notice" hidden>.*?<\/div>/, '')
+  assert.match(paintBudget(bare, { '/app.css': 1500, [FONTS_CSS]: 600, [CANVAS_SHELL_FONT]: 25000 }).problems.join(' '), /no phone view-mode box/)
+})
+
+// PanZoom.fit (slateboxjs core/PanZoom.ts), for a slate with no board: the viewBox it sets once every note is in.
+function engineFit(nodes, px) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const { options: o } of nodes) {
+    const x = o.x ?? 0, y = o.y ?? 0, w = o.width ?? 100, h = o.height ?? 60
+    minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x + w); maxY = Math.max(maxY, y + h)
+  }
+  let finalW = maxX - minX + 100, finalH = maxY - minY + 100
+  if (finalW / finalH > px.w / px.h) finalH = finalW / (px.w / px.h); else finalW = finalH * (px.w / px.h)
+  if (finalW < px.w) { finalW = px.w; finalH = px.h }
+  return { x: (minX + maxX) / 2 - finalW / 2, y: (minY + maxY) / 2 - finalH / 2, width: finalW, height: finalH }
+}
+// PanZoom.fitWidth: the viewBox it sets for a region.
+function engineFitWidth(region, padding, maxZoom, px) {
+  const width = Math.max(px.w / Math.min(maxZoom, 10), region.width + padding * 2)
+  const height = (px.h / px.w) * width
+  const x = region.x + region.width / 2 - width / 2
+  const y = region.height + padding * 2 <= height ? region.y + region.height / 2 - height / 2 : region.y - padding
+  return { x, y, width, height }
+}
+const close = (a, b) => Object.keys(b).every((k) => Math.abs(a[k] - b[k]) < 1e-6)
+
+test('the camera is put where the load\'s fit will put it before the first note is drawn, so no note is drawn larger first', async () => {
+  // TEST's wide public slate on a phone, a tall one, and a small one (100%, in the middle)
+  const wide = Array.from({ length: 52 }, (_, i) => ({ options: { id: `n${i}`, x: 10000 + (i % 13) * 340, y: 10000 + Math.floor(i / 13) * 480, width: 280, height: 160 } }))
+  const tall = [{ options: { id: 'a', x: 0, y: 0, width: 200, height: 3000 } }, { options: { id: 'b', xPos: 400, yPos: 100, width: 100, height: 100 } }]
+  const small = [{ options: { id: 'a', x: 5000, y: 5000 } }]
+  for (const [nodes, px] of [[wide, { w: 412, h: 759 }], [tall, { w: 412, h: 759 }], [small, { w: 1440, h: 836 }], [wide, { w: 1440, h: 836 }]]) {
+    const view = fitViewOf(nodes, px)
+    const asStored = nodes.map(({ options: o }) => ({ options: { ...o, x: o.x ?? o.xPos, y: o.y ?? o.yPos } }))
+    assert.ok(close(view, engineFit(asStored, px)), JSON.stringify([view, engineFit(asStored, px)]))
+    // fitToWidth with no padding shows exactly that box
+    assert.ok(close(engineFitWidth(view, 0, 1, px), view))
+  }
+  assert.equal(fitViewOf([], { w: 412, h: 759 }), null)
+  assert.equal(fitViewOf(wide, { w: 0, h: 0 }), null)
+  // the engine's fit is the shell's framing: the same scale as the shell's script gives the first view (shellFit)
+  const board = canvasShellBoard(publicSlateOf(wide.map(({ options: o }) => noteOf(o.id, { xPos: o.x, yPos: o.y, width: o.width, height: o.height }))))
+  const px = { w: 412, h: 823 - SHELL_BOARD.headerPx }
+  assert.ok(Math.abs(shellFit(px, board).scale - px.w / fitViewOf(wide, px).width) < 1e-9)
+  assert.ok(shellFit(px, board).scale < 0.15, 'a wide slate is framed small on a phone')
+
+  // the load: framed once, before the first piece, then the pieces; the last piece's fit finds it there
+  const { slate, log, now } = canvasLog()
+  slate.element = { getBoundingClientRect: () => ({ width: 412, height: 759 }) }
+  slate.fitToWidth = (region, padding, maxZoom) => log.push(['frame', region, padding, maxZoom])
+  const json = { shareId: 's', options: { id: 's' }, nodes: wide.slice(0, 9) }
+  await loadSlateInSlices(slate, json, { pause: async () => {}, now, size: 4, lineSize: 4 })
+  assert.deepEqual(log[0], ['frame', fitViewOf(json.nodes, { w: 412, h: 759 }), 0, 1])
+  assert.deepEqual(log.slice(1, 3).map((row) => row[0]), ['hold', 'load'], 'framed before any note is made')
+  assert.equal(log.filter((row) => row[0] === 'frame').length, 1)
+  // a whole load (a small slate) is framed first too, on the facade's v2 slate
+  const { slate: v2, log: wholeLog } = canvasLog()
+  v2.element = { getBoundingClientRect: () => ({ width: 412, height: 759 }) }
+  v2.fitToWidth = (region) => wholeLog.push(['frame', region])
+  const facade = { v2, options: {}, loadJSON: async () => wholeLog.push(['facade load']) }
+  await loadSlateInSlices(facade, { options: {}, nodes: small }, { pause: async () => {} })
+  assert.deepEqual(wholeLog.map((row) => row[0]), ['frame', 'facade load'])
+  // a board frames itself (createSlate.js phoneBoardCamera, fit: false), and a slate with a creative model is left as it was
+  const { slate: board2, log: boardLog } = canvasLog()
+  board2.element = slate.element
+  board2.fitToWidth = () => boardLog.push(['frame'])
+  await loadSlateInSlices(board2, json, { pause: async () => {}, now, size: 4, fit: false })
+  assert.equal(frameBeforeLoad(board2, { ...json, creative: { model: { kind: 'workshop' } } }), false)
+  assert.ok(!boardLog.some((row) => row[0] === 'frame'))
+  // no size yet, or an engine without fitToWidth: nothing, and the load fits as before
+  assert.equal(frameBeforeLoad({ element: { getBoundingClientRect: () => ({ width: 0, height: 0 }) }, fitToWidth: () => assert.fail('no size') }, json), false)
+  assert.equal(frameBeforeLoad({}, json), false)
+})
+
+test('the browser budget measures a slate\'s page and a tagged arrival when one is named, the shell as the server\'s words', () => {
+  assert.deepEqual(canvasPaths('8399ea01'), ['/canvas/8399ea01', '/canvas/8399ea01?srsltid=x'])
+  for (const bad of ['', null, undefined, 'a b', '../x', 'x'.repeat(81)]) assert.deepEqual(canvasPaths(bad), [], String(bad))
+  assert.deepEqual(budgetPaths(['https://t.example', '--canvas', 'abc']).paths, [...BOOT_PATHS, '/canvas/abc', '/canvas/abc?srsltid=x'])
+  assert.deepEqual(budgetPaths(['https://t.example', '/new'], { SLATEBOX_BUDGET_SLATE: 'abc' }), { origin: 'https://t.example', paths: ['/new', '/canvas/abc', '/canvas/abc?srsltid=x'] })
+  assert.deepEqual(budgetPaths(['https://t.example']).paths, [...BOOT_PATHS])
+  // the ship's static gate: SLATEBOX_PAINT_SLATE adds the slate's pages on the first URL's origin
+  assert.deepEqual(paintUrls(['https://t.example/new', 'https://t.example/courses'], { SLATEBOX_PAINT_SLATE: 'abc' }),
+    ['https://t.example/new', 'https://t.example/courses', 'https://t.example/canvas/abc', 'https://t.example/canvas/abc?srsltid=x'])
+  assert.deepEqual(paintUrls(['https://t.example/new'], { SLATEBOX_PAINT_SLATE: 'a b' }), ['https://t.example/new'])
+  assert.deepEqual(paintUrls(['https://t.example/new']), ['https://t.example/new'])
 })

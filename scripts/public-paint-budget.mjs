@@ -20,6 +20,11 @@
 // question's script left it hidden for any tag it did not know (probe=1 among them), so the app's heading was the only
 // large paint. The question's script is now run here for the addresses a first visit arrives with (SHOWN_FOR), on the
 // page as served, and the page fails when one of them keeps the question hidden.
+//
+// 2026-12-14 (canvas phone LCP): a slate's link on a phone read LCP 11.2 s (PROD, 60-note unlisted slate): the app's
+// "Slates open in view mode here." box, drawn after the whole app, was larger than anything the shell had painted. A
+// slate's shell (#sb-canvas) must carry that box (hidden until its script finds a phone), and SLATEBOX_PAINT_SLATE (a
+// share id) adds that slate's /canvas page and a tagged arrival (?srsltid=x) on the first URL's origin to the pages checked.
 import { runInNewContext } from 'node:vm'
 import { brotliCompressSync, constants as zlib } from 'node:zlib'
 
@@ -28,15 +33,28 @@ import { brotliCompressSync, constants as zlib } from 'node:zlib'
 // (A library item's page needs a slug of that server's: name its URL.)
 export const PAINT_PATHS = Object.freeze(['/', '/new', '/library', '/courses'])
 
-/** The URLs to check from the command line: each URL given, or each of PAINT_PATHS on --origin's origin. */
-export function paintUrls(argv) {
+/** A slate's pages: as its link opens it, and from a Google search result (boot-tbt-budget.mjs CANVAS_TAGS). */
+export const SLATE_TAGS = Object.freeze(['', '?srsltid=x'])
+
+/**
+ * The URLs to check from the command line: each URL given, or each of PAINT_PATHS on --origin's origin; and with
+ * SLATEBOX_PAINT_SLATE (a slate's share id), its /canvas pages (SLATE_TAGS) on the first URL's origin.
+ */
+export function paintUrls(argv, env = {}) {
   const args = [...(argv || [])]
   const at = args.indexOf('--origin')
-  if (at === -1) return args
-  const origin = String(args[at + 1] || '').replace(/\/+$/, '')
-  if (!origin) return []
-  args.splice(at, 2)
-  return [...PAINT_PATHS.map((path) => origin + path), ...args]
+  let urls = args
+  if (at !== -1) {
+    const origin = String(args[at + 1] || '').replace(/\/+$/, '')
+    if (!origin) return []
+    args.splice(at, 2)
+    urls = [...PAINT_PATHS.map((path) => origin + path), ...args]
+  }
+  const slate = String(env?.SLATEBOX_PAINT_SLATE ?? '').trim()
+  if (!urls.length || !/^[A-Za-z0-9_-]{1,80}$/.test(slate)) return urls
+  let origin = null
+  try { origin = new URL(urls[0]).origin } catch { return urls }
+  return [...urls, ...SLATE_TAGS.map((tag) => `${origin}/canvas/${slate}${tag}`)]
 }
 
 // LCP_BUDGET: what a public page may need before its words paint. Lighthouse's slow 4G (1.6 Mbit/s, 150 ms RTT)
@@ -150,6 +168,9 @@ export function paintBudget(html, sizes = {}, { path = '' } = {}) {
     const hidden = SHOWN_FOR.filter((search) => questionShows(html, search, path) !== true)
     if (hidden.length) problems.push(`/new's question stays hidden for a first visit at ${hidden.map((q) => path + q).join(', ')}, so the app's heading, drawn after the whole bundle, is the LCP`)
   }
+  if (paint.page === 'sb-canvas' && !/<div class="sb-canvas-notice" hidden>(<p>[^<]+<\/p>)+<\/div>/.test(paint.htmlBeforeLcp)) {
+    problems.push('the slate\'s shell has no phone view-mode box (#sb-canvas .sb-canvas-notice), so on a phone the app\'s box, drawn after the whole app, can be the largest paint')
+  }
   if (!paint.coversSplash) problems.push('the page\'s words sit under the boot splash, or go before the app has drawn the page')
   if (paint.blocking.length > PAINT_BUDGET.blockingRequests) problems.push(`${paint.blocking.length} requests block the first paint (budget ${PAINT_BUDGET.blockingRequests}): ${paint.blocking.join(', ')}`)
   if (htmlBytesBr > PAINT_BUDGET.htmlBytesBr) problems.push(`${htmlBytesBr} B (brotli) of HTML before the page's words end (budget ${PAINT_BUDGET.htmlBytesBr})`)
@@ -202,7 +223,7 @@ async function main(urls) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const urls = paintUrls(process.argv.slice(2))
+  const urls = paintUrls(process.argv.slice(2), process.env)
   if (!urls.length) {
     console.error('usage: node scripts/public-paint-budget.mjs <url> [<url> ...] | --origin <origin>')
     process.exit(2)
