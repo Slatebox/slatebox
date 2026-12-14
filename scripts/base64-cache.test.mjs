@@ -32,13 +32,15 @@ test('get/set round trip; the oldest entry leaves past the byte limit', () => {
 })
 
 test('an entry expires after its ttl, and a get pushes the expiry out', async () => {
-  const cache = makeBase64Cache({ ttl: 40 })
+  // Wide margins (200 ms either side) so a loaded box running groups in parallel cannot fire a timer late enough
+  // to flip a result. The second get lands 800 ms after the set, past the 600 ms ttl: only updateAgeOnGet keeps it.
+  const cache = makeBase64Cache({ ttl: 600 })
   cache.set('k', 'v')
-  await new Promise(r => setTimeout(r, 25))
+  await new Promise(r => setTimeout(r, 400))
   assert.equal(cache.get('k'), 'v') // updateAgeOnGet: the clock restarts here
-  await new Promise(r => setTimeout(r, 25))
+  await new Promise(r => setTimeout(r, 400))
   assert.equal(cache.get('k'), 'v')
-  await new Promise(r => setTimeout(r, 60))
+  await new Promise(r => setTimeout(r, 900))
   assert.equal(cache.get('k'), undefined)
 })
 
