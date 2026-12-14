@@ -208,7 +208,11 @@ test('every shared surface draws it', () => {
   assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /<MadeWithSlatebox surface="follow" show=\{madeWith\}/)
   assert.match(read('imports/ui/pages/LibraryItem.jsx'), /<MadeWithSlatebox surface="library"/)
   assert.match(read('imports/ui/pages/LibrarySlateView.jsx'), /\{content && <MadeWithSlatebox surface="library" \/>\}/, 'the full view too')
-  assert.match(read('imports/ui/components/learn/CourseSlatePlayer.jsx'), /<MadeWithSlatebox surface="course" show=\{Boolean\(mounted && !failed && !state\.item\.byYou\)\}/, 'a course, for everyone but its author')
+  const player = read('imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /const madeWithShown = Boolean\(mounted && !failed && !state\.item\.byYou\)/, 'a course, for everyone but its author')
+  // in its corner, or inside the quick run's finish line while that shows (never under it), and never beside the guest's ask
+  assert.match(player, /<MadeWithSlatebox surface="course" show=\{madeWithShown && !quickDone && !guestAsk\} zIndex=\{5\}/)
+  assert.match(player, /<MadeWithSlatebox surface="course" placement="inline" show=\{madeWithShown\} \/>/)
   assert.match(read('server/learn/enrollments.mjs'), /item\.authorId === learner\.userId && \{ byYou: true \}/, 'the player learns who wrote it')
   assert.match(read('imports/ui/pages/AdminTools.jsx'), /<MadeWithCard \/>/)
   assert.match(read('server/main.js'), /import '\.\/made-with\/meteor'/)

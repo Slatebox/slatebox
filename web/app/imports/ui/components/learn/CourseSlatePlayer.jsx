@@ -58,7 +58,7 @@ import { phoneSlate, phoneStep, playsPhone } from '../../../api/common/learn/cou
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import { isAssessment, teachingStep } from '../../../api/common/learn/assessment.mjs'
-import { checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
+import { askRoom, checkAsk, courseSignInPath, GUEST_BAR_WORDS } from '../../../api/common/learn/course-start.mjs'
 import { QUICK_WORDS, fullCoursePath, offersQuick, quickRunPath, quickTour } from '../../../api/common/learn/course-quick.mjs'
 import { quickResume } from '../../../api/common/learn/course-quick-resume.mjs'
 import { FINISH_WORDS, badgePercent, groupedCount, groupedPlace, quickFinish, shareResult } from '../../../api/common/learn/course-finish.mjs'
@@ -167,6 +167,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // the quick run's finish line, measured as it shows (null: QUICK_ROOM for the screen until then)
   const quickRoomRef = useRef(null)
   const quickDoneRef = useRef(null)
+  // the guest's ask at the first badge check: its card's bottom edge (GuestStartAsk onBottom), and the room it takes
+  // over that stop ({ stepId, room }, course-start.mjs askRoom): the camera frames the stop below the card
+  const [askBottom, setAskBottom] = useState(0)
+  const askRoomRef = useRef(null)
   const [stripHeight, setStripHeight] = useState(0)
   const [gates, setGates] = useState(() => gatesOf(tour, saved0))
   const gatesRef = useRef(gates)
@@ -513,6 +517,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
             const stripRoom = (board ? isGraded(board) : step?.gate?.need === 'passed') ? stripRef.current - STRIP_TUCK + 8 : 0
             // the quick run's finale is framed under its finish line, so the line never stands over the trophy
             const quickRoom = quickRun && step?.quickFinale ? (quickRoomRef.current ?? (phone ? QUICK_ROOM.phone : QUICK_ROOM.wide)) : 0
+            // the guest's ask stands under the bar and the strip at its stop: the stop is framed below the card
+            const ask = askRoomRef.current
+            const asking = ask && step?.id === ask.stepId ? ask.room : 0
+            if (asking > stripRoom + quickRoom) return asking
             return stripRoom + quickRoom
           },
         },
@@ -791,6 +799,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // a guest: the ask just before the first badge check (checkAsk), and the guest line in the course bar
   const { slug } = state.item
   const guestAsk = checkAsk({ account, chose: choseGuest, stop, path: state.course?.path, recalling }) === 'ask'
+  // the ask's room over its stop, as the card shows, wraps or goes: a change refits the stop (a cut under reduced motion)
+  useEffect(() => {
+    const room = guestAsk && mounted ? askRoom(askBottom, barHeight) : 0
+    const was = askRoomRef.current?.room || 0
+    askRoomRef.current = room ? { stepId: stop?.id, room } : null
+    if (Math.abs(room - was) > 4) presenter.current?.resize?.()
+  }, [guestAsk, mounted, askBottom, barHeight, stop?.id])
   const guestLine = !recalling && (account === 'guest' || account === 'none')
     ? { line: GUEST_BAR_WORDS.line, action: GUEST_BAR_WORDS.action, to: courseSignupPath(slug, stop?.id) }
     : null
@@ -801,6 +816,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     ? { label: QUICK_WORDS.offer, href: quickRunPath(slug) } : null
   // the Made with Slatebox chip on a phone: only at the end (course-opening.mjs madeWithOnPhone)
   const chipOnPhone = madeWithOnPhone({ stop, index: course.index, count: tour.steps.length })
+  // the chip for everyone but the course's author, once the stop is drawn: in its corner, or folded into the quick run's
+  // finish line while that shows; never beside the guest's ask, which is the one thing asked of them then
+  const madeWithShown = Boolean(mounted && !failed && !state.item.byYou)
   const team = recalling ? null : teamExerciseNote(stop, state.course?.path)
   // the quick run's way into the full course: the first stop the badge still needs (finaleJump), else the course's start
   const fullCourseHref = quickRun ? fullCoursePath(slug, finaleJump(state.slates.tour, progress)) : null
@@ -870,12 +888,18 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       {quickDone && finish && (
         <Box ref={quickDoneRef} role="status" data-course-quick-done="" sx={{ position: 'absolute', top: barHeight + 12, ...CENTERED_NOTE, zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <QuickFinish finish={finish} palette={palette} shareSaid={shareSaid} onShare={onShare} />
+          {/* "Made with Slatebox · Make your own" folds into the finish line here, at every width (r6 TEST walk B3: at 390
+              the card, zIndex 6, covered the chip, zIndex 5, at the same top), so both are whole and the camera frames
+              the finale under them (the card's measured room holds the chip) */}
+          <Box data-course-quick-made-with="" sx={{ display: 'flex', flexBasis: '100%', justifyContent: 'center', '&:empty': { display: 'none' }, '& > [data-made-with-chip]': { mt: 0, alignSelf: 'center' } }}>
+            <MadeWithSlatebox surface="course" placement="inline" show={madeWithShown} />
+          </Box>
         </Box>
       )}
       {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a card beside the stop,
           under the course bar and the check strip, above Back and Next (never over them) */}
       {guestAsk && mounted && (
-        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} top={barHeight + (strip ? stripHeight : 0)} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
+        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} top={barHeight + (strip ? stripHeight : 0)} onBottom={setAskBottom} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
       )}
       {/* the Slatebox mark on the course's own ground until the first stop is drawn (under the course bar: Close works) */}
       {/* (none of it while the server's first stop is up: that stays the page until the stop below has landed) */}
@@ -898,9 +922,11 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       {/* "Made with Slatebox · Make your own" (made-with.mjs) for everyone but the course's author, once the stop is drawn:
           top right under the course bar (and the check strip), below every note (they sit at zIndex 6), clear of Back and Next.
           On a phone only at the end (course-opening.mjs madeWithOnPhone): at 390px it covered the stop's question. The
-          wrapper draws no box of its own (display: contents), so the chip keeps its place in the player. */}
+          wrapper draws no box of its own (display: contents), so the chip keeps its place in the player. While the quick
+          run's finish line shows, the chip is inside it instead (data-course-quick-made-with); while the guest's ask
+          shows, it waits. */}
       <Box data-made-with-phone={chipOnPhone ? 'shown' : 'held'} sx={{ display: { xs: chipOnPhone ? 'contents' : 'none', sm: 'contents' } }}>
-        <MadeWithSlatebox surface="course" show={Boolean(mounted && !failed && !state.item.byYou)} zIndex={5}
+        <MadeWithSlatebox surface="course" show={madeWithShown && !quickDone && !guestAsk} zIndex={5}
           at={{ top: barHeight + (strip ? stripHeight : 0) + 12, right: { xs: 8, sm: 12 } }} />
       </Box>
       {/* the stage comes last in the page's order, so Tab goes top to bottom: the course bar (Close, the steps), the
