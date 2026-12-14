@@ -353,9 +353,11 @@ test('the player: ?run=quick plays the quick tour, never saves its finale as the
   assert.match(page, /const \[quick\] = useState\(\(\) => asksQuick\(location\.search\)\)/)
   assert.match(page, /quick=\{!recall && quick\}/)
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /quickTour\(state\.slates\.tour, state\.script\)/)
+  // (the stored tour with every badge check question held: course-play.mjs heldQuestions)
+  assert.match(player, /const held = useMemo\(\(\) => heldQuestions\(state\.slates\.tour\), \[state\.slates\.tour\]\)/)
+  assert.match(player, /quickTour\(held, state\.script\)/)
   // a recall first, else the quick tour (opening on its warm-up board, learn-course-opening.test.mjs), else the course
-  assert.match(player, /const tour = useMemo\(\(\) => recallStops \|\| openingFirst\(quickStops \|\| state\.slates\.tour, /)
+  assert.match(player, /const tour = useMemo\(\(\) => recallStops \|\| openingFirst\(quickStops \|\| held, /)
   // the quick run saves its finale as the place too (2026-12-13): finishLeft then counts the full course's stops and
   // quickResume opens the first stop the badge needs (learn-course-finish.test.mjs), never the finale again
   assert.match(player, /const save = saveAll\n/, 'the quick run saves every stop it settles on, its finale included')

@@ -192,6 +192,19 @@ const DATE = /^\d{4}(-\d{2}(-\d{2})?)?$/
 const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const words = (value, max) => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '').slice(0, max)
 /**
+ * Words quoted to the person, at most `max` characters: cut at the last whole word with an ellipsis, never mid-word
+ * (r7 TEST walk 2026-12-14: "...Then bees puke the ho"). Words that fit are as they are.
+ */
+export function quoteWords(value, max) {
+  const all = words(value, Number.MAX_SAFE_INTEGER)
+  if (all.length <= max) return all
+  const room = all.slice(0, Math.max(1, max - 1))
+  // (a word that ends right at the room's edge is whole)
+  const space = all[room.length] === ' ' ? room.length : room.lastIndexOf(' ')
+  const cut = (space > 0 ? room.slice(0, space) : room).replace(/[\s,;:.!?\u2013\u2014-]+$/, '')
+  return `${cut}…`
+}
+/**
  * Teaching text cut to its field's limit at the last sentence it finishes (a learner never reads a sentence that stops
  * mid-word, "University of California, Davis g"); a text with no sentence end inside the limit is cut at a word. Pure.
  */
@@ -2683,7 +2696,7 @@ export function taughtFirstNote(taught, sections = []) {
   const titleOf = new Map(list(sections).map((s) => [s.sectionId, s.title]))
   const shown = list(taught).filter((t) => titleOf.has(t.sectionId) && (t.line || t.moved))
   if (!shown.length) return null
-  const each = shown.slice(0, 3).map((t) => (t.moved ? `in "${titleOf.get(t.sectionId)}", a question now comes after "${t.exhibit}", which teaches it` : `in "${titleOf.get(t.sectionId)}", "${t.exhibit}" now says "${words(t.line, 120)}"`))
+  const each = shown.slice(0, 3).map((t) => (t.moved ? `in "${titleOf.get(t.sectionId)}", a question now comes after "${t.exhibit}", which teaches it` : `in "${titleOf.get(t.sectionId)}", "${t.exhibit}" now says "${quoteWords(t.line, 120)}"`))
   const more = shown.length > 3 ? `, and ${shown.length - 3} more` : ''
   return `So no question asks about something before the course teaches it, I made ${shown.length === 1 ? 'one change' : `${shown.length} changes`}: ${each.join('; ')}${more}.`
 }

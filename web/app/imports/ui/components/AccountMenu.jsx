@@ -20,6 +20,8 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { useColorScheme } from '@mui/material/styles'
 import AccountCircle from '@mui/icons-material/AccountCircle'
+// (the app bar's own My slates icon, Main.jsx: already in the first load)
+import Dashboard from '@mui/icons-material/Dashboard'
 import Brightness4 from '@mui/icons-material/Brightness4'
 import Logout from '@mui/icons-material/Logout'
 import Login from '@mui/icons-material/Login'
@@ -165,6 +167,11 @@ export default function AccountMenu({ sheet = false }) {
       {pro && <MenuItem onClick={go(() => { if (proMoment) reportPrompt(proMoment, 'clicked', 'pro'); paySheet.open({ action: pro.action, from: 'profile', surface: 'menu' }) })} onPointerEnter={paySheet.prefetch} data-account-pro={pro.action}>
         <ListItemIcon><AutoAwesome fontSize="small" /></ListItemIcon>
         <ListItemText primary={pro.label} secondary={pro.hint} secondaryTypographyProps={{ sx: { whiteSpace: 'normal' } }} />
+      </MenuItem>}
+      {/* a member's way back to their slates from wherever the menu is (a blank slate /new opened, a course, a slate
+          shared with them): the slate header's logo goes there too, but says so only in a tooltip (r7 walk, 2026-12-14) */}
+      {!guest && <MenuItem onClick={go(() => navigate('/'))} data-account-my-slates="">
+        <ListItemIcon><Dashboard fontSize="small" /></ListItemIcon><ListItemText>My slates</ListItemText>
       </MenuItem>}
       {!guest && <MenuItem onClick={go(() => navigate('/profile'))}>
         <ListItemIcon><AccountCircle fontSize="small" /></ListItemIcon><ListItemText>Profile</ListItemText>

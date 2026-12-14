@@ -43,8 +43,8 @@
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE, libraryError, slugify } from '../../imports/api/common/library-model.mjs'
 import { courseQuality, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, scriptArtifacts, teachItem } from '../../imports/api/common/learn/course-quality.mjs'
-import { BUILDER_KINDS } from './public-builder.mjs'
-import { checkBadge, checkText, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
+import { BUILDER_KINDS, detailForPerson } from './public-builder.mjs'
+import { checkBadge, checkText, claimedAuthority, contentSensitive } from '../../imports/api/common/learn/course-policy.mjs'
 import { cleanScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
 import { offersQuick, quickRunPath, withQuick } from '../../imports/api/common/learn/course-quick.mjs'
 import {
@@ -264,6 +264,8 @@ export function createPublicCoursePublisher(deps) {
       } catch { /* a classifier that fails leaves the deterministic verdict standing */ }
     }
     if (verdict.verdict === 'blocked') throw fail(422, 'course_blocked', 'This course can\'t be published here: some of its text is not something Slatebox courses cover.', { category: verdict.category })
+    // the kinds the course's words read as: the strong words, enough of them (course-policy.mjs contentSensitive)
+    verdict = { ...verdict, sensitive: contentSensitive(text) }
     const badge = checkBadge({ title: entry.course.title || entry.title, badgeName: entry.course.badge?.name, issuer: choices.authorName, criteria: entry.course.badge?.criteria, basedOn: entry.course.basedOn })
     if (!badge.ok) throw fail(422, 'badge_policy', badge.problems.map((p) => p.message).join(' '), { problems: badge.problems })
 
@@ -292,7 +294,7 @@ export function createPublicCoursePublisher(deps) {
     if (!bar.usable || strict.length) {
       const untaught = bar.blocking.find((item) => item.id === 'teach-before-test')
       const words = [...bar.blocking.filter((item) => item !== untaught).map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
-      const said = untaught ? `${teachRefusal(untaught)}${words.length ? ` Also: ${words.slice(0, 5).join('; ')}.` : ''}` : `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`
+      const said = untaught ? `${teachRefusal(untaught, entry.script)}${words.length ? ` Also: ${words.slice(0, 5).join('; ')}.` : ''}` : `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`
       throw fail(422, 'quality_failed', said, { items: failingItems(quality), problems: strict })
     }
 
@@ -455,7 +457,9 @@ export function createPublicCoursePublisher(deps) {
     const claimed = choices.ok ? claimedAuthority(choices.authorName) : []
     if (choices.ok) add('author_name', 'The author name is your own', !claimed.length && choices.authorName !== BUILTIN_AUTHOR, { fixHint: 'Use your own name: it can\'t say Slatebox, "official" or a brand.' })
     const entry = draft.entry
-    const verdict = checkText(learnerText(entry), { mode: 'content' })
+    const courseWords = learnerText(entry)
+    // (the kinds the course's words read as: the strong words, enough of them, as publish reads them)
+    const verdict = { ...checkText(courseWords, { mode: 'content' }), sensitive: contentSensitive(courseWords) }
     add('content', 'Every word is something Slatebox courses cover', verdict.verdict !== 'blocked', { fixHint: 'Revise or discard the section with the words the content rules refuse.' })
     const badge = checkBadge({ title: entry.course.title || entry.title, badgeName: entry.course.badge?.name, issuer: choices.ok ? choices.authorName : 'the author', criteria: entry.course.badge?.criteria, basedOn: entry.course.basedOn })
     add('badge', 'The title and badge follow the badge rules', badge.ok, { detail: badge.ok ? undefined : badge.problems.map((p) => p.message).join(' '), fixHint: 'Name the course and its badge in your own words, without "official", "certified" or a brand.' })
@@ -612,10 +616,13 @@ function teachingOf(entry, slug) {
 
 /**
  * Why a course that asks before it teaches is not published, and what to do (the item's own fixHint and detail): the
- * draft is kept, the builder's suggested change or a revise of the section it names fixes it, then publish again.
+ * draft is kept, the builder's suggested change or a revise of the section it names fixes it, then publish again. With
+ * the course's script, each screen is named as the builder's checklist names it (public-builder.mjs detailForPerson:
+ * the prediction "Your guess"), never by its step id (r7 TEST walk 2026-12-14: the refusal said 'overviewc3-1').
  */
-export function teachRefusal(item) {
-  return `Not published yet: this course asks something before it teaches it. ${item.fixHint || ''} ${item.detail || ''} Your draft is saved. Make the builder's suggested change, or revise the section it names, then publish again.`.replace(/\s+/g, ' ').trim()
+export function teachRefusal(item, script = null) {
+  const detail = script ? detailForPerson(item.detail || '', script) : (item.detail || '')
+  return `Not published yet: this course asks something before it teaches it. ${item.fixHint || ''} ${detail} Your draft is saved. Make the builder's suggested change, or revise the section it names, then publish again.`.replace(/\s+/g, ' ').trim()
 }
 
 const catalogNote = (notes) => `Asked for the public catalog while under the quality bar. ${notes.slice(0, 4).join(' ')}`.slice(0, 600)

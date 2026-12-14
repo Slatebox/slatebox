@@ -46,7 +46,7 @@ import { COURSE_CHUNKS, kitsFor, warmCourseKits } from './courseKits'
 import { warmSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import {
-  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, regroupComponents, slateShareOf, stopComponent, stopsLeft, answerCutOff,
+  answerOfChange, askedStart, claimAction, heldQuestions, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, regroupComponents, slateShareOf, stopComponent, stopsLeft, answerCutOff,
   teamExerciseNote, TEAM_EXERCISE_WORDS,
 } from '../../../api/common/learn/course-play.mjs'
 import libraryApi from '../../../api/client/library'
@@ -134,11 +134,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const recallStops = useMemo(() => (recall ? recallTour(state.slates.tour, recall) : null), [state.slates.tour, recall])
   const recalling = Boolean(recallStops)
   // the quick run plays a marked subset of the same tour, ending on its finale (course-quick.mjs quickTour)
-  const quickStops = useMemo(() => (quick && !recallStops ? quickTour(state.slates.tour, state.script) : null), [quick, recallStops, state.slates.tour, state.script])
+  // every badge check question holds Next until it is answered (course-play.mjs heldQuestions), in the quick run too
+  const held = useMemo(() => heldQuestions(state.slates.tour), [state.slates.tour])
+  const quickStops = useMemo(() => (quick && !recallStops ? quickTour(held, state.script) : null), [quick, recallStops, held, state.script])
   const quickRun = Boolean(quickStops)
   // the course (and the quick run) opens on its warm-up board, a quick run with none borrowing the course's own
   // (course-opening.mjs openingFirst); a recall plays its checks as they are
-  const tour = useMemo(() => recallStops || openingFirst(quickStops || state.slates.tour, { from: quickStops ? state.slates.tour : null }), [recallStops, quickStops, state.slates.tour])
+  const tour = useMemo(() => recallStops || openingFirst(quickStops || held, { from: quickStops ? held : null }), [recallStops, quickStops, held])
   const saved0 = recalling ? {} : (state.components || {})
   const [recallRound, setRecallRound] = useState(null)
   const script = state.script
@@ -506,7 +508,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           courseRef.current.onStep(event)
           // the first stop has landed: the server's own first stop (course-shell.mjs) gives way to it (page-drawn.mjs)
           if (!event.flying) markPageDrawn()
-          if (!event.flying) { if (!recalling) onPlace?.(event.step); markClaims(); landed(event.step); readSoon.current() }
+          // the address names the stop as the move to it starts, never one press behind (r7 TEST walk 2026-12-14: a flight
+          // still in the air left ?step= on the stop before), so a reload or a shared link lands on the stop on screen
+          if (!recalling) onPlace?.(event.step)
+          if (!event.flying) { markClaims(); landed(event.step); readSoon.current() }
           setClaimSaid(null)
         },
         learn: {

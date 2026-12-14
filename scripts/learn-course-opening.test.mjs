@@ -302,7 +302,7 @@ test('the course bar shows the place line, and the quick run offer when it is gi
 
 test('the player opens on the warm-up, saves in the course\'s order, says the length, offers the quick run, shows the poster', () => {
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /const tour = useMemo\(\(\) => recallStops \|\| openingFirst\(quickStops \|\| state\.slates\.tour, \{ from: quickStops \? state\.slates\.tour : null \}\)/)
+  assert.match(player, /const tour = useMemo\(\(\) => recallStops \|\| openingFirst\(quickStops \|\| held, \{ from: quickStops \? held : null \}\)/)
   assert.match(player, /courseSaver\(\{[\s\S]{0,400}order: state\.slates\.tour,/)
   assert.match(player, /minutes: recalling \? null : quickRun \? QUICK_MINUTES : state\.course\?\.minutes \?\? null/)
   assert.match(player, /const quickOffer = !recalling && !quickRun && offersQuick\(script\) && !progress\?\.complete && course\.index <= cover/)

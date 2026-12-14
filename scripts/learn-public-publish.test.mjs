@@ -739,3 +739,40 @@ test('a course that asks before it teaches is refused, link only and public, wit
   const out = await moved.publisher.publish(ANN, { draftId: 'draft-ann', visibility: 'unlisted' })
   assert.equal(out.status, 'published')
 })
+
+// r7 TEST walk (2026-12-14): the refusal named the screen by its step id ('overviewc3-1'); the builder's checklist named
+// it by its title. The refusal now names it as the checklist does.
+test('the teach-first refusal names the screen by its title, never its step id', async () => {
+  const w = world({ drafts: [guessFirst('ann')] })
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann', visibility: 'unlisted' }), (e) => {
+    assert.match(e.message, /the prediction "Guess"/)
+    assert.doesNotMatch(e.message, /\bpr0\b/, 'no step id in the words')
+    return true
+  })
+})
+
+// r7 TEST walk (2026-12-14): a course on how bees make honey was asked for a "not legal advice" disclaimer. A disclaimer
+// is asked for only where the topic needs one: the topic's own reading (the draft's policy), or a course whose words
+// keep coming back to it, never a stray word ("the queen's court", "the laws of the hive", a copyright line).
+const beeWords = 'A colony keeps its own laws: the queen\'s court feeds her, the abdomen contracts to pump nectar, and every worker has the right to a cell. Bees fight diseases with propolis. Text and pictures: copyright their owners.'
+test('a course with a stray legal, medical or money word is never asked for a disclaimer', async () => {
+  const bees = fixtureDraft('ann')
+  bees.entry.script.steps[0].body = beeWords
+  const w = world({ drafts: [bees] })
+  const checked = await w.publisher.check(ANN, { draftId: 'draft-ann' })
+  assert.equal(checked.items.find((i) => i.id === 'disclaimer'), undefined, 'no disclaimer item')
+  assert.equal(checked.items.find((i) => i.id === 'reputable'), undefined, 'nor the sensitive topic\'s source rule')
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.status, 'published')
+  // a course whose words keep coming back to a legal topic is still held to it, and one its topic marked legal too
+  const tenants = fixtureDraft('ann', { _id: 'draft-ann-2' })
+  tenants.entry.script.steps[0].body = 'Tenants can call a lawyer before a landlord files a lawsuit. Tenants who are sued may answer in small claims; a lawyer explains the lease.'
+  const t = world({ drafts: [tenants] })
+  const read = await t.publisher.check(ANN, { draftId: 'draft-ann-2' })
+  assert.equal(read.items.find((i) => i.id === 'disclaimer')?.pass, false, 'a legal course is asked for its disclaimer')
+  const marked = fixtureDraft('ann', { _id: 'draft-ann-3', fields: { policy: { sensitive: ['legal'] } } })
+  marked.entry.script.steps[0].body = beeWords
+  const m = world({ drafts: [marked] })
+  assert.equal((await m.publisher.check(ANN, { draftId: 'draft-ann-3' })).items.find((i) => i.id === 'disclaimer')?.pass, false, 'the topic\'s own reading stands')
+})
+

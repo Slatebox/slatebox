@@ -503,6 +503,30 @@ test('a check group holds each board’s truth (its key) until the group passes;
   }
 })
 
+test('a badge is never awarded while a badge check question is unanswered, however often the others are answered', async () => {
+  // (r7 TEST walk 2026-12-14: the player let a learner walk past questions 1 and 2 unanswered; it holds them now,
+  // learn-badge-check-held.test.mjs. The server's own rule: the group is graded only once every board has an answer.)
+  const w = await world()
+  const ann = person('ann')
+  await w.svc.enroll(ann, { itemId: AI_ITEM })
+  const submitted = () => w.attemptsCol.docs.filter((a) => PATH_CHECK && a.slateId === checkSlateId(AI_ITEM, PATH_CHECK) && a.state === 'submitted').length
+  const tree = { t: 'parents', parent: { 'card-email': 'node-phishing', 'card-text-message': 'node-phishing', 'card-phone-call': 'node-vishing' } }
+  // the last question answered right, again and again, with the first never answered
+  for (let i = 0; i < 3; i += 1) {
+    const out = await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g2', answer: tree })
+    assert.deepEqual(out.group, { checkStepId: 'r2-era-check', answered: 1, of: 2, complete: false })
+    assert.equal(out.correct, null, 'nothing is right or wrong before every question is answered')
+    assert.ok(!out.progress?.credential, 'no badge')
+  }
+  assert.equal(submitted(), 0, 'no attempt at the badge check is recorded')
+  const state = await w.svc.state(ann, { itemId: AI_ITEM })
+  assert.ok(!state.progress?.credential && state.progress?.complete !== true, 'the course is not complete and holds no badge')
+  // the first question answered: now the group is graded, as one attempt
+  const done = await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g1', answer: { t: 'values', at: { alexnet: 2012, gans: 2014, alphago: 2016 } } })
+  assert.equal(done.group.complete, true)
+  if (PATH_CHECK) assert.equal(submitted(), 1)
+})
+
 test('a spectrum asked again gets the learner’s own earlier answer back, never anyone else’s', async () => {
   const w = await world()
   const ann = person('ann'); const bob = person('bob')

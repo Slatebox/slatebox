@@ -236,7 +236,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
           </Box>
         ))}
       </Box>
-      <Typography variant="body2" sx={{ mt: 1.25 }} color={view.meetsBar ? 'success.main' : 'text.secondary'} data-checklist-state={view.meetsBar ? 'meets' : view.usable ? 'share' : 'wait'}>{view.meetsBar ? BUILDER_WORDS.checklistOk : view.usable ? BUILDER_WORDS.checklistShare : BUILDER_WORDS.checklistWait}</Typography>
+      <Typography variant="body2" sx={{ mt: 1.25 }} color={view.meetsBar ? 'success.main' : 'text.secondary'} data-checklist-state={view.meetsBar ? 'meets' : view.usable ? 'share' : 'wait'}>{view.meetsBar ? BUILDER_WORDS.checklistOk : view.usable ? BUILDER_WORDS.checklistShare : view.wait}</Typography>
       {view.ok && <Button variant="contained" disableElevation disabled={busy} onClick={onPublish} data-builder-publish="" sx={{ mt: 1, textTransform: 'none' }}>{BUILDER_WORDS.publish}</Button>}
     </Box>
   )

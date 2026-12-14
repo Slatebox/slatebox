@@ -10,7 +10,7 @@ import { Slatebox } from 'slateboxjs'
 import Box from '@mui/material/Box'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { isGraded, isRound2, revealChanges } from '../../../../api/common/learn/component-taking.mjs'
-import { answerOfChange, claimNotes, componentGate, eraPalette, gatesOf, stopComponent } from '../../../../api/common/learn/course-play.mjs'
+import { answerOfChange, claimNotes, componentGate, eraPalette, gatesOf, heldQuestions, stopComponent } from '../../../../api/common/learn/course-play.mjs'
 import { previewRootKey, previewSlate, previewSlateOf } from '../../../../api/common/learn/course-preview.mjs'
 import { BUILDER_WORDS } from '../../../../api/common/learn/course-builder-ui.mjs'
 import { mountPresentation } from '../../presentations/liveDeckStack.mjs'
@@ -32,7 +32,8 @@ export const PHONE_NOTE = '@media (max-width:599.98px)'
 
 export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   const course = preview.course
-  const tour = course.tour
+  // every badge check question holds Next until it is answered, as the course player plays it (heldQuestions)
+  const tour = useMemo(() => heldQuestions(course.tour), [course.tour])
   const script = useMemo(() => ({ eras: preview.eras || [], steps: [] }), [preview.eras])
   const rootKey = previewRootKey(course)
   const hostRef = useRef(null)
