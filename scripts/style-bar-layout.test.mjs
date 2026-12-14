@@ -106,3 +106,48 @@ test('a line\'s bar covers neither the line nor the notes at its ends', () => {
   const box = rect(at.left, at.top, 549, 44)
   for (const r of [steep.rect, top, end]) assert.ok(!overlaps(box, r), `bar ${JSON.stringify(box)} covers ${JSON.stringify(r)}`)
 })
+
+// r12-1214: a retro card selected during a dot vote put its bar (Edit, Move to, Ask Slatebox) over the vote bar's
+// Reveal results (TEST: elementFromPoint at Reveal landed outside [data-voting-bar]; the click never landed).
+const voteBar = rect(440, 72, 560, 148) // centred at the top of the canvas, under the header (canvas top 64)
+const cardBarSize = { width: 438, height: 44 }
+
+test('a card\'s bar keeps clear of the vote bar along the top of the canvas', () => {
+  const card = frame(600, 300, 220, 60, 44)
+  // Before: placed above the lane, right over the vote bar.
+  const old = placeBar({ frame: card, bar: cardBarSize, canvas: canvas(0, 1440), anchorTop: 250 })
+  assert.ok(overlaps(rect(old.left, old.top, cardBarSize.width, cardBarSize.height), voteBar), 'the case covers the vote bar without keepClear')
+  // After: just under the vote bar, still above the card.
+  const at = placeBar({ frame: card, bar: cardBarSize, canvas: canvas(0, 1440), anchorTop: 250, keepClear: [voteBar] })
+  const box = rect(at.left, at.top, cardBarSize.width, cardBarSize.height)
+  assert.ok(!overlaps(box, voteBar), `bar ${JSON.stringify(box)} covers the vote bar`)
+  assert.equal(at.top, voteBar.bottom + 12)
+  assert.ok(box.bottom + 12 <= card.rect.top, 'and it still clears the card')
+  // A card right under the vote bar: its bar goes below the card, never over Reveal results.
+  const close = frame(600, 240, 220, 60, 44)
+  const under = placeBar({ frame: close, bar: cardBarSize, canvas: canvas(0, 1440), anchorTop: 230, keepClear: [voteBar] })
+  assert.ok(!overlaps(rect(under.left, under.top, cardBarSize.width, cardBarSize.height), voteBar))
+  assert.equal(under.below, true)
+  // A note's bar, too (a retro card is a note on the canvas).
+  const note = frame(560, 200, 220, 80, 52)
+  const noteAt = placeBar({ frame: note, bar: { width: 714, height: 48 }, canvas: canvas(0, 1440), keepClear: [voteBar] })
+  assert.ok(!overlaps(rect(noteAt.left, noteAt.top, 714, 48), voteBar))
+})
+
+test('bars elsewhere, or none, leave the placement as it was', () => {
+  const card = frame(600, 300, 220, 60, 44)
+  const plain = placeBar({ frame: card, bar: cardBarSize, canvas: canvas(0, 1440), anchorTop: 250 })
+  assert.deepEqual(placeBar({ frame: card, bar: cardBarSize, canvas: canvas(0, 1440), anchorTop: 250, keepClear: [] }), plain)
+  assert.deepEqual(placeBar({ frame: card, bar: cardBarSize, canvas: canvas(0, 1440), anchorTop: 250, keepClear: [rect(1200, 72, 200, 40)] }), plain)
+  assert.deepEqual(placeBar({ frame: card, bar: cardBarSize, canvas: canvas(0, 1440), anchorTop: 250, keepClear: [rect(440, 72, 0, 0), null] }), plain)
+})
+
+test('the style bar passes the facilitation bars along the top of the canvas to placeBar, and places again when they resize', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../web/app/imports/ui/components/stylebar/StyleBar.jsx', import.meta.url), 'utf8')
+  assert.match(src, /keepClear: facilitationRects\(\)/)
+  assert.match(src, /'\[data-facilitation-bars\]'/)
+  assert.match(src, /new ResizeObserver\(/)
+  const canvasSrc = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
+  assert.match(canvasSrc, /data-facilitation-bars=""/, 'Canvas.jsx still names the bars StyleBar keeps clear of')
+})

@@ -596,8 +596,32 @@ export function barMode({ kind = 'note', canvasWidth, phone = false }) {
  * Where the bar goes: centred over the selection, 12px clear of the engine's handles above it,
  * or below when there is no room above; always inside the visible canvas. Null while the
  * selection moves or is off the canvas.
+ *
+ * keepClear: rects of the bars along the top of the canvas (dot voting and the timer, a private
+ * round of ideas). The bar never covers them: when it would, the canvas's top is taken as their
+ * bottom and the bar is placed again, so a selected card's bar never sits over Reveal results.
  */
-export function placeBar({ frame, bar, canvas, anchorTop = null }) {
+export function placeBar({ frame, bar, canvas, anchorTop = null, keepClear = [] }) {
+  const first = placeWithin({ frame, bar, canvas, anchorTop })
+  const clear = (Array.isArray(keepClear) ? keepClear : []).filter((c) => c && c.right > c.left && c.bottom > c.top)
+  if (!first || !clear.length) return first
+  const covers = (at, c) => at.left < c.right && at.left + bar.width > c.left && at.top < c.bottom && at.top + bar.height > c.top
+  let place = first
+  let area = canvas
+  for (let i = 0; i < clear.length; i++) {
+    const hits = clear.filter((c) => covers(place, c))
+    if (!hits.length) return place
+    // placeWithin keeps 8px inside the canvas's top, so this leaves BAR_GAP under the lowest bar hit.
+    area = { ...area, top: Math.max(area.top, ...hits.map((c) => c.bottom + BAR_GAP - 8)) }
+    const next = placeWithin({ frame, bar, canvas: area, anchorTop })
+    // The selection itself is under those bars: nothing better to do than where it was.
+    if (!next) return place
+    place = next
+  }
+  return place
+}
+
+function placeWithin({ frame, bar, canvas, anchorTop = null }) {
   if (!frame || !frame.rect || frame.kind === 'none' || frame.moving) return null
   const r = frame.rect
   if (r.right < canvas.left || r.left > canvas.right || r.bottom < canvas.top || r.top > canvas.bottom) return null
@@ -614,7 +638,7 @@ export function placeBar({ frame, bar, canvas, anchorTop = null }) {
       const left = Math.max(canvas.left + edge, Math.min(centre - bar.width / 2, canvas.right - edge - bar.width))
       return { left, top, below: false }
     }
-    return placeBar({ frame, bar, canvas })
+    return placeWithin({ frame, bar, canvas })
   }
   // A line: clear of the line and of the notes at its ends. Above the line, below it, then above
   // or below everything (the line and both notes), whichever is first to fit and cover none.

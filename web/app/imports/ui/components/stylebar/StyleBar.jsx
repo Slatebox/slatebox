@@ -15,6 +15,14 @@ import { maintainedNoteIds } from '../../jotai/atoms'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import './bar.css'
 
+// The dot vote / timer and ideas bars along the top of the canvas (Canvas.jsx): the bar keeps clear of them.
+const FACILITATION_BARS = '[data-facilitation-bars]'
+function facilitationRects(root = typeof document === 'undefined' ? null : document) {
+  const host = root?.querySelector?.(FACILITATION_BARS)
+  if (!host) return []
+  return [...host.children].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+}
+
 /**
  * The small bar over whatever is selected on the canvas, drawn from the engine's selection
  * frame (`onSelectionFrame`): a note, several notes, a line, or a workshop card. It sits 12px
@@ -131,9 +139,19 @@ export default function StyleBar({
     if (!layer || !bar || !what) { set(null); return }
     const box = layer.getBoundingClientRect()
     const size = bar.getBoundingClientRect()
-    const place = placeBar({ frame: what === 'path' ? pathFrame : frame, bar: { width: size.width, height: size.height }, canvas: box, anchorTop })
+    const place = placeBar({ frame: what === 'path' ? pathFrame : frame, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
     set(place ? { left: Math.round(place.left - box.left), top: Math.round(place.top - box.top) } : null)
   })
+  // The vote and ideas bars at the top of the canvas grow and shrink (a vote starts, results come in):
+  // place again when they do, so this bar never ends up over Reveal results.
+  const [, setClearTick] = React.useState(0)
+  React.useEffect(() => {
+    const host = what ? document.querySelector(FACILITATION_BARS) : null
+    if (!host || typeof ResizeObserver !== 'function') return undefined
+    const watch = new ResizeObserver(() => setClearTick((t) => t + 1))
+    watch.observe(host)
+    return () => watch.disconnect()
+  }, [what])
 
   // A phone sheet keeps the note in view above it.
   React.useEffect(() => {

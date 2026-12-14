@@ -20,6 +20,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Shared slates give the owner more say. A new switch under Share, Anyone can make a copy, lets you turn copying off, and
+then people who can only view your slate are no longer offered a copy. Visitors who can only view no longer see Huddle.
+When a guest shares a slate, the people who open it now see the name the guest goes by. If someone who can only view
+asks the agent to stop, it tells them to ask the slate's owner. A ready-made first slate that you have not touched now
+offers Make your own slate after a while.
+
+Courses fit wide, short screens better. On a laptop window under 860 pixels tall, the guest prompt is now one slim strip
+with large buttons, so more of the board shows. You can swipe to the next or previous stop when a stop has no board, and
+a swipe never skips a question. Keyboard focus stays put when the window crosses that height.
+
+On the canvas, a right-click or a Control-click on a line now selects it and opens its settings. A slate you can only
+read keeps the browser's own menu. During a dot vote, a selected card's bar no longer covers Reveal results.
+
 ## [2.40.0] - 2026-12-14
 
 ### Highlights

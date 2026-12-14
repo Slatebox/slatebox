@@ -122,10 +122,20 @@ test('a retro board: start a vote, two people vote with dots, reveal, the result
   await shot(visitor, 'voted')
 
   // 5. Reveal: both screens list the cards by dots, the card with two first.
-  // Reveal. The selected card's bar (Edit, Move to, Ask Slatebox) is placed above the card and can cover the vote
-  // bar's buttons (seen on TEST 2026-12-14: the click never landed): the selection is let go first, as a person would.
-  await owner.evaluate(() => window.slate.v2.selectNodes([]))
-  await expect(owner.locator('.sb-style-anchor')).toHaveCount(0, { timeout: 10000 })
+  // The card stays selected, its bar (Edit, Move to, Ask Slatebox) showing: that bar keeps clear of the vote bar,
+  // so Reveal results takes the click (TEST 2026-12-14 before the fix: the card's bar covered it, the click never landed).
+  await select(owner, second.id)
+  await expect(owner.locator('.sb-style-anchor[data-placement-ready="true"]')).toBeVisible({ timeout: 10000 })
+  const clear = await owner.evaluate(() => {
+    const reveal = document.querySelector('[data-vote-reveal]')
+    const r = reveal.getBoundingClientRect()
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    const a = document.querySelector('.sb-style-anchor').getBoundingClientRect()
+    const v = document.querySelector('[data-voting-bar]').getBoundingClientRect()
+    const overlaps = a.left < v.right && a.right > v.left && a.top < v.bottom && a.bottom > v.top
+    return { revealOnTop: Boolean(hit && reveal.contains(hit)), overlaps }
+  })
+  expect(clear).toEqual({ revealOnTop: true, overlaps: false })
   await owner.locator('[data-vote-reveal]').click({ timeout: 15000 })
   for (const page of [owner, visitor]) {
     const results = page.locator('[data-vote-results] [data-vote-result]')
