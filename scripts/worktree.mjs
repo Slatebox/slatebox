@@ -47,10 +47,20 @@ export function parseArgs(argv) {
   return out
 }
 
-/** The cache key of one lockfile: its bytes, the Node major, platform and arch (native modules differ). */
+/**
+ * The cache key of one lockfile: its contents, the Node major, platform and arch (native modules differ).
+ * The project's own version is left out: a release bumps it in the lockfile but installs nothing new.
+ */
 export function cacheKey(lockText, { platform, arch, nodeVersion }) {
   const major = String(nodeVersion).replace(/^v/, '').split('.')[0]
-  return createHash('sha256').update(`slatebox-modules v1\n${platform}-${arch}-node${major}\n`).update(lockText).digest('hex').slice(0, 16)
+  let text = lockText
+  try {
+    const lock = JSON.parse(lockText)
+    delete lock.version
+    if (lock.packages?.['']) delete lock.packages[''].version
+    text = JSON.stringify(lock)
+  } catch {}
+  return createHash('sha256').update(`slatebox-modules v1\n${platform}-${arch}-node${major}\n`).update(text).digest('hex').slice(0, 16)
 }
 
 /** The node_modules folders an install of this lockfile makes, relative to its root ('node_modules' first). */

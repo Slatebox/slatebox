@@ -119,12 +119,17 @@ test('parseArgs: a path and the options; a missing path or an unknown option is 
   assert.throws(() => parseArgs(['/s/x', '--engine']), /--engine needs a value/)
 })
 
-test('cacheKey: the lockfile, the Node major, platform and arch pick the entry; a Node minor does not', () => {
+test('cacheKey: the lockfile, the Node major, platform and arch pick the entry; a Node minor or a release version bump does not', () => {
   const at = { platform: 'darwin', arch: 'arm64', nodeVersion: 'v26.8.1' }
   const key = cacheKey(ROOT_LOCK, at)
   assert.match(key, /^[0-9a-f]{16}$/)
   assert.equal(cacheKey(ROOT_LOCK, { ...at, nodeVersion: 'v26.9.0' }), key)
-  assert.notEqual(cacheKey(ROOT_LOCK + ' ', at), key)
+  // A release bumps the project's own version in the lockfile; the installs are the same.
+  const bump = text => { const lock = JSON.parse(text); lock.version = '9.9.9'; lock.packages[''] = { ...lock.packages[''], version: '9.9.9' }; return JSON.stringify(lock, null, 2) }
+  assert.equal(cacheKey(bump(ROOT_LOCK), at), key)
+  const moved = JSON.parse(ROOT_LOCK)
+  moved.packages['node_modules/react'] = { version: '19.0.1' }
+  assert.notEqual(cacheKey(JSON.stringify(moved), at), key)
   assert.notEqual(cacheKey(ROOT_LOCK, { ...at, nodeVersion: 'v24.1.0' }), key)
   assert.notEqual(cacheKey(ROOT_LOCK, { ...at, platform: 'linux' }), key)
 })
