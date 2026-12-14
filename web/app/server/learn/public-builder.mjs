@@ -233,7 +233,29 @@ export const BUILD_WORDS = Object.freeze({
   unchecked: 'The agent could not check this topic just now. Try again in a moment.',
   uncheckedAngle: 'The agent could not check that angle just now. Try again, or leave the angle out.',
   authority: 'A public course is made by its author, so its title can\'t say official, accredited, certified by or Slatebox.',
+  providerBusy: 'The agent\'s model is busy or out of credit just now. Your answers are kept: try again in a few minutes.',
+  providerRefused: 'The agent\'s model turned the request down. Your answers are kept: try again later, or ask an admin to check the model in AI control.',
+  providerDown: 'The agent\'s model did not answer just now. Your answers are kept: try again in a moment.',
 })
+
+// a model provider's own answer to a failed call ("HTTP 402: Billing verification failed... go here: https://..."),
+// as plainChat and the request layer word it: never shown to a person (a TEST walk, 2026-12-14, showed one to an author)
+const PROVIDER_TEXT = /\bHTTP\s?(\d{3})\b/
+/**
+ * A failed model call in plain words: busy or out of credit (402, 429), turned down (400, 401, 403, 404) or no answer
+ * (5xx, a timeout, anything else). The status comes from the error or from the provider's own "HTTP nnn" text. Pure.
+ */
+export function providerFailureWords(error) {
+  const status = Number(PROVIDER_TEXT.exec(String(error?.message || ''))?.[1] || error?.status) || 0
+  if (status === 402 || status === 429) return BUILD_WORDS.providerBusy
+  if ([400, 401, 403, 404].includes(status)) return BUILD_WORDS.providerRefused
+  return BUILD_WORDS.providerDown
+}
+/** What a failed build says to its author: our own words as they are; a provider's raw answer in plain words. Pure. */
+export function failureMessage(error) {
+  if (!error?.status || !error.message) return BUILD_WORDS.noDraft
+  return PROVIDER_TEXT.test(String(error.message)) ? providerFailureWords(error) : String(error.message)
+}
 
 // ---- the tools the agent answers with ------------------------------------------------------------------------------
 
@@ -2351,13 +2373,14 @@ export function publishEntry(final) {
   }
 }
 
-// A step id or a path stop's: overview-2, s1-3, s2-check, s1-read-2, finale, and a revision's steps (s1r1-3, overviewr2-1:
-// revise numbers its part `${sectionId}r${n}`)
-const STEP_OF_SECTION = /^(overview|finale|s[1-4])(?:r\d+)?(?:-|$)/
+// A step id or a path stop's: overview-2, s1-3, s2-check, s1-read-2, finale, a revision's steps (s1r1-3, overviewr2-1:
+// revise numbers its part `${sectionId}r${n}`) and a changed component's (overviewc1-1: change numbers it
+// `${sectionId}c${n}`; a TEST walk, 2026-12-14, saw a guess added to the overview fixed on s1 instead)
+const STEP_OF_SECTION = /^(overview|finale|s[1-4])(?:[rc]\d+)?(?:-|$)/
 /** The section a script step belongs to, from its id. */
 const sectionOfStep = (stepId) => (typeof stepId === 'string' ? STEP_OF_SECTION.exec(stepId)?.[1] || null : null)
 /** The first section an item's words name: a step id (schema, cites, links) or a section's title (era checks). */
-function sectionNamed(detail, sections) {
+export function sectionNamed(detail, sections) {
   const text = String(detail || '')
   for (const token of text.match(/[A-Za-z0-9][A-Za-z0-9-]*/g) || []) {
     const id = sectionOfStep(token)
@@ -2540,6 +2563,17 @@ export function forPerson(text) {
   return String(text || '').replace(SOURCE_MOVE, '').replace(TO_SOURCE, '').replace(BARE_ID, '')
     .replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').trim()
 }
+// a section named by its bare id in a review finding ("the s2 exhibit", "until s3"; "section s2"): whole, lower case only
+const SECTION_ID = /(?<![\w-])(?:section\s+)?(s[1-4])(?![\w-])/g
+/**
+ * A finding's words with each section it names by id ("the s2 exhibit", "until s3") named by its title instead
+ * ('the "How bees dance" exhibit'), so the person and the agent that revises read the same thing (a TEST walk,
+ * 2026-12-14, read "until s3" in a suggestion). An id with no section kept is left for forPerson to take out. Pure.
+ */
+export function withSectionTitles(text, sections = []) {
+  const titleOf = new Map(list(sections).filter((s) => s && s.status !== 'discarded' && s.title).map((s) => [s.sectionId, String(s.title)]))
+  return String(text || '').replace(SECTION_ID, (found, id) => (titleOf.has(id) ? `"${titleOf.get(id)}"` : found))
+}
 /** Whether a suggestion's words are too generic to offer (they name no step, fact, source or gap). */
 export function isGenericAdvice(text) {
   const plainText = String(text || '').replace(/\s+/g, ' ').trim()
@@ -2618,9 +2652,9 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
   // what the review scored lowest, named for the agent that revises (the person reads the plain words instead)
   const lift = weakest.length ? ` This should lift the course's ${weakest.join(' and ')}.` : ''
   const offer = (sectionId, text, message, itemId = null, extra = {}) => {
-    const said = words(forPerson(text), 300)
+    const said = words(forPerson(withSectionTitles(text, kept)), 300)
     if (!sectionId || !titleOf(sectionId) || isGenericAdvice(said)) return
-    candidates.push({ sectionId, section: titleOf(sectionId), text: said, message: words(message || said, PUBLIC_BUILD_LIMITS.revise), ...(itemId && { item: itemId }), ...extra })
+    candidates.push({ sectionId, section: titleOf(sectionId), text: said, message: words(withSectionTitles(message || said, kept), PUBLIC_BUILD_LIMITS.revise), ...(itemId && { item: itemId }), ...extra })
   }
   // a revision never takes away what the bar counts (a TEST walk's "remove the poll" cost the course its engagement item)
   const hold = ' Keep its polls, predictions and questions, its knowledge check, its sources and every step\'s cites.'
@@ -3337,7 +3371,7 @@ export function createPublicCourseBuilder({
       // what went wrong is kept with the failure (failureDetails: codes, counts and what the compiler said; never the
       // agent's words or a key), so a failed build can be diagnosed from its draft (ptc2 2026-12-06)
       const details = failureDetails(error)
-      const failure = { code: error?.code || 'failed', message: error?.status && error.message ? error.message : BUILD_WORDS.noDraft, ...(details && { details }) }
+      const failure = { code: error?.code || 'failed', message: failureMessage(error), ...(details && { details }) }
       const fresh = await drafts.findOne({ _id: draft._id })
       // a failed review leaves a usable draft: it is ready, unreviewed
       if (fresh?.script) await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'ready', working: null, failure, rev: (fresh.rev || 0) + 1 } })
@@ -3348,7 +3382,8 @@ export function createPublicCourseBuilder({
         await drafts.updateOne({ _id: draft._id }, { $set: { stage: 'failed', working: null, failure, rev: (fresh?.rev || 0) + 1, ...(giveBack && { tryReturned: true }) } })
       }
       if (fresh?.script) return view(await drafts.findOne({ _id: draft._id }))
-      throw error?.status ? error : problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
+      // (the caller hears the same plain words the draft keeps, never the provider's own answer)
+      throw error?.status ? (failure.message === error.message ? error : problem(error.status, error.code || 'agent_unavailable', failure.message)) : problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
     }
   }
 
