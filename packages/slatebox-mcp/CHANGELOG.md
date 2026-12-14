@@ -13,10 +13,23 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.23.5] - 2026-12-14
+
+### Highlights
+
 - **The team offer, once per slate.** After a result hands the person a slate, the say line now asks the agent to offer
   once to bring their team in: an invite link it can make (with `slates:share`), or Share on the slate (without it).
   Later results on the same slate in the session give the link only, with no share line, so the agent never asks on
   every edit. A run that made an invite still says to send it.
+
+### Added
+
+- **agent-slates:** make sharing the next step after an agent makes a slate ([16afcc69](https://github.com/Slatebox/slatebox/commit/16afcc69eea91a76159b874d10deaaf17d45bd0f))
+
+### Fixed
+
+- bare /canvas goes to /new (never blank), slates options.id index, builder nits ([b782669e](https://github.com/Slatebox/slatebox/commit/b782669ee4f91227fb2cbc21b97ce01298f95253))
+- **shared-link:** leftovers E7/E8/E14 - Huddle for visitors, allowCopy, guest sharer name, dwell step, agent reply, own-slate step ([bcfb55d8](https://github.com/Slatebox/slatebox/commit/bcfb55d853289e1c8116ac3cfee60b5b26c8ab79))
 
 ## [0.23.4] - 2026-12-14
 
@@ -789,7 +802,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.5...HEAD
+[0.23.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.4...slatebox-mcp%400.23.5
 [0.23.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.3...slatebox-mcp%400.23.4
 [0.23.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.2...slatebox-mcp%400.23.3
 [0.23.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.1...slatebox-mcp%400.23.2
