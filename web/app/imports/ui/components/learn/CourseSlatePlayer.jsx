@@ -42,7 +42,7 @@ import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
 import { keyAnswerable, keysOnScreen } from '../../../api/common/learn/key-focus.mjs'
 import { isMember } from '../../../api/common/account-kind.mjs'
 import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
-import { kitsFor, warmCourseKits } from './courseKits'
+import { COURSE_CHUNKS, kitsFor, warmCourseKits } from './courseKits'
 import { warmSlateFaces } from '../presentations/slateFaces.mjs'
 import { PlayLoading } from '../SlateLoading'
 import {
@@ -75,15 +75,30 @@ import useCourseBar from './useCourseBar'
 import useComponentTaking from './useComponentTaking'
 import MadeWithSlatebox from '../MadeWithSlatebox'
 import { markPageDrawn } from '../../../api/client/page-drawn.mjs'
-import { courseShellUp } from '../../../api/client/course-shell.mjs'
+import { browserPause } from '../../../api/client/boot-slices.mjs'
+import { courseShellUp, joinCourseSlate, readCourseSlatePieces, takeCourseSlateRead } from '../../../api/client/course-shell.mjs'
 
 // The delight kit loads the first time something celebrates, never with the page.
 const cheer = (event) => import('../../delight').then(({ playDelight }) => playDelight(delightFor('course', event), { reason: event })).catch(() => {})
 
+/**
+ * Gives the page the main thread back for a moment (a task of its own: boot-slices.mjs browserPause). The course's
+ * first stop is drawn in tasks of a few dozen ms, never one of half a second (course TBT pass, 2026-12-14).
+ */
+function givePageBack(win = typeof window === 'undefined' ? null : window) {
+  const pause = win ? browserPause(win) : null
+  return pause ? pause() : Promise.resolve()
+}
+
 /** A course slate's JSON and its boards (presentations.stepSlate: a course slate carries its smart components). */
 async function readCourseSlate(shareId) {
-  const out = await Meteor.callAsync('presentations.stepSlate', { shareId })
-  return { json: JSON.parse(out.slateJSON), boards: courseBoardSpecs(out.boards) }
+  // the read /play started ahead for this slate (course-shell.mjs), else (or if it failed) a read now, in pieces
+  const ahead = takeCourseSlateRead(shareId)
+  const early = ahead ? await ahead.catch(() => null) : null
+  const answers = early?.[0]?.slateJSON ? early : await readCourseSlatePieces((input) => Meteor.callAsync('presentations.stepSlate', input), shareId)
+  // each piece's text parsed in a task of its own, not the one the live link's message arrived in (course TBT pass)
+  const { json, boards } = await joinCourseSlate(answers, givePageBack)
+  return { json, boards: courseBoardSpecs(boards) }
 }
 
 /** The room the docked check strip takes under the course bar (px), until it has been measured. */
@@ -470,13 +485,16 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       const first = tour.steps[courseRef.current.index]?.slate || rootKey
       warmCourseKits(tour)
       const [model, , layout, slateJSON] = await Promise.all([
-        import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('../../../api/common/learn/course-layout.mjs'),
+        COURSE_CHUNKS.model(), COURSE_CHUNKS.behaviour(), COURSE_CHUNKS.layout(),
         loadSlate(first),
       ])
       claims.current = claimNotes(tour, layout.noteId)
       noteIdOf.current = layout.noteId
       maps.current = mapNotes(tour)
       nexts.current = state.next?.slug ? nextNotes(tour, layout.noteId) : new Map()
+      if (!alive) return
+      // the presenter starts in a task of its own (the slate's read and the boards' specs came in the one before)
+      await givePageBack()
       if (!alive) return
       const ctl = await mountPresentation({
         host, Slatebox, slateJSON, deck, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
@@ -520,6 +538,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       if (!alive) { ctl.destroy(); return }
       live = ctl
       presenter.current = ctl
+      // the saved answers put back and the first cut in a task of their own (the presenter's last board came in the one before)
+      await givePageBack()
+      if (!alive) return
       for (const [id, gate] of Object.entries(gatesRef.current)) ctl.setGate?.(id, gate)
       // what the learner answered before: their chips on each board, and every reveal released to them
       const saved = saved0

@@ -87,7 +87,7 @@ export function createCourseShellReader(deps, { now = () => Date.now(), cache = 
     if (!shareId) return null
     if (!facts.read.has(key)) {
       facts.read.set(key, Promise.resolve(deps.findSlate(shareId, SHELL_SLATE_FIELDS)).then((slate) => (slate?.options?.learn?.compiled === true
-        ? { json: { options: { containerStyle: slate.options.containerStyle || {} }, nodes: Array.isArray(slate.nodes) ? slate.nodes : [] }, boards: courseSlateBoards(slate) }
+        ? { shareId, json: { options: { containerStyle: slate.options.containerStyle || {} }, nodes: Array.isArray(slate.nodes) ? slate.nodes : [] }, boards: courseSlateBoards(slate) }
         : null)).catch(() => null))
     }
     return facts.read.get(key)
@@ -105,7 +105,7 @@ export function createCourseShellReader(deps, { now = () => Date.now(), cache = 
     // the opening stop's slate (the course's root, or the slate the stop asked for is on)
     const start = courseShellStart({ tour: facts.tour, script: facts.script, search })
     const slate = start ? await slateOf(facts, start.stop?.slate || facts.tour.steps[0]?.slate) : null
-    return views.set(key, courseShellView({ title: item.title, minutes: facts.minutes, tour: facts.tour, script: facts.script, slate: slate?.json || null, boards: slate?.boards || [], search }))
+    return views.set(key, courseShellView({ title: item.title, minutes: facts.minutes, tour: facts.tour, script: facts.script, slate: slate?.json || null, boards: slate?.boards || [], search, shareId: slate?.shareId || null }))
   }
 
   return { read, clear: () => { versions.clear(); views.clear() } }

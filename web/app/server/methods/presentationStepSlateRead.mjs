@@ -45,14 +45,45 @@ export function courseSlateCopy(slate) {
   })
 }
 
-/** → { shareId, slateJSON, boards? } (slateJSON: a JSON string, as a published deck's; boards: a course slate's). */
-export async function readStepSlate(deps, { userId = null, shareId } = {}) {
+/** The most pieces a course slate is read in (readStepSlate `parts`). */
+export const COURSE_SLATE_PARTS_MAX = 8
+
+/**
+ * Piece `part` of `parts` of a course slate's copy (courseSlateCopy's JSON): its notes cut, in order, into pieces of about
+ * the same size, the slate's options in the first only. The course player reads a course slate in a few pieces at once:
+ * one answer of a whole course slate (973 KB on the live link) was read and parsed in one task of the page (course TBT
+ * pass, 2026-12-14); its pieces' notes, joined in order, are the slate's.
+ */
+export function courseSlatePart(slateJSON, part, parts) {
+  const whole = JSON.parse(slateJSON)
+  const sizes = whole.nodes.map((node) => JSON.stringify(node).length)
+  const total = sizes.reduce((a, b) => a + b, 0)
+  const nodes = []
+  let at = 0
+  sizes.forEach((size, i) => {
+    // the piece a note falls in: by where its middle is in the run of every note's bytes
+    const k = Math.min(parts - 1, Math.floor(((at + size / 2) / Math.max(1, total)) * parts))
+    if (k === part) nodes.push(whole.nodes[i])
+    at += size
+  })
+  return JSON.stringify(part === 0 ? { options: whole.options, nodes } : { nodes })
+}
+
+/**
+ * → { shareId, slateJSON, boards? } (slateJSON: a JSON string, as a published deck's; boards: a course slate's). A course
+ * slate asked for in `parts` pieces (2 to COURSE_SLATE_PARTS_MAX) answers piece `part` (from 0) with { part, parts }: its
+ * boards come with the first; any other slate, or no `parts`, answers whole, as before.
+ */
+export async function readStepSlate(deps, { userId = null, shareId, part = 0, parts = 1 } = {}) {
   if (typeof shareId !== 'string' || !SHARE_ID.test(shareId)) throw refuse('invalid', 'That is not a slate address.')
+  const split = Number.isInteger(parts) && parts > 1 && parts <= COURSE_SLATE_PARTS_MAX
+  if (split && !(Number.isInteger(part) && part >= 0 && part < parts)) throw refuse('invalid', 'That is not a piece of the slate.')
   const slate = await deps.findSlate(shareId)
   if (!slate || !(await deps.canRead(userId, slate))) throw refuse('not_found', 'That slate is not open to you.')
   const course = slate.options?.learn?.compiled === true
   const slateJSON = course ? courseSlateCopy(slate) : playerSlateCopy(slate)
   if (!slateJSON) throw refuse('not_found', 'That slate is not open to you.')
   const boards = courseSlateBoards(slate)
+  if (split && course) return { shareId, slateJSON: courseSlatePart(slateJSON, part, parts), part, parts, ...(part === 0 && boards.length && { boards }) }
   return { shareId, slateJSON, ...(boards.length && { boards }) }
 }

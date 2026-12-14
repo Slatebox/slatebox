@@ -142,7 +142,12 @@ test('the course player keeps the mark up, on the course\'s own ground, until mo
   const effect = player.slice(player.indexOf('const ctl = await mountPresentation({'))
   assert.ok(effect.indexOf('setMounted(ctl)') > effect.indexOf('courseRef.current.attach(ctl)'))
   // the first slate is read with the chunks (one Promise.all), the kits and faces are asked for at once
-  assert.match(player, /await Promise\.all\(\[\s*import\('slateboxjs\/workshops\/model'\), import\('slateboxjs\/workshops\/behaviour'\), import\('\.\.\/\.\.\/\.\.\/api\/common\/learn\/course-layout\.mjs'\),\s*loadSlate\(first\),\s*\]\)/)
+  // (each chunk evaluated in slices, one load per chunk: courseKits.js)
+  assert.match(player, /await Promise\.all\(\[\s*COURSE_CHUNKS\.model\(\), COURSE_CHUNKS\.behaviour\(\), COURSE_CHUNKS\.layout\(\),\s*loadSlate\(first\),\s*\]\)/)
+  const chunks = source('components/learn/courseKits.js')
+  for (const id of ['slateboxjs/workshops/model', 'slateboxjs/workshops/behaviour', '../../../api/common/learn/course-layout.mjs', 'slateboxjs/boards', 'slateboxjs/boards/axis', 'slateboxjs/boards/nest']) {
+    assert.ok(chunks.includes(`slicedOnce('${id}', () => import('${id}'))`), `${id} is loaded in slices, its import() beside it`)
+  }
   assert.match(player, /warmCourseKits\(tour\)/)
   assert.match(player, /warmSlateFaces\(json\)/)
 })
