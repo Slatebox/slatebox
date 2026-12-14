@@ -296,7 +296,10 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // and the dwell step (shared-link leftovers, 2026-12-14, shared-link-leftovers.test.mjs)
     'viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-copy-made', 'viewer-signup', 'viewer-engaged',
     // someone who took part on someone else's slate: Keep what you made here, shown, pressed, put away, kept, a sign-up after (joiner-keep.test.mjs)
-    'joiner-card-shown', 'joiner-card-clicked', 'joiner-card-dismissed', 'joiner-kept', 'joiner-signup'])
+    'joiner-card-shown', 'joiner-card-clicked', 'joiner-card-dismissed', 'joiner-kept', 'joiner-signup',
+    // an agent-made slate's way to the team: offered once, the edit link copied or sent, a teammate joined
+    // (agent-slate-share-loop, 2026-12-14, agent-slate-share-loop.test.mjs)
+    'agent-slate-share-offered', 'agent-slate-link-copied', 'agent-slate-teammate-joined'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)
