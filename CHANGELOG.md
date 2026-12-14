@@ -20,8 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.41.1] - 2026-12-14
+
+### Highlights
+
 Selecting a card during a dot vote works again. In 2.41.0, on the test site only, it could blank the page while the
 card's bar was being moved clear of the vote bar.
+
+### Fixed
+
+- **style-bar:** keep-clear placement copies the canvas rect's sides (a DOMRect spread lost them) ([e1dd426a](https://github.com/Slatebox/slatebox/commit/e1dd426acf74053e8f7677b5bc1ae8a386fe51c3))
+- **learn:** the guest ask keeps the focused choice when it changes layout ([fd11d328](https://github.com/Slatebox/slatebox/commit/fd11d328d486d13a008824631b411f2e5b10601e))
 
 ## [2.41.0] - 2026-12-14
 
@@ -4044,7 +4053,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.41.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.41.1...HEAD
+[2.41.1]: https://github.com/Slatebox/slatebox/compare/v2.41.0...v2.41.1
 [2.41.0]: https://github.com/Slatebox/slatebox/compare/v2.40.0...v2.41.0
 [2.40.0]: https://github.com/Slatebox/slatebox/compare/v2.39.0...v2.40.0
 [2.39.0]: https://github.com/Slatebox/slatebox/compare/v2.38.0...v2.39.0
