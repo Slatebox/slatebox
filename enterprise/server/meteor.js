@@ -13,6 +13,7 @@
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '/server/singleton'
+import { pagedById } from './paged-rows.mjs'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
@@ -1008,7 +1009,9 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       const kind = credentialKind(row.address)
       kinds[kind] = (kinds[kind] || 0) + 1
     }
-    return service.sweep(() => McpCredentials.find({}, { fields: { ownerId: 1, address: 1, createdAt: 1 } }).fetchAsync(), { inUse: credentialInUse, hasAccount: owned, onRemoved })
+    // a page of 500 at a time in _id order (paged-rows.mjs), never every credential in memory at once
+    const page = (afterId, limit) => McpCredentials.find(afterId === null ? {} : { _id: { $gt: afterId } }, { fields: { _id: 1, ownerId: 1, address: 1, createdAt: 1 }, sort: { _id: 1 }, limit }).fetchAsync()
+    return service.sweep(() => pagedById(page), { inUse: credentialInUse, hasAccount: owned, onRemoved })
       .then(({ removed }) => {
         // Kinds only (mcp, linear, …): never a person, an address or a token.
         if (removed) console.log('[connectors]', JSON.stringify({ kind: 'sweep', removed, kinds }))

@@ -103,10 +103,11 @@ export function changedOptions(before = {}, after = {}) {
 /**
  * deps: slates, items and versions (raw collections), saveCore (the slate save core), origin (the app's address), log.
  * contentHashOf: the library's content hash (library/snapshot.mjs contentHash), kept true on a rewritten version.
- * → { slates: [ids], skipped: [ids], items: [ids], versions: [ids] }
+ * → { slates: [ids], skipped: [ids], items: [ids], versions: [ids], failed: [ids] } (failed: a slate or version that threw,
+ *   so the start-up run does not mark the migration done and the next build tries it again)
  */
 export async function migrateInfographicSlates({ slates, items = null, versions = null, contentHashOf = null, saveCore = null, origin = '', log = console }) {
-  const report = { slates: [], skipped: [], items: [], versions: [] }
+  const report = { slates: [], skipped: [], items: [], versions: [], failed: [] }
   const rows = await slates.find({ 'options.infographic.v': 1 }, { projection: { _id: 1, shareId: 1 } }).toArray()
   for (const row of rows) {
     try {
@@ -125,6 +126,7 @@ export async function migrateInfographicSlates({ slates, items = null, versions 
       else report.skipped.push(row._id)
     } catch (error) {
       report.skipped.push(row._id)
+      report.failed.push(row._id)
       log.error?.(`infographic-native: ${row._id}: ${error?.message}`)
     }
   }
@@ -154,6 +156,7 @@ export async function migrateInfographicSlates({ slates, items = null, versions 
         await versions.updateOne({ _id }, { $set: { content, ...(contentHashOf && { contentHash: contentHashOf(content) }) } })
         report.versions.push(_id)
       } catch (error) {
+        report.failed.push(_id)
         log.error?.(`infographic-native: version ${_id}: ${error?.message}`)
       }
     }

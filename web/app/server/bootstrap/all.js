@@ -5,8 +5,6 @@ import CONSTANTS from '../../imports/api/common/constants'
 
 import {
   Claims,
-  CachedImages,
-  SlateSnapshots,
   Collaboration,
   Slates,
   SystemSettings,
@@ -153,22 +151,7 @@ if (!proCon) {
   )
 }
 
-if ((await CachedImages.find().countAsync()) === 0) {
-  CachedImages.rawCollection().createIndex({ url: 1, created: 1 })
-  // CachedImages.rawCollection().createIndex( { created: 1 }, { expireAfterSeconds: 60 * 60 * 24 } );
-}
-
-if ((await SlateSnapshots.find().countAsync()) === 0) {
-  SlateSnapshots.rawCollection().createIndex({
-    slateId: 1,
-    userId: 1,
-    created: 1,
-  })
-  SlateSnapshots.rawCollection().createIndex(
-    { created: 1 },
-    { expireAfterSeconds: 60 * 60 * 24 * 3 }
-  ) // 3 rolling days of snapshots for every slate
-}
+// The cachedImages and slateSnapshots indexes (the snapshots' 3-day TTL too) are declared in server/indexes/sweeps.mjs.
 
 if (!(await Tags.findOneAsync())) {
   Tags.rawCollection().insertMany(templateCategories)

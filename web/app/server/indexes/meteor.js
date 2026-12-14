@@ -7,16 +7,18 @@ import { bundleBuild, createStartupLease } from '../startup-lease.mjs'
 import { ensureIndexesOnce } from './ensure.mjs'
 import { ALL_INDEXES } from './all.mjs'
 
-export function ensureDeclaredIndexes() {
+/** name and specs: another group under its own lease (enterprise recipes); every declared index by default. */
+export function ensureDeclaredIndexes({ name = 'indexes', specs = ALL_INDEXES } = {}) {
   const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
   const holder = `${process.env.HOSTNAME || 'server'}:${process.pid}`
   const lease = createStartupLease({ locks: db.collection('startupLeases'), holder })
   const build = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || holder
-  const run = ensureIndexesOnce({ lease, build, specs: ALL_INDEXES, collection: (name) => db.collection(name) })
+  const run = ensureIndexesOnce({ lease, build, name, specs, collection: (collectionName) => db.collection(collectionName) })
+  const label = name === 'indexes' ? '[indexes]' : `[indexes] ${name}`
   run.why.then((why) => {
-    if (why === 'seeded') console.log('[indexes] skipped: this build already made them') // eslint-disable-line no-console
-    else if (why === 'held') console.log('[indexes] held by another server: this one skips them once that run is done') // eslint-disable-line no-console
+    if (why === 'seeded') console.log(`${label} skipped: this build already made them`) // eslint-disable-line no-console
+    else if (why === 'held') console.log(`${label} held by another server: this one skips them once that run is done`) // eslint-disable-line no-console
   })
-  run.settled.catch((error) => console.error('[indexes] failed', error?.message)) // eslint-disable-line no-console
+  run.settled.catch((error) => console.error(`${label} failed`, error?.message)) // eslint-disable-line no-console
   return run
 }

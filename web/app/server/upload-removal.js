@@ -6,8 +6,11 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { singleton } from './singleton'
 import CONSTANTS from '../imports/api/common/constants'
-import { AgentSuggestions, Slates } from '../imports/api/common/models'
-import { createOrphanSweep, createUploadRemoval, referencedKeys, uploadKeysIn, uploadKeysOfSlates } from './common/upload-removal.mjs'
+import { AgentSuggestions, Slates, SystemSettings } from '../imports/api/common/models'
+import { createOrphanSweep, createUploadRemoval, uploadKeysIn, uploadKeysOfSlates } from './common/upload-removal.mjs'
+import { createFileKeyReferences, FILE_KEYS_001, FILE_KEYS_INDEX, isReference, NOT_REFERENCES } from './common/file-keys.mjs'
+import { ensureIndexes } from './indexes/ensure.mjs'
+import { stampFileKeys } from './file-keys-writes'
 import { dateFolder } from './common/upload-keys.mjs'
 import { deleteStoredFile, listUploadFolder, listUploadsOf, storedFileCdn } from './common/fileStore'
 import { createCdnInvalidator } from './common/cdn-invalidation.mjs'
@@ -16,34 +19,35 @@ import { isInstanceAdmin } from './permissions'
 export const UploadRemovals = new Mongo.Collection('uploadRemovals')
 const queueRows = () => UploadRemovals.rawCollection()
 
-// Collections that never hold what a person sees (a slate, a snapshot, a library item, a suggestion,
-// a team's logo...), so the reference check does not read them. Every other collection is read: a
-// new one is checked until it is listed here, so a new place that keeps a picture keeps it safe.
-export const NOT_REFERENCES = new Set([
-  'uploadRemovals', // this queue names the keys it is checking
-  'files.files', 'files.chunks', // the stored files themselves (self-hosted servers)
-  'slateEvents', 'meterEvents', 'meterTotals', 'walletLedger', 'wallets', 'stripeEvents',
-  'aiAudit', 'audit', 'aiControlAudit', 'cachedImages', 'nounProjectResults', 'nounProjectResultsMetaData',
-])
+// The reference check (common/file-keys.mjs): one indexed query per collection that may name a file, by the fileKeys
+// every document carries (stamped by the backfill, migrations/file-keys-001.mjs, and by the check itself for a
+// document written since). Until the backfill is done it answers "used" and the sweep claims nothing.
+export { NOT_REFERENCES }
 
 function database() {
   return MongoInternals.defaultRemoteCollectionDriver().mongo.db
 }
 
-// Every document of every collection that may name a file, one at a time.
-async function* everyDocument() {
-  const db = database()
-  const collections = await db.listCollections({}, { nameOnly: true }).toArray()
-  for (const { name, type } of collections) {
-    if (type === 'view' || name.startsWith('system.') || NOT_REFERENCES.has(name)) continue
-    const cursor = db.collection(name).find({}, { batchSize: 200 })
-    try {
-      for await (const doc of cursor) yield doc
-    } finally {
-      await cursor.close().catch(() => {})
-    }
-  }
+async function referencingCollections() {
+  const collections = await database().listCollections({}, { nameOnly: true }).toArray()
+  return collections.filter(({ name, type }) => type !== 'view' && isReference(name)).map(({ name }) => name)
 }
+
+let backfilled = false
+async function fileKeysReady() {
+  if (!backfilled) backfilled = Boolean(await SystemSettings.findOneAsync({ _id: FILE_KEYS_001 }, { fields: { _id: 1 } }))
+  return backfilled
+}
+
+export const fileKeyReferences = createFileKeyReferences({
+  collections: referencingCollections,
+  collection: (name) => database().collection(name),
+  stamp: stampFileKeys,
+  ready: fileKeysReady,
+  // a collection read for the first time gets its fileKeys index (the common ones are declared in indexes/sweeps.mjs)
+  ensureIndex: (name) => ensureIndexes({ collection: (n) => database().collection(n), specs: [[name, FILE_KEYS_INDEX]], log: { info() {}, warn: (line) => console.warn(line) } }),
+  log: (message, details) => console.log(`[upload-removal] ${message}`, details),
+})
 
 const queue = {
   // A file queued again keeps the later wait ($max); an account is queued as asked.
@@ -82,16 +86,22 @@ if (Meteor.settings.aws?.imageBucket) {
 export const uploadRemoval = createUploadRemoval({
   queue,
   files: { listUploadsOf, remove: (key) => deleteStoredFile(key) },
-  isUsed: (keys) => referencedKeys(everyDocument(), keys),
+  isUsed: fileKeyReferences.isUsed,
+  ready: fileKeysReady,
   cdn,
   log,
 })
 
 let running = null
-// One run at a time on this server; a run asked for while one runs waits for the next tick.
+let saidWaiting = false
+// One run at a time on this server, started only by the hourly singleton below.
 function sweepSoon() {
   if (running) return running
   running = uploadRemoval.sweep()
+    .then((out) => {
+      if (out?.waiting && !saidWaiting) log('sweep waits for the file keys backfill (file-keys-001)', {})
+      saidWaiting = saidWaiting || Boolean(out?.waiting)
+    })
     .catch((error) => log('sweep failed; it runs again within the hour', { name: error?.name }))
     .finally(() => { running = null })
   return running
@@ -129,13 +139,13 @@ export async function releaseUploadsOfSlates(selector) {
 }
 
 /**
- * An account was removed: its uploads are queued and removed in the background. Never throws and
- * never waits for the file store, so the account removal answers at once; the hourly sweep retries.
+ * An account was removed: its uploads are queued, and removed by the next hourly sweep (one server, singleton below,
+ * one reference check for every account it claims). Never throws and never waits for the file store or the check,
+ * so the account removal answers at once.
  */
 export async function removeUploadsOfAccount(user) {
   try {
     await uploadRemoval.accountRemoved({ userId: user?._id, createdAt: user?.createdAt })
-    Meteor.defer(() => { sweepSoon() })
   } catch (error) {
     log('could not queue the account\'s uploads', { name: error?.name })
   }
@@ -156,7 +166,7 @@ async function queuedFiles(keys) {
 const FIRST_UPLOAD_DAY = Date.UTC(2015, 0, 1)
 const orphanSweep = createOrphanSweep({
   listFolder: listUploadFolder,
-  isUsed: (keys) => referencedKeys(everyDocument(), keys),
+  isUsed: fileKeyReferences.isUsed,
   release: (keys) => uploadRemoval.released(keys),
   queued: queuedFiles,
   dateFolder,
@@ -173,7 +183,7 @@ Meteor.methods({
     if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw new Meteor.Error('denied', 'Only an administrator of this server can sweep stored photos.')
     if (typeof apply !== 'boolean' || !Number.isFinite(new Date(since).getTime())) throw new Meteor.Error('invalid', 'apply is true or false; since is a date.')
     if (sweepingOrphans) throw new Meteor.Error('busy', 'A sweep is already running on this server. Try again when it ends.')
-    // It reads the whole file store and database: the caller's other methods do not wait for it.
+    // It reads the whole file store: the caller's other methods do not wait for it.
     this.unblock()
     sweepingOrphans = orphanSweep.run({ apply, since: new Date(since).getTime() })
     try {

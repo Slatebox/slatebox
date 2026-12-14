@@ -32,8 +32,11 @@ import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, se
 import { SlateEvents, slateSaveCore } from './slate-save'
 import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
-import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
-import { migrateInfographicSlates } from './migrations/infographic-native.mjs'
+import { SLATE_CREATED_001, normalizeSlateCreated } from './migrations/slate-created-001.mjs'
+import { INFOGRAPHIC_NATIVE, migrateInfographicSlates } from './migrations/infographic-native.mjs'
+import { LIBRARY_MIGRATION, reportCounts, runStartupMigrations } from './startup-migrations.mjs'
+import { FILE_KEYS_001, backfillFileKeys } from './migrations/file-keys-001.mjs'
+import { fileKeyReferences } from './upload-removal'
 import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureDeclaredIndexes } from './indexes/meteor'
 import { isStopping } from './shutdown.mjs'
@@ -496,19 +499,6 @@ async function architectureRobots(shareId) {
   return found && !found.indexable ? '<meta name="robots" content="noindex">' : ''
 }
 
-// The one-time move of community slates, templates and featured presentations into the library.
-async function runLibraryMigration() {
-  const key = 'library-migration-2026-11'
-  try {
-    if (await SystemSettings.findOneAsync({ _id: key })) return
-    const report = await migrateCommunitySlates()
-    console.log('[library] moved', JSON.stringify({ ...report.created, skipped: report.skipped, failed: report.failed }))
-    await SystemSettings.upsertAsync({ _id: key }, { $set: { finishedAt: new Date(), report: { ...report.created, skipped: report.skipped, failed: report.failed } } })
-  } catch (error) {
-    console.error('[library] migration', error?.message)
-  }
-}
-
 // The event loop's heartbeat and the database watch /readyz reads (readiness.mjs). An outage past 20 s is logged as
 // "[alert] mongo unreachable" (launch-watch reads pod logs) and, when it ends, raised once to the administrators.
 const heartbeat = createHeartbeat()
@@ -711,26 +701,71 @@ Meteor.startup(async () => {
         })
         .catch((error) => console.error('[library] seed', error?.message))
     }
-    // Community slates, approved templates and featured presentations become library items once
-    // (keyed by migratedFrom, so a second run adds nothing). Community slates wait in the review
-    // queue. It runs beside the start, never in its way; a finished run is remembered.
-    runLibraryMigration()
   } catch (error) {
     console.error('[library] startup', error?.message)
   }
-  // slate-style-001: presentations saved with a style before slates wore styles: their slates wear
-  // it now (the slate IS the presentation). Beside the start, never in its way; idempotent.
-  wearStyledDecks({ presentations: SlatePresentations.rawCollection(), slates: Slates.rawCollection(), saveCore: slateSaveCore })
-    .catch((error) => console.error('[slate-style-001]', error?.message))
-  // slate-created-001: every slate's creation time as a number, so slates.list sorts the newest
-  // slate first (sort "created"). Beside the start, never in its way; idempotent.
-  normalizeSlateCreated({ slates: Slates.rawCollection(), events: SlateEvents.rawCollection() })
-    .catch((error) => console.error('[slate-created-001]', error?.message))
-  // infographic-native (M3): slates made as infographics before native slates become ordinary slates (unlocked page,
-  // cited facts, linked credit, v2 provenance); library infographics become slates in the infographic format.
-  // Beside the start, never in its way; idempotent (a migrated slate is stamped).
-  migrateInfographicSlates({ slates: Slates.rawCollection(), items: LibraryItems.rawCollection(), versions: LibraryVersions.rawCollection(), contentHashOf: libraryContentHash, saveCore: slateSaveCore, origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') })
-    .catch((error) => console.error('[infographic-native]', error?.message))
+  // The start-up migrations (startup-migrations.mjs): one server per build, under the start-up lease, beside the start
+  // and never in its way. A finished one has a done flag in SystemSettings and costs one findOne after that; they used
+  // to run on every server at every start, each a full scan of slates or slatePresentations (speed P1-1).
+  const migrationHolder = `${process.env.HOSTNAME || 'server'}:${process.pid}`
+  const migrationLease = createStartupLease({ locks: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('startupLeases'), holder: migrationHolder })
+  const migrationBuild = bundleBuild({ env: process.env, serverDir: globalThis.__meteor_bootstrap__?.serverDir, statSync, commit: Meteor.gitCommitHash }) || migrationHolder
+  const migrationSettings = {
+    done: (flag) => SystemSettings.findOneAsync({ _id: flag }, { fields: { _id: 1 } }),
+    mark: (flag, report) => SystemSettings.upsertAsync({ _id: flag }, { $set: { finishedAt: new Date(), report: reportCounts(report) } }),
+  }
+  const migrationSteps = [
+    // Community slates, approved templates and featured presentations become library items once (keyed by
+    // migratedFrom, so a second run adds nothing). Community slates wait in the review queue.
+    {
+      id: 'library',
+      flag: LIBRARY_MIGRATION,
+      run: async () => {
+        const report = await migrateCommunitySlates()
+        console.log('[library] moved', JSON.stringify({ ...report.created, skipped: report.skipped, failed: report.failed }))
+        return report
+      },
+    },
+    // slate-style-001: presentations saved with a style before slates wore styles: their slates wear it now (the
+    // slate IS the presentation). No flag: an older client can still publish a styled deck not worn yet, so it looks
+    // again each build, by the styled_decks_unworn index (server/indexes/startup.mjs). Idempotent.
+    {
+      id: 'slate-style-001',
+      run: () => wearStyledDecks({ presentations: SlatePresentations.rawCollection(), slates: Slates.rawCollection(), saveCore: slateSaveCore }),
+      finished: (report) => !report.failed.length,
+    },
+    // slate-created-001: every slate's creation time as a number, so slates.list sorts the newest slate first (sort
+    // "created"). New slates get a number from the save core, so once is enough.
+    {
+      id: 'slate-created-001',
+      flag: SLATE_CREATED_001,
+      run: () => normalizeSlateCreated({ slates: Slates.rawCollection(), events: SlateEvents.rawCollection() }),
+    },
+    // infographic-native (M3): slates made as infographics before native slates become ordinary slates (unlocked
+    // page, cited facts, linked credit, v2 provenance); library infographics become slates in the infographic format.
+    // Nothing makes a v1 infographic any more, so once is enough; a slate or version that failed runs again next build.
+    {
+      id: 'infographic-native',
+      flag: INFOGRAPHIC_NATIVE,
+      run: () => migrateInfographicSlates({ slates: Slates.rawCollection(), items: LibraryItems.rawCollection(), versions: LibraryVersions.rawCollection(), contentHashOf: libraryContentHash, saveCore: slateSaveCore, origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }),
+      finished: (report) => !report.failed.length,
+    },
+    // file-keys-001: every document that may name a stored file gets fileKeys, so the upload-removal check is one
+    // indexed query per collection; until it is done the removal sweep waits. Done when no collection failed.
+    {
+      id: 'file-keys-001',
+      flag: FILE_KEYS_001,
+      run: () => backfillFileKeys({ references: fileKeyReferences }),
+      finished: (report) => !report.failed.length,
+    },
+  ]
+  seedOnce({
+    lease: migrationLease, name: 'startup-migrations', build: migrationBuild,
+    seed: () => runStartupMigrations({ steps: migrationSteps, settings: migrationSettings }),
+    log: (what, error) => console.error('[migrations] lease', what, error?.message || ''),
+  }).settled
+    .then((out) => { if (out.ran) console.log('[migrations] start-up', JSON.stringify(out)) })
+    .catch((error) => console.error('[migrations] start-up', error?.message))
   // Every declared index (server/indexes: launch-indexes-001, the publications', projects, slate API, the sweeps'),
   // made by one server per build under the start-up lease; the others skip once it is done. Beside the start.
   ensureDeclaredIndexes()

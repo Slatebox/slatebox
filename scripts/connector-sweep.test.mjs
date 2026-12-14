@@ -232,3 +232,37 @@ test('the server tells the connector service when Drive and Classroom share a gr
   const service = readFileSync(new URL('../enterprise/server/service.mjs', import.meta.url), 'utf8')
   assert.match(service, /vault\.remove\(doc\.ownerId, doc\.address, \{ revoke: !shared \}\)/)
 })
+
+// speed P2-8 (2026-12-14): the hourly sweep read every MCP credential into memory with one find({}). It reads 500
+// at a time in _id order now (paged-rows.mjs), and every read is bounded.
+test('the credential sweep reads a page at a time: each read has a limit and starts after the last _id', async () => {
+  const { pagedById, PAGE_ROWS } = await import('../enterprise/server/paged-rows.mjs')
+  assert.equal(PAGE_ROWS, 500)
+  const all = Array.from({ length: 1203 }, (_, i) => ({ _id: `c${String(i).padStart(5, '0')}`, ownerId: 'ada', address: `https://mcp.example${i}.com`, createdAt: old }))
+  const reads = []
+  const page = async (afterId, limit) => {
+    reads.push([afterId, limit])
+    return all.filter((row) => afterId === null || row._id > afterId).slice(0, limit)
+  }
+  const integrations = memoryStore()
+  const removed = []
+  const service = createConnectorService({ vault: { available: () => true, remove: async (userId, address) => removed.push(address) }, integrations, now: () => NOW })
+  assert.deepEqual(await service.sweep(() => pagedById(page), { hasAccount: async () => false }), { removed: 1203 })
+  assert.equal(removed.length, 1203)
+  assert.deepEqual(reads, [[null, 500], ['c00499', 500], ['c00999', 500]])
+  // a page exactly the limit long asks once more and stops on the empty page; a row-less store reads once
+  reads.length = 0
+  const exact = all.slice(0, 1000)
+  const rows = []
+  for await (const row of pagedById(async (afterId, limit) => { reads.push([afterId, limit]); return exact.filter((x) => afterId === null || x._id > afterId).slice(0, limit) })) rows.push(row)
+  assert.equal(rows.length, 1000)
+  assert.deepEqual(reads, [[null, 500], ['c00499', 500], ['c00999', 500]])
+  reads.length = 0
+  for await (const row of pagedById(async (afterId, limit) => { reads.push([afterId, limit]); return [] })) rows.push(row)
+  assert.deepEqual(reads, [[null, 500]])
+  // the Meteor side pages: no whole-collection fetch of the credentials
+  const meteor = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(meteor, /McpCredentials\.find\(\{\}/)
+  assert.match(meteor, /service\.sweep\(\(\) => pagedById\(page\)/)
+  assert.match(meteor, /sort: \{ _id: 1 \}, limit \}/)
+})

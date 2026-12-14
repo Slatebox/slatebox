@@ -15,6 +15,8 @@
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '/server/singleton'
+import { ensureDeclaredIndexes } from '/server/indexes/meteor'
+import RECIPE_INDEXES from '../indexes/recipes.mjs'
 import { Email } from 'meteor/email'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
@@ -569,7 +571,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   // Ask Slatebox: a recipe request drafted and tried here (web/app/server/recipes-chat-hooks.mjs)
   setChatRecipes({ draft: (principal, input) => service.draft(principal, input), preview: (principal, input) => service.preview(principal, input), on: () => libraryOn })
   Meteor.startup(async () => {
-    await store.ensureIndexes()
+    // the recipes' indexes (enterprise/server/indexes/recipes.mjs): one server per build, beside the start
+    ensureDeclaredIndexes({ name: 'recipe-indexes', specs: RECIPE_INDEXES })
     await readLibraryOn()
     Meteor.setInterval(readLibraryOn, 30000) // per-pod: refreshes this server's own copy of the switch
     seedLibraryRecipes(libraryHooks.validate).catch((error) => console.warn('[recipes] library recipes not seeded', error?.message))

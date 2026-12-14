@@ -234,13 +234,15 @@ export async function referencedKeys(documents, keys) {
  * @param deps.files   { listUploadsOf(userId, since) -> keys, remove(key) }: the file store. remove
  *                     answers false when the key named no stored file: nothing was removed, so the
  *                     CDN is not asked to drop it.
- * @param deps.isUsed  (Set of keys) -> Set of the keys a stored document still names.
+ * @param deps.isUsed  (Set of keys) -> Set of the keys a stored document still names. Called once per sweep.
+ * @param deps.ready   () -> whether isUsed can answer (file-keys.mjs: the reference index is backfilled). While
+ *                     false, a sweep claims nothing.
  * @param deps.cdn     optional { invalidate(keys) }: told the keys each run removed, so a CDN in front
  *                     of the file store stops serving them (cdn-invalidation.mjs). Never blocks a run.
  * @param deps.now     the clock
  * @param deps.log     (message, details) for what was done and what failed; details never hold a key.
  */
-export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Date.now, log = () => {}, graceMs = GRACE_MS }) {
+export function createUploadRemoval({ queue, files, isUsed, ready = async () => true, cdn = null, now = Date.now, log = () => {}, graceMs = GRACE_MS }) {
   /**
    * Files a save, a deleted slate or a suggestion stopped using (or will): removed after the grace
    * period, and not before notBefore (a suggestion's expiry), if nothing names them then.
@@ -276,10 +278,8 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
     await queue.later(item, { dueAt: now() + retryDelay(attempts), attempts, failure })
   }
 
-  // Remove the keys nothing names. Returns the keys kept because something still names them.
-  async function runAccount(item) {
-    const keys = new Set(await files.listUploadsOf(item.userId, item.since))
-    const used = keys.size ? await isUsed(keys) : new Set()
+  // Remove the account's keys nothing names (used: the sweep's one answer). Kept keys are checked again later.
+  async function runAccount(item, keys, used) {
     const removed = []
     try {
       for (const key of keys) {
@@ -298,9 +298,7 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
     log('account uploads removed', { removed: removed.length, kept: kept.length })
   }
 
-  async function runFiles(items) {
-    const keys = new Set(items.map((item) => item.key))
-    const used = await isUsed(keys)
+  async function runFiles(items, used) {
     const removed = []
     for (const item of items) {
       try {
@@ -315,14 +313,22 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
     if (items.length) log('released uploads checked', { removed: removed.length, kept: items.length - removed.length })
   }
 
-  /** One run of the queue: the items due now, claimed so another server does not run them too. */
+  /**
+   * One run of the queue: the items due now, claimed so another server does not run them too. Every claimed
+   * account's files and every claimed file are checked with ONE isUsed call (speed P1-2): the check reads the
+   * database once per sweep, never once per account. Nothing is claimed while ready() says the reference index is
+   * not there yet (file-keys.mjs): the queue waits as it is.
+   */
   async function sweep({ limit = 200 } = {}) {
+    if (!(await ready())) return { claimed: 0, waiting: true }
     const items = await queue.claim({ at: now(), limit, leaseMs: LEASE_MS })
+    const accounts = []
     const fileItems = []
     for (const item of items) {
       if (item.kind === 'account') {
+        // its files listed first: a file store that fails fails this account only
         try {
-          await runAccount(item)
+          accounts.push({ item, keys: new Set(await files.listUploadsOf(item.userId, item.since)) })
         } catch (error) {
           await failed(item, error)
         }
@@ -332,11 +338,28 @@ export function createUploadRemoval({ queue, files, isUsed, cdn = null, now = Da
         await queue.done(item)
       }
     }
+    const asked = new Set(fileItems.map((item) => item.key))
+    for (const { keys } of accounts) keys.forEach((key) => asked.add(key))
+    let used
+    try {
+      used = asked.size ? await isUsed(asked) : new Set()
+    } catch (error) {
+      // The reference check itself failed: every item waits and is tried again.
+      for (const { item } of accounts) await failed(item, error)
+      for (const item of fileItems) await failed(item, error)
+      return { claimed: items.length }
+    }
+    for (const { item, keys } of accounts) {
+      try {
+        await runAccount(item, keys, used)
+      } catch (error) {
+        await failed(item, error)
+      }
+    }
     if (fileItems.length) {
       try {
-        await runFiles(fileItems)
+        await runFiles(fileItems, used)
       } catch (error) {
-        // The reference check itself failed: every item waits and is tried again.
         for (const item of fileItems) await failed(item, error)
       }
     }

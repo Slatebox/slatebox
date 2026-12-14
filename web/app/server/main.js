@@ -1,4 +1,7 @@
 import { Meteor } from 'meteor/meteor'
+// Before any write: every write to a collection that may name a stored file keeps its fileKeys true
+// (file-keys-writes.js, common/file-keys.mjs; the upload-removal check reads by that index).
+import './file-keys-writes'
 // Method, login and publication timing per 5-minute window, when settings.metrics.methodTiming is on
 // (server/metrics/method-timing.mjs). First, so it is listening before any client connects.
 import './metrics/meteor'

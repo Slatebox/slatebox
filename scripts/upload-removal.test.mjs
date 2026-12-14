@@ -526,12 +526,17 @@ test("every path that removes a saved account removes its uploads after the acco
   // queuing never throws and never waits on the store
   const glue = app("server/upload-removal.js");
   assert.match(glue, /export async function removeUploadsOfAccount\(user\) \{\n  try \{/);
-  assert.match(glue, /Meteor\.defer\(\(\) => \{ sweepSoon\(\) \}\)/);
+  // it only queues: no sweep of its own on the pod that removed the account (speed P1-2: that bypassed the singleton,
+  // and two pods each removing an account read the database twice at once)
+  const removeFn = glue.slice(glue.indexOf("export async function removeUploadsOfAccount(user)"), glue.indexOf("\n}\n", glue.indexOf("export async function removeUploadsOfAccount(user)")));
+  assert.doesNotMatch(removeFn, /sweepSoon|Meteor\.defer|\.sweep\(/);
+  assert.equal((glue.match(/sweepSoon/g) || []).length, 2, "sweepSoon is declared and handed to the singleton, nothing else");
   // the hourly sweep, on one server at a time (singleton)
   assert.match(glue, /singleton\('uploads\.removal', 60 \* 60 \* 1000, sweepSoon, \{ firstAfterMs: 2 \* 60 \* 1000 \}\)/);
   // the queue and the stored files are not read as references; everything else is
-  assert.match(glue, /'uploadRemovals'/);
-  assert.match(glue, /'files\.files', 'files\.chunks'/);
+  const keys = readFileSync(new URL("../web/app/server/common/file-keys.mjs", import.meta.url), "utf8");
+  assert.match(keys, /'uploadRemovals'/);
+  assert.match(keys, /'files\.files', 'files\.chunks'/);
 });
 
 test("every account removal removes the account's tokens, presentations, AI keys and passkeys", () => {
@@ -835,4 +840,229 @@ test("removing the suggestions of deleted slates releases the files they name, o
   const none = [];
   await removeSuggestionsOn(["bobSlate"], { suggestions: memoryCollection(), controls, release: async (keys) => { none.push(keys); } });
   assert.deepEqual(none, []);
+});
+
+// ---- the indexed reference check (speed P1-2, 2026-12-14) ------------------------------------------------------------
+// The check read every document of every collection with find({}), once per removed account and once for the files,
+// hourly and again on the pod that removed an account. Now each document carries fileKeys (multikey indexed) and the
+// check is one query per referencing collection, for the whole sweep.
+
+// A driver-shaped collection over an array, on a prototype installFileKeysWrites can wrap. Every find is recorded.
+class RecordingCollection {
+  constructor(name, docs, finds) { this.collectionName = name; this.docs = docs; this.finds = finds; }
+  find(filter = {}, options = {}) {
+    this.finds.push({ collection: this.collectionName, filter: structuredClone(filter), options });
+    const matches = (doc) => {
+      if (!Object.keys(filter).length) return true;
+      const unstamped = !Array.isArray(doc.fileKeys);
+      if (filter.$or) {
+        const asked = new Set(filter.$or.find((part) => part.fileKeys?.$in)?.fileKeys.$in || []);
+        return unstamped || doc.fileKeys.some((k) => asked.has(k));
+      }
+      if (filter.fileKeys === null) return unstamped;
+      throw new Error(`the fake reads only the check's queries: ${JSON.stringify(filter)}`);
+    };
+    const rows = this.docs.filter(matches).map((doc) => structuredClone(doc));
+    return { async *[Symbol.asyncIterator]() { for (const row of rows) yield row; }, close: async () => {} };
+  }
+  async insertOne(doc) { this.docs.push(structuredClone(doc)); return { insertedId: doc._id }; }
+  async updateOne(filter, update) {
+    const doc = this.docs.find((d) => d._id === filter._id);
+    if (!doc) return { matchedCount: 0, modifiedCount: 0 };
+    // the stamp's guard: the document exactly as it was read
+    if (filter.$expr && JSON.stringify(filter.$expr.$eq[1].$literal) !== JSON.stringify(doc)) return { matchedCount: 0, modifiedCount: 0 };
+    if (Array.isArray(update)) throw new Error("no pipelines here");
+    for (const [path, value] of Object.entries(update.$set || {})) doc[path] = structuredClone(value);
+    for (const path of Object.keys(update.$unset || {})) delete doc[path];
+    return { matchedCount: 1, modifiedCount: 1 };
+  }
+  async updateMany(filter, update) { return this.updateOne(filter, update); }
+  async replaceOne(filter, replacement) { const at = this.docs.findIndex((d) => d._id === filter._id); this.docs[at] = { _id: filter._id, ...structuredClone(replacement) }; return { matchedCount: 1, modifiedCount: 1 }; }
+}
+
+async function referencesWorld(collections, { ready = true } = {}) {
+  const { createFileKeyReferences, installFileKeysWrites } = await import("../web/app/server/common/file-keys.mjs");
+  class Driver extends RecordingCollection {}
+  const { stamp } = installFileKeysWrites(Driver.prototype);
+  const finds = [];
+  const colls = Object.fromEntries(Object.entries(collections).map(([name, docs]) => [name, new Driver(name, docs, finds)]));
+  const made = [];
+  const refs = createFileKeyReferences({
+    collections: async () => Object.keys(colls),
+    collection: (name) => colls[name],
+    stamp,
+    ready: async () => (typeof ready === "function" ? ready() : ready),
+    ensureIndex: async (name) => { made.push(name); },
+  });
+  return { refs, colls, finds, made, stamp };
+}
+
+test("the check never reads find({}): one indexed query per referencing collection, and an unstamped document is read whole once, then stamped", async () => {
+  const used = key(ALICE, 1);
+  const unused = key(ALICE, 2);
+  const later = key(BOB, 3);
+  const w = await referencesWorld({
+    slates: [{ _id: "s1", nodes: [photoNote("a", used)] }, { _id: "s2", nodes: [textNote("b", "plain")] }],
+    slateSnapshots: [{ _id: "snap", snapshot: JSON.stringify({ nodes: [photoNote("a", later)] }) }],
+    libraryVersions: [],
+  });
+  const found = await w.refs.isUsed(new Set([used, unused, later]));
+  assert.deepEqual([...found].sort(), [used, later].sort());
+  assert.equal(w.finds.length, 3, "one query per collection");
+  assert.ok(w.finds.every((f) => Object.keys(f.filter).length > 0), "never find({})");
+  assert.deepEqual(w.finds[0].filter, { $or: [{ fileKeys: { $in: [used, unused, later] } }, { fileKeys: null }] });
+  assert.deepEqual(w.made, ["slates", "slateSnapshots", "libraryVersions"], "each collection gets its fileKeys index on first read");
+  // every document read whole is stamped with what it names
+  assert.deepEqual(w.colls.slates.docs.map((d) => d.fileKeys), [[used], []]);
+  assert.deepEqual(w.colls.slateSnapshots.docs[0].fileKeys, [later]);
+  // the next check reads only documents naming an asked key (the unstamped ones are gone)
+  w.finds.length = 0;
+  assert.deepEqual([...(await w.refs.isUsed(new Set([unused])))], []);
+  assert.equal(w.finds.length, 3);
+  assert.deepEqual([...(await w.refs.isUsed(new Set([used])))], [used]);
+  assert.deepEqual(w.made.length, 3, "the index is made once per collection");
+});
+
+test("a write after the stamp drops fileKeys, so a picture added later is still found (and a copied list never sticks)", async () => {
+  const first = key(ALICE, 1);
+  const added = key(ALICE, 2);
+  const w = await referencesWorld({ slates: [{ _id: "s1", nodes: [photoNote("a", first)] }], uploadRemovals: [{ _id: `file:${added}`, key: added }] });
+  await w.refs.backfill();
+  assert.deepEqual(w.colls.slates.docs[0].fileKeys, [first]);
+  // any write through the driver: the stamped list goes, the document is read whole next time
+  await w.colls.slates.updateOne({ _id: "s1" }, { $set: { nodes: [photoNote("a", first), photoNote("b", added)] } });
+  assert.equal("fileKeys" in w.colls.slates.docs[0], false);
+  assert.deepEqual([...(await w.refs.isUsed(new Set([added])))], [added]);
+  // a copy inserted with the original's list loses it; a replacement too
+  await w.colls.slates.insertOne({ _id: "copy", nodes: [photoNote("a", added)], fileKeys: [first] });
+  assert.equal("fileKeys" in w.colls.slates.docs.at(-1), false);
+  await w.colls.slates.replaceOne({ _id: "copy" }, { nodes: [photoNote("a", added)], fileKeys: [] });
+  assert.equal("fileKeys" in w.colls.slates.docs.at(-1), false);
+  assert.deepEqual([...(await w.refs.isUsed(new Set([added])))], [added]);
+  // a collection that names no file is left alone (the queue keeps its own fields)
+  await w.colls.uploadRemovals.updateOne({ _id: `file:${added}` }, { $set: { dueAt: 1 } });
+  assert.deepEqual(w.colls.uploadRemovals.docs[0], { _id: `file:${added}`, key: added, dueAt: 1 });
+});
+
+test("a document written between the read and the stamp stays unstamped, and is read whole next time", async () => {
+  const k = key(ALICE, 1);
+  const w = await referencesWorld({ slates: [{ _id: "s1", nodes: [textNote("a", "x")] }] });
+  // the write lands while the check holds the document it read
+  const stamp = w.stamp;
+  const raced = { stamp: async (coll, filter, update) => { coll.docs[0].nodes = [photoNote("a", k)]; return stamp(coll, filter, update); } };
+  const { createFileKeyReferences } = await import("../web/app/server/common/file-keys.mjs");
+  const refs = createFileKeyReferences({ collections: async () => ["slates"], collection: () => w.colls.slates, stamp: raced.stamp, ready: async () => true });
+  await refs.isUsed(new Set([k]));
+  assert.equal("fileKeys" in w.colls.slates.docs[0], false, "no stale stamp");
+  assert.deepEqual([...(await w.refs.isUsed(new Set([k])))], [k]);
+});
+
+test("until the backfill is done the check answers every key used, and the sweep claims nothing", async () => {
+  let done = false;
+  const k = key(ALICE, 1);
+  const w = await referencesWorld({ slates: [] }, { ready: () => done });
+  assert.deepEqual([...(await w.refs.isUsed(new Set([k])))], [k]);
+  assert.equal(w.finds.length, 0);
+  const queue = memoryQueue();
+  const removed = [];
+  const theirs = key(ALICE, 2);
+  const removal = createUploadRemoval({ queue, files: { listUploadsOf: async () => [theirs], remove: async (x) => { removed.push(x); } }, isUsed: w.refs.isUsed, ready: async () => done, now: () => 10 * GRACE_MS });
+  await removal.released([k]);
+  await removal.accountRemoved({ userId: ALICE, createdAt: new Date(2026, 10, 1) });
+  assert.deepEqual(await removal.sweep(), { claimed: 0, waiting: true });
+  assert.equal(queue.rows.size, 2, "the queue waits as it is");
+  done = true;
+  const later = createUploadRemoval({ queue, files: { listUploadsOf: async () => [theirs], remove: async (x) => { removed.push(x); } }, isUsed: w.refs.isUsed, ready: async () => done, now: () => 20 * GRACE_MS });
+  await later.sweep();
+  assert.deepEqual(removed.sort(), [k, theirs].sort());
+  assert.equal(queue.rows.size, 0);
+});
+
+test("one sweep with 3 accounts and 200 files makes one isUsed call: each collection is queried at most once", async () => {
+  const people = [ALICE, BOB, "C3333333333333333"];
+  const files = Array.from({ length: 200 }, (_, n) => key(ALICE, 100 + n));
+  const accountFiles = Object.fromEntries(people.map((p, i) => [p, [key(p, 900 + i), key(p, 950 + i)]]));
+  const shown = accountFiles[BOB][0];
+  const w = await referencesWorld({
+    slates: [{ _id: "copy", nodes: [photoNote("a", shown), photoNote("b", files[7])] }],
+    slateSnapshots: [], libraryItems: [], libraryVersions: [], agentSuggestions: [], users: [],
+  });
+  let asked = 0;
+  const queue = memoryQueue();
+  const removed = [];
+  const removal = createUploadRemoval({
+    queue,
+    files: { listUploadsOf: async (userId) => accountFiles[userId], remove: async (x) => { removed.push(x); } },
+    isUsed: (keys) => { asked += 1; return w.refs.isUsed(keys); },
+    now: () => 30 * GRACE_MS,
+  });
+  const clockAt = 30 * GRACE_MS - GRACE_MS - 1;
+  for (const k of files) queue.rows.set(`file:${k}`, { _id: `file:${k}`, kind: "file", key: k, dueAt: clockAt, attempts: 0 });
+  for (const p of people) await removal.accountRemoved({ userId: p, createdAt: new Date(2026, 10, 1) });
+  await removal.sweep({ limit: 300 });
+  assert.equal(asked, 1, "one reference check per sweep");
+  const perCollection = {};
+  for (const f of w.finds) perCollection[f.collection] = (perCollection[f.collection] || 0) + 1;
+  assert.deepEqual(perCollection, { slates: 1, slateSnapshots: 1, libraryItems: 1, libraryVersions: 1, agentSuggestions: 1, users: 1 });
+  assert.ok(w.finds.every((f) => Object.keys(f.filter).length > 0), "never find({})");
+  // and it decided right: the shown ones stay (the account's re-queued), every other file goes
+  assert.equal(removed.includes(shown) || removed.includes(files[7]), false);
+  assert.equal(removed.length, 200 - 1 + 6 - 1);
+  assert.ok(queue.rows.has(`file:${shown}`), "an account's file still shown is checked again later");
+});
+
+test("the writes' rewriting: pipelines, operators, upserts and bulk writes all drop fileKeys; an unbound call passes through", async () => {
+  const { updateDroppingFileKeys, bulkDroppingFileKeys, installFileKeysWrites, isReference, insertWithoutFileKeys } = await import("../web/app/server/common/file-keys.mjs");
+  assert.deepEqual(updateDroppingFileKeys({ $set: { a: 1, fileKeys: ["x"] }, $setOnInsert: { fileKeys: ["y"], "fileKeys.0": "z" } }), { $set: { a: 1 }, $unset: { fileKeys: "" } });
+  assert.deepEqual(updateDroppingFileKeys({ $inc: { n: 1 }, $unset: { old: "" } }), { $inc: { n: 1 }, $unset: { old: "", fileKeys: "" } });
+  assert.deepEqual(updateDroppingFileKeys([{ $set: { a: 1 } }]), [{ $set: { a: 1 } }, { $unset: "fileKeys" }]);
+  assert.deepEqual(updateDroppingFileKeys({ a: 1, fileKeys: ["x"] }), { a: 1 }, "a replacement document");
+  const doc = { a: 1, fileKeys: ["x"] };
+  assert.equal(insertWithoutFileKeys(doc), doc, "the caller's own object (the driver sets its _id)");
+  assert.deepEqual(doc, { a: 1 });
+  assert.deepEqual(bulkDroppingFileKeys([{ updateOne: { filter: { _id: 1 }, update: { $set: { b: 2 } } } }, { replaceOne: { filter: { _id: 2 }, replacement: { c: 3, fileKeys: [] } } }, { insertOne: { document: { d: 4, fileKeys: [] } } }, { deleteOne: { filter: { _id: 3 } } }]),
+    [{ updateOne: { filter: { _id: 1 }, update: { $set: { b: 2 }, $unset: { fileKeys: "" } } } }, { replaceOne: { filter: { _id: 2 }, replacement: { c: 3 } } }, { insertOne: { document: { d: 4 } } }, { deleteOne: { filter: { _id: 3 } } }]);
+  assert.equal(isReference("slates"), true);
+  for (const name of ["uploadRemovals", "slateEvents", "startupLeases", "system.views", ""]) assert.equal(isReference(name), false, name);
+  // the wrapper: only referencing collections, an unbound call untouched, installed once
+  const seen = [];
+  const proto = { updateOne(filter, update) { seen.push([this?.collectionName ?? null, update]); return update; } };
+  const first = installFileKeysWrites(proto);
+  const again = installFileKeysWrites(proto);
+  proto.updateOne.call({ collectionName: "slates" }, {}, { $set: { a: 1 } });
+  proto.updateOne.call({ collectionName: "slateEvents" }, {}, { $set: { a: 1 } });
+  const unbound = proto.updateOne;
+  unbound({}, { $set: { a: 1 } });
+  first.stamp({ collectionName: "slates" }, {}, { $set: { fileKeys: ["k"] } });
+  again.stamp({ collectionName: "slates" }, {}, { $set: { fileKeys: ["j"] } });
+  assert.deepEqual(seen, [
+    ["slates", { $set: { a: 1 }, $unset: { fileKeys: "" } }],
+    ["slateEvents", { $set: { a: 1 } }],
+    [null, { $set: { a: 1 } }],
+    ["slates", { $set: { fileKeys: ["k"] } }],
+    ["slates", { $set: { fileKeys: ["j"] } }],
+  ]);
+});
+
+test("the backfill stamps every unstamped document and names a collection that failed; the app wires all of it", async () => {
+  const k = key(ALICE, 1);
+  const w = await referencesWorld({ slates: [{ _id: "s1", nodes: [photoNote("a", k)] }, { _id: "s2", fileKeys: [] }], users: [{ _id: "u", profile: {} }] });
+  const report = await w.refs.backfill();
+  assert.deepEqual(report, { stamped: 2, unchanged: 0, failed: [] });
+  assert.deepEqual(w.finds.map((f) => f.filter), [{ fileKeys: null }, { fileKeys: null }]);
+  const { createFileKeyReferences } = await import("../web/app/server/common/file-keys.mjs");
+  const broken = createFileKeyReferences({ collections: async () => ["slates"], collection: () => ({ find() { throw new Error("down"); } }), stamp: async () => ({}), ready: async () => true, log: () => {} });
+  assert.deepEqual(await broken.backfill(), { stamped: 0, unchanged: 0, failed: ["slates"] });
+  // the Meteor side: the check by fileKeys, the sweep gated on the backfill, the writes wrapped first thing
+  const glue = app("server/upload-removal.js");
+  assert.doesNotMatch(glue, /find\(\{\}|everyDocument|referencedKeys/);
+  assert.match(glue, /isUsed: fileKeyReferences\.isUsed,\n  ready: fileKeysReady,/);
+  assert.match(app("server/main.js"), /^import \{ Meteor \} from 'meteor\/meteor'\n(\/\/.*\n)*import '\.\/file-keys-writes'\n/);
+  assert.match(app("server/file-keys-writes.js"), /installFileKeysWrites\(MongoInternals\.NpmModules\.mongodb\.module\.Collection\.prototype\)/);
+  const { FILE_KEY_COLLECTIONS } = await import("../web/app/server/indexes/sweeps.mjs");
+  const { ALL_INDEXES } = await import("../web/app/server/indexes/all.mjs");
+  for (const name of ["slates", "slateSnapshots", "slateTrash", "libraryVersions", "agentSuggestions", "organizations"]) {
+    assert.ok(FILE_KEY_COLLECTIONS.includes(name), name);
+    assert.ok(ALL_INDEXES.some(([collection, spec]) => collection === name && JSON.stringify(spec) === '{"fileKeys":1}'), `${name} fileKeys index declared`);
+  }
 });
