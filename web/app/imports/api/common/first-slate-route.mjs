@@ -168,6 +168,19 @@ export function startExtras({ search = '' } = {}) {
   return /^present/.test(ref) ? ['present', 'learn'] : ['learn', 'present']
 }
 
+/**
+ * The start page's blocks, top to bottom (fun 12-14 P1-2): 'say' (their own words), 'jobs' (the eight jobs), 'extras'
+ * (Learn something and Make a presentation) and 'quick' (the quick runs under Learn something). On a phone the jobs
+ * come right under their own words, as the served page draws them (new-shell.mjs NEW_SHELL_ORDER), so "pick a job
+ * below" has one to pick on the first screen and nothing moves above them when the app takes over; only a visitor sent
+ * by slatebox.com/courses (?ref=courses) gets the quick runs first. Wider screens keep the two tiles above the jobs.
+ */
+export function startOrder({ search = '', phone = false } = {}) {
+  let ref = ''
+  try { ref = String(new URLSearchParams(search).get('ref') || '').toLowerCase() } catch { /* a bad query: no ref */ }
+  return phone && ref !== 'courses' ? ['say', 'jobs', 'extras', 'quick'] : ['say', 'extras', 'quick', 'jobs']
+}
+
 // A goal a link opens the empty slate on (posture 2026-12-13, fun P2-3): /new?empty=1&goal=<id> makes a blank slate
 // (creationRoute 'blank', GetStarted) whose Ask Slatebox opens on that goal's question (start-goals.mjs, an ask goal), as
 // if the person had picked it on the first turn. Only the goals here: an infographic's waits behind its own switch.

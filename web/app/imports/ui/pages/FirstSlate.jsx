@@ -22,6 +22,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
 import TextField from '@mui/material/TextField'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import Typography from '@mui/material/Typography'
 import RocketLaunchOutlined from '@mui/icons-material/RocketLaunchOutlined'
 import ViewKanbanOutlined from '@mui/icons-material/ViewKanbanOutlined'
@@ -42,7 +43,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
-import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras } from '../../api/common/first-slate-route.mjs'
+import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -87,6 +88,9 @@ const cardTitle = { display: 'block', fontWeight: 700, fontSize: { xs: 16, sm: 1
 // a card across the page (the talk's, and the call's)
 const rowCardSx = { ...cardSx, width: '100%', flexDirection: 'row', alignItems: 'center', minHeight: { xs: 64, sm: 112 } }
 const cardLine = { display: 'block', color: 'text.secondary', fontSize: { xs: 14, sm: 15 }, lineHeight: 1.45, mt: { xs: .25, sm: space.hair } }
+
+/** The words typed into the served page's field (new-shell.mjs) before the app took over, so none are lost. */
+const shellWords = () => { try { return String(document.querySelector('#sb-new input[name="say"]')?.value || '').slice(0, 1200) } catch { return '' } }
 
 /** This tab already had a launch-day welcome (sessionStorage), so the first run asks as usual. */
 const welcomedHere = () => { try { return sessionStorage.getItem(WELCOMED_KEY) === '1' } catch { return false } }
@@ -137,11 +141,13 @@ export default function FirstSlate() {
   const [welcome] = useState(() => (linked || talk ? null : launchWelcome({ search: `?${params.toString()}`, referrer: document.referrer, member, welcomed: welcomedHere() })))
   const [importOpen, setImportOpen] = useState(false)
   const talkNeedsAccount = !member && Meteor.settings.public?.metered !== true
+  // a phone (the theme's xs), read at once so the first draw already has the phone's order (startOrder)
+  const phone = useMediaQuery(theme => theme.breakpoints.down('sm'), { noSsr: true })
   // the talk opened from the card is an entry of its own in history: its Back goes back to it, not to a second /new
   const pushedTalk = useRef(false)
   // A link that says what they want (?say=, from an answer engine or an agent) fills in their own words, ready
   // for Make it: filled in only, never sent on load.
-  const [said] = useState(() => linkedWords(params.toString()))
+  const [said] = useState(() => linkedWords(params.toString()) || shellWords())
   const [text, setText] = useState(said)
   const [active, setActive] = useState(0)
   const [building, setBuilding] = useState(null)
@@ -350,6 +356,68 @@ export default function FirstSlate() {
   const oneDoor = Meteor.settings.public?.start?.textTalk === true && !talkNeedsAccount
   const extras = startExtras({ search: `?${params.toString()}` }).map(id => START_EXTRAS[id])
   const openExtra = extra => navigate(extra.to)
+  // the blocks under their own words, in startOrder's order
+  const jobsFirst = startOrder({ search: `?${params.toString()}`, phone })[1] === 'jobs'
+  const extrasBlock = <>
+    {/* the talk: its own card, only where their own words do not already open it (oneDoor); then Learn something and
+        Make a presentation, the one a visitor came for first (fun P2-6) */}
+    <Box sx={{ display: 'grid', gap: space.text, mb: space.section, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
+      {!oneDoor && <ButtonBase data-start-talk="" onClick={openTalk} aria-label={TALK.title + '. ' + talkLine} sx={{ ...rowCardSx, gridColumn: '1 / -1' }}>
+        <Box aria-hidden="true" sx={iconBox}><TalkIcon /></Box>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography component="span" sx={cardTitle}>{TALK.title}</Typography>
+          <Typography component="span" sx={cardLine}>{talkLine}</Typography>
+        </Box>
+      </ButtonBase>}
+      {extras.map(extra => {
+        const Icon = icons[extra.id]
+        return <ButtonBase key={extra.id} data-start-extra={extra.id} onClick={() => openExtra(extra)} aria-label={extra.title + '. ' + extra.line} sx={rowCardSx}>
+          <Box aria-hidden="true" sx={iconBox}><Icon /></Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography component="span" sx={cardTitle}>{extra.title}</Typography>
+            <Typography component="span" sx={cardLine}>{extra.line}</Typography>
+          </Box>
+        </ButtonBase>
+      })}
+    </Box>
+  </>
+  const quickBlock = <>
+    {/* three courses to play in about 10 minutes, under Learn something (courses everywhere, 2026-12-13); not for a
+        visitor who came to make a presentation (?ref=presentations puts that tile first) */}
+    {extras[0]?.id === 'learn' && <QuickRuns surface="start" />}
+  </>
+  const mineBlock = <>
+    <YourTiles tiles={tiles} icons={icons} busy={Boolean(tileBusy)} error={tileError}
+      onBuild={tile => buildTile(tile)} onRebuild={tile => buildTile(tile, { fresh: true })} onRename={renameTile} onRemove={removeTile} />
+    {!tiles.length && tileError && <Typography role="alert" sx={{ color: 'error.main', mb: space.group }}>{tileError}</Typography>}
+    {/* a guest's build refused (today's free build used, or the network's): the way on is saving their work as a free
+        account. /signup turns this same guest into the account (their tiles and slates stay theirs) and, with to=start,
+        comes back here once saved, where the tile builds from the signed-in allowance (login-return.mjs). The
+        registration dialog is not mounted on /new (client/main.jsx renders it outside Main), so a link, not the dialog. */}
+    {tileError && tileErrorCode === 'guest' && <Box sx={{ mb: space.group }}><Button size="small" variant="contained" disableElevation component={RouterLink} to="/signup?to=start" data-start-save-account="" sx={{ textTransform: 'none' }}>Save your work</Button></Box>}
+    <ForYou variant="start" />
+  </>
+  const jobsBlock = <>
+    <Box component="section" aria-labelledby={legendId} data-start-jobs="" sx={{ mb: jobsFirst ? space.section : 0 }}>
+      <Typography id={legendId} component="h2" sx={{ ...sectionHeading, mb: space.text }}>{tiles.length ? 'Or start from a job' : 'Start from a job'}</Typography>
+      <Box role="group" aria-labelledby={legendId} sx={{ display: 'grid', gap: { xs: space.tight, sm: space.text },
+        gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' } }}>
+        {JOBS.map((job, index) => {
+          const Icon = icons[job.id]
+          return <ButtonBase key={job.id} data-first-job={job.id} ref={node => { cards.current[index] = node }} tabIndex={index === active ? 0 : -1}
+            onFocus={() => setActive(index)} onKeyDown={event => roveCards(event, cards.current, index, setActive)} onClick={() => pick(job)}
+            aria-label={job.title + '. ' + job.line}
+            sx={cardSx}>
+            <Box aria-hidden="true" sx={iconBox}><Icon /></Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography component="span" sx={cardTitle}>{job.title}</Typography>
+              <Typography component="span" sx={cardLine}>{job.line}</Typography>
+            </Box>
+          </ButtonBase>
+        })}
+      </Box>
+    </Box>
+  </>
   return <Box component="main" sx={page}>
     <Box sx={column}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: space.tight, mb: { xs: space.tight, md: space.group } }}>
@@ -361,7 +429,7 @@ export default function FirstSlate() {
       <Typography component="h1" variant="h2"
         sx={{ fontWeight: 800, letterSpacing: '-.035em', lineHeight: 1.05, fontSize: { xs: 34, sm: 48, md: 60 } }}>{returning ? 'What should this slate do?' : 'What should your first slate do?'}</Typography>
       <Typography sx={{ color: 'text.secondary', fontSize: { xs: 17, sm: 20 }, mt: space.text, maxWidth: 640 }}>
-        {returning ? 'Pick one and it opens as a working board you can change.' : 'Pick one and it opens as a working board you can change. No account needed.'}
+        {returning ? 'Say what you need, or pick a job below.' : 'Say what you need, or pick a job below. No account needed.'}
       </Typography>
 
       <Box component="form" onSubmit={submitText} sx={{ display: 'flex', gap: space.tight, alignItems: 'flex-end', mt: space.section, mb: space.block, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
@@ -374,61 +442,8 @@ export default function FirstSlate() {
           sx={{ minHeight: 56, px: 3, borderRadius: 7, textTransform: 'none', fontWeight: 700, fontSize: 16, flex: 'none', width: { xs: '100%', sm: 'auto' }, '&:focus-visible': ring }}>Make it</Button>
       </Box>
 
-      {/* the talk: its own card right under their own words, only where those words do not already open it (oneDoor);
-          then Learn something and Make a presentation, the one a visitor came for first (fun P2-6) */}
-      <Box sx={{ display: 'grid', gap: space.text, mb: space.section, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' } }}>
-        {!oneDoor && <ButtonBase data-start-talk="" onClick={openTalk} aria-label={TALK.title + '. ' + talkLine} sx={{ ...rowCardSx, gridColumn: '1 / -1' }}>
-          <Box aria-hidden="true" sx={iconBox}><TalkIcon /></Box>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography component="span" sx={cardTitle}>{TALK.title}</Typography>
-            <Typography component="span" sx={cardLine}>{talkLine}</Typography>
-          </Box>
-        </ButtonBase>}
-        {extras.map(extra => {
-          const Icon = icons[extra.id]
-          return <ButtonBase key={extra.id} data-start-extra={extra.id} onClick={() => openExtra(extra)} aria-label={extra.title + '. ' + extra.line} sx={rowCardSx}>
-            <Box aria-hidden="true" sx={iconBox}><Icon /></Box>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography component="span" sx={cardTitle}>{extra.title}</Typography>
-              <Typography component="span" sx={cardLine}>{extra.line}</Typography>
-            </Box>
-          </ButtonBase>
-        })}
-      </Box>
-
-      {/* three courses to play in about 10 minutes, under Learn something (courses everywhere, 2026-12-13); not for a
-          visitor who came to make a presentation (?ref=presentations puts that tile first) */}
-      {extras[0]?.id === 'learn' && <QuickRuns surface="start" />}
-
-      <YourTiles tiles={tiles} icons={icons} busy={Boolean(tileBusy)} error={tileError}
-        onBuild={tile => buildTile(tile)} onRebuild={tile => buildTile(tile, { fresh: true })} onRename={renameTile} onRemove={removeTile} />
-      {!tiles.length && tileError && <Typography role="alert" sx={{ color: 'error.main', mb: space.group }}>{tileError}</Typography>}
-      {/* a guest's build refused (today's free build used, or the network's): the way on is saving their work as a free
-          account. /signup turns this same guest into the account (their tiles and slates stay theirs) and, with to=start,
-          comes back here once saved, where the tile builds from the signed-in allowance (login-return.mjs). The
-          registration dialog is not mounted on /new (client/main.jsx renders it outside Main), so a link, not the dialog. */}
-      {tileError && tileErrorCode === 'guest' && <Box sx={{ mb: space.group }}><Button size="small" variant="contained" disableElevation component={RouterLink} to="/signup?to=start" data-start-save-account="" sx={{ textTransform: 'none' }}>Save your work</Button></Box>}
-      <ForYou variant="start" />
-
-      <Box component="section" aria-labelledby={legendId}>
-        <Typography id={legendId} component="h2" sx={{ ...sectionHeading, mb: space.text }}>{tiles.length ? 'Or start from a job' : 'Start from a job'}</Typography>
-        <Box role="group" aria-labelledby={legendId} sx={{ display: 'grid', gap: { xs: space.tight, sm: space.text },
-          gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', lg: 'repeat(4, minmax(0, 1fr))' } }}>
-          {JOBS.map((job, index) => {
-            const Icon = icons[job.id]
-            return <ButtonBase key={job.id} data-first-job={job.id} ref={node => { cards.current[index] = node }} tabIndex={index === active ? 0 : -1}
-              onFocus={() => setActive(index)} onKeyDown={event => roveCards(event, cards.current, index, setActive)} onClick={() => pick(job)}
-              aria-label={job.title + '. ' + job.line}
-              sx={cardSx}>
-              <Box aria-hidden="true" sx={iconBox}><Icon /></Box>
-              <Box sx={{ minWidth: 0 }}>
-                <Typography component="span" sx={cardTitle}>{job.title}</Typography>
-                <Typography component="span" sx={cardLine}>{job.line}</Typography>
-              </Box>
-            </ButtonBase>
-          })}
-        </Box>
-      </Box>
+      {/* phone: the jobs right under their own words, as the served page draws them (startOrder); else the two tiles first */}
+      {jobsFirst ? <>{mineBlock}{jobsBlock}{extrasBlock}{quickBlock}</> : <>{extrasBlock}{quickBlock}{mineBlock}{jobsBlock}</>}
 
       {/* More ways to start: where Slatebox Live runs and can listen or offer its free try, "Turn a call into a slate"
           (enterprise code; nothing elsewhere), then the empty slate, all boards and an import (fun P2-1: Live folded here) */}
