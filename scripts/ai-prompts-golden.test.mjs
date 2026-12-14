@@ -1,3 +1,9 @@
+// A guess after its lesson (fix/course-polish-1214, r6 TEST walk C7): the course prompts no longer ask for a prediction
+// before the exhibit that answers it, the review no longer calls that fine (it is a finding, and it never advises moving
+// a question or a guess before its lesson), and the journey rules say a guess comes right after the moment that teaches
+// it, so the seven learn.public sites that carry them (draft, revise, review, improve, draftResources, reviewResources,
+// polish) were captured again with `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`;
+// every other site kept its bytes.
 // Presentation from a topic (fix/course-and-chat-edges-1213, A16b): create_presentation with a one-line topic has its
 // points planned (presentation.points, presentation.points.user, tool.plan-presentation-points: presentations.js
 // planDeckPointsFor), so two sites were recorded new (presentation:points, presentation:pointsBrief) with

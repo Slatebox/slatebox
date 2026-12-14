@@ -69,6 +69,7 @@ import { compileCourse, forClient } from '../../imports/api/common/learn/course-
 import { sectionTitleFrom } from '../../imports/api/common/learn/section-title.mjs'
 import { TAUGHT_AS_WORDS, answerWords, asksAnswer, stepQuestion, teachBeforeTest, teachWords } from '../../imports/api/common/learn/course-teach.mjs'
 import { JOURNEY_LIMITS, JOURNEY_PRESETS, journeyPromptText } from '../../imports/api/common/learn/course-journey.mjs'
+import { advisesAskingFirst, teachFirstFindings } from '../../imports/api/common/learn/teach-first-advice.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
@@ -621,7 +622,8 @@ export function polishPlan(rubric, sections, { lines = rubricLines() } = {}) {
     .map((key) => ({ dimension: key, score: rubric.scores[key], rubric: lines[key] || '' }))
   const findings = new Map()
   const course = []
-  for (const f of list(rubric?.findings)) {
+  // never a finding that says to ask before teaching (teach-first-advice.mjs): a section is never revised toward it
+  for (const f of teachFirstFindings(rubric?.findings)) {
     const text = words(f?.text, 300)
     if (!text) continue
     if (f.sectionId && ids.has(f.sectionId)) findings.set(f.sectionId, [...(findings.get(f.sectionId) || []), text])
@@ -2609,8 +2611,10 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
   }
   // a revision never takes away what the bar counts (a TEST walk's "remove the poll" cost the course its engagement item)
   const hold = ' Keep its polls, predictions and questions, its knowledge check, its sources and every step\'s cites.'
-  // the review's own findings, on the sections they name
-  for (const f of list(rubric?.findings)) offer(f?.sectionId || null, f?.text, `${f?.text || ''}${lift}${hold}`)
+  // the review's own findings, on the sections they name (never one that says to ask before teaching: a draft reviewed
+  // before teach-first-advice.mjs may still hold one)
+  const findings = teachFirstFindings(rubric?.findings)
+  for (const f of findings) offer(f?.sectionId || null, f?.text, `${f?.text || ''}${lift}${hold}`)
   // the bar's own items the builder can fix (a section's missing check, a thin section, the camera journey)
   candidates = fromGate
   for (const item of list(quality?.items)) {
@@ -2628,7 +2632,7 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
   const first = kept.find((s) => s.kind === 'section')?.sectionId || null
   candidates = fromReview
   const sectionFindings = fromReview.length
-  for (const f of list(rubric?.findings).filter((f) => !f?.sectionId)) offer(first, f?.text, `${f?.text || ''}${lift}${hold}`)
+  for (const f of findings.filter((f) => !f?.sectionId)) offer(first, f?.text, `${f?.text || ''}${lift}${hold}`)
   // the order they are offered in: with the review at the bar, what the bar's own items still miss comes first;
   // under it, the review's findings and the bar's items take turns, so neither crowds the other out
   const reviewPasses = list(quality?.items).some((item) => item.id === 'rubric' && item.pass)
@@ -2780,7 +2784,8 @@ export function createPublicCourseBuilder({
       questions: current.steps.filter((s) => s.kind === 'eraCheck').reduce((n, s) => n + (s.questions || []).length, 0),
       ...(pending && { pending: { title: pending.title, steps: shown(pending.steps), message: pending.message || '' } }),
       versions: section.versions.length,
-      advice: list(section.advice),
+      // (never advice to ask before teaching, even on a draft reviewed before teach-first-advice.mjs)
+      advice: list(section.advice).filter((text) => !advisesAskingFirst(text)),
     }
   }
 
@@ -2810,7 +2815,7 @@ export function createPublicCourseBuilder({
   // the checklist (readinessOf) on the draft as it would publish now; a draft that cannot be assembled has none
   function qualityOf(draft) {
     try {
-      const sections = list(draft.sections).map((s) => ({ sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '', advice: list(s.advice), steps: list(s.versions?.[s.current]?.steps).map((st) => ({ id: st.id, kind: st.kind })) }))
+      const sections = list(draft.sections).map((s) => ({ sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '', advice: list(s.advice).filter((text) => !advisesAskingFirst(text)), steps: list(s.versions?.[s.current]?.steps).map((st) => ({ id: st.id, kind: st.kind })) }))
       return readinessOf(assemble(draft), sections, { now: now().getTime() })
     } catch {
       return null
@@ -3536,7 +3541,7 @@ export function createPublicCourseBuilder({
     for (let round = 1; round <= PUBLIC_BUILD_LIMITS.improveRounds; round += 1) {
       if (!best.rubric || (rubricPasses(best.rubric) && !bestGaps.length) || !plain(bestInput)) break
       if (!(await canImprove(best))) break
-      const review = { scores: { ...best.rubric.scores }, mean: best.rubric.mean, findings: [...list(best.rubric.findings).map((f) => ({ sectionId: f.sectionId, text: f.text })), ...bestGaps.map((text) => ({ sectionId: null, text }))] }
+      const review = { scores: { ...best.rubric.scores }, mean: best.rubric.mean, findings: [...teachFirstFindings(best.rubric.findings).map((f) => ({ sectionId: f.sectionId, text: f.text })), ...bestGaps.map((text) => ({ sectionId: null, text }))] }
       const history = [...list(best.rubric.history), { scores: review.scores, mean: review.mean }]
       let tried = null
       let failed = null
@@ -3659,7 +3664,9 @@ export function createPublicCourseBuilder({
     if (!scores) return draft
     const mean = Math.round((RUBRIC_KEYS.reduce((sum, key) => sum + scores[key], 0) / RUBRIC_KEYS.length) * 10) / 10
     const ids = new Set(draft.sections.map((s) => s.sectionId))
-    const findings = list(answerOf.findings).filter(plain).map((f) => ({ sectionId: ids.has(f.sectionId) ? f.sectionId : null, text: words(f.text, 300) })).filter((f) => f.text)
+    // a finding that says to ask before teaching is dropped (the r6 TEST walk's "move the prediction before the launch
+    // exhibit"): the rule is a guess comes right after the lesson that teaches its answer (teach-first-advice.mjs)
+    const findings = teachFirstFindings(list(answerOf.findings).filter(plain).map((f) => ({ sectionId: ids.has(f.sectionId) ? f.sectionId : null, text: words(f.text, 300) })).filter((f) => f.text))
     const sections = draft.sections.map((s) => ({ ...s, advice: findings.filter((f) => f.sectionId === s.sectionId).map((f) => f.text) }))
     return save(draft, { sections, rubric: { scores, mean, findings, at: now().toISOString(), stale: false } })
   }
