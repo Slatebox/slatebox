@@ -212,8 +212,40 @@ const slateOf = (count, links = {}) => ({ shareId: 's', options: { id: 's', name
   relationships: { associations: (links[i] || []).map((to) => ({ parentId: `n${i}`, childId: `n${to}` })) },
 })) })
 
+// Boot TBT (2026-12-14): one note's lines were one piece, a 164 ms task at 4x on PROD's 54-note public slate (its hub
+// note), and a slice ran 40 ms before giving the thread back, so every slice task was 55-85 ms. A piece now draws at most
+// LOAD_SLICE.maxLines lines (one), a hub note's lines over several pieces, and a slice runs 15 ms.
+test('a note with many lines is drawn over several pieces, each line once, at most maxLines a piece', async () => {
+  const slate = slateOf(8, { 0: [1, 2, 3, 4, 5, 6, 7], 3: [4], 5: [6] })
+  const pieces = loadPieces(slate, LOAD_SLICE.notes, LOAD_SLICE.lines, LOAD_SLICE.maxLines)
+  const lineParts = pieces.filter((p) => p.linesOnly)
+  for (const piece of lineParts) {
+    const count = piece.json.nodes.reduce((sum, n) => sum + n.relationships.associations.length, 0)
+    assert.ok(count <= LOAD_SLICE.maxLines, `a piece draws ${count} lines`)
+  }
+  const drawn = lineParts.flatMap((p) => p.json.nodes.flatMap((n) => n.relationships.associations.map((a) => `${a.parentId}>${a.childId}`)))
+  assert.deepEqual(drawn, ['n0>n1', 'n0>n2', 'n0>n3', 'n0>n4', 'n0>n5', 'n0>n6', 'n0>n7', 'n3>n4', 'n5>n6'])
+  assert.deepEqual(lineParts.map((p) => p.json.nodes.map((n) => n.options.id).join(',')), ['n0', 'n0', 'n0', 'n0', 'n0', 'n0', 'n0', 'n3', 'n5'])
+  // with a looser cap, small notes share a piece up to the cap
+  assert.deepEqual(loadPieces(slate, 4, 4, 3).filter((p) => p.linesOnly).map((p) => p.json.nodes.map((n) => `${n.options.id}:${n.relationships.associations.length}`).join(',')),
+    ['n0:3', 'n0:3', 'n0:1,n3:1,n5:1'])
+  // loadSlateInSlices uses the cap by default: one line a piece (a routed line is up to 35 ms at 4x)
+  const seen = []
+  const engine = {
+    loadJSON: async (json, _preserve, _skip, _main, load = {}) => {
+      const parsed = JSON.parse(json)
+      if (load.linesOnly) seen.push(parsed.nodes.reduce((sum, n) => sum + n.relationships.associations.length, 0))
+    },
+    settleLoad() {},
+  }
+  await loadSlateInSlices(engine, slate, { pause: async () => {}, now: () => 0, fit: false })
+  assert.deepEqual(seen, [1, 1, 1, 1, 1, 1, 1, 1, 1])
+  // the stored slate keeps every line
+  assert.equal(slate.nodes[0].relationships.associations.length, 7)
+})
+
 test('a slate loads in pieces: its notes a few at a time without lines, then the lines, options only in the first', () => {
-  assert.deepEqual(LOAD_SLICE, { notes: 2, lines: 1, ms: 40 })
+  assert.deepEqual(LOAD_SLICE, { notes: 2, lines: 1, maxLines: 1, ms: 15 })
   const slate = slateOf(10, { 0: [9], 5: [1, 2], 9: [0] })
   // the defaults: two notes a piece, then one note's lines a piece
   assert.deepEqual(loadPieces(slate).map((p) => p.json.nodes.length), [2, 2, 2, 2, 2, 1, 1, 1])

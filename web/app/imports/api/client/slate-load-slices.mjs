@@ -16,8 +16,38 @@
  * Notes made per piece, notes whose lines are drawn per piece, and how long a slice runs before the page gets the
  * thread back (ms). Pieces run back to back until a slice has run its time, so a small piece costs nothing; a note with
  * long words took 30 ms and one note's lines up to 35 ms at 4x (a 27-note slate, 2026-12-13), so pieces stay small.
+ * `maxLines`: the most lines one piece draws. A note with many lines is drawn over several pieces (boot TBT, 2026-12-14:
+ * one note's lines were a 164 ms task at 4x on PROD's 54-note public slate, two routed lines a 60-75 ms one, and a slice ran 40 ms,
+ * so its tasks were 55-85 ms each; now a slice is about 15 ms and its last piece, under the 50 ms a long task starts at).
  */
-export const LOAD_SLICE = Object.freeze({ notes: 2, lines: 1, ms: 40 })
+export const LOAD_SLICE = Object.freeze({ notes: 2, lines: 1, maxLines: 1, ms: 15 })
+
+/**
+ * The notes with lines, in groups of at most `each` notes and `cap` lines: a note with more than `cap` lines is carried
+ * by several groups, each with some of its lines (every line is drawn once; a lines-only piece leaves the note as it is).
+ */
+function lineGroups(linked, each, cap) {
+  const parts = linked.flatMap((node) => {
+    const all = node.relationships.associations
+    if (all.length <= cap) return [node]
+    return Array.from({ length: Math.ceil(all.length / cap) }, (_, i) => ({ ...node, relationships: { ...node.relationships, associations: all.slice(i * cap, (i + 1) * cap) } }))
+  })
+  const groups = []
+  let group = []
+  let count = 0
+  parts.forEach((part) => {
+    const n = part.relationships.associations.length
+    if (group.length && (group.length >= each || count + n > cap)) {
+      groups.push(group)
+      group = []
+      count = 0
+    }
+    group.push(part)
+    count += n
+  })
+  if (group.length) groups.push(group)
+  return groups
+}
 
 /**
  * The pieces of one load: `{ json, linesOnly }` each. Every note is made before any line: the first pieces carry the
@@ -25,7 +55,7 @@ export const LOAD_SLICE = Object.freeze({ notes: 2, lines: 1, ms: 40 })
  * already made as it is), so a line between two pieces always finds both ends. One piece when the slate is small.
  * @param {object} slateJson the slate as stored (options, nodes, and anything else a load reads)
  */
-export function loadPieces(slateJson, size = LOAD_SLICE.notes, lineSize = LOAD_SLICE.lines) {
+export function loadPieces(slateJson, size = LOAD_SLICE.notes, lineSize = LOAD_SLICE.lines, maxLines = Infinity) {
   const { nodes: list, ...rest } = slateJson ?? {}
   const nodes = Array.isArray(list) ? list : []
   if (!(size > 0) || nodes.length <= size) return [{ json: { ...rest, nodes }, linesOnly: false }]
@@ -35,7 +65,8 @@ export function loadPieces(slateJson, size = LOAD_SLICE.notes, lineSize = LOAD_S
   const bare = nodes.map((node) => (lines(node) ? { ...node, relationships: { ...node.relationships, associations: [] } } : node))
   const notes = cut(bare, size).map((slice, i) => ({ json: { ...(i === 0 ? rest : noOptions), nodes: slice }, linesOnly: false }))
   const each = lineSize > 0 ? lineSize : size
-  return [...notes, ...cut(nodes.filter(lines), each).map((slice) => ({ json: { ...noOptions, nodes: slice }, linesOnly: true }))]
+  const cap = maxLines > 0 ? maxLines : Infinity
+  return [...notes, ...lineGroups(nodes.filter(lines), each, cap).map((slice) => ({ json: { ...noOptions, nodes: slice }, linesOnly: true }))]
 }
 
 /**
@@ -123,12 +154,12 @@ export function frameBeforeLoad(engine, slateJson) {
  * @param {{ loadJSON: Function, v2?: object, settleLoad?: Function, holdUntilLoaded?: Function }} slate the app's canvas:
  *   the engine's v1 facade (`new Slatebox.slate().init()`, its v2 slate at `.v2`), or a v2 slate itself
  * @param {object} slateJson
- * @param {{ pause?: () => Promise<unknown>, now?: () => number, budget?: number, size?: number, lineSize?: number, fit?: boolean }} options
+ * @param {{ pause?: () => Promise<unknown>, now?: () => number, budget?: number, size?: number, lineSize?: number, maxLines?: number, fit?: boolean }} options
  *   `fit: false` leaves the camera where the host put it (a workshop board on a phone, framed before the load:
  *   createSlate.js phoneBoardCamera), instead of fitting it to the notes once they are in.
  */
-export async function loadSlateInSlices(slate, slateJson, { pause = null, now = () => Date.now(), budget = LOAD_SLICE.ms, size = LOAD_SLICE.notes, lineSize = LOAD_SLICE.lines, fit = true } = {}) {
-  const pieces = loadPieces(slateJson, size, lineSize)
+export async function loadSlateInSlices(slate, slateJson, { pause = null, now = () => Date.now(), budget = LOAD_SLICE.ms, size = LOAD_SLICE.notes, lineSize = LOAD_SLICE.lines, maxLines = LOAD_SLICE.maxLines, fit = true } = {}) {
+  const pieces = loadPieces(slateJson, size, lineSize, maxLines)
   const engine = slate?.v2 ?? slate
   if (fit) frameBeforeLoad(engine, slateJson)
   if (pieces.length === 1 || typeof engine?.settleLoad !== 'function' || typeof engine?.loadJSON !== 'function' || typeof pause !== 'function') {
