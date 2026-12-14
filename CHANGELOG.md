@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.44.1] - 2026-12-14
+
+### Fixed
+
+- **slatebox:** install the signed 2.44.0 image ([240a5eae](https://github.com/Slatebox/slatebox/commit/240a5eaee224ee3df8af50e3fdb5d44bd6e31055))
+
 ## [2.44.0] - 2026-12-14
 
 ### Highlights
@@ -4123,7 +4129,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.44.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.44.1...HEAD
+[2.44.1]: https://github.com/Slatebox/slatebox/compare/v2.44.0...v2.44.1
 [2.44.0]: https://github.com/Slatebox/slatebox/compare/v2.43.0...v2.44.0
 [2.43.0]: https://github.com/Slatebox/slatebox/compare/v2.42.0...v2.43.0
 [2.42.0]: https://github.com/Slatebox/slatebox/compare/v2.41.1...v2.42.0
