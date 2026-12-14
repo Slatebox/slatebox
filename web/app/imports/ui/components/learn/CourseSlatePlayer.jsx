@@ -486,7 +486,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           courseRef.current.onStep(event)
           // the first stop has landed: the server's own first stop (course-shell.mjs) gives way to it (page-drawn.mjs)
           if (!event.flying) markPageDrawn()
-          if (!event.flying) { if (!recalling) onPlace?.(event.step); markClaims(); landed(event.step); readSoon.current() }
+          // the address names the stop as the move to it starts, never one press behind (r7 TEST walk 2026-12-14: a flight
+          // still in the air left ?step= on the stop before), so a reload or a shared link lands on the stop on screen
+          if (!recalling) onPlace?.(event.step)
+          if (!event.flying) { markClaims(); landed(event.step); readSoon.current() }
           setClaimSaid(null)
         },
         learn: {
