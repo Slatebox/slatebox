@@ -280,7 +280,8 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
   // be resuming elsewhere), else the area for the window (the phone column's under 600 wide, else the wide one), framed as the player's camera frames the stop (courseShellFit), and the matte around it.
   const fit = `(function(){try{var el=document.getElementById("${id}");if(!el)return;`
     + 'var asked=' + (view.asked ? 'true' : 'false') + ',only=' + (drawn ? 'false' : 'true') + ';'
-    + 'try{if(!asked&&localStorage.getItem("Meteor.loginToken"))only=true}catch(e){}'
+    // (Meteor's key, and the key with a suffix as new-shell.mjs reads it: a namespaced token is a session too)
+    + 'try{if(!asked){for(var i=localStorage.length;i--;){if(/^Meteor\\.loginToken/.test(localStorage.key(i)||""))only=true}}}catch(e){}'
     + 'if(only){el.className="sb-only";return}'
     + 'var W=window.innerWidth,H=window.innerHeight,s=el.querySelector(".sb-cstage"),d=s.querySelector(".sb-d"),p=s.querySelector(".sb-p"),a;'
     + `a=W<${PHONE_MAX_WIDTH}?p:d;`
