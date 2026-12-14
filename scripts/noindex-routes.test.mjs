@@ -11,16 +11,16 @@ test("route table: non-content pages say noindex in a header, content pages say 
   const publicSlates = new Set(["pub123"]);
   const indexableSlate = async (id) => publicSlates.has(id);
   const robots = (path) => pageRobots(path, { indexableSlate });
-  for (const path of ["/canvas/abc", "/canvas/abc/n1", "/canvas/new", "/recipes/install/builtin-recipe-slack-concepts", "/profile", "/teach", "/recipes/new", "/courses/new", "/library/mine", "/trash", "/team/settings", "/admin/ai", "/projects/p1"]) {
+  for (const path of ["/canvas/abc", "/canvas/abc/n1", "/canvas/new", "/recipes/install/builtin-recipe-slack-concepts", "/profile", "/teach", "/recipes/new", "/courses/new", "/library/mine", "/trash", "/team/settings", "/admin/ai", "/projects/p1", "/oauth/consent", "/device", "/sso/done", "/lti/pick/l1", "/recover", "/team-move/join", "/c/ABC123", "/p/key1", "/classes", "/classes/signed-in", "/education/verify", "/schools/sign-in", "/integrations", "/integrations/slack/installed", "/zoom/panel", "/ai/my%20prompt"]) {
     assert.deepEqual(await robots(path), { status: null, header: "noindex", meta: "" }, path);
   }
   // indexable: the start page, the library and its items, a course run, a public slate, the home page, /courses (its own
   // noindex tag stays: server/library/item-meta.mjs coursesAppHead)
-  for (const path of ["/", "/new", "/new/presentation", "/library", "/library/raci-chart", "/library/raci-chart/", "/library/incident-response/play", "/courses", "/canvas/pub123", "/canvas/pub123?x=1", "/present/abc", "/integrations", "/plans"]) {
+  for (const path of ["/", "/new", "/new/presentation", "/library", "/library/raci-chart", "/library/raci-chart/", "/library/incident-response/play", "/courses", "/canvas/pub123", "/canvas/pub123?x=1", "/present/abc", "/plans", "/pro", "/schools", "/workshops", "/start", "/infographics"]) {
     assert.deepEqual(await robots(path), { status: null, header: null, meta: "" }, path);
   }
   // addresses no client route serves: 404, the page's noindex tag and the header
-  for (const path of ["/llms/courses.txt", "/definitely-not-a-page-xyz", "/settings", "/canvas/a/b/c/d", "/courses/some-course", "/library/a/b/c"]) {
+  for (const path of ["/llms/courses.txt", "/definitely-not-a-page-xyz", "/settings", "/canvas/a/b/c/d", "/courses/some-course", "/library/a/b/c", "/canvasx", "/cx", "/pricing-x"]) {
     assert.deepEqual(await robots(path), { status: 404, header: "noindex", meta: NOINDEX_META }, path);
   }
   // a lookup that fails keeps the slate unlisted, never a crash
