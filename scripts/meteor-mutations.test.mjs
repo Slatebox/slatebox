@@ -101,6 +101,13 @@ const MUTATIONS = [
   ['meteor-creative-save', 'server/methods/creative-slates.js', "    if (!access?.canEdit) throw unavailable()\n    // The slate as this board sees it", '    // The slate as this board sees it'],
   ['meteor-creative-save', 'server/methods/creative-slates.js', 'if (!config || draft?.kind !== config.kind) throw unavailable()', 'if (!config) throw unavailable()'],
   ['meteor-creative-save', 'imports/api/common/slate-boards.mjs', "if (id !== MAIN_BOARD || model.kind === 'workshop') return slateAsBoard(slate, id)", "if (model.kind === 'workshop') return slateAsBoard(slate, id)"],
+  // meteor-owner-guards (posture-1214 P2-3): the owner-scoped wrappers' checks
+  ['meteor-owner-guards', 'server/methods/live-presentation.mjs', 'if (!access?.canEdit || !drawn) throw', 'if (!drawn) throw'],
+  ['meteor-owner-guards', 'server/methods/live-presentation.mjs', 'digest(userId, args.controlKey) !== live.sessionId ||', ''],
+  ['meteor-owner-guards', 'server/vendor-icon-credits.js', "if (!access?.canEdit) throw new Meteor.Error('unavailable', 'Open a slate you can edit.')", ''],
+  ['meteor-owner-guards', 'server/methods/workshop-rooms.js', 'const slate = await Slates.findOneAsync({ shareId, userId: this.userId }, { fields: { ...slateFields, workshop: 1 } })', 'const slate = await Slates.findOneAsync({ shareId }, { fields: { ...slateFields, workshop: 1 } })'],
+  ['meteor-owner-guards', 'server/methods/workshops.js', "const selector = { userId: this.userId, 'workshop.version': 1 }", "const selector = { 'workshop.version': 1 }"],
+  ['meteor-owner-guards', 'server/voice/meteor.js', "if (!this.userId) return { available: false, code: 'sign-in' }", ''],
 ]
 
 // run each test file as a plain script (it exits non-zero when a test fails)
