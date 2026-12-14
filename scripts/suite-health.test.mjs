@@ -41,7 +41,7 @@ test('doctor: a node_modules linked into another checkout is named; one inside t
   assert.equal(foreignModules(here, join(here, 'missing')), null)
   const { problems } = diagnoseInstall(here, { ls: () => ({ dependencies: { react: {}, jsdom: { missing: true } } }) })
   assert.deepEqual(problems.map((p) => p.replace(/ links to .*\(/, ' links to (')), [
-    'web/app/node_modules links to (another checkout): make worktrees with `npm run wt -- <path>`, which gives each its own installs and engine from a cache',
+    'web/app/node_modules links to (another checkout): make worktrees with `npm run wt -- <path>`, which gives each its own installs and engine from a cache, or run npm ci --prefix web/app in this checkout',
     'web/app lacks 1 dependency (jsdom): run npm ci --prefix web/app',
   ])
 })

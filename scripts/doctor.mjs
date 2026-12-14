@@ -78,7 +78,7 @@ export function diagnoseInstall(base = root, { ls = listAppDeps } = {}) {
   const problems = []
   for (const modules of [join(base, 'node_modules'), join(base, 'web/app/node_modules')]) {
     const foreign = foreignModules(base, modules)
-    if (foreign) problems.push(`${foreign}: ${WT_FIX}`)
+    if (foreign) problems.push(`${foreign}: ${WT_FIX}, or run npm ci${modules.includes('web/app') ? ' --prefix web/app' : ''} in this checkout`)
   }
   if (!existsSync(join(base, 'web/app/node_modules'))) problems.push(`web/app has no node_modules: ${WT_FIX}, or run npm ci --prefix web/app`)
   else {

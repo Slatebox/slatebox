@@ -34,6 +34,6 @@ test('doctor: a clonefile copy of a cached install passes; a symlink to the same
   assert.match(foreignModules(linked, join(linked, 'web/app/node_modules')), /web\/app\/node_modules links to .*cache\/app \(another checkout\)/)
   const { problems } = diagnoseInstall(linked, { ls: ok })
   assert.equal(problems.length, 1)
-  assert.ok(problems[0].endsWith(`: ${WT_FIX}`), problems[0])
+  assert.ok(problems[0].endsWith(`: ${WT_FIX}, or run npm ci --prefix web/app in this checkout`), problems[0])
   assert.match(WT_FIX, /npm run wt -- <path>/)
 })
