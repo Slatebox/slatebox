@@ -11,7 +11,7 @@ import { JOBS, STORAGE_KEY, asksStepTwo, cardAnswer, validWith } from '../web/ap
 import { START_SAVE_KEY, creationRoute, linkedWords, startOrder } from '../web/app/imports/api/common/first-slate-route.mjs'
 import { FROM_HOME_COOKIE, KNOWN_COOKIE, NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_ORDER, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, bareCanvasRedirect, bareCanvasRedirectHandler, homeRedirect, homeRedirectHandler, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell, shellJobHref } from '../web/app/server/first-load/new-shell.mjs'
 import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/sign-out.mjs'
-import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
+import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn, serverItemTitle } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
 import { PAINT_BUDGET, PAINT_PATHS, SHOWN_FOR, firstPaintOf, paintBudget, paintUrls, questionShows } from './public-paint-budget.mjs'
 import { BOOT_PATHS, budgetPaths } from './boot-tbt-budget.mjs'
@@ -937,4 +937,26 @@ test('/library holds still after the hand-off: the stats are in before it, the c
   assert.match(filters, /<TextField[\s\S]*?minHeight: 40, flexShrink: 0[\s\S]*?data-library-search=""/)
   assert.match(filters, /<ToggleButtonGroup sx=\{\{ order: \{ xs: 1, md: 0 \}/)
   assert.doesNotMatch(filters, /alignItems: \{ md: 'center' \}/)
+})
+
+// Library item CLS (2026-12-14): Lighthouse mobile read CLS 0.02 on /library/rag-vs-fine-tuning. On one column the item's
+// side section showed placeholder lines under the first column's placeholder; when the item came, the first column grew
+// and the lines moved down. The server's page covers the app's until it has drawn, so the app needs no placeholder there.
+test('the library item\'s page comes in place: no placeholder that moves, the server page\'s title while it loads', () => {
+  const item = read('imports/ui/pages/LibraryItem.jsx')
+  const section = /<Box component="section" aria-labelledby="item-title"[\s\S]*?\n        <\/Box>/.exec(item)?.[0] ?? ''
+  assert.ok(section.includes('{item ? ('), 'the section draws the item')
+  assert.doesNotMatch(section, /Skeleton/, 'and nothing while it loads')
+  assert.match(item, /const \[arrivalTitle\] = useState\(\(\) => serverItemTitle\(slug\)\)/)
+  assert.match(item, /title=\{item \? item\.title : \(arrivalTitle \|\| <Skeleton width="40%" \/>\)\}/)
+  // the title of the server's page for this address only
+  const docOf = (href, title) => ({ getElementById: (id) => (id === 'sb-ssr' ? {
+    querySelector: (sel) => (sel === 'a.sb-ssr-open' ? { getAttribute: () => href } : sel === 'h1' ? { textContent: title } : null),
+  } : null) })
+  const doc = docOf('https://app.example/library/rag-vs-fine-tuning?copy=1', '  RAG vs\n fine-tuning ')
+  assert.equal(serverItemTitle('rag-vs-fine-tuning', doc), 'RAG vs fine-tuning')
+  assert.equal(serverItemTitle('another-item', doc), null)
+  assert.equal(serverItemTitle('rag-vs-fine-tuning', { getElementById: () => null }), null)
+  assert.equal(serverItemTitle('', doc), null)
+  assert.equal(serverItemTitle('x', docOf('/library/x', '')), null)
 })

@@ -48,3 +48,19 @@ export function handOffAfter(win, wait = hasCourseShell(win?.document) ? HAND_OF
   return () => win.clearTimeout(timer)
 }
 
+
+/**
+ * The item's title as the server's page of /library/<slug> shows it (#sb-ssr h1), for the app's page to set in its
+ * place while the item loads, or null: no server page, or one for another address (library item CLS, 2026-12-14). A
+ * placeholder one line high under a title that wraps would move the page down when the item came.
+ */
+export function serverItemTitle(slug, doc = globalThis.document) {
+  const page = doc?.getElementById?.('sb-ssr')
+  const open = page?.querySelector?.('a.sb-ssr-open')?.getAttribute?.('href')
+  if (!page || !open || !slug) return null
+  let path = ''
+  try { path = new URL(open, 'http://x').pathname } catch { return null }
+  if (path !== `/library/${encodeURIComponent(slug)}` && path !== `/library/${slug}`) return null
+  const title = page.querySelector?.('h1')?.textContent?.replace(/\s+/g, ' ').trim()
+  return title || null
+}
