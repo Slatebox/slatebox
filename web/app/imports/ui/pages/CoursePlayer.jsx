@@ -26,6 +26,7 @@ import { PlayLoading } from '../components/SlateLoading'
 import { PLAY_BG, PLAY_INK } from '../components/library/playLoading.mjs'
 import readLibraryItem from '../components/library/libraryItemRead'
 import CoursePoster from '../components/learn/CoursePoster'
+import reportLibraryDemand from '../components/library/libraryDemand'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import { courseShellUp, whenPageDrawn } from '../../api/client/course-shell.mjs'
 
@@ -45,12 +46,13 @@ export default function CoursePlayer() {
   const [quick] = useState(() => asksQuick(location.search))
   // the course's title on its poster while the learner is enrolled (the item /play read already: one shared read)
   const [poster, setPoster] = useState(null)
-  // a course served with its first stop (server/first-load/course-shell.mjs) keeps that stop up instead: no poster, and
-  // the read waits until the course has drawn (page-drawn.mjs), so the enrollment is never queued behind it
+  // a course served with its first stop (server/first-load/course-shell.mjs) keeps that stop up instead: no poster, so
+  // no read (134 KB of the item, for a poster that never shows); library demand's play comes from the enrollment
   const [shell] = useState(() => courseShellUp())
   useEffect(() => {
+    if (shell) return undefined
     let gone = false
-    ;(shell ? whenPageDrawn() : Promise.resolve()).then(() => (gone ? null : readLibraryItem(slug))).then((answer) => { if (!gone && answer?.item?.title) setPoster(answer.item) }, () => {})
+    readLibraryItem(slug).then((answer) => { if (!gone && answer?.item?.title) setPoster(answer.item) }, () => {})
     return () => { gone = true }
   }, [slug, shell])
   // a visitor or a guest plays the lessons first and is asked to sign in just before the first badge check
@@ -82,6 +84,9 @@ export default function CoursePlayer() {
       if (coursePlayable(taken) !== 'play') { setFailure(UNAVAILABLE); return }
       setUpdated(Boolean(taken.updatedFrom))
       setState(taken)
+      // the player started (library demand's play, once per item in a tab): /play reads no item under the shell, so it is
+      // said here, once the course has drawn its first stop
+      if (shell) whenPageDrawn().then(() => { if (!gone) reportLibraryDemand('play', taken.item) })
       document.title = `${taken.item.title} · Slatebox Learn`
     })().catch((err) => {
       if (!gone) setFailure(err?.error === 'not_found' ? 'This course isn’t in the library. It may have been taken down.' : (err?.reason || UNAVAILABLE))

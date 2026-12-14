@@ -8,7 +8,10 @@
 // A course served with its first stop in the HTML (server/first-load/course-shell.mjs) is known to be a course before
 // any read: only the course player's chunk is fetched (evaluated in slices, sliced-import-meteor.js), never the
 // presentation player's, and nothing is drawn over the server's stop while it stays up (course-shell.mjs courseShellUp).
+// The item is not read at all then (the course player reports library demand's play), and the course slate the shell
+// names is read at once, in pieces, while the player's chunk loads (course-shell.mjs readCourseSlateAhead).
 import React, { Suspense, lazy, useEffect, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
 import { useParams } from '../router'
 import readLibraryItem from '../components/library/libraryItemRead'
 import reportLibraryDemand from '../components/library/libraryDemand'
@@ -16,7 +19,7 @@ import { PlayLoading } from '../components/SlateLoading'
 import { PLAY_BG, PLAY_INK, loadingLabel } from '../components/library/playLoading.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
 import { hasCourseShell } from '../../api/client/page-drawn.mjs'
-import { courseShellUp, whenPageDrawn } from '../../api/client/course-shell.mjs'
+import { courseShellSlate, courseShellUp, readCourseSlateAhead, readCourseSlatePieces } from '../../api/client/course-shell.mjs'
 
 // one load for the warm-up and the lazy page (a failed fetch is tried again)
 let coursePlayerLoad = null
@@ -41,6 +44,9 @@ export default function LibraryPlay() {
     setKind(shellCourse ? 'course' : null)
     // the players' chunks come with the read (a failed fetch is tried again by lazy()); a course's shell says it is one
     loadCoursePlayer().catch(() => {})
+    // and names the course slate it opens on: read now, while the player's chunk loads and the visitor enrolls (a
+    // course slate is open to anyone with its address: presentations.stepSlate, course-publish.mjs)
+    if (shellCourse) readCourseSlateAhead(courseShellSlate(), (shareId) => readCourseSlatePieces((input) => Meteor.callAsync('presentations.stepSlate', input), shareId))
     if (!hasCourseShell()) loadPresent().catch(() => {})
     const read = () => readLibraryItem(slug).then(
       (answer) => {
@@ -53,9 +59,9 @@ export default function LibraryPlay() {
       // not readable here: Present says so as it says it for any presentation
       () => { if (!gone && !shellCourse) setKind('other') },
     )
-    // with the shell up, read once the course has drawn its first stop (library demand's play needs it, the stop does not)
-    if (shellCourse) whenPageDrawn().then(() => { if (!gone) read() })
-    else read()
+    // with the shell up, nothing is read: the shell said it is a course, and the course player reports library demand's
+    // play from its enrollment (the item's read was 134 KB a course page never drew)
+    if (!shellCourse) read()
     return () => { gone = true }
   }, [slug, shellCourse])
   if (!kind) return opening(label)

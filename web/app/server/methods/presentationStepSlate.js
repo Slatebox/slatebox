@@ -1,7 +1,7 @@
 // presentations.stepSlate: the slate a presentation's drill step opens, fetched ahead by the player (LiveStage) so
 // the zoom into it never waits (presentationStepSlateRead.mjs says what it returns and to whom).
 import { Meteor } from 'meteor/meteor'
-import { check } from 'meteor/check'
+import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Slates } from '../../imports/api/common/models'
 import { canReadSlate } from '../common/slate-access'
@@ -12,13 +12,19 @@ const NAME = 'presentations.stepSlate'
 const FIELDS = { _id: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, nodes: 1, options: 1, creative: 1, boards: 1 }
 
 Meteor.methods({
-  async [NAME]({ shareId } = {}) {
+  async [NAME]({ shareId, part, parts } = {}) {
     check(shareId, String)
+    // a course slate read in pieces (presentationStepSlateRead.mjs courseSlatePart): which one, of how many
+    check(part, Match.Maybe(Match.Integer))
+    check(parts, Match.Maybe(Match.Integer))
+    // a read only: the methods sent after it (a visitor's sign-in and enrollment, while a course page reads its slate
+    // ahead: course-slate-read.mjs) need not wait for it
+    this.unblock()
     try {
       return await readStepSlate({
         findSlate: (id) => Slates.findOneAsync({ shareId: id }, { fields: FIELDS }),
         canRead: (userId, slate) => canReadSlate(userId, slate),
-      }, { userId: this.userId, shareId })
+      }, { userId: this.userId, shareId, ...(parts != null && { part: part ?? 0, parts }) })
     } catch (error) {
       if (error?.code === 'invalid' || error?.code === 'not_found') throw new Meteor.Error(error.code, error.message)
       throw error

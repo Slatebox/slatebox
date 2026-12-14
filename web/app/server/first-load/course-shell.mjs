@@ -33,6 +33,9 @@ import { placeWords } from '../../imports/api/common/learn/course-opening.mjs'
 import { groupedCount, groupedPlace } from '../../imports/api/common/learn/course-finish.mjs'
 
 /** The shell's element id (the client's hand-off reads it: imports/api/client/course-shell.mjs). */
+
+/** A course slate's address as the shell names it (presentations.stepSlate's own rule). */
+const SLATE_ADDRESS = /^[A-Za-z0-9_-]{1,64}$/
 export const COURSE_SHELL_ID = 'sb-course'
 
 /**
@@ -147,12 +150,14 @@ function stopArea(json, box, limits) {
  * its strip takes, its era's ground, the course bar's words. Pure: the course's tour, script, slate JSON (the notes as
  * stored) and board records (presentationStepSlateRead.mjs courseSlateBoards) in.
  */
-export function courseShellView({ title, minutes = null, tour, script, slate, boards = [], search = '' }, limits = COURSE_SHELL) {
+export function courseShellView({ title, minutes = null, tour, script, slate, boards = [], search = '', shareId = null }, limits = COURSE_SHELL) {
   const name = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 120)
   if (!name) return null
   const start = courseShellStart({ tour, script, search })
   const palette = eraPalette(script, start?.stop)
   const base = { title: name, kicker: start?.quick ? QUICK_WORDS.title : null, palette, background: slate?.options?.containerStyle?.backgroundColor || palette.bg }
+  // the course slate the player opens on (an address the player reads while it signs the visitor in: data-slate)
+  if (slate && typeof shareId === 'string' && SLATE_ADDRESS.test(shareId)) base.slate = shareId
   if (!start || !slate?.nodes?.length) return base
   const { stop } = start
   // only a stop on the slate the player opens on (the course's first slate: one slate, or the root of a stack)
@@ -294,5 +299,6 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
     + 'a.style.transform="translate("+x+"px,"+y+"px) scale("+k+")";'
     + `var m=s.querySelector(".sb-cmatte"),q=${frame.matte};m.style.left=(x+b[0]*k-q)+"px";m.style.top=(y+b[1]*k-q)+"px";m.style.width=(b[2]*k+2*q)+"px";m.style.height=(b[3]*k+2*q)+"px"`
     + '}catch(e){}})()'
-  return `${style}<main id="${id}" aria-labelledby="sb-course-title"${drawn ? '' : ' class="sb-only"'}>${stage}${bar}${titleBlock}</main><script>${fit}</script>`
+  const slateAttr = typeof view.slate === 'string' && SLATE_ADDRESS.test(view.slate) ? ` data-slate="${view.slate}"` : ''
+  return `${style}<main id="${id}" aria-labelledby="sb-course-title"${slateAttr}${drawn ? '' : ' class="sb-only"'}>${stage}${bar}${titleBlock}</main><script>${fit}</script>`
 }

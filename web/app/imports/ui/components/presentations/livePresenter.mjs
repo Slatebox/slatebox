@@ -180,6 +180,22 @@ export async function loadPresentedInSlices(slate, presented, { pause = null, no
   return pieces.length
 }
 
+/**
+ * `fn` on each of `items`, a slice at a time: the page gets the thread back once a slice has run `budget` ms (course TBT
+ * pass, 2026-12-14: the first stop's notes centred again). With no way to pause (present mode), all in one go, as before.
+ */
+export async function eachInSlices(items, fn, { pause = null, now = () => Date.now(), budget = SLICE_LOAD.ms } = {}) {
+  let since = now()
+  for (const item of items) {
+    if (pause && now() - since >= budget) {
+      await pause()
+      since = now()
+    }
+    fn(item)
+  }
+  return items.length
+}
+
 const CSS = `
 .sbp-host{position:absolute;inset:0;overflow:hidden;overflow:clip;touch-action:pan-y pinch-zoom}
 .sbp-roll{position:absolute;left:50%;top:50%;transform-origin:50% 50%;will-change:transform}
@@ -364,11 +380,14 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (startBox) { pinView(slate, startBox); startPinned = true }
     culling = cullView(slate, { count: false })
   }
+  // (learn mode: what follows the load runs in tasks of its own too: `learnPause`, the course TBT pass of 2026-12-14)
+  const learnPause = learning ? browserPause(win0) : null
+  const clock = () => (win0?.performance?.now?.() ?? Date.now())
   // Every note drawn in its own face from the start, as the canvas draws it (slateFaces.mjs), so
   // the player wraps each note's words exactly as the canvas does.
   const facesBefore = await loadSlateFaces(presented, { doc })
   // learn mode loads the course slate in slices (loadPresentedInSlices); a deck loads as it always did
-  if (learning) await loadPresentedInSlices(slate, presented, { pause: browserPause(win0), now: () => (win0?.performance?.now?.() ?? Date.now()) })
+  if (learning) await loadPresentedInSlices(slate, presented, { pause: browserPause(win0), now: clock })
   else await slate.loadJSON(presented, false, true)
   try { if (learning) slate.enablePanZoom?.(); else slate.disablePanZoom?.() } catch { /* already off */ }
   // The faces the notes are drawn in, as the canvas loads them (the slate's own fonts).
@@ -380,10 +399,14 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // only if a face came in after the notes were drawn (each note was centred in the faces of its time as it was drawn).
   const facesCame = facesBefore < 0 || facesLoaded(doc) !== facesBefore
   const later = []
+  const inView = []
   slate.nodes?.allNodes?.forEach((node) => {
     if (node?.svgGroup?.node?.hasAttribute?.(CULLED)) { if (facesCame) later.push(node) }
-    else { try { node.centerText?.() } catch { /* a note without words */ } }
+    else inView.push(node)
   })
+  // learn mode: in slices of their own (a course's first stop lays out a few dozen notes: 40 ms of a phone's main thread
+  // at 4x, which ran in the same task as the settle, the first board and the first cut: one task of 0.5 s)
+  await eachInSlices(inView, (node) => { try { node.centerText?.() } catch { /* a note without words */ } }, { pause: learnPause, now: clock })
   const stopCentring = later.length ? centreLater(win0, later, () => flying > 0) : null
 
   const camera = slate.camera
@@ -501,8 +524,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const beatsAt = (index) => (learning ? playedBeats(deck.steps[index], { phone: size().w < 600 }) : [{ id: 'rest', rest: true }])
   async function goTo(index, { instant = false, beat = 'rest' } = {}) {
     if (!deck.steps[index]) return
-    // learn mode: the boards this stop shows are drawn before the camera moves (mountLearner ensure: drawn on demand)
-    learner?.ensure(index)
+    // learn mode: the boards this move shows are drawn before the camera moves, each in a task of its own (mountLearner
+    // prepare: drawn on demand); nothing to draw, it goes on in this task
+    const ready = learner?.prepare(index, current)
+    if (ready) await ready
     const list = beatsAt(index)
     const b = beatIndex(list, beat)
     const from = current
@@ -679,6 +704,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }
 
   // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).
+  // Drawn in a task of its own (its first stop's boards each in one more: mountLearner).
+  if (learnPause) await learnPause()
   const learner = learning ? await mountLearner({
     doc, root, canvas, slate, camera, deck, calm, size, options: learnerOptions(learnOptions, slateJSON), goTo: (i, o) => goTo(i, o), current: () => current, noteBoxes: notes.boxes, start,
     beat: () => beatAt, beatsAt, frameOf: (pseudo) => stepTarget(pseudo, { inset, calm }),
@@ -865,12 +892,40 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     }
     return board
   }
+  // A board not drawn yet, as the host sees it (board(id)): what it is asked (a learner's saved answers drawn into it,
+  // a released truth, an earlier answer) is kept and done once it is drawn, before its stop is shown. Asked for, a board
+  // was drawn there and then: a returning learner's saved answers drew every board they had answered in the player's
+  // first task.
+  const heldCalls = new Map()
+  const HELD_CALLS = Object.freeze(['update', 'setRelease', 'setEarlier'])
+  function heldBoard(id) {
+    const handle = { id, pending: true }
+    for (const method of HELD_CALLS) {
+      handle[method] = (...args) => {
+        const live = boards.get(id)
+        if (live) return live[method]?.(...args)
+        if (!heldCalls.has(id)) heldCalls.set(id, [])
+        heldCalls.get(id).push([method, args])
+        return undefined
+      }
+    }
+    return handle
+  }
   function attachOne(id) {
     const spec = waiting.get(id)
     if (!spec || typeof attach !== 'function') return boards.get(id) || null
     waiting.delete(id)
     asOneLoad(() => attachSpec(id, spec))
-    return boards.get(id) || null
+    const board = boards.get(id) || null
+    // what the host asked of it while it waited (board(id): a learner's saved answers), in the order asked
+    const asked = heldCalls.get(id)
+    heldCalls.delete(id)
+    if (board && asked) {
+      for (const [method, args] of asked) {
+        try { board[method]?.(...args) } catch (error) { console.warn(`The course's board ${id} could not take ${method}.`, error) }
+      }
+    }
+    return board
   }
   function attachSpec(id, spec) {
     try {
@@ -931,19 +986,46 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     }
     return [...ids]
   }
-  /** Draws the boards stop `index` shows (each in the same task as the move to it). → the boards drawn now. */
+  /** Draws the boards stop `index` shows, at once. → the boards drawn now. */
   function ensure(index) {
     if (!waiting.size || !steps[index]) return []
     return boardsFor(index).map(attachOne).filter(Boolean)
   }
+  const boardPause = browserPause(win)
+  // The boards a move needs before the camera goes (goTo awaits it): the target stop's own boards, and once the first stop
+  // is on screen, all a move shows (the target's region and the one it leaves). Each board is drawn in a task of its own
+  // (a board is 0.1 to 0.2 s of a phone's main thread at 4x: two drawn in the move's task made one task of 0.5 s at the
+  // first cut, course TBT pass 2026-12-14). The first cut draws its stop's own boards only: the rest of its region is
+  // under the matte at its rest, drawn once the learner uses the page (drawSoon) or before the first move. Moves are
+  // prepared in order: one asked for while another is being prepared waits for it. → a promise, or null when there is
+  // nothing to draw and nothing in hand (goTo then goes on in the same task, as before).
+  let preparing = null
+  function prepare(index, from = -1) {
+    if (!steps[index]) return null
+    const ids = new Set(stopBoards(steps[index]).filter((id) => waiting.has(id)))
+    if (from >= 0) for (const k of [from, index]) if (steps[k]) for (const id of boardsFor(k)) ids.add(id)
+    if (!ids.size && !preparing) return null
+    const before = preparing
+    const mine = (async () => {
+      if (before) await before.catch(() => {})
+      for (const id of ids) {
+        if (waiting.has(id)) {
+          if (boardPause) await boardPause()
+          attachOne(id)
+        }
+      }
+    })()
+    preparing = mine
+    mine.then(() => { if (preparing === mine) preparing = null }, () => { if (preparing === mine) preparing = null })
+    return mine
+  }
   if (typeof attach === 'function') {
     // the first stop's own boards (its gate's, its boards: the rest of its region is under the matte at its rest), each in
     // a task of its own; a host that names no first stop (or one past the deck) gets every board drawn at once, as before
-    const pause = browserPause(win)
     const first = []
     if (Number.isInteger(start) && steps[start]) {
       for (const id of stopBoards(steps[start]).filter((one) => waiting.has(one))) {
-        if (first.length && pause) await pause()
+        if (boardPause) await boardPause()
         const board = attachOne(id)
         if (board) first.push(board)
       }
@@ -960,7 +1042,8 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const cancelLater = (job) => (typeof win?.cancelIdleCallback === 'function' ? win.cancelIdleCallback(job) : clearTimeout(job))
   function drawSoon(index) {
     if (!primed || !waiting.size) return
-    for (const k of [index + 1, index - 1, index + 2]) if (steps[k]) for (const id of boardsFor(k)) if (!idleQueue.includes(id)) idleQueue.push(id)
+    // the stop on screen first (its region: what exploring it shows), then the stops on either side
+    for (const k of [index, index + 1, index - 1, index + 2]) if (steps[k]) for (const id of boardsFor(k)) if (!idleQueue.includes(id)) idleQueue.push(id)
     if (idleJob !== null || !idleQueue.length) return
     const run = () => {
       idleJob = null
@@ -1436,6 +1519,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       matte.style.height = `${rect.height}px`
     },
     ensure,
+    prepare,
     /** The camera came to rest on a stop: its boards take answers, its explore box holds the view, and it is said. */
     landed(index, b = beat()) {
       flying = false
@@ -1459,6 +1543,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       if (idleJob !== null) cancelLater(idleJob)
       idleJob = null
       waiting.clear()
+      heldCalls.clear()
       for (const type of PRIME_EVENTS) root.removeEventListener(type, prime, true)
       reachWatch?.disconnect()
       win?.removeEventListener?.('keydown', onKey, true)
@@ -1489,7 +1574,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
        * A board on the slate (the host draws the learner's own view of it: board(id).update(view)), drawn now if it was
        * not yet (null for a board this slate does not have).
        */
-      board: (id) => boards.get(String(id)) || attachOne(String(id)),
+      board: (id) => boards.get(String(id)) || (waiting.has(String(id)) && typeof attach === 'function' ? heldBoard(String(id)) : null),
       /** What the host knows of a component (from the server: answered, passed, tries): Next follows it at once. */
       setGate(id, known = {}) {
         state.set(String(id), { ...(state.get(String(id)) || {}), ...known })

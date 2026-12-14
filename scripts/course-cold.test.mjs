@@ -33,7 +33,9 @@ import { askedStart } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { HAND_OFF_MS, handOffAfter, hasCourseShell, hasServerPage, markPageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { courseShellUp, whenPageDrawn } from '../web/app/imports/api/client/course-shell.mjs'
 import { COURSE_QUIET_MS, afterFirstSlate } from '../web/app/imports/api/client/first-load.mjs'
-import { SLICE_LOAD, loadPresentedInSlices, mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
+import { SLICE_LOAD, eachInSlices, loadPresentedInSlices, mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
+import { COURSE_SLATE_PARTS, courseShellSlate, joinCourseSlate, readCourseSlateAhead, readCourseSlatePieces, takeCourseSlateRead } from '../web/app/imports/api/client/course-shell.mjs'
+import { COURSE_SLATE_PARTS_MAX, courseSlateCopy, courseSlatePart, readStepSlate } from '../web/app/server/methods/presentationStepSlateRead.mjs'
 import { stopBoards } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -278,12 +280,17 @@ test('the player hands off once its first stop has landed (or failed), and draws
   const course = read('web/app/imports/ui/pages/CoursePlayer.jsx')
   assert.match(course, /return courseShellUp\(\) \? null : \(/)
   assert.match(course, /useEffect\(\(\) => \{ if \(failure\) markPageDrawn\(\) \}, \[failure\]\)/)
-  assert.match(course, /\(shell \? whenPageDrawn\(\) : Promise\.resolve\(\)\)\.then\(\(\) => \(gone \? null : readLibraryItem\(slug\)\)\)/)
+  // under the shell no item is read (its poster never shows): library demand's play comes from the enrollment, once drawn
+  assert.match(course, /useEffect\(\(\) => \{\s*\n\s*if \(shell\) return undefined\s*\n[^\n]*\n\s*readLibraryItem\(slug\)/)
+  assert.match(course, /if \(shell\) whenPageDrawn\(\)\.then\(\(\) => \{ if \(!gone\) reportLibraryDemand\('play', taken\.item\) \}\)/)
   const play = read('web/app/imports/ui/pages/LibraryPlay.jsx')
   // a course known from its shell: its player at once (no library.get first), never the presentation player's chunk
   assert.match(play, /const \[kind, setKind\] = useState\(shellCourse \? 'course' : null\)/)
   assert.match(play, /if \(!hasCourseShell\(\)\) loadPresent\(\)\.catch/)
-  assert.match(play, /if \(shellCourse\) whenPageDrawn\(\)\.then\(\(\) => \{ if \(!gone\) read\(\) \}\)/)
+  assert.match(play, /if \(!shellCourse\) read\(\)/)
+  assert.doesNotMatch(play, /whenPageDrawn/, 'no item read after the hand-off either')
+  // and reads the course slate the shell names while the player's chunk loads (course-shell.mjs)
+  assert.match(play, /if \(shellCourse\) readCourseSlateAhead\(courseShellSlate\(\), \(shareId\) => readCourseSlatePieces\(\(input\) => Meteor\.callAsync\('presentations\.stepSlate', input\), shareId\)\)/)
   // the course player's chunk (the engine with it) is evaluated in slices
   assert.match(play, /slicedImport\(typeof module === 'undefined' \? null : module, '\.\/CoursePlayer', \(\) => import\('\.\/CoursePlayer'\)\)/)
 })
@@ -330,10 +337,12 @@ test('a course slate loads in slices of the engine\'s partial loads, settled onc
 })
 
 // The presenter on jsdom (as learn-mode.test.mjs): the real Camera over a recorded canvas, boards that say when drawn.
-async function stage({ start = 0, size = { w: 1440, h: 900 } } = {}) {
+async function stage({ start = 0, size = { w: 1440, h: 900 }, log = null } = {}) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div></body></html>')
   const win = dom.window
   const doc = win.document
+  // (log: each task the presenter gives back, 'Y', and each board drawn, 'A')
+  if (log) win.scheduler = { yield: () => { log.push('Y'); return Promise.resolve() } }
   const host = doc.getElementById('host')
   Object.defineProperty(host, 'clientWidth', { value: size.w, configurable: true })
   Object.defineProperty(host, 'clientHeight', { value: size.h, configurable: true })
@@ -351,39 +360,51 @@ async function stage({ start = 0, size = { w: 1440, h: 900 } } = {}) {
   slate.camera = new Camera(slate)
   const Slatebox = { slate: function Facade() { this.init = async () => ({ v2: slate }) } }
   const drawn = []
+  const updates = []
   const attach = (_slate, model, opts) => {
     holds.atAttach.push(holds.n)
     drawn.push(opts.scope)
-    return { model, opts, setReadOnly() {}, whenDrawn: async () => {}, pulse() {}, destroy() {}, update() {} }
+    log?.push('A')
+    return { model, opts, setReadOnly() {}, whenDrawn: async () => {}, pulse() {}, destroy() {}, update(view) { updates.push([opts.scope, view]) } }
   }
   const tour = { ...TOUR, steps: TOUR.steps.filter((s) => s.slate === SLATE.key) }
   const steps = []
   const player = await mountLiveDeck({
     host, Slatebox, slateJSON: { options: { containerStyle: { backgroundColor: SLATE.background } }, nodes: [] }, deck: tour, name: SLATE.title,
-    onStep: (e) => steps.push(e), mode: 'learn', start,
-    learn: { boards: SLATE.boards, attach, onAnswer: async () => true },
+    onStep: (e) => steps.push({ ...e, drawnThen: [...drawn] }), mode: 'learn', start,
+    // (log: 'S' as the learner part starts, reading the boards)
+    learn: { boards: log ? () => { log.push('S'); return SLATE.boards } : SLATE.boards, attach, onAnswer: async () => true },
   })
   const scopeOf = (id) => SLATE.boards.find((b) => b.id === id)?.scope
-  return { win, doc, host, player, drawn, steps, tour, scopeOf, holds }
+  return { win, doc, host, player, drawn, steps, tour, scopeOf, holds, updates }
 }
 
 test('only the first stop\'s boards are drawn before its cut; the others before the camera goes to them, or when asked', async () => {
   const first = TOUR.steps.findIndex((s) => stopBoards(s).length > 0)
-  const { player, drawn, steps, tour, scopeOf, holds } = await stage({ start: first })
+  const { player, drawn, steps, tour, scopeOf, holds, updates } = await stage({ start: first })
   const own = stopBoards(tour.steps[first]).map(scopeOf)
   for (const scope of own) assert.ok(drawn.includes(scope), 'the first stop\'s own board is drawn')
   assert.ok(drawn.length < SLATE.boards.length / 2, `${drawn.length} of ${SLATE.boards.length} boards drawn before the first cut`)
-  // a stop further on: its board is drawn in the same task as the move to it, before the camera lands
+  // a stop further on: its board is drawn before the camera moves to it (each in a task of its own: prepare)
   const later = tour.steps.findIndex((s, i) => i > first + 3 && stopBoards(s).some((id) => !drawn.includes(scopeOf(id))))
   const target = stopBoards(tour.steps[later]).map(scopeOf)
-  const moving = player.goTo(later, { instant: true })
-  for (const scope of target) assert.ok(drawn.includes(scope), 'drawn as the move starts')
-  await moving
+  await player.goTo(later, { instant: true })
+  const move = steps.find((e) => e.index === later && e.flying)
+  assert.ok(move, 'the move was said')
+  for (const scope of target) assert.ok(move.drawnThen.includes(scope), 'drawn before the camera moves')
   assert.equal(steps.at(-1).index, later)
-  // asked for (a learner's saved answer drawn into it): drawn then
-  const asked = SLATE.boards.find((b) => !drawn.includes(b.scope))
-  assert.ok(player.board(asked.id), 'board(id) draws a board not drawn yet')
-  assert.ok(drawn.includes(asked.scope))
+  // asked for while not drawn (a learner's saved answer): what it is asked is kept, and done once it is drawn
+  const ahead = tour.steps.findIndex((s, i) => i > later && stopBoards(s).some((id) => !drawn.includes(scopeOf(id))))
+  const askedId = stopBoards(tour.steps[ahead]).find((id) => !drawn.includes(scopeOf(id)))
+  const stand = player.board(askedId)
+  assert.ok(stand?.pending, 'board(id) answers for a board not drawn yet')
+  assert.ok(!drawn.includes(scopeOf(askedId)), 'and does not draw it there and then')
+  stand.update({ saved: 'mine' })
+  assert.ok(!updates.some(([scope]) => scope === scopeOf(askedId)), 'kept until it is drawn')
+  await player.goTo(ahead, { instant: true })
+  assert.ok(drawn.includes(scopeOf(askedId)), 'drawn before its stop')
+  assert.deepEqual(updates.filter(([scope]) => scope === scopeOf(askedId)).map(([, view]) => view), [{ saved: 'mine' }], 'then what it was asked')
+  assert.equal(player.board(askedId).pending, undefined, 'board(id) is the board once drawn')
   assert.equal(player.board('no-such-board'), null)
   // once the learner uses the page, the stops after the one on screen are drawn while it is idle; never before
   const fresh = await stage({ start: first })
@@ -409,4 +430,149 @@ test('a host that names no first stop has every board drawn at once, as before',
   const { player, drawn } = await stage({ start: null })
   assert.equal(drawn.length, new Set(SLATE.boards.map((b) => b.id)).size)
   player.destroy()
+})
+
+// ---- 5. course TBT pass (2026-12-14): no task of half a second after the course slate is in -----------------------------
+
+/** A stop's region as the presenter reads it (its box, its beats' boxes, as much again around them). */
+function regionOf(step) {
+  const boxes = [step?.box, step?.narrow, ...(Array.isArray(step?.beats) ? step.beats.map((b) => b?.box) : [])]
+    .filter((b) => b && [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0)
+  if (!boxes.length) return null
+  const x0 = Math.min(...boxes.map((b) => b.x)); const y0 = Math.min(...boxes.map((b) => b.y))
+  const x1 = Math.max(...boxes.map((b) => b.x + b.width)); const y1 = Math.max(...boxes.map((b) => b.y + b.height))
+  const mx = (x1 - x0) / 2; const my = (y1 - y0) / 2
+  return { x0: x0 - mx, y0: y0 - my, x1: x1 + mx, y1: y1 + my }
+}
+const inRegion = (r, o) => Boolean(r && o && o.x >= r.x0 && o.x <= r.x1 && o.y >= r.y0 && o.y <= r.y1)
+
+test('the first cut draws its stop\'s own boards only; the rest of its region before the first move away', async () => {
+  const tour = { ...TOUR, steps: TOUR.steps.filter((s) => s.slate === SLATE.key) }
+  // a stop whose region holds a board that is not its own (a neighbor's, under the matte at its rest)
+  const first = tour.steps.findIndex((step) => stopBoards(step).length > 0 && SLATE.boards.some((b) => !stopBoards(step).includes(b.id) && inRegion(regionOf(step), b.origin)))
+  assert.ok(first >= 0, 'the course has such a stop')
+  const own = new Set(stopBoards(tour.steps[first]))
+  const neighbor = SLATE.boards.find((b) => !own.has(b.id) && inRegion(regionOf(tour.steps[first]), b.origin))
+  const { player, drawn, steps, scopeOf } = await stage({ start: first })
+  await player.goTo(first, { instant: true })
+  assert.deepEqual(new Set(drawn), new Set([...own].map(scopeOf)), 'only the first stop\'s own boards at its cut')
+  assert.ok(!drawn.includes(neighbor.scope))
+  // the first move away: the region it leaves is drawn before the camera moves
+  const next = first + 1
+  await player.goTo(next, { instant: true })
+  const move = steps.find((e) => e.index === next && e.flying)
+  assert.ok(move.drawnThen.includes(neighbor.scope), 'the region the move leaves drawn before it')
+  assert.equal(new Set(drawn).size, drawn.length, 'never twice')
+  player.destroy()
+})
+
+test('every board is drawn in a task of its own: the first stop\'s and each move\'s, in the order the moves were asked', async () => {
+  const log = []
+  const first = TOUR.steps.findIndex((s) => stopBoards(s).length > 0)
+  const { player, drawn, steps } = await stage({ start: first, log })
+  await player.goTo(first, { instant: true })
+  const later = TOUR.steps.findIndex((s, i) => i > first + 3 && stopBoards(s).length > 1)
+  // two moves asked at once: they land in the order asked, each board of each drawn in a task of its own
+  const one = player.goTo(later, { instant: true })
+  const two = player.goTo(later + 1, { instant: true })
+  await Promise.all([one, two])
+  assert.ok(drawn.length >= 2)
+  assert.equal(log[log.indexOf('S') - 1], 'Y', 'the learner part starts in a task of its own')
+  assert.equal(log[log.indexOf('A') - 1], 'Y', 'the first board after the page had the thread back')
+  assert.ok(log.indexOf('S') < log.indexOf('A'))
+  for (let i = 1; i < log.length; i += 1) assert.ok(!(log[i] === 'A' && log[i - 1] === 'A'), `two boards in one task at ${i}: ${log.join('')}`)
+  const landed = steps.filter((e) => !e.flying).map((e) => e.index)
+  assert.ok(landed.indexOf(later) < landed.lastIndexOf(later + 1), 'the moves land in the order asked')
+  assert.equal(steps.at(-1).index, later + 1)
+  player.destroy()
+})
+
+test('the presenter yields between its own steps in learn mode: notes centred in slices, the learner in a task of its own', async () => {
+  let clock = 0
+  let pauses = 0
+  const nodes = Array.from({ length: 40 }, () => ({ centerText() { clock += 3 } }))
+  await eachInSlices(nodes, (node) => node.centerText(), { pause: async () => { pauses += 1 }, now: () => clock, budget: 8 })
+  assert.ok(pauses >= 12, `${pauses} pauses for 40 notes of 3 ms`)
+  // present mode (no pause): every note in one go, as before
+  let n = 0
+  await eachInSlices([1, 2, 3, 4, 5], () => { n += 1 })
+  assert.equal(n, 5)
+  const presenter = read('web/app/imports/ui/components/presentations/livePresenter.mjs')
+  assert.match(presenter, /await eachInSlices\(inView, \(node\) => \{ try \{ node\.centerText\?\.\(\) \} catch \{[^}]*\} \}, \{ pause: learnPause, now: clock \}\)/)
+  assert.match(presenter, /if \(learnPause\) await learnPause\(\)\s*\n\s*const learner = learning \? await mountLearner\(/)
+  // the course player: the slate's text parsed, the presenter started and the first cut made, each in a task of its own
+  const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /const \{ json, boards \} = await joinCourseSlate\(answers, givePageBack\)/)
+  assert.match(player, /await givePageBack\(\)\s*\n\s*if \(!alive\) return\s*\n\s*const ctl = await mountPresentation\(/)
+  const after = player.slice(player.indexOf('presenter.current = ctl'))
+  assert.ok(after.indexOf('await givePageBack()') < after.indexOf('courseRef.current.attach(ctl)'))
+})
+
+test('the course slate is read ahead from the shell\'s address, handed to the player once; a failed read is made again', async () => {
+  const html = courseShellHtml(viewOf('', { shareId: 'share1' }))
+  assert.match(html, /<main id="sb-course"[^>]* data-slate="share1"/)
+  assert.doesNotMatch(courseShellHtml(viewOf('', { shareId: 'bad id"><x' })), /data-slate/)
+  assert.doesNotMatch(courseShellHtml(viewOf('')), /data-slate/)
+  const dom = new JSDOM(`<!doctype html><html><body>${html}</body></html>`)
+  assert.equal(courseShellSlate(dom.window.document), 'share1')
+  assert.equal(courseShellSlate(new JSDOM('<!doctype html><body></body>').window.document), null)
+  // the reader names the slate it drew
+  const reader = createCourseShellReader({
+    findItem: async () => ({ _id: 'i1', slug: 'ai-literacy-at-work', kind: 'course', status: 'published', title: AI.title, publishedVersion: 7 }),
+    findVersion: async () => ({ content: { kind: 'course', script: SCRIPT, course: { minutes: 40 } }, compiled: { presentationId: 'p1', slates: { [SLATE.key]: { shareId: 'share1' } } } }),
+    findDeck: async () => ({ deck: TOUR }),
+    findSlate: async (shareId) => (shareId === 'share1' ? DOC : null),
+  })
+  assert.equal((await reader.read('ai-literacy-at-work', '')).slate, 'share1')
+  // read once, handed over once
+  const calls = []
+  assert.equal(readCourseSlateAhead('share1', async (id) => { calls.push(id); return { slateJSON: '{}' } }), true)
+  assert.equal(readCourseSlateAhead('share1', async () => { calls.push('again') }), false)
+  assert.equal(readCourseSlateAhead(null, async () => {}), false)
+  assert.equal(readCourseSlateAhead('a b', async () => {}), false)
+  assert.deepEqual(await takeCourseSlateRead('share1'), { slateJSON: '{}' })
+  assert.equal(takeCourseSlateRead('share1'), null)
+  assert.deepEqual(calls, ['share1'])
+  readCourseSlateAhead('share2', async () => { throw new Error('offline') })
+  await assert.rejects(takeCourseSlateRead('share2'))
+  // the player takes it, and reads again when it failed; the server lets the sign-in and enrollment past it
+  const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /const ahead = takeCourseSlateRead\(shareId\)\s*\n\s*const early = ahead \? await ahead\.catch\(\(\) => null\) : null\s*\n\s*const answers = early\?\.\[0\]\?\.slateJSON \? early : await readCourseSlatePieces\(\(input\) => Meteor\.callAsync\('presentations\.stepSlate', input\), shareId\)/)
+  assert.match(read('web/app/server/methods/presentationStepSlate.js'), /check\(shareId, String\)[\s\S]{0,600}this\.unblock\(\)/)
+})
+
+test('a course slate is read in pieces of about the same size, each parsed in a task of its own, its notes joined in order', async () => {
+  const deps = { findSlate: async (id) => (id === 'share1' ? DOC : null), canRead: async () => true }
+  const whole = await readStepSlate(deps, { shareId: 'share1' })
+  assert.equal(whole.part, undefined, 'no parts asked: the whole slate, as before')
+  const calls = []
+  const answers = await readCourseSlatePieces((input) => { calls.push(input); return readStepSlate(deps, input) }, 'share1')
+  assert.deepEqual(calls.map((c) => [c.part, c.parts]), Array.from({ length: COURSE_SLATE_PARTS }, (_, i) => [i, COURSE_SLATE_PARTS]))
+  assert.ok(answers[0].boards?.length && answers.slice(1).every((a) => !a.boards), 'the boards come with the first piece')
+  const sizes = answers.map((a) => a.slateJSON.length)
+  assert.ok(Math.max(...sizes) < whole.slateJSON.length / 2, `each piece well under the whole (${sizes} of ${whole.slateJSON.length})`)
+  let pauses = 0
+  const joined = await joinCourseSlate(answers, async () => { pauses += 1 })
+  assert.deepEqual(joined.json, JSON.parse(whole.slateJSON), 'the pieces joined are the slate')
+  assert.deepEqual(joined.boards, whole.boards)
+  assert.equal(pauses, COURSE_SLATE_PARTS + 1, 'each piece parsed in a task of its own')
+  // a server that answers whole whatever it is asked: its first answer is the slate, never four of it
+  const old = await joinCourseSlate([whole, whole, whole, whole])
+  assert.equal(old.json.nodes.length, JSON.parse(whole.slateJSON).nodes.length)
+  await assert.rejects(joinCourseSlate([]))
+  // only a course slate is cut; a piece that is not one is refused; too many pieces reads whole
+  await assert.rejects(readStepSlate(deps, { shareId: 'share1', part: 4, parts: 4 }), /not a piece/)
+  assert.equal((await readStepSlate(deps, { shareId: 'share1', part: 0, parts: COURSE_SLATE_PARTS_MAX + 1 })).part, undefined)
+  const plain = await readStepSlate({ findSlate: async () => ({ shareId: 'p1', options: { name: 'Mine' }, nodes: [{ options: { id: 'n1', text: 'Hi' } }] }), canRead: async () => true }, { shareId: 'p1', part: 1, parts: 2 })
+  assert.equal(plain.part, undefined)
+  assert.equal(JSON.parse(plain.slateJSON).nodes.length, 1)
+  // every note in exactly one piece, the options in the first only
+  const copy = courseSlateCopy(DOC)
+  const pieces = [0, 1, 2].map((k) => JSON.parse(courseSlatePart(copy, k, 3)))
+  assert.ok(pieces[0].options && !pieces[1].options && !pieces[2].options)
+  assert.deepEqual(pieces.flatMap((p) => p.nodes), JSON.parse(copy).nodes)
+  // the method takes them
+  const method = read('web/app/server/methods/presentationStepSlate.js')
+  assert.match(method, /check\(part, Match\.Maybe\(Match\.Integer\)\)/)
+  assert.match(method, /\{ userId: this\.userId, shareId, \.\.\.\(parts != null && \{ part: part \?\? 0, parts \}\) \}/)
 })
