@@ -67,6 +67,6 @@ test('the publication reads through the selector, headers only, with no unordere
   const body = pub.slice(pub.indexOf('Meteor.publish(CONSTANTS.publications.iconPacks'))
   const own = body.slice(0, body.indexOf('\n})\n'))
   assert.match(own, /iconPacksSelector\(\(query, options\) => IconPacks\.find\(query, options\)\.fetchAsync\(\), \{ userId: this\.userId, orgId: user\?\.orgId \}\)/)
-  assert.match(own, /return IconPacks\.find\(selector, \{ fields: \{ icons: 0 \} \}\)/)
+  assert.match(own, /return IconPacks\.find\(selector, \{ fields: \{ icons: 0 \}, sort: \{ name: 1 \} \}\)/)
   assert.doesNotMatch(own, /limit: 500/)
 })

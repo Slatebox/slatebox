@@ -106,7 +106,10 @@ function test(value, pattern) {
   for (const [key, sub] of Object.entries(shape)) {
     const optional = sub instanceof Optional || sub instanceof Maybe
     if (!(key in value) || value[key] === undefined) { if (!optional) return false; continue }
-    if (!test(value[key], sub)) return false
+    // As Meteor's check does: inside an object, Match.Maybe and Match.Optional only let the key be left out. A key sent
+    // as null is tested against the inner pattern, so { _id: null } fails { _id: Match.Maybe(String) } with 400 Match
+    // failed (r3 walk B5: NodeShape's new icon pack). An undefined key never reaches the server (EJSON drops it).
+    if (!test(value[key], optional ? sub.pattern : sub)) return false
   }
   if (!including) for (const key of Object.keys(value)) if (!(key in shape)) return false
   return true
