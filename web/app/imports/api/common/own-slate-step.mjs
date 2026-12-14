@@ -21,11 +21,15 @@ export const OWN_SLATE_WORDS = Object.freeze({
 
 /**
  * A ready-made board: a first-run slate the server drew (options.firstRun: a job board or the launch-day page) whose board
- * nobody has changed yet (creative.revision 0 or none). slate: the slate as loaded.
+ * nobody has changed yet (creative.revision 0 or none) and that no agent change was kept on (nativeConversationRevision 0
+ * or none: every kept change raises it, on any visit). A hand edit of a plain page's notes on an earlier visit is not
+ * seen here (a pan saves too, so the slate's own revision cannot tell): this visit's change ends it (ownChange.mjs).
+ * slate: the slate as loaded.
  */
 export function premadeBoard(slate) {
   const firstRun = slate?.options?.firstRun
   if (!firstRun || typeof firstRun !== 'object') return false
+  if (Number(slate?.nativeConversationRevision) > 0) return false
   return !(Number(slate?.creative?.revision) > 0)
 }
 
