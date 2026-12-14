@@ -534,7 +534,13 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     // learn mode: the boards this move shows are drawn before the camera moves, each in a task of its own (mountLearner
     // prepare: drawn on demand, moves in the order asked); nothing to draw, it goes on in this task
     const ready = learner?.prepare(index, from)
-    if (ready) await ready
+    // the host hears of the move as it is asked, not once its boards are drawn: the bar lights the target and the address
+    // names it at once (r8 train: with the boards awaited first, ?step= trailed the press by the drawing again)
+    if (ready) {
+      const early = list[b]
+      onStep?.({ index, step: deck.steps[index], ...(learner ? { beat: b, beatId: early?.id || 'rest', beats: list.length, rest: restIndex(list) } : {}), flying: true })
+      await ready
+    }
     // Learn mode: the stop's notes stay laid out under the view cull wherever the learner looks (the player measures
     // its question and reveal on screen once an answer comes back: viewCull.mjs).
     if (learning && !same) pinView(slate, deck.steps[index]?.box)
