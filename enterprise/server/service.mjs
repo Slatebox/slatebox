@@ -2594,7 +2594,8 @@ export function createConnectorService({
    * Housekeeping (hourly): a connection the person made stays until they disconnect, its grant fails,
    * or a documented retention rule ends it. Forgotten (and revoked) after a day: only true orphans, a
    * sign-in begun and never finished (signed in, never connected as an integration) or tokens with no
-   * account record. credentialRows() -> [{ ownerId, address, createdAt }]
+   * account record. credentialRows() -> [{ ownerId, address, createdAt }], or an async iterable of them (a page at a
+   * time: paged-rows.mjs pagedById), so the sweep never needs every credential in memory at once.
    */
   // hasAccount(row): the person's own account record for a sign-in with no integration row (Linear,
   // Miro, Vanta, a compliance tool: credential-accounts.mjs) → true (keep), false, or null (a kind it
@@ -2603,7 +2604,7 @@ export function createConnectorService({
   // onRemoved(row): told of each sign-in the sweep forgot.
   async function sweep(credentialRows, { inUse = async () => false, hasAccount = async () => false, onRemoved = () => {} } = {}) {
     let removed = 0
-    for (const row of await credentialRows()) {
+    for await (const row of await credentialRows()) {
       // A day to finish connecting (a missing or unreadable date counts as not yet a day).
       if (!(now() - new Date(row.createdAt).getTime() > AGENT_LIMITS.orphanHours * 3600000)) continue
       if (await integrations.findOne({ ownerId: row.ownerId, address: row.address })) continue
