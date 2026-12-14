@@ -28,13 +28,19 @@
 // engine's size (COURSE_SHELL textBias 1.02, not the canvas shell's larger bias: a note's words wrap and stand about
 // where the engine's will, and at no bias Chrome counted the player's SVG text as the largest paint).
 //
+// The lines under the bar's track come from the player's own source (course-bar-lines.mjs: the place line, the quick run
+// offered beside it on a full course's opening, the guest line), so the two bars cannot drift apart again (r8 TEST walk
+// C, 2026-12-14: the shell had no "· Quick run, about 10 minutes", which wraps to its own row at 390, and on a full course
+// the stop's words moved 6.5/18.3 px at the hand-off). Someone with a session sees the title alone: their place is the
+// server's, which the shell cannot read, so it shows none of the lines rather than a wrong one.
+//
 // MIT, runs without Meteor: server/startup.js reads the course and appends courseShellHtml(...) to the body.
 import { SHELL_BOARD, drawnSlate, esc, linesHtml, noteHtml } from './canvas-shell-board.mjs'
 import { quickTour, asksQuick, QUICK_WORDS } from '../../imports/api/common/learn/course-quick.mjs'
 import { openingFirst, QUICK_MINUTES } from '../../imports/api/common/learn/course-opening.mjs'
-import { askedStart, courseSignupPath, eraPalette, heldQuestions } from '../../imports/api/common/learn/course-play.mjs'
+import { askedStart, eraPalette, heldQuestions } from '../../imports/api/common/learn/course-play.mjs'
 import { courseBarModel } from '../../imports/api/common/learn/course-bar.mjs'
-import { GUEST_BAR_WORDS } from '../../imports/api/common/learn/course-start.mjs'
+import { barLinesText, courseBarLines, quickOfferShown } from '../../imports/api/common/learn/course-bar-lines.mjs'
 import { isGraded } from '../../imports/api/common/learn/component-taking.mjs'
 import { phoneSlate, PHONE_MAX_WIDTH } from '../../imports/api/common/learn/course-phone-play.mjs'
 import { placeWords } from '../../imports/api/common/learn/course-opening.mjs'
@@ -75,8 +81,9 @@ export const courseShellClosePath = (slug) => (typeof slug === 'string' && SLUG.
 
 /**
  * The course bar as the player draws it for this visitor at stop `index` (course-bar.mjs courseBarModel, as useCourseBar
- * builds it): the crumb, one segment per stop in its era's color (the current one lit), the place line. A visitor with no
- * session becomes a guest as the player opens (CoursePlayer.jsx), so the guest line is under it.
+ * builds it): the crumb, one segment per stop in its era's color (the current one lit), the place line, and whether the
+ * quick run is offered beside it (course-bar-lines.mjs quickOfferShown, the player's own rule: a visitor has no progress
+ * yet). A visitor with no session becomes a guest as the player opens (CoursePlayer.jsx), so the guest line is under it.
  */
 export function courseShellBar({ title, tour, script, index, quick, minutes }) {
   const model = courseBarModel({ title: quick ? `${QUICK_WORDS.title} · ${title}` : title, eras: script?.eras || [], tour, index, reached: index, minutes: quick ? QUICK_MINUTES : minutes, grouped: quick })
@@ -84,8 +91,20 @@ export function courseShellBar({ title, tour, script, index, quick, minutes }) {
     crumb: model.crumb,
     segments: model.segments.map((s) => ({ color: s.color, on: s.state === 'current' })),
     line: model.line,
+    offer: quickOfferShown({ script, tour, index, quickRun: quick }),
   }
 }
+
+/**
+ * The lines the shell's bar draws under its track (course-bar-lines.mjs courseBarLines, as the player fills CourseBar):
+ * for a visitor, the place line (with the quick run offered beside it on a full course's opening) and the guest line.
+ */
+export function courseShellLines(view) {
+  return courseBarLines({ line: view?.bar?.line || view?.line || null, offer: Boolean(view?.bar?.offer), guest: Boolean(view?.wide || view?.phone), slug: view?.slug, stopId: view?.stopId })
+}
+
+/** The words of the shell's bar lines, one string per line (course-bar-lines.mjs barLinesText): the parity check reads it. */
+export const courseShellLinesText = (view) => barLinesText(courseShellLines(view))
 
 /** The item's slug when a path (no query, no trailing slash) is a library item's player, else null. */
 export function courseShellSlug(pathname) {
@@ -289,6 +308,10 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
   const ground = color(view.background, bg)
   const faces = new Map()
   if (view.wide || view.phone) faces.set(UI_FACE.name, UI_FACE)
+  const lines = courseShellLines(view)
+  // the offer's face, as CourseBar draws it (barFaces ui: Inter 700): the file the player loads for the same link
+  const offerFace = lines.offer && (view.wide || view.phone) ? blockFace('Inter', true) : null
+  if (offerFace) faces.set(offerFace.name, offerFace)
   const wide = view.wide ? { ...view.wide, notes: withFaces(view.wide.notes, faces) } : null
   const phone = view.phone ? { ...view.phone, notes: withFaces(view.phone.notes, faces) } : null
   const drawn = Boolean(wide || phone)
@@ -313,6 +336,11 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
     + `#${id} .sb-ctrack i{flex:1;min-width:0;height:5px;border-radius:99px;opacity:.22}`
     + `#${id} .sb-ctrack i.on{height:8px;opacity:1}`
     + `#${id} .sb-cline{margin:0;font:12px/1.5 ${MONO};letter-spacing:.06em;color:${ink}}`
+    // the quick run offered beside the place line (CourseBar.jsx offer; only when it is drawn): the separator wraps with
+    // the link, so at 390 the offer drops to its own row there as it does in the player's bar
+    + (lines.offer ? `#${id} .sb-coffer{white-space:nowrap}#${id} .sb-coffer>span{color:${muted}}`
+      + `#${id} .sb-coffer a{font-family:${offerFace ? `${offerFace.name},` : ''}"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;font-weight:700;color:${accent};text-decoration:underline;text-underline-offset:3px;white-space:nowrap}`
+      + `#${id} .sb-coffer a:focus-visible{outline:2px solid ${ink};outline-offset:2px;border-radius:2px}` : '')
     // (one line, whatever face is loaded when the script measures the bar: it frames the stop under it before the face
     // has come, and the player's line holds on one line at a phone's 390 too)
     + `#${id} .sb-cguest{margin:0;font:13px/1.4 ${UI_FACE.name},${UI};color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
@@ -343,10 +371,14 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
   const close = `<a class="sb-cclose" href="${esc(courseShellClosePath(view.slug))}" aria-label="${esc(COURSE_SHELL_CLOSE)}" data-course-shell-close=""><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${CLOSE_PATH}"/></svg></a>`
   // the guest line the player's bar carries for a visitor (the shell shows only to someone with no session); the stage
   // and its lines are hidden for the title alone, and so is it
-  const guest = drawn ? `<p class="sb-cguest">${esc(GUEST_BAR_WORDS.line)} <a href="${esc(courseSignupPath(view.slug, view.stopId))}">${esc(GUEST_BAR_WORDS.action)}</a></p>` : ''
-  const line = view.bar?.line || view.line
+  const guest = lines.guest ? `<p class="sb-cguest">${esc(lines.guest.line)} <a href="${esc(lines.guest.to)}">${esc(lines.guest.action)}</a></p>` : ''
+  // the place line, and beside it the quick run's link (a link a screen reader reaches: only the place words are hidden)
+  const place = !lines.place ? ''
+    : lines.offer
+      ? `<p class="sb-cline"><span aria-hidden="true">${esc(lines.place)}</span> <span class="sb-coffer"><span aria-hidden="true">· </span><a href="${esc(lines.offer.href)}" data-course-shell-quick-offer="">${esc(lines.offer.label)}</a></span></p>`
+      : `<p class="sb-cline" aria-hidden="true">${esc(lines.place)}</p>`
   const bar = `<header class="sb-cbar"><div class="sb-crow"><p class="sb-ccrumb" aria-hidden="true">${crumb}</p>${close}</div>`
-    + `<div class="sb-ctrack" aria-hidden="true">${segments}</div>${line ? `<p class="sb-cline" aria-hidden="true">${esc(line)}</p>` : ''}${guest}</header>`
+    + `<div class="sb-ctrack" aria-hidden="true">${segments}</div>${place}${guest}</header>`
   const stage = drawn
     ? `<div class="sb-cstage" aria-hidden="true">${areaHtml(wide, 'sb-d')}${areaHtml(phone, 'sb-p')}<i class="sb-cmatte"></i></div>`
     : ''

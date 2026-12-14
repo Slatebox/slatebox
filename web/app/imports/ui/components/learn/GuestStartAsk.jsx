@@ -9,7 +9,14 @@
 // (CourseSlatePlayer's topFor, course-start.mjs askRoom); it stays above Back and Next (learnChromeClear.mjs), scrolling
 // inside itself if the window is short. Not modal: the stop and its controls stay live under it, focus starts on Sign
 // in, Tab goes on to the course, and Escape continues as a guest.
-import React, { useEffect, useLayoutEffect, useRef } from 'react'
+//
+// On a phone (under 600 wide, as the player plays the phone column) it is one row: the title, Sign in, Sign up, and a
+// close that continues as a guest (r8 TEST walk C 2026-12-14: at 390 the full card was 260 px tall, and the stop framed
+// under it drew the board about 150x190 px with words about 4 px). A wide screen keeps the card as it was.
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import IconButton from '@mui/material/IconButton'
+import CloseIcon from '@mui/icons-material/Close'
+import { playsPhone } from '../../../api/common/learn/course-phone-play.mjs'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -24,10 +31,25 @@ export const GUEST_ASK_ROOM = 16
 /** The gap between the card and the course bar or check strip above it (px). */
 export const GUEST_ASK_GAP = 8
 
+/** Whether the window plays the phone column (course-phone-play.mjs playsPhone), kept as it turns or resizes. */
+export function usePhoneWindow() {
+  const read = () => (typeof window === 'undefined' ? false : playsPhone(window.innerWidth))
+  const [phone, setPhone] = useState(read)
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const on = () => setPhone(read())
+    on()
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  return phone
+}
+
 export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest, onBottom = null, top = 0, bg = '#15110e', ink = '#f5efe6', accent = '#e0a458' }) {
   const first = useRef(null)
   const card = useRef(null)
-  useEffect(() => { first.current?.focus?.() }, [])
+  const compact = usePhoneWindow()
+  useEffect(() => { first.current?.focus?.() }, [compact])
   // where the card ends, from the window's top, as it shows, wraps or the window turns (0 once it goes): the camera
   // frames the stop below it, so the card never stands over the board
   useLayoutEffect(() => {
@@ -39,7 +61,7 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
     watch?.observe(el)
     window.addEventListener('resize', measure)
     return () => { watch?.disconnect(); window.removeEventListener('resize', measure); onBottom(0) }
-  }, [onBottom, top])
+  }, [onBottom, top, compact])
   // the player's Back and Next (and the gate's words over them) stay clear below the card
   const clear = useClearOfLearnChrome(true)
   const bottom = clear ?? GUEST_ASK_ROOM
@@ -48,6 +70,28 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
     if (event.key === 'Escape') { event.stopPropagation(); onGuest?.() }
   }
   const button = { textTransform: 'none', fontWeight: 700, fontSize: { xs: 15, sm: 16 }, px: 2.5 }
+  if (compact) {
+    // a phone: one row under the bar and strip, its buttons a finger's 44 px, the board framed below it
+    const small = { textTransform: 'none', fontWeight: 700, fontSize: 14, minHeight: 44, minWidth: 0, px: 1.25, flexShrink: 0, whiteSpace: 'nowrap' }
+    return (
+      <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" data-compact="" ref={card} onKeyDown={onKey}
+        sx={{
+          position: 'fixed', zIndex: 7, top: Math.max(0, top) + GUEST_ASK_GAP, bottom: 'auto', left: 12, right: 12, boxSizing: 'border-box',
+          display: 'flex', alignItems: 'center', gap: 0.75, py: 0.5, pl: 1.25, pr: 0.5, borderRadius: 3, border: `1.5px solid ${accent}`, bgcolor: bg, color: ink,
+          boxShadow: '0 12px 32px rgba(0,0,0,0.35)',
+        }}>
+        <Typography id="course-guest-ask-title" component="h2" sx={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, lineHeight: 1.25 }}>{GUEST_ASK_WORDS.title}</Typography>
+        {/* (what the ask means for a guest, for a screen reader: on screen the course bar's guest line says it) */}
+        <Box id="course-guest-ask-body" component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{GUEST_ASK_WORDS.body}</Box>
+        <Button ref={first} href={signInTo} variant="contained" disableElevation data-course-guest-signin="" sx={{ ...small, bgcolor: accent, color: bg, '&:hover': { bgcolor: accent }, '&:focus-visible': { outline: `3px solid ${ink}`, outlineOffset: 2 } }}>{GUEST_ASK_WORDS.signIn}</Button>
+        <Button href={createTo} variant="outlined" data-course-guest-create="" aria-label={GUEST_ASK_WORDS.create} sx={{ ...small, color: ink, borderColor: accent, '&:hover': { borderColor: accent } }}>{GUEST_ASK_WORDS.createShort}</Button>
+        <IconButton onClick={onGuest} aria-label={GUEST_ASK_WORDS.continue} title={GUEST_ASK_WORDS.continue} data-course-guest-continue=""
+          sx={{ width: 44, height: 44, flexShrink: 0, color: ink, '&:focus-visible': { outline: `3px solid ${accent}` } }}>
+          <CloseIcon aria-hidden="true" />
+        </IconButton>
+      </Box>
+    )
+  }
   return (
     <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" ref={card} onKeyDown={onKey}
       sx={{
