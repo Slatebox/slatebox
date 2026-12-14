@@ -5,7 +5,7 @@
 // builds, when the app's engine was built from a dirty tree, when web/app lacks a dependency, or when a
 // node_modules here is a link into another checkout (a shadow install: packages it lacks, or another
 // version, resolve from somewhere else). `npm run engine:link -- <engineDir>` points both engine links at
-// one build; `npm ci` and `npm ci --prefix web/app` give this checkout its own packages.
+// one build; `npm run wt -- <path>` makes a worktree with its own installs and engine (scripts/worktree.mjs).
 //   npm run doctor
 //   npm run doctor -- scripts/some.test.mjs   (also prints how to run that one file with its suite's flags)
 import { execFileSync } from 'node:child_process'
@@ -69,14 +69,18 @@ export function missingDeps(lsJson) {
   return Object.entries(deps).filter(([, info]) => info && info.missing).map(([name]) => name).sort()
 }
 
+// A linked install is the slow-npm-ci shortcut; npm run wt (scripts/worktree.mjs) gives a worktree real
+// installs (APFS clones of a cache keyed by the lockfiles) and one clean engine in under a minute.
+export const WT_FIX = 'make worktrees with `npm run wt -- <path>`, which gives each its own installs and engine from a cache'
+
 /** → { problems } for the checkout's own installs: web/app's dependencies and shadow node_modules. */
 export function diagnoseInstall(base = root, { ls = listAppDeps } = {}) {
   const problems = []
   for (const modules of [join(base, 'node_modules'), join(base, 'web/app/node_modules')]) {
     const foreign = foreignModules(base, modules)
-    if (foreign) problems.push(`${foreign}: run npm ci${modules.includes('web/app') ? ' --prefix web/app' : ''} in this checkout`)
+    if (foreign) problems.push(`${foreign}: ${WT_FIX}`)
   }
-  if (!existsSync(join(base, 'web/app/node_modules'))) problems.push('web/app has no node_modules: run npm ci --prefix web/app')
+  if (!existsSync(join(base, 'web/app/node_modules'))) problems.push(`web/app has no node_modules: ${WT_FIX}, or run npm ci --prefix web/app`)
   else {
     const missing = missingDeps(ls(base))
     if (missing.length) problems.push(`web/app lacks ${missing.length} dependenc${missing.length === 1 ? 'y' : 'ies'} (${missing.slice(0, 8).join(', ')}${missing.length > 8 ? ', …' : ''}): run npm ci --prefix web/app`)

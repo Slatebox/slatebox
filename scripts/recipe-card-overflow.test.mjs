@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs'
 import Module, { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
+import { browserSkip } from './lib/test-skips.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const require = createRequire(import.meta.url)
@@ -92,7 +93,7 @@ test('ProjectRecipes draws its cards with these parts: no one-line name, no long
   assert.match(src, /<Box sx=\{RECIPE_GRID_SX\}>/)
 })
 
-test('nothing passes a recipe card\'s edge at 390, 768, 1280 and 1440', { skip: !chromium && 'playwright is not installed' }, async () => {
+test('nothing passes a recipe card\'s edge at 390, 768, 1280 and 1440', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
     for (const width of [390, 768, 1280, 1440]) {

@@ -1,15 +1,18 @@
 # Triage for pull requests and issues: labels a pull request by the paths it changes and
-# welcomes people opening their first issue or pull request here.
+# welcomes people opening their first issue here.
 #
-# Safe with pull requests from forks: pull_request_target runs this workflow from the default
-# branch with a token that can label and comment, so it never checks out, builds or runs the
-# pull request's code. actions/labeler reads .github/labeler.yml from the default branch
-# through the API; actions/first-interaction only posts a comment. Do not add a checkout of
-# the pull request's head here.
+# Runs on pull_request, not pull_request_target. Since 2026-12-02 GitHub blocks
+# pull_request_target in public repositories unless an Actions event policy allows it, and every
+# run failed at startup (https://gh.io/securely-using-pull_request_target). On pull_request the
+# workflow comes from the pull request, and a fork's token is read-only, so labeling runs only for
+# branches in this repository and Dependabot's (a maintainer labels a fork's pull request). The
+# first pull request welcome lives in .github/PULL_REQUEST_TEMPLATE.md, which every pull request
+# shows. Nothing here checks out or runs the pull request's code: actions/labeler reads
+# .github/labeler.yml through the API.
 name: Triage
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
   issues:
     types: [opened]
@@ -19,7 +22,7 @@ permissions: {}
 jobs:
   label:
     name: Label by path
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -32,11 +35,10 @@ jobs:
 
   welcome:
     name: Welcome first-time contributors
-    if: github.event.action == 'opened' && github.actor != 'dependabot[bot]'
+    if: github.event_name == 'issues' && github.event.action == 'opened'
     runs-on: ubuntu-24.04
     permissions:
       issues: write
-      pull-requests: write
     steps:
       - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d # v3.1.0
         with:
@@ -44,9 +46,3 @@ jobs:
             Thanks for opening your first issue in Slatebox. A maintainer will look at it, usually within a week, and label it.
 
             If it is a question or an idea rather than a bug, [Discussions](https://github.com/Slatebox/slatebox/discussions) (support.slatebox.com) is the best place for it. Security problems go through a [private report](https://github.com/Slatebox/slatebox/security/advisories/new), never an issue.
-          pr_message: |
-            Thanks for your first pull request to Slatebox.
-
-            - A maintainer will review it, usually within a week. CI on pull requests is informational; a red check does not mean we won't take the change.
-            - Please sign off every commit (`git commit -s`, or `git rebase --signoff main` for commits you already made). The sign-off says you agree to the [Developer Certificate of Origin](https://developercertificate.org); see [CONTRIBUTING.md](https://github.com/Slatebox/slatebox/blob/main/CONTRIBUTING.md#sign-your-commits).
-            - Maintainers land changes through the project's ship script rather than the merge button, so an accepted pull request may be closed with a link to the commit that landed it, with you as its author. [CONTRIBUTING.md](https://github.com/Slatebox/slatebox/blob/main/CONTRIBUTING.md#how-changes-ship) explains how.
