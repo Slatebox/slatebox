@@ -265,7 +265,12 @@ test('the browser budget fails a page served with its words whose largest paint 
   // a page that showed no words of its own (a returning visitor's /new): the app's paint is all there is
   assert.deepEqual(largestPaintReasons([app], { serverPage: false }), [])
   assert.deepEqual(largestPaintReasons([], { serverPage: true }), [])
+  // r12 walk D (2026-12-14): /new?probe=1 served the question and kept it hidden, so the app's heading was the LCP (9.4 s)
+  assert.deepEqual(largestPaintReasons([app], { serverPage: false, served: true }), ["the server's words were served but stayed hidden, so the largest paint is the app's h1 at 814 ms"])
+  assert.deepEqual(largestPaintReasons([server], { serverPage: true, served: true }), [])
   const cli = readFileSync(join(repo, 'scripts/boot-tbt-budget.mjs'), 'utf8')
+  assert.match(cli, /window\.__boot\.served = Boolean\(words\)/)
+  assert.match(cli, /largestPaintReasons\(seen\.paints, \{ serverPage: seen\.serverPage, served: seen\.served \}\)/)
   assert.match(cli, /observe\(\{ type: 'largest-contentful-paint', buffered: true \}\)/)
   assert.match(cli, /from: el\?\.closest\?\.\('#sb-ssr,#sb-new'\) \? 'server' : 'app'/)
   assert.match(cli, /const paint = \[\.\.\.new Set\(runs\.flatMap\(\(r\) => r\.paint\)\)\]\n\s+if \(paint\.length\) reasons\.push\(\.\.\.paint\)/, 'any run whose largest paint is the app\'s fails the page')
