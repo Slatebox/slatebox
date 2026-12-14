@@ -12,6 +12,8 @@
 //     is run again by the next build;
 //   - a migration with no flag keeps looking for work at each build, by an index (server/indexes): slate-style-001
 //     reads styled decks not worn yet, and new ones still come from older clients publishing.
+//   - a step that reads or writes a whole collection paces itself (common/paced.mjs: a pause after every batch and a
+//     progress line), so a backfill never holds the one mongod in a tight loop while the app serves people.
 
 /** The library move's done flag (its first run, 2026-11, wrote it under this _id). */
 export const LIBRARY_MIGRATION = 'library-migration-2026-11'

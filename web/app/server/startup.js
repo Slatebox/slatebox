@@ -599,7 +599,8 @@ Meteor.startup(async () => {
       })
     }
 
-    if ((await IconPacks.find().countAsync()) > 0) {
+    // any icon pack at all: one row read by _id, never a count of every pack
+    if (await IconPacks.findOneAsync({}, { fields: { _id: 1 } })) {
       const iconPacks = IconPacks.rawCollection()
       const iconPackIndices = await listIndexesOrEmpty(iconPacks)
       const anyIconPackTextIndices = iconPackIndices.some(
