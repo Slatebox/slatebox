@@ -306,7 +306,8 @@ onPageLoad(async (sink) => {
     const view = await courseShells.read(playSlug, requestSearch(sink.request, urlPath)).catch((error) => { console.error('[course-shell]', error?.message); return null })
     if (view) {
       sink.appendToHead(courseShellHead(view))
-      sink.appendToBody(courseShellHtml(view))
+      // (the slug: the shell's Close goes back to the course's page, as the player's does)
+      sink.appendToBody(courseShellHtml({ ...view, slug: playSlug }))
       // the player's own title (CoursePlayer sets the same once enrolled)
       if (sink.request) pageTitles.set(sink.request, `${view.title} · Slatebox Learn`)
     }

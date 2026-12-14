@@ -22,11 +22,19 @@
 // Only a published course item's served version (the startup's read), and only what anyone who opens the course sees on
 // its first stop: each note's place, words, shape and colors, never an answer, a key or a learner's record.
 //
+// The hand-off is still (r7 TEST walk 2026-12-14: on a phone the words moved about 29 px and the card about 33 px as the
+// player took over): the shell's bar is the player's bar (CourseBar.jsx) row for row, the guest line and Close included,
+// so the shell frames the stop under a bar as tall as the one the player measures; and its words are set at the
+// engine's own size (textBias 1 here: a note's words wrap and stand where the engine's will, and the server's line boxes,
+// a little taller than the engine's glyphs, keep the largest paint the server's).
+//
 // MIT, runs without Meteor: server/startup.js reads the course and appends courseShellHtml(...) to the body.
 import { SHELL_BOARD, drawnSlate, esc, linesHtml, noteHtml } from './canvas-shell-board.mjs'
 import { quickTour, asksQuick, QUICK_WORDS } from '../../imports/api/common/learn/course-quick.mjs'
 import { openingFirst, QUICK_MINUTES } from '../../imports/api/common/learn/course-opening.mjs'
-import { askedStart, eraPalette } from '../../imports/api/common/learn/course-play.mjs'
+import { askedStart, courseSignupPath, eraPalette } from '../../imports/api/common/learn/course-play.mjs'
+import { courseBarModel } from '../../imports/api/common/learn/course-bar.mjs'
+import { GUEST_BAR_WORDS } from '../../imports/api/common/learn/course-start.mjs'
 import { isGraded } from '../../imports/api/common/learn/component-taking.mjs'
 import { phoneSlate, PHONE_MAX_WIDTH } from '../../imports/api/common/learn/course-phone-play.mjs'
 import { placeWords } from '../../imports/api/common/learn/course-opening.mjs'
@@ -48,14 +56,34 @@ export const COURSE_FRAME = Object.freeze({
   fill: 0.86, // stepTarget's default fill
   maxScale: 8,
   stripRoom: 58, // CourseSlatePlayer topFor: a graded stop's docked strip (STRIP_ROOM 72 - STRIP_TUCK 22 + 8)
-  bar: 112, // the course bar's own height, at least (crumb row, track, place line; 120-160 measured)
+  bar: 140, // the course bar's own height, at least (crumb row, track, place line, guest line; 144-152 measured)
   matte: 16, // the matte's room around the stop (learnMode.mjs matteRect)
 })
 
-/** What the shell carries at most (the first stop is a handful of notes; a stop box over a crowd stays bounded). */
-export const COURSE_SHELL = Object.freeze({ ...SHELL_BOARD, maxNotes: 60, margin: 0.06 })
-
 const SLUG = /^[a-z0-9][a-z0-9-]{0,120}$/i
+
+/** What the shell carries at most (the first stop is a handful of notes; a stop box over a crowd stays bounded). */
+export const COURSE_SHELL = Object.freeze({ ...SHELL_BOARD, maxNotes: 60, margin: 0.06, textBias: 1.02 })
+
+/** What the shell's Close says, as the player's (CourseBar.jsx closeLabel). */
+export const COURSE_SHELL_CLOSE = 'Leave the course (your place is kept)'
+/** Where the shell's Close goes: the course's page, as the player's Close does (CoursePlayer.jsx onClose). */
+export const courseShellClosePath = (slug) => (typeof slug === 'string' && SLUG.test(slug) ? `/library/${slug}` : '/library')
+
+/**
+ * The course bar as the player draws it for this visitor at stop `index` (course-bar.mjs courseBarModel, as useCourseBar
+ * builds it): the crumb, one segment per stop in its era's color (the current one lit), the place line. A visitor with no
+ * session becomes a guest as the player opens (CoursePlayer.jsx), so the guest line is under it.
+ */
+export function courseShellBar({ title, tour, script, index, quick, minutes }) {
+  const model = courseBarModel({ title: quick ? `${QUICK_WORDS.title} · ${title}` : title, eras: script?.eras || [], tour, index, reached: index, minutes: quick ? QUICK_MINUTES : minutes, grouped: quick })
+  return {
+    crumb: model.crumb,
+    segments: model.segments.map((s) => ({ color: s.color, on: s.state === 'current' })),
+    line: model.line,
+  }
+}
+
 /** The item's slug when a path (no query, no trailing slash) is a library item's player, else null. */
 export function courseShellSlug(pathname) {
   const m = /^\/library\/([^/]+)\/play$/.exec(String(pathname ?? ''))
@@ -173,6 +201,7 @@ export function courseShellView({ title, minutes = null, tour, script, slate, bo
     ...base,
     stopId: stop.id,
     line: courseShellLine({ tour: start.tour, index: start.index, quick: start.quick, minutes }),
+    bar: courseShellBar({ title: name, tour: start.tour, script, index: start.index, quick: start.quick, minutes }),
     era: script?.eras?.find((e) => e.id === stop.era)?.title || null,
     fill: Number(stop.camera?.fill) > 0 ? Number(stop.camera.fill) : COURSE_FRAME.fill,
     extra,
@@ -199,6 +228,14 @@ export function courseShellFit(view, area, { fill, extra = 0, bar = COURSE_FRAME
   const cy = b.y + b.height / 2
   return { scale, x: view.w / 2 - cx * scale, y: view.h / 2 + (top - COURSE_FRAME.bottom) / 2 - cy * scale }
 }
+
+// the bar's faces, as CourseBar.jsx sets them (course-bar.mjs barFaces): the course's mono, the app's UI face
+const MONO = 'ui-monospace,SFMono-Regular,Menlo,monospace'
+const UI = '"Manrope",system-ui,sans-serif'
+// the app's face (muiThemes.js: Manrope), the file the app loads for itself: the guest line wraps where the player's does
+const UI_FACE = Object.freeze({ name: 'sb-cf-manrope', url: '/fonts/manrope/manrope-latin-wght-normal.woff2', weight: '200 800' })
+// the player's Close icon (@mui/icons-material Close)
+const CLOSE_PATH = 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z'
 
 const color = (value, fallback) => (typeof value === 'string' && /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]{3,20})$/i.test(value.trim()) ? value.trim() : fallback)
 
@@ -244,6 +281,7 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
   const muted = color(p.muted, ink)
   const ground = color(view.background, bg)
   const faces = new Map()
+  if (view.wide || view.phone) faces.set(UI_FACE.name, UI_FACE)
   const wide = view.wide ? { ...view.wide, notes: withFaces(view.wide.notes, faces) } : null
   const phone = view.phone ? { ...view.phone, notes: withFaces(view.phone.notes, faces) } : null
   const drawn = Boolean(wide || phone)
@@ -252,12 +290,26 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
   const style = '<style>' + faceCss
     + `#${id}{position:fixed;inset:0;z-index:2;overflow:hidden;background:${bg};color:${ink};font:16px/1.5 system-ui,sans-serif}`
     + `html.sb-drawn #${id}{display:none}`
-    + `#${id} .sb-cbar{position:absolute;top:0;left:0;right:0;z-index:3;box-sizing:border-box;padding:12px 16px 20px;display:grid;gap:8px;background:linear-gradient(180deg,${bg} 0%,${bg} 76%,transparent 100%)}`
+    // the bar: CourseBar.jsx row for row (padding, gaps, the 40 px Close, the 8 px track, the place and guest lines)
+    + `#${id} .sb-cbar{position:absolute;top:0;left:0;right:0;z-index:3;box-sizing:border-box;padding:12px 16px 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:linear-gradient(180deg,${bg} 0%,${bg} 76%,transparent 100%)}`
     + `@media (min-width:900px){#${id} .sb-cbar{padding:16px 32px 28px}}`
-    + `#${id} .sb-ccrumb{margin:0;height:40px;font:12px/40px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
+    + `#${id} .sb-crow{display:flex;align-items:center;gap:16px;min-width:0;height:40px}`
+    + `#${id} .sb-ccrumb{margin:0;flex:1;min-width:0;font:12px/1.5 ${MONO};letter-spacing:.16em;text-transform:uppercase;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
     + `#${id} .sb-ccrumb b{font-weight:400;color:${accent}}`
-    + `#${id} .sb-ctrack{height:5px;border-radius:99px;background:${accent};opacity:.22}`
-    + `#${id} .sb-cline{margin:0;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;color:${ink}}`
+    + `#${id} .sb-cclose{flex:none;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:40px;height:40px;padding:8px;border-radius:50%;color:${ink}}`
+    + `#${id} .sb-cclose:focus-visible{outline:3px solid ${accent}}`
+    + `#${id} .sb-cclose svg{width:24px;height:24px;fill:currentColor}`
+    // a touch phone: the theme's 44 px buttons (muiThemes.js PHONE_TAP), so the crumb row is 44 tall there
+    + `@media (pointer:coarse) and (max-width:599.95px){#${id} .sb-crow{height:44px}#${id} .sb-cclose{width:44px;height:44px}}`
+    + `#${id} .sb-ctrack{display:flex;gap:2px;align-items:center;min-height:8px}`
+    + `@media (min-width:900px){#${id} .sb-ctrack{gap:3px}}`
+    + `#${id} .sb-ctrack i{flex:1;min-width:0;height:5px;border-radius:99px;opacity:.22}`
+    + `#${id} .sb-ctrack i.on{height:8px;opacity:1}`
+    + `#${id} .sb-cline{margin:0;font:12px/1.5 ${MONO};letter-spacing:.06em;color:${ink}}`
+    // (one line, whatever face is loaded when the script measures the bar: it frames the stop under it before the face
+    // has come, and the player's line holds on one line at a phone's 390 too)
+    + `#${id} .sb-cguest{margin:0;font:13px/1.4 ${UI_FACE.name},${UI};color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
+    + `#${id} .sb-cguest a{color:${accent};font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}`
     + `#${id} .sb-cstage{position:absolute;inset:0;overflow:hidden;background:${ground}}`
     + `#${id} .sb-cw{position:absolute;left:0;top:0;transform-origin:0 0}`
     + `#${id} .sb-cmatte{position:absolute;z-index:2;pointer-events:none;border-radius:18px;box-shadow:0 0 0 200vmax ${bg}}`
@@ -265,13 +317,29 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
     + `#${id} .sb-n{position:absolute;box-sizing:border-box;display:flex;padding:7px 5px;isolation:isolate;transform-origin:50% 50%}`
     + `#${id} .sb-n>i{position:absolute;inset:0;z-index:-1;box-sizing:border-box}`
     + `#${id} .sb-n>span{position:relative;flex:none;line-height:1.3;white-space:pre-line;overflow-wrap:anywhere}`
+    // words set to the note's top: the engine hangs the first line from the top (dominant-baseline hanging, Node.ts),
+    // which stands about a fifth of the size higher than a CSS line box's words (measured 0.21-0.24 em, 26 to 46 px)
+    + `#${id} .sb-n[style*="align-items:flex-start"]>span{margin-top:-.21em}`
     + `#${id} .sb-ctitle{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}`
     + `#${id} .sb-ctitle p{margin:0;font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em;text-transform:uppercase;color:${accent}}`
     + `#${id} .sb-ctitle h1{margin:0;max-width:20ch;font-size:clamp(32px,8vw,60px);font-weight:700;line-height:1.08;letter-spacing:-.01em;overflow-wrap:anywhere}`
-    + `#${id}.sb-only .sb-cstage,#${id}.sb-only .sb-cline{display:none}#${id}.sb-only .sb-ctitle{display:flex}`
+    + `#${id}.sb-only .sb-cstage,#${id}.sb-only .sb-cline,#${id}.sb-only .sb-cguest{display:none}#${id}.sb-only .sb-ctrack i.on{height:5px;opacity:.22}#${id}.sb-only .sb-ctitle{display:flex}`
     + '</style>'
-  const crumb = `${esc(view.kicker ? `${view.kicker} · ${view.title}` : view.title)}${view.era ? `<b> · ${esc(view.era)}</b>` : ''}`
-  const bar = `<div class="sb-cbar" aria-hidden="true"><p class="sb-ccrumb">${crumb}</p><div class="sb-ctrack"></div>${view.line ? `<p class="sb-cline">${esc(view.line)}</p>` : ''}</div>`
+  // the crumb as the player's bar says it (the course, the era, the stop), else the course and its era
+  const said = view.bar?.crumb
+  const crumb = said
+    ? `${esc(said.course)}${said.era ? `<b> · ${esc(said.era)}</b>` : ''}${said.stop ? `<b> · ${esc(said.stop)}</b>` : ''}`
+    : `${esc(view.kicker ? `${view.kicker} · ${view.title}` : view.title)}${view.era ? `<b> · ${esc(view.era)}</b>` : ''}`
+  const segments = Array.isArray(view.bar?.segments) && view.bar.segments.length
+    ? view.bar.segments.map((s) => `<i${s.on ? ' class="on"' : ''} style="background:${color(s.color, accent)}"></i>`).join('')
+    : `<i style="background:${accent}"></i>`
+  const close = `<a class="sb-cclose" href="${esc(courseShellClosePath(view.slug))}" aria-label="${esc(COURSE_SHELL_CLOSE)}" data-course-shell-close=""><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${CLOSE_PATH}"/></svg></a>`
+  // the guest line the player's bar carries for a visitor (the shell shows only to someone with no session); the stage
+  // and its lines are hidden for the title alone, and so is it
+  const guest = drawn ? `<p class="sb-cguest">${esc(GUEST_BAR_WORDS.line)} <a href="${esc(courseSignupPath(view.slug, view.stopId))}">${esc(GUEST_BAR_WORDS.action)}</a></p>` : ''
+  const line = view.bar?.line || view.line
+  const bar = `<header class="sb-cbar"><div class="sb-crow"><p class="sb-ccrumb" aria-hidden="true">${crumb}</p>${close}</div>`
+    + `<div class="sb-ctrack" aria-hidden="true">${segments}</div>${line ? `<p class="sb-cline" aria-hidden="true">${esc(line)}</p>` : ''}${guest}</header>`
   const stage = drawn
     ? `<div class="sb-cstage" aria-hidden="true">${areaHtml(wide, 'sb-d')}${areaHtml(phone, 'sb-p')}<i class="sb-cmatte"></i></div>`
     : ''
@@ -292,7 +360,7 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
     + `var room=Math.max(1,H-top-${frame.bottom}),k=Math.min(W*f/Math.max(1,b[2]),room*f/Math.max(1,b[3]),${frame.maxScale});`
     + `var x=W/2-(b[0]+b[2]/2)*k,y=H/2+(top-${frame.bottom})/2-(b[1]+b[3]/2)*k;`
     + 'a.style.transform="translate("+x+"px,"+y+"px) scale("+k+")";'
-    + `var m=s.querySelector(".sb-cmatte"),q=${frame.matte};m.style.left=(x+b[0]*k-q)+"px";m.style.top=(y+b[1]*k-q)+"px";m.style.width=(b[2]*k+2*q)+"px";m.style.height=(b[3]*k+2*q)+"px"`
+    + `var m=s.querySelector(".sb-cmatte"),q=${frame.matte};var l=Math.max(0,x+b[0]*k-q),t=Math.max(0,y+b[1]*k-q),r=Math.min(W,x+(b[0]+b[2])*k+q),u=Math.min(H,y+(b[1]+b[3])*k+q);m.style.left=l+"px";m.style.top=t+"px";m.style.width=(r-l)+"px";m.style.height=(u-t)+"px"`
     + '}catch(e){}})()'
   return `${style}<main id="${id}" aria-labelledby="sb-course-title"${drawn ? '' : ' class="sb-only"'}>${stage}${bar}${titleBlock}</main><script>${fit}</script>`
 }

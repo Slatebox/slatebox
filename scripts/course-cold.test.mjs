@@ -96,12 +96,13 @@ test('the shell draws only the first stop\'s notes, framed on its box, words set
     assert.ok(x < stop.box.x + stop.box.width * 1.1 && x + note.w > stop.box.x - stop.box.width * 0.1, `note at ${x}`)
     assert.ok(y < stop.box.y + stop.box.height * 1.1 && y + note.h > stop.box.y - stop.box.height * 0.1, `note at ${y}`)
   }
-  // the prompt's words, set TEXT_BIAS larger than the note's own size (the engine's paint is never strictly larger)
+  // the prompt's words, set the course shell's textBias (2%) larger than the note's own size: the engine's paint is never
+  // strictly larger, and the words stand where the engine's will (the hand-off is still: course-shell-handoff.test.mjs)
   const prompt = DOC.nodes.find((n) => n.options.id === `${stop.id}__prompt`)?.options
   assert.ok(prompt, 'the stop has its prompt note')
   const drawn = view.wide.notes.find((n) => n.text && prompt.text.startsWith(n.text.slice(0, 30)))
   assert.ok(drawn, 'its prompt is drawn')
-  assert.ok(drawn.fontSize >= prompt.fontSize * 1.05, `${drawn.fontSize} vs ${prompt.fontSize}`)
+  assert.ok(drawn.fontSize >= prompt.fontSize * 1.015 && drawn.fontSize <= prompt.fontSize * 1.03, `${drawn.fontSize} vs ${prompt.fontSize}`)
   // a phone plays the phone column (course-phone-play.mjs): the prompt where that puts it
   const phonePrompt = BOARDS.find((b) => b.stepId === stop.id)?.phone?.notes?.[`${stop.id}__prompt`]
   assert.ok(phonePrompt, 'the stop has a phone station')
@@ -137,8 +138,8 @@ test('the shell frames the stop as the player\'s camera does (the engine\'s came
     }
   }
   // the shell's guess at the bar is never more than the bar's own height (a larger guess would frame the stop smaller
-  // than the player does, and the player's paint would become the largest)
-  assert.ok(COURSE_FRAME.bar <= 120)
+  // than the player does, and the player's paint would become the largest): a guest's bar is 144 px on a phone, 152 wide
+  assert.ok(COURSE_FRAME.bar <= 144)
 })
 
 test('the shell\'s script frames the area for the window before the first paint, and shows the title alone for a session', () => {
@@ -221,7 +222,7 @@ test('the play route serves the shell before any other library page, under the p
   const startup = read('web/app/server/startup.js')
   const branch = startup.indexOf('const playSlug = courseShellSlug(pathname)')
   assert.ok(branch > 0 && branch < startup.indexOf('const librarySlug = librarySlugOf(pathname)'))
-  assert.match(startup, /sink\.appendToHead\(courseShellHead\(view\)\)\s*\n\s*sink\.appendToBody\(courseShellHtml\(view\)\)/)
+  assert.match(startup, /sink\.appendToHead\(courseShellHead\(view\)\)\s*\n(\s*\/\/.*\n)?\s*sink\.appendToBody\(courseShellHtml\(\{ \.\.\.view, slug: playSlug \}\)\)/)
   assert.match(startup, /findItem: \(slug, fields\) => LibraryItems\.findOneAsync\(\{ slug, status: 'published', kind: 'course' \}, \{ fields \}\)/)
 })
 
