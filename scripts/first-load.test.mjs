@@ -13,6 +13,7 @@ import { FROM_HOME_COOKIE, KNOWN_COOKIE, NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_S
 import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/sign-out.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn, serverItemTitle } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
+import { withPageLead } from '../web/app/server/first-load/page-lead.mjs'
 import { PAINT_BUDGET, PAINT_PATHS, SHOWN_FOR, firstPaintOf, paintBudget, paintUrls, questionShows } from './public-paint-budget.mjs'
 import { BOOT_PATHS, budgetPaths } from './boot-tbt-budget.mjs'
 import { PAINT_BY_MS, bareCanvasReasons } from './bare-canvas-paint.mjs'
@@ -773,12 +774,14 @@ test('a visitor with no session subscribes to nothing the server would answer wi
 // ---------- The first-paint budget of the public pages (scripts/public-paint-budget.mjs) ----------
 
 // The page as Meteor serves it: its stylesheet first in the head, then client/main.html's head and anything the server
-// appends; the static body, what onPageLoad appends, then the runtime config and the app's one script at the end.
-function served(appended) {
+// appends; the static body (after the server's page when it leads the body: first-load/page-lead.mjs), what onPageLoad
+// appends, then the runtime config and the app's one script at the end.
+function served(appended, lead = '') {
   const head = /<head>([\s\S]*?)<\/head>/.exec(html)[1]
-  const body = /<body>([\s\S]*?)<\/body>/.exec(html)[1]
+  const data = { body: /<body>([\s\S]*?)<\/body>/.exec(html)[1] }
+  withPageLead(data, lead)
   return '<!DOCTYPE html>\n<html>\n<head>\n<link rel="stylesheet" type="text/css" class="__meteor-css__" href="/app.css?meteor_css_resource=true">'
-    + head + '</head>\n<body>' + body + appended
+    + head + '</head>\n<body>' + data.body + appended
     + '<script type="text/javascript">__meteor_runtime_config__ = {}</script><script type="text/javascript" src="/app.js?meteor_js_resource=true"></script></body></html>'
 }
 const APP_ORIGIN = 'https://app.example'
@@ -790,20 +793,54 @@ const ENTRIES = [
 
 test('budget: the library, an item page and /courses paint their words from the HTML, over the splash, with 2 blocking requests', () => {
   const pages = {
-    item: served(itemMainHtml(ITEM, { appOrigin: APP_ORIGIN }) + SSR_SCRIPT),
-    library: served(libraryIndexMainHtml(ENTRIES, { appOrigin: APP_ORIGIN }) + SSR_SCRIPT),
-    courses: served(coursesMainHtml(ENTRIES) + SSR_SCRIPT),
+    item: served('', itemMainHtml(ITEM, { appOrigin: APP_ORIGIN }) + SSR_SCRIPT),
+    library: served('', libraryIndexMainHtml(ENTRIES, { appOrigin: APP_ORIGIN }) + SSR_SCRIPT),
+    courses: served('', coursesMainHtml(ENTRIES) + SSR_SCRIPT),
   }
   for (const [name, page] of Object.entries(pages)) {
     const paint = firstPaintOf(page)
     assert.equal(paint.lcpInHtml, true, name)
     assert.equal(paint.coversSplash, true, name)
+    assert.equal(paint.leadsBody, true, name)
     // the app's stylesheet and the fonts, nothing else: the app's script comes after the words
     assert.deepEqual(paint.blocking, ['/app.css?meteor_css_resource=true', FONTS_CSS], name)
     const verdict = paintBudget(page, { [FONTS_CSS]: 1400, '/app.css?meteor_css_resource=true': 600 })
     assert.deepEqual(verdict.problems, [], name)
     assert.ok(verdict.criticalBytesBr <= PAINT_BUDGET.criticalBytesBr, `${name}: ${verdict.criticalBytesBr} B`)
   }
+})
+
+// library item LCP (2026-12-14): PROD /library/rag-vs-fine-tuning read Lighthouse LCP 1.60 s in 5 of 5 runs (0.93 s on
+// others before): the splash's "Opening Slatebox…" painted one frame, the page's paragraph the next, and Lighthouse puts a
+// text LCP that misses the first paint's frame on a path that waits for every request before it. The words now open
+// the body, so the first frame painted is theirs.
+test('budget: the library\'s pages and /courses open the body, before the boot splash and its script', () => {
+  const lead = itemMainHtml(ITEM, { appOrigin: APP_ORIGIN }) + SSR_SCRIPT
+  const page = served('', lead)
+  assert.match(page, /<body><style>#sb-ssr\{[\s\S]*?<\/main><script>/)
+  assert.ok(page.indexOf('<main id="sb-ssr">') < page.indexOf('<div id="sb-boot"'))
+  assert.deepEqual(paintBudget(page, { [FONTS_CSS]: 1400, '/app.css?meteor_css_resource=true': 600 }).problems, [])
+  // as it was served before: appended after the static body (the splash, its inline script)
+  const after = paintBudget(served(lead), { [FONTS_CSS]: 1400, '/app.css?meteor_css_resource=true': 600 })
+  assert.equal(firstPaintOf(served(lead)).leadsBody, false)
+  assert.ok(after.problems.some((p) => /come after the boot splash or a script in the body/.test(p)), after.problems.join('; '))
+  // a script of its own in front of it fails too; /new's question (after #react-target, for its sibling rule) is not held to it
+  assert.equal(firstPaintOf(served('', '<script>x()</script>' + lead)).leadsBody, false)
+  const newPage = served(newShellHtml()).replace('</head>', `${newShellHead()}</head>`)
+  assert.equal(firstPaintOf(newPage).leadsBody, false)
+  assert.ok(!paintBudget(newPage).problems.some((p) => /come after the boot splash/.test(p)))
+  // the request's own data: the lead goes first once, nothing for no lead
+  const data = { body: '<div id="react-target"></div>' }
+  assert.equal(withPageLead(data, '<main id="sb-ssr"></main>'), true)
+  assert.equal(data.body, '<main id="sb-ssr"></main><div id="react-target"></div>')
+  assert.equal(withPageLead(data, undefined), false)
+  assert.equal(withPageLead(null, 'x'), false)
+  // the server wires it: each #sb-ssr page goes through the lead, and a boilerplate callback puts it first
+  const startup = read('server/startup.js')
+  assert.match(startup, /WebAppInternals\.registerBoilerplateDataCallback\('slatebox\/page-lead', \(request, data\) => withPageLead\(data, pageLeads\.get\(request\)\)\)/)
+  assert.match(startup, /if \(sink\.request\) pageLeads\.set\(sink\.request, html\)/)
+  assert.equal((startup.match(/leadBody\(sink, [^\n]*SSR_SCRIPT\)/g) || []).length, 3, 'the library, an item page, /courses')
+  assert.doesNotMatch(startup, /sink\.appendToBody\([^\n]*SSR_SCRIPT\)/)
 })
 
 test('budget: /new paints its question from the HTML, over the splash, its title in its own face asked for from the head', () => {

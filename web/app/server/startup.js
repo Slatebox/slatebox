@@ -20,6 +20,7 @@ import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle } fro
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
 import { isGuarded } from './link-protection/guard.mjs'
 import { courseShellHead, courseShellHtml, courseShellSlug } from './first-load/course-shell.mjs'
+import { withPageLead } from './first-load/page-lead.mjs'
 import { createCourseShellReader } from './first-load/course-shell-read.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
@@ -247,6 +248,15 @@ WebAppInternals.registerBoilerplateDataCallback('slatebox/page-title', (request,
   return true
 })
 
+// The server's own page (#sb-ssr: the library's pages, /courses) at the start of the body, before the boot splash, so the
+// first frame painted is its words (first-load/page-lead.mjs says why). server-render only appends to the body.
+const pageLeads = new WeakMap()
+WebAppInternals.registerBoilerplateDataCallback('slatebox/page-lead', (request, data) => withPageLead(data, pageLeads.get(request)))
+const leadBody = (sink, html) => {
+  if (sink.request) pageLeads.set(sink.request, html)
+  else sink.appendToBody(html)
+}
+
 onPageLoad(async (sink) => {
   const { url } = sink.request
 
@@ -286,7 +296,7 @@ onPageLoad(async (sink) => {
   if (pathname === '/library') {
     appendDefaults(sink)
     const entries = await libraryCrawlEntries().catch(() => null)
-    if (entries) sink.appendToBody(libraryIndexMainHtml(entries, { appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }) + SSR_SCRIPT)
+    if (entries) leadBody(sink, libraryIndexMainHtml(entries, { appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }) + SSR_SCRIPT)
     return
   }
 
@@ -298,7 +308,7 @@ onPageLoad(async (sink) => {
     if (sink.request) pageTitles.set(sink.request, COURSES_DOC_TITLE)
     const entries = await libraryCrawlEntries().catch(() => null)
     const main = entries ? coursesMainHtml(entries) : ''
-    if (main) sink.appendToBody(main + SSR_SCRIPT)
+    if (main) leadBody(sink, main + SSR_SCRIPT)
     return
   }
 
@@ -362,7 +372,7 @@ onPageLoad(async (sink) => {
       sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, siteSlugs, infographicsOn: libraryInfographicsHere(), coursePage, sources, outline }))
       // the same first action the app draws (a deck's Play, a course's quick run when quickFirst is on)
       const main = item ? itemMainHtml(item, { appOrigin, outline, quickFirst: quickFirst(Meteor.settings) }) : ''
-      if (main) sink.appendToBody(main + SSR_SCRIPT)
+      if (main) leadBody(sink, main + SSR_SCRIPT)
       // the document's <title> names the item too (search results, an agent's citation), the same words as its og:title
       const title = libraryItemTitle(item)
       if (title && sink.request) pageTitles.set(sink.request, title)
