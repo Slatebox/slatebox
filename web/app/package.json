@@ -121,7 +121,7 @@
     "oauth": "^0.10.0",
     "openai": "^7.69.0",
     "openid-client": "^6.9.1",
-    "opentype.js": "2.0.1",
+    "opentype.js": "2.0.2",
     "pdf-lib": "^1.17.1",
     "probe-image-size": "^7.5.0",
     "react": "^19.3.1",
