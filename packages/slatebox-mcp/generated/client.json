@@ -5870,7 +5870,7 @@
       "name": "courses.export",
       "id": "courses.export",
       "title": "Indexable courses",
-      "summary": "The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone.",
+      "summary": "The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for slatebox.com/llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -5891,11 +5891,11 @@
       "index": "courses.export({cursor?}): Indexable courses",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.courses {\n  /** Indexable courses. The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone. @scope slates:read */\n  function export_(input: {\n    cursor?: string;\n  }): Promise<{\n    courses: Array<Record<string, unknown>>;\n    total: number;\n    next?: string;\n    [key: string]: unknown;\n  }>;\n  export { export_ as export };\n}",
+      "dts": "declare namespace slatebox.courses {\n  /** Indexable courses. The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for slatebox.com/llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone. @scope slates:read */\n  function export_(input: {\n    cursor?: string;\n  }): Promise<{\n    courses: Array<Record<string, unknown>>;\n    total: number;\n    next?: string;\n    [key: string]: unknown;\n  }>;\n  export { export_ as export };\n}",
       "tool": {
         "name": "export_indexable_courses",
         "title": "Export indexable courses",
-        "description": "Read every public course search engines and agents may list, with its address, minutes, topic and a one-line summary, 200 a page.\n\nThe public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone.",
+        "description": "Read every public course search engines and agents may list, with its address, minutes, topic and a one-line summary, 200 a page.\n\nThe public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for slatebox.com/llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone.",
         "inputSchema": {
           "type": "object",
           "properties": {

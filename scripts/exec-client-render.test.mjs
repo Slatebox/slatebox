@@ -10,7 +10,7 @@ import { createRegistry, defineAction } from "../web/app/server/actions/registry
 import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { boundActions, NEVER_BOUND } from "../web/app/server/actions/exec-binding.mjs";
 import {
-  buildClientManifest, compactLine, describeClient, wantsInstance, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
+  ALWAYS_NAMED, bigLine, buildClientManifest, compactLine, describeClient, wantsInstance, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
   renderDeclarations, renderExecTool, renderPrelude, RESERVED_WORDS, TOOL_ONLY_TOOLSETS, wrapScript,
 } from "../web/app/server/actions/client-render.mjs";
 import { AREA_PURPOSES } from "../web/app/server/actions/agent-surface.mjs";
@@ -182,14 +182,20 @@ test("the exec description stays within 3,500 characters and sends the rest to d
   // Restated (AI control S2): the admin toolset's methods are in describe instead (spec 4), never in the description.
   // Restated (send feedback): a tool-only toolset's methods (TOOL_ONLY_TOOLSETS: feedback.send) are typed tools and in
   // describe, never lines of the description: an agent calls send_feedback on its own, never inside a canvas script.
-  const offDescription = (m) => m.toolset === "admin" || TOOL_ONLY_TOOLSETS.includes(m.toolset);
+  // Restated (agent surface 2026-12-14): trash and exports (ALWAYS_NAMED) are tool-only but always named in one line, and
+  // a folded namespace may fold further to its count and the describe call that lists it (bigLine).
+  const namespaceOf = (name) => name.slice(0, name.lastIndexOf("."));
+  const alwaysNamed = (m) => m.toolset !== "admin" && ALWAYS_NAMED.includes(namespaceOf(m.name));
+  const offDescription = (m) => !alwaysNamed(m) && (m.toolset === "admin" || TOOL_ONLY_TOOLSETS.includes(m.toolset));
   const listed = manifest.methods.filter((m) => !offDescription(m));
+  const lines = tool.exec.description.split("\n");
   for (const method of manifest.methods) {
-    const namespace = method.name.slice(0, method.name.lastIndexOf("."));
-    const names = listed.filter((m) => m.name.slice(0, m.name.lastIndexOf(".")) === namespace).map((m) => m.name);
+    const namespace = namespaceOf(method.name);
+    const names = listed.filter((m) => namespaceOf(m.name) === namespace).map((m) => m.name);
     if (TOOL_ONLY_TOOLSETS.includes(method.toolset)) assert.ok(tool.typed.some((typed) => typed.method === method.name), `${method.name} is a typed tool`);
     if (offDescription(method)) assert.ok(!tool.exec.description.includes(method.index) && !names.length, method.name);
-    else assert.ok(tool.exec.description.includes(method.index) || tool.exec.description.includes(compactLine(namespace, names)), method.name);
+    else if (alwaysNamed(method)) assert.ok(lines.includes(compactLine(namespace, names)), method.name);
+    else assert.ok(tool.exec.description.includes(method.index) || lines.includes(compactLine(namespace, names)) || lines.includes(bigLine(namespace, names.length)), method.name);
   }
   for (const method of manifest.methods.filter((m) => m.name.startsWith("slates."))) assert.ok(tool.exec.description.includes(method.index), method.name);
   assert.match(tool.exec.description, /confirmation_required/);

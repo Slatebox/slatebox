@@ -773,3 +773,32 @@ test("the server card's serverInfo.version is the slatebox-mcp package version, 
   const { ARTIFACTS } = await import("./release.mjs");
   assert.ok(ARTIFACTS["slatebox-mcp"].versionFiles.some((vf) => vf.file === "web/app/server/mcp/mcp-release.json" && JSON.stringify(vf.keys) === '[["version"]]'));
 });
+
+// Agent surface audit 2026-12-14: the repository README said the default tool list cost "about 2k tokens"; it is
+// about four times that. Measured here (characters over 4, about a token each), and every place that states the
+// figure stays within a quarter of it: the root README, the slatebox-mcp README and the Put an agent on your canvas
+// course fact that slatebox.com/llms/courses.txt carries (ag-f24).
+test("the token figures the READMEs and the llms course fact state are within 25% of what tools/list measures", async () => {
+  const tools = renderExecTool(buildClientManifest(createAppRegistry()));
+  const tokens = (list) => JSON.stringify({ tools: list }).length / 4;
+  const core = tokens(listedTools(tools, { typed: "core" }));
+  const all = tokens(listedTools(tools, { typed: "all" }));
+  const near = (said, measured, where) =>
+    assert.ok(Math.abs(said - measured) <= 0.25 * measured, `${where}: says about ${said} tokens, tools/list measures ${Math.round(measured)}`);
+  const number = (text) => Number(text.replace(/,/g, "").replace(/k$/i, "000"));
+  const root = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  const rootSays = root.match(/tool list to about ([\d,]+k?) tokens instead of about ([\d,]+k?) for every action/);
+  assert.ok(rootSays, "README.md states the default and the full list's tokens");
+  near(number(rootSays[1]), core, "README.md default");
+  near(number(rootSays[2]), all, "README.md every tool");
+  const pkg = await readFile(new URL("../packages/slatebox-mcp/README.md", import.meta.url), "utf8");
+  const pkgSays = pkg.match(/about ([\d,]+) tokens of its context before the person types a word, against about ([\d,]+) for this list/);
+  assert.ok(pkgSays, "slatebox-mcp README states both figures");
+  near(number(pkgSays[1]), all, "slatebox-mcp README every tool");
+  near(number(pkgSays[2]), core, "slatebox-mcp README default");
+  const course = await readFile(new URL("../web/app/imports/api/common/learn/library-courses/agents-on-your-canvas.mjs", import.meta.url), "utf8");
+  const fact = course.split("\n").find((line) => line.includes("id: 'ag-f24'"))?.match(/about ([\d,]+) tokens.*?about ([\d,]+)\./);
+  assert.ok(fact, "the ag-f24 fact states both figures");
+  near(number(fact[1]), all, "course fact ag-f24 every tool");
+  near(number(fact[2]), core, "course fact ag-f24 default");
+});

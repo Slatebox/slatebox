@@ -24,6 +24,9 @@ import { llmsLibrary, mountSeo } from './seo/meteor'
 import { madeWith } from './made-with/meteor'
 import { MADE_WITH_STRIP_PX, MADE_WITH_STRIP_STYLE, madeWithStripHtml } from '../imports/api/common/made-with.mjs'
 import { mountScimRoutes } from './scim/meteor'
+// X-Robots-Tag: noindex on app pages that are not content, and a 404 (with a noindex tag) for an address no client
+// route serves, set as the app's page is sent (server/seo/noindex-routes.mjs).
+import './seo/noindex-meteor'
 
 // /.well-known/apple-app-site-association and assetlinks.json: links and sign-ins for the Slatebox
 // viewer app (settings.mobile), 404 JSON until it is set up; ahead of the app's page.

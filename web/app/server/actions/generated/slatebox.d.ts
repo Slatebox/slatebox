@@ -2699,7 +2699,7 @@ declare namespace slatebox.courses {
 }
 
 declare namespace slatebox.courses {
-  /** Indexable courses. The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone. @scope slates:read */
+  /** Indexable courses. The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for slatebox.com/llms/courses.txt. What the site's sitemap, llms list and topic pages are built from. Open to anyone. @scope slates:read */
   function export_(input: {
     cursor?: string;
   }): Promise<{

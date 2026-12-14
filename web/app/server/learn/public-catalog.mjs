@@ -280,7 +280,7 @@ export function createPublicCatalog({
     },
 
     /**
-     * courses.export: what the site's sitemap, /llms/courses.txt and topic pages are built from: indexable courses only,
+     * courses.export: what the site's sitemap, slatebox.com/llms/courses.txt and topic pages are built from: indexable courses only,
      * 200 a page, oldest first, each with its canonical address and its llms line.
      */
     async exportPage(_principal, input = {}) {

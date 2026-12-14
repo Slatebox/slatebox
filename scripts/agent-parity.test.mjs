@@ -13,7 +13,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
-import { buildClientManifest, compactLine, renderExecTool, DESCRIPTION_BUDGET, KEEP_WHOLE, TOOL_ONLY_TOOLSETS } from "../web/app/server/actions/client-render.mjs";
+import { ALWAYS_NAMED, bigLine, buildClientManifest, compactLine, execDescription, renderExecTool, DESCRIPTION_BUDGET, KEEP_WHOLE, TOOL_ONLY_TOOLSETS } from "../web/app/server/actions/client-render.mjs";
 import { buildOpenApi } from "../web/app/server/actions/openapi.mjs";
 import { slateListSelector, slateListEntry } from "../web/app/server/actions/slate-list.mjs";
 import { createGate } from "../web/app/server/exec/gate.mjs";
@@ -109,12 +109,22 @@ test("every action a token may call is on every surface: an HTTP route in OpenAP
   // the largest namespaces first and never the slates methods; every other method keeps its whole index line.
   // Restated (AI control S2): the admin toolset's methods are in describe instead, never in the description.
   // Restated (send feedback): so are a tool-only toolset's (TOOL_ONLY_TOOLSETS: feedback.send), which keep their typed tool.
+  // Restated (agent surface 2026-12-14): trash and exports (ALWAYS_NAMED) are tool-only but always named in one line, and
+  // a folded namespace may fold further to its count and the describe call that lists it (bigLine), still named.
   const description = tools.exec.description;
   const namespaceOf = (name) => name.slice(0, name.lastIndexOf("."));
-  const offDescription = (method) => method.toolset === "admin" || TOOL_ONLY_TOOLSETS.includes(method.toolset);
+  const alwaysNamed = (method) => method.toolset !== "admin" && ALWAYS_NAMED.includes(namespaceOf(method.name));
+  const offDescription = (method) => !alwaysNamed(method) && (method.toolset === "admin" || TOOL_ONLY_TOOLSETS.includes(method.toolset));
   const listed = manifest.methods.filter((method) => !offDescription(method));
-  const compacted = new Set(listed.map((m) => namespaceOf(m.name)).filter((namespace) =>
-    description.includes(compactLine(namespace, listed.filter((m) => namespaceOf(m.name) === namespace).map((m) => m.name)))));
+  const lines = description.split("\n");
+  const compacted = new Set(listed.map((m) => namespaceOf(m.name)).filter((namespace) => {
+    const own = listed.filter((m) => namespaceOf(m.name) === namespace);
+    return lines.includes(compactLine(namespace, own.map((m) => m.name))) || lines.includes(bigLine(namespace, own.length));
+  }));
+  for (const namespace of ALWAYS_NAMED) {
+    const own = listed.filter((m) => namespaceOf(m.name) === namespace).map((m) => m.name);
+    assert.ok(own.length && lines.includes(compactLine(namespace, own)), namespace + " is named in one line");
+  }
   for (const method of manifest.methods) {
     if (offDescription(method)) assert.ok(!description.includes(method.index) && !description.includes(method.name + ")") && !compacted.has(namespaceOf(method.name)), method.name);
     else assert.ok(description.includes(method.index) || compacted.has(namespaceOf(method.name)), method.name);
@@ -123,6 +133,52 @@ test("every action a token may call is on every surface: an HTTP route in OpenAP
   for (const namespace of KEEP_WHOLE) assert.equal(compacted.has(namespace), false, namespace + " keeps its whole lines");
   assert.ok(!description.includes(" more in describe"), "no method is left out");
   assert.ok(description.length <= DESCRIPTION_BUDGET);
+});
+
+// Agent surface audit 2026-12-14 (C1): PROD registers the enterprise actions too, and its 32 recipes.* methods (more than
+// COMPACT_MAX, so never folded into braces) filled the budget with whole lines; the alphabetical tail was cut, so the
+// hosted exec description named no slates, shapes or trash method and folded presentations. The case above builds the
+// open-source registry only, so it passed. This one builds the registry the way the hosted server does.
+test("with the enterprise actions, the exec description keeps slates, shapes and presentations whole, names trash and exports, and fits", async () => {
+  await import("./enterprise-resolve.mjs");
+  const { fullRegistry } = await import("./advertised-surface.mjs");
+  const manifest = buildClientManifest(fullRegistry("cloud"));
+  assert.ok(manifest.methods.filter((m) => m.name.startsWith("recipes.") && m.name.split(".").length === 2).length > 24, "recipes is above COMPACT_MAX");
+  const description = renderExecTool(manifest).exec.description;
+  assert.ok(description.length <= DESCRIPTION_BUDGET, String(description.length));
+  for (const marker of ["slates.applyOperations(", "slates.importMermaid(", "slates.get(", "shapes.apply(", "presentations.create(", "trash.", "exports."])
+    assert.ok(description.includes(marker), marker);
+  for (const namespace of KEEP_WHOLE) assert.ok(!description.includes(namespace + ".{"), namespace + " is not folded");
+  const namespaceOf = (name) => name.slice(0, name.lastIndexOf("."));
+  const listed = manifest.methods.filter((m) => m.toolset !== "admin" && !TOOL_ONLY_TOOLSETS.includes(m.toolset));
+  // every KEEP_WHOLE method has its whole line: none of them is left to "more in describe"
+  for (const method of listed.filter((m) => KEEP_WHOLE.includes(namespaceOf(m.name)))) assert.ok(description.includes(method.index), method.name);
+  // the KEEP_WHOLE areas come first, then trash and exports, so a cut reaches only the alphabetical rest
+  const lines = description.split("\n").slice(1);
+  const whole = listed.filter((m) => KEEP_WHOLE.includes(namespaceOf(m.name)));
+  const order = [...KEEP_WHOLE].flatMap((namespace) => whole.filter((m) => namespaceOf(m.name) === namespace).map((m) => m.index));
+  assert.deepEqual(lines.slice(0, order.length), order);
+  assert.deepEqual(lines.slice(order.length, order.length + 2).map((line) => line.slice(0, line.indexOf(".{"))), ["trash", "exports"]);
+  // a namespace above COMPACT_MAX never spends the budget on whole lines
+  assert.ok(!lines.some((line) => line.startsWith("recipes.activate(")), "recipes folds");
+  // a tighter budget still cuts only the tail
+  const tight = execDescription(manifest, 3200);
+  assert.ok(tight.length <= 3200);
+  for (const marker of ["slates.applyOperations(", "shapes.apply(", "presentations.setStyle(", "trash.{", "exports.{"]) assert.ok(tight.includes(marker), marker);
+});
+
+// Agent surface audit 2026-12-14 (C6) asked to drop import_mermaid's destructiveHint because drawing only adds. It has a
+// mode that deletes: sync reads a diagram back onto its slate and removes the notes and lines it dropped. The hint
+// follows that mode: destructive while sync exists, and create_slate (which only makes a new slate) stays additive.
+test("import_mermaid is destructive only because sync deletes; create_slate stays additive", () => {
+  const registry = createAppRegistry();
+  const mermaid = registry.get("slates.importMermaid");
+  const syncs = Boolean(mermaid.input?.properties?.sync) && Boolean(mermaid.output?.properties?.deleted);
+  const typed = new Map(renderExecTool(buildClientManifest(registry)).typed.map((tool) => [tool.name, tool]));
+  assert.equal(typed.get("import_mermaid").annotations.destructiveHint, syncs, "import_mermaid's destructiveHint follows its sync mode");
+  assert.equal(syncs, true, "sync still deletes; if it goes, import_mermaid is additive and its hint drops");
+  assert.equal(typed.get("create_slate").annotations.destructiveHint, false);
+  assert.equal(typed.get("create_slate").annotations.readOnlyHint, false);
 });
 
 test("the parity actions are declared on the token surfaces with the app's scopes", () => {

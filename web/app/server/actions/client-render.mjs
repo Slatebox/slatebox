@@ -495,9 +495,11 @@ export function renderDeclarations(manifest) {
 
 // The exec description: the rules, then one line per method, within the budget. When every line
 // does not fit, the namespace with the most methods is named in one line instead (its methods by
-// name, their inputs from describe), then the next, so every method stays named; a namespace of
-// more than COMPACT_MAX methods is never compacted. Lines that still do not fit collapse into one
-// line that sends the agent to describe.
+// name, their inputs from describe), then the next, so every method stays named. A namespace of
+// more than COMPACT_MAX methods is too long for one line of names: it folds last, into a count
+// that sends the agent to describe (bigLine). The KEEP_WHOLE areas never fold. Lines that still
+// do not fit collapse into one line that sends the agent to describe, and that can only drop the
+// tail: the KEEP_WHOLE areas come first, then ALWAYS_NAMED, then the rest in alphabetical order.
 export const COMPACT_MAX = 24
 // The canvas methods nearly every script calls keep their full lines longest, and so do the shapes methods the in-app
 // conversation calls with them ("make these notes rockets": shapes.generate, then shapes.apply on the notes). For you's
@@ -505,25 +507,49 @@ export const COMPACT_MAX = 24
 // Presentations keep theirs too (Present from a script, scripts/create-presentation.test.mjs): the nine projects
 // methods (2026-11-27) are named in one line, and the room they took would otherwise have folded the decks.
 export const KEEP_WHOLE = Object.freeze(['slates', 'shapes', 'presentations'])
+// Agent surface audit 2026-12-14 (C1): on PROD the enterprise recipes.* methods (32, above COMPACT_MAX, so never folded)
+// filled the budget with whole lines, and the alphabetical tail (shapes, slates, trash) was cut to "and 31 more in
+// describe". The KEEP_WHOLE areas now come first, and trash (restore what a script removed) and exports (hand a person
+// the file) right after them, so a cut can only reach the alphabetical rest. Their toolsets are tool-only (safety,
+// exports), so their methods are named in one line each (compactLine), never given whole lines.
+export const ALWAYS_NAMED = Object.freeze(['trash', 'exports'])
 const namespaceOf = (name) => name.slice(0, name.lastIndexOf('.'))
+const areaOfNamespace = (namespace) => namespace.split('.')[0]
 // A folded namespace's line names its methods in braces; the head says once that their inputs are in describe (it said
 // so on each line until 2026-12-04, when the exec description's lead came to name every area in plain words).
 export const compactLine = (namespace, names) =>
   `${namespace}.{${names.map((name) => name.slice(namespace.length + 1)).join(', ')}}`
+// A namespace above COMPACT_MAX folds to its count and the describe call that lists it.
+export const bigLine = (namespace, count) => `${namespace} (${count} methods: describe({area:"${areaOfNamespace(namespace)}"}))`
+// Where a method's area renders: the KEEP_WHOLE areas in their order, then ALWAYS_NAMED, then the rest.
+const renderRank = (name) => {
+  const area = areaOfNamespace(namespaceOf(name || ''))
+  const whole = KEEP_WHOLE.indexOf(area)
+  if (whole >= 0) return whole
+  const named = ALWAYS_NAMED.indexOf(area)
+  return named >= 0 ? KEEP_WHOLE.length + named : KEEP_WHOLE.length + ALWAYS_NAMED.length
+}
 
 export function execDescription(manifest, budget = DESCRIPTION_BUDGET) {
   const head = `${EXEC_LEAD} ${manifest.rules} Methods (in braces: inputs in describe):`
-  const methods = manifest.methods.filter(inExecDescription)
-  const compacted = new Set()
+  // A stable sort keeps the manifest's alphabetical order inside each rank.
+  const named = (method) => listedForEveryone(method) && ALWAYS_NAMED.includes(namespaceOf(method.name || ''))
+  const methods = manifest.methods.filter((method) => inExecDescription(method) || named(method))
+    .map((method, index) => ({ method, index }))
+    .sort((a, b) => renderRank(a.method.name) - renderRank(b.method.name) || a.index - b.index)
+    .map(({ method }) => method)
+  const compacted = new Set(ALWAYS_NAMED.filter((namespace) => methods.some((m) => namespaceOf(m.name || '') === namespace)))
+  const counted = new Set()
   const render = () => {
     const out = []
     const done = new Set()
     for (const method of methods) {
       const namespace = namespaceOf(method.name || '')
-      if (!compacted.has(namespace)) out.push(method.index)
+      if (!compacted.has(namespace) && !counted.has(namespace)) out.push(method.index)
       else if (!done.has(namespace)) {
         done.add(namespace)
-        out.push(compactLine(namespace, methods.filter((m) => namespaceOf(m.name) === namespace).map((m) => m.name)))
+        const own = methods.filter((m) => namespaceOf(m.name) === namespace)
+        out.push(counted.has(namespace) ? bigLine(namespace, own.length) : compactLine(namespace, own.map((m) => m.name)))
       }
     }
     return out
@@ -534,19 +560,33 @@ export function execDescription(manifest, budget = DESCRIPTION_BUDGET) {
     const counts = new Map()
     for (const method of methods) {
       const namespace = namespaceOf(method.name || '')
-      if (method.name && !compacted.has(namespace)) counts.set(namespace, (counts.get(namespace) || 0) + 1)
+      if (method.name && !compacted.has(namespace) && !counted.has(namespace)) counts.set(namespace, (counts.get(namespace) || 0) + 1)
     }
-    const last = (namespace) => (KEEP_WHOLE.includes(namespace) ? 1 : 0)
+    // Brace folds first, the largest first; then a namespace above COMPACT_MAX folds to its count.
+    const rank = ([, n]) => (n > COMPACT_MAX ? 1 : 0)
     // A namespace of one method folds too when its one line is shorter than the method's own
     // (a long signature: suggestions.decide), never when it would grow (account.get).
     const shorter = (namespace) => {
       const own = methods.filter((m) => namespaceOf(m.name || '') === namespace)
       return compactLine(namespace, own.map((m) => m.name)).length < own[0].index.length
     }
-    const [next] = [...counts.entries()].filter(([namespace, n]) => (n > 1 && n <= COMPACT_MAX) || (n === 1 && !KEEP_WHOLE.includes(namespace) && shorter(namespace)))
-      .sort((a, b) => last(a[0]) - last(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0]))
-    if (!next) break
-    compacted.add(next[0])
+    const [next] = [...counts.entries()].filter(([namespace, n]) => !KEEP_WHOLE.includes(namespace) && (n > 1 || shorter(namespace)))
+      .sort((a, b) => rank(a) - rank(b) || b[1] - a[1] || a[0].localeCompare(b[0]))
+    if (!next) {
+      // Still too long: a folded namespace whose count line is shorter than its names folds to the count, the
+      // largest saving first, so the namespace stays named (the core client with trash and exports, 2026-12-14).
+      const own = (namespace) => methods.filter((m) => namespaceOf(m.name || '') === namespace)
+      const saving = (namespace) => compactLine(namespace, own(namespace).map((m) => m.name)).length - bigLine(namespace, own(namespace).length).length
+      const [fold] = [...compacted].filter((namespace) => !ALWAYS_NAMED.includes(namespace) && saving(namespace) > 0)
+        .sort((a, b) => saving(b) - saving(a) || a.localeCompare(b))
+      if (!fold) break
+      compacted.delete(fold)
+      counted.add(fold)
+      lines = render()
+      continue
+    }
+    if (next[1] > COMPACT_MAX) counted.add(next[0])
+    else compacted.add(next[0])
     lines = render()
   }
   let text = head

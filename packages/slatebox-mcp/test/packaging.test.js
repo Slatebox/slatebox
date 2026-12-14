@@ -199,3 +199,24 @@ test("the link check: 429 on every attempt is not checked, a dead link still fai
   assert.equal(verdict(429), "unchecked");
   for (const dead of [404, 410, 500, 403, "ENOTFOUND"]) assert.equal(verdict(dead), "fail", String(dead));
 });
+
+// Agent surface audit 2026-12-14 (C4): the published README said "about ten core typed tools" (it lists eleven, with
+// show_course), "six prompts" (seven, with build_course) and "26 typed slate tools" at /mcp/apps (43). The counts are
+// written from the manifest (scripts/readme-counts.mjs, run by scripts/generate-action-contract.mjs).
+test("the README's tool, prompt and /mcp/apps counts are the manifest's", async () => {
+  const { readmeFacts, renderReadme, countWord } = await import("../scripts/readme-counts.mjs");
+  const { listedTools } = await import("../../../web/app/server/actions/client-render.mjs");
+  const { DIRECTORY_TOOLS } = await import("../../../web/app/server/mcp/directory.mjs");
+  const tools = JSON.parse(await read("../generated/exec-tool.json"));
+  const facts = readmeFacts(tools, DIRECTORY_TOOLS.map((tool) => tool.name));
+  assert.equal(renderReadme(readme, facts), readme, "run node packages/slatebox-mcp/scripts/readme-counts.mjs");
+  const span = (name) => [...readme.matchAll(new RegExp(`<!-- gen:${name} -->([\\s\\S]*?)<!-- /gen:${name} -->`, "g"))].map((m) => m[1]);
+  // the core list is what tools/list answers by default, past exec and describe
+  const core = listedTools(tools, { typed: "core" }).slice(2).map((tool) => tool.name);
+  assert.deepEqual([...span("core-names")[0].matchAll(/`([a-z_]+)`/g)].map((m) => m[1]).sort(), [...core].sort());
+  for (const said of span("core-count")) assert.equal(said, countWord(core.length));
+  assert.equal(span("prompt-count")[0], countWord(tools.prompts.length));
+  assert.equal(span("prompt-names")[0].split(", ").length, tools.prompts.length);
+  assert.equal(span("apps-count")[0], String(DIRECTORY_TOOLS.length));
+  assert.doesNotMatch(readme, /about ten core|six prompts|26 typed slate tools/);
+});
