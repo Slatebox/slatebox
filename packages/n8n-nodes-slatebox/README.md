@@ -108,6 +108,21 @@ Mermaid reader.
 This package is not an npm workspace of the Slatebox repository (the root `package.json` excludes
 it), so its tooling never enters the app's install.
 
+### Dependency alerts
+
+Dependabot reports alerts on this folder's `package-lock.json` (in December 2026: zod, css-what,
+glob, minimatch, qs, stream-json and uuid). None of that code ships or runs in n8n:
+
+- They come in through `@n8n/node-cli` (the build and lint tooling) and the `n8n-workflow` peer
+  that npm installs here for its types. n8n pins several exactly (zod 3.25.76, qs 6.16.0,
+  stream-json 1.9.1), and the latest stable `@n8n/node-cli` (1.5.6) brings the same versions.
+- npm `overrides` cannot fix them: n8n's lint rule `no-overrides-field` rejects the field, and
+  `npm run release` runs that lint before it publishes.
+- The published package is `dist/` only, has no `dependencies`, and loads nothing but its own
+  files and `n8n-workflow`, which the user's n8n provides (`test/nodes.test.mjs` checks this).
+
+Move to a newer `@n8n/node-cli` once it pulls patched versions.
+
 ## Publishing (maintainers)
 
 n8n verifies only packages published from GitHub Actions with npm provenance. The workflow is

@@ -80,3 +80,33 @@ test('the icon outline options are svgo 4 plugin options (preset-default overrid
   const noun = optimize(svg, { multipass: true, plugins: ['preset-default', { name: 'mergePaths', params: { force: true } }] }).data
   assert.match(noun, /<svg/)
 })
+
+// Dependabot alerts #201-#203 (css-what < 8.1.0: deep selectors overflow parse() and stringify(); stringify()
+// re-emits raw delimiters). svgo 4.1 asks for css-what ^7, so web/app overrides it to ^8.1.0. css-what 8 is
+// ESM-only; svgo's CJS build require()s it, which works on Node 20.19+/22.12+ (the images run Node 26).
+test('svgo runs on the patched css-what (8.1+), which parses deeply nested selectors', () => {
+  const atLeast = (v, min) => {
+    const [a, b, c] = v.split('.').map(Number)
+    const [x, y, z] = min.split('.').map(Number)
+    return a !== x ? a > x : b !== y ? b > y : c >= z
+  }
+  const lock = JSON.parse(readFileSync(join(app, 'package-lock.json'), 'utf8'))
+  const locked = Object.entries(lock.packages).filter(([k]) => /(^|\/)node_modules\/css-what$/.test(k))
+  assert.ok(locked.length > 0, 'web/app locks css-what (through svgo)')
+  for (const [k, v] of locked) assert.ok(atLeast(v.version, '8.1.0'), `${k} is ${v.version}, needs 8.1.0 or later`)
+
+  const svgoRequire = createRequire(createRequire(join(app, 'package.json')).resolve('svgo'))
+  const cssWhatPkg = JSON.parse(readFileSync(svgoRequire.resolve('css-what/package.json'), 'utf8'))
+  assert.ok(atLeast(cssWhatPkg.version, '8.1.0'), `svgo loads css-what ${cssWhatPkg.version}`)
+  const { parse, stringify } = svgoRequire('css-what')
+  const deep = ':is('.repeat(20000) + 'rect' + ')'.repeat(20000)
+  const ast = parse(deep)
+  assert.equal(typeof stringify(ast), 'string')
+
+  // A <style> rule still inlines through css-select + css-what (svgo's inlineStyles).
+  delete globalThis.__meteor_bootstrap__
+  const { optimize } = loadFresh()
+  const out = optimize('<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:red}</style><rect class="a" width="2" height="2"/></svg>').data
+  assert.match(out, /fill:red|fill="red"|fill="#f00"/)
+  assert.doesNotMatch(out, /<style>/)
+})
