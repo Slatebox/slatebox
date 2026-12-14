@@ -655,7 +655,7 @@ test("no token answers 401 with WWW-Authenticate; a foreign Origin 403; GET 405"
   // A presented token that fails is invalid_token.
   const needed = world.registry.neededScopes();
   assert.ok(needed.includes("slates:share") && needed.includes("slates:write"), needed.join(" "));
-  assert.equal(anonymous.headers.get("www-authenticate"), 'Bearer realm="Slatebox", scope="slates:read slates:write"');
+  assert.equal(anonymous.headers.get("www-authenticate"), 'Bearer realm="Slatebox", scope="slates:read slates:write slates:share"');
   const wrong = await post({ authorization: "Bearer sbx_nope_nope" });
   assert.equal(wrong.status, 401);
   assert.match(wrong.headers.get("www-authenticate"), /^Bearer realm="Slatebox", error="invalid_token"/);

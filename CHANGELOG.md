@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **Slates your agent made are easy to share.** After an agent makes or edits a slate, it offers once to invite your
+  team (or points you to Share). On the slate, "Made by <agent> for you" stays until you share it or put it away, with
+  a big Copy edit link button and a small cheer when the link is copied. When someone joins, you see "<name> joined your
+  slate" in your notifications. New agent connections offer "Invite people to slates I own" on the consent page,
+  ticked, and you can untick it; each new link still waits for your yes.
+
 ## [2.41.1] - 2026-12-14
 
 ### Highlights

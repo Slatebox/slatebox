@@ -34,19 +34,25 @@ test("forPerson, its lines and the typed tool text match the hosted server's, ca
   for (const output of cases)
     for (const origin of [ORIGIN, null])
       for (const via of ["tool", "exec"])
-        for (const canShare of [undefined, true, false, null]) {
-          const label = JSON.stringify({ output: output.result, origin, via, canShare });
-          const o = { origin, via, ...(canShare !== undefined && { canShare }) };
+        for (const canShare of [undefined, true, false, null])
+          for (const offer of [undefined, true, false]) {
+          const label = JSON.stringify({ output: output.result, origin, via, canShare, offer });
+          const o = { origin, via, ...(canShare !== undefined && { canShare }), ...(offer !== undefined && { offer }) };
           assert.deepEqual(local.forPerson(output, o), hosted.forPerson(output, o), label);
           assert.deepEqual(local.forPersonLines(local.forPerson(output, o)), hosted.forPersonLines(hosted.forPerson(output, o)), label);
           assert.equal(local.typedToolText(tool, output, o), hosted.typedToolText(tool, output, o), label);
         }
   assert.equal(local.PERSON_LINKS_MAX, hosted.PERSON_LINKS_MAX);
+  assert.equal(local.OFFER_SAY_INVITE, hosted.OFFER_SAY_INVITE);
+  assert.equal(local.OFFER_SAY_SHARE, hosted.OFFER_SAY_SHARE);
+  assert.deepEqual(local.offeredShareIds([`${ORIGIN}/canvas/a1`, `${ORIGIN}/canvas/b2?x=1`]), hosted.offeredShareIds([`${ORIGIN}/canvas/a1`, `${ORIGIN}/canvas/b2?x=1`]));
   assert.match(local.typedToolText(tool, cases[6], { origin: ORIGIN }), /for the person \(hand them this link first\): Quick run, about 10 minutes: https:\/\/slates\.example\.org\/library\/a\/play\?run=quick/);
 });
 
 test("exec and a typed tool on the local server hand the person the link", async (t) => {
-  const exec = async () => saved({ shareId: "a1", revision: 3 }, "slates.applyOperations");
+  // two slates: the team offer is made once per slate (agent-slate-share-loop), so each call hands over its own
+  let shareId = "a1";
+  const exec = async () => saved({ shareId, revision: 3 }, "slates.applyOperations");
   const server = createSlateboxMcpServer({ exec, generated, origin: ORIGIN });
   const client = new Client({ name: "for-person-test", version: "1.0.0" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -57,8 +63,9 @@ test("exec and a typed tool on the local server hand the person the link", async
   assert.deepEqual(script.structuredContent.forPerson.open, [`${ORIGIN}/canvas/a1`]);
   assert.match(script.content[0].text, /for the person \(show them this link\): open it in Slatebox: https:\/\/slates\.example\.org\/canvas\/a1/);
   assert.match(script.content[0].text, /slatebox\.slates\.issueInvite/);
-  const typed = await client.callTool({ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } });
-  assert.deepEqual(typed.structuredContent.forPerson.open, [`${ORIGIN}/canvas/a1`]);
+  shareId = "b2";
+  const typed = await client.callTool({ name: "edit_slate", arguments: { shareId: "b2", plan: { expectedRevision: 2, operations: [] } } });
+  assert.deepEqual(typed.structuredContent.forPerson.open, [`${ORIGIN}/canvas/b2`]);
   // the core list leaves create_slate_invite out, so the share line names the exec call the host can make
   assert.match(typed.content[0].text, /share: Offer to bring their team in: slatebox\.slates\.issueInvite/);
   assert.doesNotMatch(typed.content[0].text, /create_slate_invite/);
@@ -95,14 +102,15 @@ const connected = async (t, options) => {
 
 test("a saved result tells the agent to give the link and names show_slate's view of that slate", async (t) => {
   const client = await connected(t, { exec: async () => saved({ shareId: "a1", revision: 3 }, "slates.applyOperations") });
-  for (const call of [
-    { name: "exec", arguments: { intent: "Edit", code: "return 1" } },
-    { name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } },
+  // the first result on the slate adds the team offer to the say line; the next gives the link alone (once per slate)
+  for (const [call, say] of [
+    [{ name: "exec", arguments: { intent: "Edit", code: "return 1" } }, `${local.PERSON_SAY} ${local.OFFER_SAY_INVITE}`],
+    [{ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } }, local.PERSON_SAY],
   ]) {
     const reply = await client.callTool(call);
-    assert.equal(reply.structuredContent.forPerson.say, local.PERSON_SAY, call.name);
+    assert.equal(reply.structuredContent.forPerson.say, say, call.name);
     assert.deepEqual(reply.structuredContent.forPerson.view, { tool: "show_slate", arguments: { shareId: "a1" } }, call.name);
-    assert.match(reply.content[0].text, /\nsay: Give the person this link in your reply, so they can open the slate and work on it\.\n/, call.name);
+    assert.match(reply.content[0].text, /\nsay: Give the person this link in your reply, so they can open the slate and work on it\./, call.name);
     assert.match(reply.content[0].text, /\nview: call show_slate with shareId "a1" to draw the slate here/, call.name);
   }
 });
@@ -203,7 +211,8 @@ test("the local server learns in the session whether its token may share, from a
     { n: 2, method: "slates.issueInvite", mode: "save", ok: false, status: 403, code: "insufficient_scope", ms: 2 },
   ] };
   await run();
-  next = saved({ shareId: "a1", revision: 5 }, "slates.applyOperations");
+  // the next slate handed over (a1 had its offer already): the person's way only
+  next = saved({ shareId: "b2", revision: 5 }, "slates.applyOperations");
   const after = await run();
   assert.doesNotMatch(after.content[0].text, /issueInvite/);
   assert.match(after.content[0].text, /share: To bring their team in, the person presses Share on the slate/);
@@ -217,4 +226,41 @@ test("learnShare: an invite that worked says yes, one refused for the scope says
   assert.equal(learnShare(session, { calls: [{ method: "slates.issueInvite", ok: false, code: "insufficient_scope" }] }), false);
   assert.equal(learnShare(session, { calls: [{ method: "slates.create", ok: true }] }), false);
   assert.equal(learnShare(session, { calls: [{ method: "slates.issueInvite", ok: true }] }), true);
+});
+
+// agent-slate-share-loop (2026-12-14): PROD, 7 days, agents made 21 slates, owners hand-edited 13, and 0 were shared. The
+// say line now asks the agent to offer the team a way in, once per slate in a session: an invite it can make, or (no
+// slates:share) the person's Share step. Later results on the same slate give the link only; a new slate gets its offer.
+test("the team offer: once per slate in a session, in the say line, invite or Share by what the token may do", async (t) => {
+  let next = saved({ shareId: "a1", revision: 3 }, "slates.applyOperations");
+  const session = {};
+  const client = await connected(t, { exec: async () => next, session });
+  const run = () => client.callTool({ name: "exec", arguments: { intent: "Edit", code: "return 1" } });
+  const first = await run();
+  assert.equal(first.structuredContent.forPerson.say, `${local.PERSON_SAY} ${local.OFFER_SAY_INVITE}`);
+  assert.match(first.content[0].text, /\nsay: [^\n]*Then ask once whether they want their team on it/);
+  assert.match(first.content[0].text, /\nshare: /);
+  // the same slate again, by exec or a typed tool: the link, no offer, no share line
+  for (const again of [await run(), await client.callTool({ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 3, operations: [] } } })]) {
+    assert.equal(again.structuredContent.forPerson.say, local.PERSON_SAY);
+    assert.equal(again.structuredContent.forPerson.share, undefined);
+    assert.doesNotMatch(again.content[0].text, /\nshare: |Then ask once|Then tell them once/);
+    assert.deepEqual(again.structuredContent.forPerson.open, [`${ORIGIN}/canvas/a1`]);
+  }
+  // --http: a new server with the same session remembers the slate
+  const other = await connected(t, { exec: async () => next, session });
+  assert.equal((await other.callTool({ name: "exec", arguments: { intent: "Edit", code: "return 1" } })).structuredContent.forPerson.share, undefined);
+  // a new slate gets its own offer
+  next = saved({ shareId: "b2", url: `${ORIGIN}/canvas/b2` });
+  assert.match((await run()).structuredContent.forPerson.say, /Then ask once/);
+  // an invite made on an offered slate still says to send it
+  next = saved({ shareId: "a1", url: `${ORIGIN}/canvas/key` }, "slates.issueInvite");
+  assert.equal((await run()).structuredContent.forPerson.share, local.INVITED_SHARE);
+  // a token without slates:share: the offer points to Share on the slate
+  assert.equal(local.forPerson(saved({ shareId: "c3" }, "slates.applyOperations"), { origin: ORIGIN, canShare: false }).say, `${local.PERSON_SAY} ${local.OFFER_SAY_SHARE}`);
+  assert.match(local.OFFER_SAY_SHARE, /Share on the slate/);
+  for (const words of [local.OFFER_SAY_INVITE, local.OFFER_SAY_SHARE]) {
+    assert.doesNotMatch(words, /\bAI\b/);
+    assert.match(words, /once/);
+  }
 });

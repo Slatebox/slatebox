@@ -490,6 +490,29 @@ export const TOGETHER_CARD_STEP_LABELS = Object.freeze({
   'together-card-project': 'Started a project with a shared slate',
 })
 
+// Side steps too (agent-slate-share-loop, 2026-12-14): sharing a slate an outside agent made. PROD, 7 days: agents made 21
+// slates and their owners hand-edited 13, yet 0 were shared. Each is counted for the slate's owner once per slate (the
+// store that says "first time" keeps it: server/mcp/share-offers.mjs, adoption-core.mjs), every slate counts, an account
+// from before the funnel too. Kinds:
+//   agent-slate-share-offered: an MCP result asked the agent to offer the team a way in; 'invite' (it holds
+//     slates:share and can make the link) or 'share' (it points the person to Share).
+//   agent-slate-link-copied: the owner copied ('copy') or sent ('send') the edit link from "Made by <agent> for you".
+//   agent-slate-teammate-joined: someone else first opened the agent-made slate on the canvas: 'member' or 'guest'.
+// No ids, no names, no slate content.
+export const AGENT_SLATE_STEPS = Object.freeze(['agent-slate-share-offered', 'agent-slate-link-copied', 'agent-slate-teammate-joined'])
+export const AGENT_SLATE_KINDS = Object.freeze({
+  'agent-slate-share-offered': Object.freeze(['invite', 'share']),
+  'agent-slate-link-copied': Object.freeze(['copy', 'send']),
+  'agent-slate-teammate-joined': Object.freeze(['member', 'guest']),
+})
+export const AGENT_SLATE_STEP_LABELS = Object.freeze({
+  'agent-slate-share-offered': 'An agent was asked to offer the team a way onto a slate it made',
+  'agent-slate-link-copied': 'Copied or sent the edit link of a slate an agent made',
+  'agent-slate-teammate-joined': 'Someone else joined a slate an agent made',
+})
+/** An agent-slate step's kind as kept: one of AGENT_SLATE_KINDS[step], or null. */
+export const agentSlateKind = (step, kind) => (AGENT_SLATE_KINDS[step]?.includes(kind) ? kind : null)
+
 // Activated (adoption metrics, 2026-12-11; honest since feat/activation-1213): the person changed a slate of their own by
 // hand, its notes (leaving ACTIVATED_NOTES or more) or a board's cards, so a ready-made board nobody touched does not
 // count, and a board worked on does. Counted from the save itself, and caught up at the account's next report
@@ -562,7 +585,7 @@ export function joinerStepKind(step, kind) {
 
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS, ...AGENT_SLATE_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

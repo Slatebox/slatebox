@@ -3,6 +3,7 @@
 // registry and exec manifest from the action mount, and the token check every route uses.
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
+import { Mongo } from 'meteor/mongo'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import apiTokenService from '../api-token-auth.mjs'
@@ -18,6 +19,20 @@ import { oauth } from '../oauth/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
 import { sanitizeClientName } from '../presence/agentPresence.mjs'
 import { agentUsage, lastClientOf } from '../agent-reach/usage-meteor'
+import { createShareOffers, ensureShareOfferIndexes } from './share-offers.mjs'
+import { growthStep } from '../growth/meteor'
+
+// The agent's team offer, once per slate per account (share-offers.mjs), kept on every install; the growth funnel's
+// agent-slate-share-offered counted beside it (Cloud only: growthStep counts nothing elsewhere), its kind whether the
+// agent could make the invite itself (slates:share) or pointed to Share.
+const shareOfferRows = new Mongo.Collection('agentShareOffers').rawCollection()
+const shareOffers = createShareOffers({
+  rows: shareOfferRows,
+  onOffered: ({ userId, canShare }) => growthStep(userId, 'agent-slate-share-offered', canShare === false ? 'share' : 'invite'),
+})
+Meteor.startup(() => {
+  ensureShareOfferIndexes(shareOfferRows).catch((error) => console.warn(`mcp: share offer index not made (${error.message})`))
+})
 
 const load = createRequire(
   typeof __meteor_bootstrap__ === 'undefined'
@@ -80,6 +95,7 @@ export function mountMcp(app) {
     // Connections and tool calls per client, counts only (agent-reach), for Admin › Overview.
     usage: agentUsage,
     lastClientOf,
+    shareOffers,
     recordClient: (principal, name) => {
       const cleaned = sanitizeClientName(name)
       return SlateApiTokens.updateAsync(

@@ -90,7 +90,8 @@ test('TeammateNudge: in the dock, once per browser while quiet, its share counte
   assert.match(card, /<CornerDockItem order=\{DOCK_ORDER\.teammate\}/)
   // marked as it shows (once in TEAMMATE_QUIET_DAYS per browser). Restated (growth tick 53): the rule now says why
   // (teammateReason), and the showing is reported with it, right after the mark.
-  assert.match(card, /if \(!reason\) return\n\s*write\(TEAMMATE_SEEN_KEY, today\(\)\)\n\s*setShown\(true\)\n\s*setWhy\(reason\)\n\s*reportShown\(reason\)/)
+  // (agent-slate-share-loop: the agent-made card does not take the once-in-a-while turn; see the test below)
+  assert.match(card, /if \(!reason\) return\n\s*if \(reason !== 'agent-made'\) write\(TEAMMATE_SEEN_KEY, today\(\)\)\n\s*setShown\(true\)\n\s*setWhy\(reason\)\n\s*reportShown\(reason\)/)
   assert.match(card, /quiet: quietOver\(read\(TEAMMATE_SEEN_KEY\), today\(\)\)/)
   // the same link as the Share dialog's "Create edit link": unlisted, edit, with its source
   assert.match(card, /slateAccess\.configureLink, \{\s*slateId: slate\.options\?\.id, type: 'unlisted', permission: 'EDIT', source: send \? 'nudge-send' : 'nudge-copy',/)
@@ -179,8 +180,8 @@ test('the Keep and the start plan build mark the slate; the card reads the mark 
   assert.match(canvas, /const startBuilt = \(out\) => \{\n\s*markTeammateKept\(id\)/)
   assert.match(canvas, /onBuilt=\{startBuilt\}/)
   const card = read('web/app/imports/ui/components/TeammateNudge.jsx')
-  assert.match(card, /const wait = teammateWaitMs\(\{ guest: Boolean\(user\?\.guest\), sinceMs: since, keptAt, now: Date\.now\(\), agentMade \}\)/)
-  assert.match(card, /\}, \[loaded, shown, shareId, notes, keptAt, user\?\.guest, agentMade\]\)/)
+  assert.match(card, /const wait = teammateWaitMs\(\{ guest: Boolean\(user\?\.guest\), sinceMs: since, keptAt, now: Date\.now\(\), agentMade, agentAway \}\)/)
+  assert.match(card, /\}, \[loaded, shown, shareId, notes, keptAt, user\?\.guest, agentMade, agentAway\]\)/)
   assert.match(card, /const keptAt = loaded \? teammateKeptAt\(read\(teammateKeptKey\(shareId\)\)\) : null/)
   assert.match(card, /keptAt,\n\s*now: Date\.now\(\),/)
   assert.match(card, /window\.addEventListener\(TEAMMATE_KEPT_EVENT, again\)/)
@@ -225,7 +226,8 @@ test('growth: teammate-shown is a side step, once per account, kept with its rea
   assert.equal(shown[0].kind, 'kept')
   // the page's report: shown only, a known reason only, rate limited like the other side steps
   const meteor = read('web/app/server/growth/meteor.js')
-  assert.match(meteor, /async \[CONSTANTS\.methods\.growth\.teammate\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId \|\| !input \|\| typeof input !== 'object' \|\| input\.step !== 'shown'\) return false\n\s*const reason = teammateReasonKind\(input\.reason\)\n\s*if \(!reason\) return false/)
+  assert.match(meteor, /async \[CONSTANTS\.methods\.growth\.teammate\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId \|\| !input \|\| typeof input !== 'object'\) return false\n/)
+  assert.match(meteor, /\n\s*if \(input\.step !== 'shown'\) return false\n\s*const reason = teammateReasonKind\(input\.reason\)\n\s*if \(!reason\) return false/)
   assert.match(meteor, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.growth\.teammate, connectionId: \(\) => true \}, 10, 60000\)/)
 })
 
@@ -314,7 +316,12 @@ test('"Bring a teammate" on an agent\'s slate: asks once the page settles, as "M
   assert.equal(teammateReason({ ...agentReady, own: false }), null)
   assert.equal(teammateReason({ ...agentReady, private: false }), null)
   assert.equal(teammateReason({ ...agentReady, phone: true }), null)
-  assert.equal(teammateReason({ ...agentReady, quiet: false }), null)
+  // agent-slate-share-loop: on an agent's slate the card comes back each visit (the browser's quiet does not hold it),
+  // until put away on that slate (agentAway); then the ordinary rules, quiet included
+  assert.equal(teammateReason({ ...agentReady, quiet: false }), 'agent-made')
+  assert.equal(teammateReason({ ...agentReady, agentAway: true }), null, 'put away: two more notes and a minute, as anywhere')
+  assert.equal(teammateReason({ ...agentReady, agentAway: true, notes: 7, sinceMs: 60_000 }), 'notes')
+  assert.equal(teammateReason({ ...agentReady, agentAway: true, notes: 7, sinceMs: 60_000, quiet: false }), null)
   assert.equal(teammateReason({ ...agentReady, guest: true }), null)
   assert.equal(teammateReason({ ...agentReady, agentMade: null }), null, 'without the mark, the two-notes minute rule')
   assert.equal(teammateWaitMs({ sinceMs: 1000, agentMade: 'Le Chat' }), TEAMMATE_SETTLE_MS - 1000)

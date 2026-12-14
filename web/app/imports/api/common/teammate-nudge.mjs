@@ -69,6 +69,16 @@ export function teammateCopy(reason, agentMade = null) {
   return { title: `Made by ${agentMade} for you`, body: 'Bring your team in: send an edit link and work on it together. No account needed to join.' }
 }
 
+// ---- on a slate an agent made, until shared or put away (agent-slate-share-loop, 2026-12-14) -------------------------
+// PROD, 7 days: the owner of 6 agent-made slates opened 4 and edited them, and "Made by <agent> for you" showed once:
+// the card's once-in-14-days rule (per browser) kept it off the other three. On a slate an agent made, the card now comes
+// back each time its owner opens it, until the slate is shared (an edit link made, by the card or the Share dialog: it is
+// no longer private) or the owner puts it away (Not now or ×), which sticks for that slate in this browser.
+export const AGENT_MADE_AWAY_PREFIX = 'slatebox:agent-made-away:'
+export const agentMadeAwayKey = (shareId) => AGENT_MADE_AWAY_PREFIX + shareId
+/** Whether the owner put the card away on this agent-made slate (the stored mark, any non-empty value). */
+export const agentMadeAway = (value) => typeof value === 'string' && value.length > 0
+
 /** Whether the last showing (a YYYY-MM-DD day, or nothing) is long enough ago to show again on `today`. */
 export function quietOver(lastDay, today, days = TEAMMATE_QUIET_DAYS) {
   if (typeof lastDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(lastDay)) return true
@@ -87,11 +97,13 @@ export function quietOver(lastDay, today, days = TEAMMATE_QUIET_DAYS) {
  * guest before that card has had its turn.
  */
 export function teammateReason(state) {
-  const { own, private: isPrivate, student = false, phone = false, covered = false, quiet = true, guest = false, saveSeen = false, saveShowing = false, notes = 0, baseNotes = 0, sinceMs = 0, keptAt = null, now = 0, agentMade = null } = state || {}
-  if (!own || !isPrivate || student || phone || covered || !quiet || saveShowing) return null
+  const { own, private: isPrivate, student = false, phone = false, covered = false, quiet = true, guest = false, saveSeen = false, saveShowing = false, notes = 0, baseNotes = 0, sinceMs = 0, keptAt = null, now = 0, agentMade = null, agentAway = false } = state || {}
+  if (!own || !isPrivate || student || phone || covered || saveShowing) return null
   // A slate an outside agent made for this person (agent-made.mjs): there is something to share from the start, so the
-  // card asks once the page has settled, as "Made by <agent> for you" (teammateCopy).
-  if (agentMade && !guest && sinceMs >= TEAMMATE_SETTLE_MS) return 'agent-made'
+  // card asks once the page has settled, as "Made by <agent> for you" (teammateCopy), each visit (not once in a while)
+  // until the slate is shared or the owner put the card away on it (agentAway).
+  if (agentMade && !guest && !agentAway) return sinceMs >= TEAMMATE_SETTLE_MS ? 'agent-made' : null
+  if (!quiet) return null
   if (guest && !saveSeen) return null
   const kept = Number.isFinite(keptAt) && keptAt > 0
   if (kept && now - keptAt >= TEAMMATE_KEPT_PAUSE_MS && sinceMs >= (guest ? TEAMMATE_MIN_MS : TEAMMATE_SETTLE_MS)) return 'kept'
@@ -103,9 +115,9 @@ export function teammateReason(state) {
  * How long until teammateReason could answer otherwise (ms, at least 0), for the page's one timer: the minute, and for a
  * kept result its pause and the settle (or a guest's minute). sinceMs, keptAt, now and guest as teammateReason reads them.
  */
-export function teammateWaitMs({ guest = false, sinceMs = 0, keptAt = null, now = 0, agentMade = null } = {}) {
+export function teammateWaitMs({ guest = false, sinceMs = 0, keptAt = null, now = 0, agentMade = null, agentAway = false } = {}) {
   const minute = Math.max(0, TEAMMATE_MIN_MS - sinceMs)
-  if (agentMade && !guest) return Math.max(0, TEAMMATE_SETTLE_MS - sinceMs)
+  if (agentMade && !guest && !agentAway) return Math.max(0, TEAMMATE_SETTLE_MS - sinceMs)
   if (!(Number.isFinite(keptAt) && keptAt > 0)) return minute
   const kept = Math.max(0, TEAMMATE_KEPT_PAUSE_MS - (now - keptAt), (guest ? TEAMMATE_MIN_MS : TEAMMATE_SETTLE_MS) - sinceMs)
   return Math.min(minute, kept)

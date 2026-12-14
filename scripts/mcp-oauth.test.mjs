@@ -201,20 +201,21 @@ test("other /.well-known OAuth and OpenID addresses answer 404 JSON, not the app
   }
 });
 
-test("/mcp without a token answers 401 with resource_metadata and asks to read and edit slates only; a bad token says invalid_token", async (t) => {
+test("/mcp without a token answers 401 with resource_metadata and asks to read, edit and invite only; a bad token says invalid_token", async (t) => {
   const { rawMcp, core, world } = await setup(t);
   const none = await rawMcp();
   assert.equal(none.status, 401);
   const header = none.headers.get("www-authenticate");
   assert.match(header, /^Bearer /);
   assert.ok(header.includes(`resource_metadata="${core.urls.resourceMetadata}"`), header);
-  // Reading and editing only: delete, share, AI-admin and team powers are never asked for up
-  // front (they widen what a stolen or prompt-injected token can do); a tool that needs one answers
-  // 403 insufficient_scope naming it, and the person grants it then.
+  // Reading, editing and inviting the team (agent-slate-share-loop 2026-12-14: with read and write only, no agent could
+  // offer to bring the team in; each new invite link is still held for the person to agree to, exec gate widens_access).
+  // Delete, AI-admin and team powers are never asked for up front (they widen what a stolen or prompt-injected token can
+  // do); a tool that needs one answers 403 insufficient_scope naming it, and the person grants it then.
   const advertised = /scope="([^"]*)"/.exec(header)[1].split(" ");
-  assert.deepEqual(advertised, ["slates:read", "slates:write"]);
-  for (const scope of DEFAULT_SCOPES) assert.ok(advertised.includes(scope), scope);
-  for (const wide of ["slates:delete", "slates:share", "ai:admin", "team:export", "team:import"]) assert.ok(!advertised.includes(wide), wide);
+  assert.deepEqual(advertised, ["slates:read", "slates:write", "slates:share"]);
+  assert.deepEqual(advertised, [...DEFAULT_SCOPES]);
+  for (const wide of ["slates:delete", "ai:admin", "ai:admin:read", "team:export", "team:import", "recipes:grant"]) assert.ok(!advertised.includes(wide), wide);
   assert.ok(world.registry.neededScopes().includes("slates:share"), "every scope stays supported");
   assert.doesNotMatch(header, /error=/);
   const bad = await rawMcp({ authorization: "Bearer sbo_nope_nope" });

@@ -35,14 +35,14 @@ test('a typed tool that saved a slate: its text gives the open link and the shar
   assert.equal(reply.isError, false)
   assert.deepEqual(reply.structuredContent.forPerson, {
     open: [url],
-    say: 'Give the person this link in your reply, so they can open the slate and work on it.',
+    say: 'Give the person this link in your reply, so they can open the slate and work on it. Then ask once whether they want their team on it: you can make an invite link teammates open to edit it with them.',
     share: 'Offer to bring their team in: create_slate_invite with role "edit" turns on a link teammates open to work on it live (the person agrees first).',
     view: { tool: 'show_slate', arguments: { shareId: 'abc123' } },
   })
   const text = reply.content[0].text.split('\n')
   assert.equal(text[0], 'create_slate: done.')
   assert.equal(text[1], `for the person (show them this link): open it in Slatebox: ${url}`)
-  assert.equal(text[2], 'say: Give the person this link in your reply, so they can open the slate and work on it.')
+  assert.equal(text[2], 'say: Give the person this link in your reply, so they can open the slate and work on it. Then ask once whether they want their team on it: you can make an invite link teammates open to edit it with them.')
   assert.equal(text[3], 'view: call show_slate with shareId "abc123" to draw the slate here, where your host shows views; give the link either way.')
   assert.match(text[4], /^share: Offer to bring their team in: create_slate_invite/)
   assert.match(text[5], /^result: Data returned by Slatebox/)
@@ -62,7 +62,7 @@ test('the view hint names the result\'s own slate: its shareId first, else the f
   // a host that lists no show_slate (tools=off): the link and the say line, no view line
   const off = forPerson(saved({ shareId: 'a1', revision: 2 }, 'slates.applyOperations'), { origin: ORIGIN, view: false })
   assert.equal(off.view, undefined)
-  assert.equal(off.say, 'Give the person this link in your reply, so they can open the slate and work on it.')
+  assert.equal(off.say, 'Give the person this link in your reply, so they can open the slate and work on it. Then ask once whether they want their team on it: you can make an invite link teammates open to edit it with them.')
   const lines = forPersonLines(off)
   assert.equal(lines.length, 3)
   assert.doesNotMatch(lines.join('\n'), /show_slate/)
