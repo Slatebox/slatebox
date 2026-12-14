@@ -13,6 +13,8 @@ const retiredFlags = ['isTemplate', 'templateApproved', 'isCommunity', 'isFeatur
 export const protectedOptions = new Set([
   'id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isUnlisted', 'isPublic',
   'allowCollaboration', 'isSharing', 'accessKey', 'url_name', ...retiredFlags,
+  // whether viewers may copy it (slateAccess.setCopy): the owner's sharing choice, never a page's save
+  'allowCopy',
   // the start conversation's state and plan (server/start): the server keeps them, never a page's save
   'startTalk',
   // the slate above this one and its level (nested-slate navigation): set by trail.setParent and

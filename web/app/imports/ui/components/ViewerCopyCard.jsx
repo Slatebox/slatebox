@@ -5,6 +5,8 @@
 // a few seconds after it lands or right after the guest's first pan or click on it (the copy is marked: viewerCopiedKey).
 // Start your own slate opens /new?ref=viewer-copy&from=<surface>. Not now (or Escape) puts it away on that slate for good.
 // Never for the slate's owner, its team, an editor, a commenter or a member (viewerCardEligible); Slatebox Cloud only.
+// No Make your own copy where the owner turned copying off (options.allowCopy false: slates.copy refuses it then); the
+// card names who shared the slate when the canvas knows (viewerCardLine).
 //
 // On a canvas it sits in the corner dock (CanvasCornerDock.jsx) right above the who's-here row, clear of the "Made with
 // Slatebox" chip; on a phone it is the one growth card shown. In an embed (no dock) it is a slim card in the frame's corner,
@@ -27,7 +29,7 @@ import { accountKind } from '../../api/common/account-kind.mjs'
 import { isCloudEdition } from '../../api/common/edition.mjs'
 import { SAVE_CARD_ARM_MS, viewerCopiedKey } from '../../api/common/guest-save.mjs'
 import {
-  VIEWER_COPY_WORDS, VIEWER_INPUTS, dismissViewerCard, isViewerInput, viewerCanCopy, viewerCardEligible, viewerCopyAsked,
+  VIEWER_COPY_WORDS, VIEWER_INPUTS, dismissViewerCard, isViewerInput, viewerCanCopy, viewerCardEligible, viewerCardLine, viewerCopyAsked,
   viewerCopyHref, viewerCopyName, viewerDismissed, viewerEngaged, viewerStartHref, viewerSurfaceOf, VIEWER_COPY_PARAM,
 } from '../../api/common/viewer-copy.mjs'
 import copySlate from '../../api/client/copySlate'
@@ -51,9 +53,11 @@ function cheerCopy(button) {
 
 /**
  * shareId, name: the slate looked at. loaded: it is drawn. overlay: a drawing or page over the canvas. embedded: drawn in
- * another site's frame. isPublic: a public slate (anyone may copy it). isOwner, sameTeam, editor, commenter: who is looking.
+ * another site's frame. isPublic: a public slate (anyone may copy it). allowCopy: its options.allowCopy (false: the owner
+ * turned copying off, so no Make your own copy). sharer: who shared it, as the arrival line names them (organizations.
+ * trackGuest; '' when unknown). isOwner, sameTeam, editor, commenter: who is looking.
  */
-export default function ViewerCopyCard({ shareId, name = '', loaded = false, overlay = false, embedded = false, isPublic = false, isOwner = false, sameTeam = false, editor = false, commenter = false }) {
+export default function ViewerCopyCard({ shareId, name = '', loaded = false, overlay = false, embedded = false, isPublic = false, allowCopy = true, sharer = '', isOwner = false, sameTeam = false, editor = false, commenter = false }) {
   const account = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
   const navigate = useNavigate()
   const { search } = useLocation()
@@ -70,7 +74,7 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
   const who = { cloud, account, loaded, overlay, isOwner, sameTeam, editor, commenter }
   const eligible = viewerCardEligible({ ...who, dismissed })
   const surface = viewerSurfaceOf({ embedded, isPublic })
-  const canCopy = viewerCanCopy({ isPublic })
+  const canCopy = viewerCanCopy({ isPublic, allowCopy })
 
   // Engaged: time on the canvas with the page visible, or a pan, zoom or click (not on the card) and a pause after it.
   useEffect(() => {
@@ -198,7 +202,7 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
         <CloseIcon fontSize="small" />
       </IconButton>
       <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{VIEWER_COPY_WORDS.title}</Typography>
-      {!embedded && <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>{canCopy ? VIEWER_COPY_WORDS.body : VIEWER_COPY_WORDS.bodyStart}</Typography>}
+      {!embedded && <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }} data-viewer-copy-line="">{viewerCardLine({ canCopy, sharer })}</Typography>}
       <Box sx={{ display: 'grid', gap: 1, mt: embedded ? 1 : 1.5 }}>
         {canCopy && <Button ref={copyButton} variant="contained" fullWidth data-viewer-copy-copy="" startIcon={<ContentCopy />} disabled={busy}
           {...copyProps} sx={big}>{busy ? VIEWER_COPY_WORDS.copying : VIEWER_COPY_WORDS.copy}</Button>}

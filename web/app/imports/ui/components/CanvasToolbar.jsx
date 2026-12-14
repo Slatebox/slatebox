@@ -47,9 +47,10 @@ import { CreativeStates } from '../../api/client/creativeSlateStates'
 import copySlate from '../../api/client/copySlate'
 import { SlateAccess, Slates } from '../../api/common/models'
 import { COPY_LINK_WORDS, COPY_SOURCE, copyLinkPlan, ownLinkKey, slateLinkUrl } from '../../api/common/copy-link.mjs'
+import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -122,6 +123,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   // Pressed as soon as it is in sight, even while the conversation is still on its way (conversation-toggle.mjs).
   const [askArrival, setAskArrival] = useAtom(conversationArrival)
   const canAsk = useAtomValue(conversationAvailable)
+  // no Huddle for a visitor who only views with no saved account (huddle-visitor.mjs; the canvas page decides)
+  const huddleHidden = useAtomValue(huddleVisitorHidden)
   const people = useAtomValue(collaborationUsers)
   const unread = useUnreadNotifications()
   const saveYourWork = useSaveYourWork()
@@ -313,7 +316,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     'divider',
     // A copy goes into your own account: for people who can edit this slate, or anyone on a public one.
     // A read-only link is for looking; it does not hand over the owner's slate.
-    user && (manage || privacy.isPublic) && !overlayKind && { key: 'copy', label: 'Make a copy', icon: <ContentCopy />, run: makeCopy },
+    // a viewer copies a public slate only while its owner leaves copying on (viewer-copy.mjs copyAllowed; slates.copy agrees)
+    user && (manage || owner || (privacy.isPublic && copyAllowed(slate?.options))) && !overlayKind && { key: 'copy', label: 'Make a copy', icon: <ContentCopy />, run: makeCopy },
     owner && manage && { key: 'delete', label: 'Delete slate…', icon: <Delete />, run: deleteSlate, danger: true },
   ].filter(Boolean)
   // On a phone the hint shows only when the menu really left something off for this person.
@@ -472,7 +476,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
           onClick={() => { setPeopleAnchor(null); onShare() }}>Invite people</Button></>}
     </Popover>
 
-    {!narrow && slate && huddle !== 'disabled' && <HuddleUp />}
+    {!narrow && slate && huddle !== 'disabled' && !huddleHidden && <HuddleUp />}
     {!narrow && canAsk && <Button className="sb-ask" data-conversation-toggle color="inherit" variant="outlined" aria-pressed={Boolean(askOpen)}
       startIcon={<AutoAwesome />} aria-label="Ask Slatebox" onClick={() => { setAskOpen(toggledConversation({ open: askOpen, arrival: askArrival, now: performance.now() })); setAskArrival(null) }}><span className="sb-btn-text">Ask Slatebox</span></Button>}
     {presentButton}

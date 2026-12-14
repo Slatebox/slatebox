@@ -31,6 +31,8 @@ import Paper from '@mui/material/Paper'
 import RadioGroup from '@mui/material/RadioGroup'
 import Radio from '@mui/material/Radio'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import Switch from '@mui/material/Switch'
+import { COPY_SWITCH_WORDS, copyAllowed } from '../../../api/common/viewer-copy.mjs'
 import Select from '@mui/material/Select'
 import MenuItem from '@mui/material/MenuItem'
 import NavigateNext from '@mui/icons-material/NavigateNext'
@@ -220,6 +222,27 @@ export default function SlateSharing({ slate }) {
       setLinkError(error.reason || 'Could not update sharing.')
     } finally {
       setSavingLink(false)
+    }
+  }
+
+  // Whether people who only view the public slate may make their own copy (options.allowCopy, slateAccess.setCopy): on
+  // unless the owner turns it off; the server keeps it (a page's save never writes it) and slates.copy follows it.
+  const [copyOn, setCopyOn] = useState(null)
+  const [savingCopy, setSavingCopy] = useState(false)
+  const copyShown = copyOn ?? copyAllowed(ownSlate?.options ?? slate?.options)
+  useEffect(() => { setCopyOn(null) }, [slateId, ownSlate?.options?.allowCopy])
+  async function changeCopy(next) {
+    if (savingCopy) return
+    setSavingCopy(true)
+    setLinkError('')
+    setCopyOn(next)
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.slateAccess.setCopy, { slateId, allowCopy: next })
+    } catch (error) {
+      setCopyOn(null)
+      setLinkError(error.reason || 'Could not update sharing.')
+    } finally {
+      setSavingCopy(false)
     }
   }
 
@@ -596,6 +619,12 @@ export default function SlateSharing({ slate }) {
           <AccordionDetails>
             {expandedPanel === 'public' && <LinkSettings type="public" active={visibility === 'public'} grant={link} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink} />}
+            {expandedPanel === 'public' && visibility === 'public' && <Box sx={{ mt: 1.5 }}>
+              <FormControlLabel data-share-allow-copy=""
+                control={<Switch checked={copyShown} disabled={savingCopy} onChange={(event) => changeCopy(event.target.checked)} />}
+                label={COPY_SWITCH_WORDS.label} />
+              <Typography variant="body2" color="text.secondary">{copyShown ? COPY_SWITCH_WORDS.on : COPY_SWITCH_WORDS.off}</Typography>
+            </Box>}
           </AccordionDetails>
         </Accordion>
         {visibility && !classroomOpen && (

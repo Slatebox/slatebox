@@ -255,7 +255,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   // and what became of the agent's own example's preview (growth tick 25)
   // and (growth tick 55) that preview showing, so abandoned can be read as shown, not kept, not discarded
   // and (growth tick 60) an example that failed its first try: asked again, then the board's ready-made example
-  assert.deepEqual(STARTER_STEPS, ['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned', 'example-failed'])
+  // and (activation P5, 2026-12-14) Make your own slate on an untouched ready-made board: shown, pressed, put away
+  assert.deepEqual(STARTER_STEPS, ['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned', 'example-failed', 'own-slate-shown', 'own-slate-used', 'own-slate-dismissed'])
   // side steps, apart from the free allowance's own two and never inside the funnel's shares
   // Restated (paid funnel, 2026-11-30): the next-step offers' side steps follow them (growth-prompts.test.mjs): shown,
   // clicked and converted, and (after its review) shown and clicked through an agent's door.
@@ -292,7 +293,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // a slate of their own with 3 or more notes, changed after it was made, once per account (adoption-metrics.test.mjs)
     'activated',
     // a guest's Make this slate your own on someone else's slate: shown, pressed, put away, a copy, a sign-up after (viewer-copy.test.mjs)
-    'viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-copy-made', 'viewer-signup',
+    // and the dwell step (shared-link leftovers, 2026-12-14, shared-link-leftovers.test.mjs)
+    'viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-copy-made', 'viewer-signup', 'viewer-engaged',
     // someone who took part on someone else's slate: Keep what you made here, shown, pressed, put away, kept, a sign-up after (joiner-keep.test.mjs)
     'joiner-card-shown', 'joiner-card-clicked', 'joiner-card-dismissed', 'joiner-kept', 'joiner-signup'])
   for (const step of STARTER_STEPS) {
@@ -305,7 +307,7 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   assert.match(admin, /STARTER_STEPS\.map\(\(k\) => \(/)
   const server = read('web/app/server/growth/meteor.js')
   assert.match(server, /async \[CONSTANTS\.methods\.growth\.starter\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId \|\| !input \|\| typeof input !== 'object'\) return false/)
-  assert.match(server, /const step = \{ shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned', failed: 'example-failed' \}\[input\.step\]/)
+  assert.match(server, /const step = \{ shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned', failed: 'example-failed', ownShown: 'own-slate-shown', ownUsed: 'own-slate-used', ownDismissed: 'own-slate-dismissed' \}\[input\.step\]/)
   assert.match(server, /return growth\.step\(\{ userId: this\.userId, step, kind: cleanLabel\(input\.kind\) \}\)/)
   assert.match(server, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.growth\.starter, connectionId: \(\) => true \}, 10, 60000\)/)
   assert.match(read('web/app/imports/api/common/constants.js'), /starter: 'growth\.starter',/)

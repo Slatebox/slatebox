@@ -45,6 +45,7 @@ import {
   slateOutputOpen,
   isSlateEmbedded,
   huddleEnabled,
+  huddleVisitorHidden,
   slateHuddleType,
   slatePrivacy,
   isSnapshotOpen,
@@ -177,6 +178,13 @@ import { noteSelection } from '../../api/common/chat-selection.mjs'
 import LibrarySlot from '../components/library/LibrarySlot'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import ViewerCopyCard from '../components/ViewerCopyCard'
+import { huddleShownTo } from '../../api/common/huddle-visitor.mjs'
+import { copyAllowed } from '../../api/common/viewer-copy.mjs'
+import { premadeBoard } from '../../api/common/own-slate-step.mjs'
+import { markOwnChange } from '../common/ownChange.mjs'
+import ViewerDwell from '../components/ViewerDwell'
+import OwnSlateCard from '../components/OwnSlateCard'
+import { accountKind } from '../../api/common/account-kind.mjs'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import LazyFactsPanel from '../components/infographics/LazyFactsPanel'
 import { slateCarriesFacts } from '../components/infographics/factsModel.mjs'
@@ -411,6 +419,9 @@ export default function Canvas() {
   const [keepOffer, setKeepOffer] = React.useState(null)
   // the line someone reads on opening a slate shared with them (canvas-welcome.mjs): { key, line }, never a dialog
   const [arrival, setArrival] = React.useState(null)
+  // who shared the slate, as organizations.trackGuest names them (a saved account's profile name, a guest sharer's name on
+  // this slate): { key, name }, for the arrival line and the viewer card
+  const [sharer, setSharer] = React.useState(null)
   const nativeProof = React.useRef(null)
   function editProof(create = false) {
     if (nativeProof.current?.key === id) return nativeProof.current.value
@@ -744,6 +755,8 @@ export default function Canvas() {
           if (result?.canKeep) setKeepOffer({ key:id, proof, slateId:slateBase.options.id, visitor:collaborator.current?.instanceId })
           // their own change saved, while they have no saved account: the joiner card counts it (JoinerKeepCard, joiner-keep.mjs)
           if (edit) markJoinerEdit(id, edit.type)
+          // a change of theirs saved here: no Make your own slate on this board (OwnSlateCard, own-slate-step.mjs)
+          if (edit) markOwnChange(id)
           rememberSaved(id, slate.current)
           if (edit === pendingEdit) pendingEdit = null
         }
@@ -947,6 +960,7 @@ export default function Canvas() {
           markWelcomeSeen({ local: browserStorage('localStorage'), session: browserStorage('sessionStorage') })
           setArrival({ key: id, line: sharedWelcomeLine({ verb, owner: isGuest ? trackGuest.slateOwnerUserName : '' }) })
         }
+        setSharer(isGuest && typeof trackGuest?.slateOwnerUserName === 'string' ? { key: id, name: trackGuest.slateOwnerUserName } : null)
 
         const userBaseData = {
           websocketUrl: collaboratorDetails.wsUrl,
@@ -2091,7 +2105,16 @@ export default function Canvas() {
   // Another slate: nothing is kept from this one.
   React.useEffect(() => { askKeptNow.current = false; setAskKept(false); setSlateOutput(null) }, [id])
   // A phone keeps the view to the slate itself: no call controls either, viewing or editing (the bar has no room).
-  const showHuddle = Boolean(boardLoaded && !onPhone && getHuddleType !== 'disabled')
+  // A visitor who only views someone else's slate with no saved account cannot start a call (huddle-visitor.mjs): no
+  // Huddle for them, here or in the header (huddleVisitorHidden).
+  const huddleAccount = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
+  const huddleForThem = huddleShownTo({ type: getHuddleType, account: huddleAccount, readOnly: Boolean(accessLevel.current.isReadOnly && !accessLevel.current.isCommentOnly),
+    isOwner: Boolean(Meteor.userId() && Meteor.userId() === (nativeBoard?.userId ?? slate.current?.userId)) })
+  const setHuddleVisitorHidden = useSetAtom(huddleVisitorHidden)
+  const huddleHiddenNow = Boolean(boardLoaded && getHuddleType !== 'disabled' && !huddleForThem)
+  React.useEffect(() => { setHuddleVisitorHidden(huddleHiddenNow) }, [huddleHiddenNow])
+  React.useEffect(() => () => setHuddleVisitorHidden(false), [])
+  const showHuddle = Boolean(boardLoaded && !onPhone && huddleForThem)
   // The menu's Rename, Settings, Style, History, Export, Embed and Delete, and leading a presentation, follow
   // the phone turning or a window resizing as well as the sharing (set first when the slate loads), and a
   // workshop board's access: it is read-only on the render that first draws the board (its publication only
@@ -2290,9 +2313,20 @@ export default function Canvas() {
                 read-only by the server (a workshop's visitor before joining is not: they were invited to take part). */}
             {!overlayKind && id && <ViewerCopyCard key={id} shareId={id} name={slate.current?.options?.name} loaded={boardLoaded && Boolean(slate.current)}
               embedded={embeddedView} isPublic={slate.current?.options?.isPublic === true}
+              allowCopy={copyAllowed(slate.current?.options)} sharer={sharer?.key === id ? sharer.name : ''}
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               sameTeam={Boolean(viewer.orgId && viewer.orgId === slateOrgId.current)}
               editor={!grantedReadOnly.current || showTools} commenter={Boolean(accessLevel.current.isCommentOnly)} />}
+            {/* The dwell step (growth viewer-engaged): 20 s on someone else's slate with no saved account, card or not. */}
+            {!overlayKind && id && <ViewerDwell key={`dwell-${id}`} shareId={id} loaded={boardLoaded && Boolean(slate.current)}
+              embedded={embeddedView} isPublic={slate.current?.options?.isPublic === true}
+              isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
+              sameTeam={Boolean(viewer.orgId && viewer.orgId === slateOrgId.current)}
+              editor={!grantedReadOnly.current && !accessLevel.current.isCommentOnly} />}
+            {/* Make your own slate (own-slate-step.mjs): the owner of a ready-made first-run board who has not touched it. */}
+            {!overlayKind && id && <OwnSlateCard key={`own-${id}`} shareId={id} loaded={boardLoaded && Boolean(slate.current)}
+              premade={premadeBoard(nativeBoard)} firstRun={nativeBoard?.options?.firstRun ?? null} embedded={embeddedView}
+              isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))} />}
             {/* Keep what you made here (joiner-keep.mjs): someone with no saved account who took part on someone else's
                 slate (an edit link, live beside its owner), after a change of theirs is saved or a minute live, never on
                 arrival. Keep this slate where the server allows it (the canvas's keep offer). */}
@@ -2332,6 +2366,8 @@ export default function Canvas() {
           ? <React.Suspense fallback={null}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}
               onKept={kept => {
+                // an agent change kept by this person: no Make your own slate on this board (own-slate-step.mjs)
+                markOwnChange(id)
                 takeBoardName(kept?.name)
                 if (kept?.nativeConversationRevision !== undefined) takeBoard({ ...kept, boardIds: [...new Set([...(nativeBoard?.boardIds ?? ['main']), kept.boardId].filter(Boolean))] })
                 // The first-run board rebuilt in place: its note says the server's new words here too (the same text, so the next save changes nothing).
@@ -2342,6 +2378,7 @@ export default function Canvas() {
               canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
           : <React.Suspense fallback={null}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
+              canEdit={!viewOnly && !commentOnly}
               about={<>
                 {/* the start conversation this slate began with, kept above Ask Slatebox once its plan is built */}
                 {nativeBoard?.options?.startTalk?.state === 'built' && <React.Suspense fallback={null}><StartTalkHistory shareId={id} /></React.Suspense>}
@@ -2350,6 +2387,7 @@ export default function Canvas() {
               onClose={()=>setNativeChatOpen(false)}
               onKeeping={asked=>expectOwnRuns(slate.current, asked, kept=>kept?.revisions)}
               onKeep={kept=>{
+                markOwnChange(id)
                 takeBoardName(kept?.name)
                 // A drawing kept in the chat is drawn here as the server saved it (SlateOperationListener), as one
                 // step this person can undo; the conversation's revision fences this page's autosave from now on.

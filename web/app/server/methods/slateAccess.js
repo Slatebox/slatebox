@@ -117,6 +117,20 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
   return type !== 'private' && typeof link?.accessKey === 'string' ? { accessKey: link.accessKey } : undefined
 }
 
+// Whether people who only view the slate (a public slate's visitors) may make their own copy of it: options.allowCopy,
+// false when the owner turned it off (viewer-copy.mjs copyAllowed; slates.copy refuses them then). On by default. The
+// owner, or a manager of the slate's project, as for the link; a page's save never writes it (native-slate-save.mjs).
+method[CONSTANTS.methods.slateAccess.setCopy] = async function ({ slateId, allowCopy } = {}) {
+  if (!this.userId || typeof slateId !== 'string' || typeof allowCopy !== 'boolean') throw new Meteor.Error('invalid-copy', 'Choose whether viewers may copy this slate.')
+  const ownerId = await linkOwnerFor(slateId, this.userId)
+  if (!ownerId) throw new Meteor.Error('unavailable', 'Only the owner can change sharing.')
+  await changeSharing(slateId, ownerId, async ({ boards, owner, session }) => {
+    await boards.updateOne(owner, allowCopy ? { $unset: { 'options.allowCopy': '' } } : { $set: { 'options.allowCopy': false } }, { session })
+  })
+  await logSharing(slateId, { action: 'sharing.copyChanged', details: { mode: allowCopy ? 'on' : 'off' } })
+  return { allowCopy }
+}
+
 method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateId, memberId, permission }) {
   const ownerId = this.userId
   if (!ownerId || typeof slateId !== 'string' || typeof memberId !== 'string' || memberId === ownerId ||

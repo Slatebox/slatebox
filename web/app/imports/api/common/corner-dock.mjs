@@ -8,6 +8,7 @@ export const DOCK_ORDER = Object.freeze({
   guestSave: 10, // the guest's "save your work" card
   viewerCopy: 11, // a guest's "Make this slate your own" on someone else's slate (ViewerCopyCard): never beside the save card
   together: 12, // the owner's worked-together card, or a guest's "Join <owner>'s team" (TogetherCardDock)
+  ownSlate: 13, // "Make your own slate" on a ready-made board its owner left untouched (OwnSlateCard)
   teammate: 15, // "Bring a teammate" (TeammateNudge): never beside the guest's card, so it takes the same place
   live: 20, // Listen to a call, its Listening bar or badge, Action items, a failure, Carry on listening
   recipes: 30, // the recipe row (CanvasRecipes): the Synced chip and "Kept up to date by N recipes", side by side
@@ -17,7 +18,8 @@ export const DOCK_ORDER = Object.freeze({
 // one shows, in this order; the rest wait (mounted, kept as they are) until it goes.
 // (viewerCopy, viewer-to-signup 2026-12-13: a guest's Make this slate your own, last: it waits for any other.)
 // (joinerKeep, shared-link sign-up 2026-12-13: the joiner's keep card, right after the save card: they took part here.)
-export const GROWTH_CARDS = Object.freeze(['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy'])
+// (ownSlate, activation P5 2026-12-14: Make your own slate on an untouched ready-made board, last: it waits for any other.)
+export const GROWTH_CARDS = Object.freeze(['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy', 'ownSlate'])
 
 /** The dock items that show: every item, but on a phone only the first growth card of GROWTH_CARDS that is up. */
 export function visibleCards({ phone = false, cards = [] } = {}) {

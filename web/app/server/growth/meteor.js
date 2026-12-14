@@ -232,7 +232,8 @@ Meteor.methods({
     if (!on() || !this.userId || !input || typeof input !== 'object') return false
     // and what became of the agent's own example's preview (shown, then kept, discarded, left waiting when the page went)
     // and an example that failed its first try (growth tick 60): kind '<board>.<reason>.<what showed>'
-    const step = { shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned', failed: 'example-failed' }[input.step]
+    // and Make your own slate on a ready-made board left untouched (own-slate-step.mjs): kind the board's firstRun key
+    const step = { shown: 'starter-shown', used: 'starter-used', previewed: 'preview-shown', kept: 'preview-kept', discarded: 'preview-discarded', abandoned: 'preview-abandoned', failed: 'example-failed', ownShown: 'own-slate-shown', ownUsed: 'own-slate-used', ownDismissed: 'own-slate-dismissed' }[input.step]
     if (!STARTER_STEPS.includes(step)) return false
     return growth.step({ userId: this.userId, step, kind: cleanLabel(input.kind) })
   },
@@ -281,7 +282,8 @@ Meteor.methods({
   // account's once per step and kind (funnel-core); a member never reports the card itself.
   async [CONSTANTS.methods.growth.viewer](input) {
     if (!on() || !input || typeof input !== 'object') return false
-    const step = { shown: 'viewer-card-shown', clicked: 'viewer-card-clicked', dismissed: 'viewer-card-dismissed', copy: 'viewer-copy-made', signup: 'viewer-signup' }[input.step]
+    // engaged: the dwell step (20 s on someone else's slate, card or not), kind the surface or 'edit'
+    const step = { shown: 'viewer-card-shown', clicked: 'viewer-card-clicked', dismissed: 'viewer-card-dismissed', copy: 'viewer-copy-made', signup: 'viewer-signup', engaged: 'viewer-engaged' }[input.step]
     const kind = step ? viewerStepKind(step, input.kind) : null
     if (!kind) return false
     if (!this.userId) {

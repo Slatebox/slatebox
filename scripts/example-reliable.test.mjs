@@ -218,7 +218,7 @@ test('example-failed is a counted side step with a clean kind for every board', 
   assert.equal(exampleFailedKind('builtin-break-down-problem', 'refused', 'fallback'), 'break-down-problem.refused.fallback')
   assert.equal(exampleFailedKind(undefined, 'odd', 'odd'), 'board.error.none')
   const server = read('web/app/server/growth/meteor.js')
-  assert.match(server, /abandoned: 'preview-abandoned', failed: 'example-failed' \}\[input\.step\]/)
+  assert.match(server, /abandoned: 'preview-abandoned', failed: 'example-failed', ownShown: 'own-slate-shown', ownUsed: 'own-slate-used', ownDismissed: 'own-slate-dismissed' \}\[input\.step\]/)
 })
 
 test('the page runs the example through runExample, carries its board, and names a ready-made example as such', () => {

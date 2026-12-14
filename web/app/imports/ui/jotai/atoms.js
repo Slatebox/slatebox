@@ -149,6 +149,10 @@ export const slateHuddleType = atom('disabled')
 
 export const huddleEnabled = atom(false)
 
+// Huddle hidden for a visitor who only views someone else's slate with no saved account (huddle-visitor.mjs): the
+// canvas page sets it, the header (CanvasToolbar) and the phone's bar under the canvas read it.
+export const huddleVisitorHidden = atom(false)
+
 export const slatePrivacy = atom({})
 
 export const isSlateEmbedded = atom(false)

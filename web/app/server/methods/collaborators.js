@@ -1,6 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 // methods.js
-import { randomBytes } from 'node:crypto'
+import { PROCESS_SECRET, presenceSecret } from '../common/presence-secret.mjs'
 import { Meteor } from 'meteor/meteor'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
@@ -13,8 +13,7 @@ import { growthArrive } from '../growth/meteor'
 import { slateLive } from '../teams/from-slate-meteor'
 
 // Keys a person when the collaboration relay's key pair is not set up: made once per server, so a
-// person's tabs still count once (collaborator-details.mjs).
-const PROCESS_SECRET = randomBytes(32).toString('hex')
+// person's tabs still count once (collaborator-details.mjs; presence-secret.mjs, shared with the guest sharer's name).
 
 // Who may join a slate's room, and as what (relay-access.mjs): the slate's open rule for read,
 // the canvas save's rule for write. The room is the slate's own id from its record.
@@ -48,12 +47,8 @@ function arrived(user, access, personKey, readOnly) {
   slateLive.note({ slateId: String(access.slateId), personKey, userId: user?._id || null, guest: !(user && !user.isAnonymous) })
 }
 
-const keySecret = () => {
-  const { publicKey, secretKey } = Meteor.settings?.slateboxAPI ?? {}
-  const set = (value) => typeof value === 'string' && value.length > 0
-  // as collaborator-details.mjs keys a person: the relay secret when the relay is set up, else this process's
-  return set(publicKey) && set(secretKey) ? secretKey : PROCESS_SECRET
-}
+// as collaborator-details.mjs keys a person: the relay secret when the relay is set up, else this process's
+const keySecret = () => presenceSecret(Meteor.settings)
 
 const method = {}
 // A token is a credential: neither method logs its answer.
