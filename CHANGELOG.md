@@ -151,6 +151,12 @@ In Ask Slatebox, "take DeepWiki off this slate" removes that agent, and "add Dee
 
 ## [2.30.0] - 2026-12-13
 
+### Highlights
+
+- Workshop boards are framed on the server the way a phone shows them, and a phone's view starts on the board before the slate loads.
+- Removing an agent by chat hides its menus card too, even after a reload, just as Remove does.
+- Focus goes back where it was when an agent's details close.
+
 ### Changed
 
 - **canvas:** frame workshop boards in the server shell the way a phone shows them ([54625725](https://github.com/Slatebox/slatebox/commit/5462572557255048225c0d458ea5b1192216406f))
@@ -163,6 +169,13 @@ In Ask Slatebox, "take DeepWiki off this slate" removes that agent, and "add Dee
 - **agents:** removing an agent by chat hides its menus card too, after a reload, as Remove does ([c28119b8](https://github.com/Slatebox/slatebox/commit/c28119b8b93bada4cc3af0988459a46789ee6fda))
 
 ## [2.29.0] - 2026-12-13
+
+### Highlights
+
+- A public slate's first notes come in the page itself, workshop boards too, so a large note shows before the app loads.
+- Present opens the latest deck.
+- On a phone, the Connecting chip sits above the floating controls, with a Cancel button large enough to tap.
+- An agent's Ask in chat keeps the chat box focused, and Escape on an agent's details gives focus back.
 
 ### Changed
 
@@ -216,6 +229,14 @@ was made.
 
 ## [2.27.0] - 2026-12-12
 
+### Highlights
+
+- Your first board cheers when it is ready, for its owner only; with reduced motion it glows instead.
+- A Make a presentation link from slatebox.com opens Ask Slatebox on that question.
+- Previews say what Keep will do ("Adds the column Blocked. Keep it?"), and Discard marks the turn as discarded.
+- A quick run's finale names one badge percentage and the next stop.
+- The course builder's warm-up names the course's topic.
+
 ### Added
 
 - **first-run:** the first board cheers, arrivals land on their goal, course runs are measured ([07d59e9c](https://github.com/Slatebox/slatebox/commit/07d59e9c5ae47cb4ab6bd41ab8a8063fd9acc7c7))
@@ -267,6 +288,12 @@ quick run, Continue takes you straight into the full course at the first stop th
 
 ## [2.25.0] - 2026-12-12
 
+### Highlights
+
+- On a phone, the start page's question is the first and largest thing to show; it no longer waits for the app's heading.
+- Courses, the library and course pages respond sooner on phones, with less styling work as they start.
+- The self-host installer installs the signed 2.24.0 image.
+
 ### Changed
 
 - **new:** /new's question stays the largest paint (Lighthouse mobile LCP 9.9 s -> 1.35 s) ([ceb679b6](https://github.com/Slatebox/slatebox/commit/ceb679b61c3e34566c76b8c9c518dbefe72910df))
@@ -277,6 +304,13 @@ quick run, Continue takes you straight into the full course at the first stop th
 - **slatebox:** install the signed 2.24.0 image ([a093340e](https://github.com/Slatebox/slatebox/commit/a093340e080c0db5816da813d5415a69686cc30f))
 
 ## [2.24.0] - 2026-12-12
+
+### Highlights
+
+- Every presentation step settles within 1.5 seconds, Back and the finale included.
+- The Refine wand is round, like the other icons on the presenter bar.
+- The library and the start page respond sooner: library pictures draw two notes at a time, and the start page loads less code.
+- My library, the review queue and the publish dialog draw previews the way the gallery does.
 
 ### Added
 
@@ -291,6 +325,13 @@ quick run, Continue takes you straight into the full course at the first stop th
 - **present:** every step settles within 1.5 s; the Refine wand is round ([bbd92dda](https://github.com/Slatebox/slatebox/commit/bbd92dda18f5e44a9e1a09aad6c61c34ae11a789))
 
 ## [2.23.0] - 2026-12-12
+
+### Highlights
+
+- Exports to Mermaid, draw.io and Excalidraw leave out legend cards and decoration, so you get only the diagram.
+- A comparison cell that only repeats its row's or column's name shows a dash.
+- Library pictures draw a little at a time, so the page stays responsive.
+- A self-hosted server with a missing module stops at startup and names it.
 
 ### Added
 
@@ -308,6 +349,12 @@ quick run, Continue takes you straight into the full course at the first stop th
 
 ## [2.22.0] - 2026-12-12
 
+### Highlights
+
+- Public pages show before the app loads and stay responsive while it does.
+- In a presentation, photo notes draw at once, touch icons are round and captions stay clear of the logo.
+- A nearby touch target no longer takes the tap meant for an icon you can see.
+
 ### Changed
 
 - **public-pages:** chunks run in slices, the enterprise chunk sheds Node's crypto, the page paints before the app (TBT 0.5-1.1 s -> 0.31-0.35 s, LCP 1.35 s every run) ([e81b769f](https://github.com/Slatebox/slatebox/commit/e81b769fcd562855e052decd8aa7f90f23587d5a))
@@ -319,6 +366,14 @@ quick run, Continue takes you straight into the full course at the first stop th
 - **first-load:** the loader drops each inert bundle tag once its real script is in ([05b38acb](https://github.com/Slatebox/slatebox/commit/05b38acb192358dbea388334dac2808314eb5549))
 
 ## [2.21.0] - 2026-12-12
+
+### Highlights
+
+- The app starts in smaller pieces, so public pages respond sooner, and the library no longer jumps as it loads.
+- On a phone, the presenter bar fits every common screen width, and notes cut off at the edge are dimmed.
+- Published board decks keep the presenter's style.
+- Review tools names an integration's new tools instead of saying "Nothing changed".
+- A guest's question beside a course never covers Next.
 
 ### Changed
 
@@ -334,6 +389,14 @@ quick run, Continue takes you straight into the full course at the first stop th
 - **slatebox:** install the signed 2.20.0 image ([963ae993](https://github.com/Slatebox/slatebox/commit/963ae9939bb905420b1dc1cc041b0bd5c24d24d8))
 
 ## [2.20.0] - 2026-12-11
+
+### Highlights
+
+- Pictures in an outside agent's answer land on the slate as photo notes, cleaned like phone photos.
+- Places a custom MCP agent suggests show on a card for you to keep or skip.
+- The library, its item pages and the courses page show their words straight from the page, much sooner than before.
+- On a phone, a deck keeps its phone framing and never cuts a note.
+- On a phone, a double tap to create opens the canvas, not the welcome card.
 
 ### Added
 
@@ -354,6 +417,14 @@ quick run, Continue takes you straight into the full course at the first stop th
 - **present:** phones keep a deck's written phone frame; what it cuts is not lit (owner DECISION 12-11) ([2fdf593d](https://github.com/Slatebox/slatebox/commit/2fdf593d9dfe26b33c5ed0a704a207ac2ce2fb1a))
 
 ## [2.19.0] - 2026-12-11
+
+### Highlights
+
+- Agents can make a presentation from a topic or an outline.
+- Every course starts with a short opening, a quick run offers Continue into the full course, and the security course gains phishing practice.
+- The library, courses and sign-in open faster: they load without the canvas.
+- The agent changes a slate only for someone who may edit it.
+- Two presentation previews at once stay two separate plans.
 
 ### Added
 
@@ -382,6 +453,15 @@ quick run, Continue takes you straight into the full course at the first stop th
 - **library:** share stills for the 10 recomposed decks, captured from TEST v2.18.0 ([9a2f77c8](https://github.com/Slatebox/slatebox/commit/9a2f77c80f60b13f041ea5969cd42798948637e7))
 
 ## [2.18.0] - 2026-12-11
+
+### Highlights
+
+- Twelve common templates join the library as slates you can change, each filled with a worked example: retros, sprint planning, SWOT, lean canvas, user story map, mind map, customer journey map, RACI and more.
+- Job cards on the start page open a ready board at once, and Build it and Keep work right on the slate.
+- Votes, ideas, polls, ratings, workshop cards and phone answers celebrate each contribution, outside courses too.
+- What people share carries a small "Made with Slatebox · Make your own" link; on a self-hosted server the admin can hide it.
+- Presentations look more striking: workshop plans get a styled frame, and ten library decks were redone.
+- Library items have their own pages that search engines and agents can read, and MCP clients install Slatebox in one click.
 
 ### Added
 
@@ -611,6 +691,13 @@ quick run, Continue takes you straight into the full course at the first stop th
 
 ## [2.17.0] - 2026-12-07
 
+### Highlights
+
+- Big courses open sooner and move more smoothly: far-off notes are set aside before the course loads, and Tab no longer walks the whole canvas.
+- Video stops show the lecture's picture at once, never a black box.
+- The brand kit editor moved to Team settings > Branding, and the old link goes there.
+- On a copy of an infographic you can edit inside a group, and the minimap is no longer cropped.
+
 ### Changed
 
 - **course-player:** the view cull on before a big course loads, no forced size read per frame, a tab order that does not walk the canvas ([78beb718](https://github.com/Slatebox/slatebox/commit/78beb7186bf58be725d1acf87d9390254f84a3e9))
@@ -624,6 +711,13 @@ quick run, Continue takes you straight into the full course at the first stop th
 - **team-settings:** brand kit editor lives in Team settings > Branding ([4c4e289c](https://github.com/Slatebox/slatebox/commit/4c4e289cee17f88c5ad071a6c7f7c72fca9bf196))
 
 ## [2.16.0] - 2026-12-07
+
+### Highlights
+
+- Sync to GitHub has one name, shows under its recipe and tells you when its pull request is ready to merge.
+- Recipe setups and course starts leave no stray projects behind, and removing a starter project never deletes a slate.
+- Courses, presentations and infographics in the library show the Slatebox mark while they load, and a first open is faster.
+- Styled presentation steps are cleaner: no stray marks, no grids over words and no faint text.
 
 ### Added
 
@@ -676,6 +770,13 @@ quick run, Continue takes you straight into the full course at the first stop th
 
 ## [2.15.0] - 2026-12-07
 
+### Highlights
+
+- Infographics are real slates: notes and lines you can copy and change, with linked sources and credit.
+- An infographic in the library opens as a live slate you can read, with a full view and a copy button.
+- Facts and sources lists each fact of an infographic beside its source.
+- An infographic belongs to a project, like any other slate.
+
 ### Added
 
 - **infographics:** native-slate interface (v2 provenance, cite, library format, facts and relayout actions) ([0419b121](https://github.com/Slatebox/slatebox/commit/0419b1215390df91d095ce91908efe953745f597))
@@ -724,6 +825,13 @@ quick run, Continue takes you straight into the full course at the first stop th
 - **api:** owner-only othersCanEdit on slates.get; diagrams sign-in says what the token can reach ([fa09af6e](https://github.com/Slatebox/slatebox/commit/fa09af6eefd4c1fd89bb89a5ffee50c6a6b98b77))
 
 ## [2.14.0] - 2026-12-07
+
+### Highlights
+
+- Earn a course badge and add it to LinkedIn from the certificate message, My courses, Badges earned or the verify page, with every field to copy if LinkedIn leaves one empty.
+- A badge's share card wears the course's own cover and the certificate seal; your name is on it only when you turn that on.
+- Sync to GitHub checks it may write to a repository the way GitHub grants it.
+- Living architecture removes architecture files that were retired.
 
 ### Added
 
@@ -925,6 +1033,14 @@ No user-facing changes are recorded in Conventional Commits for this release.
 
 ## [2.13.0] - 2026-12-06
 
+### Highlights
+
+- Ask Slatebox reshapes a board in place: "make this a roadmap" or "redo it as a kanban" gives new columns and keeps every card, and Undo brings the old shape back.
+- Eight built-in infographics join the library.
+- Course notes sit above Back and Next, never over them.
+- The course builder never stops at a problem: it offers a fix, or a way to fix it yourself.
+- Keep in Ask Slatebox saves an infographic's notes again.
+
 ### Added
 
 - **learn:** PROD course flip: production and self-host serve the versions TEST serves ([86dd744b](https://github.com/Slatebox/slatebox/commit/86dd744b3f9bc5cd51ec4b71269b51ca56b5e387))
@@ -975,6 +1091,15 @@ No user-facing changes are recorded in Conventional Commits for this release.
 
 ## [2.12.0] - 2026-12-06
 
+### Highlights
+
+- Connect your agent (MCP) is in the slate menu and the canvas menu, with this server's address and steps for Claude, ChatGPT and Cursor that you can copy.
+- The library has an Infographics tab, public and copyable on Slatebox Cloud and on a self-hosted server.
+- An empty slate's start pane offers Make a presentation and Build a course beside the board goals.
+- The course builder never refuses a course at its quality bar: it coaches you and improves the course in the conversation.
+- Courses, decks and view-only slates open sooner: a splash shows before any script, and far-off notes wait until you get near.
+- After Save my Slatebox you stay on the slate you were on.
+
 ### Added
 
 - **living-architecture:** library, docs and plugin repos drawn as what they are; organization overview; infrastructure reads as infrastructure ([e674da06](https://github.com/Slatebox/slatebox/commit/e674da067c5f02f7be716eef09d34495ebad84a5))
@@ -1016,6 +1141,14 @@ No user-facing changes are recorded in Conventional Commits for this release.
 - **ask:** the infographic start chips wait for the Keep fix: off unless set, on preview servers ([48604614](https://github.com/Slatebox/slatebox/commit/486046142c384dab32f45bee12cd1c974c6a6602))
 
 ## [2.11.0] - 2026-12-06
+
+### Highlights
+
+- My courses, a new page in the sidebar: continue where you left off, see what you finished and its certificate, find the courses you made, find a new one or start building one.
+- Presentations move in close to single notes and show their details, instead of only framing groups.
+- Mermaid exports leave out presentation staging, and [(db)] imports as a database shape.
+- Ask Slatebox answers "how do I connect my agent over MCP", and a pasted list asked for as a drawing is drawn.
+- A class from a past term takes no new students by any path.
 
 ### Added
 
@@ -1234,6 +1367,12 @@ No user-facing changes are recorded in Conventional Commits for this release.
 
 ## [2.10.0] - 2026-12-05
 
+### Highlights
+
+- A slate opens with its diagram fitted clear of each docked panel, not squeezed into a corner, and Fit to screen does the same.
+- A link can open a new slate with Listen to a call ready, on a wide screen.
+- Ask Slatebox understands "take notes on my Zoom call", "transcribe my meeting" and similar asks and opens the Live card; "join the call" still starts a huddle.
+
 ### Added
 
 - **growth:** count Live ways in, open Live from a link, more chat words (growth tick 46) ([009fa745](https://github.com/Slatebox/slatebox/commit/009fa74593931ebe891a2002f218df88367b3643))
@@ -1252,6 +1391,14 @@ No user-facing changes are recorded in Conventional Commits for this release.
 - **visibility:** Gemini on gemini-3.6-flash, models read from <data>/.env ([9e168ddf](https://github.com/Slatebox/slatebox/commit/9e168ddf2d9aea360998e3dd5c4bd1a2aeb384ac))
 
 ## [2.9.0] - 2026-12-04
+
+### Highlights
+
+- A guest who changes their own slate is offered a way to save it right after that first change, not minutes later.
+- After sign-up, Slatebox asks once how you heard about it, and only after the cookie notice is answered.
+- A brief in a start link opens Ask Slatebox with the brief already sent.
+- Sharing follows one rule everywhere: students cannot invite by email or publish decks.
+- A guest can delete their own slate again, and the comments drawer resolves and removes comments.
 
 ### Added
 
@@ -1274,6 +1421,13 @@ No user-facing changes are recorded in Conventional Commits for this release.
 
 ## [2.8.0] - 2026-12-04
 
+### Highlights
+
+- Course boards use the engine's learn mode, sized to read at each stop.
+- A tree board is as tall as it needs to be and wide enough for its answer.
+- Timelines, estimates and spectrums draw on a plain slate too, not only in a course.
+- Each question of a multi-question check is recorded as its own answer.
+
 ### Added
 
 - **learn:** course boards in the engine's learn mode, sized to read at the stop ([ca7dfbd3](https://github.com/Slatebox/slatebox/commit/ca7dfbd37ebf33c05184934748fc453f4b92f6fd))
@@ -1285,6 +1439,14 @@ No user-facing changes are recorded in Conventional Commits for this release.
 - **boards:** a timeline, an estimate or a spectrum draws on a plain slate (the live canvas and the still renderer fetch the axis kit) ([eae72f4e](https://github.com/Slatebox/slatebox/commit/eae72f4edf0d47399d9acb0528b2c150a0f82a51))
 
 ## [2.7.0] - 2026-12-04
+
+### Highlights
+
+- Courses gain new boards to answer: put events on a timeline, make an estimate, place an answer on a spectrum, rank items, build a tree, fill a pipeline and answer a group of checks.
+- Each course varies its boards by idea, and each board celebrates what it teaches when you get it right.
+- Two library courses were rebuilt with the new boards, Security awareness among them.
+- Answers are graded on the server, and a class sees its tallies.
+- Every new board can be answered by keyboard in the course player, and Try again hides the earlier answer.
 
 ### Added
 
@@ -1310,6 +1472,13 @@ No user-facing changes are recorded in Conventional Commits for this release.
 
 ## [2.6.0] - 2026-12-04
 
+### Highlights
+
+- The Export dialog is cleaner, with Download and Send to in two lists.
+- The public course builder reaches Publish.
+- An agent that deletes a slate says it goes to the trash for 30 days, and the agent tools for invites and comments describe what they do in plain words.
+- A certificate link that does not exist opens a page that says the certificate was not found.
+
 ### Added
 
 - **growth:** course funnel steps (course-start, course-finish, certificate-issued) ([fb58bdfd](https://github.com/Slatebox/slatebox/commit/fb58bdfdd9c82d8ca8cde78ff28cea775fe02ed0))
@@ -1333,6 +1502,13 @@ No user-facing changes are recorded in Conventional Commits for this release.
 - **visibility:** --help prints usage and exits; an unknown flag is refused, not run ([e3a28f47](https://github.com/Slatebox/slatebox/commit/e3a28f47d57623ee955872bb6d8f903794705761))
 
 ## [2.5.0] - 2026-12-04
+
+### Highlights
+
+- Ask Slatebox does by plain words what the menus do: share, present, export, download, import, open a room, start a huddle and run a workshop's controls, each with the card it needs.
+- Ask to connect an app and Ask Slatebox shows a Connect card for it.
+- Agents that connect over MCP find Slatebox's server card at /.well-known/mcp, and describe gives a short index of areas, with full detail when asked.
+- A course check with several questions turns them one at a time, holds Submit until each is answered and starts over on Try again.
 
 ### Added
 
