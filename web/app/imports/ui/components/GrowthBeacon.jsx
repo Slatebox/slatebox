@@ -13,12 +13,12 @@ import { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
+import { LANDING } from '../../api/client/landing.mjs'
 import { forgetRemembered, growthOn, planVisit, privacySignal, readRemembered, remember, uncountedBrowser } from '../../api/common/growth.mjs'
 
-// Where this page load started, read before the router can change the address.
-const initial = typeof window === 'undefined'
-  ? { search: '', path: '/', referrer: '' }
-  : { search: window.location.search, path: window.location.pathname, referrer: document.referrer }
+// Where this page load started, read before the router can change the address (landing.mjs, in the first load: this
+// file loads after the page, client/main.jsx)
+const initial = LANDING
 
 const AGAIN_AFTER_MS = 15 * 60_000
 let plan = null

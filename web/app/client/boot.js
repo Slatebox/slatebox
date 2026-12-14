@@ -15,5 +15,6 @@ const hidden = () => typeof document !== 'undefined' && document.visibilityState
 module.exports = asMainModule(runInSlices(
   BOOT_WARM.map((id) => () => require(id)),
   () => require('./main.jsx'),
-  { now, pause: browserPause(typeof window !== 'undefined' ? window : undefined), hidden, ids: BOOT_WARM },
+  // (the first slice in a task of its own: the bundle's script is already the longest task, boot-slices.mjs pauseFirst)
+  { now, pause: browserPause(typeof window !== 'undefined' ? window : undefined), hidden, ids: BOOT_WARM, pauseFirst: true },
 ))

@@ -1,17 +1,17 @@
 {
   "measured": {
-    "eager": 663557,
+    "eager": 638366,
     "boards": 19110,
     "rules": 13746,
-    "eagerBr": 530313,
+    "eagerBr": 511777,
     "engine": {
       "version": "4.1.0",
-      "commit": "4b2c9a3183b1b57972b70ae840450de2c0e6bae9"
+      "commit": "06a14dc9ccfc3851c9ff8ce5d3bc6ed7f049d788"
     }
   },
   "allowance": {
     "eagerBr": 8000,
     "eager": 10200
   },
-  "recordedAt": "2026-12-12T17:45:27.517Z"
+  "recordedAt": "2026-12-14T07:37:25.278Z"
 }

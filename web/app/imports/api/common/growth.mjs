@@ -567,19 +567,8 @@ const LABEL = /^[a-z0-9][a-z0-9._-]{0,39}$/
 // app hosts: a click inside Slatebox Cloud is not a source
 const OWN_HOSTS = /(^|\.)app\.slatebox\.com$|(^|\.)test\.slatebox\.com$|^localhost$|^127\.0\.0\.1$/
 
-/**
- * Whether the funnel runs with these settings: Slatebox Cloud (never a self-hosted server) and not
- * switched off (settings.growth.enabled false). The server decides once at start and tells browsers
- * in public.growth.on (server/growth/meteor.js); a browser reads both.
- */
-export function growthOn(settings) {
-  const pub = settings?.public
-  if (!pub || pub.env === 'selfhost' || pub.payments?.cloud !== true) return false
-  if (settings.growth && settings.growth.enabled === false) return false
-  // the browser: the server's answer, when it gave one
-  if (pub.growth && typeof pub.growth === 'object' && 'on' in pub.growth) return pub.growth.on === true
-  return true
-}
+// whether the funnel runs (growth-on.mjs: on its own, so the routes and the first load need not carry the funnel)
+export { growthOn } from './growth-on.mjs'
 
 /** Whether the browser asks not to be tracked (Do Not Track or Global Privacy Control). */
 export function privacySignal(nav = globalThis.navigator, win = globalThis.window) {

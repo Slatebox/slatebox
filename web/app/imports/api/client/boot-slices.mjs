@@ -36,12 +36,14 @@ export function browserPause(win = globalThis) {
 
 /**
  * Runs `steps` (functions) in order, pausing whenever one slice has run `budget` ms, then `last()` in a slice of its own.
- * The first slice runs at once, in the caller's task. A step whose module is not in this build is skipped; any other
- * error stops the start, as it would have. With no way to pause (`pause` null), or a page nobody sees yet (`hidden`),
- * everything runs at once.
+ * The first slice runs at once, in the caller's task, unless `pauseFirst`: then it waits for the next task too. The app's
+ * start (client/boot.js) pauses first: its caller's task is the bundle's own script, Meteor's packages and the module
+ * table already the page's longest task, and the first slice (its budget and one module more) was added to it (r9 /new
+ * TBT, 2026-12-14). A step whose module is not in this build is skipped; any other error stops the start, as it would
+ * have. With no way to pause (`pause` null), or a page nobody sees yet (`hidden`), everything runs at once.
  * @returns {Promise<any>} what `last()` returns
  */
-export function runInSlices(steps, last, { now = () => Date.now(), pause = null, budget = SLICE_MS, hidden = () => false, ids = [] } = {}) {
+export function runInSlices(steps, last, { now = () => Date.now(), pause = null, budget = SLICE_MS, hidden = () => false, ids = [], pauseFirst = false } = {}) {
   return new Promise((resolve, reject) => {
     let next = 0
     const finish = () => {
@@ -70,7 +72,8 @@ export function runInSlices(steps, last, { now = () => Date.now(), pause = null,
       if (pause && !hidden()) pause().then(finish, reject)
       else finish()
     }
-    slice()
+    if (pauseFirst && pause && !hidden()) pause().then(slice, reject)
+    else slice()
   })
 }
 
