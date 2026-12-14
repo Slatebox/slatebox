@@ -125,12 +125,13 @@ test('a retro board: start a vote, two people vote with dots, reveal, the result
   // The card stays selected, its bar (Edit, Move to, Ask Slatebox) showing: that bar keeps clear of the vote bar,
   // so Reveal results takes the click (TEST 2026-12-14 before the fix: the card's bar covered it, the click never landed).
   await select(owner, second.id)
-  await expect(owner.locator('.sb-style-anchor[data-placement-ready="true"]')).toBeVisible({ timeout: 10000 })
+  // (the anchor is a 0x0 positioned box: its bar is what shows and what could cover Reveal)
+  await expect(owner.locator('.sb-style-anchor[data-placement-ready="true"] .sb-style-bar').first()).toBeVisible({ timeout: 10000 })
   const clear = await owner.evaluate(() => {
     const reveal = document.querySelector('[data-vote-reveal]')
     const r = reveal.getBoundingClientRect()
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    const a = document.querySelector('.sb-style-anchor').getBoundingClientRect()
+    const a = document.querySelector('.sb-style-anchor .sb-style-bar').getBoundingClientRect()
     const v = document.querySelector('[data-voting-bar]').getBoundingClientRect()
     const overlaps = a.left < v.right && a.right > v.left && a.top < v.bottom && a.bottom > v.top
     return { revealOnTop: Boolean(hit && reveal.contains(hit)), overlaps }
