@@ -6,6 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 import { CONNECT_ONLY_CARDS } from '../enterprise/common/connect-targets.mjs'
 import { INTENT_ROWS, ROUTED_ROWS, agentsOnSlateForReply, cleanRequest, matchChatIntent, needsVendors, notOnSlateReply, resolveSlateAgent, resolveVendor, slateAgentsForIntents, slateNoteTexts, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
@@ -171,7 +172,12 @@ test('"isn\'t on this slate" lists the agents the corner shows, a visiting MCP a
 test('Ask Slatebox reads the corner\'s roster for the reply: CornerPresence writes it, the conversation reads it when a message is sent', () => {
   const app = new URL('../web/app/imports/ui/components/', import.meta.url)
   const chat = readFileSync(new URL('NativeCanvasConversation.jsx', app), 'utf8')
-  assert.match(chat, /notOnSlateReply\(message,\{vendors,agentsHere:agentsOnSlateForReply\(agents,store\.get\(rosterOnSlateAtom\)\),/)
+  assert.match(chat, /notOnSlateReply\(message,\{vendors,agentsHere:agentsOnSlateForReply\(agents,rosterStore\.get\(rosterOnSlateAtom\)\),/)
+  // the file still compiles: a name it already declares (its own store()) broke the Meteor build once, unseen by text pins
+  const parser = createRequire(new URL('../web/app/package.json', import.meta.url))('@babel/parser')
+  for (const file of ['NativeCanvasConversation.jsx', 'presence/CornerPresence.jsx']) {
+    assert.doesNotThrow(() => parser.parse(readFileSync(new URL(file, app), 'utf8'), { sourceType: 'module', plugins: ['jsx'] }), file)
+  }
   const corner = readFileSync(new URL('presence/CornerPresence.jsx', app), 'utf8')
   assert.match(corner, /setRosterOnSlate\(JSON\.parse\(rosterKey\)/)
   assert.match(corner, /const rosterKey = JSON\.stringify\(roster\.map/)
@@ -225,7 +231,7 @@ test('"remove X" / "take X off" naming no agent here: a plain reply listing the 
 test('Ask Slatebox answers the not-here reply after the intent cards, before the library and the drawing preview', () => {
   const src = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
   const intentAt = src.indexOf('matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,')
-  const absentAt = src.indexOf('notOnSlateReply(message,{vendors,agentsHere:agentsOnSlateForReply(agents,store.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts(')
+  const absentAt = src.indexOf('notOnSlateReply(message,{vendors,agentsHere:agentsOnSlateForReply(agents,rosterStore.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts(')
   const libraryAt = src.indexOf('const lib=await libraryModule()')
   const previewAt = src.indexOf("Meteor.callAsync(via+'.preview'")
   assert.ok(intentAt > 0 && absentAt > intentAt && libraryAt > absentAt && previewAt > libraryAt, `${intentAt} ${absentAt} ${libraryAt} ${previewAt}`)
