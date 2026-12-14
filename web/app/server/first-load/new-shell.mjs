@@ -7,7 +7,8 @@
 //
 // Shown only to someone the app will show that page to (first-slate-route.mjs creationRoute 'first', for someone
 // with no session): no login token, nothing started in this browser, no Save your work return, no launch-day
-// welcome, and nothing in the address beyond a site's ref and campaign tags. Everyone else keeps the boot splash.
+// welcome, and nothing in the address beyond a site's ref, campaign tags, our probe mark and ad or search click ids
+// (NEW_SHELL_PARAM; / keeps the shorter PLAIN_PARAM). Everyone else keeps the boot splash.
 // Hidden by CSS the moment the app draws (#react-target:not(:empty)), as the library's crawlable page is.
 //
 // app.slatebox.com/ (the site's "Open app", 2026-12-13): a first visit there is sent on to /start and then /new by the
