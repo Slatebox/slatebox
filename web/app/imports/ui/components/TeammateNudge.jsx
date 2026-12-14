@@ -9,11 +9,12 @@ import IconButton from '@mui/material/IconButton'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import Close from '@mui/icons-material/Close'
+import ContentCopy from '@mui/icons-material/ContentCopy'
 import { conversationMinimised, conversationOpen, currentSlate, isShareDialogOpen, slatePrivacy } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
-import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, editLinkUrl, quietOver, teammateCopy, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
+import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, agentMadeAway, agentMadeAwayKey, editLinkUrl, quietOver, teammateCopy, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
 
@@ -29,6 +30,18 @@ const saveCardShowing = () => Boolean(document.querySelector('[data-guest-save-n
 function reportShown(reason) {
   if (!Meteor.userId() || !growthOn(Meteor.settings) || privacySignal()) return
   Meteor.callAsync(CONSTANTS.methods.growth.teammate, { step: 'shown', reason }).catch(() => {})
+}
+// The edit link copied or sent from "Made by <agent> for you" (growth funnel agent-slate-link-copied, once per slate,
+// the server checks the slate is the caller's and agent-made). Same rules as above.
+function reportAgentCopied(slateId, how) {
+  if (!Meteor.userId() || !growthOn(Meteor.settings) || privacySignal() || typeof slateId !== 'string') return
+  Meteor.callAsync(CONSTANTS.methods.growth.teammate, { step: 'agent-copied', slateId, how }).catch(() => {})
+}
+/** A small burst from the Copy button (feedback is fun); reduced motion gets a still "Link copied" note instead. */
+function cheerCopy(button) {
+  const box = button?.getBoundingClientRect?.()
+  const origin = box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
+  import('../delight').then(({ celebrate, play }) => { play('pop'); celebrate({ size: 'small', origin, reason: 'copied' }) }).catch(() => {})
 }
 
 /**
@@ -58,6 +71,7 @@ export default function TeammateNudge() {
   const [, tick] = useState(0)
   const base = useRef({ shareId: null, at: 0, notes: 0, saveSeen: false })
   const field = useRef(null)
+  const copyButton = useRef(null)
   const loaded = Boolean(shareId && slate && slate.shareId === shareId)
   const notes = loaded ? slateNoteCount(slate) : 0
   // an agent result kept on this slate (markTeammateKept: a Keep in either conversation, or the start plan built)
@@ -65,6 +79,8 @@ export default function TeammateNudge() {
   const saveShowing = loaded && saveCardShowing()
   // a slate an outside agent made for this person (Canvas.jsx sets it from agent-made.mjs): who made it
   const agentMade = loaded && typeof slate.madeByAgent === 'string' ? slate.madeByAgent : null
+  // the owner put "Made by <agent> for you" away on this slate (sticks per slate in this browser)
+  const agentAway = loaded && agentMadeAway(read(agentMadeAwayKey(shareId)))
   const [why, setWhy] = useState(null)
 
   // A slate opening (or another one), or the guest's save card having its turn (on screen, or first marked seen):
@@ -84,10 +100,10 @@ export default function TeammateNudge() {
   const since = base.current.shareId === shareId ? Date.now() - base.current.at : 0
   useEffect(() => {
     if (!loaded || shown) return undefined
-    const wait = teammateWaitMs({ guest: Boolean(user?.guest), sinceMs: since, keptAt, now: Date.now(), agentMade })
+    const wait = teammateWaitMs({ guest: Boolean(user?.guest), sinceMs: since, keptAt, now: Date.now(), agentMade, agentAway })
     const timer = setTimeout(() => tick(n => n + 1), wait + 50)
     return () => clearTimeout(timer)
-  }, [loaded, shown, shareId, notes, keptAt, user?.guest, agentMade])
+  }, [loaded, shown, shareId, notes, keptAt, user?.guest, agentMade, agentAway])
   useEffect(() => {
     const again = () => tick(n => n + 1)
     window.addEventListener('resize', again)
@@ -113,11 +129,13 @@ export default function TeammateNudge() {
     keptAt,
     now: Date.now(),
     agentMade,
+    agentAway,
   }) : null
-  // Marked as it shows, so a reload or another slate does not show it again for a while.
+  // Marked as it shows, so a reload or another slate does not show it again for a while. Not the agent-made card: it
+  // comes back on that slate until shared or put away, and leaves the once-in-a-while card's turn alone.
   useEffect(() => {
     if (!reason) return
-    write(TEAMMATE_SEEN_KEY, today())
+    if (reason !== 'agent-made') write(TEAMMATE_SEEN_KEY, today())
     setShown(true)
     setWhy(reason)
     reportShown(reason)
@@ -126,7 +144,12 @@ export default function TeammateNudge() {
   if (!shown || !loaded || phone || covered || away === shareId) return null
   // shared another way meanwhile (the Share dialog): nothing left to ask
   if (!result && privacy?.isPrivate !== true) return null
-  const dismiss = () => setAway(shareId)
+  const isAgentCard = why === 'agent-made'
+  // put away: for this visit; on an agent-made slate, for good on this slate (unless it was just shared: nothing to keep)
+  const dismiss = () => {
+    if (isAgentCard && !result) write(agentMadeAwayKey(shareId), today())
+    setAway(shareId)
+  }
 
   // The slate's edit link, as the Share dialog's "Create edit link" makes it, counted with where it came from.
   async function makeLink(send) {
@@ -138,8 +161,15 @@ export default function TeammateNudge() {
     setPrivacy({ isPublic: false, isPrivate: false, isUnlisted: true })
     return url
   }
+  // copied or sent: on an agent-made slate, counted once and cheered (a small burst; a still note with reduced motion)
+  function landed(state, url) {
+    setResult({ state, url })
+    if (!isAgentCard || (state !== 'copied' && state !== 'sent')) return
+    reportAgentCopied(slate.options?.id, state === 'sent' ? 'send' : 'copy')
+    if (state === 'copied') cheerCopy(copyButton.current)
+  }
   async function copyNow(url) {
-    try { await navigator.clipboard.writeText(url); setResult({ state: 'copied', url }) }
+    try { await navigator.clipboard.writeText(url); landed('copied', url) }
     catch { setResult({ state: 'manual', url }) }
   }
   async function press(send) {
@@ -150,7 +180,7 @@ export default function TeammateNudge() {
         const url = await makeLink(true)
         const sent = await sendLink({ url, title: slate.options?.name || '' })
         // the sheet closed, or the browser would not open it this late: the link to copy instead
-        if (sent === 'sent') setResult({ state: 'sent', url })
+        if (sent === 'sent') landed('sent', url)
         else setResult({ state: 'manual', url })
         return
       }
@@ -160,7 +190,7 @@ export default function TeammateNudge() {
       if (typeof window.ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function') {
         try {
           await navigator.clipboard.write([new window.ClipboardItem({ 'text/plain': link.then(url => new Blob([url], { type: 'text/plain' })) })])
-          setResult({ state: 'copied', url: await link })
+          landed('copied', await link)
           return
         } catch { /* below: copy it the plain way, or show it */ }
       }
@@ -191,7 +221,10 @@ export default function TeammateNudge() {
     </Box>}
     <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
       {!result && <>
-        <Button size="small" variant="contained" disabled={busy} data-teammate-nudge-copy="" sx={{ textTransform: 'none' }}
+        {/* On a slate an agent made, Copy edit link is the one big action: one tap, the link copied (agent-slate-share-loop) */}
+        <Button ref={copyButton} size={isAgentCard ? 'medium' : 'small'} variant="contained" disabled={busy} data-teammate-nudge-copy=""
+          startIcon={isAgentCard ? <ContentCopy fontSize="small" /> : undefined}
+          sx={{ textTransform: 'none', ...(isAgentCard && { flexBasis: '100%', minHeight: 44, fontWeight: 600 }) }}
           onClick={() => press(false)}>{TEAMMATE_COPY.copy}</Button>
         {canSendLink() && <Button size="small" variant="outlined" disabled={busy} data-teammate-nudge-send="" sx={{ textTransform: 'none' }}
           onClick={() => press(true)}>{SEND_LABEL}</Button>}

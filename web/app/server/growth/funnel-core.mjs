@@ -37,7 +37,7 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, COURSE_QUICK_STEPS, COURSE_STOP_STEPS, COURSE_STOP_MARKS, PROJECT_COURSE_KIND, courseStopReport, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, JOINER_STEPS, joinerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, JOINER_STEPS, joinerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, AGENT_SLATE_STEPS, agentSlateKind, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 import { VIEWER_SIGNUP_DAYS } from '../../imports/api/common/viewer-copy.mjs'
@@ -284,6 +284,14 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     // like together, an account from before the funnel too; no kind
     if (TOGETHER_CARD_STEPS.includes(step)) {
       await bump({ step, source: person.source, campaign: person.campaign, probe: person.probe === true })
+      return true
+    }
+    // sharing a slate an outside agent made (the offer, the link, a teammate in): kept once per slate where it happens,
+    // so every slate counts, an account from before the funnel too; a known kind only
+    if (AGENT_SLATE_STEPS.includes(step)) {
+      const label = agentSlateKind(step, kind)
+      if (!label) return false
+      await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       return true
     }
     // an account from before the funnel counts only what it pays

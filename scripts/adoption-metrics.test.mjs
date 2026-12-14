@@ -170,7 +170,7 @@ test('the glue: the state read asks for activated, the save core notes agent sla
   const glue = read('web/app/server/growth/meteor.js')
   assert.match(glue, /activated,\n\s+share:/)
   assert.match(glue, /activatedRead\(\{ slates: raw\(Slates\), events: slateEvents\(\), userId \}\)/)
-  assert.match(glue, /agentSlates\.opened\(\{ slateId, userId \}\)/)
+  assert.match(glue, /agentSlates\.opened\(\{ slateId, userId, member \}\)/)
   assert.match(glue, /ensureAgentSlateIndexes\(agentSlateRows\)/)
   const save = read('web/app/server/slate-save.js')
   assert.match(save, /isOutsideAgent\(actor\)[^\n]*\n[^\n]*auditContext\(\)\n[^\n]*growthAgentSlateMade\(\{ slateId: String\(result\.slate\._id\), via: viaOf\(context\?\.principal, context\), ownerId: actor\?\.userId \|\| null \}\)/)

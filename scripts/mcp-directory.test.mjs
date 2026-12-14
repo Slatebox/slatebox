@@ -254,7 +254,7 @@ test("/mcp/apps asks for a token with its own resource metadata, and is not serv
   const unsigned = await fetch(base + DIRECTORY_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   assert.equal(unsigned.status, 401);
   assert.match(unsigned.headers.get("www-authenticate"), /resource_metadata="https:\/\/app\.slatebox\.test\/\.well-known\/oauth-protected-resource\/mcp\/apps"/);
-  assert.match(unsigned.headers.get("www-authenticate"), /scope="slates:read slates:write"/);
+  assert.match(unsigned.headers.get("www-authenticate"), /scope="slates:read slates:write slates:share"/);
   assert.equal((await fetch(base + DIRECTORY_PATH)).status, 405);
   const off = await setup(t, { typedTools: false });
   assert.equal((await fetch(off.base + DIRECTORY_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 404);

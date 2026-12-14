@@ -112,10 +112,11 @@ export function isOutsideAgent(actor) {
 const viaLabel = (via) => (AGENT_SLATE_VIAS.includes(via) ? via : 'api')
 
 /**
- * rows: the growthAgentSlates collection (raw: findOne, updateOne). ownerOf(slateId) -> the slate owner's account id or
- * null. on() -> whether to count at all.
+ * rows: the growthAgentSlates collection (raw: findOne, updateOne, insertOne). ownerOf(slateId) -> the slate owner's
+ * account id or null. on() -> whether to count at all. record({ ownerId, step, kind }) -> the funnel's agent-slate steps
+ * (growth.mjs AGENT_SLATE_STEPS), each once per slate: the row keeps when (joinedAt, copiedAt).
  */
-export function createAgentSlates({ rows, ownerOf, on = () => false, now = () => Date.now(), log = console }) {
+export function createAgentSlates({ rows, ownerOf, on = () => false, record = async () => {}, now = () => Date.now(), log = console }) {
   const settled = new Set()
   const remember = (slateId) => {
     settled.add(slateId)
@@ -135,7 +136,7 @@ export function createAgentSlates({ rows, ownerOf, on = () => false, now = () =>
    * A person's canvas took a slate's room token: { slateId, userId, member }. → 'owner' or 'other' when this was the
    * first such open of an agent-made slate, else null.
    */
-  async function opened({ slateId, userId = null } = {}) {
+  async function opened({ slateId, userId = null, member = false } = {}) {
     if (!on() || !isId(slateId) || settled.has(slateId)) return null
     const row = await rows.findOne({ _id: slateId }, { projection: { ownerAt: 1, otherAt: 1 } })
     if (!row) { remember(slateId); return null }
@@ -146,12 +147,34 @@ export function createAgentSlates({ rows, ownerOf, on = () => false, now = () =>
     if (row[field]) return null
     const at = new Date(now())
     const result = await rows.updateOne({ _id: slateId, [field]: { $exists: false } }, { $set: { [field]: at, at } })
-    return (result?.modifiedCount ?? 0) === 1 ? who : null
+    if ((result?.modifiedCount ?? 0) !== 1) return null
+    // the first teammate in (agent-slate-share-loop): counted for the owner, once per slate
+    if (who === 'other' && isId(ownerId)) await record({ ownerId, step: 'agent-slate-teammate-joined', kind: member ? 'member' : 'guest' })
+    return who
+  }
+
+  /**
+   * The owner copied or sent the edit link from "Made by <agent> for you": { slateId, ownerId, how: 'copy' | 'send' }
+   * (the glue checked the slate is theirs and agent-made). → true the first time for this slate.
+   */
+  async function copied({ slateId, ownerId, how = 'copy' } = {}) {
+    if (!on() || !isId(slateId) || !isId(ownerId)) return false
+    const at = new Date(now())
+    let first = false
+    const result = await rows.updateOne({ _id: slateId, copiedAt: { $exists: false } }, { $set: { copiedAt: at, at } })
+    if ((result?.modifiedCount ?? 0) === 1) first = true
+    else if ((result?.matchedCount ?? 0) === 0 && !(await rows.findOne({ _id: slateId }, { projection: { _id: 1 } }))) {
+      // made before the row was kept (growthAgentSlates starts 2026-12-12): a row for the copy alone
+      try { await rows.insertOne({ _id: slateId, copiedAt: at, at }); first = true } catch (error) { if (error?.code !== 11000) throw error }
+    }
+    if (first) await record({ ownerId, step: 'agent-slate-link-copied', kind: how === 'send' ? 'send' : 'copy' })
+    return first
   }
 
   return {
     made: (input) => made(input).catch((error) => { log.warn?.(`agent slates: made not counted (${error.message})`); return false }),
     opened: (input) => opened(input).catch((error) => { log.warn?.(`agent slates: open not counted (${error.message})`); return null }),
+    copied: (input) => copied(input).catch((error) => { log.warn?.(`agent slates: copy not counted (${error.message})`); return false }),
   }
 }
 

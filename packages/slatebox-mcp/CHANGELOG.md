@@ -13,6 +13,11 @@ release's highlights.
 
 ## [Unreleased]
 
+- **The team offer, once per slate.** After a result hands the person a slate, the say line now asks the agent to offer
+  once to bring their team in: an invite link it can make (with `slates:share`), or Share on the slate (without it).
+  Later results on the same slate in the session give the link only, with no share line, so the agent never asks on
+  every edit. A run that made an invite still says to send it.
+
 ## [0.23.4] - 2026-12-14
 
 ### Fixed

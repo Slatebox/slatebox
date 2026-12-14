@@ -31,7 +31,11 @@ export const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60
 export const CODE_SECONDS = 2 * 60
 export const REQUEST_SECONDS = 10 * 60
 export const CONNECTED_APP_LIMIT = 25
-export const DEFAULT_SCOPES = ['slates:read', 'slates:write']
+// What a connecting agent is offered when it asks for nothing in particular (agent-slate-share-loop 2026-12-14): reading,
+// editing, and inviting the person's team (slates:share), each one a box on the consent page the person may untick. PROD,
+// 7 days: all 5 new connections held read and write only, so no agent could offer to bring the team in. Each new invite
+// link is still held for the person to agree to (exec gate widens_access).
+export const DEFAULT_SCOPES = ['slates:read', 'slates:write', 'slates:share']
 // What the directory profile's tools (/mcp/apps, server/mcp/directory.mjs) can need: its metadata
 // lists these only, and a request for /mcp/apps may ask for nothing else.
 export const DIRECTORY_SCOPES = Object.freeze(['slates:read', 'slates:write', 'slates:share', 'slates:delete'])

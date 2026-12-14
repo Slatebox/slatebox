@@ -10,6 +10,7 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
 import { activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
+import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
 import { SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, joinerStepKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
@@ -151,12 +152,14 @@ const agentSlates = createAgentSlates({
   rows: agentSlateRows,
   on,
   ownerOf: async (slateId) => (await raw(Slates).findOne({ _id: slateId }, { projection: { userId: 1 } }))?.userId ?? null,
+  record: ({ ownerId, step, kind }) => growth.step({ userId: ownerId, step, kind }),
 })
 export function growthArrive({ slateId, personKey, member = false, userId = null } = {}) {
   // the together signal stays identity-free: the slate and the key only, never the account
   together.arrive({ slateId, personKey, member })
-  // { slateId, userId }: the slate's owner or someone else opened an agent-made slate on the canvas
-  agentSlates.opened({ slateId, userId })
+  // { slateId, userId }: the slate's owner or someone else opened an agent-made slate on the canvas (the first other
+  // person in counts agent-slate-teammate-joined for the owner)
+  agentSlates.opened({ slateId, userId, member })
 }
 
 /**
@@ -249,8 +252,18 @@ Meteor.methods({
   },
   // "Bring a teammate" on screen (growth tick 53): { step: 'shown', reason: 'kept' | 'notes' }. Once per account (funnel-core),
   // a known reason only (TEAMMATE_REASONS). Counted only for an account the beacon reported, like every side step.
+  // And { step: 'agent-copied', slateId, how: 'copy' | 'send' } (agent-slate-share-loop): the owner copied or sent the
+  // edit link from "Made by <agent> for you"; counted once per slate, only on the caller's own agent-made slate.
   async [CONSTANTS.methods.growth.teammate](input) {
-    if (!on() || !this.userId || !input || typeof input !== 'object' || input.step !== 'shown') return false
+    if (!on() || !this.userId || !input || typeof input !== 'object') return false
+    if (input.step === 'agent-copied') {
+      if (typeof input.slateId !== 'string' || !input.slateId || input.slateId.length > 128) return false
+      // the page knows the slate's options.id; the row is kept under the slate's own _id (slate-save.js)
+      const slate = await raw(Slates).findOne({ $or: [{ _id: input.slateId }, { 'options.id': input.slateId }] }, { projection: { userId: 1, [`options.${AGENT_MADE_FIELD}`]: 1 } })
+      if (!slate || slate.userId !== this.userId || typeof slate.options?.[AGENT_MADE_FIELD] !== 'string') return false
+      return agentSlates.copied({ slateId: String(slate._id), ownerId: this.userId, how: input.how === 'send' ? 'send' : 'copy' })
+    }
+    if (input.step !== 'shown') return false
     const reason = teammateReasonKind(input.reason)
     if (!reason) return false
     return growth.step({ userId: this.userId, step: 'teammate-shown', kind: reason })

@@ -136,8 +136,8 @@ export function quickRunLines(next) {
   return [`for the person (hand them this link first): ${QUICK_OFFER}: ${next.quickRuns.join(" | ")}`, `say: ${next.quickRunSay || next.say || QUICK_RUN_SAY}`];
 }
 
-export function forPerson(output, { origin = null, via = "tool", view = true, canShare = true } = {}) {
-  const saved = savedForPerson(output, { origin, via, view, canShare });
+export function forPerson(output, { origin = null, via = "tool", view = true, canShare = true, offer = true } = {}) {
+  const saved = savedForPerson(output, { origin, via, view, canShare, offer });
   const runs = quickRunsForPerson(output, { origin });
   if (!runs) return saved;
   if (!saved) return runs;
@@ -145,17 +145,34 @@ export function forPerson(output, { origin = null, via = "tool", view = true, ca
   return { ...saved, quickRuns: runs.quickRuns, quickRunSay: runs.say };
 }
 
-function savedForPerson(output, { origin, via, view, canShare }) {
+function savedForPerson(output, { origin, via, view, canShare, offer = true }) {
   if (!savedSomething(output)) return null;
   const open = slateLinksIn(output.result, { origin });
   if (!open.length) return null;
-  const invited = (output.calls || []).some((call) => call?.ok && call.method === INVITE_METHOD);
+  const invited = invitedIn(output);
   const how = via === "exec" ? 'slatebox.slates.issueInvite({ shareId, role: "edit" })' : 'create_slate_invite with role "edit"';
-  const share = invited ? INVITED_SHARE : shareLine(how, canShare);
   // The slate drawn in the conversation (show_slate's view), where the host lists show_slate: its shareId, the
   // result's own first, else the first link's.
   const shown = view ? viewShareId(output.result, open) : null;
-  return { open, say: PERSON_SAY, share, ...(shown && { view: { tool: "show_slate", arguments: { shareId: shown } } }) };
+  const viewHint = shown ? { view: { tool: "show_slate", arguments: { shareId: shown } } } : {};
+  // Once per slate: the offer rides on the first result that hands the person this slate; later ones give the link only.
+  if (!invited && !offer) return { open, say: PERSON_SAY, ...viewHint };
+  const share = invited ? INVITED_SHARE : shareLine(how, canShare);
+  return { open, say: invited ? PERSON_SAY : `${PERSON_SAY} ${offerSay(canShare)}`, share, ...viewHint };
+}
+
+/** Whether a run made an invite link (slates.issueInvite answered ok). */
+export const invitedIn = (output) => (output?.calls || []).some((call) => call?.ok && call.method === INVITE_METHOD);
+
+// agent-slate-share-loop (2026-12-14): the say line asks the agent to offer the team a way in, once per slate.
+export const OFFER_SAY_INVITE = "Then ask once whether they want their team on it: you can make an invite link teammates open to edit it with them.";
+export const OFFER_SAY_SHARE = "Then tell them once that Share on the slate makes a link their team can open to edit it with them.";
+/** The say line's offer: an invite the agent can make, or (no slates:share) the person's Share step. */
+export const offerSay = (canShare) => (canShare === false ? OFFER_SAY_SHARE : OFFER_SAY_INVITE);
+
+/** The slates a forPerson answer hands over (their ids, from its open links), for the once-per-slate offer. */
+export function offeredShareIds(open = []) {
+  return (Array.isArray(open) ? open : []).map((link) => CANVAS_LINK.exec(String(link))?.[1]).filter(Boolean);
 }
 
 // The share line (agent-slates-opened 2026-12-13): every OAuth connection that week held slates:read and slates:write only,
@@ -183,7 +200,7 @@ export function forPersonLines(next) {
       `for the person (show them this link): open it in Slatebox: ${next.open.join(" | ")}`,
       `say: ${next.say}`,
       ...(next.view ? [`view: call show_slate with shareId "${next.view.arguments.shareId}" to draw the slate here, where your host shows views; give the link either way.`] : []),
-      `share: ${next.share}`,
+      ...(next.share ? [`share: ${next.share}`] : []),
     ]
     : [];
   return [...open, ...quickRunLines(next)];
@@ -191,10 +208,10 @@ export function forPersonLines(next) {
 
 // via: "tool" when the host lists create_slate_invite, else "exec" (the core list leaves it out, and a host calls
 // only what it was shown).
-export function typedToolText(tool, output, { origin = null, via = "tool", view = true, canShare = true } = {}) {
+export function typedToolText(tool, output, { origin = null, via = "tool", view = true, canShare = true, offer = true } = {}) {
   const lines = [];
   if (output.status === "completed") {
-    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null));
+    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare, offer })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null));
   } else if (output.status === "confirmation_required") {
     const reasons = (output.confirmation?.reasons || [])
       .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : "") + (r.count ? ` (${r.count})` : ""))
@@ -210,13 +227,13 @@ export function typedToolText(tool, output, { origin = null, via = "tool", view 
   return lines.join("\n");
 }
 
-export function typedToolResult(tool, output, { origin = null, via = "tool", view = true, canShare = true } = {}) {
+export function typedToolResult(tool, output, { origin = null, via = "tool", view = true, canShare = true, offer = true } = {}) {
   // A tool with a view: the token and the picture go to the view (_meta), never to the model.
   const withView = tool.ui ? uiToolResult(tool, output) : null;
   if (withView) return withView;
-  const next = forPerson(output, { origin, via, view, canShare });
+  const next = forPerson(output, { origin, via, view, canShare, offer });
   return {
-    content: [{ type: "text", text: typedToolText(tool, output, { origin, via, view, canShare }) }],
+    content: [{ type: "text", text: typedToolText(tool, output, { origin, via, view, canShare, offer }) }],
     structuredContent: next ? { ...output, forPerson: next } : output,
     isError: output.status === "failed",
   };

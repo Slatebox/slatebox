@@ -195,10 +195,10 @@ test('the answer tool documents both codes, so an agent knows to pass the words 
 
 // ---- the allowance with a new token's scopes ---------------------------------------------------------------------
 
-test('get_public_course_allowance answers a token with the default scopes (slates:read and slates:write)', async () => {
+test('get_public_course_allowance answers a token with the default scopes (slates:read, slates:write, slates:share)', async () => {
   const developerForm = read('web/app/imports/ui/components/profile/DeveloperAccess.jsx')
   assert.match(developerForm, /React\.useState\(\['slates:read', 'slates:write'\]\)/, 'a new token in Profile → Developer starts with these')
-  assert.deepEqual([...DEFAULT_SCOPES], ['slates:read', 'slates:write'])
+  assert.deepEqual([...DEFAULT_SCOPES], ['slates:read', 'slates:write', 'slates:share'])
   const today = { tier: 'member', caps: {}, buildsLeft: 2, publishesLeft: 1, busy: false, words: 'You can build 2 more courses today.' }
   const registry = createAppRegistry({ deps: { publicCourseCaps: { today: async (userId) => ({ ...today, words: `${today.words} (${userId})` }) } } })
   const action = registry.list().find((a) => a.id === 'learn.publicCourses.today')

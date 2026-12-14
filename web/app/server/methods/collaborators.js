@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { GuestViews, SlateAccess } from '../../imports/api/common/models'
+import { joinNotices } from '../presence/join-notice-meteor'
 import collaboratorDetails, { relayParams } from '../common/collaborator-details.mjs'
 import { relayAccess } from '../common/relay-access.mjs'
 import { slateOpenStores } from './slates'
@@ -41,10 +42,13 @@ async function accessFor(user, { id, shareId, routeKey, readOnly, projectKey } =
 // signal (growth/together-core.mjs) learns who is live there. Only the person's slate-scoped key goes in.
 // And who is live there now (teams/from-slate-meteor.js slateLive): the account, kept 30 minutes, read only by the slate's
 // owner for Team from a shared slate. The growth signal above stays identity-free.
+// "X joined your slate" (presence/join-notice.mjs): on a slate an outside agent made, its owner hears in the bell when
+// someone else first gets onto it. Every install. The glue lives in join-notice-meteor.js (this file writes no log line).
 function arrived(user, access, personKey, readOnly) {
   if (readOnly === true || access?.code !== 'ok' || !access.slateId) return
   growthArrive({ slateId: String(access.slateId), personKey, member: Boolean(user && !user.isAnonymous), userId: user?._id || null })
   slateLive.note({ slateId: String(access.slateId), personKey, userId: user?._id || null, guest: !(user && !user.isAnonymous) })
+  joinNotices.arrive({ slateId: String(access.slateId), personKey, userId: user?._id || null, member: Boolean(user && !user.isAnonymous) })
 }
 
 // as collaborator-details.mjs keys a person: the relay secret when the relay is set up, else this process's
