@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+The start page paints its question right away for visitors who arrive from an ad or a search result. Links tagged by
+Google Ads or search (gad_source, gbraid, srsltid and the like) used to wait for the app before the question showed. A
+new check keeps that first paint inside its time budget.
+
+In Ask Slatebox, "remove Claude" now finds an agent listed as "<name>'s agent · Claude". Before, it had to be the full
+name. Dependencies are up to date: opentype.js 2 for text and icon outlines, lru-cache 11, Playwright 1.66 and the
+month's minor and patch updates.
+
 ## [2.42.0] - 2026-12-14
 
 ### Highlights
