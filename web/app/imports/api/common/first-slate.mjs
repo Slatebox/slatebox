@@ -237,12 +237,14 @@ const words = text => text.split(/\s+/).filter(Boolean).length
 // A site to read (a URL or domain) is never a list; on one line, neither is a question, nor (with no heading) words
 // about themselves ("Help me plan…", "our offsite"). Those are talked through.
 const SITE = /\bhttps?:\/\/|\bwww\.|\b[a-z0-9][\w-]*\.(?:com|io|org|net|dev|ai|edu|gov|co|app|so|me|us|uk|ca|de|xyz)\b/i
-const FIRST_PERSON = /\b(?:I|I'm|I’m|I've|I’ve|I'd|I’d)\b|\b(?:me|my|mine|we|our|ours|myself|ourselves)\b|\bus\b/
+// a bare "I" only before a word ("I need…"), never a numeral ("Phase I, Phase II")
+const FIRST_PERSON = /\bI(?=\s+[a-z])|\b(?:I'm|I’m|I've|I’ve|I'd|I’d)\b|\b(?:me|my|mine|we|our|ours|myself|ourselves)\b|\bus\b/
 const FIRST_PERSON_CAP = /\b(?:Me|My|We|Our)\b/
-const LINKING = /\b(?:for|to|in|on|at|with|about|from|by|of|into|than|how|what|why|when|where|who|which|if|so|but|or|is|are|was|were|be)\b/i
+// a linking word between words ("onboarding for new hires"); one that opens an item is a column name ("To do", "In review")
+const LINKING = /\s(?:for|to|in|on|at|with|about|from|by|of|into|than|how|what|why|when|where|who|which|if|so|but|or|is|are|was|were|be)\b/i
 const IMPERATIVE = /^(?:explain|help|compare|plan|make|write|read|build|show|teach|map|design|create|draw|tell|describe|summari[sz]e|find|list|give|research|analy[sz]e|outline|review)\s+\S/i
 const firstPerson = text => FIRST_PERSON.test(text) || FIRST_PERSON_CAP.test(text)
-const nounPhrase = part => words(part) <= 4 && !LINKING.test(part.replace(/^and\s+/i, ''))
+const nounPhrase = part => words(part) <= 4 && !LINKING.test(part.replace(/^and\s+/i, '').trim())
 const itemsOf = (text, { headed = false } = {}) => {
   if (SITE.test(text)) return []
   const lines = tidy(text).split('\n').map(line => line.trim().replace(/^[-*•]\s+|^\d+[.)]\s+/, '')).filter(Boolean)

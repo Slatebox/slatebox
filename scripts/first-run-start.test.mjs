@@ -25,6 +25,7 @@ const ROUTES = [
   ['Pricing, packaging, launch date?', 'talk'],
   ['We need hiring, budget, roadmap', 'talk'],
   ['Explain our stack: web, API, worker at acme.dev', 'talk'],
+  ['I want pricing, packaging, docs', 'talk'],
   // clear lists: built at once
   ['Design, Build, QA, Launch', 'structured'],
   ['Kanban for the launch: design, build, ship', 'structured'],
@@ -32,6 +33,10 @@ const ROUTES = [
   ['Customer calls\nBudget review', 'structured'],
   ['Hire a designer, Fix billing, Write docs', 'structured'],
   ['US launch, EU launch, APAC launch', 'structured'],
+  // column names that open on a linking word, and numerals that read as "I": still lists (review 12-14)
+  ['To do, Doing, Done', 'structured'],
+  ['Backlog, In progress, In review, Done', 'structured'],
+  ['Phase I, Phase II, Phase III', 'structured'],
   [PLACEHOLDER, 'structured'],
 ]
 

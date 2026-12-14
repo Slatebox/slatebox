@@ -1,6 +1,6 @@
 // The start page's question, in the served HTML of /new (public routes, 2026-12-11): a first-time visitor reads
 // "What should your first slate do?" and the eight jobs the moment the page arrives, instead of the boot splash while
-// the app downloads. It is the same words as pages/FirstSlate.jsx (scripts/public-routes-lazy.test.mjs keeps them
+// the app downloads. It is the same words as pages/FirstSlate.jsx (scripts/first-load.test.mjs keeps them
 // equal), their own words as a plain form (/new?say=…), and each job a plain link (/new?job=<id>&with=<first answer>,
 // the start page's own deep link with the answer a card tap gives), so a click before the app has loaded builds that
 // job's board at once.
