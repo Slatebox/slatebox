@@ -55,6 +55,10 @@ import { sectionHeading, space } from '../common/AccountLayout'
 
 // Import a diagram from another tool: its own chunk, loaded when someone opens it.
 const ImportDiagramDialog = React.lazy(() => import('../components/slate/ImportDiagramDialog'))
+// A signed-in member's account entry (My slates, Settings, Sign out): loaded with import() once the page draws, so /new's
+// first bytes stay as they were; its 48px spot is held while it loads, so nothing moves when it arrives.
+const StartAccountMenu = React.lazy(() => import('../components/start/StartAccountMenu'))
+const accountSpot = { width: 48, height: 48, flex: 'none' }
 
 // The start page's icon set: the eight jobs' and a few general ones (start-interview.mjs TILE_ICONS names them for the
 // agent, which picks one for each tile it plans), and the talk's.
@@ -352,6 +356,7 @@ export default function FirstSlate() {
         {returning && <Button variant="text" onClick={() => startEmpty('/new?empty=1')} data-start-empty-top=""
           sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }}>Start with an empty slate</Button>}
         {skipButton}
+        {member && <React.Suspense fallback={<Box aria-hidden="true" data-start-account-spot="" sx={accountSpot} />}><StartAccountMenu /></React.Suspense>}
       </Box>
       <Typography component="h1" variant="h2"
         sx={{ fontWeight: 800, letterSpacing: '-.035em', lineHeight: 1.05, fontSize: { xs: 34, sm: 48, md: 60 } }}>{returning ? 'What should this slate do?' : 'What should your first slate do?'}</Typography>

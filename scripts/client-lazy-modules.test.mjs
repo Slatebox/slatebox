@@ -76,6 +76,15 @@ test("the first load is the shell: neither the start page, the canvas, My Slates
   }
 });
 
+// /new's account entry for a member (components/start/StartAccountMenu.jsx, r5 walk): never in /new's first load nor
+// in the start page's own chunk; FirstSlate loads it with import() once the page draws.
+test("the start page's account entry loads with import(), never with /new's first bytes", () => {
+  const entry = join(app, "imports/ui/components/start/StartAccountMenu.jsx")
+  assert.ok(existsSync(entry))
+  assert.ok(!files.has(entry), "StartAccountMenu.jsx is reached by a static import from a slate's first load")
+  assert.ok(!files.has(join(app, "imports/api/common/start-account.mjs")))
+});
+
 // The bundler keeps every file a module names, so one `import { Box } from '@mui/material'` in the shell carries all of
 // Material UI (sliders, ratings, speed dials, pagination...): the shell names each component by its own path.
 test("the shell imports each Material UI component and icon by its own path, never the whole library", () => {
