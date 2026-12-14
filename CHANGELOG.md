@@ -20,6 +20,30 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+Starting is a conversation. A sentence typed on the start page, such as "Explain how k12.io works, read their site",
+now opens Ask Slatebox with your words, while a plain list like "Design, Build, QA, Launch" still becomes a board at
+once. On a phone, the start page puts the text field and the jobs first, so there is something to pick on the first
+screen, and tapping a job before the page has finished loading builds it straight away.
+
+Decks read well on a phone. A shared presentation opens framed on its title, each step fits the screen's width with
+readable text, steps that would show the same view are skipped, and you can swipe between steps. Previous takes you
+back to the cover, the buttons are larger, and one "Made with Slatebox" chip appears from the third step instead of
+three asks. Links to a deck's play page now unfurl with the deck's own title and picture.
+
+Courses on a phone ask less of the screen. The first screen of a full course shows the quick-run offer in its bar, so
+nothing moves when the player takes over, and the guest sign-up ask is a single row with Sign in, Sign up and Continue
+as guest.
+
+Agents see the canvas first. The exec tool lists slates, shapes and presentations in full before anything else, and
+names trash and exports, so connected agents find the drawing methods without a second lookup. The README's token
+figure is now measured and held by a test. Private pages such as recipe installs, settings and sign-in steps tell
+search engines not to index them, and an unknown address answers 404.
+
+Rollouts are lighter on the database. Start-up clean-up jobs run once per release instead of on every server, and the
+hourly check for unused uploads uses an index instead of reading every slate.
+
 ## [2.37.0] - 2026-12-14
 
 ### Highlights
