@@ -16,6 +16,8 @@
 
 /** Below MUI's sm breakpoint (600px): theme.breakpoints.down('sm'). */
 export const PHONE_BAR = '@media (max-width: 599.95px)'
+/** The same width as a media query (useMediaQuery). */
+export const PHONE_QUERY = '(max-width: 599.95px)'
 
 /** A touch phone (muiThemes.js PHONE_TAP), where the theme's 44px minimum applies. */
 export const PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
@@ -28,8 +30,31 @@ export const TAP = 44
 // only the gaps around it are shared.
 const tapArea = { content: '""', position: 'absolute', top: '50%', left: '50%', width: `${TAP}px`, height: `${TAP}px`, transform: 'translate(-50%, -50%)', borderRadius: '50%', zIndex: -1 }
 
-/** The bar's phone rules (an sx fragment, spread last). chrome: the style's player chrome (a pill), else null. */
-export function phoneBarSx(chrome = null) {
+/**
+ * The bar's phone rules (an sx fragment, spread last). chrome: the style's player chrome (a pill), else null.
+ * roomy: the published player's own bar (Play, Previous, Next and the counter, no presenter tools): it has the room, so
+ * Play and the icons are 48px each way on a phone, a finger's size with no hidden target (PHONE_ROOMY).
+ */
+export const PHONE_ROOMY = 48
+export function phoneBarSx(chrome = null, { roomy = false } = {}) {
+  if (roomy) {
+    return {
+      [PHONE_BAR]: {
+        gap: '4px',
+        paddingLeft: '6px',
+        paddingRight: '6px',
+        maxWidth: 'calc(100% - 12px)',
+        flexWrap: 'wrap',
+        ...(chrome && { borderRadius: '30px' }),
+        '& .MuiIconButton-root': { padding: '12px', width: `${PHONE_ROOMY}px`, height: `${PHONE_ROOMY}px` },
+        '& .sb-presentation-play': { width: `${PHONE_ROOMY}px`, height: `${PHONE_ROOMY}px` },
+        '& .sb-presentation-nav': { gap: '4px' },
+        '& .sb-presentation-steps': {
+          width: 'auto', minWidth: 0, height: '32px', padding: '0 10px', fontSize: '13px', fontWeight: 700, borderRadius: '999px', whiteSpace: 'nowrap',
+        },
+      },
+    }
+  }
   return {
     [PHONE_BAR]: {
       gap: '2px',
@@ -67,6 +92,13 @@ export function refineButtonSx(color, glowing = false) {
     color: color || 'common.white',
   }
 }
+
+/**
+ * Whether a phone shows the deck's one ask (Made with Slatebox, Copy this, Create your own, folded into one chip):
+ * from step 3, or at the end of a shorter deck. Before that the steps have the screen to themselves.
+ */
+export const PHONE_ASK_FROM = 3
+export const phoneAskShown = ({ step = 0, total = 0 } = {}) => step >= PHONE_ASK_FROM || (total > 0 && step >= total)
 
 /** The published deck's logo box, top left of the stage (BasePresent.jsx): its place and width, in px. */
 export const LOGO = Object.freeze({ top: 10, left: 10, width: 50 })

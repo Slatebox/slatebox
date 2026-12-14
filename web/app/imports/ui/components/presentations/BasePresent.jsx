@@ -14,6 +14,7 @@ import Typography from '@mui/material/Typography'
 import Tooltip from '@mui/material/Tooltip'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import PauseIcon from '@mui/icons-material/Pause'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -32,8 +33,8 @@ import {
   resolvePresentationFrameNodeIds,
 } from './presentationRuntime.mjs'
 import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, unionFrame, wholeSlateFrame } from './presentationFraming.mjs'
-import { isPhoneScreen } from './presentationCamera.mjs'
-import { isOverviewAt, startView, stepOf } from './presentationSteps.mjs'
+import { isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
+import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
 import LiveStage from './LiveStage'
 import { stepSlateLoader } from './stepSlate'
@@ -41,8 +42,12 @@ import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
 import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
-import { LOGO, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
+import { LOGO, PHONE_QUERY, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
+
+// Whether two SVG viewpoints show the same: the same notes, framed the same, with the same narrative.
+const sameViewpoint = (a, b) => Boolean(a && b) && JSON.stringify([...(a.nodeIds || [])].map(String).sort()) === JSON.stringify([...(b.nodeIds || [])].map(String).sort())
+  && ['x', 'y', 'scale', 'rotation'].every((k) => a[k] === b[k]) && (a.narrative || '') === (b.narrative || '')
 
 const BasePresent = forwardRef(
   (
@@ -70,6 +75,8 @@ const BasePresent = forwardRef(
     const [baseUrl, setBaseUrl] = useState(Meteor.settings.public.baseUrl)
     const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
     const isMobile = useAtomValue(isMobileOrTouchDevice)
+    // A phone-wide screen (below MUI's sm, presenterBar.mjs PHONE_BAR): its asks fold into one chip (PresentPublishedSlate).
+    const phone = useMediaQuery(PHONE_QUERY)
     // A deck with a look plays on a live canvas (LiveStage): the camera over the slate as saved.
     // A worn style is on the slate itself (deck version 5); an older look plays the slate as it is
     // drawn, since the player draws nothing of its own. Without a look, the slate's SVG snapshot.
@@ -85,6 +92,16 @@ const BasePresent = forwardRef(
       }
     }, [look, curPresentation.slateJSON])
     const isLive = Boolean(liveDeck)
+    // Each note's box on the live deck's slate: a phone's frame for a step (repeatsStep), as the stage frames it.
+    const liveBoxes = useMemo(() => {
+      if (!liveDeck) return null
+      try {
+        const slate = typeof curPresentation.slateJSON === 'string' ? JSON.parse(curPresentation.slateJSON) : curPresentation.slateJSON
+        return slateNoteBoxes(slate?.nodes || []).boxes
+      } catch {
+        return null
+      }
+    }, [liveDeck, curPresentation.slateJSON])
     // The controls' height: the live stage keeps its captions and framing above them.
     const [controlsHeight, setControlsHeight] = useState(0)
     useEffect(() => {
@@ -168,7 +185,9 @@ const BasePresent = forwardRef(
       }
     }
 
-    const handleRestart = () => {
+    // The cover: the whole slate before the first viewpoint (a live deck: its title card). Restart and Previous on the
+    // first step both come back to it.
+    const showCover = () => {
       framed.current = null
       setCurPresentation((prev) => ({
         ...prev,
@@ -196,6 +215,8 @@ const BasePresent = forwardRef(
       }
     }
 
+    const handleRestart = showCover
+
     // A plan starts on its overview of the whole slate (viewpoint 0, with its narrative); a deck
     // without one starts on the whole slate before its first viewpoint (-1). See presentationSteps.
     const start = startView(curPresentation.viewpoints)
@@ -210,23 +231,25 @@ const BasePresent = forwardRef(
       })
     }
 
+    // Whether two steps show the same on this screen: a step that repeats the one on screen is skipped (viewAfter).
+    const sameStep = (a, b) => {
+      if (!isLive) return sameViewpoint(a, b)
+      const box = containerRef.current?.getBoundingClientRect?.()
+      return repeatsStep(a, b, { w: box?.width || 0, h: box?.height || 0 }, liveBoxes)
+    }
+
     const handleNavigate = (direction) => {
       // Held at the start (a live presentation whose deck is still being planned: nobody follows
       // yet, and the planned deck starts there).
       if (holdAtStart) return
-      let targetView = curPresentation.currentView
-      if (
-        direction === 'next' &&
-        curPresentation.currentView < curPresentation.viewpoints.length - 1
-      ) {
-        targetView = curPresentation.currentView + 1
-      } else if (direction === 'prev' && curPresentation.currentView > 0) {
-        targetView = curPresentation.currentView - 1
-      } else if (direction === 'next') {
-        // Next on the last step stays there (no wrap-around to the start): Restart is its own button
+      // Next on the last step stays there (no wrap-around to the start): Restart is its own button. Previous on the
+      // first step goes back to the cover; a live deck's cover is its first step.
+      const targetView = viewAfter(curPresentation.currentView, direction, curPresentation.viewpoints, { live: isLive, same: sameStep })
+      if (targetView === null) return
+      if (targetView < 0) {
+        showCover()
         return
       }
-
       goToView(targetView)
     }
 
@@ -455,21 +478,20 @@ const BasePresent = forwardRef(
       if (svgHasLoaded && started.current) reportView.current?.(curPresentation.currentView)
     }, [svgHasLoaded, curPresentation.currentView])
 
-    // A swipe across the presenter moves to the next or previous viewpoint.
+    // A swipe across the stage moves to the next or previous step (presentationSteps.mjs swipeMove): never one that
+    // starts on a smart component's board, whose chips are dragged.
     const touch = useRef(null)
     const onTouchStart = (event) => {
       const point = event.touches?.[0]
-      touch.current = point ? { x: point.clientX, y: point.clientY } : null
+      touch.current = point ? { x: point.clientX, y: point.clientY, board: Boolean(event.target?.closest?.(SWIPE_HELD)) } : null
     }
     const onTouchEnd = (event) => {
       const start = touch.current
       const point = event.changedTouches?.[0]
       touch.current = null
       if (!showControls || !start || !point) return
-      const dx = point.clientX - start.x
-      const dy = point.clientY - start.y
-      if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.2) return
-      handleNavigate(dx < 0 ? 'next' : 'prev')
+      const move = swipeMove(start, { x: point.clientX, y: point.clientY }, { startedOnBoard: start.board })
+      if (move) handleNavigate(move)
     }
 
     // Add resize observer to handle container size changes
@@ -705,7 +727,10 @@ const BasePresent = forwardRef(
     const narrative = curPresentation.viewpoints?.[curPresentation.currentView]?.narrative || ''
     // A published deck's logo, top left; the caption keeps clear of it (presenterBar.mjs captionPlaceSx).
     const logoShown = !isEditable && !curPresentation.isEmbedded
-    const { step, total } = stepOf(curPresentation.currentView, curPresentation.viewpoints)
+    const { step, total } = stepOf(curPresentation.currentView, curPresentation.viewpoints, { live: isLive })
+    const atEnd = total === 0 || step >= total
+    // The published player's own bar (no presenter tools in it): roomy on a phone, every control 48px.
+    const roomy = !renderCustomControls
 
     return (
       <>
@@ -781,7 +806,7 @@ const BasePresent = forwardRef(
                 maxWidth: 'calc(100% - 20px)', boxShadow: 'none', '& .MuiIconButton-root': { color: curPresentation?.presentationControlsColorKey || '#fff', p: 1 },
               }),
               // A phone (360 to 414 wide): icons and a compact counter, all inside the screen (presenterBar.mjs).
-              ...phoneBarSx(chrome),
+              ...phoneBarSx(chrome, { roomy }),
             }}
           >
             {!svgHasLoaded || curPresentation.isAnalyzing ? (
@@ -857,42 +882,25 @@ const BasePresent = forwardRef(
                 {/* Navigation Controls - Only show when not playing */}
                 {!curPresentation.isPlaying && (
                   <Box className="sb-presentation-nav" sx={{ display: 'flex', gap: 1 }}>
-                    {curPresentation.currentView === 0 ? (
-                      <Tooltip title="Restart">
+                    {/* Previous on every step past the cover (the first step goes back to it); none on the cover. */}
+                    {step > 0 && (
+                      <Tooltip title="Previous">
                         <IconButton
-                          aria-label="Restart"
-                          onClick={handleRestart}
+                          aria-label="Previous"
+                          onClick={() => handleNavigate('prev')}
                           sx={{
                             color:
                               curPresentation?.presentationControlsColorKey ||
                               '#fff',
                           }}
                         >
-                          <ReplayIcon />
+                          <NavigateBeforeIcon />
                         </IconButton>
-                      </Tooltip>
-                    ) : (
-                      <Tooltip title="Previous">
-                        <span>
-                          <IconButton
-                            aria-label="Previous"
-                            onClick={() => handleNavigate('prev')}
-                            disabled={curPresentation.currentView === 0}
-                            sx={{
-                              color:
-                                curPresentation?.presentationControlsColorKey ||
-                                '#fff',
-                            }}
-                          >
-                            <NavigateBeforeIcon />
-                          </IconButton>
-                        </span>
                       </Tooltip>
                     )}
 
-                    {curPresentation.currentView > 0 &&
-                    curPresentation.currentView ===
-                      curPresentation.viewpoints.length - 1 ? (
+                    {/* Restart only on the last step; Next on every other. */}
+                    {atEnd ? step > 0 && (
                       <Tooltip title="Restart">
                         <IconButton
                           aria-label="Restart"
@@ -908,23 +916,17 @@ const BasePresent = forwardRef(
                       </Tooltip>
                     ) : (
                       <Tooltip title="Next">
-                        <span>
-                          <IconButton
-                            aria-label="Next"
-                            onClick={() => handleNavigate('next')}
-                            disabled={
-                              curPresentation.currentView ===
-                              curPresentation.viewpoints.length - 1
-                            }
-                            sx={{
-                              color:
-                                curPresentation?.presentationControlsColorKey ||
-                                '#fff',
-                            }}
-                          >
-                            <NavigateNextIcon />
-                          </IconButton>
-                        </span>
+                        <IconButton
+                          aria-label="Next"
+                          onClick={() => handleNavigate('next')}
+                          sx={{
+                            color:
+                              curPresentation?.presentationControlsColorKey ||
+                              '#fff',
+                          }}
+                        >
+                          <NavigateNextIcon />
+                        </IconButton>
                       </Tooltip>
                     )}
                   </Box>
@@ -960,7 +962,7 @@ const BasePresent = forwardRef(
                 </Tooltip>
                 )}
 
-                {!isEditable && !isMobile && (
+                {!isEditable && !isMobile && !phone && (
                   // One line always: in a narrow frame (the site's 349px showcase) the link wrapped to two lines. The
                   // pill is nowrap, so on a narrow screen the link drops to 14px (the step count is 13px) rather than
                   // squeezing the Play button.

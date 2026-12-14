@@ -191,7 +191,10 @@ test('the mark: a link to /new, the whole tab in a frame, rel noopener, with the
   assert.match(src, /\(answer\) => answer\?\.enabled === true,\n\s+\(\) => \{ asked = null; return false \},/, 'only an answer that says on draws it; a failed ask leaves it off')
   assert.match(src, /dark \?/, 'its own light and dark colors')
   assert.match(src, /'@media print': \{ display: 'none' \}/, 'never on a print or a PDF made by printing')
-  assert.match(src, /\{copyTo && \(/, 'Copy this only where the surface hands in a copy address')
+  assert.match(src, /\{copyTo && !one && \(/, 'Copy this only where the surface hands in a copy address')
+  // one chip (a phone's player): with a copy address, a single link to the copy that still says Made with Slatebox
+  assert.match(src, /\{one && copyTo \? \(\n\s+<Box component="a" href=\{copyTo\}/)
+  assert.match(src, /export const MADE_WITH_COPY_TEXT = 'Made with Slatebox · Copy this'/)
   assert.match(src, /data-made-with-copy=\{surface\}/)
 })
 
@@ -203,7 +206,8 @@ test('every shared surface draws it', () => {
   assert.match(canvas, /canvasSurface\(\{ embedded: embeddedView \}\)/)
   const published = read('imports/ui/components/PresentPublishedSlate.jsx')
   assert.match(published, /<MadeWithSlatebox surface=\{curPresentation\.isEmbedded \? 'embed' : 'present'\}/)
-  assert.match(published, /copyTo=\{copyTo\} \/>/, 'a library deck has Copy this beside it')
+  assert.match(published, /copyTo=\{copyTo\} one=\{phone\} \/>/, 'a library deck has Copy this beside it (one chip on a phone)')
+  assert.match(published, /show=\{Boolean\(published\) && askShown\}/, 'on a phone only from step 3 or at the end')
   assert.doesNotMatch(published, /Built with/, 'one mark, not two')
   assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /<MadeWithSlatebox surface="follow" show=\{madeWith\}/)
   assert.match(read('imports/ui/pages/LibraryItem.jsx'), /<MadeWithSlatebox surface="library"/)

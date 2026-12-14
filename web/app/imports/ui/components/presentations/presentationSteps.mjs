@@ -22,10 +22,55 @@ export function startView(viewpoints) {
 /**
  * A viewpoint as a step: the start is step 0, the first viewpoint after it step 1, and `total`
  * is the last step (the closing overview of a plan). → { step, total, start }
+ * live: a deck on the live stage, whose start is its first step (the title card): the whole slate before it (-1) is
+ * not a view of its own there (the stage shows the first step for it), so -1 and 0 are both step 0, the cover.
  */
-export function stepOf(view, viewpoints) {
-  const start = startView(viewpoints)
+export function stepOf(view, viewpoints, { live = false } = {}) {
+  const start = live ? 0 : startView(viewpoints)
   return { step: Math.max(0, view - start), total: Math.max(0, (viewpoints?.length || 0) - 1 - start), start }
+}
+
+/**
+ * The view Previous or Next moves to from `view` (direction 'prev' | 'next'), or null when there is none (Next on the
+ * last step, Previous on the cover). -1 is the cover before the first viewpoint (a deck that starts on the whole
+ * slate); on a live deck (`live`) the cover is the first step, and -1 stands for it. A step that shows the same as the
+ * step on screen (`same(a, b)`: the same frame, the same notes lit and hidden, the same words) is skipped, never shown
+ * twice in a row.
+ */
+export function viewAfter(view, direction, viewpoints, { live = false, same = () => false } = {}) {
+  const count = viewpoints?.length || 0
+  const lowest = live ? 0 : startView(viewpoints)
+  const at = Math.max(view, lowest)
+  const repeats = (k) => at >= 0 && same(viewpoints[k], viewpoints[at])
+  if (direction === 'next') {
+    let k = at + 1
+    while (k < count && repeats(k)) k += 1
+    return k < count ? k : null
+  }
+  if (direction === 'prev') {
+    if (at <= lowest) return null
+    let k = at - 1
+    while (k > lowest && repeats(k)) k -= 1
+    return k
+  }
+  return null
+}
+
+/** Where a swipe on the stage cannot start: a smart component's board, its chips and links, or a field to write in. */
+export const SWIPE_HELD = '[data-governed],[data-board-link],[data-board-layer],[data-board-scope],[data-board-chrome],foreignObject,input,textarea,select,[contenteditable="true"]'
+/** A swipe across the stage: more than `dx` pixels across, less than `dy` up or down. */
+export const SWIPE = Object.freeze({ dx: 60, dy: 40 })
+
+/**
+ * The step a swipe from `from` to `to` ({ x, y } in pixels) moves to: 'next' for a swipe to the left, 'prev' for one to
+ * the right, or null (too short, too steep, or started on a board: `startedOnBoard`).
+ */
+export function swipeMove(from, to, { startedOnBoard = false } = {}) {
+  if (!from || !to || startedOnBoard) return null
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  if (Math.abs(dx) <= SWIPE.dx || Math.abs(dy) >= SWIPE.dy) return null
+  return dx < 0 ? 'next' : 'prev'
 }
 
 /**
