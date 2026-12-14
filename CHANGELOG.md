@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.35.0] - 2026-12-14
+
+### Highlights
+
 Courses never ask what they have not taught yet. Every guess, estimate, quiz and badge question now comes after the
 screen that teaches its answer, in the full course and in the quick run. A permanent check keeps all 19 library courses
 that way, and a course you build with the agent follows the same rule: a question placed before its lesson is moved
@@ -27,6 +31,13 @@ after it or flagged with a note that says why.
 
 Every course and quick run opens on a screen you can pass, so Next is never locked on the first screen. Quick runs stay
 at 15 screens or fewer. On a phone, the "Make your own" chip waits until the finale.
+
+### Fixed
+
+- **courses:** open every run with Next lit, hold the chip on phones, count stops reached before the funnel row ([c0cbc429](https://github.com/Slatebox/slatebox/commit/c0cbc429dc84e822bf88fb8c938e8a15f67be7f8))
+- **growth:** course catch-up only for a people row made in the last hour ([76bbe7ea](https://github.com/Slatebox/slatebox/commit/76bbe7ea875ad67edab164c245fc52460d803fba))
+- **courses:** never ask what was not covered, in the full course and the quick run ([e4b66883](https://github.com/Slatebox/slatebox/commit/e4b66883013215bc84d9eb71bbba01cb62c55eba))
+- **courses:** give e before the badge check that works out a softmax share, and pin the unnamed teaching lines ([34fb708e](https://github.com/Slatebox/slatebox/commit/34fb708e90ac983ad0453eaf7fb828fb78146eec))
 
 ## [2.34.0] - 2026-12-13
 
@@ -3653,7 +3664,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.34.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.35.0...HEAD
+[2.35.0]: https://github.com/Slatebox/slatebox/compare/v2.34.0...v2.35.0
 [2.34.0]: https://github.com/Slatebox/slatebox/compare/v2.33.0...v2.34.0
 [2.33.0]: https://github.com/Slatebox/slatebox/compare/v2.32.0...v2.33.0
 [2.32.0]: https://github.com/Slatebox/slatebox/compare/v2.31.0...v2.32.0
