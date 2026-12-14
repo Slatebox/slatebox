@@ -73,5 +73,5 @@ export default function InviteTeamMembers() {
           disabled={!draft.firstName.trim() || !draft.lastName.trim() || !draft.email.trim()}>Add to invitation list</Button>
       </Stack>
     </Stack>
-  );
+  )
 }

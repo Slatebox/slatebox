@@ -526,7 +526,7 @@ export default function CommentDrawer({
         </Container>
       </StyledContent>
     </StyledSwipeableDrawer>
-  );
+  )
 }
 
 // You can use these styled components for other parts of your component as needed

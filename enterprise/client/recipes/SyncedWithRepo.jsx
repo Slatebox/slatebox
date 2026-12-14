@@ -75,9 +75,7 @@ export default function SyncedWithRepo({ slate, canEdit }) {
                   fontWeight: 650,
                   overflowWrap: 'anywhere'
                 }}>{isOneWay(s) ? oneWayLine(s) : syncedLine(s)}</Typography>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>{syncedState(s)}</Typography>
+              <Typography variant="caption" color="text.secondary">{syncedState(s)}</Typography>
               <PullRequestCall call={pullRequestCall(s.pullRequest)} id={s.instanceId} />
               {canEdit && s.canSave && (
                 <Button size="small" variant="outlined" sx={{ justifySelf: 'start' }} disabled={busy !== null} onClick={() => saveNow(s)}>Save to repo now</Button>
@@ -89,5 +87,5 @@ export default function SyncedWithRepo({ slate, canEdit }) {
       )}
       {!open && note && <Box component="span" role="status" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{note}</Box>}
     </Box>
-  );
+  )
 }

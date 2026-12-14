@@ -64,7 +64,7 @@ function NextCard({ entry, dark = false }) {
         )}
       </Box>
     </Box>
-  );
+  )
 }
 
 function MakeYourOwn({ dark = false }) {
@@ -88,7 +88,7 @@ function MakeYourOwn({ dark = false }) {
           }}>{MAKE_YOUR_OWN.line}</Typography>}
       </Box>
     </Box>
-  );
+  )
 }
 
 /** "Keep going" on a presentation's page: its next items and Make your own. */

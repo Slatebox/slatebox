@@ -85,5 +85,5 @@ export default function StaffMetering() {
       </Box>
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
-  );
+  )
 }

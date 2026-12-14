@@ -62,5 +62,5 @@ export default function FileImportCard({ attachment = null, call, shareId = null
       )}
       {note && <Typography role="status" variant="body2" data-file-import-note="">{note}</Typography>}
     </Box>
-  );
+  )
 }

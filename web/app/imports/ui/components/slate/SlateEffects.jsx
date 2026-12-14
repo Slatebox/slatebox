@@ -50,5 +50,5 @@ export default function SlateEffects({ onChange }) {
         ))}
       </ToggleButtonGroup>
     </Grid>
-  );
+  )
 }

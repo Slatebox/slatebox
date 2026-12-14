@@ -19,7 +19,7 @@ export default function SceneConversation({model, config, revision, saving, prev
     } catch(e){ setError(e.message) }
   }
   async function keep() {
-    if (stale || !(await save(preview.model,preview.revision))) return
+    if (stale || !await save(preview.model,preview.revision)) return
     setLast({message:preview.message,reply:preview.reply})
     setPreview(null);setText('');onClear()
     requestAnimationFrame(()=>input.current?.focus())

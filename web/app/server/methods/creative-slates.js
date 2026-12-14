@@ -57,17 +57,17 @@ const edit = CONSTANTS.slateAccessPermissions.edit.id
 // projectKey: a drive link's key the canvas was opened with (?p=<key>): a slate of a project shared by its
 // link opens for the link's holder at the link's role (server/common/slate-open-role.mjs).
 export async function resolvePresentationSlate(shareId, userId, includeNative = true, projectKey = null) {
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { orgId: 1, isMasterUser: 1 } }))
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { orgId: 1, isMasterUser: 1 } })
   const key = typeof projectKey === 'string' && projectKey.length <= 128 ? projectKey : null
   const access = await getSlatesForUser({ shareId, ...(key && { projectKey: key }) }, user)
   if (!access?.slateBase || (!includeNative && !access.slateBase.creative) || !access.accessLevel) return null
-  const canEdit = Boolean(user && access.accessLevel === edit && (await canEditNativeSlate({
+  const canEdit = Boolean(user && access.accessLevel === edit && await canEditNativeSlate({
     access: SlateAccess.rawCollection(),
     isTeamAdmin: id => AuthManager.userHasClaim(id, [CONSTANTS.claims.admin._id]),
     projectRoleOf: slateProjectRoleOf,
     inArchive: slateInArchive,
     isLinkUnlocked,
-  }, user, access.slateBase, undefined, shareId, { projectKey: key })))
+  }, user, access.slateBase, undefined, shareId, { projectKey: key }))
   let canJoin = false
   if (!userId && access.accessLevel === edit) {
     const board = access.slateBase
@@ -200,7 +200,7 @@ Meteor.methods({
       undo = replaced.undone ? (reshapedBetween(before, replaced.workshop) ? { revision: revision + 1, by: this.userId, workshop: before } : null)
         : recordedUndo(before, revision + 1, this.userId)
     }
-    if (!(await storeModel(slate, config, model, revision, this.userId, null, null, undo, access.slateBase))) throw stale()
+    if (!await storeModel(slate, config, model, revision, this.userId, null, null, undo, access.slateBase)) throw stale()
     await rememberInvitedEdit(this.userId, slate, shareId)
     return revision + 1
   },
@@ -346,7 +346,7 @@ export async function reshapeSave({ userId, shareId, boardId, revision, input })
     }
   }
   const undo = { revision: revision + 1, by: userId, workshop: before }
-  if (!(await storeModel(slate, config, model, revision, userId, drawing, null, undo, access.slateBase))) throw stale()
+  if (!await storeModel(slate, config, model, revision, userId, drawing, null, undo, access.slateBase)) throw stale()
   await rememberInvitedEdit(userId, slate, shareId)
   return { revision: revision + 1, model, said: made.said, ...(note && { note }) }
 }

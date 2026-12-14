@@ -45,7 +45,7 @@ export function TileArt({ variant = 'empty', size = 132 }) {
         </g>
       )}
     </Box>
-  );
+  )
 }
 
 const linkButton = (item, variant) => (

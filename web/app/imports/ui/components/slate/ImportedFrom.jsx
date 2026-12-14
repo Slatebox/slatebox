@@ -27,5 +27,5 @@ export default function ImportedFrom({ imported, sx }) {
         <>Imported from {imported.format} · <Link href={original} target="_blank" rel="noopener noreferrer" data-imported-original="">Open original</Link></>
       ) : imported.fileName ? `Imported from the ${imported.format} file ${imported.fileName}.` : `Imported from ${imported.format}.`}
     </Typography>
-  );
+  )
 }

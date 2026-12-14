@@ -95,9 +95,7 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="synced-cards-title" data-synced-cards="">
       <DialogTitle id="synced-cards-title">Linear cards</DialogTitle>
       <DialogContent dividers sx={{ display: 'grid', gap: 2 }}>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography variant="body2" color="text.secondary">
           A card here can be a live Linear issue: move the card and the issue moves in Linear; change the issue in Linear and the card follows.
         </Typography>
         {!status && !note && <CircularProgress size={20} aria-label="Loading" />}
@@ -116,9 +114,7 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
               </TextField>
             )}
             <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1 }} aria-label="Cards bound to Linear issues">
-              {cards && !cards.length && <Typography component="li" variant="body2" sx={{
-                color: "text.secondary"
-              }}>No card on this board is a Linear issue yet.</Typography>}
+              {cards && !cards.length && <Typography component="li" variant="body2" color="text.secondary">No card on this board is a Linear issue yet.</Typography>}
               {(cards || []).map((c) => (
                 <Box component="li" key={`${c.boardId}:${c.cardId}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between' }}>
                   <Typography variant="body2">
@@ -155,5 +151,5 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
         <Button onClick={onClose}>Done</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }

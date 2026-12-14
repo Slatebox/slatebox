@@ -17,11 +17,9 @@ function Caption({ title, children = null }) {
   return (
     <Box sx={{ mb: 0.75 }}>
       <Typography variant="body2" component="h3" sx={{ fontWeight: 700 }}>{title}</Typography>
-      {children && <Typography variant="caption" component="div" sx={{
-        color: "text.secondary"
-      }}>{children}</Typography>}
+      {children && <Typography variant="caption" component="div" color="text.secondary">{children}</Typography>}
     </Box>
-  );
+  )
 }
 
 /** A title in a fixed box, at the largest size that fits with every word whole (fitTitle.mjs). */
@@ -87,16 +85,12 @@ function ShareCard({ style, picture = null }) {
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={picture ? { __html: picture } : undefined} />
       <Box sx={{ px: 1.25, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="caption" component="div" sx={{
-          color: "text.secondary"
-        }}>app.slatebox.com</Typography>
+        <Typography variant="caption" component="div" color="text.secondary">app.slatebox.com</Typography>
         <Typography variant="body2" sx={{ fontWeight: 700 }}>Quarterly roadmap</Typography>
-        <Typography variant="caption" component="div" sx={{
-          color: "text.secondary"
-        }}>A public slate on Slatebox</Typography>
+        <Typography variant="caption" component="div" color="text.secondary">A public slate on Slatebox</Typography>
       </Box>
     </Box>
-  );
+  )
 }
 
 export default function BrandPreview({ style, logoUrl = null, compact = false }) {

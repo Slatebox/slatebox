@@ -249,5 +249,5 @@ export function SlateLinkSheet({ target, status, onOpen, onClose }) {
         </Box>
       )}
     </Drawer>
-  );
+  )
 }

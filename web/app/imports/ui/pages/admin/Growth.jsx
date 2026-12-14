@@ -50,7 +50,7 @@ function Section({ title, detail = null, children }) {
         }}>{detail}</Typography>}
       <Box sx={{ overflowX: 'auto' }}>{children}</Box>
     </Box>
-  );
+  )
 }
 
 function Funnel({ totals }) {
@@ -76,7 +76,7 @@ function Funnel({ totals }) {
         ))}
       </Box>
     </Section>
-  );
+  )
 }
 
 function BySource({ rows }) {
@@ -119,13 +119,9 @@ function Paid({ totals, bySource, byWeek }) {
   return (
     <Section title="Paid conversions" detail="First payment of each kind per account: Slatebox Business bought by a team's owner, Slatebox Pro, a top-up, or an own AI key added.">
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(5, 1fr)' }, gap: 2, mb: 2 }} data-growth-paid="">
-        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(totals.steps.paid)}</Typography><Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Accounts that paid</Typography></Box>
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(totals.steps.paid)}</Typography><Typography variant="body2" color="text.secondary">Accounts that paid</Typography></Box>
         {PAID_KINDS.map((k) => (
-          <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(totals.paid[k])}</Typography><Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{PAID_LABELS[k]}</Typography></Box>
+          <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(totals.paid[k])}</Typography><Typography variant="body2" color="text.secondary">{PAID_LABELS[k]}</Typography></Box>
         ))}
       </Box>
       <Box component="table" sx={tableSx}>
@@ -146,7 +142,7 @@ function Paid({ totals, bySource, byWeek }) {
         </tbody>
       </Box>
     </Section>
-  );
+  )
 }
 
 function Campaigns({ rows }) {
@@ -173,16 +169,10 @@ function FreeAgent({ totals, byWeek }) {
     <Section title="Free agent requests" detail="Each counted once per account: asked the agent within the free agent allowance, and used up a day's free requests. Beside the funnel, not part of its shares.">
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }} data-growth-agent="">
         {AGENT_STEPS.map((k) => (
-          <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(agent[k])}</Typography><Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{AGENT_STEP_LABELS[k]}</Typography></Box>
+          <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(agent[k])}</Typography><Typography variant="body2" color="text.secondary">{AGENT_STEP_LABELS[k]}</Typography></Box>
         ))}
-        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.signup, agent.agent))}</Typography><Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Signups as a share of free askers</Typography></Box>
-        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.paid, agent['agent-limit']))}</Typography><Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Paid as a share of used-up accounts</Typography></Box>
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.signup, agent.agent))}</Typography><Typography variant="body2" color="text.secondary">Signups as a share of free askers</Typography></Box>
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(totals.steps.paid, agent['agent-limit']))}</Typography><Typography variant="body2" color="text.secondary">Paid as a share of used-up accounts</Typography></Box>
       </Box>
       <Box component="table" sx={{ ...tableSx, minWidth: 420 }}>
         <thead><tr><th scope="col">Week of</th>{AGENT_STEPS.map((k) => <th scope="col" key={k}>{AGENT_STEP_LABELS[k]}</th>)}</tr></thead>
@@ -193,7 +183,7 @@ function FreeAgent({ totals, byWeek }) {
         </tbody>
       </Box>
     </Section>
-  );
+  )
 }
 
 // Agent starters (imports/api/common/agent-starters.mjs): accounts that saw them on a slate that opened filled, and
@@ -204,13 +194,9 @@ function AgentStarters({ totals, byWeek }) {
     <Section title="Agent starters" detail="Each counted once per account: saw agent starters on a slate that opened filled (a library copy, an example), and ran one. Beside the funnel, not part of its shares.">
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)' }, gap: 2, mb: 2 }} data-growth-starters="">
         {STARTER_STEPS.map((k) => (
-          <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(starter[k])}</Typography><Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{STARTER_STEP_LABELS[k]}</Typography></Box>
+          <Box key={k}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(starter[k])}</Typography><Typography variant="body2" color="text.secondary">{STARTER_STEP_LABELS[k]}</Typography></Box>
         ))}
-        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(starter['starter-used'], starter['starter-shown']))}</Typography><Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Ran one, as a share of those who saw them</Typography></Box>
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{pct(rate(starter['starter-used'], starter['starter-shown']))}</Typography><Typography variant="body2" color="text.secondary">Ran one, as a share of those who saw them</Typography></Box>
       </Box>
       <Box component="table" sx={{ ...tableSx, minWidth: 420 }}>
         <thead><tr><th scope="col">Week of</th>{STARTER_STEPS.map((k) => <th scope="col" key={k}>{STARTER_STEP_LABELS[k]}</th>)}</tr></thead>
@@ -221,7 +207,7 @@ function AgentStarters({ totals, byWeek }) {
         </tbody>
       </Box>
     </Section>
-  );
+  )
 }
 
 // The paid funnel (W1.0): each moment where Slatebox offers the next step, by door. In the app: shown and clicked (by
@@ -289,13 +275,9 @@ function FoundUs({ totals, rows }) {
   return (
     <Section title="How they heard about Slatebox" detail="Self-reported, asked once right after an account is made; optional. Each answer once per account, by the source that first brought the browser. 'An agent' under 'direct' is an agent referral that arrived without a referrer.">
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(5, 1fr)' }, gap: 2, mb: 2 }} data-growth-found-us="">
-        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(answered)}</Typography><Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Answered</Typography></Box>
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(answered)}</Typography><Typography variant="body2" color="text.secondary">Answered</Typography></Box>
         {FOUND_US_CHOICES.map((c) => (
-          <Box key={c}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(found.choices[c])}</Typography><Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{FOUND_US_LABELS[c]}</Typography></Box>
+          <Box key={c}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(found.choices[c])}</Typography><Typography variant="body2" color="text.secondary">{FOUND_US_LABELS[c]}</Typography></Box>
         ))}
       </Box>
       <Typography
@@ -317,16 +299,14 @@ function FoundUs({ totals, rows }) {
         </tbody>
       </Box>
     </Section>
-  );
+  )
 }
 
 // Live (admin.growth live, server/growth/live-readout.mjs): opens of others' slates are NOT people joining live; joined
 // live is a second person on the slate at the same time, once per slate
 function Live({ live }) {
   const tile = (n, label, testid) => (
-    <Box data-growth-live={testid}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(n)}</Typography><Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>{label}</Typography></Box>
+    <Box data-growth-live={testid}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(n)}</Typography><Typography variant="body2" color="text.secondary">{label}</Typography></Box>
   )
   return (
     <Section title="Live" detail="Opens of others’ slates count a shared or public slate opened by someone who does not own it, with nobody else needed. Joined live counts slates where a second person was on the slate at the same time as the first.">
@@ -379,9 +359,7 @@ export default function Growth() {
           {[4, 12, 26, 52].map((n) => <MenuItem key={n} value={n}>Last {n} weeks</MenuItem>)}
         </Select>
         <Button size="small" startIcon={<Refresh />} onClick={load} disabled={busy}>Refresh</Button>
-        {data?.since && <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Since {weekLabel(data.since)}</Typography>}
+        {data?.since && <Typography variant="body2" color="text.secondary">Since {weekLabel(data.since)}</Typography>}
       </Box>
       {error && <Alert severity="error">{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={240} />}
@@ -398,13 +376,11 @@ export default function Growth() {
           <PaidPrompts totals={data.totals} byWeek={data.byWeek} />
           <Paid totals={data.totals} bySource={data.bySource} byWeek={data.byWeek} />
           <Campaigns rows={data.campaigns} />
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="caption" color="text.secondary">
             {STEPS.map((s) => `${SHORT[s]}: ${STEP_LABELS[s].toLowerCase()}`).join(' · ')}. Raw events are kept 90 days; the weekly counts hold no account ids.
           </Typography>
         </Box>
       )}
     </AppPage>
-  );
+  )
 }

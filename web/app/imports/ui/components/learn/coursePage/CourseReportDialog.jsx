@@ -71,5 +71,5 @@ export default function CourseReportDialog({ open, title, onClose, onSend, initi
         </>}
       </DialogActions>
     </Dialog>
-  );
+  )
 }

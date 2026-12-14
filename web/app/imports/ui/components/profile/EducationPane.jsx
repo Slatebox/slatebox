@@ -84,7 +84,7 @@ export default function EducationPane() {
           {answer?.severity === 'error' && <Alert severity="error" sx={{ mt: SPACE.tight }} role="status">{answer.text}</Alert>}
         </AccountSection>
       </AccountPanel>
-    );
+    )
   }
   const line = statusLine(status)
   // renewal opens 30 days before the date; until then a verified person has nothing to do here
@@ -151,5 +151,5 @@ export default function EducationPane() {
         <FinePrint data-education-students="">{W.students}</FinePrint>
       </AccountSection>
     </AccountPanel>
-  );
+  )
 }

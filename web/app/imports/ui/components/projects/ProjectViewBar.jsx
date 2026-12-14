@@ -78,5 +78,5 @@ export default function ProjectViewBar({ view, onView, phone, showTreeToggle, on
         </Box>
       )}
     </Box>
-  );
+  )
 }

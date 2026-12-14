@@ -17,10 +17,7 @@ export default function PullRequestCall({ call, id = null }) {
       <Typography
         variant="caption"
         data-pr-merged={call.number}
-        {...(id && { 'data-pr-for': id })}
-        sx={{
-          color: "success.main"
-        }}>{call.text}</Typography>
+        {...(id && { 'data-pr-for': id })} color="success.main">{call.text}</Typography>
     );
   }
   return (

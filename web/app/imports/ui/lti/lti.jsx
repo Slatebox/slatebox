@@ -134,7 +134,7 @@ export function LtiPick() {
       </Box>
       {problem && <Alert severity="warning" sx={{ mt: 2 }}>{problem}</Alert>}
     </Box>
-  );
+  )
 }
 
 /** /lti/class/:classId : a teacher's LMS class and its class list. */
@@ -193,5 +193,5 @@ export function LtiClass() {
       )}
       <Box sx={{ mt: 3 }}><Button href="/">Open my slates</Button></Box>
     </Box>
-  );
+  )
 }

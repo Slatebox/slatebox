@@ -731,9 +731,7 @@ export default function NodeShape({
                       borderColor: 'secondary.main',
                     }}
                   >
-                    <Typography variant="body2" sx={{
-                      color: "secondary.main"
-                    }}>
+                    <Typography variant="body2" color="secondary.main">
                       <b>{getSVGChecks.length} icons selected</b> - Type a name
                       below to create a new icon pack
                     </Typography>
@@ -921,5 +919,5 @@ export default function NodeShape({
         )}
       </Grid>
     </Box>
-  );
+  )
 }

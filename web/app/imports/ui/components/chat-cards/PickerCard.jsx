@@ -22,9 +22,7 @@ function ConnectFallback({ source, state, shareId = null, onConnected }) {
   const [note, setNote] = useState('')
   const words = pickWords(source, state)
   if (state.kind === 'unset') return (
-    <Typography variant="body2" data-picker-unset="" sx={{
-      color: "text.secondary"
-    }}>{state.message}</Typography>
+    <Typography variant="body2" data-picker-unset="" color="text.secondary">{state.message}</Typography>
   );
   const who = source.connectName || source.name
   const label = state.again ? `Connect ${who} again` : `Connect ${who}`
@@ -68,7 +66,7 @@ function ConnectFallback({ source, state, shareId = null, onConnected }) {
       <Button size="small" color="inherit" sx={{ ml: 1 }} onClick={onConnected}>I connected it</Button>
       {note && <Typography role="status" variant="body2" sx={{ mt: 0.5 }} data-picker-connect-note="">{note}</Typography>}
     </Box>
-  );
+  )
 }
 
 /**
@@ -120,9 +118,7 @@ export default function PickerCard({ source, call, shareId = null, onDone = () =
   return (
     <Box data-picker-card={source.entryId} data-picker-state={state.kind} sx={{ mt: 0.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
       <Typography variant="subtitle2" component="h3">{words.heading}</Typography>
-      {state.kind === 'loading' && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{words.loading}</Typography>}
+      {state.kind === 'loading' && <Typography variant="body2" color="text.secondary">{words.loading}</Typography>}
       {state.kind === 'error' && (
         <Box data-picker-error="">
           <Typography variant="body2" role="alert">{state.message}</Typography>
@@ -169,5 +165,5 @@ export default function PickerCard({ source, call, shareId = null, onDone = () =
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 0.5 }} data-picker-note="">{note}</Typography>}
     </Box>
-  );
+  )
 }

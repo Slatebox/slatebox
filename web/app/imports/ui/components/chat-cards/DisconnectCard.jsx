@@ -63,9 +63,7 @@ function SlateAgentRemoveCard({ intent, onSettled = null }) {
         {!settled && <>
           <Typography variant="body2" sx={{ fontWeight: 700 }}>Remove {name} from this slate?</Typography>
           <Typography variant="body2">Its suggestions still waiting here go with it. It stays connected for your other slates.</Typography>
-          {note && <Typography variant="body2" role="alert" sx={{
-            color: "warning.main"
-          }}>{note}</Typography>}
+          {note && <Typography variant="body2" role="alert" color="warning.main">{note}</Typography>}
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             <Button size="small" variant="contained" color="error" disabled={busy} data-disconnect-confirm="" onClick={confirm}>{busy ? 'Removing…' : 'Remove'}</Button>
             <Button size="small" disabled={busy} data-disconnect-cancel="" onClick={cancel}>Cancel</Button>
@@ -73,7 +71,7 @@ function SlateAgentRemoveCard({ intent, onSettled = null }) {
         </>}
       </Box>
     </VendorCardFrame>
-  );
+  )
 }
 
 function VendorDisconnectCard({ intent, shareId = null, onSettled = null }) {
@@ -86,9 +84,7 @@ function VendorDisconnectCard({ intent, shareId = null, onSettled = null }) {
   const setRemovedIntegrations = useSetAtom(removedIntegrationsAtom)
   if (loadError) return <Typography variant="body2" role="alert" data-chat-card-error="">{loadError}</Typography>
   if (!link) return (
-    <Typography variant="body2" data-chat-card-loading="" sx={{
-      color: "text.secondary"
-    }}>Checking {intent?.args?.vendor || 'it'}…</Typography>
+    <Typography variant="body2" data-chat-card-loading="" color="text.secondary">Checking {intent?.args?.vendor || 'it'}…</Typography>
   );
   const name = link.card?.name || cardId
   const possible = from === 'slate' ? Boolean(link.onSlate) : Boolean(link.disconnect)
@@ -131,9 +127,7 @@ function VendorDisconnectCard({ intent, shareId = null, onSettled = null }) {
           <Typography variant="body2">{from === 'slate'
             ? 'Its suggestions still waiting here go with it. It stays connected for your other slates.'
             : 'It leaves every slate it is on, its waiting suggestions are discarded, and your sign-in is ended. Work you kept stays.'}</Typography>
-          {note && <Typography variant="body2" role="alert" sx={{
-            color: "warning.main"
-          }}>{note}</Typography>}
+          {note && <Typography variant="body2" role="alert" color="warning.main">{note}</Typography>}
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             <Button size="small" variant="contained" color="error" disabled={busy} data-disconnect-confirm="" onClick={confirm}>{busy ? 'Disconnecting…' : confirmLabel}</Button>
             <Button size="small" disabled={busy} data-disconnect-cancel="" onClick={cancel}>Cancel</Button>
@@ -141,5 +135,5 @@ function VendorDisconnectCard({ intent, shareId = null, onSettled = null }) {
         </>}
       </Box>
     </VendorCardFrame>
-  );
+  )
 }

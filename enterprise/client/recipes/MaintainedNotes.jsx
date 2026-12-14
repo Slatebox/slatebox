@@ -73,9 +73,7 @@ export default function MaintainedNotes({ slate }) {
                   fontWeight: 700
                 }}>{r.title}</Typography>
                 <Typography variant="body2">{r.does}</Typography>
-                <Typography variant="caption" sx={{
-                  color: "text.secondary"
-                }}>{r.meta}</Typography>
+                <Typography variant="caption" color="text.secondary">{r.meta}</Typography>
                 {r.pullRequest && <Box sx={{ gridColumn: 2 }}><PullRequestCall call={r.pullRequest} id={r.instanceId} /></Box>}
                 <Box sx={{ gridColumn: 2, display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
                   <Button size="small" variant="outlined" onClick={() => showNotes(r.noteIds)} aria-label={`Show the notes ${r.title} keeps`}>Show notes</Button>
@@ -86,9 +84,7 @@ export default function MaintainedNotes({ slate }) {
                     <Typography variant="body2" sx={{
                       fontWeight: 600
                     }}>{c.line}</Typography>
-                    <Typography variant="caption" sx={{
-                      color: "text.secondary"
-                    }}>{c.meta}</Typography>
+                    <Typography variant="caption" color="text.secondary">{c.meta}</Typography>
                     {c.pullRequest && <PullRequestCall call={c.pullRequest} id={c.instanceId} />}
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.25 }}>
                       <Button size="small" variant="outlined" onClick={() => showNotes(c.noteIds)} aria-label={`Show the notes ${r.title}'s ${c.title} keeps`}>Show notes</Button>
@@ -110,5 +106,5 @@ export default function MaintainedNotes({ slate }) {
         </Paper>
       )}
     </Box>
-  );
+  )
 }

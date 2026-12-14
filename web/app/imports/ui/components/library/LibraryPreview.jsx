@@ -48,5 +48,5 @@ export default function LibraryPreview({ itemId = null, version = null, content 
         </Typography>
       )}
     </Box>
-  );
+  )
 }

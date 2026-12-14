@@ -115,18 +115,16 @@ function SectionHeader({ id, title, intro = null }) {
           mt: 0.25
         }}>{intro}</Typography>}
     </Box>
-  );
+  )
 }
 
 function Fact({ label, value }) {
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', '&:first-of-type': { borderTop: 0, pt: 0 } }}>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{label}</Typography>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
       <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right' }}>{value}</Typography>
     </Box>
-  );
+  )
 }
 
 // A row that opens another page: what it is, one line on what is there, and a chevron.
@@ -137,13 +135,11 @@ function LinkRow({ to, title, detail, testId }) {
         '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body1" sx={{ fontWeight: 650 }}>{title}</Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>{detail}</Typography>
+        <Typography variant="body2" color="text.secondary">{detail}</Typography>
       </Box>
       <ChevronRight aria-hidden sx={{ color: 'text.secondary' }} />
     </Box>
-  );
+  )
 }
 
 function TeamName({ org = null, admin, noun }) {
@@ -183,12 +179,10 @@ function TeamName({ org = null, admin, noun }) {
           </Button>
         )}
       </Box>
-      {!admin && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Only {noun} admins can change the name.</Typography>}
+      {!admin && <Typography variant="body2" color="text.secondary">Only {noun} admins can change the name.</Typography>}
       {note && <Typography role="status" variant="body2" color={note.severity === 'error' ? 'error' : 'success.main'}>{note.text}</Typography>}
     </Card>
-  );
+  )
 }
 
 function DeleteTeam({ org = null, owner, implications = null, failed = false, onRetry, noun, people }) {
@@ -219,9 +213,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
   }
   return (
     <Card danger title={`Delete this ${noun}`} icon={WarningAmberOutlined} data-testid="danger-zone" data-delete-state={plan.state}>
-      {plan.state === 'loading' && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Checking who and what is still in the {noun}…</Typography>}
+      {plan.state === 'loading' && <Typography variant="body2" color="text.secondary">Checking who and what is still in the {noun}…</Typography>}
       {plan.state === 'failed' && (
         <Alert severity="warning" action={<Button color="inherit" size="small" onClick={onRetry}>Try again</Button>}>
           We could not check who and what is still in the {noun}, so it cannot be deleted right now.
@@ -280,7 +272,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
         </DialogActions>
       </Dialog>
     </Card>
-  );
+  )
 }
 
 function TeamAI({ noun }) {
@@ -293,17 +285,13 @@ function TeamAI({ noun }) {
   }, [])
   let body
   if (error) body = <Alert severity="warning">{error}</Alert>
-  else if (!settings) body = <Typography variant="body2" sx={{
-    color: "text.secondary"
-  }}>Reading the {noun}&apos;s AI…</Typography>
+  else if (!settings) body = <Typography variant="body2" color="text.secondary">Reading the {noun}&apos;s AI…</Typography>
   else if (!settings.team) {
     body = <Typography variant="body2">This server uses the AI its administrator set up. Own AI providers are turned off, so the {noun} cannot connect its own.</Typography>
   } else {
     body = (
       <>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography variant="body2" color="text.secondary">
           {settings.hosted
             ? `Use the ${noun}'s own key: connections the ${noun} adds here are used by every member who has not chosen their own. It is optional and free to use, and requests on the ${noun}'s key spend no Slatebox credits. A member's own choice wins, then the ${noun}'s, then Slatebox's models.`
             : `Agent features run on the models this server's administrator set up, or on the ${noun}'s own: connections the ${noun} adds here are used by every member who has not chosen their own. A member's own choice wins, then the ${noun}'s, then this server's.`}
@@ -508,9 +496,7 @@ export default function TeamSettings() {
             <Typography variant="body2">
               Each slate&apos;s owner chooses who may bring outside agents onto it: its editors, only the owner, or no one. They change it from the slate&apos;s <b>+ Invite agent</b>.
             </Typography>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography variant="body2" color="text.secondary">
               Agents and Google accounts are connected by each person, once, on Integrations. Connections shared by the whole {noun} are not available yet.
             </Typography>
             <LinkRow to="/integrations" testId="link-integrations" title="Integrations" detail="Your connected agents and Google account." />
@@ -566,11 +552,9 @@ export default function TeamSettings() {
         {holding ? <Box /> : nav}
         <Box sx={{ display: 'grid', gap: 2, alignContent: 'start', minWidth: 0 }} data-team-settings-panel={active || ''}
           role="region" aria-labelledby={active ? `team-settings-${active}` : undefined}>
-          {holding ? <Typography variant="body2" data-team-settings-holding="" sx={{
-            color: "text.secondary"
-          }}>Opening…</Typography> : panel}
+          {holding ? <Typography variant="body2" data-team-settings-holding="" color="text.secondary">Opening…</Typography> : panel}
         </Box>
       </Box>
     </AppPage>
-  );
+  )
 }

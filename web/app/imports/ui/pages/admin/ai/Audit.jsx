@@ -44,17 +44,13 @@ function Details({ row }) {
       }}>Action <span style={mono}>{row.action}</span>
       {row.target?.kind && <> on <span style={mono}>{row.target.kind} {row.target.id}</span></>}
     </Typography>
-  );
+  )
 }
 
 function Changes({ row }) {
   const rows = diffRows(row.before, row.after)
   if (row.outcome === 'refused') return <><Typography variant="body2">Refused: {row.error || 'not allowed'}. Nothing changed.</Typography><Details row={row} /></>
-  if (!rows.length) return (
-    <><Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>No field changed.</Typography><Details row={row} /></>
-  );
+  if (!rows.length) return <><Typography variant="body2" color="text.secondary">No field changed.</Typography><Details row={row} /></>
   return (
     <>
     <Table size="small" aria-label="What changed">
@@ -145,9 +141,7 @@ export default function Audit() {
         <Button variant="outlined" onClick={download} disabled={!rows?.length}>Download CSV</Button>
       </Box>
       {error && <Alert severity="warning" sx={{ mb: 2 }}>{error}</Alert>}
-      {rows && !rows.length && <Typography sx={{
-        color: "text.secondary"
-      }}>No changes recorded yet.</Typography>}
+      {rows && !rows.length && <Typography color="text.secondary">No changes recorded yet.</Typography>}
       {rows?.length > 0 && (
         <TableContainer>
           <Table size="small" aria-label="AI configuration changes">
@@ -196,5 +190,5 @@ export default function Audit() {
         mt: 2
       }}><Button onClick={() => load(next)}>Show older changes</Button></Box>}
     </Box>
-  );
+  )
 }

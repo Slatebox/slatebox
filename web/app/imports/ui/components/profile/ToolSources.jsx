@@ -140,12 +140,12 @@ function ToolRow({ tool, personalizationOn, onSwitch, onKept, announce, disabled
                 <Button size="small" onClick={() => skip(fact)} aria-label={`Skip: ${words}`}>Skip</Button>
                 {fact.error && <Alert severity="warning" role="alert" sx={{ flexBasis: '100%' }}>{fact.error}</Alert>}
               </Box>
-            );
+            )
           })}
         </Box>
       )}
     </Box>
-  );
+  )
 }
 
 /**

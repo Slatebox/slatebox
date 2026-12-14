@@ -83,9 +83,7 @@ function ConnectForm({ tool, onDone, onCancel }) {
           }} />
       )))}
       <VendorLinks links={tool.links} vendor={tool.id} />
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="caption" color="text.secondary">
         {tool.checks ? `Slatebox checks it with ${tool.name}, then keeps it sealed on the server.` : `Slatebox keeps it sealed on the server; ${tool.name} has no way to check it ahead of time, so your first send does.`} It is never shown again.
       </Typography>
       <Box sx={{ display: 'flex', gap: 1 }}>
@@ -94,7 +92,7 @@ function ConnectForm({ tool, onDone, onCancel }) {
       </Box>
       {note && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
-  );
+  )
 }
 
 // "an evidence item", "a control"
@@ -170,7 +168,7 @@ function ToolRow({ tool, onChanged, bare = false }) {
       {note && <Typography role="status" variant="body2" sx={{ mt: 0.75 }}>{note}</Typography>}
       {note && (tool.auth === 'delegate' || tool.auth === 'oauth') && !tool.connected && <VendorLinks links={tool.links} vendor={tool.id} sx={{ mt: 0.5 }} />}
     </Box>
-  );
+  )
 }
 
 /** One compliance tool (its id), in its side sheet on the Integrations page. */

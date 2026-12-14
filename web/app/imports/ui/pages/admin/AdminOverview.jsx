@@ -53,11 +53,9 @@ function Big({ value, label }) {
   return (
     <Box sx={{ minWidth: 0 }}>
       <Typography sx={{ fontSize: { xs: 24, sm: 28 }, fontWeight: 750, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{label}</Typography>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
     </Box>
-  );
+  )
 }
 
 function Row({ label, value }) {
@@ -72,7 +70,7 @@ function Row({ label, value }) {
         }}>{label}</Typography>
       <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right', fontVariantNumeric: 'tabular-nums', flex: 'none' }}>{value}</Typography>
     </Box>
-  );
+  )
 }
 
 const Pair = ({ children }) => <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 2 }}>{children}</Box>
@@ -92,11 +90,9 @@ function Subscriptions({ data = null }) {
           </tbody>
         </Box>
       </Box>
-      {data?.capped && <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Counted from the newest 2,000 subscriptions.</Typography>}
+      {data?.capped && <Typography variant="caption" color="text.secondary">Counted from the newest 2,000 subscriptions.</Typography>}
     </Card>
-  );
+  )
 }
 
 function Payments({ payments = null }) {
@@ -106,11 +102,9 @@ function Payments({ payments = null }) {
     return (
       <Box sx={cardSx} data-admin-payments-off="">
         <Typography sx={{ fontWeight: 700 }}>{payments.words}</Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Stripe is used only on Slatebox Cloud with its license and a Stripe key. Nothing is read from Stripe here.</Typography>
+        <Typography variant="body2" color="text.secondary">Stripe is used only on Slatebox Cloud with its license and a Stripe key. Nothing is read from Stripe here.</Typography>
       </Box>
-    );
+    )
   }
   const { customers, revenue, invoices, refunds, failed, topUps } = payments
   return (
@@ -118,9 +112,7 @@ function Payments({ payments = null }) {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="h6" component="h2" sx={{ fontWeight: 750 }}>Payments</Typography>
         <Chip size="small" label={payments.mode === 'test' ? 'Stripe test mode' : 'Stripe live mode'} color={payments.mode === 'test' ? 'warning' : 'success'} variant="outlined" />
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Read only. Last {payments.days} days where noted.</Typography>
+        <Typography variant="body2" color="text.secondary">Read only. Last {payments.days} days where noted.</Typography>
       </Box>
       <Box sx={grid}>
         <Card title="Customers" data={customers}>
@@ -163,16 +155,12 @@ function Payments({ payments = null }) {
         <Subscriptions data={payments.subscriptions} />
       </Box>
     </Box>
-  );
+  )
 }
 
 function Usage({ data = null }) {
   if (data?.ok !== false && data && !data.meterOn) {
-    return (
-      <Card title="Agent usage this month" data={data}><Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Agent and call use is not recorded on this server.</Typography></Card>
-    );
+    return <Card title="Agent usage this month" data={data}><Typography variant="body2" color="text.secondary">Agent and call use is not recorded on this server.</Typography></Card>
   }
   const granted = data?.granted || {}
   const spent = data?.spent || {}
@@ -197,23 +185,17 @@ function Usage({ data = null }) {
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>By model</Typography>
           {data?.byModel?.length ? data.byModel.map((m) => <Row key={m.name} label={`${m.name} (${count(m.uses)})`} value={micros(m.costMicros)} />)
-            : <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>Nothing yet this month.</Typography>}
+            : <Typography variant="body2" color="text.secondary">Nothing yet this month.</Typography>}
         </Box>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>By feature</Typography>
           {data?.byFeature?.length ? data.byFeature.map((m) => <Row key={m.name} label={`${m.name} (${count(m.uses)})`} value={micros(m.costMicros)} />)
-            : <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>Nothing yet this month.</Typography>}
+            : <Typography variant="body2" color="text.secondary">Nothing yet this month.</Typography>}
         </Box>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>Top spenders</Typography>
           {data?.topSpenders?.length ? data.topSpenders.map((s, i) => <Row key={`${s.who}-${i}`} label={s.who} value={micros(s.costMicros)} />)
-            : <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>Nobody yet this month.</Typography>}
+            : <Typography variant="body2" color="text.secondary">Nobody yet this month.</Typography>}
           <Typography variant="body2" sx={{ fontWeight: 650, mt: 1.5, mb: 0.5 }}>Calls on Daily</Typography>
           <Row label="Voice participant-minutes" value={count(data?.calls?.voiceMinutes)} />
           <Row label="Video participant-minutes" value={count(data?.calls?.videoMinutes)} />
@@ -227,7 +209,7 @@ function Usage({ data = null }) {
           display: 'block'
         }}>Provider cost as the meter recorded it; balances show what people were charged.</Typography>
     </Card>
-  );
+  )
 }
 
 // Which agent clients reach this server (server/agent-reach/usage-core.mjs): counts only.
@@ -248,23 +230,17 @@ function Agents({ data = null }) {
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>By client</Typography>
           {data.clients?.length ? data.clients.map((c) => (
             <Row key={c.client} label={`${c.client} · ${c.surfaces.join(', ')}`} value={`${count(c.connections)} conn · ${count(c.calls)} calls`} />
-          )) : <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>No agent has connected this week.</Typography>}
+          )) : <Typography variant="body2" color="text.secondary">No agent has connected this week.</Typography>}
         </Box>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>Top tools</Typography>
           {data.tools?.length ? data.tools.map((tool) => <Row key={tool.tool} label={tool.tool} value={count(tool.calls)} />)
-            : <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>No tool calls this week.</Typography>}
+            : <Typography variant="body2" color="text.secondary">No tool calls this week.</Typography>}
         </Box>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>New accounts by agent</Typography>
           {data.newAccounts?.byClient?.length ? data.newAccounts.byClient.map((c) => <Row key={c.client} label={c.client} value={count(c.accounts)} />)
-            : <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>None this week.</Typography>}
+            : <Typography variant="body2" color="text.secondary">None this week.</Typography>}
         </Box>
       </Box>
       <Typography
@@ -277,7 +253,7 @@ function Agents({ data = null }) {
         Since {data.since}. mcp is the hosted /mcp endpoint, api is /api/v1 (the slatebox-mcp package, the CLI and scripts). Counts only: never what an agent asked or got back. A new account came by an agent when its first recorded action was an agent&apos;s.
       </Typography>
     </Card>
-  );
+  )
 }
 
 export default function AdminOverview() {
@@ -295,9 +271,7 @@ export default function AdminOverview() {
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
         <Box>
           <Typography variant="h5" component="h2" sx={{ fontWeight: 750 }}>Overview</Typography>
-          {data?.generatedAt && <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>Updated {new Date(data.generatedAt).toLocaleTimeString('en-US')}; kept for a minute.</Typography>}
+          {data?.generatedAt && <Typography variant="caption" color="text.secondary">Updated {new Date(data.generatedAt).toLocaleTimeString('en-US')}; kept for a minute.</Typography>}
         </Box>
         <Button size="small" variant="outlined" startIcon={<Refresh />} onClick={() => load(true)} disabled={loading}>Refresh</Button>
       </Box>
@@ -336,5 +310,5 @@ export default function AdminOverview() {
         </>
       )}
     </Box>
-  );
+  )
 }

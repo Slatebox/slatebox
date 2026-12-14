@@ -138,5 +138,5 @@ export default function SlateEmbed({ slate, getOrientation }) {
         />
       </Grid>
     </Grid>
-  );
+  )
 }

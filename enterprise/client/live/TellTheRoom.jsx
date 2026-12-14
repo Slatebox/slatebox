@@ -33,9 +33,7 @@ export default function TellTheRoom({ text, told, onTold, label = liveWords().te
   }
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
-      {hint && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{hint}</Typography>}
+      {hint && <Typography variant="body2" color="text.secondary">{hint}</Typography>}
       <Button variant={told ? 'outlined' : 'contained'} onClick={tell} sx={{ justifySelf: 'start' }} data-live-tell="">
         {told ? UI_WORDS.tellAgain : label}
       </Button>
@@ -47,5 +45,5 @@ export default function TellTheRoom({ text, told, onTold, label = liveWords().te
           slotProps={{ input: { readOnly: true } }} onFocus={(e) => e.target.select()} />
       )}
     </Box>
-  );
+  )
 }

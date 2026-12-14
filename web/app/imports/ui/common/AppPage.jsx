@@ -65,7 +65,7 @@ export function AppPageHeader({ title, subtitle = null, eyebrow = null, actions 
         <Box data-app-page-actions="" sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>{actions}</Box>
       )}
     </Box>
-  );
+  )
 }
 
 export default function AppPage({ title = null, subtitle = null, eyebrow = null, actions = null, titleId, header, maxWidth, fill = false, children = null, sx = NO_SX, ...props }) {

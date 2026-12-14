@@ -31,10 +31,8 @@ export default function InstallRecipe() {
       {/* keyed by the signed-in state and the recipe: signing in inside the wizard, or opening another recipe, starts its setup at once */}
       <EnterpriseSlot key={`${signedIn ? 'in' : 'out'}:${recipeKey}`} name="recipes.install" recipeKey={recipeKey} signedIn={signedIn} Account={InstallAccount} armed={signedIn && sawSignedOut.current} />
       {!filled && waiting && <CircularProgress size={22} aria-label="Getting the setup ready" data-install-loading="" />}
-      {!filled && !waiting && <Typography data-install-unavailable="" sx={{
-        color: "text.secondary"
-      }}>Recipes are not on here yet. An admin turns them on in Admin › Recipes.</Typography>}
+      {!filled && !waiting && <Typography data-install-unavailable="" color="text.secondary">Recipes are not on here yet. An admin turns them on in Admin › Recipes.</Typography>}
       <noscript><Typography>Recipes need JavaScript.</Typography></noscript>
     </AppPage>
-  );
+  )
 }

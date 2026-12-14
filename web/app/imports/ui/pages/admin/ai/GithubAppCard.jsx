@@ -122,5 +122,5 @@ export default function GithubAppCard() {
         body="Slatebox forgets the App's keys. Recipes on GitHub stop until an App is set up again. The App itself stays on GitHub; delete it there if you no longer want it."
         action="Clear" onClose={() => setClearing(false)} onConfirm={clear} />
     </Box>
-  );
+  )
 }

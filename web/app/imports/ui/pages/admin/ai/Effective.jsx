@@ -83,5 +83,5 @@ export default function Effective() {
         </Table>
       )}
     </Box>
-  );
+  )
 }

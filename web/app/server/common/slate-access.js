@@ -67,7 +67,7 @@ export async function canReadSlate(userId, given, { architectureLink = false } =
     slate = await withProjectId(slate)
     if (!slate.projectId) return false
   }
-  const isAdmin = Boolean(user && (user.isMasterUser === true || (user.orgId && user.orgId === slate.orgId && (await isTeamAdmin(user._id)))))
+  const isAdmin = Boolean(user && (user.isMasterUser === true || (user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))))
   const grants = await grantsFor(slate, user)
   return Boolean(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user, { publicView: architectureLink })))
 }
@@ -82,7 +82,7 @@ export async function canCommentSlate(userId, slate) {
   const user = await viewer(userId)
   if (!user) return false
   if (await canEditSlate(userId, slate)) return true
-  const isAdmin = user.isMasterUser === true || Boolean(user.orgId && user.orgId === slate.orgId && (await isTeamAdmin(user._id)))
+  const isAdmin = user.isMasterUser === true || Boolean(user.orgId && user.orgId === slate.orgId && await isTeamAdmin(user._id))
   const grants = await grantsFor(slate, user)
   return ['COMMENT', 'EDIT'].includes(resolveSlateRole(slate, user, isAdmin, grants, undefined, await projectRoleFor(slate, user)))
 }
@@ -102,7 +102,7 @@ export async function canEditSlate(userId, slate) {
 
 export async function requireEditableSlate(userId, query) {
   const slate = await findSlate(query)
-  if (!slate || !(await canEditSlate(userId, slate))) {
+  if (!slate || !await canEditSlate(userId, slate)) {
     throw new Meteor.Error('slate-denied', 'You do not have permission to change this slate.')
   }
   return slate
@@ -110,7 +110,7 @@ export async function requireEditableSlate(userId, query) {
 
 export async function requireReadableSlate(userId, query) {
   const slate = await findSlate(query)
-  if (!slate || !(await canReadSlate(userId, slate))) {
+  if (!slate || !await canReadSlate(userId, slate)) {
     throw new Meteor.Error('slate-denied', 'You do not have access to this slate.')
   }
   return slate

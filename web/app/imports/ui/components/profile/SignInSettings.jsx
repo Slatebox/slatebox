@@ -208,5 +208,5 @@ export default function SignInSettings({ user, passwordForm, onMessage }) {
         ) : passwordForm}
       </AccountSection>
     </>
-  );
+  )
 }

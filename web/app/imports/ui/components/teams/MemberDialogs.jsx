@@ -68,7 +68,7 @@ export function ChangeEmailDialog({ member, onClose, say }) {
         </DialogActions>
       </Box>
     </Dialog>
-  );
+  )
 }
 
 export function RemoveMemberDialog({ member, teamName, onClose, say }) {
@@ -166,16 +166,14 @@ export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, o
               <Box component="li" key={claim._id} sx={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 2, py: 1, '& + &': { borderTop: '1px solid', borderColor: 'divider' } }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography id={id} sx={{ fontWeight: 600 }}>{words.label}</Typography>
-                  <Typography variant="body2" sx={{
-                    color: "text.secondary"
-                  }}>{included ? 'Included with Admin.' : words.description}</Typography>
+                  <Typography variant="body2" color="text.secondary">{included ? 'Included with Admin.' : words.description}</Typography>
                 </Box>
                 <Switch checked={held || included} disabled={!canEdit || included || claim._id === SERVER_ADMIN || busy !== null}
                   onChange={(e) => toggle(claim, e.target.checked)} slotProps={{
                   input: { 'aria-labelledby': id }
                 }} />
               </Box>
-            );
+            )
           })}
         </Box>
       </DialogContent>
@@ -183,5 +181,5 @@ export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, o
         <Button variant="contained" onClick={onClose}>Done</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }

@@ -165,5 +165,5 @@ export default function CourseHero({ item, course, look, counts, actions, player
         </Box>
       )}
     </Box>
-  );
+  )
 }

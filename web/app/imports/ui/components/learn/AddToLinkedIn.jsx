@@ -46,21 +46,17 @@ export default function AddToLinkedIn({ linkedInUrl, issuer = 'Slatebox', size =
         <Box component="dl" data-linkedin-fields="" sx={{ m: 0, display: 'grid', gap: 1 }}>
           {fields.map((field) => (
             <Box key={field.key} data-linkedin-field={field.key}>
-              <Typography component="dt" variant="caption" sx={{
-                color: "text.secondary"
-              }}>{field.label}</Typography>
+              <Typography component="dt" variant="caption" color="text.secondary">{field.label}</Typography>
               <Box component="dd" sx={{ m: 0, display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ overflowWrap: 'anywhere', flex: 1 }}>{field.value}</Typography>
                 <IconButton size="small" aria-label={`Copy ${field.label}`} onClick={() => copyText(field.value, setSaid, `${field.label} copied.`)}><ContentCopy fontSize="inherit" /></IconButton>
               </Box>
-              {field.hint && <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>{field.hint}</Typography>}
+              {field.hint && <Typography variant="caption" color="text.secondary">{field.hint}</Typography>}
             </Box>
           ))}
         </Box>
         <Typography role="status" aria-live="polite" variant="caption" sx={{ display: 'block', mt: 1, minHeight: '1.2em', overflowWrap: 'anywhere' }}>{said}</Typography>
       </Popover>
     </Box>
-  );
+  )
 }

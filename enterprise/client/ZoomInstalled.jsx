@@ -118,11 +118,9 @@ export default function ZoomInstalled() {
           <Button variant="contained" component={Link} to="/integrations">{WORDS.openIntegrations}</Button>
         </Box>
       )}
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         {WORDS.helpLead} <a href={ZOOM_HELP_URL} target="_blank" rel="noopener noreferrer">{WORDS.helpLink}</a>
       </Typography>
     </Box>
-  );
+  )
 }

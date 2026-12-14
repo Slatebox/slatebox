@@ -228,5 +228,5 @@ export default function VideoHelpGuides() {
         </Container>
       </Dialog>
     </Box>
-  );
+  )
 }

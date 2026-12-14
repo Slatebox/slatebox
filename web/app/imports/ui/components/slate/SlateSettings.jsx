@@ -219,5 +219,5 @@ export default function SlateSettings({ onChange }) {
         <IconCredits slate={slate} />
       </Grid>
     </Grid>
-  );
+  )
 }

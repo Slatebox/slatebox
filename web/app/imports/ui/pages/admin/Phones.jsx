@@ -52,7 +52,7 @@ function JoinByPhone() {
       )}
       <FinePrint>A presenter shows a QR code and a short code; people answer polls and ask questions from their phones. Turned off, only people with an account here can join.</FinePrint>
     </AccountSection>
-  );
+  )
 }
 
 export default function Phones() {
@@ -118,5 +118,5 @@ export default function Phones() {
         </Box>
       )}
     </AppPage>
-  );
+  )
 }

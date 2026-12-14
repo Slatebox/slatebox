@@ -68,9 +68,7 @@ function FactRow({ row, shareId, canEdit, onSaved }) {
         <Typography component="span" variant="body2" sx={{ flex: '1 1 160px' }}>{row.text}</Typography>
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, flexWrap: 'wrap' }}>
-        <Typography component="span" variant="caption" data-fact-source="" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography component="span" variant="caption" data-fact-source="" color="text.secondary">
           {row.source?.href ? <Link href={row.source.href} target="_blank" rel="noopener noreferrer nofollow">{row.source.title}</Link> : row.source?.title || ''}
         </Typography>
         {row.flagged && <Chip size="small" color="warning" label={row.flag} data-fact-flag="" />}
@@ -95,7 +93,7 @@ function FactRow({ row, shareId, canEdit, onSaved }) {
         </Box>
       )}
     </Box>
-  );
+  )
 }
 
 /**
@@ -147,9 +145,7 @@ export default function FactsPanel({ open, onClose, shareId, canEdit = false, ve
           mb: 1
         }}>{FACTS_WORDS.note}</Typography>
       {error && <Alert severity="warning" sx={{ mb: 1 }}>{error}</Alert>}
-      {rows && <Typography variant="caption" data-facts-count="" sx={{
-        color: "text.secondary"
-      }}>{rows.length ? countLine(rows) : FACTS_WORDS.empty}</Typography>}
+      {rows && <Typography variant="caption" data-facts-count="" color="text.secondary">{rows.length ? countLine(rows) : FACTS_WORDS.empty}</Typography>}
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, overflowY: 'auto', flex: 1 }}>
         {(rows || []).map((row) => <FactRow key={row.id} row={row} shareId={shareId} canEdit={canEdit} onSaved={reload} />)}
       </Box>
@@ -168,5 +164,5 @@ export default function FactsPanel({ open, onClose, shareId, canEdit = false, ve
         </Box>
       )}
     </Drawer>
-  );
+  )
 }

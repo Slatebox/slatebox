@@ -54,15 +54,11 @@ export default function PublishStatus({ kind, shareId = null, name = '', descrip
       {sent && <Typography variant="body2" role="status" data-testid="publish-done" sx={{ color: 'success.dark' }}>
         {publishedWords(sent)} You can follow it in My library.
       </Typography>}
-      {item?.lastMessage?.by === 'reviewer' && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>The reviewer wrote: {item.lastMessage.text}</Typography>}
+      {item?.lastMessage?.by === 'reviewer' && <Typography variant="body2" color="text.secondary">The reviewer wrote: {item.lastMessage.text}</Typography>}
       {canSend && (
         <Button variant="contained" onClick={() => setOpen(true)} disabled={disabled || item === undefined} data-testid="library-publish-open">{label}</Button>
       )}
-      {disabled && disabledReason && <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>{disabledReason}</Typography>}
+      {disabled && disabledReason && <Typography variant="caption" color="text.secondary">{disabledReason}</Typography>}
       {open && (
         <React.Suspense fallback={null}>
           <PublishDialog open={open} onClose={() => setOpen(false)} onSubmitted={(result) => { setSent(result || {}); setRefresh((n) => n + 1) }} kind={kind} shareId={shareId}
@@ -70,5 +66,5 @@ export default function PublishStatus({ kind, shareId = null, name = '', descrip
         </React.Suspense>
       )}
     </Box>
-  );
+  )
 }

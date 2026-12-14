@@ -352,17 +352,13 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
                 htmlInput: { maxLength: 100, 'aria-controls': 'shape-maker-results', style: { fontSize: 16 } }
               }} />
           </Box>
-          <Typography id="shape-maker-icons" variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography id="shape-maker-icons" variant="body2" color="text.secondary">
             Pick an icon to put it on {where}.
           </Typography>
           {problem && <Typography variant="body2" color="error" role="alert">{problem}</Typography>}
           <Box id="shape-maker-results" ref={results} aria-live="polite" aria-busy={searchState === 'loading'}>
             {searchState === 'idle' && (
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>Type a word or two to see icons.</Typography>
+              <Typography variant="body2" color="text.secondary">Type a word or two to see icons.</Typography>
             )}
             {searchState === 'loading' && (
               <Box sx={gridSx} aria-label="Searching icons">
@@ -376,9 +372,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
               </Box>
             )}
             {searchState === 'done' && search.icons.length === 0 && (
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>No icons for “{search.q}”. Try other words, or create one with AI below.</Typography>
+              <Typography variant="body2" color="text.secondary">No icons for “{search.q}”. Try other words, or create one with AI below.</Typography>
             )}
             {searchState === 'done' && search.icons.length > 0 && (
               <>
@@ -417,9 +411,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
           >
             Create a custom shape with AI
           </Button>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="body2" color="text.secondary">
             {hasWords ? `Draws one shape of “${words.trim()}”.` : 'Type what you want above.'} Counted like your other AI use.
           </Typography>
           {drawing.problem && <Typography variant="body2" color="error" role="alert">{drawing.problem}</Typography>}
@@ -449,9 +441,7 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
                 {hasTeam && <Tab value="team" label="Team" sx={{ minHeight: 40, textTransform: 'none' }} />}
               </Tabs>
               {library.length === 0 ? (
-                <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>
+                <Typography variant="body2" color="text.secondary">
                   {tab === 'team' ? 'Shapes shared with your team show here.' : 'Icons and shapes you use are kept here.'}
                 </Typography>
               ) : (
@@ -491,5 +481,5 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
         )}
       </Box>
     </Drawer>
-  );
+  )
 }

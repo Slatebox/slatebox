@@ -72,11 +72,9 @@ function TreeRow({ row, selected, focused, onOpen, onToggle, onFocusRow, judge, 
       ) : <Box sx={{ width: 24, flex: 'none' }} />}
       {row.managed ? <FolderSpecialOutlinedIcon fontSize="small" color="action" /> : <FolderOutlinedIcon fontSize="small" color="action" />}
       <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0, fontWeight: selected ? 650 : 400 }} title={row.name}>{row.name}</Typography>
-      {drop.over && drop.ok ? <DropHere drop={drop} /> : <Typography variant="caption" aria-hidden="true" sx={{
-        color: "text.secondary"
-      }}>{row.total}</Typography>}
+      {drop.over && drop.ok ? <DropHere drop={drop} /> : <Typography variant="caption" aria-hidden="true" color="text.secondary">{row.total}</Typography>}
     </Box>
-  );
+  )
 }
 
 export default function ProjectTree({ drive, folders, folderId, onOpen, judge, onDropItem, canMoveFolders, onHide, onNewFolder = null }) {
@@ -137,9 +135,7 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
   return (
     <Box component="nav" ref={navRef} aria-label="Folders" data-project-tree="" sx={{ width: 248, flex: 'none', alignSelf: 'stretch', minHeight: 0, borderRight: 1, borderColor: 'divider', pr: 1, mr: 2, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
-        <Typography variant="overline" sx={{
-          color: "text.secondary"
-        }}>Folders</Typography>
+        <Typography variant="overline" color="text.secondary">Folders</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center' }}>
           {onNewFolder && (
             <Tooltip title="New folder">
@@ -191,5 +187,5 @@ export default function ProjectTree({ drive, folders, folderId, onOpen, judge, o
         </Box>
       </Box>
     </Box>
-  );
+  )
 }

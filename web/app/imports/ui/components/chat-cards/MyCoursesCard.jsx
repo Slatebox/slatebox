@@ -26,9 +26,7 @@ export default function MyCoursesCard({ intent = null }) {
   }, [mode])
   if (error) return <Typography variant="body2" role="alert" data-chat-card-error="">{error}</Typography>
   if (!view) return (
-    <Typography variant="body2" data-chat-card-loading="" sx={{
-      color: "text.secondary"
-    }}>Reading your courses…</Typography>
+    <Typography variant="body2" data-chat-card-loading="" color="text.secondary">Reading your courses…</Typography>
   );
   const entries = continueEntries(view.continue, { limit: mode === 'continue' ? 1 : 2 })
   const fresh = !entries.length ? (view.find?.courses || []).slice(0, 3) : []

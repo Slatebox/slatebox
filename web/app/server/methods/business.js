@@ -32,10 +32,10 @@ const orgs = () => Organizations.rawCollection()
 export const businessStore = {
   async findOrg({ orgId, subscriptionId, customerId }) {
     const fields = { projection: { business: 1 } }
-    return (subscriptionId && (await orgs().findOne({ 'business.subscriptionId': subscriptionId }, fields)))
-      || (orgId && (await orgs().findOne({ _id: orgId }, fields)))
-      || (customerId && (await orgs().findOne({ 'business.customerId': customerId }, fields)))
-      || null;
+    return (subscriptionId && await orgs().findOne({ 'business.subscriptionId': subscriptionId }, fields))
+      || (orgId && await orgs().findOne({ _id: orgId }, fields))
+      || (customerId && await orgs().findOne({ 'business.customerId': customerId }, fields))
+      || null
   },
   // mayWriteBusiness as one atomic update filter: never over a running contract, never over a
   // newer read. A contract's `until` may be a Date or a time in ms (membership.mjs): Mongo never

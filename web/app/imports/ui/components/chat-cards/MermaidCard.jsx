@@ -46,19 +46,15 @@ export default function MermaidCard({ shareId, preset = null }) {
         {out && (
           <Box component="pre" data-mermaid-text="" sx={{ m: 0, p: 1, maxHeight: 200, overflow: 'auto', borderRadius: 1, bgcolor: 'action.hover', typography: 'caption', fontFamily: 'monospace', whiteSpace: 'pre' }}>{out.mermaid}</Box>
         )}
-        {out?.warnings?.length > 0 && <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>{out.warnings.slice(0, 2).join(' ')}</Typography>}
+        {out?.warnings?.length > 0 && <Typography variant="caption" color="text.secondary">{out.warnings.slice(0, 2).join(' ')}</Typography>}
         {out && (
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
             <Button variant="contained" size="small" onClick={copy} data-mermaid-copy="">{copied ? 'Copied' : 'Copy'}</Button>
             <Button size="small" variant="outlined" onClick={download} data-mermaid-download="">Download .mmd</Button>
           </Box>
         )}
-        {error && <Typography variant="body2" role="alert" sx={{
-          color: "error.main"
-        }}>{error}</Typography>}
+        {error && <Typography variant="body2" role="alert" color="error.main">{error}</Typography>}
       </ExportCard>
     </Box>
-  );
+  )
 }

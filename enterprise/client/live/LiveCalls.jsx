@@ -27,7 +27,7 @@ function Transcript({ sessionId, onDeleted }) {
   const [note, setNote] = useState('')
   useEffect(() => { Meteor.callAsync('live.transcript.get', { sessionId }).then(setData, (e) => setNote(e?.reason || e?.message || SETTINGS_WORDS.failed)) }, [sessionId])
   async function remove() {
-    if (!(await confirmService.show({ theme, title: SETTINGS_WORDS.deleteTranscriptTitle, message: SETTINGS_WORDS.deleteTranscriptBody }))) return
+    if (!await confirmService.show({ theme, title: SETTINGS_WORDS.deleteTranscriptTitle, message: SETTINGS_WORDS.deleteTranscriptBody })) return
     try {
       await Meteor.callAsync('live.transcript.delete', { sessionId })
       onDeleted()
@@ -35,11 +35,7 @@ function Transcript({ sessionId, onDeleted }) {
   }
   if (note) return <Typography role="alert" color="error" variant="body2">{note}</Typography>
   if (!data) return null
-  if (!data.lines.length) return (
-    <Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>{SETTINGS_WORDS.noTranscript}</Typography>
-  );
+  if (!data.lines.length) return <Typography variant="body2" color="text.secondary">{SETTINGS_WORDS.noTranscript}</Typography>
   return (
     <Box sx={{ display: 'grid', gap: 0.5 }} data-live-transcript="">
       <Box sx={{ maxHeight: 280, overflow: 'auto', display: 'grid', gap: 0.25, p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}>
@@ -51,7 +47,7 @@ function Transcript({ sessionId, onDeleted }) {
       </Box>
       <Box><Button size="small" color="error" onClick={remove}>{SETTINGS_WORDS.deleteTranscript}</Button></Box>
     </Box>
-  );
+  )
 }
 
 export default function LiveCalls({ orgId = null }) {
@@ -65,9 +61,7 @@ export default function LiveCalls({ orgId = null }) {
       <Typography sx={{
         fontWeight: 650
       }}>{SETTINGS_WORDS.sessions}</Typography>
-      {!rows.length && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{SETTINGS_WORDS.noSessions}</Typography>}
+      {!rows.length && <Typography variant="body2" color="text.secondary">{SETTINGS_WORDS.noSessions}</Typography>}
       {rows.map((row) => (
         <Box key={row.sessionId} sx={{ display: 'grid', gap: 0.5 }}>
           <Typography variant="body2">
@@ -81,5 +75,5 @@ export default function LiveCalls({ orgId = null }) {
         </Box>
       ))}
     </Box>
-  );
+  )
 }

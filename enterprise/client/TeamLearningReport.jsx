@@ -75,9 +75,7 @@ export default function TeamLearningReport() {
           <Typography id="team-learning-report" component="h3" sx={{
             fontWeight: 650
           }}>{W.title}</Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{W.intro}</Typography>
+          <Typography variant="body2" color="text.secondary">{W.intro}</Typography>
         </Box>
         {state === 'ready' && (
           <Button variant="outlined" size="small" disabled={!hasRows} onClick={() => download(report)} data-team-learning-csv="">{W.csv}</Button>
@@ -89,9 +87,7 @@ export default function TeamLearningReport() {
         <Alert severity="warning" action={<Button color="inherit" size="small" onClick={load}>{W.retry}</Button>}>{message || W.failed}</Alert>
       )}
 
-      {state === 'ready' && courses.length === 0 && <Typography data-team-learning-empty="" sx={{
-        color: "text.secondary"
-      }}>{W.none}</Typography>}
+      {state === 'ready' && courses.length === 0 && <Typography data-team-learning-empty="" color="text.secondary">{W.none}</Typography>}
       {state === 'ready' && courses.length > 0 && (
         <>
           <Box sx={{ overflowX: 'auto' }}>
@@ -129,9 +125,7 @@ export default function TeamLearningReport() {
           </TextField>
 
           {people.length === 0 ? (
-            <Typography sx={{
-              color: "text.secondary"
-            }}>{W.nobody}</Typography>
+            <Typography color="text.secondary">{W.nobody}</Typography>
           ) : (
             <Box sx={{ overflowX: 'auto' }}>
               <Table size="small" aria-label="People">
@@ -152,9 +146,7 @@ export default function TeamLearningReport() {
                       {!course && <TableCell>{row.course}</TableCell>}
                       <TableCell>
                         {row.certificateUrl ? <Link href={row.certificateUrl} target="_blank" rel="noopener noreferrer">{row.statusText}</Link> : row.statusText}
-                        {!row.assigned && <Typography component="span" variant="body2" sx={{
-                          color: "text.secondary"
-                        }}> (not assigned)</Typography>}
+                        {!row.assigned && <Typography component="span" variant="body2" color="text.secondary"> (not assigned)</Typography>}
                       </TableCell>
                       <TableCell align="right">{percentText(row.percent)}</TableCell>
                       <TableCell align="right" title={row.checks.filter((check) => check.max).map((check) => `${check.title || 'Check'}: ${check.score} of ${check.max}`).join('\n') || undefined}>
@@ -173,5 +165,5 @@ export default function TeamLearningReport() {
         </>
       )}
     </Box>
-  );
+  )
 }

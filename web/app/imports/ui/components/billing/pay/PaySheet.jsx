@@ -292,7 +292,7 @@ export default function PaySheet({ state, dispatch }) {
       >
         {content}
       </Drawer>
-    );
+    )
   }
   return (
     <Dialog
@@ -310,5 +310,5 @@ export default function PaySheet({ state, dispatch }) {
     >
       {content}
     </Dialog>
-  );
+  )
 }

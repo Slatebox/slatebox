@@ -149,5 +149,5 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
         </DialogActions>
       </Box>
     </Dialog>
-  );
+  )
 }

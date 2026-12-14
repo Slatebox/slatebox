@@ -99,5 +99,5 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
         </Typography>
       )}
     </Box>
-  );
+  )
 }

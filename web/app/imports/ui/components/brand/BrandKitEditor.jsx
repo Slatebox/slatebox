@@ -252,11 +252,10 @@ export default function BrandKitEditor() {
   // Team settings shows no sections to someone outside a team; this is the same answer if it is reached anyway.
   if (!orgId && ready) {
     return (
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>A brand kit belongs to a team. <Link component={RouterLink} to="/team">Make or join a team</Link>to set one up.
-              </Typography>
-    );
+      <Typography variant="body2" color="text.secondary">
+        A brand kit belongs to a team. <Link component={RouterLink} to="/team">Make or join a team</Link> to set one up.
+      </Typography>
+    )
   }
 
   const kit = (
@@ -307,9 +306,7 @@ export default function BrandKitEditor() {
             <Typography variant="body2" sx={{ fontWeight: 650 }}>
               {warnings.length === 1 ? '1 pair is hard to read' : `${warnings.length} pairs are hard to read`} (below WCAG AA at the size it is drawn: 4.5:1, or 3:1 for text {LARGE_TEXT_PX}px and up)
             </Typography>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography variant="body2" color="text.secondary">
               {warnings.map((w) => `${w.label} ${w.ratio.toFixed(1)}:1 at ${w.size}px`).join(' · ')}. Choose &quot;Automatic&quot; text, or a darker or lighter color.
             </Typography>
           </Box>
@@ -336,9 +333,7 @@ export default function BrandKitEditor() {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: previewOpen ? 1.5 : 0 }}>
         <Box sx={{ flex: 1 }}>
           <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 750 }}>Live preview</Typography>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>Every slate, before it saves.</Typography>
+          <Typography variant="caption" color="text.secondary">Every slate, before it saves.</Typography>
         </Box>
         {phone && (
           <Button size="small" variant={previewOpen ? 'text' : 'outlined'} onClick={() => setPreviewOpen(!previewOpen)} aria-expanded={previewOpen} aria-controls="brand-preview-body"
@@ -385,12 +380,8 @@ export default function BrandKitEditor() {
                 <Typography variant="body2" sx={{ fontWeight: 700, flex: 1 }}>{u.place}</Typography>
                 <Typography variant="caption" sx={{ color: u.state === 'on' ? 'success.main' : 'text.secondary', fontWeight: 650 }}>{u.state === 'on' ? 'Using your kit' : 'Slatebox defaults'}</Typography>
               </Box>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{u.what}</Typography>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>From: {u.from}{u.link && <> · <Link component={RouterLink} to={u.link.to}>{u.link.label}</Link></>}</Typography>
+              <Typography variant="body2" color="text.secondary">{u.what}</Typography>
+              <Typography variant="caption" color="text.secondary">From: {u.from}{u.link && <> · <Link component={RouterLink} to={u.link.to}>{u.link.label}</Link></>}</Typography>
             </Box>
           ))}
         </Box>
@@ -402,5 +393,5 @@ export default function BrandKitEditor() {
         </Box>
       </Section>
     </Box>
-  );
+  )
 }

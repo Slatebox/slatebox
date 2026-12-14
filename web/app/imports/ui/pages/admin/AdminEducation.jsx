@@ -37,9 +37,7 @@ function Queue({ onMessage }) {
   }
   return (
     <AccountSection title="Waiting for review" data-education-queue="">
-      {rows?.length === 0 && <Typography sx={{
-        color: "text.secondary"
-      }}>Nothing waiting.</Typography>}
+      {rows?.length === 0 && <Typography color="text.secondary">Nothing waiting.</Typography>}
       <Box sx={{ display: 'grid', gap: 1.5 }}>
         {(rows || []).map((row) => (
           <Box key={row.id} sx={rowSx}>
@@ -54,7 +52,7 @@ function Queue({ onMessage }) {
         ))}
       </Box>
     </AccountSection>
-  );
+  )
 }
 
 function People({ onMessage }) {

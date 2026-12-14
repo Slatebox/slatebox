@@ -28,11 +28,9 @@ export default function ExportCard({ title, description, children, wide = false,
     >
       <Box>
         <Typography id={`${id}-title`} component="h3" variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{title}</Typography>
-        <Typography id={`${id}-about`} variant="body2" sx={{
-          color: "text.secondary"
-        }}>{description}</Typography>
+        <Typography id={`${id}-about`} variant="body2" color="text.secondary">{description}</Typography>
       </Box>
       {children}
     </Box>
-  );
+  )
 }

@@ -73,5 +73,5 @@ export default function InfographicLooks({ picker, onUsed, disabled = false }) {
         </DialogActions>
       </Dialog>
     </>
-  );
+  )
 }

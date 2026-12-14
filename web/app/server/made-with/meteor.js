@@ -22,14 +22,14 @@ export const madeWith = createMadeWith({
 })
 
 const asMeteor = (fn) =>
-  (async function wrapped(...args) {
+  async function wrapped(...args) {
     try {
       return await fn.apply(this, args)
     } catch (error) {
       if (error instanceof MadeWithError) throw new Meteor.Error(error.code, error.message)
       throw error
     }
-  })
+  }
 
 const M = CONSTANTS.methods.madeWith
 Meteor.methods({

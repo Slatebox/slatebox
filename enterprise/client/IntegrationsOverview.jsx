@@ -121,7 +121,7 @@ export function IntegrationTile({ tile, phone, logo, onOpen, onAction }) {
       {phone && button}
       {phone && <ChevronRightIcon aria-hidden sx={{ color: 'text.secondary', flexShrink: 0 }} />}
     </Box>
-  );
+  )
 }
 
 /** The tiles of a tab: a grid on a wide screen, full-width rows on a phone. */

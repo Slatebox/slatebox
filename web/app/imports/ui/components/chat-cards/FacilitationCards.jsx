@@ -79,9 +79,7 @@ export function CommentsCard({ card, busy, onPress }) {
   return (
     <Shell kind="comments" title="Comments">
       {card.notes.map((note) => <Box key={note.noteId} sx={{ borderTop: 1, borderColor: 'divider', pt: 0.5 }}>
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>{note.noteText}</Typography>
+        <Typography variant="caption" color="text.secondary">{note.noteText}</Typography>
         {note.comments.map((c) => <Box key={c.commentId} sx={{ ...row, justifyContent: 'space-between' }}>
           <Typography variant="body2" sx={{ textDecoration: c.resolved ? 'line-through' : 'none' }}><b>{c.author || 'Someone'}:</b> {c.text}</Typography>
           {c.yours && <Button size="small" color="error" disabled={busy} onClick={() => onPress('remove', { commentId: c.commentId })} data-card-press="remove">Remove</Button>}
@@ -122,20 +120,16 @@ export function TrashCard({ card, busy, onPress }) {
 
 export function ProjectPickerCard({ card, busy, onPress }) {
   const [projectId, setProjectId] = useState(card.selected ?? '')
-  return (
-    <Shell kind="project-picker" title="Move to a project">
-      <TextField select size="small" label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-        {card.projects.map((p) => <MenuItem key={p.projectId} value={p.projectId}>{p.name}{p.kind === 'folder' ? ' (folder)' : ''}</MenuItem>)}
-      </TextField>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Everyone in the project can open this slate at their role there.</Typography>
-      <Box sx={row}>
-        <Button size="small" variant="contained" disableElevation disabled={busy || !projectId} onClick={() => onPress('move', { projectId })} data-card-press="move">Move</Button>
-        <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>
-      </Box>
-    </Shell>
-  );
+  return <Shell kind="project-picker" title="Move to a project">
+    <TextField select size="small" label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+      {card.projects.map((p) => <MenuItem key={p.projectId} value={p.projectId}>{p.name}{p.kind === 'folder' ? ' (folder)' : ''}</MenuItem>)}
+    </TextField>
+    <Typography variant="caption" color="text.secondary">Everyone in the project can open this slate at their role there.</Typography>
+    <Box sx={row}>
+      <Button size="small" variant="contained" disableElevation disabled={busy || !projectId} onClick={() => onPress('move', { projectId })} data-card-press="move">Move</Button>
+      <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>
+    </Box>
+  </Shell>
 }
 
 export function LinearBindCard({ card, busy, onPress }) {
@@ -157,15 +151,11 @@ export function SignOffCard({ card, busy, onPress }) {
   const [note, setNote] = useState(card.note || '')
   return (
     <Shell kind="sign-off" title="Sign off this version">
-      {card.by && <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>{card.by} asked you to sign off.</Typography>}
+      {card.by && <Typography variant="caption" color="text.secondary">{card.by} asked you to sign off.</Typography>}
       <TextField size="small" label="What you reviewed" value={note} onChange={(e) => setNote(e.target.value)} slotProps={{
         htmlInput: { maxLength: 500 }
       }} />
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Your name, the date and this version's content are recorded. Anyone with the link can check it.</Typography>
+      <Typography variant="caption" color="text.secondary">Your name, the date and this version's content are recorded. Anyone with the link can check it.</Typography>
       <Box sx={row}>
         <Button size="small" variant="contained" disableElevation disabled={busy || !note.trim()} onClick={() => onPress('signoff', { note })} data-card-press="signoff">Sign off</Button>
         <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Not now</Button>
@@ -189,20 +179,14 @@ export function EvidenceCard({ card, busy, onPress }) {
   if (report) title = report.kind === 'exercise' ? 'Send the after-action report' : 'Send training evidence'
   return (
     <Shell kind="evidence" title={title}>
-      {card.by && <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>{card.by} prepared this for you.</Typography>}
+      {card.by && <Typography variant="caption" color="text.secondary">{card.by} prepared this for you.</Typography>}
       {report && <Typography variant="body2" data-evidence-report={report.reportId || report.make}>{report.title}{report.line ? `: ${report.line}` : ''}</Typography>}
       <TextField select size="small" label="Compliance tool" value={destination} onChange={(e) => setDestination(e.target.value)}>
         {card.destinations.map((d) => <MenuItem key={d.id} value={d.id}>{d.name}{d.connected ? '' : ' (not connected)'}</MenuItem>)}
       </TextField>
       <TextField size="small" label="Where it goes (a control's id or link)" value={target} onChange={(e) => setTarget(e.target.value)} />
-      {report?.controls?.length > 0 && <Typography variant="caption" data-evidence-controls sx={{
-        color: "text.secondary"
-      }}>Suggested controls: {report.controls.join(', ')}. Change it to any control you pick.</Typography>}
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>{evidenceSends(report)} Only your click sends it.</Typography>
+      {report?.controls?.length > 0 && <Typography variant="caption" data-evidence-controls color="text.secondary">Suggested controls: {report.controls.join(', ')}. Change it to any control you pick.</Typography>}
+      <Typography variant="caption" color="text.secondary">{evidenceSends(report)} Only your click sends it.</Typography>
       <Box sx={row}>
         <Button size="small" variant="contained" disableElevation disabled={busy || !destination || !target.trim()} onClick={() => onPress('send', { destination, target })} data-card-press="send">Send</Button>
         <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Not now</Button>
@@ -228,9 +212,7 @@ const STATE_WORDS = { active: 'On', paused: 'Paused', draft: 'Draft', needs_sign
 export function RecipeStatusCard({ card, busy, onPress }) {
   return (
     <Shell kind="recipe-status" title={card.paused ? 'Your recipes are paused' : 'Your recipes'}>
-      {card.recipes.length === 0 && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>No recipes in this slate's project.</Typography>}
+      {card.recipes.length === 0 && <Typography variant="body2" color="text.secondary">No recipes in this slate's project.</Typography>}
       {card.recipes.map((r) => <Box key={r.instanceId} sx={{ ...row, justifyContent: 'space-between' }}>
         <Typography variant="body2">{r.name} · {card.running === r.instanceId ? 'Running now' : STATE_WORDS[r.state] ?? r.state}</Typography>
         <Box sx={row}>
@@ -262,9 +244,7 @@ export function PublishCard({ card, busy, onPress }) {
         <MenuItem value="everyone">Everyone, after review</MenuItem>
       </TextField>
       <FormControlLabel control={<Checkbox size="small" checked={withPresentation} onChange={(e) => setWithPresentation(e.target.checked)} />} label="Send its presentation too" />
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Once approved, anyone can find, use and change it (CC BY 4.0).</Typography>
+      <Typography variant="caption" color="text.secondary">Once approved, anyone can find, use and change it (CC BY 4.0).</Typography>
       <Box sx={row}>
         <Button size="small" variant="contained" disableElevation disabled={busy || !title.trim()} onClick={() => onPress('submit', { title, summary, withPresentation })} data-card-press="submit">Submit</Button>
         <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>
@@ -274,19 +254,15 @@ export function PublishCard({ card, busy, onPress }) {
 }
 
 export function BrandPreviewCard({ card, busy, onPress }) {
-  return (
-    <Shell kind="brand-preview" title="Your brand kit on this slate">
-      <Typography variant="body2">{brandPlanWords(card.summary)}</Typography>
-      {card.summary?.background && <Box sx={row}><Box sx={{ width: 16, height: 16, borderRadius: 0.5, border: 1, borderColor: 'divider', bgcolor: card.summary.background }} /><Typography variant="caption">Background</Typography></Box>}
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Nothing changes until you keep it.</Typography>
-      <Box sx={row}>
-        <Button size="small" variant="contained" disableElevation disabled={busy} onClick={() => onPress('keep')} data-card-press="keep">Keep</Button>
-        <Button size="small" disabled={busy} onClick={() => onPress('discard')} data-card-press="discard">Discard</Button>
-      </Box>
-    </Shell>
-  );
+  return <Shell kind="brand-preview" title="Your brand kit on this slate">
+    <Typography variant="body2">{brandPlanWords(card.summary)}</Typography>
+    {card.summary?.background && <Box sx={row}><Box sx={{ width: 16, height: 16, borderRadius: 0.5, border: 1, borderColor: 'divider', bgcolor: card.summary.background }} /><Typography variant="caption">Background</Typography></Box>}
+    <Typography variant="caption" color="text.secondary">Nothing changes until you keep it.</Typography>
+    <Box sx={row}>
+      <Button size="small" variant="contained" disableElevation disabled={busy} onClick={() => onPress('keep')} data-card-press="keep">Keep</Button>
+      <Button size="small" disabled={busy} onClick={() => onPress('discard')} data-card-press="discard">Discard</Button>
+    </Box>
+  </Shell>
 }
 
 // A fact on an infographic slate, changed by words (chat-intents/infographic-facts.mjs): which fact (pick), its source
@@ -336,9 +312,7 @@ export function FactChangeCard({ card, busy, onPress }) {
     return (
       <Shell kind="fact-change" title={`Source for ${card.before?.display}`}>
         {card.label && <Typography variant="body2">{card.label}</Typography>}
-        <Typography variant="caption" data-fact-status={card.before?.status} sx={{
-          color: "text.secondary"
-        }}>{SOURCE_STATE[card.before?.status] || SOURCE_STATE.unsourced} · Source: {sourceLine(card.before?.source)}</Typography>
+        <Typography variant="caption" data-fact-status={card.before?.status} color="text.secondary">{SOURCE_STATE[card.before?.status] || SOURCE_STATE.unsourced} · Source: {sourceLine(card.before?.source)}</Typography>
         <SourceFields values={values} set={set} />
         <Box sx={row}>
           <Button size="small" variant="contained" disableElevation disabled={busy || (!values.sourceUrl.trim() && !values.sourceTitle.trim())} onClick={() => onPress('confirm', values)} data-card-press="confirm">Confirm source</Button>
@@ -349,34 +323,26 @@ export function FactChangeCard({ card, busy, onPress }) {
   }
   const { before = {}, after = {} } = card
   const confirmed = after.status === 'sourced'
-  return (
-    <Shell kind="fact-change" title={card.outcome === 'suggested' ? 'Fact change suggested' : 'Fact changed'}>
-      {card.label && <Typography variant="body2">{card.label}</Typography>}
-      <Typography variant="body2" data-fact-before={before.display} data-fact-after={after.display}><b>{before.display}</b> → <b>{after.display}</b></Typography>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Source: {sourceLine(before.source)} → {sourceLine(after.source)}</Typography>
-      <Typography variant="caption" sx={{ fontWeight: 700, color: confirmed ? 'success.main' : 'warning.main' }} data-fact-status={after.status}>{SOURCE_STATE[after.status] || SOURCE_STATE.unsourced}</Typography>
-      {!confirmed && <>
-        <SourceFields values={values} set={set} />
-        <Box sx={row}>
-          <Button size="small" variant="contained" disableElevation disabled={busy || (!values.sourceUrl.trim() && !values.sourceTitle.trim())} onClick={() => onPress('confirm', { ...values, factId: card.factId })} data-card-press="confirm">Confirm source</Button>
-        </Box>
-      </>}
-    </Shell>
-  );
+  return <Shell kind="fact-change" title={card.outcome === 'suggested' ? 'Fact change suggested' : 'Fact changed'}>
+    {card.label && <Typography variant="body2">{card.label}</Typography>}
+    <Typography variant="body2" data-fact-before={before.display} data-fact-after={after.display}><b>{before.display}</b> → <b>{after.display}</b></Typography>
+    <Typography variant="caption" color="text.secondary">Source: {sourceLine(before.source)} → {sourceLine(after.source)}</Typography>
+    <Typography variant="caption" sx={{ fontWeight: 700, color: confirmed ? 'success.main' : 'warning.main' }} data-fact-status={after.status}>{SOURCE_STATE[after.status] || SOURCE_STATE.unsourced}</Typography>
+    {!confirmed && <>
+      <SourceFields values={values} set={set} />
+      <Box sx={row}>
+        <Button size="small" variant="contained" disableElevation disabled={busy || (!values.sourceUrl.trim() && !values.sourceTitle.trim())} onClick={() => onPress('confirm', { ...values, factId: card.factId })} data-card-press="confirm">Confirm source</Button>
+      </Box>
+    </>}
+  </Shell>
 }
 
 // Re-lay out from facts, by words: a suggestion on the slate (infographics.relayout), kept or discarded there.
 export function InfographicRelayoutCard({ card }) {
-  return (
-    <Shell kind="infographic-relayout" title="Re-lay out from facts">
-      {card.detail && <Typography variant="body2" data-relayout-outcome={card.outcome}>{card.detail}</Typography>}
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Your slate stays as it is until you keep the suggestion on it.</Typography>
-    </Shell>
-  );
+  return <Shell kind="infographic-relayout" title="Re-lay out from facts">
+    {card.detail && <Typography variant="body2" data-relayout-outcome={card.outcome}>{card.detail}</Typography>}
+    <Typography variant="caption" color="text.secondary">Your slate stays as it is until you keep the suggestion on it.</Typography>
+  </Shell>
 }
 
 // Until U1's ConnectCard lands: the tool, and Connect, which opens its sign-in on the Integrations page (the person's click).

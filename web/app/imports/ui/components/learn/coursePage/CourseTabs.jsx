@@ -44,7 +44,7 @@ export function CourseTabList({ value, onChange, look }) {
         })}
       </Tabs>
     </Box>
-  );
+  )
 }
 
 /** One tab's panel: always in the page (aria-controls points at it), shown when its tab is open. */

@@ -127,9 +127,7 @@ export default function ZoomPanel() {
       <Typography variant="h6" component="h1">{ZOOM_WORDS.panelTitle}</Typography>
       {signedIn && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }} data-zoom-panel-who="">
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{ZOOM_WORDS.signedInAs(email)}</Typography>
+          <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.signedInAs(email)}</Typography>
           {zoom?.inZoom && <Button size="small" onClick={notMe} disabled={codeState.busy} data-zoom-panel-not-me="">{ZOOM_WORDS.notYou}</Button>}
         </Box>
       )}
@@ -191,9 +189,7 @@ export default function ZoomPanel() {
           <Typography variant="body2">{ZOOM_WORDS.pickSlate}</Typography>
           <Button variant="contained" onClick={() => open('/new?empty=1')} sx={{ justifySelf: 'start' }} data-zoom-panel-new="">{ZOOM_WORDS.newSlate}</Button>
           <Typography variant="subtitle2">{ZOOM_WORDS.recent}</Typography>
-          {slates && !slates.length && <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{ZOOM_WORDS.noRecent}</Typography>}
+          {slates && !slates.length && <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.noRecent}</Typography>}
           {slates?.length > 0 && (
             <List dense disablePadding>
               {slates.map((s) => (
@@ -206,5 +202,5 @@ export default function ZoomPanel() {
         </>
       )}
     </Box>
-  );
+  )
 }

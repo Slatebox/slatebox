@@ -53,8 +53,8 @@ export default function ConnectedRecipes({ vendor, limit = 0 }) {
             ))}
             {more > 0 && <Button component={Link} to={hrefFor({ tab: 'recipes' })} size="small" sx={{ justifySelf: 'start' }}>{more} more on the Recipes tab</Button>}
           </Box>
-        );
+        )
       })}
     </Box>
-  );
+  )
 }

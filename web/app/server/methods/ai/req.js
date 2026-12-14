@@ -811,7 +811,7 @@ export default async function req(requested, localWorkshop) {
     const ask = { requested, route, original, request, userId: forUser }
     if (Number.isFinite(requested.hedgeAfterMs) && requested.hedgeAfterMs >= 0) return hedged(ask)
     const first = await requestFromProvider({ ...requested, route, routeRole: 'primary' })
-    if (!first?.abort || !fallbackFits(first, forFallback(requested)) || (await absorbedCapReached())) return first
+    if (!first?.abort || !fallbackFits(first, forFallback(requested)) || await absorbedCapReached()) return first
     return (await askFallback(ask, { first, role: 'fallback' })) ?? first
   }
   const first = await requestFromProvider({ ...requested, route })

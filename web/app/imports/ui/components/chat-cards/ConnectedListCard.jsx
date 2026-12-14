@@ -22,9 +22,7 @@ export default function ConnectedListCard({ shareId = null }) {
   }, [shareId])
   if (error) return <Typography variant="body2" role="alert" data-chat-card-error="">{error}</Typography>
   if (!rows) return (
-    <Typography variant="body2" data-chat-card-loading="" sx={{
-      color: "text.secondary"
-    }}>Reading your integrations…</Typography>
+    <Typography variant="body2" data-chat-card-loading="" color="text.secondary">Reading your integrations…</Typography>
   );
   return (
     <Box component="section" aria-label="Your integrations" data-chat-card="connected"

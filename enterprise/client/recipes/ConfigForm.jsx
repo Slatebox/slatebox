@@ -120,12 +120,8 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
       <Typography variant="body2" sx={{
         fontWeight: 650
       }}>{field.label}</Typography>
-      {field.help && <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>{field.help}</Typography>}
-      {options === null && <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Loading the clouds…</Typography>}
+      {field.help && <Typography variant="caption" color="text.secondary">{field.help}</Typography>}
+      {options === null && <Typography variant="caption" color="text.secondary">Loading the clouds…</Typography>}
       {(options || []).map((o) => {
         const row = rowOf(o.value)
         const open = o.available !== false && !o.connected
@@ -138,21 +134,15 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
               {open && o.via === 'mcp' && <Button size="small" variant="contained" href={o.connectUrl} data-infra-connect={o.value}>Connect</Button>}
               {o.connected && ['key', 'role'].includes(o.via) && <Button size="small" disabled={busy === o.value} onClick={() => forget(o)}>{o.via === 'role' ? 'Forget the role' : 'Forget the key'}</Button>}
             </Box>
-            {o.summary && <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{o.summary}</Typography>}
-            {o.available === false && <Typography variant="caption" data-infra-setup={o.value} sx={{
-              color: "text.secondary"
-            }}>{o.setupNote}</Typography>}
+            {o.summary && <Typography variant="caption" color="text.secondary">{o.summary}</Typography>}
+            {o.available === false && <Typography variant="caption" data-infra-setup={o.value} color="text.secondary">{o.setupNote}</Typography>}
             {open && o.via === 'key' && (
               <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'start' }}>
                 {keyFields(o)}
                 <Button variant="contained" disabled={busy === o.value || !filled(o)} onClick={() => connectKey(o)} data-infra-connect={o.value}>Connect</Button>
               </Box>
             )}
-            {open && o.via === 'key' && o.keyHint && <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{o.keyHint}</Typography>}
+            {open && o.via === 'key' && o.keyHint && <Typography variant="caption" color="text.secondary">{o.keyHint}</Typography>}
             {open && o.via === 'role' && (
               <Box sx={{ display: 'grid', gap: 1 }}>
                 <Box><Button size="small" variant="contained" disabled={busy === o.value} onClick={() => startAws(o)} data-infra-connect={o.value}>{`Connect ${o.label}`}</Button></Box>
@@ -185,18 +175,14 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
                   htmlInput: { ...params.slotProps.htmlInput, ...plainInputAttrs(`${o.value} regions`) }
                 }} />} />
             )}
-            {o.never && open && <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{o.never}</Typography>}
-            {said[o.value] && <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{said[o.value]}</Typography>}
+            {o.never && open && <Typography variant="caption" color="text.secondary">{o.never}</Typography>}
+            {said[o.value] && <Typography variant="caption" color="text.secondary">{said[o.value]}</Typography>}
           </Box>
-        );
+        )
       })}
       <Typography variant="caption" color={error ? 'error' : 'text.secondary'}>{error || 'Read-only: Slatebox lists and describes what runs there and never changes anything.'}</Typography>
     </Box>
-  );
+  )
 }
 
 // Which slates of the project are kept as which files: a slate picker and a file name per row.
@@ -234,7 +220,7 @@ function SlateMapsField({ field, recipeId, projectId, value, onChange, error }) 
         </Typography>
       )}
     </Box>
-  );
+  )
 }
 
 function PickerField({ field, recipeId, projectId = null, value, onChange, error, githubReady = true }) {
@@ -280,7 +266,7 @@ function FilesField({ field, value, onChange, error }) {
       </Box>
       {(error || note || field.help) && <Typography variant="caption" color={error || note ? 'error' : 'text.secondary'}>{error || note || field.help}</Typography>}
     </Box>
-  );
+  )
 }
 
 export function CronField({ field, value, onChange, error }) {
@@ -312,11 +298,7 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
   // is never shown: it became Sync to GitHub (RepoSyncSettings.jsx), migrated to instance.repoSync
   const fields = configFields(schema).filter((f) => !hidden.includes(f.key)).filter((f) => !RETIRED_SETTINGS.includes(f.key))
   const set = (key, v) => onChange({ ...value, [key]: v })
-  if (!fields.length) return (
-    <Typography sx={{
-      color: "text.secondary"
-    }}>This recipe has no settings.</Typography>
-  );
+  if (!fields.length) return <Typography color="text.secondary">This recipe has no settings.</Typography>
   return (
     <Box sx={{ display: 'grid', gap: 2 }} data-recipe-config="">
       {fields.map((f) => {
@@ -353,21 +335,17 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
               {f.switches.map((s) => (
                 <FormControlLabel key={s.key} control={<Switch checked={switchOn(group[s.key], s.default)} onChange={(e) => set(f.key, { ...group, [s.key]: e.target.checked })} />} label={s.label} />
               ))}
-              {f.help && <Typography variant="caption" component="div" sx={{
-                color: "text.secondary"
-              }}>{f.help}</Typography>}
+              {f.help && <Typography variant="caption" component="div" color="text.secondary">{f.help}</Typography>}
             </Box>
-          );
+          )
         }
         if (f.kind === 'boolean') {
           return (
             <Box key={f.key}>
               <FormControlLabel control={<Switch checked={switchOn(v, f.default)} onChange={(e) => set(f.key, e.target.checked)} />} label={f.label} />
-              {f.help && <Typography variant="caption" component="div" sx={{
-                color: "text.secondary"
-              }}>{f.help}</Typography>}
+              {f.help && <Typography variant="caption" component="div" color="text.secondary">{f.help}</Typography>}
             </Box>
-          );
+          )
         }
         if (f.kind === 'select' || f.kind === 'multiselect') {
           return (
@@ -402,5 +380,5 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
         )
       })}
     </Box>
-  );
+  )
 }

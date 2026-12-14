@@ -91,7 +91,7 @@ export async function createTeamFor(user, teamName) {
 // the caller, never a person the request names.
 method[CONSTANTS.methods.organizations.create] = async function createOrganization(opts) {
   check(opts, Match.ObjectIncluding({ name: String }))
-  const user = this.userId && (await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1, orgId: 1 } }))
+  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1, orgId: 1 } })
   if (!user || user.isAnonymous) throw new Meteor.Error('team-denied', 'Save your account before making a team.')
   if (user.orgId && !multiTeam()) return user.orgId
   return createTeamFor(user, opts.name)
@@ -141,7 +141,7 @@ async function cancellationImplications(user) {
 }
 
 method[CONSTANTS.methods.organizations.getCancellationImplications] = async function getCancellationImplications() {
-  const user = this.userId && (await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, isOrgOwner: 1, pro: 1 } }))
+  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, isOrgOwner: 1, pro: 1 } })
   if (!user?.orgId) return null
   return cancellationImplications(user)
 }
@@ -158,7 +158,7 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
   const user = await Meteor.userAsync()
   if (user?.orgId && user.isOrgOwner) {
     const implications = await cancellationImplications(user)
-    if (implications.otherUsers === 0 && implications.otherSlates === 0 && (await inOtherTeams(user))) {
+    if (implications.otherUsers === 0 && implications.otherSlates === 0 && await inOtherTeams(user)) {
       return deleteTeamOnly(user)
     }
     if (implications.otherUsers === 0 && implications.otherSlates === 0) {
@@ -313,11 +313,11 @@ async function admitSlateGuest(slateId, viewer, visitor) {
   // Someone with no account, on a slate that is not public or unlisted: only one its project opens to anyone
   // with the link (Living architecture of a public repository, read-only).
   if (!viewer && !slate.options.isUnlisted && !slate.options.isPublic &&
-    !(slate.projectId && (await canReadSlate(null, slate, { architectureLink: true }))))
+    !(slate.projectId && await canReadSlate(null, slate, { architectureLink: true })))
     return { allow: false }
   // An unlisted slate whose link has a password or an end date admits only whoever it is open to
   // (server/link-protection): nobody at its gate learns whose slate it is.
-  if (slate.options.isUnlisted && !slate.options.isPublic && !(await canReadSlate(viewer?._id || null, slate)))
+  if (slate.options.isUnlisted && !slate.options.isPublic && !await canReadSlate(viewer?._id || null, slate))
     return { allow: false }
   // Anyone with the link is admitted, however many people visit. The receipt is the
   // 24-hour access record other code checks.

@@ -230,14 +230,14 @@ async function planTeamAccount(connection, claims) {
   const counts = await credentialCounts(byEmail)
   const first = decideTeamAccount(identity, { connection, bySubject, byEmail, byEmailApiTokens: counts.apiTokens, byEmailPasskeys: counts.passkeys })
   // in another team, and invited to this one: it joins as a second team (server/teams)
-  const invited = first.reason === OTHER_TEAM && (await hasOpenInvitation(connection.orgId, (bySubject || byEmail)?._id))
+  const invited = first.reason === OTHER_TEAM && await hasOpenInvitation(connection.orgId, (bySubject || byEmail)?._id)
   const decision = admitInvited(first, { invited, bySubject, byEmail })
   return { email, identity, decision, bySubject, byEmail }
 }
 
 async function joinTeam(userId, orgId, { second = false } = {}) {
   if (second) {
-    if (!(await joinInvitedTeam(userId, orgId))) throw new SsoError('account', OTHER_TEAM)
+    if (!await joinInvitedTeam(userId, orgId)) throw new SsoError('account', OTHER_TEAM)
     log(`account ${userId} joined team ${orgId} as a second team at single sign-on (invited)`)
     return
   }
@@ -678,13 +678,13 @@ function requireSsoOnTheServer() {
     }
     Meteor.server.method_handlers[name] = async function requireSsoGuard(...args) {
       const email = typeof args[0]?.email === 'string' ? args[0].email.trim() : ''
-      if (email && (await refuses(email, args[0]))) throw new Meteor.Error(403, REQUIRE_SSO_MESSAGE)
+      if (email && await refuses(email, args[0])) throw new Meteor.Error(403, REQUIRE_SSO_MESSAGE)
       return handler.apply(this, args)
     }
   }
   const memberCovered = async (email) => {
     const user = await Accounts.findUserByEmail(email)
-    return Boolean(user && (await requiredConnectionFor(user)));
+    return Boolean(user && await requiredConnectionFor(user))
   }
   const passwordSignUp = async (email, opts) => typeof opts?.password === 'string' && Boolean((await connectionForAddress(email))?.policy?.requireSso)
   Meteor.startup(() => {
@@ -937,7 +937,7 @@ export const teamSso = createTeamSso({
  * server. None without a domain list: SCIM never provisions addresses nobody vouched for.
  */
 export async function serverConnectionsFor(orgId) {
-  if (!sso || !sso.domains.length || !orgId || orgId !== (await defaultTeamId(sso))) return []
+  if (!sso || !sso.domains.length || !orgId || orgId !== await defaultTeamId(sso)) return []
   const at = new Date(0)
   return [{ _id: MANAGED_KEYCLOAK_ID, managed: 'keycloak', orgId, enabled: true, domains: sso.domains.map((domain) => ({ domain, verifiedAt: at, verifiedBy: 'server-admin' })) }]
 }

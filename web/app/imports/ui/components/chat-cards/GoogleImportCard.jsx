@@ -15,9 +15,7 @@ export default function GoogleImportCard({ Picker = null, call, shareId = null, 
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   if (!Picker) return (
-    <Typography variant="body2" data-google-import-card="unavailable" sx={{
-      color: "text.secondary"
-    }}>{GOOGLE_UNAVAILABLE}</Typography>
+    <Typography variant="body2" data-google-import-card="unavailable" color="text.secondary">{GOOGLE_UNAVAILABLE}</Typography>
   );
   const chosen = async (file) => {
     if (!file) return

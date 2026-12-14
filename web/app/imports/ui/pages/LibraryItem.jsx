@@ -211,9 +211,7 @@ export default function LibraryItem() {
         {canDownloadPackage(item) && !phoneView && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 3, flexWrap: 'wrap' }}>
             <DownloadPackageButton item={item} size="small" />
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>Take this course to your own Slatebox server.</Typography>
+            <Typography variant="body2" color="text.secondary">Take this course to your own Slatebox server.</Typography>
           </Box>
         )}
         {item.provenance?.upstream && <Typography
@@ -225,7 +223,7 @@ export default function LibraryItem() {
           }}>{upstreamLine(item.provenance.upstream)}</Typography>}
         <Box sx={{ display: 'flex', mt: 3 }}><MadeWithSlatebox surface="library" placement="inline" /></Box>
       </AppPage>
-    );
+    )
   }
 
   const from = item && provenanceLine(item)
@@ -301,9 +299,7 @@ export default function LibraryItem() {
           {live && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <Button size="small" variant="outlined" component={RouterLink} to={fullViewPath(item)} startIcon={<OpenInFullIcon aria-hidden />} data-library-full-view="">{LIVE_SLATE_WORDS.openFull}</Button>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>{LIVE_SLATE_WORDS.readOnly}</Typography>
+              <Typography variant="caption" color="text.secondary">{LIVE_SLATE_WORDS.readOnly}</Typography>
             </Box>
           )}
           {tables.length > 0 && <InfographicTables tables={tables} />}
@@ -334,9 +330,7 @@ export default function LibraryItem() {
           {/* an infographic slate's Play sits beside Open a copy (above it on a phone) */}
           {deck && !chip && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }} data-library-has-presentation="">
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{deck.ariaLabel}. A copy brings it along.</Typography>
+              <Typography variant="body2" color="text.secondary">{deck.ariaLabel}. A copy brings it along.</Typography>
               <Button size="small" variant="outlined" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play="">Play</Button>
             </Box>
           )}
@@ -360,9 +354,7 @@ export default function LibraryItem() {
                 {authorLine(item)}
                 {from && <> · {from.text} <Link component={RouterLink} to={`/library/${from.itemId}`} data-provenance>{from.title}</Link></>}
               </Typography>
-              {uses && <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{uses}</Typography>}
+              {uses && <Typography variant="body2" color="text.secondary">{uses}</Typography>}
 
               {failure && <Alert severity="warning" sx={{ mt: 2 }}>{failure}</Alert>}
               {isDeck && !oneColumn && <Box sx={{ mt: 2.5 }}>{deckActions('side')}</Box>}
@@ -402,9 +394,7 @@ export default function LibraryItem() {
               </Typography>
               {phonePlan?.later && (
                 <Box sx={{ mt: 2 }} data-library-phone="">
-                  <Typography variant="body2" sx={{
-                    color: "text.secondary"
-                  }}>{phonePlan.later}</Typography>
+                  <Typography variant="body2" color="text.secondary">{phonePlan.later}</Typography>
                   <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap', rowGap: 1 }}>
                     <Button size="small" variant="outlined" startIcon={<LinkIcon aria-hidden />} onClick={copyItemLink} sx={{ minHeight: 44 }} aria-live="polite" data-library-copy-link="">
                       {linkCopied ? PHONE_LIBRARY_COPY.copied : PHONE_LIBRARY_COPY.copyLink}
@@ -443,9 +433,7 @@ export default function LibraryItem() {
               {moves.map(move => (
                 <Box component="li" key={move.text} sx={{ display: 'flex', gap: 1, alignItems: 'baseline', flexWrap: 'wrap' }}>
                   <Chip size="small" variant="outlined" label={`“${move.text}”`} />
-                  {move.words && <Typography variant="caption" sx={{
-                    color: "text.secondary"
-                  }}>{move.words}</Typography>}
+                  {move.words && <Typography variant="caption" color="text.secondary">{move.words}</Typography>}
                 </Box>
               ))}
             </Stack>
@@ -465,5 +453,5 @@ export default function LibraryItem() {
       )}
       {item?.kind === 'recipe' && useAsked && <Navigate to={recipeInstallPath(item.id)} replace />}
     </AppPage>
-  );
+  )
 }

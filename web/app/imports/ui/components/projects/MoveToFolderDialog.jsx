@@ -97,5 +97,5 @@ export default function MoveToFolderDialog({ open, drive, folders, what, userId,
         </Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }

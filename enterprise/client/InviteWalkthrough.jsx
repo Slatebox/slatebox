@@ -625,16 +625,12 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                             <b>{integration.name}</b> · {integration.host}{blocked ? ` · ${STATUS_WORDS[integration.status] || integration.status}` : ''}
                           </Typography>
                           {here
-                            ? <Typography variant="caption" sx={{
-                            color: "text.secondary"
-                          }}>✓ On this slate</Typography>
+                            ? <Typography variant="caption" color="text.secondary">✓ On this slate</Typography>
                             : <Button size="small" variant="outlined" disabled={blocked || step === 'inviting'} data-invite-integration-go="" onClick={() => inviteIntegration(integration)}>Invite to this slate</Button>}
                         </Box>
-                      );
+                      )
                     })}
-                    <Typography variant="caption" component="div" sx={{
-                      color: "text.secondary"
-                    }}>No new sign-in. It sees only what you ask, unless you change that on its chip. <Link to="/integrations">Manage integrations</Link></Typography>
+                    <Typography variant="caption" component="div" color="text.secondary">No new sign-in. It sees only what you ask, unless you change that on its chip. <Link to="/integrations">Manage integrations</Link></Typography>
                   </Box>
                 )}
                 {(gallery.cards || []).length > FILTER_FROM && (
@@ -744,11 +740,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                           </Typography>
                         )}
                         <Typography variant="body2" sx={{ lineHeight: 1.45 }}>{item.lands}</Typography>
-                        {item.origin === 'community' && item.sharedBy && <Typography variant="caption" component="div" sx={{
-                          color: "text.secondary"
-                        }}>Suggested by {item.sharedBy}</Typography>}
+                        {item.origin === 'community' && item.sharedBy && <Typography variant="caption" component="div" color="text.secondary">Suggested by {item.sharedBy}</Typography>}
                       </Box>
-                    );
+                    )
                   })}
                   {shownNotSetUp.map((item) => (
                     <Box key={item.id} data-gallery-not-set-up={item.id} aria-disabled="true"
@@ -853,9 +847,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
           <Box aria-live="polite" sx={(t) => ({ ...section(t), py: 3, px: 3, textAlign: 'center', display: 'grid', gap: 1 })} data-invite-slack-waiting="">
             <Hexagon color={MARK} size={34} style={{}} />
             <Typography variant="body1" sx={{ fontWeight: 650 }}>Allow Slatebox in the Slack window that opened.</Typography>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>Slatebox reads Slack as you, only what you can see, and each message it would post waits on a card you approve. {SLACK_ADMIN_NOTE}</Typography>
+            <Typography variant="body2" color="text.secondary">Slatebox reads Slack as you, only what you can see, and each message it would post waits on a card you approve. {SLACK_ADMIN_NOTE}</Typography>
             <LinearProgress sx={{ mt: 1, height: 6, borderRadius: 3 }} />
           </Box>
         )}
@@ -1143,5 +1135,5 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
         )}
       </DialogActions>
     </Dialog>
-  );
+  )
 }

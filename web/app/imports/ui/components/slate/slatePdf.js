@@ -195,7 +195,7 @@ export async function deckSlideImages(engine, steps, { max = 30, onPage = null }
   return pictures.map((picture, i) => ({
     title: String(picture.kicker || picture.caption || `Slide ${i + 1}`).replace(/\s+/g, ' ').trim().slice(0, 200),
     image: dataUrlOf(picture.png),
-  }));
+  }))
 }
 
 /** Save bytes as a file the browser downloads. */

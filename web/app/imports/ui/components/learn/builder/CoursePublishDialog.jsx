@@ -56,9 +56,7 @@ export default function CoursePublishDialog({ open, draftId, title = '', guest =
       <form onSubmit={send} noValidate data-publish-dialog="">
         <DialogTitle id="publish-course-title">Publish “{title}”</DialogTitle>
         <DialogContent sx={{ display: 'grid', gap: 2, pt: '8px !important' }}>
-          <Typography variant="body2" data-publish-bar={belowBar ? 'below' : 'meets'} data-publish-listing={listing.state} sx={{
-            color: "text.secondary"
-          }}>{listing.text}</Typography>
+          <Typography variant="body2" data-publish-bar={belowBar ? 'below' : 'meets'} data-publish-listing={listing.state} color="text.secondary">{listing.text}</Typography>
           <TextField label="Your name as the author" value={authorName} onChange={(e) => setAuthorName(e.target.value)} required={guest} error={Boolean(errors.authorName)}
             helperText={errors.authorName || (guest ? 'People see this name. No email needed.' : 'People see this name.')} autoFocus slotProps={{
             htmlInput: { maxLength: AUTHOR_MAX + 1, 'data-field': 'authorName' }
@@ -84,5 +82,5 @@ export default function CoursePublishDialog({ open, draftId, title = '', guest =
         </DialogActions>
       </form>
     </Dialog>
-  );
+  )
 }

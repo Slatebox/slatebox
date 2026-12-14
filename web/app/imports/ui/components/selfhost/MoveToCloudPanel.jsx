@@ -285,7 +285,7 @@ function MoveCard({ status }) {
         </Box>
       )}
     </Card>
-  );
+  )
 }
 
 export default function MoveToCloudPanel({ open, onClose, status }) {

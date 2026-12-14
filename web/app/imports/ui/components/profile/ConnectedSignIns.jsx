@@ -114,7 +114,7 @@ function ConfirmDialog({ open, state, email, onClose, onConfirmed, say }) {
         <Button color="inherit" onClick={onClose}>Cancel</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 export default function ConnectedSignIns({ user, onMessage, onChanged = () => {} }) {
@@ -257,5 +257,5 @@ export default function ConnectedSignIns({ user, onMessage, onChanged = () => {}
         onConfirmed={() => { setConfirming(false); refresh() }}
       />
     </AccountSection>
-  );
+  )
 }

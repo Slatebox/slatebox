@@ -39,18 +39,14 @@ function MiniTree({ drive, folders, label }) {
   walk(drive._id, 1)
   return (
     <Box sx={{ flex: 1, minWidth: 0 }} aria-label={label} role="group">
-      <Typography variant="overline" sx={{
-        color: "text.secondary"
-      }}>{label}</Typography>
+      <Typography variant="overline" color="text.secondary">{label}</Typography>
       <Typography variant="body2" sx={{ fontWeight: 650 }}>{drive.name}</Typography>
       {rows.map((f) => (
         <Box key={f._id} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pl: f.depth * 2 }}>
           <FolderOutlinedIcon sx={{ fontSize: 16 }} color="action" />
           <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{f.name}</Typography>
           {f.isNew && <Chip size="small" color="primary" variant="outlined" label="New" sx={{ height: 18 }} />}
-          {f.incoming > 0 && <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>+{f.incoming}</Typography>}
+          {f.incoming > 0 && <Typography variant="caption" color="text.secondary">+{f.incoming}</Typography>}
         </Box>
       ))}
       {!rows.length && <Typography
@@ -60,7 +56,7 @@ function MiniTree({ drive, folders, label }) {
           pl: 2
         }}>No folders</Typography>}
     </Box>
-  );
+  )
 }
 
 export default function OrganizeDialog({ open, drive, folders, folderId, folderName, onClose, onApplied, onUndone }) {
@@ -176,16 +172,12 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
         {tab === 'history' && step !== 'preview' && (
           <Box sx={{ display: 'grid', gap: 1 }} data-organize-history="">
             {history === null && <LinearProgress aria-label="Loading" />}
-            {history?.length === 0 && <Typography sx={{
-              color: "text.secondary"
-            }}>No proposals yet.</Typography>}
+            {history?.length === 0 && <Typography color="text.secondary">No proposals yet.</Typography>}
             {history?.map((row) => (
               <Box key={row.proposalId} sx={{ display: 'flex', alignItems: 'center', gap: 1, borderBottom: 1, borderColor: 'divider', py: 1 }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography variant="body2">{new Date(row.created).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · {row.moves.length} moves proposed</Typography>
-                  <Typography variant="caption" sx={{
-                    color: "text.secondary"
-                  }}>
+                  <Typography variant="caption" color="text.secondary">
                     {row.status === 'applied' ? reorganizedWords(row.applied) : row.status === 'undone' ? undoneWords(row.undone) : row.status === 'applying' ? 'Being kept…' : row.status === 'undoing' ? 'Being undone…' : row.status === 'discarded' ? 'Discarded' : row.status === 'expired' ? 'Expired without being kept' : 'Waiting to be kept'}
                   </Typography>
                 </Box>
@@ -215,9 +207,7 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
                       slotProps={{ input: { 'aria-label': `Move ${move.name} into ${group.name}` } }} sx={{ p: 0.5 }} />
                     <Box sx={{ minWidth: 0 }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{move.name}</Typography>
-                      <Typography variant="caption" sx={{
-                        color: "text.secondary"
-                      }}>{move.movable ? move.reason : move.why}</Typography>
+                      <Typography variant="caption" color="text.secondary">{move.movable ? move.reason : move.why}</Typography>
                     </Box>
                   </Box>
                 ))}
@@ -243,5 +233,5 @@ export default function OrganizeDialog({ open, drive, folders, folderId, folderN
         )}
       </DialogActions>
     </Dialog>
-  );
+  )
 }

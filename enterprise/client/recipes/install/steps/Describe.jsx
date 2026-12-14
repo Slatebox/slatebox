@@ -57,9 +57,7 @@ export default function Describe({ view, busy, act, set, installId }) {
           ))}
         </Box>
       )}
-      {(view.draft?.problems || []).map((p) => <Typography key={p} variant="body2" sx={{
-        color: "warning.main"
-      }}>{p}</Typography>)}
+      {(view.draft?.problems || []).map((p) => <Typography key={p} variant="body2" color="warning.main">{p}</Typography>)}
       {busy === 'describe' && <Typography
         role="status"
         sx={{
@@ -72,5 +70,5 @@ export default function Describe({ view, busy, act, set, installId }) {
         <Button variant="contained" disableElevation onClick={() => describe()} disabled={Boolean(busy) || !words.trim()} data-recipe-build="">{drafted ? 'Change it' : 'Build it'}</Button>
       </StepActions>
     </Box>
-  );
+  )
 }

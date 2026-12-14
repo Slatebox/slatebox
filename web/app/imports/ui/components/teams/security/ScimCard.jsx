@@ -31,9 +31,7 @@ function Copyable({ label, value, testId }) {
   }
   return (
     <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0 }}>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{label}</Typography>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <Box component="code" data-testid={testId}
           sx={{ fontFamily: MONO, fontSize: 13, px: 1, py: 0.75, borderRadius: '8px', bgcolor: 'action.hover', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -42,7 +40,7 @@ function Copyable({ label, value, testId }) {
         <Button size="small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
       </Box>
     </Box>
-  );
+  )
 }
 
 function Row({ children }) {
@@ -81,11 +79,7 @@ export default function ScimCard({ noun = 'team' }) {
 
   if (loadError) return <Alert severity="error">{loadError}</Alert>
   const view = scimCardState(settings)
-  if (view.state === 'loading') return (
-    <Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>Loading SCIM…</Typography>
-  );
+  if (view.state === 'loading') return <Typography variant="body2" color="text.secondary">Loading SCIM…</Typography>
 
   return (
     <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }} data-testid="scim-card">
@@ -102,9 +96,7 @@ export default function ScimCard({ noun = 'team' }) {
           connection.
         </Alert>
       )}
-      {view.domainsLine && <Typography variant="body2" data-testid="scim-domains" sx={{
-        color: "text.secondary"
-      }}>{view.domainsLine}</Typography>}
+      {view.domainsLine && <Typography variant="body2" data-testid="scim-domains" color="text.secondary">{view.domainsLine}</Typography>}
       <Copyable label="SCIM base URL (also called the tenant URL)" value={settings.baseUrl} testId="scim-base-url" />
 
       <Box>
@@ -119,9 +111,7 @@ export default function ScimCard({ noun = 'team' }) {
           <Row key={token.tokenId}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="body2" sx={{ fontWeight: 650 }}>{token.name}</Typography>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}><Box component="span" sx={{ fontFamily: MONO }}>{token.shown}</Box> · {token.detail}</Typography>
+              <Typography variant="body2" color="text.secondary"><Box component="span" sx={{ fontFamily: MONO }}>{token.shown}</Box> · {token.detail}</Typography>
             </Box>
             <Button size="small" color="error" disabled={busy} data-testid="scim-revoke"
               onClick={() => run('teamScim.revokeToken', { tokenId: token.tokenId }, () => setMade((m) => (m?.tokenId === token.tokenId ? null : m)))}>
@@ -143,9 +133,7 @@ export default function ScimCard({ noun = 'team' }) {
                 Create token
               </Button>
             </Box>
-            {view.limitLine && <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>{view.limitLine}</Typography>}
+            {view.limitLine && <Typography variant="body2" color="text.secondary">{view.limitLine}</Typography>}
           </Box>
         )}
       </Box>
@@ -166,9 +154,7 @@ export default function ScimCard({ noun = 'team' }) {
             <Row key={group.groupId}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 650 }}>{group.displayName}</Typography>
-                <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>{group.members} {group.members === 1 ? 'person' : 'people'}</Typography>
+                <Typography variant="body2" color="text.secondary">{group.members} {group.members === 1 ? 'person' : 'people'}</Typography>
               </Box>
               <TextField
                 select
@@ -223,5 +209,5 @@ export default function ScimCard({ noun = 'team' }) {
       )}
       {error && <Alert severity="error">{error}</Alert>}
     </Box>
-  );
+  )
 }

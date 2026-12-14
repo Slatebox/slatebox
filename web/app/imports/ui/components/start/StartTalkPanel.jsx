@@ -48,7 +48,7 @@ function PlanCard({ plan, onBuild, onChange, busy }) {
         <Button size="small" onClick={onChange} disabled={busy} data-start-talk-change="">Change something</Button>
       </Box>
     </Box>
-  );
+  )
 }
 
 export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt }) {
@@ -113,7 +113,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
                   }}>{lines.refine}</Typography>}
               </>
             )}>{lines ? lines.lead : turn.content}</ChatTurn>
-          );
+          )
         })}
         {waiting && waiting !== 'build' && <Box component="li" role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>
           {waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking}
@@ -144,7 +144,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
         )}
       </Box>
     </ConversationPanel>
-  );
+  )
 }
 
 /**

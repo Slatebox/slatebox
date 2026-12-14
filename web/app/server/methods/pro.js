@@ -32,10 +32,10 @@ export const billingStore = {
   async findProUser({ userId, customerId, subscriptionId }) {
     const fields = { projection: { pro: 1 } }
     const users = Meteor.users.rawCollection()
-    return (subscriptionId && (await users.findOne({ 'pro.subscriptionId': subscriptionId }, fields)))
-      || (userId && (await users.findOne({ _id: userId }, fields)))
-      || (customerId && (await users.findOne({ 'pro.customerId': customerId }, fields)))
-      || null;
+    return (subscriptionId && await users.findOne({ 'pro.subscriptionId': subscriptionId }, fields))
+      || (userId && await users.findOne({ _id: userId }, fields))
+      || (customerId && await users.findOne({ 'pro.customerId': customerId }, fields))
+      || null
   },
   // Every field from one fresh read of Stripe; a write from an older read is dropped. When live Pro
   // turns on or off, the person's team counts its Business seats again (a member with live Pro is

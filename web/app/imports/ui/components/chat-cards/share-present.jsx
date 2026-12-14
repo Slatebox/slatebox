@@ -39,20 +39,16 @@ function RolePicker({ value, onChange, disabled }) {
 function RoomCode({ code, link }) {
   const qr = useMemo(() => (link ? qrSvg(link) : null), [link])
   if (!code && !qr) return null
-  return (
-    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }} data-chat-card-room-code="">
-      {qr && <Box component="svg" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="QR code to join from a phone"
-        sx={{ width: 112, height: 112, background: '#fff', borderRadius: 1, border: '1px solid', borderColor: 'divider', shapeRendering: 'crispEdges', flex: 'none' }}>
-        <path d={qr.path} fill="#000" />
-      </Box>}
-      {code && <Box>
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>Or type the code</Typography>
-        <Typography sx={{ fontSize: 26, fontWeight: 700, letterSpacing: 2, fontFamily: 'monospace' }}>{code}</Typography>
-      </Box>}
-    </Box>
-  );
+  return <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }} data-chat-card-room-code="">
+    {qr && <Box component="svg" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="QR code to join from a phone"
+      sx={{ width: 112, height: 112, background: '#fff', borderRadius: 1, border: '1px solid', borderColor: 'divider', shapeRendering: 'crispEdges', flex: 'none' }}>
+      <path d={qr.path} fill="#000" />
+    </Box>}
+    {code && <Box>
+      <Typography variant="caption" color="text.secondary">Or type the code</Typography>
+      <Typography sx={{ fontSize: 26, fontWeight: 700, letterSpacing: 2, fontFamily: 'monospace' }}>{code}</Typography>
+    </Box>}
+  </Box>
 }
 
 // The quality bar's coaching on a presentation (presentation-quality.mjs): each idea a question with Keep and Discard.
@@ -103,13 +99,9 @@ export function ChatActionCardView({ card, values, setValues, busy, onPress, slo
         <ToggleButtonGroup size="small" exclusive value={values.kind} disabled={busy} aria-label="Kind of question" onChange={(_e, next) => next && set({ kind: next })}>
           {Object.entries(ROOM_ASK_KINDS).map(([id, label]) => <ToggleButton key={id} value={id}>{label}</ToggleButton>)}
         </ToggleButtonGroup>
-        {values.kind === 'poll' && <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>Choices: {(values.options || []).join(', ')}</Typography>}
+        {values.kind === 'poll' && <Typography variant="caption" color="text.secondary">Choices: {(values.options || []).join(', ')}</Typography>}
       </>}
-      {kind === 'place' && !card.done && (slots.place || <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Connect Gamma or Google on Integrations to make one from here.</Typography>)}
+      {kind === 'place' && !card.done && (slots.place || <Typography variant="body2" color="text.secondary">Connect Gamma or Google on Integrations to make one from here.</Typography>)}
       {card.error && <Typography variant="body2" color="error" role="alert">{card.error}</Typography>}
       <Buttons card={card} busy={busy} onPress={onPress} />
     </Paper>

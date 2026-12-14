@@ -213,9 +213,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
             <Stack spacing={2} data-import-plan="">
               <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>{plan.plan.title}</Typography>
               {plan.plan.summary && <Typography variant="body2">{plan.plan.summary}</Typography>}
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>
+              <Typography variant="body2" color="text.secondary">
                 The agent's plan: {plan.plan.notes} {plan.plan.notes === 1 ? 'note' : 'notes'}, {plan.plan.lines} {plan.plan.lines === 1 ? 'line' : 'lines'}{plan.plan.frames ? `, ${plan.plan.frames} ${plan.plan.frames === 1 ? 'frame' : 'frames'}` : ''}. Nothing is drawn until you build it.
               </Typography>
               <Box component="ul" aria-label="What it will draw" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, listStyle: 'none', p: 0, m: 0 }}>
@@ -253,9 +251,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                   Drop a whiteboard photo, a napkin sketch, a screenshot of a diagram, a PDF or a Word document. The agent reads it and draws it as notes and lines you can edit.
                 </Typography>
               )}
-              {!picture && <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>
+              {!picture && <Typography variant="body2" color="text.secondary">
                 Bring a diagram in as notes, lines and frames you can edit, where its shapes were drawn: {IMPORT_TOOLS.join(', ')}. Pictures come in too, as photo notes. A whiteboard photo, a sketch, a screenshot, a PDF or a Word document is read by the agent.
               </Typography>}
               {!picture && <Box component="ul" aria-label="Diagram tools it reads" data-import-tools="" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, listStyle: 'none', p: 0, m: 0 }}>
@@ -337,5 +333,5 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
         </>
       )}
     </Dialog>
-  );
+  )
 }

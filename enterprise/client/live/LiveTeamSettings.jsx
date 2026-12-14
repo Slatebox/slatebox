@@ -36,13 +36,11 @@ function PlanNote() {
   if (gate === undefined) return null
   return (
     <Box sx={{ display: 'grid', gap: 0.75, justifyItems: 'start' }} data-live-plan-note="">
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{gate?.code === 'needs-plan' ? gate.text : LIVE_WORDS.cloud.teamPlanNote}</Typography>
+      <Typography variant="body2" color="text.secondary">{gate?.code === 'needs-plan' ? gate.text : LIVE_WORDS.cloud.teamPlanNote}</Typography>
       {gate?.code === 'needs-plan' && <GateAction action={gate.action} variant="outlined" />}
       {gate?.code === 'needs-plan' && <GateAction action={gate.more} variant="outlined" />}
     </Box>
-  );
+  )
 }
 
 export default function LiveTeamSettings() {
@@ -94,14 +92,10 @@ export default function LiveTeamSettings() {
       <Typography sx={{
         fontWeight: 650
       }}>{W.title}</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{W.teamIntro}</Typography>
+      <Typography variant="body2" color="text.secondary">{W.teamIntro}</Typography>
       {cloud && <PlanNote />}
       <FormControlLabel control={<Switch checked={draft.enabled} disabled={!manager || busy} onChange={(e) => set({ enabled: e.target.checked })} />} label={W.teamSwitch} />
-      {!draft.enabled && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{W.teamSwitchOff}</Typography>}
+      {!draft.enabled && <Typography variant="body2" color="text.secondary">{W.teamSwitchOff}</Typography>}
       {draft.enabled && (
         <>
           <TextField select size="small" label={W.whoMayStart} value={draft.whoMayStart} disabled={!manager || busy} onChange={(e) => set({ whoMayStart: e.target.value })} sx={{ maxWidth: 320 }}>
@@ -111,9 +105,7 @@ export default function LiveTeamSettings() {
           </TextField>
           {draft.whoMayStart === 'members' && manager && (
             <Box sx={{ display: 'grid', gap: 0.25 }}>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{W.whoMembersHint}</Typography>
+              <Typography variant="body2" color="text.secondary">{W.whoMembersHint}</Typography>
               {(view.members || []).map((m) => (
                 <FormControlLabel key={m.userId} control={<Checkbox size="small" checked={draft.starters.includes(m.userId)} disabled={busy}
                   onChange={(e) => set({ starters: e.target.checked ? [...draft.starters, m.userId] : draft.starters.filter((id) => id !== m.userId) })} />} label={m.name} />
@@ -128,9 +120,7 @@ export default function LiveTeamSettings() {
               <Typography variant="body2" sx={{
                 fontWeight: 650
               }}>{W.providers}</Typography>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{W.providersHint}</Typography>
+              <Typography variant="body2" color="text.secondary">{W.providersHint}</Typography>
               {ticks.map((t) => <FormControlLabel key={t.protocol} control={<Checkbox size="small" checked={t.on} disabled={!manager || busy} onChange={(e) => tick(t.protocol, e.target.checked)} />} label={t.label} />)}
             </Box>
           )}
@@ -139,11 +129,9 @@ export default function LiveTeamSettings() {
       )}
       {manager
         ? <Box><Button variant="contained" disableElevation disabled={busy} onClick={save}>{W.save}</Button></Box>
-        : <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{W.onlyAdmins}</Typography>}
+        : <Typography variant="body2" color="text.secondary">{W.onlyAdmins}</Typography>}
       {note && <Typography role="status" variant="body2" color={note === W.saved ? 'text.secondary' : 'error'}>{note}</Typography>}
       {manager && <LiveCalls orgId={orgId} />}
     </Box>
-  );
+  )
 }

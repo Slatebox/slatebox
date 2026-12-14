@@ -51,12 +51,10 @@ const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions()
 function Row({ label, children }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '180px 1fr' }, gap: { xs: 0.25, sm: 2 }, py: 0.75 }}>
-      <Typography sx={{
-        color: "text.secondary"
-      }}>{label}</Typography>
+      <Typography color="text.secondary">{label}</Typography>
       <Box>{children}</Box>
     </Box>
-  );
+  )
 }
 
 export default function Updates() {
@@ -163,9 +161,7 @@ export default function Updates() {
             <>
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 1.5 }}>
                 <Chip size="small" icon={<VerifiedUser />} color="success" variant="outlined" label="Signature verified" data-updates-signed="" />
-                <Typography sx={{
-                  color: "text.secondary"
-                }}>Released {shortDate(available.releasedAt)}</Typography>
+                <Typography color="text.secondary">Released {shortDate(available.releasedAt)}</Typography>
                 {available.major && <Chip size="small" color="warning" label="Major release" />}
                 {available.preview && <Chip size="small" label="Preview" />}
               </Box>
@@ -196,12 +192,8 @@ export default function Updates() {
                           : call(M.applyNow, [available.version], (a) => (a?.updaterReady ? 'Asked for. The host updater starts it within five minutes.' : 'Asked for. Set up the host updater on the server to run it: npx slatebox updates enable')))}>
                     {action.label}
                   </Button>
-                  {(action.kind === 'apply' || action.kind === 'retry') && <Typography sx={{
-                    color: "text.secondary"
-                  }}>Starts within 5 minutes; Slatebox is unavailable for 1–3 minutes while it restarts.</Typography>}
-                  {action.kind === 'cancel' && <Typography sx={{
-                    color: "text.secondary"
-                  }}>Waiting for the host updater to start it.</Typography>}
+                  {(action.kind === 'apply' || action.kind === 'retry') && <Typography color="text.secondary">Starts within 5 minutes; Slatebox is unavailable for 1–3 minutes while it restarts.</Typography>}
+                  {action.kind === 'cancel' && <Typography color="text.secondary">Waiting for the host updater to start it.</Typography>}
                 </Box>
               )}
               {available.upgradeCommand && <FinePrint sx={{ mt: 1.5 }}>On Kubernetes, update with: <Box component="code" sx={{ fontFamily: MONO, wordBreak: 'break-all' }}>{available.upgradeCommand}</Box></FinePrint>}
@@ -230,9 +222,7 @@ export default function Updates() {
               <Autocomplete size="small" options={zones} value={draft.timeZone} disableClearable onChange={(_, zone) => setDraft({ ...draft, timeZone: zone })} sx={{ width: 280 }}
                 renderInput={(params) => <TextField {...params} label="Time zone" />} />
             </Box>
-            <Typography sx={{
-              color: "text.secondary"
-            }}>{windowWords(draft)}. Backups run at 03:00 by default, so the window starts after the night's backup.</Typography>
+            <Typography color="text.secondary">{windowWords(draft)}. Backups run at 03:00 by default, so the window starts after the night's backup.</Typography>
             <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center' }}>
               <TextField select label="Wait after a release" size="small" value={draft.holdBackDays} onChange={(e) => setDraft({ ...draft, holdBackDays: Number(e.target.value) })} sx={{ width: 210 }}>
                 {HOLD_BACK_CHOICES.map((d) => <MenuItem key={d} value={d}>{d === 0 ? 'No wait' : `${d} day${d === 1 ? '' : 's'}`}</MenuItem>)}
@@ -273,9 +263,7 @@ export default function Updates() {
         )}
 
         <AccountSection title="History" data-testid="updates-history">
-          {attemptRows(status).length === 0 && eventRows(status).length === 0 && <Typography sx={{
-            color: "text.secondary"
-          }}>Nothing yet.</Typography>}
+          {attemptRows(status).length === 0 && eventRows(status).length === 0 && <Typography color="text.secondary">Nothing yet.</Typography>}
           {attemptRows(status).length > 0 && (
             <Table size="small" aria-label="Update attempts">
               <TableHead><TableRow><TableCell>When</TableCell><TableCell>Change</TableCell><TableCell>Outcome</TableCell><TableCell>Why</TableCell></TableRow></TableHead>
@@ -323,5 +311,5 @@ export default function Updates() {
         </DialogActions>
       </Dialog>
     </AppPage>
-  );
+  )
 }

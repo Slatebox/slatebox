@@ -156,5 +156,5 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
         </Typography>
       )}
     </Box>
-  );
+  )
 }

@@ -147,9 +147,7 @@ export default function FeedbackDialog() {
                 }} />} label={FEEDBACK_WORDS.shot} />
                 {attach && shot && <Box component="img" src={shot.url} alt="The picture of this slate that will be sent"
                   sx={{ display: 'block', maxWidth: '100%', maxHeight: 180, border: 1, borderColor: 'divider', borderRadius: 1, mt: 0.5 }} />}
-                {attach && !shot && <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>Drawing the slate…</Typography>}
+                {attach && !shot && <Typography variant="body2" color="text.secondary">Drawing the slate…</Typography>}
               </Box>
             )}
             <FormControlLabel control={<Checkbox checked={contactOk} onChange={(e) => setContactOk(e.target.checked)} disabled={busy} slotProps={{
@@ -199,5 +197,5 @@ export default function FeedbackDialog() {
         </>
       )}
     </Dialog>
-  );
+  )
 }

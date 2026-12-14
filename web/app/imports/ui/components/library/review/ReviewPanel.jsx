@@ -241,9 +241,7 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
               <Chip size="small" label={KindTitle(item.kind)} />
               <Chip size="small" color={reviewing ? 'info' : 'default'} label={STATE_WORDS[state] || state} data-testid="review-state" />
               {item.status === 'published' && item.pendingVersion && <Chip size="small" color="info" variant="outlined" label="Update to a published item" />}
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>
+              <Typography variant="caption" color="text.secondary">
                 by {item.authorName}{item.status === 'published' ? ` · published ${item.publishedCount ?? 1} time${(item.publishedCount ?? 1) === 1 ? '' : 's'}` : ''}
                 {item.provenance?.branchedFrom ? ` · branched from ${item.provenance.branchedFrom.title}` : ''}
                 {item.provenance?.forkedFrom ? ` · copy of ${item.provenance.forkedFrom.title}` : ''}
@@ -315,9 +313,7 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
           <Divider />
           <Box component="section" aria-label="Refine with AI" sx={{ display: 'grid', gap: 1 }} data-testid="refine-chat">
             <Typography variant="subtitle2">Refine it</Typography>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography variant="caption" color="text.secondary">
               {item?.kind === 'integration'
                 ? 'Ask for a change to its words: you see it first and keep it only if you want it. Its address never changes here.'
                 : 'Ask for a change: you see it first and keep it only if you want it. Change the notes and boards on the canvas directly.'}
@@ -327,9 +323,7 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
                 onDiscard={() => setTurns((now) => now.map((row, i) => (i === index ? { ...row, state: 'discarded' } : row)))}
                 onChange={() => { setMessage(`Instead: `); composer.current?.focus() }} />
             ))}
-            {asking && <Typography variant="body2" role="status" sx={{
-              color: "text.secondary"
-            }}>Thinking…</Typography>}
+            {asking && <Typography variant="body2" role="status" color="text.secondary">Thinking…</Typography>}
             {reviewing && (
               <>
                 {turns.length === 0 && (
@@ -356,9 +350,7 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
             <Typography variant="subtitle2">Thread with the author</Typography>
             {(data?.thread || []).map((event) => (
               <Box key={event.id} sx={{ borderLeft: 2, borderColor: event.actor?.kind === 'author' ? 'secondary.main' : 'divider', pl: 1 }}>
-                <Typography variant="caption" sx={{
-                  color: "text.secondary"
-                }}>{new Date(event.at).toLocaleString()}</Typography>
+                <Typography variant="caption" color="text.secondary">{new Date(event.at).toLocaleString()}</Typography>
                 <Typography variant="body2">{eventLine(event)}</Typography>
                 {event.message && <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>{event.message}</Typography>}
                 {diffLines(event.diff).map((line) => <Typography key={line} variant="caption" component="div" sx={{ fontFamily: 'monospace' }}>{line}</Typography>)}
@@ -422,7 +414,7 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
         </DialogActions>
       </Dialog>
     </Paper>
-  );
+  )
 }
 
 function RefineTurn({ turn, last = false, onAgain = null, onKeep, onDiscard, onChange }) {
@@ -453,16 +445,12 @@ function RefineTurn({ turn, last = false, onAgain = null, onKeep, onDiscard, onC
             </Box>
           )}
           {turn.state === 'keeping' && <Typography variant="caption" role="status">Keeping…</Typography>}
-          {turn.state === 'kept' && <Typography variant="caption" data-testid="refine-kept" sx={{
-            color: "success.main"
-          }}>Kept.</Typography>}
-          {turn.state === 'discarded' && <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>Discarded.</Typography>}
+          {turn.state === 'kept' && <Typography variant="caption" data-testid="refine-kept" color="success.main">Kept.</Typography>}
+          {turn.state === 'discarded' && <Typography variant="caption" color="text.secondary">Discarded.</Typography>}
         </Box>
       )}
     </Box>
-  );
+  )
 }
 
 /** A suggested integration's facts and the reviewer's own check of its server. */
@@ -473,9 +461,7 @@ function IntegrationCheck({ item, reviewing, checking, onCheck }) {
     <Box component="section" aria-label="The server" data-testid="integration-check" sx={{ display: 'grid', gap: 0.75, border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
       <Typography variant="subtitle2">The server</Typography>
       <Typography variant="body2" sx={{ overflowWrap: 'anywhere', fontFamily: 'monospace' }} data-testid="integration-address">{fields.address}</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         {INTEGRATION_AUTH_LABELS[fields.auth] || 'No sign-in'} (as the author says)
         {fields.homepage && <> · <a href={fields.homepage} target="_blank" rel="noopener noreferrer nofollow">Homepage</a></>}
       </Typography>
@@ -483,14 +469,10 @@ function IntegrationCheck({ item, reviewing, checking, onCheck }) {
         {probeLines(item.reviewProbe, { auth: fields.auth }).map((line) => (
           <Typography key={line.text} variant="body2" sx={{ color: tone[line.tone] }}>{line.tone === 'ok' ? '✓ ' : line.tone === 'error' || line.tone === 'warning' ? '! ' : ''}{line.text}</Typography>
         ))}
-        {item.reviewProbe?.at && <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>Checked {new Date(item.reviewProbe.at).toLocaleString()}, signed out, with every address check.</Typography>}
+        {item.reviewProbe?.at && <Typography variant="caption" color="text.secondary">Checked {new Date(item.reviewProbe.at).toLocaleString()}, signed out, with every address check.</Typography>}
       </Box>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Check that the name is fair to whoever runs it, that its sign-in goes where you expect, and that it is not a look-alike.</Typography>
+      <Typography variant="caption" color="text.secondary">Check that the name is fair to whoever runs it, that its sign-in goes where you expect, and that it is not a look-alike.</Typography>
       {reviewing && <Box><Button size="small" variant="outlined" onClick={onCheck} disabled={checking} data-testid="integration-check-again">{checking ? 'Checking…' : 'Check again'}</Button></Box>}
     </Box>
-  );
+  )
 }

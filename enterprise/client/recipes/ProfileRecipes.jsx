@@ -28,10 +28,8 @@ export default function ProfileRecipes() {
         fontWeight: 650
       }}>Recipes</Typography>
       <FormControlLabel control={<Switch checked={paused} onChange={(e) => change(e.target.checked)} />} label="Pause all my recipes" />
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Every recipe that runs as you stops until you turn this off. Their slates stay as they are.</Typography>
+      <Typography variant="body2" color="text.secondary">Every recipe that runs as you stops until you turn this off. Their slates stay as they are.</Typography>
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
     </Box>
-  );
+  )
 }

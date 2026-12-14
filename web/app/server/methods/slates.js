@@ -275,7 +275,7 @@ method[CONSTANTS.methods.slates.getEmbedCode] = async (opts) => {
   const { code: iframe } = boardEmbed(embedViewerOrigin(), opts.slateId)
   // In the activity log of the slate's team, for its owner and its team's people only.
   const user = await Meteor.userAsync()
-  const own = user && (await Slates.findOneAsync({ shareId: opts.slateId, $or: [{ userId: user._id }, ...(user.orgId ? [{ orgId: user.orgId }] : [])] }, { fields: { _id: 1 } }))
+  const own = user && await Slates.findOneAsync({ shareId: opts.slateId, $or: [{ userId: user._id }, ...(user.orgId ? [{ orgId: user.orgId }] : [])] }, { fields: { _id: 1 } })
   if (own) audit.record({ action: 'sharing.embedOpened', target: { type: 'slate', id: opts.slateId }, slateId: opts.slateId }, { coalesce: true })
   return { iframe_share: iframe, iframe_noshare: iframe, non_share: iframe, non_noshare: iframe }
 }

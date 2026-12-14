@@ -44,25 +44,17 @@ export default function RequireSsoCard({ connection, admins, canChange, act, nou
           input: { 'data-testid': 'sso-require' }
         }} />}
         label={<Box><Typography variant="body2" sx={{ fontWeight: 650 }}>Require single sign-on</Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="body2" color="text.secondary">
             {`Members with an address at a verified domain sign in only with this connection: no password, passkey, sign-in link or password reset. Turning it on signs them out once. Members with other addresses and slate guests are not affected.`}
           </Typography></Box>}
         sx={{ alignItems: 'flex-start', m: 0, gap: 1 }} />
-      {!policy.requireSso && blocker && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{blocker}</Typography>}
+      {!policy.requireSso && blocker && <Typography variant="body2" color="text.secondary">{blocker}</Typography>}
       <Box sx={{ display: 'grid', gap: 0.5 }}>
         <Typography variant="body2" sx={{ fontWeight: 650 }}>Who keeps a password sign-in</Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography variant="body2" color="text.secondary">
           {`The ${noun} owner${owner ? ` (${owner.name || owner.email})` : ''} always does, so the ${noun} is never locked out when the identity provider is down. You may name up to two admins more. Each such sign-in is emailed to the other admins.`}
         </Typography>
-        {others.length === 0 && <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>{`No other admins in the ${noun} yet.`}</Typography>}
+        {others.length === 0 && <Typography variant="body2" color="text.secondary">{`No other admins in the ${noun} yet.`}</Typography>}
         {others.map((a) => (
           <FormControlLabel key={a.id} sx={{ m: 0 }}
             control={<Checkbox size="small" checked={policy.breakGlass.includes(a.id)} disabled={disabled || (!policy.breakGlass.includes(a.id) && policy.breakGlass.length >= 2)}
@@ -89,5 +81,5 @@ export default function RequireSsoCard({ connection, admins, canChange, act, nou
       )}
       {error && <Alert severity="error">{error}</Alert>}
     </Box>
-  );
+  )
 }

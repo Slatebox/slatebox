@@ -36,7 +36,7 @@ const canGenerate = (user, feature = 'workshop') => canStartAI(user, feature)
 // A guest asks the agent within today's free agent requests (server/metering/agent-allowance.mjs); past
 // them, or where no meter runs, the refusal (code guest) says so and the page offers Save your work.
 async function guestRefused(user, feature) {
-  if (!user.isAnonymous || (await canGenerate(user, feature))) return null
+  if (!user.isAnonymous || await canGenerate(user, feature)) return null
   const refusal = await aiRefusal(user, feature)
   // all the refusal carries goes with it: the pay action, and past a used-up allowance the next step (refusal-pay.mjs)
   return new Meteor.Error('guest', refusal?.code === 'guest' && refusal.message ? refusal.message : GUEST_AGENT_REASON, aiRefusalDetails(refusal))
@@ -74,11 +74,11 @@ async function chatTurn(input, map, forUser = null) {
   let history
   try { history = mapChatHistory(input.history ?? []) }
   catch { throw new Meteor.Error('invalid-history', 'Reopen the conversation and try again.') }
-  const user = forUser ?? (await Meteor.userAsync())
+  const user = forUser ?? await Meteor.userAsync()
   if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
   const guest = await guestRefused(user, map ? 'map-chat' : 'lane-chat')
   if (guest) throw guest
-  if (!(await canGenerate(user))) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
+  if (!await canGenerate(user)) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
   let slateId = null
   const currentBoard = async () => {
     const access = await resolveCreativeSlate(shareId, user._id)
@@ -174,7 +174,7 @@ async function draftWorkshop(brief, format = 'lanes', currentDraft, forYou = nul
   if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to ask the agent.')
   const guest = guestTile ? null : await guestRefused(user, forYou?.feature || 'workshop')
   if (guest) throw guest
-  if (!(await canGenerate(user, forYou?.feature || 'workshop'))) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
+  if (!await canGenerate(user, forYou?.feature || 'workshop')) throw new Meteor.Error('ai-unavailable', 'Ask your administrator to enable workshop generation for this instance.')
   let base
   if (currentDraft !== undefined) {
     try {

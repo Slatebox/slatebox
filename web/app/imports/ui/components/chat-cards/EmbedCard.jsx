@@ -48,10 +48,8 @@ export default function EmbedCard({ shareId, preset = null }) {
             <Box><Button variant="contained" size="small" onClick={copy} data-embed-copy="">{copied ? 'Copied' : 'Copy'}</Button></Box>
           </>
         )}
-        {state?.kind === 'refused' && <Typography variant="body2" role="note" data-embed-warning={state.reason} sx={{
-          color: "warning.main"
-        }}>{state.message}</Typography>}
+        {state?.kind === 'refused' && <Typography variant="body2" role="note" data-embed-warning={state.reason} color="warning.main">{state.message}</Typography>}
       </ExportCard>
     </Box>
-  );
+  )
 }

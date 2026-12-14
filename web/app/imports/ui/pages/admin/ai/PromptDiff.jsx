@@ -35,18 +35,12 @@ export default function PromptDiff({ before, after, beforeLabel, afterLabel, sug
           {flags.map((flag, i) => <Typography key={i} variant="body2">“{flag.text}” ({flag.why.join(', ')})</Typography>)}
         </Alert>
       )}
-      {!changed && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>The two texts are the same.</Typography>}
+      {!changed && <Typography variant="body2" color="text.secondary">The two texts are the same.</Typography>}
       <Box sx={{ display: 'grid', gridTemplateColumns: '2.5em 1fr 2.5em 1fr', columnGap: 1, rowGap: 0.5, alignItems: 'start' }}>
         <span />
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>{beforeLabel}</Typography>
+        <Typography variant="caption" color="text.secondary">{beforeLabel}</Typography>
         <span />
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>{afterLabel}</Typography>
+        <Typography variant="caption" color="text.secondary">{afterLabel}</Typography>
         {rows.map((row, i) => (
           <React.Fragment key={i}>
             <Typography
@@ -67,5 +61,5 @@ export default function PromptDiff({ before, after, beforeLabel, afterLabel, sug
         ))}
       </Box>
     </Box>
-  );
+  )
 }

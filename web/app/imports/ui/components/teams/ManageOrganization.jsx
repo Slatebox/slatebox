@@ -199,7 +199,7 @@ function MemberRow({ member, me, claimIds, viewer, nouns, onAction, onRole, send
         )}
       </Box>
     </Box>
-  );
+  )
 }
 
 function RoleControl({ member, name, role, roles, mayEdit, showCustom, extras, onRole, onAction }) {
@@ -243,23 +243,19 @@ function RoleControl({ member, name, role, roles, mayEdit, showCustom, extras, o
         {roles.map((r) => (
           <MenuItem key={r.id} value={r.id} sx={{ whiteSpace: 'normal', alignItems: 'flex-start', display: 'block' }}>
             <Typography sx={{ fontWeight: 650 }}>{r.label}</Typography>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>{r.blurb}</Typography>
+            <Typography variant="body2" color="text.secondary">{r.blurb}</Typography>
           </MenuItem>
         ))}
         {showCustom && (
           <MenuItem value="custom" sx={{ whiteSpace: 'normal', display: 'block' }}>
             <Typography sx={{ fontWeight: 650 }}>Custom</Typography>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>Open Advanced permissions</Typography>
+            <Typography variant="body2" color="text.secondary">Open Advanced permissions</Typography>
           </MenuItem>
         )}
       </Select>
       {more}
     </Box>
-  );
+  )
 }
 
 export default function ManageOrganization() {
@@ -529,5 +525,5 @@ export default function ManageOrganization() {
           canEdit={viewer.canEdit && (viewer.isAdmin || !(claimsOf.get(dialog.member._id) || []).includes(ADMIN))} onClose={() => setDialog(null)} say={say} />
       )}
     </Box>
-  );
+  )
 }

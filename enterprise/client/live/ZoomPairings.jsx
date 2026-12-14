@@ -35,9 +35,7 @@ export default function ZoomPairings() {
       <Typography sx={{
         fontWeight: 650
       }}>{SETTINGS_WORDS.zoomPairings}</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{SETTINGS_WORDS.zoomPairingsHint}</Typography>
+      <Typography variant="body2" color="text.secondary">{SETTINGS_WORDS.zoomPairingsHint}</Typography>
       {lines.map((row) => (
         <Box key={row.id} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Typography variant="body2">{row.text}</Typography>
@@ -47,5 +45,5 @@ export default function ZoomPairings() {
       {lines.length > 1 && <Button size="small" color="error" onClick={() => remove({ all: true })} sx={{ justifySelf: 'start' }}>{SETTINGS_WORDS.zoomPairingsRemoveAll}</Button>}
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
     </Box>
-  );
+  )
 }

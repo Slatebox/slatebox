@@ -160,5 +160,5 @@ export default function Welcome({ copy, credits = null, ready, titleId, leadId, 
       {!copy.included && copy.countUp != null && <p className="pw-sub">A receipt is on its way to your email.</p>}
       {after}
     </Box>
-  );
+  )
 }

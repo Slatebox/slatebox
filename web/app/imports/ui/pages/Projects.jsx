@@ -41,14 +41,12 @@ function DriveCard({ drive, shared, live = null }) {
           WebkitBoxOrient: 'vertical',
           overflow: 'hidden'
         }}>{drive.description}</Typography>}
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="caption" color="text.secondary">
         {[shared ? `${ROLE_WORDS[drive.role] || 'Viewer'} · shared by ${drive.ownerName || 'someone'}` : null,
           Number.isInteger(drive.slateCount) ? `${drive.slateCount} ${drive.slateCount === 1 ? 'slate' : 'slates'}` : null].filter(Boolean).join(' · ')}
       </Typography>
     </Box>
-  );
+  )
 }
 
 export default function Projects() {

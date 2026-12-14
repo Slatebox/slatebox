@@ -61,9 +61,7 @@ export default function OwnKeys({ owner = 'me', onChange }) {
   const row = (title, current, family, addLabel) => (
     <Box sx={{ display: 'flex', alignItems: 'center', columnGap: 1.5, rowGap: 1, flexWrap: 'wrap' }}>
       <Typography>{title}: {current ? current.label : 'none'}</Typography>
-      {current?.lastError && <Typography variant="body2" sx={{
-        color: "warning.main"
-      }}>{current.lastError}</Typography>}
+      {current?.lastError && <Typography variant="body2" color="warning.main">{current.lastError}</Typography>}
       {canEdit && (current
         ? <Button size="small" onClick={() => remove(current.provider)}>Remove</Button>
         : <Button variant="outlined" onClick={() => open(family)}>{addLabel}</Button>)}
@@ -74,9 +72,7 @@ export default function OwnKeys({ owner = 'me', onChange }) {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {row('AI', aiKey, 'ai', 'Add an AI key')}
       {row('Calls', dailyKey, 'daily', 'Add a Daily key')}
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         Optional and free to use: requests on your own key spend no Slatebox credits. To choose a connection for each feature, use {owner === 'team' ? 'the team settings\' AI tab' : 'the AI tab'}.
       </Typography>
       <Dialog open={Boolean(adding)} onClose={() => setAdding(null)} maxWidth="sm" fullWidth>
@@ -106,5 +102,5 @@ export default function OwnKeys({ owner = 'me', onChange }) {
         </DialogActions>
       </Dialog>
     </Box>
-  );
+  )
 }

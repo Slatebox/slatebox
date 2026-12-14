@@ -27,7 +27,7 @@ export async function noteUnlinked(record) {
 }
 
 async function requireAdmin(userId) {
-  if (!(await isInstanceAdmin(userId))) throw new Meteor.Error('denied', 'Only this server\'s administrator can do this.')
+  if (!await isInstanceAdmin(userId)) throw new Meteor.Error('denied', 'Only this server\'s administrator can do this.')
 }
 
 const ID = /^(pro|business):sub_[A-Za-z0-9]+$/

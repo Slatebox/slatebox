@@ -95,9 +95,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
         <Button size="small" onClick={() => { setStarted(Date.now()); setNow(Date.now()) }}>Restart</Button>
         <IconButton size="small" aria-label="Close speaker notes" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>
       </Box>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Only you see these. They are not on the slate or in the published presentation.</Typography>
+      <Typography variant="caption" color="text.secondary">Only you see these. They are not on the slate or in the published presentation.</Typography>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>{view.heading}</Typography>
       {view.editable ? (
         <TextField
@@ -116,17 +114,13 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
           }}
         />
       ) : (
-        <Typography variant="body2" data-speaker-notes-wait="" sx={{
-          color: "text.secondary"
-        }}>{view.message}</Typography>
+        <Typography variant="body2" data-speaker-notes-wait="" color="text.secondary">{view.message}</Typography>
       )}
       {view.next && (
-        <Typography variant="body2" data-speaker-notes-next="" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography variant="body2" data-speaker-notes-next="" color="text.secondary">
           <strong>Next:</strong> {view.next}
         </Typography>
       )}
     </Box>
-  );
+  )
 }

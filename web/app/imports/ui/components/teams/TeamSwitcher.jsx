@@ -107,7 +107,7 @@ export function TeamsMenuSection({ open, onDone }) {
         <ListItemIcon><GroupAdd fontSize="small" /></ListItemIcon><ListItemText>New team</ListItemText>
       </MenuItem>
     ) : null,
-  ].filter(Boolean);
+  ].filter(Boolean)
 }
 
 /** The current team's name in the header; with two or more teams, a menu to switch between them. */

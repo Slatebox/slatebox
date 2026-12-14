@@ -341,5 +341,5 @@ export default function AISettings({
         </Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }

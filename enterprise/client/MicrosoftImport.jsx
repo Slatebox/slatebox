@@ -195,9 +195,7 @@ export default function MicrosoftImport({ onImport, busy = false }) {
               <Button size="small" onClick={() => back(-1)}>Start</Button>
               {trail.map((step, i) => (
                 <React.Fragment key={`${i}:${step.label}`}>
-                  <Typography variant="caption" sx={{
-                    color: "text.secondary"
-                  }}>›</Typography>
+                  <Typography variant="caption" color="text.secondary">›</Typography>
                   <Button size="small" onClick={() => back(i)} disabled={i === trail.length - 1}>{step.label}</Button>
                 </React.Fragment>
               ))}
@@ -247,6 +245,6 @@ export default function MicrosoftImport({ onImport, busy = false }) {
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  );
+  )
 }
 MicrosoftImport.propTypes = { onImport: PropTypes.func.isRequired, busy: PropTypes.bool }

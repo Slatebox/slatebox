@@ -161,7 +161,7 @@ function AddClassDialog({ open, onClose, onMade }) {
         <Button variant="contained" onClick={save} disabled={!name.trim() || busy === 'save' || (ages === 'under13' && !attest)}>Add the class</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 function ConnectSchoolDialog({ open, onClose, onDone }) {
@@ -209,9 +209,7 @@ function ConnectSchoolDialog({ open, onClose, onDone }) {
           </Alert>
         )}
         <Typography variant="subtitle2">Upload a OneRoster file</Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>A OneRoster CSV zip exported from your student information system. Parents, guardians and demographics are never read.</Typography>
+        <Typography variant="body2" color="text.secondary">A OneRoster CSV zip exported from your student information system. Parents, guardians and demographics are never read.</Typography>
         <RadioGroup row value={scope} onChange={(e) => setScope(e.target.value)}>
           <FormControlLabel value="teacher" control={<Radio size="small" />} label="My classes" />
           <FormControlLabel value="district" control={<Radio size="small" />} label="My whole school or district (verified school admins)" />
@@ -221,9 +219,7 @@ function ConnectSchoolDialog({ open, onClose, onDone }) {
           <input hidden type="file" accept=".zip,application/zip" onChange={(e) => upload(e.target.files?.[0])} />
         </Button>
         <Typography variant="subtitle2" sx={{ mt: 3 }}>Or connect a OneRoster feed (verified school admins)</Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi or any OneRoster 1.1 or 1.2 server. Slatebox asks for the roster core only and syncs every day.</Typography>
+        <Typography variant="body2" color="text.secondary">PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi or any OneRoster 1.1 or 1.2 server. Slatebox asks for the roster core only and syncs every day.</Typography>
         <TextField label="Server address (https://…)" value={form.baseUrl} onChange={set('baseUrl')} fullWidth size="small" sx={{ mt: 1 }} />
         <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
           <TextField label="Client ID" value={form.clientId} onChange={set('clientId')} fullWidth size="small" />
@@ -238,7 +234,7 @@ function ConnectSchoolDialog({ open, onClose, onDone }) {
         <Button variant="contained" onClick={connect} disabled={busy === 'feed' || !form.baseUrl || !form.clientId || !form.clientSecret}>{busy === 'feed' ? 'Connecting…' : 'Connect'}</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 // Copy forward: the teacher's slates in this class (not students' work) into another class of theirs, usually
@@ -314,12 +310,8 @@ function ClassCard({ cls, classes = [], onChanged }) {
         {targets.length > 0 && <Button size="small" onClick={() => setCopying(true)}>Copy forward</Button>}
         {teacher && <Button size="small" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
       </Box>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{classLine(cls)}</Typography>
-      {cls.lastTerm && teacher && <Typography variant="body2" data-class-archive="" sx={{
-        color: "text.secondary"
-      }}>This class is from a past term and is read-only.{targets.length ? ' Copy it forward to keep using your slates.' : ' Add this term\'s class, then copy this one forward to keep using your slates.'}</Typography>}
+      <Typography variant="body2" color="text.secondary">{classLine(cls)}</Typography>
+      {cls.lastTerm && teacher && <Typography variant="body2" data-class-archive="" color="text.secondary">This class is from a past term and is read-only.{targets.length ? ' Copy it forward to keep using your slates.' : ' Add this term\'s class, then copy this one forward to keep using your slates.'}</Typography>}
       {copied && <Alert severity="success" sx={{ mt: 1 }} onClose={() => setCopied(null)}>Copied {copied.copied} {copied.copied === 1 ? 'slate' : 'slates'} into {copied.name}.</Alert>}
       {copying && <CopyForwardDialog cls={cls} targets={targets} onClose={() => setCopying(false)} onDone={(out, target) => { setCopying(false); setCopied({ copied: out.copied, name: target?.name || 'the class' }); onChanged() }} />}
       {open && detail && (
@@ -344,9 +336,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
           {detail.students.map((s) => (
             <Box key={s.studentId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
               <Typography variant="body2" sx={{ flex: 1 }}>{s.name}</Typography>
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>{s.joined ? 'Joined' : 'Not joined yet'}</Typography>
+              <Typography variant="caption" color="text.secondary">{s.joined ? 'Joined' : 'Not joined yet'}</Typography>
               <Button size="small" onClick={() => run(async () => printCards(await Meteor.callAsync('classes.cards', { classId: cls.classId, studentId: s.studentId })))}>Card</Button>
               {detail.source === 'manual' && <Button size="small" color="error" onClick={() => run(() => Meteor.callAsync('classes.removeStudent', { classId: cls.classId, studentId: s.studentId }))}>Remove</Button>}
             </Box>
@@ -356,7 +346,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
-  );
+  )
 }
 
 function AddNames({ classId, onAdded }) {
@@ -412,9 +402,7 @@ function RosterCard({ row, onChanged }) {
         <Chip size="small" label={row.sourceLabel} />
         <Chip size="small" variant="outlined" color={row.status === 'active' ? 'success' : 'default'} label={row.status === 'active' ? 'Connected' : row.status === 'disconnected' ? 'Disconnected' : row.status} />
       </Box>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         {row.lastRun ? (row.lastRun.ok ? `Last sync ${new Date(row.lastRun.finishedAt).toLocaleString()}: ${counts?.classes ?? 0} ${(counts?.classes ?? 0) === 1 ? 'class' : 'classes'}, ${counts?.people ?? 0} ${(counts?.people ?? 0) === 1 ? 'person' : 'people'}, ${counts?.archived ?? 0} archived.` : `The last sync could not finish (${row.lastRun.error}). Nothing was archived.`) : 'Not synced yet.'}
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
@@ -430,7 +418,7 @@ function RosterCard({ row, onChanged }) {
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
-  );
+  )
 }
 
 export default function Classes() {
@@ -503,9 +491,7 @@ export default function Classes() {
       )}
       {teaching.map((cls) => <ClassCard key={cls.classId} cls={cls} classes={teaching} onChanged={load} />)}
       {learning.map((cls) => <ClassCard key={cls.classId} cls={cls} onChanged={load} />)}
-      {data && student && learning.length === 0 && <Typography sx={{
-        color: "text.secondary"
-      }}>You are not in a class yet. Ask your teacher.</Typography>}
+      {data && student && learning.length === 0 && <Typography color="text.secondary">You are not in a class yet. Ask your teacher.</Typography>}
       {rosters.filter((r) => r.source !== 'manual').length > 0 && (
         <Box sx={{ mt: 4 }}>
           <Typography variant="h6" sx={{ mb: 1 }}>School rosters</Typography>
@@ -522,5 +508,5 @@ export default function Classes() {
       <AddClassDialog open={adding} onClose={() => setAdding(false)} onMade={(c) => { setAdding(false); setMade(c); load() }} />
       <ConnectSchoolDialog open={connecting} onClose={() => setConnecting(false)} onDone={() => { setConnecting(false); load() }} />
     </AppPage>
-  );
+  )
 }

@@ -140,7 +140,7 @@ export async function educationStatus(userId, now = Date.now()) {
 /** The email link's first step: → { sent: true } | { review: true }. Throws the refusal. */
 export async function educationStart(userId, { email, attest } = {}, now = Date.now()) {
   notHere()
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, profile: 1 } }))
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, profile: 1 } })
   const settings = await educationSettings()
   const parsed = normalizeEmail(email)
   const hash = parsed ? emailHash(parsed.address) : null
@@ -165,7 +165,7 @@ export async function educationStart(userId, { email, attest } = {}, now = Date.
 /** "My school isn't recognized": → { review: true }. */
 export async function educationRequest(userId, input = {}, now = Date.now()) {
   notHere()
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1 } }))
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1 } })
   const parsed = normalizeEmail(input.email)
   const answer = requestCheck({
     user, input, attest: input.attest, settings: await educationSettings(), lists: await domainLists(), now,
@@ -180,7 +180,7 @@ export async function educationRequest(userId, input = {}, now = Date.now()) {
 /** The link's second step. → the person's status. */
 export async function educationConfirm(userId, { token, attest } = {}, now = Date.now()) {
   notHere()
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1 } }))
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1 } })
   const record = typeof token === 'string' && token.length <= 200 ? await EducationVerifications.findOneAsync({ tokenHash: tokenHash(token) }) : null
   const settings = await educationSettings()
   const answer = confirmCheck({ user, record, attest, settings, now, takenBy: record && user ? await takenBy(record.emailHash, user._id) : null })
@@ -202,7 +202,7 @@ export async function educationConfirm(userId, { token, attest } = {}, now = Dat
 /** School sign-in: the account's own linked Google or Microsoft sign-in. */
 export async function educationSignIn(userId, { provider, attest } = {}, now = Date.now()) {
   notHere()
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, 'services.google': 1, 'services.microsoft': 1 } }))
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, 'services.google': 1, 'services.microsoft': 1 } })
   const service = provider === 'google' || provider === 'microsoft' ? user?.services?.[provider] : null
   const parsed = normalizeEmail(service?.email)
   const answer = signInCheck({
@@ -267,9 +267,9 @@ const personRow = (user, now) => ({
 // imported); behind More ways to share for everyone else (classroom-scope.mjs). Any server, Cloud or
 // not: the share link needs no plan. → { show, reason }, never the address or its domain.
 export async function classroomHint(userId, slateId = null, now = Date.now()) {
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, emails: 1, orgId: 1, classroom: 1, teams: 1 } }))
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, emails: 1, orgId: 1, classroom: 1, teams: 1 } })
   if (!user) return { show: false, reason: null, classes: false }
-  const { graceDays } = (educationHere() && (await educationSettings())) || {}
+  const { graceDays } = (educationHere() && await educationSettings()) || {}
   const active = (education) => educationActive(education, now, graceDays === undefined ? undefined : { graceDays })
   const member = user.isAnonymous !== true
   const educator = member && active(user.education)
@@ -301,7 +301,7 @@ export async function classroomHint(userId, slateId = null, now = Date.now()) {
 // Cloud only, like the rest of education. Each change is in the activity log (education.staffToggle).
 export async function educationStaffMode(userId, { on, track = null } = {}, now = Date.now()) {
   notHere()
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { emails: 1, isAnonymous: 1, isDisabled: 1, classroom: 1, education: 1, educationStaffPrev: 1 } }))
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { emails: 1, isAnonymous: 1, isDisabled: 1, classroom: 1, education: 1, educationStaffPrev: 1 } })
   const answer = staffModeChange(user || null, { on, track }, now)
   if (!answer.ok) fail(answer)
   await applyStaffChange(user._id, answer)
@@ -333,7 +333,7 @@ async function applyStaffChange(userId, answer) {
 // lapsed staff record at use (metering/meteor.js educatorNow).
 const STAFF_WATCH_FIELDS = { emails: 1, isAnonymous: 1, isDisabled: 1, classroom: 1, education: 1, educationStaffPrev: 1 }
 export async function revertLapsedStaffMode(userId) {
-  const user = typeof userId === 'string' && (await Meteor.users.findOneAsync(userId, { fields: STAFF_WATCH_FIELDS }))
+  const user = typeof userId === 'string' && await Meteor.users.findOneAsync(userId, { fields: STAFF_WATCH_FIELDS })
   const answer = user && staffModeRevert(user)
   if (!answer) return false
   const done = await applyStaffChange(user._id, answer)

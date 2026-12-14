@@ -78,9 +78,7 @@ function SlackManifest() {
   }
   return (
     <Box sx={{ mt: 1.5 }} data-integration-app-manifest="">
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         Create the Slack app from this manifest (Slack › Your apps › Create New App › From a manifest), install it to your workspace,
         then enter its client id, client secret and signing secret above.
       </Typography>
@@ -93,7 +91,7 @@ function SlackManifest() {
       )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
-  );
+  )
 }
 
 // At a glance: which secret is saved and which is missing (green or amber), never the value.
@@ -275,7 +273,7 @@ function AppRow({ app, secretsAvailable, onChanged }) {
         body={`The client id and secret entered here are forgotten. ${app.settingsClientId ? 'The app in the settings file is used again.' : `${app.name} is then not set up on this server, and people cannot sign in to it.`}`}
         action="Clear" onClose={() => setClearing(false)} onConfirm={clear} />
     </Box>
-  );
+  )
 }
 
 export default function IntegrationApps() {
@@ -328,7 +326,7 @@ export default function IntegrationApps() {
       {data.apps.map((app) => <AppRow key={app.provider} app={app} secretsAvailable={data.secretsAvailable} onChanged={load} />)}
       <LtiPlatforms />
     </Box>
-  );
+  )
 }
 
 // Google Classroom on the same Google app (server/classroom): whether it is on here, how to turn it on,
@@ -358,5 +356,5 @@ function ClassroomSetup() {
         Google treats them as sensitive: until it verifies the app, only test users you list there can connect.
       </Typography>
     </Box>
-  );
+  )
 }

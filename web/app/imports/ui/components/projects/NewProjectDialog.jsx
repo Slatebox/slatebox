@@ -45,17 +45,13 @@ export default function NewProjectDialog({ open, onClose, onCreated }) {
       <Box component="form" onSubmit={create} noValidate>
         <DialogTitle id="new-project-title">New project</DialogTitle>
         <DialogContent sx={{ display: 'grid', gap: 2, pt: '8px !important' }}>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>A project keeps slates together, in folders if you like, and is shared like a drive.</Typography>
+          <Typography variant="body2" color="text.secondary">A project keeps slates together, in folders if you like, and is shared like a drive.</Typography>
           <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} autoFocus required
             slotProps={{ htmlInput: { maxLength: NAME_MAX } }} error={Boolean(error) && !nameCheck.ok} />
           <TextField label="Description" value={description} onChange={(e) => setDescription(e.target.value)} multiline minRows={2}
             slotProps={{ htmlInput: { maxLength: DESCRIPTION_MAX } }} />
           {/* projects.create takes no owner: the server makes it the team's when the person is in one */}
-          {orgId && <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>It is your team’s project: you own it, and your team’s admins can manage it too.</Typography>}
+          {orgId && <Typography variant="body2" color="text.secondary">It is your team’s project: you own it, and your team’s admins can manage it too.</Typography>}
           <Box role="radiogroup" aria-label="Color" sx={{ display: 'flex', gap: 1 }}>
             {PROJECT_COLORS.map((hex, i) => (
               <Box key={hex} component="button" type="button" role="radio" aria-checked={color === i} aria-label={`Color ${i + 1}`}
@@ -72,5 +68,5 @@ export default function NewProjectDialog({ open, onClose, onCreated }) {
         </DialogActions>
       </Box>
     </Dialog>
-  );
+  )
 }

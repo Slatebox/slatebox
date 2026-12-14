@@ -160,9 +160,7 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
           <Typography component="p" variant="h5" sx={{
             fontWeight: 700
           }}>{recipe.label}</Typography>
-          {recipe.summary && <Typography sx={{
-            color: "text.secondary"
-          }}>{recipe.summary}</Typography>}
+          {recipe.summary && <Typography color="text.secondary">{recipe.summary}</Typography>}
         </Box>
       )}
       {plan.length > 0 && <Stepper plan={plan} current={current} onOpen={view && !view.on ? (id) => setAsked(['preview', 'turnOn', 'account'].includes(id) ? null : id) : null} />}
@@ -202,5 +200,5 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
         {signedIn && view && !view.on && <Box><Button onClick={cancel} disabled={Boolean(busy)} data-install-cancel="">{CANCEL_LABEL}</Button></Box>}
       </Box>
     </Box>
-  );
+  )
 }

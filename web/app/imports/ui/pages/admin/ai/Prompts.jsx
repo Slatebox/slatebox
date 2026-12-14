@@ -40,11 +40,7 @@ export default function Prompts() {
   }
   useEffect(() => { load() }, [])
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!data) return (
-    <Typography sx={{
-      color: "text.secondary"
-    }}>Reading prompts…</Typography>
-  );
+  if (!data) return <Typography color="text.secondary">Reading prompts…</Typography>
   const kinds = [...new Set(data.surfaces.flatMap((s) => s.prompts.map((p) => p.kind)))]
 
   return (
@@ -103,7 +99,7 @@ export default function Prompts() {
                     </TableRow>
                   ))}
                 </React.Fragment>
-              );
+              )
             })}
           </TableBody>
         </Table>
@@ -118,5 +114,5 @@ export default function Prompts() {
       </Typography>
       {open && <PromptEditor id={open} titles={titles} onClose={() => { setOpen(null); load() }} onChanged={load} />}
     </Box>
-  );
+  )
 }

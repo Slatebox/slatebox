@@ -81,5 +81,5 @@ export default function AddToSlateDialog({ open, title, busy, onPick, onClose })
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }

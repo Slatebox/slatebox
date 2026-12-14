@@ -76,9 +76,7 @@ export default function PostToClassroomDialog({ open, onClose, kind = 'slate', s
           </Box>
         ) : (
           <Box sx={{ display: 'grid', gap: 2, pt: 1 }}>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>{W.postLede}</Typography>
+            <Typography variant="body2" color="text.secondary">{W.postLede}</Typography>
             {courses && !courses.length && !problem && <Alert severity="info">You don&apos;t teach any active classes in Google Classroom yet.</Alert>}
             {courses && courses.length > 0 && (
               <TextField select size="small" label="Class" value={courseId} onChange={(e) => setCourseId(e.target.value)} slotProps={{
@@ -110,5 +108,5 @@ export default function PostToClassroomDialog({ open, onClose, kind = 'slate', s
         {!done && <Button variant="contained" onClick={post} disabled={busy || !courseId} data-classroom-post-submit="">Post</Button>}
       </DialogActions>
     </Dialog>
-  );
+  )
 }

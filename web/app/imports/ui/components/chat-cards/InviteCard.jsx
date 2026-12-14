@@ -16,9 +16,7 @@ export default function InviteCard({ intent, shareId = null, onSettled = null })
   const [note, setNote] = useState('')
   if (loadError) return <Typography variant="body2" role="alert" data-chat-card-error="">{loadError}</Typography>
   if (!link) return (
-    <Typography variant="body2" data-chat-card-loading="" sx={{
-      color: "text.secondary"
-    }}>Checking {intent?.args?.vendor || 'it'}…</Typography>
+    <Typography variant="body2" data-chat-card-loading="" color="text.secondary">Checking {intent?.args?.vendor || 'it'}…</Typography>
   );
   if (connectState(link) !== 'connected') return <ConnectCard intent={intent} shareId={shareId} onSettled={onSettled} />
   const name = link.card?.name || cardId
@@ -49,15 +47,11 @@ export default function InviteCard({ intent, shareId = null, onSettled = null })
           : <>
             <Typography variant="body2" sx={{ fontWeight: 700 }}>Invite {name} onto this slate?</Typography>
             {link.card?.lands && <Typography variant="body2">{link.card.lands}</Typography>}
-            <Typography variant="body2" data-invite-sees="" sx={{
-              color: "text.secondary"
-            }}>It may see only what you ask it. You can let it see your selection or the whole slate from its chip. Only you can ask it; anyone who can edit may keep or discard what it suggests.</Typography>
-            {note && <Typography variant="body2" role="alert" sx={{
-              color: "warning.main"
-            }}>{note}</Typography>}
+            <Typography variant="body2" data-invite-sees="" color="text.secondary">It may see only what you ask it. You can let it see your selection or the whole slate from its chip. Only you can ask it; anyone who can edit may keep or discard what it suggests.</Typography>
+            {note && <Typography variant="body2" role="alert" color="warning.main">{note}</Typography>}
             <Box><Button size="small" variant="contained" disabled={busy} data-invite-go="" onClick={invite}>{busy ? 'Inviting…' : `Invite ${name}`}</Button></Box>
           </>}
       </Box>
     </VendorCardFrame>
-  );
+  )
 }

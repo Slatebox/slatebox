@@ -24,11 +24,7 @@ const pct = (rate) => `${Math.round((rate || 0) * 100)}%`
 const day = (at) => (at ? new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '')
 
 function Trend({ trend }) {
-  if (!trend.length) return (
-    <Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>No runs yet.</Typography>
-  );
+  if (!trend.length) return <Typography variant="body2" color="text.secondary">No runs yet.</Typography>
   return (
     <Box role="img" aria-label={`Slatebox named in ${trend.map((r) => `${pct(r.summary?.rate)} on ${day(r.startedAt)}`).join(', ')}`}
       sx={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: 72, borderBottom: '1px solid', borderColor: 'divider' }} data-sov-trend="">
@@ -76,9 +72,7 @@ export default function ShareOfVoiceCard() {
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 1.25, flexWrap: 'wrap' }}>
         <Box>
           <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>Share of voice</Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>How often the models in AI control name Slatebox when asked {view?.questions?.length ?? 50} questions people ask.</Typography>
+          <Typography variant="body2" color="text.secondary">How often the models in AI control name Slatebox when asked {view?.questions?.length ?? 50} questions people ask.</Typography>
         </Box>
         {view?.enabled && (
           <Box sx={{ display: 'flex', gap: 1 }}>
@@ -89,9 +83,7 @@ export default function ShareOfVoiceCard() {
       </Box>
       {state.error && <Alert severity="warning" variant="outlined">{state.error}</Alert>}
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)} sx={{ mb: 1.5 }}>{message.text}</Alert>}
-      {view && !view.enabled && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Share of voice runs on Slatebox Cloud only.</Typography>}
+      {view && !view.enabled && <Typography variant="body2" color="text.secondary">Share of voice runs on Slatebox Cloud only.</Typography>}
       {view?.enabled && (
         <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
           <Box>
@@ -106,9 +98,7 @@ export default function ShareOfVoiceCard() {
               {view.nextRunAt && ` Next weekly run ${day(view.nextRunAt)}.`}
             </Typography>
             <Trend trend={view.trend} />
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>Last {view.trend.length} runs, oldest first.</Typography>
+            <Typography variant="caption" color="text.secondary">Last {view.trend.length} runs, oldest first.</Typography>
             {!view.providers.length && <Alert severity="info" variant="outlined" sx={{ mt: 1.5 }}>No model provider in AI control has a key. Add one there to run.</Alert>}
           </Box>
           <Box>
@@ -127,9 +117,7 @@ export default function ShareOfVoiceCard() {
                 </Typography>
               </Box>
             ))}
-            {!summary && <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>Nothing yet.</Typography>}
+            {!summary && <Typography variant="body2" color="text.secondary">Nothing yet.</Typography>}
             {summary?.competitors?.length > 0 && (
               <>
                 <Typography variant="body2" sx={{ fontWeight: 650, mt: 1.5, mb: 0.75 }}>Also named</Typography>
@@ -190,5 +178,5 @@ export default function ShareOfVoiceCard() {
         </DialogActions>
       </Dialog>
     </Box>
-  );
+  )
 }

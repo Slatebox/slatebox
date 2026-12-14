@@ -133,5 +133,5 @@ export default function RecoverPassword(props) {
         )}
       </Box>
     </Container>
-  );
+  )
 }

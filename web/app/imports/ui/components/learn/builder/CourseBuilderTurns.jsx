@@ -26,11 +26,9 @@ function ResourceList({ items = [], unreadable = [] }) {
   return (
     <Box component="ul" data-builder-resources="" sx={{ m: 0, mt: 0.75, pl: 2, display: 'grid', gap: 0.25 }}>
       {items.map((r) => <Typography component="li" variant="body2" key={r.resourceId} data-builder-resource={r.resourceId}>{resourceChip({ readable: true, ...r })}</Typography>)}
-      {unreadable.map((u) => <Typography component="li" variant="body2" key={u.label} data-builder-unreadable="" sx={{
-        color: "text.secondary"
-      }}>{`${u.label}: ${u.message}`}</Typography>)}
+      {unreadable.map((u) => <Typography component="li" variant="body2" key={u.label} data-builder-unreadable="" color="text.secondary">{`${u.label}: ${u.message}`}</Typography>)}
     </Box>
-  );
+  )
 }
 
 // The one step "go now" never skips: one click says the resources are the person's to use, and builds (or talks first).
@@ -126,9 +124,7 @@ function SectionCard({ section, budget, busy, previewing, onAction, onFocus }) {
       {section.pending?.message && <Typography variant="body2" sx={{ mt: 0.5 }}>You asked: “{section.pending.message}”</Typography>}
       {!section.pending && section.advice?.length > 0 && (
         <Box component="ul" sx={{ ...list, mt: 0.75, pl: 2 }}>
-          {section.advice.slice(0, 3).map((a) => <Typography key={a} component="li" variant="body2" sx={{
-            color: "text.secondary"
-          }}>{a}</Typography>)}
+          {section.advice.slice(0, 3).map((a) => <Typography key={a} component="li" variant="body2" color="text.secondary">{a}</Typography>)}
         </Box>
       )}
       {previewing && <Typography variant="caption" color="primary" component="div" sx={{ mt: 0.5 }} data-section-on-slate="">On the slate now.</Typography>}
@@ -141,7 +137,7 @@ function SectionCard({ section, budget, busy, previewing, onAction, onFocus }) {
         ))}
       </Box>
     </Box>
-  );
+  )
 }
 
 // What Slatebox says once the course is built (owner 2026-12-05: the quality bar never refuses): how it did in plain
@@ -233,7 +229,7 @@ function ManualFix({ manual, busy, onFixMyself, onFocus }) {
         </Box>
       )}
     </Box>
-  );
+  )
 }
 
 function Checklist({ quality, budget, busy, onFix, onPublish }) {
@@ -251,9 +247,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
                 <Box component="span" sx={srOnly}>{item.pass ? 'Passes: ' : 'Not yet: '}</Box>
                 {item.label}
               </Typography>
-              {!item.pass && (item.detail || item.hint) && <Typography variant="caption" component="div" sx={{
-                color: "text.secondary"
-              }}>{[item.detail, item.hint].filter(Boolean).join(' ')}</Typography>}
+              {!item.pass && (item.detail || item.hint) && <Typography variant="caption" component="div" color="text.secondary">{[item.detail, item.hint].filter(Boolean).join(' ')}</Typography>}
               {item.fix && (
                 <Button size="small" disabled={busy} onClick={() => onFix(item.fix)} data-fix={item.id} sx={{ textTransform: 'none', mt: 0.25, px: 0.5, minWidth: 0 }}>Fix this</Button>
               )}
@@ -264,7 +258,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
       <Typography variant="body2" sx={{ mt: 1.25 }} color={view.meetsBar ? 'success.main' : 'text.secondary'} data-checklist-state={view.meetsBar ? 'meets' : view.usable ? 'share' : 'wait'}>{view.meetsBar ? BUILDER_WORDS.checklistOk : view.usable ? BUILDER_WORDS.checklistShare : view.wait}</Typography>
       {view.ok && <Button variant="contained" disableElevation disabled={busy} onClick={onPublish} data-builder-publish="" sx={{ mt: 1, textTransform: 'none' }}>{BUILDER_WORDS.publish}</Button>}
     </Box>
-  );
+  )
 }
 
 /**
@@ -345,9 +339,7 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
         <ChatTurn who="slatebox" data-builder-ready="">
           <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{BUILDER_WORDS.ready}</Typography>
           {draft.title && <Typography variant="subtitle1" sx={{ fontWeight: 700, mt: 0.75 }}>{draft.title}</Typography>}
-          {draft.summary && <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{draft.summary}</Typography>}
+          {draft.summary && <Typography variant="body2" color="text.secondary">{draft.summary}</Typography>}
           {draft.sources && <Typography
             variant="caption"
             component="div"
@@ -355,12 +347,8 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
               color: "text.secondary",
               mt: 0.5
             }}>{`Built from ${draft.sources.artifacts} confirmed source${draft.sources.artifacts === 1 ? '' : 's'}${draft.sources.dropped ? `; ${draft.sources.dropped} found source${draft.sources.dropped === 1 ? ' was' : 's were'} left out because they could not be confirmed` : ''}.`}</Typography>}
-          {fromResources && draft.basedOn?.length > 0 && <Typography variant="caption" component="div" data-builder-based-on="" sx={{
-            color: "text.secondary"
-          }}>{`Based on ${draft.basedOn.map((b) => `${b.title}${b.author ? ` by ${b.author}` : ''}`).join('; ')}.`}</Typography>}
-          {fromResources && draft.supportNote && <Typography variant="caption" component="div" sx={{
-            color: "text.secondary"
-          }}>{draft.supportNote}</Typography>}
+          {fromResources && draft.basedOn?.length > 0 && <Typography variant="caption" component="div" data-builder-based-on="" color="text.secondary">{`Based on ${draft.basedOn.map((b) => `${b.title}${b.author ? ` by ${b.author}` : ''}`).join('; ')}.`}</Typography>}
+          {fromResources && draft.supportNote && <Typography variant="caption" component="div" color="text.secondary">{draft.supportNote}</Typography>}
         </ChatTurn>
       )}
       {parts.map((section) => (
@@ -395,5 +383,5 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
         <ChatTurn who="slatebox">Try another topic below.</ChatTurn>
       )}
     </Box>
-  );
+  )
 }

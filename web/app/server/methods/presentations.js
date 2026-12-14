@@ -112,7 +112,7 @@ async function picturesFoundToday(slateShareId, userId) {
  */
 async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate }) {
   const carried = carryImages(direction, earlier)
-  const room = Math.min(MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY - (await picturesFoundToday(slateShareId, user._id)))
+  const room = Math.min(MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY - await picturesFoundToday(slateShareId, user._id))
   const wanted = Math.min(pendingImages(carried), Math.max(0, room))
   if (!wanted || !timeLimitMs) return { direction: carried, found: 0 }
   const estimateMicros = imageEstimateMicros(wanted, { prices: { search: FIXED_PRICES.imageSearch, generate: FIXED_PRICES.imageGeneration } })
@@ -152,7 +152,7 @@ const publicationChanged = () => new Meteor.Error('stale', 'The published versio
 async function guardPresentation(shareId, userId) {
   if (typeof shareId !== 'string' || !shareId) throw new Meteor.Error('invalid-presentation', 'Choose a slate to present.')
   const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, 'creative.model': 1 } })
-  if (!slate || !(await canEditSlate(userId, slate))) throw new Meteor.Error('slate-denied', 'You do not have permission to present this slate.')
+  if (!slate || !await canEditSlate(userId, slate)) throw new Meteor.Error('slate-denied', 'You do not have permission to present this slate.')
   return slate
 }
 
@@ -186,7 +186,7 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
     ...(withSteps && { 'viewpoints.0': { $exists: true } }),
   }, { sort: { updated: -1, timestamp: -1 } }).fetchAsync()
   for (const row of published) {
-    if (row.userId === slateDetails.userId || (await canEditSlate(row.userId, slateDetails))) return row
+    if (row.userId === slateDetails.userId || await canEditSlate(row.userId, slateDetails)) return row
   }
   return null
 }

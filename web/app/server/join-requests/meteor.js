@@ -86,13 +86,13 @@ const asError = (error) => {
   if (error instanceof JoinRequestError) return new Meteor.Error(error.code, error.message)
   return error
 }
-const wrap = (fn) => (async function wrapped(...args) {
+const wrap = (fn) => async function wrapped(...args) {
   try {
     return await fn.apply(this, args)
   } catch (error) {
     throw asError(error)
   }
-})
+}
 
 const text = (value, max = 128) => (typeof value === 'string' && value.length > 0 && value.length <= max ? value : null)
 

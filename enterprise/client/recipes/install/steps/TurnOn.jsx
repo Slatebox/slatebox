@@ -61,15 +61,13 @@ function Progress({ view, refresh }) {
         fontWeight: 600
       }}>{merge}</Typography>}
       {/* Sync to GitHub did not turn on at Turn on (the recipe did): what to fix, then turn it on in its Settings */}
-      {view.repoSyncError && <Typography variant="body2" data-install-sync-error={view.repoSyncError.code} sx={{
-        color: "warning.main"
-      }}>{repoSyncFix(view.repoSyncError)?.words || view.repoSyncError.words} Turn it on again in its Settings, under Sync to GitHub.</Typography>}
+      {view.repoSyncError && <Typography variant="body2" data-install-sync-error={view.repoSyncError.code} color="warning.main">{repoSyncFix(view.repoSyncError)?.words || view.repoSyncError.words} Turn it on again in its Settings, under Sync to GitHub.</Typography>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         {done && also && <Button component={RouterLink} to={also.to} variant="outlined" data-install-also="">{also.label}</Button>}
         {view.projectId && <Button component={RouterLink} to={`/projects/${view.projectId}?tab=recipes`}>Open the project</Button>}
       </Box>
     </Box>
-  );
+  )
 }
 
 export default function TurnOn({ view, busy, set, act, refresh, installId, preview, hook, onSeeAgain }) {
@@ -105,9 +103,7 @@ export default function TurnOn({ view, busy, set, act, refresh, installId, previ
       }}>{turnOnWrites(view)}</Typography>}
       <Box>
         <FormControlLabel control={<Switch checked={view.applyAuto !== false} onChange={(e) => set({ applyAuto: e.target.checked })} disabled={Boolean(busy)} />} label={APPLY_AUTO_LABEL} data-install-apply-auto="" />
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>{APPLY_AUTO_HELP}</Typography>
+        <Typography variant="body2" color="text.secondary">{APPLY_AUTO_HELP}</Typography>
       </Box>
       <StepActions>
         <Button variant="contained" disableElevation size="large" onClick={() => act('on', () => recipesApi.install.turnOn({ installId }))} disabled={Boolean(busy) || !view.previewed} data-install-turn-on="">
@@ -115,5 +111,5 @@ export default function TurnOn({ view, busy, set, act, refresh, installId, previ
         </Button>
       </StepActions>
     </Box>
-  );
+  )
 }

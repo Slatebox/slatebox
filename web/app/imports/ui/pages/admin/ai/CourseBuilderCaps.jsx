@@ -100,11 +100,7 @@ export default function CourseBuilderCaps() {
                 <TableCell component="th" scope="row">{COURSE_CAP_TIER_LABELS[tier]}</TableCell>
                 {parts.map(({ part }) => {
                   const cell = courseCapCell(tier, part)
-                  return (
-                    <TableCell key={part}>{shown(cell) ? field(cell) : <Typography variant="body2" sx={{
-                      color: "text.secondary"
-                    }}>{tier === 'ownKey' && part === 'BuildMicros' ? 'None: their key pays' : 'No limit'}</Typography>}</TableCell>
-                  );
+                  return <TableCell key={part}>{shown(cell) ? field(cell) : <Typography variant="body2" color="text.secondary">{tier === 'ownKey' && part === 'BuildMicros' ? 'None: their key pays' : 'No limit'}</Typography>}</TableCell>
                 })}
               </TableRow>
             ))}
@@ -120,5 +116,5 @@ export default function CourseBuilderCaps() {
       </Box>
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
-  );
+  )
 }

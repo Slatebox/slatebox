@@ -40,5 +40,5 @@ export default function ClassroomStrip() {
         }}>{CLASSROOM_SHARE_LINE}</Typography>
       <Button size="small" onClick={hide} data-classroom-strip-hide="" sx={{ textTransform: 'none', ml: 'auto' }}>Hide</Button>
     </Box>
-  );
+  )
 }

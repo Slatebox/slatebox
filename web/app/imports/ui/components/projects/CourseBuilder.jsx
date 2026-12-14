@@ -90,9 +90,7 @@ export default function CourseBuilder({ projectId, course, onKept }) {
           <Typography sx={{
             fontWeight: 650
           }}>The agent suggests: {pending.outline.title}</Typography>
-          {pending.outline.summary && <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{pending.outline.summary}</Typography>}
+          {pending.outline.summary && <Typography variant="body2" color="text.secondary">{pending.outline.summary}</Typography>}
           {pending.outline.modules.map((module) => (
             <Box key={module.title} sx={{ display: 'grid', gap: 0.75 }}>
               <Typography variant="subtitle2">{module.title}</Typography>
@@ -115,7 +113,7 @@ export default function CourseBuilder({ projectId, course, onKept }) {
                         {line.text}{' '}
                         {line.source ? <Link href={line.source} target="_blank" rel="noopener noreferrer">Source</Link> : <Box component="span" sx={{ color: 'warning.dark' }}>{line.warning}</Box>}
                       </Typography>
-                    );
+                    )
                   })}
                 </Box>
               ))}
@@ -145,9 +143,7 @@ export default function CourseBuilder({ projectId, course, onKept }) {
             return (
               <Box component="li" key={step.stepId} data-course-draft-step={step.stepId} sx={{ display: 'grid', gap: 0.5, pl: step.parentStepId ? 4 : 0 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                  <Typography sx={{ flex: 1, minWidth: 160 }}>{step.n}. {step.title} <Typography component="span" variant="caption" sx={{
-                    color: "text.secondary"
-                  }}>{STEP_KIND_WORDS[step.kind]}</Typography></Typography>
+                  <Typography sx={{ flex: 1, minWidth: 160 }}>{step.n}. {step.title} <Typography component="span" variant="caption" color="text.secondary">{STEP_KIND_WORDS[step.kind]}</Typography></Typography>
                   {!proposed && (
                     <Button size="small" disabled={Boolean(busy)} data-course-draft="" onClick={() => act(`draft:${step.stepId}`, () => learnApi.build.draftStep({ projectId, stepId: step.stepId }))}>
                       {busy === `draft:${step.stepId}` ? 'Drafting…' : 'Draft with the agent'}
@@ -173,7 +169,7 @@ export default function CourseBuilder({ projectId, course, onKept }) {
                   </Box>
                 )}
               </Box>
-            );
+            )
           })}
         </Box>
       )}
@@ -181,9 +177,7 @@ export default function CourseBuilder({ projectId, course, onKept }) {
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
         <Button variant="outlined" disabled={Boolean(busy) || !course.path.length} data-course-review=""
           onClick={() => act('review', () => learnApi.build.review({ projectId }), (out) => setReview(out))}>Review the course</Button>
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>Drafting spends agent requests; reviewing does not.</Typography>
+        <Typography variant="caption" color="text.secondary">Drafting spends agent requests; reviewing does not.</Typography>
       </Box>
       {review && (
         review.ok
@@ -195,5 +189,5 @@ export default function CourseBuilder({ projectId, course, onKept }) {
           )
       )}
     </Box>
-  );
+  )
 }

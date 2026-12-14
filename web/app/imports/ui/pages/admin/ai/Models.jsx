@@ -99,17 +99,13 @@ function ModelDialog({ open, providers, onClose, onDone }) {
           <TextField label="Name shown" value={form.label} onChange={set('label')} placeholder="Muse Ember" />
           {listens ? (
             <>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>Turns speech into text for Listening to calls, and nothing else.</Typography>
+              <Typography variant="body2" color="text.secondary">Turns speech into text for Listening to calls, and nothing else.</Typography>
               <TextField label="Price ($ per minute heard)" value={form.perMinute} onChange={set('perMinute')} />
             </>
           ) : (
             <>
               <Box>
-                <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>What it can do</Typography>
+                <Typography variant="body2" color="text.secondary">What it can do</Typography>
                 {CAPS.map(([cap, text]) => <FormControlLabel key={cap} control={<Checkbox checked={Boolean(form.caps[cap])} onChange={(e) => setForm({ ...form, caps: { ...form.caps, [cap]: e.target.checked } })} />} label={text} />)}
               </Box>
               <Stack direction="row" spacing={2}>
@@ -134,7 +130,7 @@ function ModelDialog({ open, providers, onClose, onDone }) {
         <Button variant="contained" disabled={busy || !form.provider || !form.model.trim()} onClick={save}>Save model</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 export default function Models() {
@@ -171,11 +167,7 @@ export default function Models() {
   }
 
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!snap) return (
-    <Typography sx={{
-      color: "text.secondary"
-    }}>Reading models…</Typography>
-  );
+  if (!snap) return <Typography color="text.secondary">Reading models…</Typography>
   const providers = snap.providers.filter((p) => !p.aux && p.status !== 'archived')
   const labelOf = (id) => providers.find((p) => p.id === id)?.label || id
   const unpriced = unpricedIds(snap.warnings)
@@ -249,5 +241,5 @@ export default function Models() {
         }}
       />
     </Box>
-  );
+  )
 }

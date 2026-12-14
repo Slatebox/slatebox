@@ -68,9 +68,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
           justifyContent: "space-between",
           mb: 2
         }}>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography variant="body2" color="text.secondary">
           {result.current.reviewed
             ? 'The slate as saved now is signed off.'
             : list.length ? 'The slate changed since its last sign-off.' : 'No version of this slate is signed off yet.'}
@@ -102,9 +100,7 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
               <Typography sx={{
                 fontWeight: 650
               }}>{item.reviewer.name}</Typography>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>{when(item.reviewedAt)}</Typography>
+              <Typography variant="body2" color="text.secondary">{when(item.reviewedAt)}</Typography>
               <Chip size="small" label={`Revision ${item.revision}`} />
               {item.selfReview && (
                 <Tooltip title={selfReviewTooltip(item)}>
@@ -170,5 +166,5 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
         ))}
       </Stack>
     </Box>
-  );
+  )
 }

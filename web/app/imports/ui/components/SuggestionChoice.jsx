@@ -15,9 +15,7 @@ export default function SuggestionChoice({ shareId, actionId }) {
   const state = actionChoice(actions.find((action) => action.actionId === actionId))
   if (!state) return null
   if (state !== 'pending') return (
-    <Typography variant="body2" data-suggestion-choice={state} sx={{
-      color: "text.secondary"
-    }}>{CHOICE_WORDS[state]}</Typography>
+    <Typography variant="body2" data-suggestion-choice={state} color="text.secondary">{CHOICE_WORDS[state]}</Typography>
   );
   const choose = async (decision) => {
     setBusy(true)

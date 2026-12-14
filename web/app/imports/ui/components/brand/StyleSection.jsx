@@ -40,9 +40,7 @@ export function ColorChoice({ value = null, palette, onChange, label, allowAuto 
       </ButtonBase>
       <Popover open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}>
         <Box sx={{ p: 1.5, display: 'grid', gap: 1, maxWidth: 280 }}>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>{label}</Typography>
+          <Typography variant="caption" color="text.secondary">{label}</Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
             {swatches.map((s) => (
               <ButtonBase key={s.value} onClick={() => pick(s.value)} aria-label={s.name} title={s.name}
@@ -57,7 +55,7 @@ export function ColorChoice({ value = null, palette, onChange, label, allowAuto 
         </Box>
       </Popover>
     </>
-  );
+  )
 }
 
 function FontField({ label, family, size, isSet, onFamily, onSize, sample, disabled, id, unsetHint, setHint = null }) {
@@ -99,9 +97,7 @@ function FontField({ label, family, size, isSet, onFamily, onSize, sample, disab
           onChange={(e) => { const n = fontSize(e.target.value); if (n) onSize(n) }}
           sx={{ width: 92 }}
           slotProps={{
-            input: { endAdornment: <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>px</Typography> },
+            input: { endAdornment: <Typography variant="caption" color="text.secondary">px</Typography> },
             htmlInput: { min: MIN_FONT_SIZE, max: MAX_FONT_SIZE, 'aria-label': `${label} size in pixels` }
           }} />
       </Box>
@@ -114,7 +110,7 @@ function FontField({ label, family, size, isSet, onFamily, onSize, sample, disab
         {sample}
       </Box>
     </Box>
-  );
+  )
 }
 
 /** A small group heading inside the style card. */
@@ -231,9 +227,7 @@ export default function StyleSection({ preset, style, palette, onChange, disable
               <ToggleButton value="gradient">Soft gradient</ToggleButton>
             </ToggleButtonGroup>
             {kind !== 'none' && <ColorChoice label="Background color" value={bgHex} palette={palette} disabled={disabled || shading} onChange={(v) => setBackground(kind, v)} testId="background" />}
-            {shading && <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>Making the gradient…</Typography>}
+            {shading && <Typography variant="caption" color="text.secondary">Making the gradient…</Typography>}
           </Box>
         </Box>
         <Box sx={{ display: 'grid', gap: 1 }}>
@@ -248,5 +242,5 @@ export default function StyleSection({ preset, style, palette, onChange, disable
         </Box>
       </Group>
     </Box>
-  );
+  )
 }

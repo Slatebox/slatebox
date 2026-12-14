@@ -86,9 +86,7 @@ function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
             </Typography>
             <CopyValue label="Redirect URI" value={redirectUriFor(origin)} />
             {preset === 'entra' && (
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>
+              <Typography variant="body2" color="text.secondary">
                 Under Token configuration, add the optional claims email and xms_edov to the ID token. Without xms_edov, people sign in with their user principal name, which must be at a verified domain.
               </Typography>
             )}
@@ -116,7 +114,7 @@ function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
         <Button type="submit" variant="contained" disableElevation disabled={busy}>{busy ? 'Checking…' : 'Save'}</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 function Connection({ connection, view, act, onEdit, noun }) {
@@ -148,9 +146,7 @@ function Connection({ connection, view, act, onEdit, noun }) {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Box sx={{ mr: 'auto', minWidth: 0 }}>
           <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{connection.label}</Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="body2" color="text.secondary">
             {connection.managed ? 'The server\'s own sign-in (Keycloak), set by its administrator.' : `${connection.presetName}${connection.oidc ? ` · ${connection.oidc.issuer}` : ''}`}
           </Typography>
         </Box>
@@ -160,18 +156,14 @@ function Connection({ connection, view, act, onEdit, noun }) {
               slotProps={{
                 input: { 'aria-label': connection.enabled ? 'Turn off' : 'Turn on' }
               }} />
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>{connection.enabled ? 'On' : 'Off'}</Typography>
+            <Typography variant="body2" color="text.secondary">{connection.enabled ? 'On' : 'Off'}</Typography>
           </>
         )}
       </Box>
       {!connection.managed && (
         <>
           <Box sx={{ display: 'grid', gap: 0.75 }}>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>Give your identity provider:</Typography>
+            <Typography variant="body2" color="text.secondary">Give your identity provider:</Typography>
             {copyRows(connection).map((row) => <CopyValue key={row.label} label={row.label} value={row.value} />)}
           </Box>
           {canChange && (
@@ -189,7 +181,7 @@ function Connection({ connection, view, act, onEdit, noun }) {
         </>
       )}
     </Box>
-  );
+  )
 }
 
 export default function SsoConnectionsCard({ view, act, origin, noun }) {

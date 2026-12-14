@@ -70,9 +70,7 @@ export default function LibrarySlateView() {
         <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }}>
           <Button component={RouterLink} to={itemPagePath(slug)} startIcon={<ArrowBackIcon />} size="small" data-library-slate-back="">{LIVE_SLATE_WORDS.back}</Button>
           <Typography component="h1" variant="subtitle1" sx={{ fontWeight: 700, flex: '1 1 auto', minWidth: 0 }} noWrap>{item?.title || ''}</Typography>
-          {chip && <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>{chip}</Typography>}
+          {chip && <Typography variant="caption" color="text.secondary">{chip}</Typography>}
           <Typography
             variant="caption"
             sx={{
@@ -91,5 +89,5 @@ export default function LibrarySlateView() {
         </Box>
       </Box>
     </Portal>
-  );
+  )
 }

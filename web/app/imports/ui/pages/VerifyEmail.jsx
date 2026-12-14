@@ -153,5 +153,5 @@ export default function VerifyEmail() {
         )}
       </Box>
     </Container>
-  );
+  )
 }

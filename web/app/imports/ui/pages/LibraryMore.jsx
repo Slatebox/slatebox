@@ -87,12 +87,8 @@ export default function LibraryMore() {
         }}>{sourceLine(answer)}</Typography>}
       {problem && <Alert severity="warning" sx={{ mb: 2 }}>{problem}</Alert>}
       {!signedIn && <Alert severity="info" sx={{ mb: 2 }}>Sign in to copy items into this server.</Alert>}
-      {answer === null && <Typography sx={{
-        color: "text.secondary"
-      }}>Loading…</Typography>}
-      {answer && answer.items.length === 0 && <Typography sx={{
-        color: "text.secondary"
-      }}>Nothing matches.</Typography>}
+      {answer === null && <Typography color="text.secondary">Loading…</Typography>}
+      {answer && answer.items.length === 0 && <Typography color="text.secondary">Nothing matches.</Typography>}
       <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
         {(answer?.items || []).map((entry) => {
           const here = hereLine(entry)
@@ -105,13 +101,9 @@ export default function LibraryMore() {
               </Stack>
               <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>{entry.title}</Typography>
               {entry.summary && <Typography variant="body2">{entry.summary}</Typography>}
-              <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>{entry.author ? `By ${entry.author}. ` : ''}Version {entry.version}.</Typography>
+              <Typography variant="caption" color="text.secondary">{entry.author ? `By ${entry.author}. ` : ''}Version {entry.version}.</Typography>
               {here && <Typography variant="body2" color={entry.here.newer ? 'warning.main' : 'text.secondary'} data-more-here="">{here}</Typography>}
-              {needsCloud && <Typography variant="body2" data-more-sign-in={entry.id} sx={{
-                color: "text.secondary"
-              }}>{needsCloud} {CLOUD_SIGN_IN_HOW}</Typography>}
+              {needsCloud && <Typography variant="body2" data-more-sign-in={entry.id} color="text.secondary">{needsCloud} {CLOUD_SIGN_IN_HOW}</Typography>}
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
                 <Button variant="contained" size="small" disabled={!signedIn || Boolean(busy) || Boolean(needsCloud)} onClick={() => copy(entry)} data-more-copy={entry.id}>
                   {busy === entry.id ? 'Copying…' : entry.here?.newer ? 'Copy the new version' : 'Copy into my install'}
@@ -119,10 +111,10 @@ export default function LibraryMore() {
                 {entry.here && <Button size="small" component={RouterLink} to={`/library/${entry.here.itemId}`}>See the copy here</Button>}
               </Box>
             </Box>
-          );
+          )
         })}
       </Box>
       {answer?.next && <Box sx={{ mt: 2 }}><Button variant="outlined" onClick={more} data-more-next="">Show more</Button></Box>}
     </AppPage>
-  );
+  )
 }

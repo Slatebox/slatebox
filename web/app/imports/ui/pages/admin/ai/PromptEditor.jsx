@@ -69,11 +69,7 @@ function BodyEditor({ value, onChange, undeclared }) {
 
 function Variables({ code, body, wrap, onWrap }) {
   const names = Object.keys(code)
-  if (!names.length) return (
-    <Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>This prompt takes no values.</Typography>
-  );
+  if (!names.length) return <Typography variant="body2" color="text.secondary">This prompt takes no values.</Typography>
   return (
     <Table size="small" aria-label="Values this prompt is given">
       <TableHead>
@@ -101,11 +97,11 @@ function Variables({ code, body, wrap, onWrap }) {
                 ) : 'As it is'}
               </TableCell>
             </TableRow>
-          );
+          )
         })}
       </TableBody>
     </Table>
-  );
+  )
 }
 
 function Lint({ lint, error }) {
@@ -115,11 +111,9 @@ function Lint({ lint, error }) {
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
       {lint?.blocking?.length > 0 && <Alert severity="error" sx={{ mb: 1 }}>{lint.blocking.map((t) => <div key={t}>{t}</div>)}</Alert>}
       {lint?.warnings?.length > 0 && <Alert severity="info" sx={{ mb: 1 }}>{lint.warnings.map((t) => <div key={t}>{t}</div>)}</Alert>}
-      {lint && !lint.blocking?.length && !error && <Typography variant="caption" sx={{
-        color: "success.main"
-      }}>No lint problems.</Typography>}
+      {lint && !lint.blocking?.length && !error && <Typography variant="caption" color="success.main">No lint problems.</Typography>}
     </Box>
-  );
+  )
 }
 
 function EvalResults({ evalRun }) {
@@ -135,7 +129,7 @@ function EvalResults({ evalRun }) {
         </Typography>
       ))}
     </Box>
-  );
+  )
 }
 
 // Publish a draft, or serve a version that was live before again (rollback): both run the lint and
@@ -187,7 +181,7 @@ function PublishDialog({ prompt, row, rollback = false, onClose, onDone }) {
         <Button variant="contained" disabled={busy || !reason.trim()} onClick={go}>{busy ? 'Running checks…' : rollback ? (anyway ? 'Serve it anyway' : 'Run checks and serve it again') : anyway ? 'Publish anyway' : 'Run checks and publish'}</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 export default function PromptEditor({ id, titles, onClose, onChanged }) {
@@ -262,9 +256,7 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth aria-labelledby="prompt-editor-title" data-testid="prompt-editor">
       <DialogTitle id="prompt-editor-title">
         {prompt.title}
-        <Typography component="div" variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography component="div" variant="body2" color="text.secondary">
           {prompt.surfaceTitle} · {KIND_LABELS[prompt.kind] || prompt.kind} · <Box component="span" sx={mono}>{prompt.id}</Box> · Served now: {sourceText(prompt.live)}
         </Typography>
       </DialogTitle>
@@ -335,9 +327,7 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2">{v.origin === 'ai-proposal' ? 'Suggested by an agent' : 'An administrator'}</Typography>
-                      <Typography variant="caption" sx={{
-                        color: "text.secondary"
-                      }}>{when(v.createdAt)}</Typography>
+                      <Typography variant="caption" color="text.secondary">{when(v.createdAt)}</Typography>
                     </TableCell>
                     <TableCell>{v.evalRun ? `${v.evalRun.passed} passed, ${v.evalRun.failed} failed${v.evalRun.overridden ? ' (published anyway)' : ''}` : '—'}</TableCell>
                     <TableCell align="right">
@@ -346,7 +336,7 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
                       {!live && v.status !== 'draft' && <Button size="small" onClick={() => setServing(v)}>Serve this again…</Button>}
                     </TableCell>
                   </TableRow>
-                );
+                )
               })}
               <TableRow data-testid="prompt-version-0">
                 <TableCell>Version 0</TableCell>
@@ -397,5 +387,5 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
         }}
       />
     </Dialog>
-  );
+  )
 }

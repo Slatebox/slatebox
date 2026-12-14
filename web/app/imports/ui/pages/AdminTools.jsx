@@ -199,5 +199,5 @@ export default function AdminTools() {
         )}
       </Grid>
     </AppPage>
-  );
+  )
 }

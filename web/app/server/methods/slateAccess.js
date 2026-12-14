@@ -32,7 +32,7 @@ async function linkOwnerFor(slateId, userId) {
 
 method[CONSTANTS.methods.slateAccess.get] = async (opts) => {
   const user = await Meteor.userAsync()
-  if (user && (await linkOwnerFor(opts?.id, user._id))) {
+  if (user && await linkOwnerFor(opts?.id, user._id)) {
     const access = await SlateAccess.find({ slateId: opts.id }).fetchAsync()
     return access
   }
@@ -75,7 +75,7 @@ async function refuseSharing(slateId, userId, kind) {
 async function sharingRefusalFor(slateId, userId, kind) {
   const board = await Slates.findOneAsync({ _id: slateId }, { fields: { _id: 1, projectId: 1 } })
   const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { classroom: 1 } })
-  return sharingRefusal({ user, board, inArchive: Boolean(board?.projectId) && (await slateInArchive(board)), kind });
+  return sharingRefusal({ user, board, inArchive: Boolean(board?.projectId) && await slateInArchive(board), kind })
 }
 
 async function changeSharing(slateId, userId, change) {
@@ -105,7 +105,7 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
   if (!initialize && type !== 'private') await refuseSharing(slateId, this.userId, type === 'public' ? 'publish' : 'publicLink')
   // The panel's first-open setup writes a link row (and hands back its key) for a slate already unlisted or public:
   // where the sharing rule refuses this person, it does nothing and hands back nothing, so no key reaches them.
-  if (initialize && type !== 'private' && (await sharingRefusalFor(slateId, this.userId, type === 'public' ? 'publish' : 'publicLink'))) return undefined
+  if (initialize && type !== 'private' && await sharingRefusalFor(slateId, this.userId, type === 'public' ? 'publish' : 'publicLink')) return undefined
   let link = null
   await changeSharing(slateId, ownerId, async store => {
     link = await configureGeneralLink(store, { type, permission, initialize, generateKey: () => Random.id(8) })
@@ -129,7 +129,7 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
     const account = await users.findOne({ _id: ownerId }, { projection: { orgId: 1 }, session })
     const orgId = account?.orgId
     if (!orgId || (board.orgId && board.orgId !== orgId) ||
-        !(await users.findOne(withMembers(orgId, { _id: memberId }), { projection: { _id: 1 }, session }))) {
+        !await users.findOne(withMembers(orgId, { _id: memberId }), { projection: { _id: 1 }, session })) {
       throw new Meteor.Error('unavailable', 'Choose a member of your team.')
     }
     const identity = { slateId, type: 'private', userId: memberId }

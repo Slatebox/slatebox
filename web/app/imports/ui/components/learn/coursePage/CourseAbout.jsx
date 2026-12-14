@@ -62,9 +62,7 @@ export default function CourseAbout({ item, version, content, script, look }) {
             {preReads.map((r) => (
               <Typography component="li" key={r.slug} sx={{ fontFamily: fonts.text, fontSize: 17 }}>
                 <Link href={`/library/${encodeURIComponent(r.slug)}`}>{r.title}</Link>
-                <Typography component="span" variant="body2" sx={{
-                  color: "text.secondary"
-                }}>{` (${PRE_READ_WORDS[r.kind] || 'Library'})`}</Typography>
+                <Typography component="span" variant="body2" color="text.secondary">{` (${PRE_READ_WORDS[r.kind] || 'Library'})`}</Typography>
               </Typography>
             ))}
           </Box>
@@ -84,9 +82,7 @@ export default function CourseAbout({ item, version, content, script, look }) {
               <Box component="li" key={a.url} sx={{ borderLeft: 3, borderColor: 'divider', pl: 2 }}>
                 <Typography variant="overline" component="p" sx={{ lineHeight: 1.6, color: 'text.secondary' }}>{[ARTIFACT_WORDS[a.type] || 'Source', a.date, a.venue].filter(Boolean).join(' · ')}</Typography>
                 <Link href={a.url} target="_blank" rel="noopener noreferrer" sx={{ fontFamily: fonts.display, fontWeight: 600, fontSize: 18 }}>{a.title}</Link>
-                {(a.authors || a.org) && <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>{a.authors || a.org}</Typography>}
+                {(a.authors || a.org) && <Typography variant="body2" color="text.secondary">{a.authors || a.org}</Typography>}
               </Box>
             ))}
           </Box>
@@ -129,5 +125,5 @@ export default function CourseAbout({ item, version, content, script, look }) {
         <dt>License</dt><dd data-library-license="">{licenseLine(item)}</dd>
       </Box>
     </Box>
-  );
+  )
 }

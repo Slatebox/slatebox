@@ -39,14 +39,12 @@ export default function PreviewShown({ preview, githubUrl = null }) {
                 <Typography noWrap sx={{
                   fontWeight: 650
                 }}>{s.name}</Typography>
-                <Typography variant="caption" sx={{
-                  color: "text.secondary"
-                }}>{previewCaption(s)}</Typography>
+                <Typography variant="caption" color="text.secondary">{previewCaption(s)}</Typography>
               </Box>
             ))}
           </Box>
         )}
       {(preview.wouldWrite || []).map((w) => <Typography key={`${w.kind}:${w.target}`} variant="body2">{w.kind === 'github.pull_request' ? 'Would open a pull request: ' : 'Would post: '}“{w.text}”</Typography>)}
     </Box>
-  );
+  )
 }

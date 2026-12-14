@@ -48,9 +48,7 @@ export default function Where({ view, busy, set, compact = false }) {
               {!existing && <MenuItem value={NEW}>A new project</MenuItem>}
               {(projects || []).map((p) => <MenuItem key={p.projectId} value={p.projectId}>{p.name}</MenuItem>)}
             </TextField>
-            {existing && projects !== null && !projects.length && <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>It lists a project&apos;s slates, and you edit no project yet. Make a project first, then come back.</Typography>}
+            {existing && projects !== null && !projects.length && <Typography variant="body2" color="text.secondary">It lists a project&apos;s slates, and you edit no project yet. Make a project first, then come back.</Typography>}
             {choice === NEW && <TextField label="Name of the new project" value={name} placeholder={view.recipe?.install?.projectName || ''} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 80 } }} />}
             <StepActions>
               {compact && <Button onClick={() => setOpen(false)} disabled={Boolean(busy)}>Keep it as it was</Button>}
@@ -59,5 +57,5 @@ export default function Where({ view, busy, set, compact = false }) {
           </>
         )}
     </Box>
-  );
+  )
 }

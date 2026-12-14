@@ -148,5 +148,5 @@ export default function TeamAddressesAdmin() {
         <FinePrint>Abuse reports arrive at abuse@slatebox.com. A suspension keeps the name, so it cannot be claimed again meanwhile.</FinePrint>
       </AccountSection>
     </AccountPanel>
-  );
+  )
 }

@@ -59,5 +59,5 @@ export default function IntegrationSheet({ tile: current, open, phone, logo: cur
         {children}
       </Box>
     </Drawer>
-  );
+  )
 }

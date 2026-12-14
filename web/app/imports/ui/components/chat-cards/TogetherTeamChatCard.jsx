@@ -26,14 +26,10 @@ export default function TogetherTeamChatCard({ intent, shareId, onSettled }) {
     return () => { live = false }
   }, [shareId, focus])
   if (words) return (
-    <Typography variant="body2" role="status" sx={{
-      color: "text.secondary"
-    }}>{words}</Typography>
+    <Typography variant="body2" role="status" color="text.secondary">{words}</Typography>
   );
   if (!data) return (
-    <Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>Checking who is here…</Typography>
+    <Typography variant="body2" color="text.secondary">Checking who is here…</Typography>
   );
   return <TogetherTeamCard shareId={shareId} data={data} focus={focus} onSettled={onSettled} elevation={0} />
 }

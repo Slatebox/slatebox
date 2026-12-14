@@ -62,9 +62,7 @@ export default function LinkProtection({ shareId, grant, busy }) {
         <Button variant="outlined" disabled={off || !day || day < today || day > latest} onClick={() => save({ expiresAt: endOfDay(day) }, `The link stops working after ${day}.`)}>Set end date</Button>
         {guard?.expiresAt && <Button disabled={off} onClick={() => save({ expiresAt: null }, 'End date removed.')}>Remove end date</Button>}
       </Box>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         {guard?.password ? 'People with the link enter the password first. ' : ''}
         {ended ? 'This link has ended: it opens for nobody until you set a new date or remove it.'
           : guard?.expiresAt ? `The link stops working after ${dateField(guard.expiresAt)}.` : ''}

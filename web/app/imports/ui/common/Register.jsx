@@ -448,9 +448,7 @@ export default function Register({ user = null }) {
               <CloseIcon fontSize="small" />
             </IconButton>
           </Stack>
-          <Typography variant="body2" data-verify-address={emailAddress} sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="body2" data-verify-address={emailAddress} color="text.secondary">
             {verifyLede}
           </Typography>
           <Box component="form" onSubmit={invokeRegistration} noValidate sx={{ mt: 1.5 }}>
@@ -500,7 +498,7 @@ export default function Register({ user = null }) {
           </Box>
         </Paper>
       </Slide>
-    );
+    )
   }
 
   return (
@@ -548,9 +546,7 @@ export default function Register({ user = null }) {
               minHeight: '60vh'
             }}>
             <CircularProgress color="primary" />
-            <Typography sx={{
-              color: "text.secondary"
-            }}>
+            <Typography color="text.secondary">
               Preparing your workspace…
             </Typography>
           </Stack>
@@ -713,9 +709,7 @@ export default function Register({ user = null }) {
                     mt: 3
                   }}>
                   <CircularProgress size={20} color="secondary" />
-                  <Typography variant="body2" sx={{
-                    color: "text.secondary"
-                  }}>
+                  <Typography variant="body2" color="text.secondary">
                     Check your inbox. This window will close after verification.
                   </Typography>
                 </Stack>
@@ -725,6 +719,6 @@ export default function Register({ user = null }) {
         )}
       </Container>
     </Dialog>
-  );
+  )
 }
 

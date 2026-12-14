@@ -84,9 +84,7 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
       <DialogTitle id="publish-library-title">{existing?.status === 'published' ? `Send an update of this ${what}` : `Publish this ${what} to the library`}</DialogTitle>
       <DialogContent>
         <Box component="form" onSubmit={(event) => { event.preventDefault(); submit() }} sx={{ display: 'grid', gap: 2, pt: 1 }}>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="body2" color="text.secondary">
             An administrator reviews everything before it is public. People can then open a copy of your {what} and change it as their own.
           </Typography>
           {previewSlate && <LibraryPreview content={{ kind: kind === 'infographic' ? 'infographic' : 'slate', slate: previewSlate }} title={fields.title} height={phone ? 140 : 180} />}
@@ -140,9 +138,7 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
               htmlInput: { maxLength: 80, 'data-credit-name': '' },
               inputLabel: { shrink: true }
             }} />}
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>{publishLineFor(kind)}</Typography>
+          <Typography variant="caption" color="text.secondary">{publishLineFor(kind)}</Typography>
           {problem && <Alert severity="error" role="alert">{problem}</Alert>}
         </Box>
       </DialogContent>
@@ -153,5 +149,5 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
         </Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }

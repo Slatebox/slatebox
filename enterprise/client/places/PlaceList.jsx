@@ -64,12 +64,12 @@ export default function PlaceList({ place, entries = [], hidden = 0, busy = fals
                 </IconButton>
               )}
             </Box>
-          );
+          )
         })}
       </Box>
       {hidden > 0 && (
         <Button size="small" color="secondary" startIcon={<VisibilityOutlined fontSize="small" />} onClick={onShowHidden} data-place-show-hidden="">{showHiddenLabel(hidden)}</Button>
       )}
     </Box>
-  );
+  )
 }

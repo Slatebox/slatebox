@@ -27,13 +27,11 @@ function Line({ s, action }) {
     <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 40, flexWrap: 'wrap' }} data-place-suggestion={s.key} data-place-suggestion-state={s.state}>
       <Box sx={{ flex: '1 1 160px', ...rowText }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.where}</Typography>
-        <Typography variant="caption" component="div" sx={{
-          color: "text.secondary"
-        }}>{s.toolTitle}</Typography>
+        <Typography variant="caption" component="div" color="text.secondary">{s.toolTitle}</Typography>
       </Box>
       {action}
     </Box>
-  );
+  )
 }
 
 export default function PlaceSuggestionsCard({ server, busy = false, settings = false, note = '', onKeep, onNotNow, onRemove, onKeepAgain }) {
@@ -80,9 +78,7 @@ export default function PlaceSuggestionsCard({ server, busy = false, settings = 
                   label={(
                     <Box sx={{ pt: 0.5, ...rowText }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.where}</Typography>
-                      <Typography variant="caption" component="div" sx={{
-                        color: "text.secondary"
-                      }}>{s.toolTitle}</Typography>
+                      <Typography variant="caption" component="div" color="text.secondary">{s.toolTitle}</Typography>
                     </Box>
                   )} />
               </Box>
@@ -125,5 +121,5 @@ export default function PlaceSuggestionsCard({ server, busy = false, settings = 
       )}
       {note && <Typography role="status" variant="body2" data-place-suggestions-note="">{note}</Typography>}
     </Box>
-  );
+  )
 }

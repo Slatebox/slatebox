@@ -32,10 +32,8 @@ export default function TeamRecipes() {
   return (
     <Box data-team-recipes="" sx={{ display: 'grid', gap: 0.5 }}>
       <FormControlLabel control={<Switch checked={allowed} onChange={(e) => change(e.target.checked)} />} label="Allow recipes for this team" />
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Recipes are agents people attach to projects to keep slates up to date from their tools. Off stops them on every team project.</Typography>
+      <Typography variant="body2" color="text.secondary">Recipes are agents people attach to projects to keep slates up to date from their tools. Off stops them on every team project.</Typography>
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
     </Box>
-  );
+  )
 }

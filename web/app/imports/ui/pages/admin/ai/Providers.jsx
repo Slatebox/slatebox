@@ -86,9 +86,7 @@ function AddProvider({ open, presets, onClose, onDone }) {
           <VendorLinks links={modelKeyLinks(form.preset)} vendor={form.preset} />
           {(preset.models || []).length > 0 && (
             <Box>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>Models to add</Typography>
+              <Typography variant="body2" color="text.secondary">Models to add</Typography>
               {preset.models.map((m) => (
                 <FormControlLabel key={m.model} control={<Checkbox checked={form.models.includes(m.model)} onChange={() => toggleModel(m.model)} />}
                   label={<span>{m.label} <span style={mono}>{m.model}</span> · {priceText(m)}</span>} />
@@ -103,7 +101,7 @@ function AddProvider({ open, presets, onClose, onDone }) {
         <Button variant="contained" disabled={busy || (other && (!form.baseUrl.trim() || !form.id.trim()))} onClick={save}>Save</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 // Add a key (a provider with none), or replace the active one ("cycle"): paste, test, switch. The
@@ -205,16 +203,10 @@ function KeyRow({ k, tested, onTest, onActivate, onRevoke, onDelete }) {
         }}>
         <Chip size="small" color={k.status === 'active' ? 'success' : 'default'} label={keyStatusText(k)} />
         <Typography component="span" sx={mono}>{k.keyFingerprint}</Typography>
-        <Typography component="span" variant="body2" sx={{
-          color: "text.secondary"
-        }}>{keyAddedText(k)}</Typography>
-        {!revoked && <Typography component="span" variant="body2" sx={{
-          color: "text.secondary"
-        }}>· {lastUsedText(k)}</Typography>}
+        <Typography component="span" variant="body2" color="text.secondary">{keyAddedText(k)}</Typography>
+        {!revoked && <Typography component="span" variant="body2" color="text.secondary">· {lastUsedText(k)}</Typography>}
       </Box>
-      {!revoked && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{lastTestText(k)}</Typography>}
+      {!revoked && <Typography variant="body2" color="text.secondary">{lastTestText(k)}</Typography>}
       {tested && <Alert severity={tested.ok ? 'success' : 'warning'} sx={{ mt: 1, py: 0 }}>{tested.text}</Alert>}
       <Stack
         direction="row"
@@ -229,7 +221,7 @@ function KeyRow({ k, tested, onTest, onActivate, onRevoke, onDelete }) {
         {k.status !== 'active' && <Button size="small" onClick={() => onDelete(k)}>Delete…</Button>}
       </Stack>
     </Box>
-  );
+  )
 }
 
 export default function Providers() {
@@ -292,11 +284,7 @@ export default function Providers() {
   }
 
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!snap) return (
-    <Typography sx={{
-      color: "text.secondary"
-    }}>Reading providers…</Typography>
-  );
+  if (!snap) return <Typography color="text.secondary">Reading providers…</Typography>
   const labelOf = (id) => snap.providers.find((p) => p.id === id)?.label || id
   const imports = (snap.health || []).filter((h) => h.kind === 'keys-import')
   const leftovers = (snap.health || []).filter((h) => h.kind === 'keys-settings')
@@ -318,9 +306,7 @@ export default function Providers() {
             flexWrap: "wrap"
           }}>
           <Typography variant="subtitle1" component="h3">{p.label}</Typography>
-          <Typography component="span" variant="caption" sx={{
-            color: "text.secondary"
-          }}>{providerSubtitle(p)}</Typography>
+          <Typography component="span" variant="caption" color="text.secondary">{providerSubtitle(p)}</Typography>
         </Box>
         {!active && <Typography
           variant="body2"
@@ -344,7 +330,7 @@ export default function Providers() {
           {!p.aux && <Button size="small" color="error" onClick={() => setConfirming({ kind: 'archive', provider: p })}>Archive…</Button>}
         </Stack>
       </Paper>
-    );
+    )
   }
 
   return (
@@ -401,5 +387,5 @@ export default function Providers() {
         }}
       />
     </Box>
-  );
+  )
 }

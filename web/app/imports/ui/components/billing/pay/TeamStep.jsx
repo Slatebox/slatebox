@@ -63,5 +63,5 @@ export default function TeamStep({ onMade, onClose }) {
         </Box>
       </SheetFooter>
     </Box>
-  );
+  )
 }

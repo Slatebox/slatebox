@@ -37,7 +37,7 @@ const utils = {
   extractIdFromWebsocketUrl(url) {
     return url
       ? url.split('/sockjs/')[1].replace('/websocket', '').replace(/\//gi, '-')
-      : null;
+      : null
   },
   ddpHost() {
     if (Meteor.settings.public.env === 'prod') {
@@ -60,7 +60,7 @@ const utils = {
       .replace(/'/gi, '')
       .replace(/\&/gi, '')
       .replace(/--/gi, '-')
-      .toLowerCase();
+      .toLowerCase()
   },
   // getApplicationRoot() {
   //   const meteorRoot = fs.realpathSync(`${process.cwd()}/../`)

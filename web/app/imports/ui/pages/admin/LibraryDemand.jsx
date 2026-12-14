@@ -51,9 +51,7 @@ export default function LibraryDemand() {
       </Box>
       {error && <Alert severity="error">{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={160} />}
-      {data && rows.length === 0 && <Typography sx={{
-        color: "text.secondary"
-      }}>Nobody has opened a library item in the last 14 days.</Typography>}
+      {data && rows.length === 0 && <Typography color="text.secondary">Nobody has opened a library item in the last 14 days.</Typography>}
       {rows.length > 0 && (
         <Box sx={{ overflowX: 'auto' }}>
           <Box component="table" sx={tableSx} aria-label="Library demand, last 14 days">
@@ -65,9 +63,7 @@ export default function LibraryDemand() {
                 <tr key={row.itemId} data-demand-row={row.itemId}>
                   <td>
                     {row.slug ? <Link component={RouterLink} to={`/library/${row.slug}`}>{row.title}</Link> : row.title}
-                    <Typography component="span" variant="body2" sx={{
-                      color: "text.secondary"
-                    }}> · {demandKindLabel(row.kind)}</Typography>
+                    <Typography component="span" variant="body2" color="text.secondary"> · {demandKindLabel(row.kind)}</Typography>
                   </td>
                   <td>{num(row.views)}</td>
                   <td>{num(row.plays)}</td>
@@ -94,5 +90,5 @@ export default function LibraryDemand() {
       )}
       <FinePrint>{DEMAND_FINE}</FinePrint>
     </Box>
-  );
+  )
 }

@@ -298,5 +298,5 @@ export default function Title({
         )}
       </Grid>
     </Box>
-  );
+  )
 }

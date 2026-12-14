@@ -85,14 +85,14 @@ function asMeteorError(error) {
   return new Meteor.Error('shape_unavailable', 'Could not draw that shape. Try describing it more simply.')
 }
 
-const call = (fn) => (async function shapeMethod(...args) {
+const call = (fn) => async function shapeMethod(...args) {
   this.unblock?.()
   try {
     return await fn(...args)
   } catch (error) {
     throw asMeteorError(error)
   }
-})
+}
 
 Meteor.methods({
   'shapes.generate': call(async (input) => {

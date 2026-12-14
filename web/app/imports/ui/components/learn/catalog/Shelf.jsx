@@ -15,9 +15,7 @@ export default function Shelf({ id, title, line = '', courses = [], onSeeAll = n
       <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 2, mb: 1.5 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="h5" component="h2" id={headingId} sx={{ fontSize: '1.3rem' }}>{title}</Typography>
-          {line && <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{line}</Typography>}
+          {line && <Typography variant="body2" color="text.secondary">{line}</Typography>}
         </Box>
         {onSeeAll && <Button size="small" onClick={onSeeAll} data-course-shelf-all={id} aria-label={`See all: ${title}`}>See all</Button>}
       </Box>
@@ -27,5 +25,5 @@ export default function Shelf({ id, title, line = '', courses = [], onSeeAll = n
         ))}
       </Box>
     </Box>
-  );
+  )
 }

@@ -250,5 +250,5 @@ export default function Library() {
       <Snackbar open={Boolean(added)} onClose={() => setAdded(null)} autoHideDuration={8000} message={added?.words}
         action={added ? <Button color="inherit" size="small" onClick={() => navigate(`/canvas/${added.shareId}`)}>Open</Button> : null} />
     </AppPage>
-  );
+  )
 }

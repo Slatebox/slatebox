@@ -71,5 +71,5 @@ export default function CourseCard({ course, width = null, headingLevel = 'h3', 
         </Box>
       </CardActionArea>
     </Card>
-  );
+  )
 }

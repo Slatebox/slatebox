@@ -164,7 +164,7 @@ export default function ExportUpload({ settings = null, setSource, onKept, annou
                 <Button size="small" onClick={() => skip(fact)} aria-label={`Skip: ${words}`}>Skip</Button>
                 {fact.error && <Alert severity="warning" role="alert" sx={{ flexBasis: '100%' }}>{fact.error}</Alert>}
               </Box>
-            );
+            )
           })}
         </Box>
       )}
@@ -181,5 +181,5 @@ export default function ExportUpload({ settings = null, setSource, onKept, annou
         </Box>
       )}
     </Box>
-  );
+  )
 }

@@ -59,7 +59,7 @@ function ColorRow({ color, onChange, onRemove, disabled }) {
         </TextField>
       </Box>
     </Box>
-  );
+  )
 }
 
 export function Suggestions({ colors, onAdd, onDismiss }) {
@@ -69,9 +69,7 @@ export function Suggestions({ colors, onAdd, onDismiss }) {
   return (
     <Box data-brand-suggestions="" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: 1.5, display: 'grid', gap: 1 }}>
       <Typography variant="body2" sx={{ fontWeight: 650 }}>From your logo</Typography>
-      {!colors.length && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>No new colors: the kit already has the ones in your logo.</Typography>}
+      {!colors.length && <Typography variant="body2" color="text.secondary">No new colors: the kit already has the ones in your logo.</Typography>}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
         {colors.map((c, i) => (
           <Box component="label" key={c.value} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pr: 1, borderRadius: '999px', border: '1px solid', borderColor: 'divider', cursor: 'pointer' }}>
@@ -80,9 +78,7 @@ export function Suggestions({ colors, onAdd, onDismiss }) {
             }} />
             <Box component="span" aria-hidden sx={{ width: 18, height: 18, borderRadius: '50%', bgcolor: c.value, border: '1px solid rgba(0,0,0,.18)' }} />
             <Typography variant="body2">{c.name}</Typography>
-            {c.role && <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{ROLES.find((r) => r.key === c.role)?.name}</Typography>}
+            {c.role && <Typography variant="caption" color="text.secondary">{ROLES.find((r) => r.key === c.role)?.name}</Typography>}
           </Box>
         ))}
       </Box>
@@ -95,7 +91,7 @@ export function Suggestions({ colors, onAdd, onDismiss }) {
         <Button size="small" onClick={onDismiss} data-brand-suggestions-dismiss="">{colors.length ? 'Not now' : 'OK'}</Button>
       </Box>
     </Box>
-  );
+  )
 }
 
 export default function ColorsSection({ palette, onAdd, onChange, onRemove, disabled, pull, applyOffer = null }) {
@@ -107,9 +103,7 @@ export default function ColorsSection({ palette, onAdd, onChange, onRemove, disa
   return (
     <Box sx={{ display: 'grid', gap: 1.25 }}>
       {!palette.length && (
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>No colors yet. Add your brand colors, or pull them from your logo.</Typography>
+        <Typography variant="body2" color="text.secondary">No colors yet. Add your brand colors, or pull them from your logo.</Typography>
       )}
       {palette.length > 0 && (
         <Box sx={{ display: { xs: 'none', sm: 'grid' }, gridTemplateColumns: '44px minmax(0,1.3fr) 110px 128px 34px', gap: 1, color: 'text.secondary' }}>
@@ -128,9 +122,7 @@ export default function ColorsSection({ palette, onAdd, onChange, onRemove, disa
       {applyOffer && !disabled && (
         <Box role="status" data-brand-apply-offer="" sx={(t) => ({ borderRadius: '10px', p: 1.5, display: 'grid', gap: 1, bgcolor: '#eef4ea', ...t.applyStyles('dark', { bgcolor: '#2c4a33' }) })}>
           <Typography variant="body2" sx={{ fontWeight: 650 }}>{applyOffer.title}</Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="body2" color="text.secondary">
             Apply them to your slate style: new notes in your primary color, Ask Slatebox&apos;s notes in your accent, the background in your neutral, and the presentation bar in your primary. You can undo it.
           </Typography>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -149,11 +141,9 @@ export default function ColorsSection({ palette, onAdd, onChange, onRemove, disa
           )}
         </Box>
       )}
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="caption" color="text.secondary">
         Roles: {ROLES.map((r) => `${r.name.toLowerCase()} for ${r.hint.toLowerCase()}`).join('; ')}. One color per role.
       </Typography>
     </Box>
-  );
+  )
 }

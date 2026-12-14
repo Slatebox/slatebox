@@ -27,9 +27,7 @@ export default function ClassesCard() {
     <Box component="section" aria-label="Your classes" data-chat-card="classes"
       sx={{ mt: 0.5, p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1, maxWidth: 440, minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere' }}>
       {error && <Typography variant="body2" role="alert" data-chat-card-error="">{error}</Typography>}
-      {!error && !view && <Typography variant="body2" data-chat-card-loading="" sx={{
-        color: "text.secondary"
-      }}>Reading your classes…</Typography>}
+      {!error && !view && <Typography variant="body2" data-chat-card-loading="" color="text.secondary">Reading your classes…</Typography>}
       {!error && view && <Typography variant="body2" sx={{ fontWeight: 600 }}>{classesReply(view)}</Typography>}
       {classes.length > 0 && <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 0.25 }}>
         {classes.slice(0, SHOWN).map((c) => <Box component="li" key={c.classId} data-classes-card-class={c.classId}>
@@ -37,13 +35,11 @@ export default function ClassesCard() {
             {classCardLine(c)}
           </Typography>
         </Box>)}
-        {classes.length > SHOWN && <Typography component="li" variant="body2" sx={{
-          color: "text.secondary"
-        }}>{`and ${classes.length - SHOWN} more`}</Typography>}
+        {classes.length > SHOWN && <Typography component="li" variant="body2" color="text.secondary">{`and ${classes.length - SHOWN} more`}</Typography>}
       </Box>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         <Button size="small" variant="outlined" component={Link} to={CLASSES_PATH} data-classes-card-open="">Open Classes</Button>
       </Box>
     </Box>
-  );
+  )
 }

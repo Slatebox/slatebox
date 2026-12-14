@@ -142,9 +142,7 @@ export default function Trash() {
               sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>
               <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
                 <Typography sx={{ fontWeight: 600 }} noWrap>{row.name}</Typography>
-                <Typography variant="body2" sx={{
-                  color: "text.secondary"
-                }}>
+                <Typography variant="body2" color="text.secondary">
                   Deleted {day(row.deletedAt)} · removed on {day(row.purgeAt)}{row.yours ? '' : ' · in a project you own'}
                 </Typography>
               </Box>
@@ -155,5 +153,5 @@ export default function Trash() {
         </Box>
       )}
     </AppPage>
-  );
+  )
 }

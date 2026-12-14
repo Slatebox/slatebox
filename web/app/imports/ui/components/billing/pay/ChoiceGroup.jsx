@@ -41,8 +41,8 @@ export default function ChoiceGroup({ label, value, onChange, options, columns, 
             />
             {o.render}
           </Box>
-        );
+        )
       })}
     </RadioGroup>
-  );
+  )
 }

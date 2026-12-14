@@ -100,9 +100,7 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
       <Typography id="training-evidence" component="h4" sx={{
         fontWeight: 650
       }}>{W.title}</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{W.intro}</Typography>
+      <Typography variant="body2" color="text.secondary">{W.intro}</Typography>
       {message && <Alert severity="warning">{message}</Alert>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField select size="small" label={W.course} value={projectId} onChange={(e) => setProjectId(e.target.value)} sx={{ minWidth: 220 }}>
@@ -132,16 +130,12 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
           <Box><Button variant="outlined" size="small" disabled={busy || !exercise} onClick={signOff} data-training-evidence-sign="">{W.sign}</Button></Box>
         </Box>
       )}
-      {reports.length === 0 ? <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{W.none}</Typography> : reports.map((r) => (
+      {reports.length === 0 ? <Typography variant="body2" color="text.secondary">{W.none}</Typography> : reports.map((r) => (
         <Box key={r.reportId} data-training-evidence-report={r.reportId} sx={(theme) => ({ display: 'grid', gap: 0.5, p: 1.25, border: `1px solid ${theme.palette.divider}`, borderRadius: 1.5 })}>
           <Typography variant="body2" sx={{
             fontWeight: 600
           }}>{r.kind === 'exercise' ? 'After-action report' : 'Training evidence'}: {r.title}</Typography>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="caption" color="text.secondary">
             {r.kind === 'exercise'
               ? `${r.summary.participants} took part, ${r.summary.credited} credited, ${r.summary.findings} findings, ${r.summary.actionItems} action items`
               : `${when(r.summary.from)} to ${when(r.summary.to)}: ${r.summary.completed} completed, ${r.summary.notCompleted} not yet`}
@@ -156,5 +150,5 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
         </Box>
       ))}
     </Box>
-  );
+  )
 }

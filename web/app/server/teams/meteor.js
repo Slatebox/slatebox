@@ -13,7 +13,7 @@ import { TEAM_MEMBERSHIPS_001, addTeamMemberships } from '../migrations/team-mem
 
 const names = CONSTANTS.methods.teams
 
-const run = (fn) => (async function call(...args) {
+const run = (fn) => async function call(...args) {
   if (!this.userId) throw new Meteor.Error('not-signed-in', 'Sign in first.')
   try {
     return await fn.call(this, ...args)
@@ -21,7 +21,7 @@ const run = (fn) => (async function call(...args) {
     if (error instanceof TeamError) throw new Meteor.Error(error.code, error.message)
     throw error
   }
-})
+}
 
 Meteor.methods({
   [names.mine]: run(function mine() {

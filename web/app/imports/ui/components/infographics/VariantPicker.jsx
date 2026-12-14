@@ -62,9 +62,7 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
           </Box>
         ))}
       </Box>
-      {!clear && <Typography variant="body2" sx={{
-        color: "warning.main"
-      }}>Choose Use it for each number with no source first, or edit the content.</Typography>}
+      {!clear && <Typography variant="body2" color="warning.main">Choose Use it for each number with no source first, or edit the content.</Typography>}
       {shown.length > 0 && onMoreLike && (
         <Box component="form" onSubmit={(e) => { e.preventDefault(); ask() }} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Typography variant="body2" component="span">More like</Typography>
@@ -79,5 +77,5 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
         </Box>
       )}
     </Box>
-  );
+  )
 }

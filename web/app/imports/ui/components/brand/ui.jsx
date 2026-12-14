@@ -29,7 +29,7 @@ export function Section({ id, title, intro = null, action = null, children = nul
       </Box>
       <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }}>{children}</Box>
     </Box>
-  );
+  )
 }
 
 /** A small label over a field group. */
@@ -37,11 +37,9 @@ export function Label({ children, hint = null }) {
   return (
     <Box>
       <Typography variant="body2" sx={{ fontWeight: 650 }}>{children}</Typography>
-      {hint && <Typography variant="caption" component="div" sx={{
-        color: "text.secondary"
-      }}>{hint}</Typography>}
+      {hint && <Typography variant="caption" component="div" color="text.secondary">{hint}</Typography>}
     </Box>
-  );
+  )
 }
 
 /**

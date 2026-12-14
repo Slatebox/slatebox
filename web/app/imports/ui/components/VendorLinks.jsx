@@ -35,5 +35,5 @@ export default function VendorLinks({ links, lead = null, vendor = null, sx = nu
         </React.Fragment>
       ))}
     </Typography>
-  );
+  )
 }

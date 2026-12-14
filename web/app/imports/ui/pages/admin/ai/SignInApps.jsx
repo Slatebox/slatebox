@@ -99,7 +99,7 @@ function ServiceRow({ service, onChanged }) {
         {service.updatedAt ? ` Changed ${new Date(service.updatedAt).toLocaleString()}.` : ''}
       </Typography>
     </Box>
-  );
+  )
 }
 
 export default function SignInApps() {
@@ -130,5 +130,5 @@ export default function SignInApps() {
       </Typography>
       {data.integrations.map((service) => <ServiceRow key={service.integration} service={service} onChanged={load} />)}
     </Box>
-  );
+  )
 }

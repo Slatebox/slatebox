@@ -20,9 +20,7 @@ export default function Preview({ view, busy, act, installId, preview, onChange,
   return (
     <Box sx={{ display: 'grid', gap: 2 }}>
       <Box aria-live="polite" sx={{ display: 'grid', gap: 2 }}>
-        {!view.previewed && busy !== 'preview' && !error && <Typography sx={{
-          color: "text.secondary"
-        }}>See what it makes before anything is saved or posted.</Typography>}
+        {!view.previewed && busy !== 'preview' && !error && <Typography color="text.secondary">See what it makes before anything is saved or posted.</Typography>}
         {busy === 'preview' && <Typography
           sx={{
             color: "text.secondary",
@@ -38,5 +36,5 @@ export default function Preview({ view, busy, act, installId, preview, onChange,
         {!view.previewed && busy !== 'preview' && <Button variant="contained" disableElevation onClick={() => act('preview', () => recipesApi.install.preview({ installId }))} data-install-show="">{error ? 'Try again' : 'Show what it makes'}</Button>}
       </StepActions>
     </Box>
-  );
+  )
 }

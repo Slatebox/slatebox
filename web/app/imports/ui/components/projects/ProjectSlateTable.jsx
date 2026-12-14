@@ -74,9 +74,9 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
               <TableCell sx={{ color: 'text.secondary' }}>{sharedLabel(slate.options, { projectSharedByLink })}</TableCell>
               <TableCell padding="checkbox"><SlateMenu slate={slate} projectRole={projectRole} onMoveToFolder={canSelect && onMoveToFolder ? () => onMoveToFolder(slate) : null} /></TableCell>
             </TableRow>
-          );
+          )
         })}
       </TableBody>
     </Table>
-  );
+  )
 }

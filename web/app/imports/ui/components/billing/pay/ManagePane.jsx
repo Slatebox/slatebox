@@ -171,9 +171,7 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
           <Seal warn={view.status.warn} />
           <div>
             <Typography component="b" sx={{ fontWeight: 700, display: 'block' }}>{view.status.title}</Typography>
-            {view.status.when && <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>{view.status.when}</Typography>}
+            {view.status.when && <Typography variant="body2" color="text.secondary">{view.status.when}</Typography>}
           </div>
         </Box>
 
@@ -277,5 +275,5 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
         </SheetFooter>
       )}
     </>
-  );
+  )
 }

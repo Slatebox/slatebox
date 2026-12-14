@@ -69,9 +69,7 @@ export default function JoinRequestsCard({ orgId, cardSx, say }) {
             sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 2, py: 1.25, borderTop: '1px solid', borderColor: 'divider' }}>
             <Box sx={{ flex: 1, minWidth: 200 }}>
               <Typography sx={{ fontWeight: 650 }}>{row.name || row.email}</Typography>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>
+              <Typography variant="body2" color="text.secondary">
                 {[row.name ? row.email : null, row.emailVerified ? null : 'email not confirmed', row.via ? `from the architecture of ${row.via}` : null, new Date(row.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}
               </Typography>
               {row.note && <Typography variant="body2">{row.note}</Typography>}
@@ -82,5 +80,5 @@ export default function JoinRequestsCard({ orgId, cardSx, say }) {
         ))}
       </Box>
     </Box>
-  );
+  )
 }

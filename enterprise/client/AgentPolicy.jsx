@@ -65,12 +65,8 @@ export default function AgentPolicy() {
       <Typography sx={{
         fontWeight: 650
       }}>{W.title}</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{W.intro}</Typography>
-      {view.cloud && !view.available && <Typography variant="body2" data-agent-policy-plan="" sx={{
-        color: "text.secondary"
-      }}>{BUSINESS_WORDS.agentPolicy}</Typography>}
+      <Typography variant="body2" color="text.secondary">{W.intro}</Typography>
+      {view.cloud && !view.available && <Typography variant="body2" data-agent-policy-plan="" color="text.secondary">{BUSINESS_WORDS.agentPolicy}</Typography>}
       {POLICY_SWITCHES.map((key) => (
         <Box key={key}>
           <FormControlLabel control={<Switch checked={draft[key]} disabled={!can || busy} onChange={(e) => set({ [key]: e.target.checked })} />} label={W.switches[key][0]} />
@@ -100,9 +96,7 @@ export default function AgentPolicy() {
         <Typography variant="body2" sx={{
           fontWeight: 650
         }}>{W.providers}</Typography>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>{W.providersHint}</Typography>
+        <Typography variant="body2" color="text.secondary">{W.providersHint}</Typography>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
           {view.providers.map((p) => (
             <FormControlLabel key={p} control={<Checkbox size="small" checked={draft.providers.includes(p)} disabled={!can || busy} onChange={(e) => tick(p, e.target.checked)} />} label={POLICY_PROVIDER_LABELS[p] || p} />
@@ -111,15 +105,11 @@ export default function AgentPolicy() {
       </Box>
       <TextField multiline minRows={2} size="small" label={W.phrasesLabel} value={phrasesText} disabled={!can || busy}
         onChange={(e) => { setNote(''); setPhrasesText(e.target.value) }} helperText={W.phrasesHint} sx={{ maxWidth: 480 }} />
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{W.recipesLive}</Typography>
+      <Typography variant="body2" color="text.secondary">{W.recipesLive}</Typography>
       {can
         ? <Box><Button variant="contained" disableElevation disabled={busy} onClick={save} data-agent-policy-save="">{W.save}</Button></Box>
-        : (!view.cloud || view.available) && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{W.onlyAdmins}</Typography>}
+        : (!view.cloud || view.available) && <Typography variant="body2" color="text.secondary">{W.onlyAdmins}</Typography>}
       {note && <Typography role="status" variant="body2" color={note === W.saved ? 'text.secondary' : 'error'}>{note}</Typography>}
     </Box>
-  );
+  )
 }

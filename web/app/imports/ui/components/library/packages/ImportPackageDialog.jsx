@@ -65,5 +65,5 @@ export default function ImportPackageDialog({ open, onClose, onDone }) {
         <Button variant="contained" disabled={!read || busy} onClick={bringIn} data-import-package-go="">{busy ? 'Bringing it in…' : 'Bring it in and copy'}</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }

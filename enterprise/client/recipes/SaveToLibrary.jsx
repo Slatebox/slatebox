@@ -34,10 +34,8 @@ export default function SaveToLibrary({ instanceId, spec = null, onSaved = () =>
           <Chip key={c.audience} label={busy === c.audience ? 'Saving…' : c.label} title={c.help} onClick={() => save(c.audience)} disabled={busy !== null} variant="outlined" data-recipe-audience={c.audience} />
         ))}
       </Box>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>It keeps what the recipe does, never what you picked, what you allowed it to do, or its webhooks.</Typography>
+      <Typography variant="caption" color="text.secondary">It keeps what the recipe does, never what you picked, what you allowed it to do, or its webhooks.</Typography>
       {note && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
-  );
+  )
 }

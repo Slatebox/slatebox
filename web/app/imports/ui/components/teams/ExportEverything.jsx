@@ -122,5 +122,5 @@ export default function ExportEverything() {
         {error && <Alert severity="error">{error}</Alert>}
       </AccountSection>
     </AccountPanel>
-  );
+  )
 }

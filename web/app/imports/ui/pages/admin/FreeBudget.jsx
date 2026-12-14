@@ -173,5 +173,5 @@ export default function FreeBudget() {
         </Box>
       )}
     </Box>
-  );
+  )
 }

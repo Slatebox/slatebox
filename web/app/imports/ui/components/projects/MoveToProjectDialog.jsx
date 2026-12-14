@@ -46,7 +46,7 @@ export default function MoveToProjectDialog({ open, slate, onClose, onMoved }) {
         if (e?.error !== 'course_step') throw e
         const course = e?.details?.details?.course ?? e?.details?.course
         const message = `“${name}” is a step of the course${course ? ` “${course}”` : ''}. Moving it out of the project takes it out of the course too.`
-        if (!(await confirmService.show({ theme, title: 'Take it out of the course?', message }))) { setBusy(false); return }
+        if (!await confirmService.show({ theme, title: 'Take it out of the course?', message })) { setBusy(false); return }
         await projectsApi.moveSlate({ shareId: slate.shareId, projectId, removeCourseStep: true })
       }
       changed()
@@ -89,5 +89,5 @@ export default function MoveToProjectDialog({ open, slate, onClose, onMoved }) {
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }

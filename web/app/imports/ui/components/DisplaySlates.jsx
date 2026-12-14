@@ -424,9 +424,7 @@ export default function DisplaySlates({
                 aria-pressed={courseSlates === 'only'} title={COURSE_SLATES_HINT}
                 onClick={() => { setCourseSlates(courseSlates === 'only' ? 'hide' : 'only'); setSlateFilter({ ...slateFilter, slatePage: 1 }); setRerender(Random.id()) }}
                 {...(courseSlates === 'only' && { onDelete: () => { setCourseSlates('hide'); setSlateFilter({ ...slateFilter, slatePage: 1 }); setRerender(Random.id()) } })} />
-              {courseSlates === 'only' && <Typography variant="caption" sx={{
-                color: "text.secondary"
-              }}>{COURSE_SLATES_HINT}</Typography>}
+              {courseSlates === 'only' && <Typography variant="caption" color="text.secondary">{COURSE_SLATES_HINT}</Typography>}
             </Box>
           )}
         </Box>
@@ -491,9 +489,7 @@ export default function DisplaySlates({
           </ImageList>
         ) : view === 'error' ? (
           <Box role="alert" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 1, py: 6 }}>
-            <Typography variant="body1" sx={{
-              color: "text.secondary"
-            }}>{SLATES_FAILED_COPY.line}</Typography>
+            <Typography variant="body1" color="text.secondary">{SLATES_FAILED_COPY.line}</Typography>
             <Button size="small" onClick={() => setRerender(Random.id())}>{SLATES_FAILED_COPY.retry}</Button>
           </Box>
         ) : view === 'empty' && type === 'project' && projectEmpty && !slateFilter.filterString ? (
@@ -561,9 +557,7 @@ export default function DisplaySlates({
                         sx={{ display: 'block', maxWidth: '100%', p: 0, border: 0, background: 'none', color: 'text.primary', fontWeight: 650, cursor: 'pointer', textAlign: 'left' }}>
                         {name}
                       </Typography>
-                      <Typography variant="caption" noWrap component="p" title={author} sx={{
-                        color: "text.secondary"
-                      }}>
+                      <Typography variant="caption" noWrap component="p" title={author} color="text.secondary">
                         {author}
                       </Typography>
                     </Box>
@@ -589,7 +583,7 @@ export default function DisplaySlates({
                     ))}
                   </Box>
                 </Box>
-              );
+              )
             })}
           </ImageList>
         )}
@@ -602,5 +596,5 @@ export default function DisplaySlates({
       </Box>
       </Box>
     </AppPage>
-  );
+  )
 }

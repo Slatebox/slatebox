@@ -75,18 +75,13 @@ export default function AgentsMenu({ id, anchorEl, open, onClose, model, agents,
     )
   if (items.length && actions.length) items.push(<Divider key="rule" sx={{ my: '4px !important', borderColor: colors.border }} />)
   return (
-    <Menu
-      id={id}
-      anchorEl={anchorEl}
-      open={open}
-      onClose={onClose}
-      anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
-      transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+    <Menu id={id} anchorEl={anchorEl} open={open} onClose={onClose}
+      anchorOrigin={{ vertical: 'top', horizontal: 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
       slotProps={{
+        list: { 'aria-label': 'Agents', dense: true, sx: { py: 0.75 } },
         paper: { 'data-agents-menu': '', sx: { mt: -1, width: 300, maxWidth: 'calc(100vw - 24px)', borderRadius: 3.5, bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: '0 8px 28px rgb(0 0 0 / 22%)' } },
-        list: { 'aria-label': 'Agents', dense: true, sx: { py: 0.75 } }
       }}>
       {[...items, ...actions]}
     </Menu>
-  );
+  )
 }

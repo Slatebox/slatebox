@@ -93,16 +93,12 @@ export default function AgentTasksPanel({ shareId, canEdit, tasks = [], anchorEl
             </Box>
           )}
           {error && <Typography variant="caption" color="error" role="alert">{error}</Typography>}
-          {!tasks.length && <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>No tasks yet. Ask here, @Slatebox in a comment, or from any MCP client.</Typography>}
+          {!tasks.length && <Typography variant="body2" color="text.secondary">No tasks yet. Ask here, @Slatebox in a comment, or from any MCP client.</Typography>}
           {tasks.map((task) => (
             <Box key={task._id} data-agent-task={task._id} data-status={task.status} sx={{ borderTop: 1, borderColor: 'divider', py: 1 }}>
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                 <Chip size="small" label={STATUS[task.status] || task.status} color={task.status === 'input-required' ? 'warning' : task.status === 'completed' ? 'success' : 'default'} />
-                <Typography variant="caption" sx={{
-                  color: "text.secondary"
-                }}>
+                <Typography variant="caption" color="text.secondary">
                   {task.askedBy} → {task.claimedBy || (task.assignee === 'slatebox' ? 'Slatebox agent' : 'any agent')}
                 </Typography>
               </Box>
@@ -131,5 +127,5 @@ export default function AgentTasksPanel({ shareId, canEdit, tasks = [], anchorEl
         </Paper>
       </ClickAwayListener>
     </Popper>
-  );
+  )
 }

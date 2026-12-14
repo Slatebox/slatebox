@@ -48,14 +48,14 @@ const methods = phonesMethods({
   isAdmin: isInstanceAdmin,
 })
 
-const asMeteor = (fn) => (async function call(...args) {
+const asMeteor = (fn) => async function call(...args) {
   try {
     return await fn.call(methods, this.userId, ...args)
   } catch (error) {
     if (error instanceof PhonesRefusal) throw new Meteor.Error(error.code, error.message)
     throw error
   }
-})
+}
 
 const P = CONSTANTS.methods.phones
 const D = CONSTANTS.methods.devices

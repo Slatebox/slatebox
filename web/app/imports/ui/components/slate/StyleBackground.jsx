@@ -248,5 +248,5 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
         </>
       )}
     </Box>
-  );
+  )
 }

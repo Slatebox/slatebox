@@ -56,5 +56,5 @@ export default function BadgeShare({ cert, title }) {
           overflowWrap: 'anywhere'
         }}>{said}</Typography>
     </Box>
-  );
+  )
 }

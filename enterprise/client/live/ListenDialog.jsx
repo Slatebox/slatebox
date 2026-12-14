@@ -72,9 +72,7 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
             {source === 'tab' && (
               <Box sx={{ ml: 4 }}>
                 <FormControlLabel control={<Checkbox checked={withMic} onChange={(e) => setWithMic(e.target.checked)} />} label={UI_WORDS.withMic} />
-                <Typography variant="caption" component="p" sx={{
-                  color: "text.secondary"
-                }}>{UI_WORDS.withMicHint}</Typography>
+                <Typography variant="caption" component="p" color="text.secondary">{UI_WORDS.withMicHint}</Typography>
               </Box>
             )}
             {source === 'zoom' && (
@@ -96,9 +94,7 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
                     <>
                       <Typography variant="body2" data-live-zoom-waiting="">{view.invite.text}</Typography>
                       <Button variant="outlined" size="small" onClick={() => setSource(view.invite.fallback.source)} sx={{ justifySelf: 'start' }} data-live-zoom-fallback="">{view.invite.fallback.label}</Button>
-                      <Typography variant="caption" sx={{
-                        color: "text.secondary"
-                      }}>{view.invite.fallback.hint}</Typography>
+                      <Typography variant="caption" color="text.secondary">{view.invite.fallback.hint}</Typography>
                     </>
                   )}
               </Box>
@@ -114,12 +110,8 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
           }} />
         )}
         {source !== 'zoom' || huddle ? <TellTheRoom text={notice} told={Boolean(toldAt)} onTold={setToldAt} /> : null}
-        {minutes && <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>{minutes}</Typography>}
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>{words.privacy}</Typography>
+        {minutes && <Typography variant="caption" color="text.secondary">{minutes}</Typography>}
+        <Typography variant="caption" color="text.secondary">{words.privacy}</Typography>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{UI_WORDS.cancel}</Button>
@@ -138,5 +130,5 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
           pb: 2
         }}>{view.hint}</Typography>}
     </Dialog>
-  );
+  )
 }

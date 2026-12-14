@@ -40,9 +40,7 @@ export default function MyLearning({ grid }) {
               fontWeight: 700
             }}>{c.title}</Typography>
             <LinearProgress variant="determinate" value={c.percent} aria-label={`${c.percent}% done`} sx={{ height: 6, borderRadius: 3 }} />
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{c.complete ? 'Finished · review your answers' : [`${c.done} of ${c.required} steps done`, c.place?.text, 'Continue'].filter(Boolean).join(' · ')}</Typography>
+            <Typography variant="caption" color="text.secondary">{c.complete ? 'Finished · review your answers' : [`${c.done} of ${c.required} steps done`, c.place?.text, 'Continue'].filter(Boolean).join(' · ')}</Typography>
           </Box>
         ))}
         {courses.map((c) => (
@@ -53,9 +51,7 @@ export default function MyLearning({ grid }) {
               fontWeight: 700
             }}>{c.title}</Typography>
             <LinearProgress variant="determinate" value={c.percent} aria-label={`${c.percent}% done`} sx={{ height: 6, borderRadius: 3 }} />
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography variant="caption" color="text.secondary">
               {[c.complete ? 'Finished' : `${c.done} of ${c.required} steps done`, c.minutesText].filter(Boolean).join(' · ')}
             </Typography>
           </Box>
@@ -78,5 +74,5 @@ export default function MyLearning({ grid }) {
         </Box>
       )}
     </Box>
-  );
+  )
 }

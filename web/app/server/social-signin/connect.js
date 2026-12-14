@@ -193,7 +193,7 @@ if (probeIdpAllowed({ env: process.env, rootUrl: Meteor.absoluteUrl() })) {
       ))
       if (opts.op === 'age') {
         const session = await sessionOf(this)
-        const user = session.userId && (await getUser(session.userId))
+        const user = session.userId && await getUser(session.userId)
         if (!user || !probeAddress(user.emails?.[0]?.address) || !session.tokenHash) throw new Meteor.Error(403, 'Not for this account.')
         await Meteor.users.updateAsync({ _id: user._id, 'services.resume.loginTokens.hashedToken': session.tokenHash }, { $set: { 'services.resume.loginTokens.$.when': new Date(Date.now() - 20 * 60 * 1000) } })
         await AccountConfirmations.removeAsync({ _id: session.tokenHash })

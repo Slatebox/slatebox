@@ -41,9 +41,7 @@ export default function RecipePermissions({ instanceId, manifest, config, grants
           fontWeight: 650,
           px: 0.5
         }}>Changes outside Slatebox</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         Off unless you turn them on. Without permission, each change waits for your approval on the recipe’s status slate. You can turn them off at any time.
       </Typography>
       {rows.map((row) => (
@@ -57,10 +55,8 @@ export default function RecipePermissions({ instanceId, manifest, config, grants
           <Button size="small" disabled={disabled || busy !== null || !row.grantId} onClick={() => toggle(row, false)} data-recipe-revoke-sync={row.grantId}>Revoke</Button>
         </Box>
       ))}
-      {synced.length > 0 && <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>From Sync to GitHub. Revoking it turns the sync off; the files already in the repository stay.</Typography>}
+      {synced.length > 0 && <Typography variant="caption" color="text.secondary">From Sync to GitHub. Revoking it turns the sync off; the files already in the repository stay.</Typography>}
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
     </Box>
-  );
+  )
 }

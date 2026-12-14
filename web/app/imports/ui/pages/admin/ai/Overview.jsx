@@ -82,7 +82,7 @@ function GlobalSwitch({ open, onClose, onDone }) {
         </Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 export default function Overview() {
@@ -108,11 +108,7 @@ export default function Overview() {
   useEffect(() => { load() }, [])
 
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!snapshot || !effective) return (
-    <Typography sx={{
-      color: "text.secondary"
-    }}>Reading AI control…</Typography>
-  );
+  if (!snapshot || !effective) return <Typography color="text.secondary">Reading AI control…</Typography>
 
   const titles = Object.fromEntries(snapshot.surfaces.map((s) => [s.id, s.title]))
   const usage = effective.usage?.surfaces || {}
@@ -189,23 +185,19 @@ export default function Overview() {
                     <>
                       <TableCell>
                         <Typography variant="body2">{r.enabled === false ? r.disabledMessage : routeText(r.route)}</Typography>
-                        {r.route && !r.route.error && !r.route.aux && !r.route.hasKey && <Typography variant="caption" sx={{
-                          color: "warning.main"
-                        }}>No active key</Typography>}
+                        {r.route && !r.route.error && !r.route.aux && !r.route.hasKey && <Typography variant="caption" color="warning.main">No active key</Typography>}
                       </TableCell>
                       <TableCell><Typography variant="body2">{sourceText(r, titles)}</Typography></TableCell>
                     </>
                   ) : (
-                    <TableCell colSpan={2}><Typography variant="body2" sx={{
-                      color: "text.secondary"
-                    }}>{NOTES[s.note] || s.note}</Typography></TableCell>
+                    <TableCell colSpan={2}><Typography variant="body2" color="text.secondary">{NOTES[s.note] || s.note}</Typography></TableCell>
                   )}
                   <TableCell align="right">{s.inBuild ? used.calls : ''}</TableCell>
                   <TableCell align="right">{s.inBuild ? used.errors : ''}</TableCell>
                   <TableCell align="right" data-col="retried">{s.inBuild ? (used.retried || 0) : ''}</TableCell>
                   <TableCell align="right">{s.inBuild ? usd(used.costMicros) : ''}</TableCell>
                 </TableRow>
-              );
+              )
             })}
           </TableBody>
         </Table>
@@ -220,5 +212,5 @@ export default function Overview() {
         }}
       />
     </Box>
-  );
+  )
 }

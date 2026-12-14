@@ -92,14 +92,10 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
     {owner && people.length > 0 && <Box component="ul" aria-label="Who is here now" sx={{ listStyle: 'none', p: 0, m: 0, mt: 1, display: 'grid', gap: .5 }}>
       {people.map((person, index) => {
         const line = personLine(person)
-        return (
-          <Box component="li" key={`${line.name}-${index}`} data-together-person={person.kind} sx={{ display: 'flex', gap: 1, alignItems: 'baseline', flexWrap: 'wrap' }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>{line.name}</Typography>
-            {line.note && <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{line.note}</Typography>}
-          </Box>
-        );
+        return <Box component="li" key={`${line.name}-${index}`} data-together-person={person.kind} sx={{ display: 'flex', gap: 1, alignItems: 'baseline', flexWrap: 'wrap' }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{line.name}</Typography>
+          {line.note && <Typography variant="caption" color="text.secondary">{line.note}</Typography>}
+        </Box>
       })}
     </Box>}
     {problem && <Typography variant="body2" color="error" role="alert" sx={{ mt: 1 }}>{problem}</Typography>}

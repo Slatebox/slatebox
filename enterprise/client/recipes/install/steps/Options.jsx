@@ -41,9 +41,7 @@ export default function Options({ view, busy, set }) {
       {named.map((key) => (
         <Box key={key}>
           <FormControlLabel control={<Switch checked={switchOn(value[key], props[key].default)} onChange={(e) => setValue({ ...value, [key]: e.target.checked })} />} label={props[key].title || key} />
-          {props[key].description && <Typography variant="caption" component="div" sx={{
-            color: "text.secondary"
-          }}>{props[key].description}</Typography>}
+          {props[key].description && <Typography variant="caption" component="div" color="text.secondary">{props[key].description}</Typography>}
         </Box>
       ))}
       {updatesLabel && (
@@ -59,5 +57,5 @@ export default function Options({ view, busy, set }) {
         <Button variant="contained" disableElevation onClick={next} disabled={Boolean(busy)} data-install-options-next="">{view.previewed ? 'Continue' : 'Show what it makes'}</Button>
       </StepActions>
     </Box>
-  );
+  )
 }

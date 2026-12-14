@@ -136,9 +136,7 @@ export default function Courses() {
           <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 2, mb: 2 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="h5" component="h2" id="courses-filtered" sx={{ fontSize: '1.3rem' }}>{filteredHeading(filters)}</Typography>
-              {list && <Typography variant="body2" data-courses-count="" sx={{
-                color: "text.secondary"
-              }}>{countLine(list.total)}</Typography>}
+              {list && <Typography variant="body2" data-courses-count="" color="text.secondary">{countLine(list.total)}</Typography>}
             </Box>
             <Button size="small" onClick={showAll} data-courses-show-all="">All courses</Button>
           </Box>
@@ -158,5 +156,5 @@ export default function Courses() {
         </Box>
       )}
     </AppPage>
-  );
+  )
 }

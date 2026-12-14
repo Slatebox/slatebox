@@ -48,7 +48,7 @@ export function ReasonDialog({ open, title, body, action, onClose, onConfirm, op
         <Button variant="contained" color={danger ? 'error' : 'primary'} disabled={busy || (!optional && !reason.trim())} onClick={run}>{action}</Button>
       </DialogActions>
     </Dialog>
-  );
+  )
 }
 
 export default ReasonDialog

@@ -53,13 +53,11 @@ export function RecipeHandOff({ draft = null, projectId = null, words = null, on
       {draft?.spec && <FormControlLabel control={<Switch size="small" checked={sync} onChange={(e) => setSync(e.target.checked)} slotProps={{
         input: { 'data-recipe-sync-switch': '' }
       }} />} label={<Typography variant="body2">{REPO_SYNC_SWITCH}</Typography>} />}
-      {(draft?.problems || []).map((p) => <Typography key={p} variant="body2" sx={{
-        color: "warning.main"
-      }}>{p}</Typography>)}
+      {(draft?.problems || []).map((p) => <Typography key={p} variant="body2" color="warning.main">{p}</Typography>)}
       {(draft?.spec || words) && <Button variant="contained" disableElevation size="small" sx={{ justifySelf: 'start' }} onClick={setUp} disabled={busy} data-recipe-set-up-chat="">Set it up</Button>}
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
     </Box>
-  );
+  )
 }
 
 export default function ChatRecipeCard({ draft = null, projectId = null, words = null }) {

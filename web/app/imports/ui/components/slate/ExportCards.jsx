@@ -73,7 +73,7 @@ function Choice({ label, value, onChange, options, disabled = false }) {
         {options.map(([key, text]) => <ToggleButton key={key} value={key}>{text}</ToggleButton>)}
       </ToggleButtonGroup>
     </Box>
-  );
+  )
 }
 
 // A button that opens a menu: its items are { key, primary, secondary?, run, attrs? }.
@@ -110,9 +110,7 @@ function Row({ id, name, about, more = [], busy, children }) {
       sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1, rowGap: 0.75, py: 1.25, borderTop: 1, borderColor: 'divider', '&:first-of-type': { borderTop: 0, pt: 0.5 } }}>
       <Box sx={{ flex: '1 1 150px', minWidth: 0 }}>
         <Typography component="h4" variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{name}</Typography>
-        <Typography variant="body2" data-export-about={id} sx={{
-          color: "text.secondary"
-        }}>{about}</Typography>
+        <Typography variant="body2" data-export-about={id} color="text.secondary">{about}</Typography>
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 'auto' }}>
         {children}
@@ -121,7 +119,7 @@ function Row({ id, name, about, more = [], busy, children }) {
           : <Box aria-hidden="true" sx={{ width: 34, flex: '0 0 auto' }} />}
       </Box>
     </Box>
-  );
+  )
 }
 
 export default function ExportCards({

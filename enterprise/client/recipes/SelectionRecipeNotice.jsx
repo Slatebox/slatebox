@@ -50,5 +50,5 @@ export default function SelectionRecipeNotice({ slate, noteIds, editable, placem
       </Box>
       {error && <Typography role="alert" variant="body2" color="error" sx={{ gridColumn: 2 }}>{error}</Typography>}
     </Box>
-  );
+  )
 }

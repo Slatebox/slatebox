@@ -71,7 +71,7 @@ function Crumb({ crumb, last, driveId, judge, onDropItem }) {
       // eslint-disable-next-line react/jsx-props-no-spreading
       <Box component={Link} to={projectPath(driveId, crumb.id)} data-crumb={crumb.id} data-drop-ok={drop.over ? String(drop.ok) : undefined} data-drop-armed={drop.armed || undefined} aria-disabled={drop.over && !drop.ok ? true : undefined} {...dropProps}
         sx={{ ...sx, color: 'inherit' }}>{crumb.name}<DropHere drop={drop} /></Box>
-    );
+    )
 }
 
 function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMenu }) {
@@ -100,16 +100,14 @@ function FolderTile({ folder, list, driveId, abilities, judge, onDropItem, onMen
         aria-label={`${folder.name}, folder, ${total} ${total === 1 ? 'slate' : 'slates'}`}>
         {folder.name}
       </Box>
-      {drop.over && drop.ok ? <DropHere drop={drop} /> : <Typography variant="caption" aria-hidden="true" sx={{
-        color: "text.secondary"
-      }}>{total}</Typography>}
+      {drop.over && drop.ok ? <DropHere drop={drop} /> : <Typography variant="caption" aria-hidden="true" color="text.secondary">{total}</Typography>}
       {abilities.renameFolder && (
         <IconButton size="small" aria-label={`Options for the folder ${folder.name}`} onClick={(e) => onMenu(e.currentTarget, folder)}>
           <MoreVertIcon fontSize="small" />
         </IconButton>
       )}
     </Box>
-  );
+  )
 }
 
 function StripTarget({ target, judge, onDropItem }) {
@@ -126,13 +124,11 @@ function StripTarget({ target, judge, onDropItem }) {
       <Icon fontSize="small" color="action" />
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{target.root ? 'Project root' : target.name}</Typography>
-        {(target.recent || target.root) && <Typography variant="caption" noWrap component="div" sx={{
-          color: "text.secondary"
-        }}>{target.root ? target.name : `Recent · ${target.path}`}</Typography>}
+        {(target.recent || target.root) && <Typography variant="caption" noWrap component="div" color="text.secondary">{target.root ? target.name : `Recent · ${target.path}`}</Typography>}
       </Box>
       <DropHere drop={drop} />
     </Box>
-  );
+  )
 }
 
 /**
@@ -189,7 +185,7 @@ export function ProjectCrumbs({ drive, folders, folderId, judge, onDropItem, hin
       )}
       <DropStrip drive={drive} folders={folders} recent={recent} judge={judge} onDropItem={onDropItem} />
     </Box>
-  );
+  )
 }
 
 export default function ProjectFolders({ drive, folders, folderId, abilities, slateCount, view = 'grid', tiles = true, judge, onDropItem, onMoveFolder, onChanged, onLeaveFolder }) {
@@ -223,7 +219,7 @@ export default function ProjectFolders({ drive, folders, folderId, abilities, sl
       folders: childFolders(folders, folder._id).length,
       parentName: parent?.name ? `“${parent.name}”` : 'the project',
     })
-    if (!(await confirmService.show({ theme, title: copy.title, message: copy.body }))) return
+    if (!await confirmService.show({ theme, title: copy.title, message: copy.body })) return
     try {
       await projectsApi.remove({ projectId: folder._id, ...(copy.moveContents && { moveContentsTo: folder.parentId }) })
       if (isHere) onLeaveFolder(folder.parentId === drive._id ? null : folder.parentId)

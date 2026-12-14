@@ -22,7 +22,7 @@ function Confirm({ text, yes, onYes, onNo, busy, name }) {
       <Button size="small" variant="contained" color="warning" disabled={busy} onClick={onYes} data-vote-confirm-yes={name}>{yes}</Button>
       <Button size="small" color="inherit" disabled={busy} onClick={onNo} data-vote-confirm-no={name}>Keep it</Button>
     </Box>
-  );
+  )
 }
 
 function Setup({ onCall, onClose, busy, replacing = false }) {
@@ -52,9 +52,7 @@ function Setup({ onCall, onClose, busy, replacing = false }) {
         {pick('On one note', perNote, setPerNote, BUDGET_CHOICES.filter((n) => n <= budget), (n) => `Up to ${n}`)}
         {pick('Timer', minutes, setMinutes, TIMER_CHOICES, (n) => (n ? `${n} min` : 'No timer'))}
       </Box>
-      {replacing && <Typography variant="body2" data-vote-replacing="" sx={{
-        color: "text.secondary"
-      }}>Starting a new vote removes the one on the slate now, and everyone's dots.</Typography>}
+      {replacing && <Typography variant="body2" data-vote-replacing="" color="text.secondary">Starting a new vote removes the one on the slate now, and everyone's dots.</Typography>}
       {asking && (
         <Confirm name="replace" text="Remove the current vote and everyone's dots?" yes="Replace vote" busy={busy}
           onYes={() => { setAsking(false); onCall('votes.start', { ...setupInput({ budget, perNote, minutes }), replace: true }) }} onNo={() => setAsking(false)} />
@@ -67,7 +65,7 @@ function Setup({ onCall, onClose, busy, replacing = false }) {
         <Button size="small" color="inherit" onClick={onClose} data-vote-setup-close="">Close</Button>
       </Box>
     </Box>
-  );
+  )
 }
 
 export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, onShowAll, busy = false, error = '', notice = '' }) {
@@ -101,16 +99,12 @@ export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, on
 
       {round && (
         <Box sx={{ mt: 0.5 }}>
-          <Typography variant="body2" data-vote-rules="" sx={{
-            color: "text.secondary"
-          }}>{round.rules.join(' ')}</Typography>
+          <Typography variant="body2" data-vote-rules="" color="text.secondary">{round.rules.join(' ')}</Typography>
           <Box sx={{ ...row, mt: 0.5 }}>
             {round.mine && <Typography variant="body2" data-vote-left="" sx={{
               fontWeight: 700
             }}>{round.mine}</Typography>}
-            <Typography variant="body2" data-vote-turnout="" sx={{
-              color: "text.secondary"
-            }}>{round.turnout}</Typography>
+            <Typography variant="body2" data-vote-turnout="" color="text.secondary">{round.turnout}</Typography>
           </Box>
           {note?.hint && <Typography variant="body2" sx={{ mt: 0.5 }} data-vote-hint="">{note.hint}</Typography>}
           {note?.noteId && (
@@ -120,9 +114,7 @@ export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, on
                 aria-label={`Add a dot to ${note.label}`}>Add a dot</Button>
               {note.remove && <Button size="small" disabled={busy} onClick={call('votes.cast', { noteId: note.noteId, remove: true })} data-vote-remove=""
                 aria-label={`Take a dot back from ${note.label}`}>Take one back</Button>}
-              {note.add.disabled && note.add.why && <Typography variant="caption" data-vote-why="" sx={{
-                color: "text.secondary"
-              }}>{note.add.why}</Typography>}
+              {note.add.disabled && note.add.why && <Typography variant="caption" data-vote-why="" color="text.secondary">{note.add.why}</Typography>}
             </Box>
           )}
           {round.status === 'revealed' && (
@@ -167,5 +159,5 @@ export default function VotingBarView({ model, onCall, onCloseSetup, onSetup, on
       {notice && <Typography variant="body2" role="status" sx={{ mt: 0.5 }} data-vote-notice="">{notice}</Typography>}
       {error && <Typography variant="caption" color="error" role="alert" data-vote-error="">{error}</Typography>}
     </Paper>
-  );
+  )
 }

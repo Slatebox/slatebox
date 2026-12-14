@@ -104,7 +104,7 @@ export const describer = createInstanceDescriber({
   aiAvailable: async () => {
     const { aiControl, aiKeys } = await import('../ai-control/index.mjs')
     const route = aiControl.get().defaultRoute
-    return Boolean(route && !route.error && (await aiKeys.hasKey(route.provider)));
+    return Boolean(route && !route.error && await aiKeys.hasKey(route.provider))
   },
   execLimits: execLimits(),
 })

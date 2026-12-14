@@ -42,11 +42,7 @@ export default function Bindings() {
   useEffect(() => { load() }, [])
 
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!data) return (
-    <Typography sx={{
-      color: "text.secondary"
-    }}>Reading bindings…</Typography>
-  );
+  if (!data) return <Typography color="text.secondary">Reading bindings…</Typography>
   const { listed, snap } = data
   const saved = Object.fromEntries(listed.surfaces.map((row) => [row.surface, choiceValue(row.binding)]))
   const savedFallback = Object.fromEntries(listed.surfaces.map((row) => [row.surface, fallbackValue(row.binding)]))
@@ -89,9 +85,7 @@ export default function Bindings() {
           <Typography variant="body2" sx={{
             fontWeight: isDefault ? 600 : 400
           }}>{isDefault ? 'Everything not set' : r.title}</Typography>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="caption" color="text.secondary">
             {r.resolved?.enabled === false ? 'Turned off' : `Answers with ${routeText(r.resolved?.route)}`}
           </Typography>
           {fallbackText(r.binding, snap.models) && (
@@ -161,7 +155,7 @@ export default function Bindings() {
           </TextField>
         )}
       </Box>
-    );
+    )
   }
 
   return (
@@ -200,5 +194,5 @@ export default function Bindings() {
         <Button variant="contained" disabled={busy || !changes.length} onClick={save}>Save{changes.length ? ` (${changes.length})` : ''}</Button>
       </Stack>
     </Box>
-  );
+  )
 }

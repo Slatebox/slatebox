@@ -13,7 +13,7 @@ const method = {}
 // the recipients are the teammates it names, the text is its text.
 method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function recreateMessagesForComment(opts) {
   check(opts, Match.ObjectIncluding({ commentId: String, text: Match.Maybe(String) }))
-  const author = this.userId && (await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, profile: 1, emails: 1 } }))
+  const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, profile: 1, emails: 1 } })
   if (!author) return null
   const comment = await Comments.findOneAsync({ _id: opts.commentId, createdByUserId: author._id })
   if (!comment) return null

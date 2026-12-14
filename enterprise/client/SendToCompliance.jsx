@@ -142,5 +142,5 @@ export default function SendToCompliance({ attestationId }) {
         </Box>
       )}
     </Box>
-  );
+  )
 }

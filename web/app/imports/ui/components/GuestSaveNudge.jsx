@@ -489,9 +489,7 @@ export default function GuestSaveNudge() {
             {waitingKey ? ONE_CLICK_COPY.passkeyWaiting : ONE_CLICK_COPY.passkeyGo}</Button>
         </Box>}
         {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
-        <Typography variant="caption" data-guest-save-footnote="" sx={{
-          color: "text.secondary"
-        }}>{ONE_CLICK_COPY.footnote}</Typography>
+        <Typography variant="caption" data-guest-save-footnote="" color="text.secondary">{ONE_CLICK_COPY.footnote}</Typography>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
           <Button size="small" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }} onClick={moreWays}>{ONE_CLICK_COPY.more}</Button>
           <Button size="small" color="inherit" data-guest-save-nudge-later="" sx={{ textTransform: 'none', color: 'text.secondary' }} onClick={fold}>{ONE_CLICK_COPY.later}</Button>

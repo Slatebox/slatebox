@@ -51,7 +51,7 @@ export function useAccountActions() {
       if (!isGesture(event)) return false
       const token = sessionToHandOver()
       try {
-        if (!(await signInWithPasskey({ gesture: true }))) return false
+        if (!await signInWithPasskey({ gesture: true })) return false
       } catch (error) {
         const text = browserErrorText(error)
         if (text) setMessage({ visible: true, text, severity: 'error', autoHide: 10000 })
@@ -67,5 +67,5 @@ export function useAccountActions() {
       if (!Meteor.userId()) await createAnonymousUser().catch(() => null)
       setRegistration({ type: 'registration', registrationOpen: true, returnAfterSave: true, registrationMessage: message })
     },
-  };
+  }
 }

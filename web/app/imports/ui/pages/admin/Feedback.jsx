@@ -38,12 +38,10 @@ const failure = (e) => e?.reason || e?.message || 'That did not work. Try again.
 function Row({ label, children }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 1.5, py: 0.5 }}>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{label}</Typography>
+      <Typography variant="body2" color="text.secondary">{label}</Typography>
       <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{children}</Box>
     </Box>
-  );
+  )
 }
 
 // A self-hosted server's switch: whether people here may send feedback to the Slatebox team.
@@ -66,7 +64,7 @@ function CentralCard() {
       <FinePrint>{state.locked ? FEEDBACK_PAGE.centralLocked : FEEDBACK_PAGE.centralDetail}</FinePrint>
       {error && <FinePrint role="alert">{error}</FinePrint>}
     </AccountSection>
-  );
+  )
 }
 
 function DigestCard({ digest, onOpen }) {
@@ -78,9 +76,7 @@ function DigestCard({ digest, onOpen }) {
         {Object.entries(digest.byKind).filter(([, n]) => n).map(([kind, n]) => <Chip key={kind} size="small" label={`${kind === 'none' ? 'No kind' : KIND_LABELS[kind]}: ${n}`} />)}
         {Object.entries(digest.bySource).filter(([, n]) => n).map(([source, n]) => <Chip key={source} size="small" variant="outlined" label={`${SOURCE_LABELS[source]}: ${n}`} />)}
       </Box>
-      {digest.topTags.length > 0 && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{`Top tags: ${digest.topTags.map((t) => `${t.tag} (${t.count})`).join(', ')}`}</Typography>}
+      {digest.topTags.length > 0 && <Typography variant="body2" color="text.secondary">{`Top tags: ${digest.topTags.map((t) => `${t.tag} (${t.count})`).join(', ')}`}</Typography>}
       {digest.oldestNew.length > 0 && (
         <>
           <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>Waiting longest</Typography>
@@ -94,7 +90,7 @@ function DigestCard({ digest, onOpen }) {
         </>
       )}
     </AccountSection>
-  );
+  )
 }
 
 function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
@@ -191,7 +187,7 @@ function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
         </Box>
       )}
     </Drawer>
-  );
+  )
 }
 
 export default function Feedback() {
@@ -256,9 +252,7 @@ export default function Feedback() {
             )}
           </Box>
           {!page && <Skeleton variant="rounded" height={200} />}
-          {page && page.items.length === 0 && <Typography sx={{
-            color: "text.secondary"
-          }}>{FEEDBACK_PAGE.empty}</Typography>}
+          {page && page.items.length === 0 && <Typography color="text.secondary">{FEEDBACK_PAGE.empty}</Typography>}
           {page && page.items.length > 0 && (
             <List disablePadding data-feedback-list="">
               {page.items.map((item) => (
@@ -284,5 +278,5 @@ export default function Feedback() {
       </Box>
       <ItemDrawer id={open} onClose={() => setOpen(null)} onChanged={() => setTick((n) => n + 1)} onNext={nextOf(open) ? () => setOpen(nextOf(open)) : null} />
     </AppPage>
-  );
+  )
 }

@@ -37,9 +37,7 @@ export default function DomainsCard({ connection, canChange, serverAdmin, act })
   return (
     <Box data-testid="sso-domains" sx={{ display: 'grid', gap: 1.25 }}>
       <Typography variant="subtitle2" component="h4" sx={{ fontWeight: 700 }}>Domains</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         This connection signs in addresses at the domains your team proves it owns. A domain belongs to one Slatebox team.
       </Typography>
       {connection.domains.map((d) => {
@@ -51,9 +49,7 @@ export default function DomainsCard({ connection, canChange, serverAdmin, act })
               <Typography variant="body1" sx={{ fontWeight: 650, mr: 'auto' }}>{d.domain}</Typography>
               <Chip size="small" label={state.word} color={state.tone} variant={state.tone === 'success' ? 'filled' : 'outlined'} />
             </Box>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>{state.detail}</Typography>
+            <Typography variant="body2" color="text.secondary">{state.detail}</Typography>
             {(!d.verified || d.failingSince) && (
               <Box sx={{ display: 'grid', gap: 0.75 }}>
                 <CopyValue label="Name" value={d.record.name} />
@@ -75,7 +71,7 @@ export default function DomainsCard({ connection, canChange, serverAdmin, act })
               </Box>
             )}
           </Box>
-        );
+        )
       })}
       {canChange && (
         <Box component="form" onSubmit={add} noValidate sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
@@ -88,5 +84,5 @@ export default function DomainsCard({ connection, canChange, serverAdmin, act })
       )}
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
-  );
+  )
 }

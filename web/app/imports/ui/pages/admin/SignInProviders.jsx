@@ -82,13 +82,9 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
         <Typography component="h2" variant="h6" id={`sign-in-${provider.service}`}>{provider.name}</Typography>
         <Chip size="small" label={provider.on ? 'On' : 'Off'} color={provider.on ? 'success' : 'default'} variant={provider.on ? 'filled' : 'outlined'} />
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>{SOURCE[provider.source]}</Typography>
+        <Typography variant="body2" color="text.secondary">{SOURCE[provider.source]}</Typography>
       </Box>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         Register the app at <Link href={provider.console.url} target="_blank" rel="noopener noreferrer">{provider.console.label}</Link>. {NOTES[provider.service]}
       </Typography>
       <Box>
@@ -100,9 +96,7 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
       </Box>
       {provider.secretUnreadable && <Alert severity="warning">The saved secret was stored under another SLATEBOX_KEY_ENCRYPTION_KEY and cannot be read. Enter it again.</Alert>}
       {provider.source !== 'admin' && provider.source !== 'none' && (
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography variant="body2" color="text.secondary">
           Client <Box component="span" sx={mono}>{provider.clientId}</Box>, secret {provider.secretFingerprint}. Saving here takes over from it.
         </Typography>
       )}
@@ -121,7 +115,7 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
       </Box>
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
-  );
+  )
 }
 
 export default function SignInProviders() {
@@ -157,5 +151,5 @@ export default function SignInProviders() {
         ))}
       </Box>
     </AppPage>
-  );
+  )
 }

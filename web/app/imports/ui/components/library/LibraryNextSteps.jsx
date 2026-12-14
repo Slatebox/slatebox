@@ -73,11 +73,9 @@ export default function LibraryNextSteps({ item }) {
       {make && (
         <Box sx={{ mt: 2.5, display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
           <Button variant="outlined" component={RouterLink} to={make.to} startIcon={<AutoAwesomeOutlinedIcon aria-hidden />} sx={{ minHeight: 44 }} data-library-make-own="">{make.label}</Button>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{make.note}</Typography>
+          <Typography variant="body2" color="text.secondary">{make.note}</Typography>
         </Box>
       )}
     </Box>
-  );
+  )
 }

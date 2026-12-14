@@ -30,5 +30,5 @@ export default function IconCredits({ slate }) {
       ))}
       <Link href="/credits" target="_blank" rel="noopener" variant="body2">Credits and licenses</Link>
     </section>
-  );
+  )
 }

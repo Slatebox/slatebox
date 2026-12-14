@@ -21,11 +21,7 @@ export default function PromptTest({ prompt, body, wrap, titles }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [run, setRun] = useState(null)
-  if (!prompt.samples.length) return (
-    <Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>There are no samples for this part of Slatebox yet.</Typography>
-  );
+  if (!prompt.samples.length) return <Typography variant="body2" color="text.secondary">There are no samples for this part of Slatebox yet.</Typography>
   const go = async () => {
     setBusy(true)
     setError('')
@@ -51,9 +47,7 @@ export default function PromptTest({ prompt, body, wrap, titles }) {
         </TextField>
         <Button variant="outlined" onClick={go} disabled={busy}>{busy ? 'Running…' : 'Run test'}</Button>
       </Stack>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>Sends the text in the editor. Charged to you as an admin test run; the answer is shown, never applied. 30 an hour.</Typography>
+      <Typography variant="caption" color="text.secondary">Sends the text in the editor. Charged to you as an admin test run; the answer is shown, never applied. 30 an hour.</Typography>
       {error && <Alert severity="warning" sx={{ mt: 1 }}>{error}</Alert>}
       {run && (
         <Box sx={{
@@ -86,5 +80,5 @@ export default function PromptTest({ prompt, body, wrap, titles }) {
         </Box>
       )}
     </Box>
-  );
+  )
 }

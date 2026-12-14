@@ -130,9 +130,7 @@ export default function VoiceControl({ surface, shareId = null, run, status = nu
           <IconButton ref={micButton} size="small" aria-label={voice.carryOn ? VOICE_WORDS.carryOn : VOICE_WORDS.start} data-voice-start="" onClick={begin}
             color={voice.carryOn ? 'primary' : 'default'}><MicIcon fontSize="small" /></IconButton>
         </Tooltip>
-        {voice.carryOn && <Typography variant="caption" data-voice-carry="" sx={{
-          color: "text.secondary"
-        }}>{VOICE_WORDS.paused}</Typography>}
+        {voice.carryOn && <Typography variant="caption" data-voice-carry="" color="text.secondary">{VOICE_WORDS.paused}</Typography>}
       </Box>}
       {active && <Box role="group" aria-label="Voice" data-voice-bar="" sx={{ display: 'flex', flexDirection: 'column', gap: .5, p: 1, border: 1, borderColor: 'primary.main', borderRadius: 1 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: .5 }}>
@@ -149,15 +147,9 @@ export default function VoiceControl({ surface, shareId = null, run, status = nu
           {state.mode === 'ptt' && <Button size="small" variant={state.pressed ? 'contained' : 'outlined'} aria-pressed={state.pressed} data-voice-hold="" {...holdKeys}
             sx={{ touchAction: 'none', userSelect: 'none' }}>{VOICE_WORDS.talk}</Button>}
         </Box>}
-        {state.notice && <Typography variant="caption" data-voice-notice="" sx={{
-          color: "warning.main"
-        }}>{state.notice}</Typography>}
-        {echoNote && <Typography variant="caption" data-voice-echo="" sx={{
-          color: "text.secondary"
-        }}>{echoNote}</Typography>}
-        {live && !state.userCaptions && <Typography variant="caption" data-voice-no-captions="" sx={{
-          color: "text.secondary"
-        }}>{VOICE_WORDS.captionsOff}</Typography>}
+        {state.notice && <Typography variant="caption" data-voice-notice="" color="warning.main">{state.notice}</Typography>}
+        {echoNote && <Typography variant="caption" data-voice-echo="" color="text.secondary">{echoNote}</Typography>}
+        {live && !state.userCaptions && <Typography variant="caption" data-voice-no-captions="" color="text.secondary">{VOICE_WORDS.captionsOff}</Typography>}
         {/* Live captions of both sides: what the person said and what the agent says, as it is said. */}
         {state.captions.length > 0 && <Box component="ul" aria-label="Captions" data-voice-captions="" sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 96, overflowY: 'auto' }}>
           {state.captions.slice(-4).map(row => <Typography component="li" key={row.key} variant="body2" color={row.final ? 'text.primary' : 'text.secondary'} sx={{ overflowWrap: 'anywhere' }}>
@@ -166,9 +158,7 @@ export default function VoiceControl({ surface, shareId = null, run, status = nu
         </Box>}
       </Box>}
       {!active && state.closing && state.closing.reason !== 'ended' && !capRefusal &&
-        <Typography variant="body2" role="note" data-voice-closed={state.closing.reason} sx={{
-          color: "text.secondary"
-        }}>{state.closing.message}</Typography>}
+        <Typography variant="body2" role="note" data-voice-closed={state.closing.reason} color="text.secondary">{state.closing.message}</Typography>}
       {!active && error && (pays
         ? <PayNotice refusal={{ error: error.code, reason: error.message, details: error.details }} from="voice" retry={() => { setRefusedFirst(null); voice.start() }} inline />
         : <Typography variant="body2" color="error" role="alert" data-voice-error={error.code}>{error.message}</Typography>)}

@@ -144,9 +144,7 @@ export default function CourseBuilder() {
   const composer = mode.mode === 'idle'
     ? (
       <Box sx={{ display: 'grid', gap: 1 }}>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>{mode.helper}</Typography>
+        <Typography variant="body2" color="text.secondary">{mode.helper}</Typography>
         <Button variant="outlined" onClick={build.reset} sx={{ justifySelf: 'start', textTransform: 'none' }} data-builder-new="">{BUILDER_WORDS.newCourse}</Button>
       </Box>
     )

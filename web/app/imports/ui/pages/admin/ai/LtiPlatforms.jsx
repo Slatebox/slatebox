@@ -88,7 +88,7 @@ function ManualForm({ onSaved, onCancel }) {
       </Box>
       {problem && <Alert severity="warning" sx={{ gridColumn: '1 / -1' }}>{problem}</Alert>}
     </Box>
-  );
+  )
 }
 
 function PlatformRow({ platform, onChanged }) {
@@ -139,7 +139,7 @@ function PlatformRow({ platform, onChanged }) {
         </Alert>
       )}
     </Box>
-  );
+  )
 }
 
 export default function LtiPlatforms() {
@@ -196,9 +196,7 @@ export default function LtiPlatforms() {
           <Box sx={{ display: 'grid', gap: 0.5, my: 1 }}>
             {TOOL_ROWS.map(([key, label]) => <CopyRow key={key} label={label} value={view.tool[key]} />)}
           </Box>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="body2" color="text.secondary">
             Then add the LMS here with the values it shows you. Allow the class list (Names and Role Provisioning) and grades
             (Assignment and Grade Services) for Slatebox in the LMS.
           </Typography>
@@ -212,5 +210,5 @@ export default function LtiPlatforms() {
       )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
-  );
+  )
 }

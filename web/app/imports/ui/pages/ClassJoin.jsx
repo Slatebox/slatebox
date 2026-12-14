@@ -82,14 +82,12 @@ export default function ClassJoin() {
         <>
           <Typography sx={{ mb: 1 }}>Pick your name.</Typography>
           {found.names.map((n) => <Button key={n.studentId} variant="outlined" fullWidth sx={{ mb: 1, justifyContent: 'flex-start' }} disabled={busy} onClick={() => pick(n.studentId)}>{n.name}</Button>)}
-          {found.names.length === 0 && <Typography sx={{
-            color: "text.secondary"
-          }}>Everyone has joined. If your name is missing, ask your teacher.</Typography>}
+          {found.names.length === 0 && <Typography color="text.secondary">Everyone has joined. If your name is missing, ask your teacher.</Typography>}
         </>
       )}
       {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
     </Box>
-  );
+  )
 }
 
 /** The end of a Clever or ClassLink sign-in: the one-time ticket, for this tab (or this launch). */

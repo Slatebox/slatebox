@@ -80,7 +80,7 @@ Meteor.publish(
       const readable = []
       for (const shareId of new Set(others.map(row => row.slateShareId).filter(id => typeof id === 'string' && id))) {
         const slate = await findSlate({ shareId })
-        if (slate && (await canReadSlate(this.userId, slate))) readable.push(shareId)
+        if (slate && await canReadSlate(this.userId, slate)) readable.push(shareId)
       }
       const query = {
         aid,
@@ -108,7 +108,7 @@ Meteor.publish(
     // pass them on through the room). Only an editor is sent the words the person gave the agent.
     const slate = await findSlate({ shareId })
     const canEdit = await canEditSlate(this.userId, slate)
-    if (!canEdit && !(await canReadSlate(this.userId, slate, { architectureLink: true }))) {
+    if (!canEdit && !await canReadSlate(this.userId, slate, { architectureLink: true })) {
       this.ready()
       return null
     }
@@ -182,7 +182,7 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
   } else if (opts.types.includes(CONSTANTS.messageTypes.chat)) {
     // Chat is scoped to one canvas; without a slate nothing is published.
     const slate = opts.slateShareId ? await findSlate({ shareId: opts.slateShareId }) : null
-    if (!slate || !(await canReadSlate(this.userId, slate))) {
+    if (!slate || !await canReadSlate(this.userId, slate)) {
       return this.ready()
     }
     await keepSlateReadable(this, slate)
@@ -199,7 +199,7 @@ Meteor.publish(CONSTANTS.publications.messages, async function (opts) {
 Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
   if (!Match.test(filter, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String), limit: Match.Maybe(Match.Integer) }))) return this.ready()
   const slate = await findSlate({ slateId: filter.slateId })
-  if (!(await canReadSlate(this.userId, slate))) return this.ready()
+  if (!await canReadSlate(this.userId, slate)) return this.ready()
   await keepSlateReadable(this, slate)
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
@@ -272,7 +272,7 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
 // teamPeople, one row per member, the person's own included; never which other teams they are in.
 // For whoever may see the team's people (canViewUsers), as orgUsers.
 Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
-  const user = this.userId && (await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { orgId: 1 } }))
+  const user = this.userId && await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { orgId: 1 } })
   if (!user?.orgId || !(await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canViewUsers._id]))) return this.ready()
   const orgId = user.orgId
   const row = (doc) => {
@@ -296,7 +296,7 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
   if (!Match.test(opts, Match.ObjectIncluding({ slateId: String }))) return this.ready()
   const slate = await findSlate({ slateId: opts.slateId })
   // An unlisted slate behind a link password or end date: only for whoever it is open to.
-  if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && (await canReadSlate(this.userId, slate))))) {
+  if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && await canReadSlate(this.userId, slate)))) {
     await keepSlateReadable(this, slate)
     return Meteor.users.find( // bounded: one team's people, names only
       memberSelector(slate.orgId),
@@ -344,7 +344,7 @@ Meteor.publish(CONSTANTS.publications.transcripts, async function (opts) {
   const slateShareId = opts?.slateShareId
   const asked = Number.isInteger(opts?.limit) ? opts.limit : undefined
   const slate = this.userId && typeof slateShareId === 'string' ? await findSlate({ shareId: slateShareId }) : null
-  if (slate && (await canReadSlate(this.userId, slate))) {
+  if (slate && await canReadSlate(this.userId, slate)) {
     await keepSlateReadable(this, slate)
     return Transcripts.find({ slateShareId }, { sort: { timestamp: -1 }, limit: publicationLimit('transcripts', asked) })
   }

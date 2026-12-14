@@ -67,7 +67,7 @@ function IdeaCard({ idea, busy, building, stale, onBuild, onDismiss, compact }) 
         {!idea.built && <Button size="small" onClick={() => { if (!busy) onDismiss(idea) }} aria-disabled={busy || undefined} sx={waitingSx(busy)} aria-label={`Not for me: ${idea.title}`} data-idea-dismiss="">Not for me</Button>}
       </Box>
     </Box>
-  );
+  )
 }
 
 export default function ForYou({ variant = 'page', fresh = false }) {
@@ -180,9 +180,7 @@ export default function ForYou({ variant = 'page', fresh = false }) {
       </Box>
       {!onlyIdeas && !ideas.length && (
         <Box data-for-you-empty="" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: SPACE.tight }}>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{state.empty ? state.empty.message : IDEA_WORDS.noIdeasYet}</Typography>
+          <Typography variant="body2" color="text.secondary">{state.empty ? state.empty.message : IDEA_WORDS.noIdeasYet}</Typography>
           {state.empty && <Button size="small" variant="outlined" component={RouterLink} to="/profile?tab=about">Open About you</Button>}
         </Box>
       )}
@@ -202,5 +200,5 @@ export default function ForYou({ variant = 'page', fresh = false }) {
       {error && <Alert severity="warning" role="alert" sx={{ mt: SPACE.tight }}>{error}</Alert>}
       <Box role="status" aria-live="polite" sx={visuallyHidden}>{status}</Box>
     </Box>
-  );
+  )
 }

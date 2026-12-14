@@ -146,9 +146,7 @@ export default function PastMeetingImport({ shareId, onDone = null }) {
   return (
     <Box component="form" onSubmit={go} sx={{ display: 'grid', gap: 1 }} data-live-zoom-import="">
       <Typography variant="subtitle2">{ZOOM_WORDS.importTitle}</Typography>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>{ZOOM_WORDS.importHint}</Typography>
+      <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.importHint}</Typography>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <TextField size="small" label={ZOOM_WORDS.importField} helperText={ZOOM_WORDS.importFieldHint} value={query} sx={{ flex: '1 1 220px' }}
           onChange={(e) => setQuery(e.target.value)} disabled={busy} slotProps={{
@@ -166,9 +164,7 @@ export default function PastMeetingImport({ shareId, onDone = null }) {
             {found.map((meeting) => (
               <FormControlLabel key={meetingKey(meeting)} value={meetingKey(meeting)} control={<Radio size="small" />} data-live-zoom-meeting=""
                 label={<span><Typography component="span" variant="body2" sx={{ display: 'block' }}>{meeting.topic || 'Zoom meeting'}</Typography>
-                  <Typography component="span" variant="caption" sx={{
-                    color: "text.secondary"
-                  }}>{meetingWhen(meeting)}</Typography></span>} />
+                  <Typography component="span" variant="caption" color="text.secondary">{meetingWhen(meeting)}</Typography></span>} />
             ))}
             <FormControlLabel value="" control={<Radio size="small" />} label={<Typography variant="body2">{ZOOM_WORDS.importTyped}</Typography>} />
           </RadioGroup>
@@ -188,7 +184,7 @@ export default function PastMeetingImport({ shareId, onDone = null }) {
       {said?.connect && <Button component={Link} to="/integrations?open=zoom" size="small" sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.connectAction}</Button>}
       {said?.sessionId && <UndoImport key={said.sessionId} sessionId={said.sessionId} />}
     </Box>
-  );
+  )
 }
 
 /** In Listen to a call, under Zoom: the form, or how to connect Zoom first, or nothing where the import is off. */

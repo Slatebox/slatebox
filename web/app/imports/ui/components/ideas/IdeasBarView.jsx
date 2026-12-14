@@ -23,7 +23,7 @@ function Confirm({ text, yes, onYes, onNo, busy, name }) {
       <Button size="small" variant="contained" color="warning" disabled={busy} onClick={onYes} data-ideas-confirm-yes={name}>{yes}</Button>
       <Button size="small" color="inherit" disabled={busy} onClick={onNo} data-ideas-confirm-no={name}>Keep it</Button>
     </Box>
-  );
+  )
 }
 
 // replacing: an open round is on the slate (its private ideas would go, so it asks first); over: a revealed one
@@ -42,9 +42,7 @@ function Setup({ onCall, onClose, busy, replacing = false, over = false }) {
         input: { 'data-ideas-anonymous': '' }
       }} />}
         label="Reveal without names" />
-      {replacing && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Starting a new round removes the one on the slate now. Ideas not yet revealed are lost.</Typography>}
+      {replacing && <Typography variant="body2" color="text.secondary">Starting a new round removes the one on the slate now. Ideas not yet revealed are lost.</Typography>}
       {asking && (
         <Confirm name="replace" text="Remove the current round and everyone's private ideas?" yes="Replace round" busy={busy}
           onYes={() => { setAsking(false); onCall('ideas.start', { ...startInput({ prompt, anonymous }), replace: true }) }} onNo={() => setAsking(false)} />
@@ -55,7 +53,7 @@ function Setup({ onCall, onClose, busy, replacing = false, over = false }) {
         <Button size="small" color="inherit" onClick={onClose} data-ideas-setup-close="">Close</Button>
       </Box>
     </Box>
-  );
+  )
 }
 
 export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, busy = false, error = '', notice = '' }) {
@@ -88,12 +86,8 @@ export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, bus
               fontWeight: 700,
               overflowWrap: 'anywhere'
             }}>{round.prompt}</Typography>}
-          <Typography variant="body2" data-ideas-rules="" sx={{
-            color: "text.secondary"
-          }}>{round.rules.join(' ')}</Typography>
-          <Typography variant="body2" data-ideas-turnout="" aria-live="polite" sx={{
-            color: "text.secondary"
-          }}>{round.turnout}</Typography>
+          <Typography variant="body2" data-ideas-rules="" color="text.secondary">{round.rules.join(' ')}</Typography>
+          <Typography variant="body2" data-ideas-turnout="" aria-live="polite" color="text.secondary">{round.turnout}</Typography>
           {round.status === 'open' && model.canWrite && (
             <>
               <Box component="form" sx={{ ...row, mt: 0.75 }} onSubmit={(e) => { e.preventDefault(); add() }}>
@@ -142,5 +136,5 @@ export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, bus
       {notice && <Typography variant="body2" role="status" sx={{ mt: 0.5 }} data-ideas-notice="">{notice}</Typography>}
       {error && <Typography variant="caption" color="error" role="alert" data-ideas-error="">{error}</Typography>}
     </Paper>
-  );
+  )
 }

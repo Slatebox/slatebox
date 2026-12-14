@@ -63,13 +63,9 @@ function PickSource({ card, entry, entryId, onImport, busy }) {
   return (
     <Box data-import-pick={entryId} data-import-pick-state={state.kind} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 2 }}>
       <Typography variant="subtitle2" component="h3"><VendorName vendor={card.id} size={24} mark={14}>{entry.label}</VendorName></Typography>
-      {state.kind === 'loading' && <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Looking for your {name} designs…</Typography>}
+      {state.kind === 'loading' && <Typography variant="body2" color="text.secondary">Looking for your {name} designs…</Typography>}
       {state.kind === 'unset' && (
-        <Typography variant="body2" data-import-pick-unset="" sx={{
-          color: "text.secondary"
-        }}>{state.message}</Typography>
+        <Typography variant="body2" data-import-pick-unset="" color="text.secondary">{state.message}</Typography>
       )}
       {state.kind === 'connect' && (
         <>
@@ -113,15 +109,13 @@ function PickSource({ card, entry, entryId, onImport, busy }) {
           }} />
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
             <Button variant="contained" data-import-pick-go="" disabled={busy || !(link.trim() || picked)} onClick={go}>{busy ? `${name} is exporting the design…` : `Import from ${name}`}</Button>
-            <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>Text and shapes come in as notes you can edit; anything {name} only has as a picture comes in as a picture.</Typography>
+            <Typography variant="caption" color="text.secondary">Text and shapes come in as notes you can edit; anything {name} only has as a picture comes in as a picture.</Typography>
           </Box>
         </>
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  );
+  )
 }
 
 /** Every import entry that picks from a connected tool, for the Import a diagram dialog. */

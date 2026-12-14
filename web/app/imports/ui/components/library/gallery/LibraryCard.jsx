@@ -41,7 +41,7 @@ export function RecipeFace({ item, height = 168 }) {
         </Box>
       )}
     </Box>
-  );
+  )
 }
 
 /**
@@ -65,9 +65,7 @@ export default function LibraryCard({ item, onAddToProject = null }) {
             {deck && <Chip size="small" color="secondary" variant="outlined" icon={<SlideshowIcon aria-hidden />} label={deck.label} aria-label={deck.ariaLabel} data-library-has-presentation="" />}
           </Stack>
           <Typography variant="h6" component="h3" sx={{ fontSize: '1.05rem', lineHeight: 1.3 }}>{item.title}</Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>{item.summary}</Typography>
+          <Typography variant="body2" color="text.secondary">{item.summary}</Typography>
           <Typography
             variant="caption"
             sx={{
@@ -92,5 +90,5 @@ export default function LibraryCard({ item, onAddToProject = null }) {
         </CardActions>
       )}
     </Card>
-  );
+  )
 }

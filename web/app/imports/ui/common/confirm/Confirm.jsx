@@ -500,7 +500,7 @@ class Confirm extends Component {
           </ThemeProvider>
         )}
       </div>
-    );
+    )
   }
 }
 

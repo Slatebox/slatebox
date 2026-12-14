@@ -54,9 +54,7 @@ export default function LogoField({ type, logo = null, onUploaded, onRemove, dis
     <Box data-logo-field={type.key} sx={{ display: 'grid', gap: 1, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ fontWeight: 650 }}>{type.name}</Typography>
-        <Typography variant="caption" sx={{
-          color: "text.secondary"
-        }}>{type.use}</Typography>
+        <Typography variant="caption" color="text.secondary">{type.use}</Typography>
       </Box>
       {logo?.url ? (
         <Box sx={{ display: 'flex', gap: 1, position: 'relative' }}>
@@ -107,5 +105,5 @@ export default function LogoField({ type, logo = null, onUploaded, onRemove, dis
         </Box>
       )}
     </Box>
-  );
+  )
 }

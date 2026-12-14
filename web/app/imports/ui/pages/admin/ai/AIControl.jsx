@@ -90,5 +90,5 @@ export default function AIControl() {
         <Panel />
       </Box>
     </AppPage>
-  );
+  )
 }

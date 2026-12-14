@@ -123,7 +123,7 @@ export default function GoogleIntegration({ integrations = [], onChanged }) {
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  );
+  )
 }
 
 // Runs fn once Google is connected: Connect Google first when not connected.
@@ -178,9 +178,7 @@ export function ChatGooglePick({ onChosen, disabled = false, label = 'Choose in 
   const { status, run } = useGoogleAction()
   useEffect(() => { if (status?.enabled && status?.pickerReady) preloadGoogle({ picker: true }).catch(() => {}) }, [status?.enabled, status?.pickerReady])
   if (status && (!status.enabled || !status.configured || !status.pickerReady)) return (
-    <Typography variant="body2" data-chat-google-pick="unset" sx={{
-      color: "text.secondary"
-    }}>{GOOGLE_NOT_SET_UP}</Typography>
+    <Typography variant="body2" data-chat-google-pick="unset" color="text.secondary">{GOOGLE_NOT_SET_UP}</Typography>
   );
   const go = () => run(async () => {
     const [file] = await pickFiles({ clientId: status.clientId, apiKey: Meteor.settings.public?.google?.pickerApiKey, appId: Meteor.settings.public?.google?.appId, account: status.account || null })
@@ -210,12 +208,10 @@ export function DriveFiles({ shareId }) {
   })
   return (
     <Box sx={{ mt: 1 }} data-drive-files={files?.length ?? 0}>
-      <Typography variant="caption" component="div" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="caption" component="div" color="text.secondary">
         {files?.length ? `Reads: ${files.map((file) => file.name).join(', ')}` : 'It reads only the Drive files you pick for this slate.'}
       </Typography>
       <Button size="small" variant="outlined" sx={{ mt: 0.5 }} data-drive-files-pick="" onClick={pick}>Drive files</Button>
     </Box>
-  );
+  )
 }

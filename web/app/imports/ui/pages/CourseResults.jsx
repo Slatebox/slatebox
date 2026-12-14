@@ -33,7 +33,7 @@ function Bars({ labels, counts }) {
         </Box>
       ))}
     </Box>
-  );
+  )
 }
 
 export default function CourseResults() {
@@ -65,12 +65,10 @@ export default function CourseResults() {
                     <Typography sx={{
                       fontWeight: 700
                     }}>{row.title}</Typography>
-                    <Typography variant="body2" sx={{
-                      color: "text.secondary"
-                    }}>{`${row.kind} · reached by ${row.reached} · median time ${seconds(row.medianMs)}${row.answered !== undefined ? ` · answered by ${row.answered}` : ''}${row.correct !== undefined ? ` · right ${row.correct} (${pct(row.correct, row.answered)}%)` : ''}${row.passed !== undefined ? ` · passed ${row.passed}, mean ${row.meanPercent ?? '—'}%` : ''}${row.mean !== undefined && row.mean !== null ? ` · mean ${row.mean}` : ''}`}</Typography>
+                    <Typography variant="body2" color="text.secondary">{`${row.kind} · reached by ${row.reached} · median time ${seconds(row.medianMs)}${row.answered !== undefined ? ` · answered by ${row.answered}` : ''}${row.correct !== undefined ? ` · right ${row.correct} (${pct(row.correct, row.answered)}%)` : ''}${row.passed !== undefined ? ` · passed ${row.passed}, mean ${row.meanPercent ?? '—'}%` : ''}${row.mean !== undefined && row.mean !== null ? ` · mean ${row.mean}` : ''}`}</Typography>
                     {row.counts && s && <Bars labels={s.kind === 'poll' ? s.options : s.kind === 'confidence' ? row.counts.map((_, i) => String(i + 1)) : s.kind === 'predict' ? s.choices : s.question?.type === 'truefalse' ? ['True', 'False'] : (s.question?.choices || [])} counts={row.counts} />}
                   </Box>
-                );
+                )
               })}
             </Box>
           </Box>
@@ -94,5 +92,5 @@ export default function CourseResults() {
         </Box>
       )}
     </AppPage>
-  );
+  )
 }

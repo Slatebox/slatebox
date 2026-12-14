@@ -98,9 +98,7 @@ export default function SuggestIntegration({ open, integration, onClose, onSent 
           </Box>
         ) : (
           <Box component="form" id="suggest-integration-form" onSubmit={send} sx={{ display: 'grid', gap: 2, pt: 0.5 }}>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography variant="body2" color="text.secondary">
               {suggestIntro(integration)}
             </Typography>
             <TextField label="Name" value={form.title} onChange={set('title')} required helperText="What people see on its card. No web addresses."
@@ -143,5 +141,5 @@ export default function SuggestIntegration({ open, integration, onClose, onSent 
         )}
       </DialogActions>
     </Dialog>
-  );
+  )
 }

@@ -43,7 +43,7 @@ export function RegionPicker({ value, onChange, regions = [], disabled = false }
     }}>
       {regions.map((r) => <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>)}
     </TextField>
-  );
+  )
 }
 
 /** The Integrations page's Vanta section (in Vanta's side sheet there: no card of its own). */
@@ -117,5 +117,5 @@ export default function VantaIntegration() {
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  );
+  )
 }

@@ -681,9 +681,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={setText} onSubmit={submit} mentions={mentions}
     voice={{surface:'voice.chat',shareId,run:voiceRun}}
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
-    notice={agentLeft && !refusal ? <Typography variant="body2" role="status" data-agent-left="" sx={{
-      color: "text.secondary"
-    }}>{agentLeft}</Typography> : null}
+    notice={agentLeft && !refusal ? <Typography variant="body2" role="status" data-agent-left="" color="text.secondary">{agentLeft}</Typography> : null}
     hold={hold} canSubmit={Boolean(text.trim())} placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : goal && firstTurn ? goal.placeholder : empty ? (board.library?.mode==='build' ? 'Describe the board, or pick a shape' : 'What are you working on?') : agents.some(a=>a.canAsk) ? `Ask anything, or @${agents.find(a=>a.canAsk).name}` : 'Ask anything'} maxLength={goal && firstTurn ? GOAL_ANSWER_MAX : 1200} error={error}
     extra={!hold && <>
       {/* Who the next message goes to, after "@name": × hands the conversation back to Slatebox. */}
@@ -744,9 +742,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {history.length>0 && <Box component="ol" aria-label="Kept conversation" sx={{listStyle:'none',p:0,my:1}}>
         {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>
           {turn.message && turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
-          {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
+          {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
             : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.suggest && turn===history[history.length-1] && turn.attach?.type!=='intent' ? <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />
               : turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
               : turn.attach?.type==='sharePresent' ? <SharePresentTurn match={turn.attach.match} host={cardHost} />
@@ -811,9 +807,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         {draft.imported && <Typography variant="body2" data-import-summary="">Imported drawing: {draft.imported.notes} {draft.imported.notes===1?'note':'notes'}, {draft.imported.lines} {draft.imported.lines===1?'line':'lines'}. Keep it to add them to this slate.</Typography>}
         {/* What Keep does, in the board's own words: "play the route" is a map's only. */}
         {!draft.said && (draft.component || draft.mode==='play') && previewKeepSentence(draft) && <Typography variant="body2">{previewKeepSentence(draft)}</Typography>}
-        {draft.warnings?.map(w=><Typography variant="body2" key={w.rule} role="note" sx={{
-          color: "warning.main"
-        }}>{WARNINGS[w.rule]?.(w.count,w)}</Typography>)}
+        {draft.warnings?.map(w=><Typography variant="body2" key={w.rule} role="note" color="warning.main">{WARNINGS[w.rule]?.(w.count,w)}</Typography>)}
         {/* An infographic's three looks: compare them and use another (placed as a suggestion), only where infographics are on. */}
         {/* What fitting the infographic on one page left out, never silently (fit.mjs). */}
         {draft.picker && infographicsHere() && !stale && leftOutLine(draft.picker) && <Typography variant="body2" role="note" data-left-out="">{leftOutLine(draft.picker)}</Typography>}

@@ -113,5 +113,5 @@ export default function LoginLink() {
         </Grid>
       </div>
     </Container>
-  );
+  )
 }

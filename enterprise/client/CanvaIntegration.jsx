@@ -99,5 +99,5 @@ export default function CanvaIntegration() {
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  );
+  )
 }

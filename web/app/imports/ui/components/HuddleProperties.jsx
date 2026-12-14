@@ -472,5 +472,5 @@ export default function HuddleProperties({
         </Grid>
       </Container>
     </Dialog>
-  );
+  )
 }

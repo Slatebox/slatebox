@@ -215,7 +215,7 @@ export default function QuickNodeActions({
           </Grid>
         ))}
       </Grid>
-    );
+    )
   }
 
   // A shape picked in the shape maker: a new note in that shape, selected for its text.

@@ -73,9 +73,7 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
           </Stack>
         ) : (
           <Stack spacing={2} sx={{ pt: 0.5 }}>
-            <Typography variant="body2" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography variant="body2" color="text.secondary">
               You sign off the slate as it is saved now. It is frozen as a version, with your name, the date, your note and a hash anyone can check.
               {current ? ` Revision ${current.revision}.` : ''}
             </Typography>
@@ -125,5 +123,5 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
         )}
       </DialogActions>
     </Dialog>
-  );
+  )
 }

@@ -103,9 +103,7 @@ export default function ListeningBar({ bar, cloud, notice, offer = null, onPause
         {bar.catchUp && <CatchUpPrompt onCatchUp={onCatchUp} />}
         {bar.message && <Typography variant="body2" role="status" aria-live="polite">{bar.message}</Typography>}
         <Box>
-          <Typography variant="caption" component="p" sx={{
-            color: "text.secondary"
-          }}>{UI_WORDS.speakers}</Typography>
+          <Typography variant="caption" component="p" color="text.secondary">{UI_WORDS.speakers}</Typography>
           {bar.speakers.length
             ? (
               <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -133,9 +131,7 @@ export default function ListeningBar({ bar, cloud, notice, offer = null, onPause
         {bar.optoutPath && (
           <Box sx={{ display: 'grid', gap: 0.5 }}>
             <Button size="small" onClick={tellAgain} sx={{ justifySelf: 'start' }}>{UI_WORDS.tellAgain}</Button>
-            {shared === null && <Typography variant="caption" sx={{
-              color: "text.secondary"
-            }}>{UI_WORDS.optOutReady}</Typography>}
+            {shared === null && <Typography variant="caption" color="text.secondary">{UI_WORDS.optOutReady}</Typography>}
             {shared !== null && <Typography variant="caption" role="status">{shared ? UI_WORDS.toldAgain : UI_WORDS.copyFailed}</Typography>}
             {shared === false && <TextField size="small" value={notice} multiline slotProps={{ input: { readOnly: true } }} onFocus={(e) => e.target.select()} label={UI_WORDS.noticeLabel} />}
           </Box>
@@ -143,7 +139,7 @@ export default function ListeningBar({ bar, cloud, notice, offer = null, onPause
         {undoAllDialog}
       </Paper>
     </CornerDockItem>
-  );
+  )
 }
 
 /** What everyone else with the slate open sees while the agent listens: read-only. */

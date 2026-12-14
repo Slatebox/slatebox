@@ -27,9 +27,7 @@ export default function ConnectCard({ intent, shareId = null, onSettled = null }
   const [done, setDone] = useState(false)
   if (loadError) return <Typography variant="body2" role="alert" data-chat-card-error="">{loadError}</Typography>
   if (!link) return (
-    <Typography variant="body2" data-chat-card-loading="" sx={{
-      color: "text.secondary"
-    }}>Checking {intent?.args?.vendor || 'it'}…</Typography>
+    <Typography variant="body2" data-chat-card-loading="" color="text.secondary">Checking {intent?.args?.vendor || 'it'}…</Typography>
   );
   const view = connectView(link, { onSlate: Boolean(shareId) })
 
@@ -96,21 +94,15 @@ export default function ConnectCard({ intent, shareId = null, onSettled = null }
       <Box data-connect-state={tools ? 'consent' : view.state} sx={{ display: 'grid', gap: 0.5 }}>
         <Typography variant="body2" sx={{ fontWeight: 700 }}>{tools ? `Choose what ${view.name} may do` : view.heading}</Typography>
         {!tools && view.lands && <Typography variant="body2">{view.lands}</Typography>}
-        {!tools && <Typography variant="body2" data-connect-signin="" sx={{
-          color: "text.secondary"
-        }}>{view.line}</Typography>}
-        {!tools && view.cost && view.state !== 'unset' && <Typography variant="caption" data-connect-cost="" sx={{
-          color: "text.secondary"
-        }}>{view.cost}</Typography>}
+        {!tools && <Typography variant="body2" data-connect-signin="" color="text.secondary">{view.line}</Typography>}
+        {!tools && view.cost && view.state !== 'unset' && <Typography variant="caption" data-connect-cost="" color="text.secondary">{view.cost}</Typography>}
         {tools && <Box component="ul" aria-label={`Tools ${view.name} may use`} sx={{ listStyle: 'none', p: 0, m: 0, maxHeight: 220, overflow: 'auto' }}>
           {tools.map((tool, i) => <li key={tool.name}>
             <FormControlLabel sx={{ m: 0 }} control={<Checkbox size="small" checked={tool.allow} onChange={(e) => setTools(tools.map((t, at) => (at === i ? { ...t, allow: e.target.checked } : t)))} />}
               label={<Typography variant="body2">{tool.title}{tool.group !== 'lookup' ? ' (makes changes, each on a card you approve)' : ''}{tool.destructive ? ' (deletes or closes things)' : ''}</Typography>} />
           </li>)}
         </Box>}
-        {note && <Typography variant="body2" role="alert" sx={{
-          color: "warning.main"
-        }}>{note}</Typography>}
+        {note && <Typography variant="body2" role="alert" color="warning.main">{note}</Typography>}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.25 }}>
           {tools && <Button size="small" variant="contained" disabled={busy} data-connect-allow="" onClick={allow}>{busy ? 'Connecting…' : 'Allow and connect'}</Button>}
           {!tools && !done && view.button && view.state !== 'connected' && <Button size="small" variant="contained" disabled={busy} data-connect-go={view.state} onClick={connect}>{busy ? 'Waiting for you to sign in…' : view.button}</Button>}
@@ -119,5 +111,5 @@ export default function ConnectCard({ intent, shareId = null, onSettled = null }
         </Box>
       </Box>
     </VendorCardFrame>
-  );
+  )
 }

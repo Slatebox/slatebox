@@ -26,9 +26,7 @@ export default function FactSheetCard({ content, onApprove = null, busy = false 
           <Box component="li" key={row.id} data-fact={row.id} sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, flexWrap: 'wrap' }}>
             <Typography component="span" sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', minWidth: 64 }}>{row.display}</Typography>
             <Typography component="span" variant="body2" sx={{ flex: '1 1 200px' }}>{row.text}</Typography>
-            <Typography component="span" variant="caption" sx={{
-              color: "text.secondary"
-            }}>
+            <Typography component="span" variant="caption" color="text.secondary">
               {row.href ? <Link href={row.href} target="_blank" rel="noopener noreferrer">{row.source}</Link> : row.source}
             </Typography>
             {row.flagged && <Chip size="small" color="warning" label="No source" />}
@@ -40,5 +38,5 @@ export default function FactSheetCard({ content, onApprove = null, busy = false 
         ))}
       </Box>
     </Box>
-  );
+  )
 }

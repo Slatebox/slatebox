@@ -300,7 +300,7 @@ export function Level({ settings, level, title = null, holder, editable, onChang
         onClose={() => setDialog(null)}
         onSaved={async (connection) => { await update({ connections: [connection] }); setDialog(null) }} />
     </AccountSection>
-  );
+  )
 }
 
 export default function AISettings() {

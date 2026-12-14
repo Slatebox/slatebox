@@ -1074,7 +1074,7 @@ export default function Canvas() {
         if (!to) return 'Open link'
         const name = slateNamesRef.current.get(to.shareId)
         const st = slateStatusRef.current.get(to.shareId)
-        if (st?.state === 'open' && name) return `Open slate: ${drillHint(st, name).replace(/ ›$/, '')}`;
+        if (st?.state === 'open' && name) return `Open slate: ${drillHint(st, name).replace(/ ›$/, '')}`
         return name ? `Open slate: ${name}` : 'Open slate'
       },
       // A note that opens another slate here is the top card of a pile (as deep as what is inside it), not a blue
@@ -1386,7 +1386,7 @@ export default function Canvas() {
       if (!slateBase) {
         // A protected invitation link (a password, or an end date that passed): its gate, with
         // nothing of the slate (server/link-protection).
-        const gate = id && (await Meteor.callAsync(CONSTANTS.methods.slateAccess.linkGate, id).catch(() => null))
+        const gate = id && await Meteor.callAsync(CONSTANTS.methods.slateAccess.linkGate, id).catch(() => null)
         if (!active) return
         if (gate?.gate) {
           history(`/link/${encodeURIComponent(id)}`, { replace: true })

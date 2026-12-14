@@ -56,7 +56,7 @@ export const aiSettings = createAISettings({
   hosted,
   loadUser: (id) => Meteor.users.findOneAsync(id, { fields: { orgId: 1, isAnonymous: 1 } }),
   isAdmin: isServerAdmin,
-  isTeamAdmin: async (user) => Boolean(user?.orgId && (await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } }))),
+  isTeamAdmin: async (user) => Boolean(user?.orgId && await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { _id: 1 } })),
   // a voice connection is tested by its socket's setup (server/voice/check.mjs), looked up with its level's rules
   check: (connection, rules) => (isRealtimeProtocol(protocolOf(connection))
     ? checkRealtime({ ...connection, protocol: protocolOf(connection) }, { connect: (url, headers) => new WebSocket(url, { headers, perMessageDeflate: false, handshakeTimeout: 10000, lookup: guardedLookup(rules) }) })

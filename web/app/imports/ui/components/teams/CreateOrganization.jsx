@@ -75,10 +75,10 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
     const release = another ? holdTeamReload() : () => {}
     try {
       // create the team and attach it to this person
-      const orgId = (!another && Meteor.user()?.orgId) || (await Meteor.callAsync(
+      const orgId = (!another && Meteor.user()?.orgId) || await Meteor.callAsync(
         CONSTANTS.methods.organizations.create,
         { name: teamName, createdByUserId: Meteor.userId() }
-      ))
+      )
 
       // explicitly update the user with the orgId
       await Meteor.callAsync(CONSTANTS.methods.users.update, {
@@ -204,7 +204,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
               <InviteTeamMembers />
             </Box>
           </>
-        );
+        )
       }
       case 2:
       case 3: {
@@ -245,7 +245,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
               </>
             ))}
           </Grid>
-        );
+        )
       }
       default:
         return 'Unknown step'
@@ -316,5 +316,5 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
         <RequestPrivateBeta />
       )}
     </>
-  );
+  )
 }

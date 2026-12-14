@@ -50,7 +50,7 @@ function SecretOnce({ secret, url, sample }) {
       )}
       {copied && <Typography variant="body2">{copied}</Typography>}
     </Box>
-  );
+  )
 }
 
 function Deliveries({ hookId }) {
@@ -60,16 +60,8 @@ function Deliveries({ hookId }) {
     recipesApi.deliveries({ hookId }).then((a) => { if (live) setRows(a?.deliveries ?? []) }, () => { if (live) setRows([]) })
     return () => { live = false }
   }, [hookId])
-  if (rows === null) return (
-    <Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>Finding deliveries…</Typography>
-  );
-  if (!rows.length) return (
-    <Typography variant="body2" sx={{
-      color: "text.secondary"
-    }}>Nothing sent in the last 14 days.</Typography>
-  );
+  if (rows === null) return <Typography variant="body2" color="text.secondary">Finding deliveries…</Typography>
+  if (!rows.length) return <Typography variant="body2" color="text.secondary">Nothing sent in the last 14 days.</Typography>
   return (
     <Table size="small" aria-label="Deliveries">
       <TableHead><TableRow><TableCell>When</TableCell><TableCell>Event</TableCell><TableCell>Try</TableCell><TableCell>Result</TableCell><TableCell>Code</TableCell><TableCell>Took</TableCell></TableRow></TableHead>
@@ -120,7 +112,7 @@ function HookRow({ hook, onChanged }) {
       {log && <Deliveries hookId={hook._id} />}
       {note && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
-  );
+  )
 }
 
 export default function RecipeHooks({ instance, manifest }) {
@@ -157,14 +149,10 @@ export default function RecipeHooks({ instance, manifest }) {
   const toggleEvent = (id) => setEvents((had) => { const next = new Set(had); if (next.has(id)) next.delete(id); else next.add(id); return next })
   return (
     <Box sx={{ display: 'grid', gap: 2 }} data-recipe-hooks="">
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>
+      <Typography variant="body2" color="text.secondary">
         Hook your own tools into this recipe. Every request is signed (Slatebox-Signature) with a secret only you see; receivers dedupe on Slatebox-Delivery.
       </Typography>
-      {hooks === null && <Typography sx={{
-        color: "text.secondary"
-      }}>Finding webhooks…</Typography>}
+      {hooks === null && <Typography color="text.secondary">Finding webhooks…</Typography>}
       {hooks?.map((h) => <HookRow key={h._id} hook={h} onChanged={load} />)}
       <Box component="form" onSubmit={add} sx={{ display: 'grid', gap: 1.5, border: 1, borderColor: 'divider', borderRadius: 1, p: 2 }}>
         <Typography sx={{
@@ -175,9 +163,7 @@ export default function RecipeHooks({ instance, manifest }) {
           <ToggleButton value="inbound">{DIRECTION_WORDS.inbound}</ToggleButton>
           {points.length > 0 && <ToggleButton value="intercept">{DIRECTION_WORDS.intercept}</ToggleButton>}
         </ToggleButtonGroup>
-        {direction === 'inbound' && <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>Slatebox makes an address. POST to it, signed, to run the recipe with your data (up to 30 times an hour).</Typography>}
+        {direction === 'inbound' && <Typography variant="body2" color="text.secondary">Slatebox makes an address. POST to it, signed, to run the recipe with your data (up to 30 times an hour).</Typography>}
         {direction !== 'inbound' && (
           <TextField size="small" label="Your https address" value={url} onChange={(e) => setUrl(e.target.value)} error={Boolean(url) && Boolean(urlProblem)} helperText={url ? urlProblem || ' ' : ' '} />
         )}
@@ -206,5 +192,5 @@ export default function RecipeHooks({ instance, manifest }) {
       </Box>
       {made && <SecretOnce secret={made.secret} url={made.inbound ? made.url : null} sample={made.inbound && made.url ? inboundCurlSample(made.url, manifest?.inputExample || {}) : null} />}
     </Box>
-  );
+  )
 }

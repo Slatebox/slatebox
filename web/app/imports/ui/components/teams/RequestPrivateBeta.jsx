@@ -27,5 +27,5 @@ export default function RequestPrivateBeta({ title }) {
         </Link>
       </Box>
     </Box>
-  );
+  )
 }

@@ -18,5 +18,5 @@ export default function TalkAutoLine({ auto, onHold }) {
         }}>{words}</Typography>
       <Button size="small" onClick={onHold} data-start-talk-hold="" sx={{ textTransform: 'none' }}>{START_TALK_WORDS.autoHold}</Button>
     </Box>
-  );
+  )
 }

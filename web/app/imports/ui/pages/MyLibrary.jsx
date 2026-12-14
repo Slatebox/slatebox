@@ -46,15 +46,11 @@ export default function MyLibrary() {
       {/* a .slatebox.json from any Slatebox server's Download package: brought in as your own copy */}
       <ImportPackageDialog open={importing} onClose={() => setImporting(false)} onDone={(made) => { setImporting(false); navigate(copyPath(made)) }} />
       {problem && <Alert severity="error" sx={{ mb: SPACE.text }}>{problem}</Alert>}
-      {answer === null && <Typography sx={{
-        color: "text.secondary"
-      }}>Loading…</Typography>}
+      {answer === null && <Typography color="text.secondary">Loading…</Typography>}
       {answer && groups.length === 0 && (
         <Box sx={{ display: 'grid', gap: SPACE.text, justifyItems: 'start' }} data-testid="mine-empty">
           <Typography>Nothing here yet.</Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography variant="body2" color="text.secondary">
             Publish a slate from Share, or a presentation from its settings. Build a smart component of your own from Ask Slatebox › Add to this slate.
           </Typography>
           <Button variant="outlined" component={RouterLink} to="/library">Browse the library</Button>
@@ -68,7 +64,7 @@ export default function MyLibrary() {
         ))}
       </Box>
     </AppPage>
-  );
+  )
 }
 
 function MineRow({ item, onChanged }) {
@@ -121,9 +117,7 @@ function MineRow({ item, onChanged }) {
           <Typography variant="subtitle1" sx={{ fontWeight: 650, overflowWrap: 'anywhere' }}>{shown.title}</Typography>
           <Chip size="small" label={status.label} color={status.tone === 'default' ? 'default' : status.tone} data-testid="mine-status" />
         </Box>
-        <Typography variant="body2" sx={{
-          color: "text.secondary"
-        }}>
+        <Typography variant="body2" color="text.secondary">
           {KindTitle(item.kind)}{shown.category ? ` · ${categoryLabel(shown.category)}` : ''}
           {item.provenance?.branchedFrom ? ` · branched from ${item.provenance.branchedFrom.title}` : ''}
           {item.provenance?.forkedFrom ? ` · copy of ${item.provenance.forkedFrom.title}` : ''}
@@ -187,5 +181,5 @@ function MineRow({ item, onChanged }) {
         </Collapse>
       </Box>
     </Box>
-  );
+  )
 }

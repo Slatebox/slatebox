@@ -45,7 +45,7 @@ export function RecipeCardFrame({ id, name, subtitle, chip, actions, children })
       </Box>
       {children}
     </Box>
-  );
+  )
 }
 
 /** A recipe built from words: When, Reads, Keeps, Posts. */
@@ -62,7 +62,7 @@ export function RecipeCardLines({ lines }) {
         </React.Fragment>
       ))}
     </Box>
-  );
+  )
 }
 
 export const AUTO_APPLY_LABEL = 'Apply future updates automatically'
@@ -89,5 +89,5 @@ export function AutoApplySwitch({ checked, disabled, onChange }) {
             }}>{AUTO_APPLY_HELP}</Typography>
         </Box>
       )} />
-  );
+  )
 }

@@ -154,7 +154,7 @@ export function FinePrint({ children = null, sx = NO_SX, ...props }) {
       }, ...(Array.isArray(sx) ? sx : [sx]), props.sx]}>
       {children}
     </Typography>
-  );
+  )
 }
 
 // Detail grouped with the copy above it: a quiet tinted panel.

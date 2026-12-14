@@ -36,5 +36,5 @@ export default function WebhookShownOnce({ hook }) {
       <TextField label="Secret" value={hook.secret} slotProps={{ htmlInput: { readOnly: true, spellCheck: false } }} />
       {hookSnippets(url, hook.secret).map((s) => <TextField key={s.id} label={s.label} value={s.text} multiline minRows={2} slotProps={{ htmlInput: { readOnly: true, spellCheck: false, style: { fontFamily: 'monospace', fontSize: 12 } } }} />)}
     </Box>
-  );
+  )
 }

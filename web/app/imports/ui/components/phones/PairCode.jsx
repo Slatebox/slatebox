@@ -27,5 +27,5 @@ export default function PairCode({ url }) {
         </Typography>
       </Box>
     </Box>
-  );
+  )
 }

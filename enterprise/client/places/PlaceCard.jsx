@@ -161,9 +161,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
               label={selection.length ? `The ${selection.length === 1 ? 'note' : `${selection.length} notes`} you selected` : 'The notes you select (select some first)'} />
             <FormControlLabel value="slate" control={<Radio size="small" />} label="Every note on this slate" />
           </RadioGroup>
-          <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>You can change this later on its chip, under It may see.</Typography>
+          <Typography variant="caption" color="text.secondary">You can change this later on its chip, under It may see.</Typography>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
             <Button onClick={onClose}>Cancel</Button>
             <Button variant="contained" disabled={!state.sees} data-place-allow="" onClick={() => dispatch({ type: 'allow' })}>Let it see and continue</Button>
@@ -187,9 +185,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
               {showAll && (
                 <Box sx={{ mt: 0.5, maxHeight: 180, overflow: 'auto', p: 1, borderRadius: 1, bgcolor: 'action.hover' }} data-place-sends-all="">
                   {preview.body && <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap' }}>{preview.body}</Typography>}
-                  {(preview.more || []).map((line) => <Typography key={line} variant="caption" component="div" sx={{
-                    color: "text.secondary"
-                  }}>{line}</Typography>)}
+                  {(preview.more || []).map((line) => <Typography key={line} variant="caption" component="div" color="text.secondary">{line}</Typography>)}
                 </Box>
               )}
             </Box>
@@ -205,9 +201,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
               {choices.map((c) => <FormControlLabel key={c.value} value={c.value} control={<Radio size="small" />} label={c.label} />)}
             </RadioGroup>
           )}
-          {!mayApprove && !state.local && <Typography variant="caption" sx={{
-            color: "text.secondary"
-          }}>Only the person who invited it can approve it. It waits on the slate for them.</Typography>}
+          {!mayApprove && !state.local && <Typography variant="caption" color="text.secondary">Only the person who invited it can approve it. It waits on the slate for them.</Typography>}
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
             <Button disabled={busy} data-place-decline="" onClick={decline}>Decline</Button>
             {mayApprove && <Button variant="contained" disabled={busy} data-place-approve="" onClick={approve}>Approve and make</Button>}

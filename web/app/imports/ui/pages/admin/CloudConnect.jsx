@@ -101,15 +101,9 @@ export default function CloudConnect() {
             <AccountSection title={CONNECT_WORDS.approveOnCloud}>
               <Typography>Open <Link href={view.signIn.verificationUriComplete || view.signIn.verificationUri} target="_blank" rel="noreferrer noopener">{view.signIn.verificationUri}</Link> and enter</Typography>
               <Typography sx={{ fontFamily: MONO, fontSize: 28, my: 1 }} data-connect-code="">{view.signIn.userCode}</Typography>
-              <Typography sx={{
-                color: "text.secondary"
-              }}>{CONNECT_WORDS.fingerprint}: <Box component="span" sx={{ fontFamily: MONO }} data-connect-fingerprint="">{view.fingerprint}</Box></Typography>
-              {view.origin && <Typography sx={{
-                color: "text.secondary"
-              }}>{CONNECT_WORDS.address}: <Box component="span" sx={{ fontFamily: MONO }} data-connect-origin="">{view.origin}</Box></Typography>}
-              <Typography sx={{
-                color: "text.secondary"
-              }}>{CONNECT_WORDS.compareOnCloud}</Typography>
+              <Typography color="text.secondary">{CONNECT_WORDS.fingerprint}: <Box component="span" sx={{ fontFamily: MONO }} data-connect-fingerprint="">{view.fingerprint}</Box></Typography>
+              {view.origin && <Typography color="text.secondary">{CONNECT_WORDS.address}: <Box component="span" sx={{ fontFamily: MONO }} data-connect-origin="">{view.origin}</Box></Typography>}
+              <Typography color="text.secondary">{CONNECT_WORDS.compareOnCloud}</Typography>
               <Typography sx={{ mt: 1 }}>{CONNECT_WORDS.waiting}</Typography>
               <Button sx={{ mt: 2 }} onClick={() => act('cloudConnect.cancel')} disabled={busy}>Cancel</Button>
             </AccountSection>
@@ -117,12 +111,8 @@ export default function CloudConnect() {
           {view.state === 'paired' && (
             <AccountSection title={CONNECT_WORDS.paired}>
               <Typography data-connect-team="">{view.team?.name || 'Your Slatebox Cloud team'}</Typography>
-              <Typography sx={{
-                color: "text.secondary"
-              }}>{CONNECT_WORDS.pairedBy} {view.pairedBy || '–'} · {CONNECT_WORDS.lastContact} {when(view.lastContactAt)}</Typography>
-              <Typography sx={{
-                color: "text.secondary"
-              }}>{CONNECT_WORDS.fingerprint}: <Box component="span" sx={{ fontFamily: MONO }}>{view.fingerprint}</Box></Typography>
+              <Typography color="text.secondary">{CONNECT_WORDS.pairedBy} {view.pairedBy || '–'} · {CONNECT_WORDS.lastContact} {when(view.lastContactAt)}</Typography>
+              <Typography color="text.secondary">{CONNECT_WORDS.fingerprint}: <Box component="span" sx={{ fontFamily: MONO }}>{view.fingerprint}</Box></Typography>
               {view.suspended && <Alert severity="warning" sx={{ mt: 2 }}>{CONNECT_WORDS.suspended}</Alert>}
               <Box sx={{ display: 'grid', mt: 2 }}>
                 {CONNECT_SERVICES.map((service) => (
@@ -149,5 +139,5 @@ export default function CloudConnect() {
         </Box>
       )}
     </AppPage>
-  );
+  )
 }

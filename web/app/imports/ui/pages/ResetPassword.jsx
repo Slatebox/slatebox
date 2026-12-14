@@ -64,9 +64,7 @@ export default function ResetPassword({ asEnroll = false }) {
   return (
     <Container maxWidth="xs" sx={{ py: { xs: 4, sm: 8 } }}>
       <Stack spacing={3}>
-        <Typography component="h1" variant="h4" sx={{
-          color: "text.primary"
-        }}>{title}</Typography>
+        <Typography component="h1" variant="h4" color="text.primary">{title}</Typography>
         {userId && !submitting ? (
           <>
             <Typography>You’re signed in to Slatebox. To use this email link with another account, open it in a private browser window.</Typography>
@@ -97,5 +95,5 @@ export default function ResetPassword({ asEnroll = false }) {
         )}
       </Stack>
     </Container>
-  );
+  )
 }

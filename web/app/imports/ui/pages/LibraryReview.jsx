@@ -41,11 +41,9 @@ function IntegrationTile({ item }) {
     <Box data-testid="queue-integration" sx={{ height: 110, borderRadius: 1, border: 1, borderColor: 'divider', bgcolor: 'background.default', p: 1.25, display: 'grid', alignContent: 'center', gap: 0.5, overflow: 'hidden' }}>
       <Typography variant="overline" sx={{ lineHeight: 1.3 }}>MCP server</Typography>
       <Typography variant="body2" sx={{ fontWeight: 650, overflowWrap: 'anywhere' }}>{fields.host}</Typography>
-      <Typography variant="caption" sx={{
-        color: "text.secondary"
-      }}>{INTEGRATION_AUTH_LABELS[fields.auth] || 'No sign-in'}{item.preview?.tools ? ` · ${item.preview.tools} tools` : ''}</Typography>
+      <Typography variant="caption" color="text.secondary">{INTEGRATION_AUTH_LABELS[fields.auth] || 'No sign-in'}{item.preview?.tools ? ` · ${item.preview.tools} tools` : ''}</Typography>
     </Box>
-  );
+  )
 }
 
 export default function LibraryReview() {
@@ -175,12 +173,8 @@ export default function LibraryReview() {
       {problem && <Alert severity={/approved\.$/.test(problem) ? 'success' : 'error'} sx={{ mt: SPACE.text }} role="status"
         action={ownItem && <Button color="inherit" size="small" onClick={() => open(ownItem, { selfReview: true })} data-testid="self-review-open">Review it myself</Button>}>{problem}</Alert>}
       <Box component="ul" data-testid="queue-list" sx={{ listStyle: 'none', p: 0, m: 0, mt: SPACE.block, display: 'grid', gap: SPACE.group }}>
-        {answer === null && <Typography component="li" sx={{
-          color: "text.secondary"
-        }}>Loading…</Typography>}
-        {answer && items.length === 0 && <Typography component="li" sx={{
-          color: "text.secondary"
-        }}>{courseTab ? (tab === 'reported' ? 'Nothing is reported.' : tab === 'catalog_review' ? 'Nothing is waiting for the catalog.' : 'Nothing new.') : 'Nothing here.'}</Typography>}
+        {answer === null && <Typography component="li" color="text.secondary">Loading…</Typography>}
+        {answer && items.length === 0 && <Typography component="li" color="text.secondary">{courseTab ? (tab === 'reported' ? 'Nothing is reported.' : tab === 'catalog_review' ? 'Nothing is waiting for the catalog.' : 'Nothing new.') : 'Nothing here.'}</Typography>}
         {items.map((item) => (
           <Box component="li" key={item.id} data-testid="queue-row"
             sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' }, gap: SPACE.group, p: SPACE.text, border: 1, borderColor: 'divider', borderRadius: 1 }}>
@@ -193,9 +187,7 @@ export default function LibraryReview() {
                 {item.isUpdate && <Chip size="small" color="info" label="Update to a published item" />}
                 {item.migrated && <Chip size="small" variant="outlined" label="From Community slates" />}
               </Box>
-              <Typography variant="body2" sx={{
-                color: "text.secondary"
-              }}>
+              <Typography variant="body2" color="text.secondary">
                 {item.authorName}{item.waitingMs !== undefined && tab !== 'published' ? ` · waiting ${waitedFor(item.waitingMs)}` : ''}
                 {item.provenance?.branchedFrom ? ` · branched from ${item.provenance.branchedFrom.title}` : ''}
                 {item.provenance?.forkedFrom ? ` · based on ${item.provenance.forkedFrom.title}` : ''}
@@ -236,5 +228,5 @@ export default function LibraryReview() {
         </DialogActions>
       </Dialog>
     </AppPage>
-  );
+  )
 }

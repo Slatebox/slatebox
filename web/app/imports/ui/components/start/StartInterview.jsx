@@ -60,16 +60,14 @@ function PlanCard({ plan, tile, onBuild, building }) {
           <li key={index}><Typography variant="body2"><strong>{board.name}</strong> ({BOARD_KIND_LABELS[board.kind]}). {board.why}</Typography></li>
         ))}
       </Box>
-      <Typography variant="body2" sx={{
-        color: "text.secondary"
-      }}>Kept under Yours on this page, so you can make it again any time. Want something changed? Say it below before you build it.</Typography>
+      <Typography variant="body2" color="text.secondary">Kept under Yours on this page, so you can make it again any time. Want something changed? Say it below before you build it.</Typography>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.tight }}>
         <Button variant="contained" color="secondary" onClick={() => { if (!building) onBuild(tile) }} aria-disabled={building || undefined} aria-label={words.button} data-start-build="">
           {building ? 'Building…' : 'Build it'}
         </Button>
       </Box>
     </Box>
-  );
+  )
 }
 
 /**

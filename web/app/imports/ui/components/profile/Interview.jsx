@@ -104,7 +104,7 @@ function FactChip({ fact, onKeep, onSkip, saving = false }) {
       <Button size="small" onClick={() => onSkip(fact)} aria-label={`Skip: ${label}`}>Skip</Button>
       {fact.error && <Alert severity="warning" role="alert" sx={{ flexBasis: '100%' }}>{fact.error}</Alert>}
     </Box>
-  );
+  )
 }
 
 /**

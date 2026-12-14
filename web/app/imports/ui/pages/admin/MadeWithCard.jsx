@@ -49,5 +49,5 @@ export default function MadeWithCard() {
         label={status.enabled ? MADE_WITH_ADMIN.on : MADE_WITH_ADMIN.off} />
       {error && <FinePrint role="alert">{error}</FinePrint>}
     </AccountSection>
-  );
+  )
 }

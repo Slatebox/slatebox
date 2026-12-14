@@ -45,12 +45,8 @@ export default function ConnectedServersCard() {
       {!servers.length && <Typography>{HUB_WORDS.none}</Typography>}
       {servers.map((server) => (
         <Box key={server.id} sx={{ py: 1.25, borderTop: '1px solid', borderColor: 'divider' }} data-connect-server={server.id} data-connect-status={server.status}>
-          <Typography sx={{ fontWeight: 600 }}>{server.label} <Typography component="span" sx={{
-            color: "text.secondary"
-          }}>{server.origin} ({server.originVerified ? CONNECT_WORDS.consentAddressConfirmed : CONNECT_WORDS.consentAddressUnconfirmed})</Typography></Typography>
-          <Typography variant="body2" sx={{
-            color: "text.secondary"
-          }}>
+          <Typography sx={{ fontWeight: 600 }}>{server.label} <Typography component="span" color="text.secondary">{server.origin} ({server.originVerified ? CONNECT_WORDS.consentAddressConfirmed : CONNECT_WORDS.consentAddressUnconfirmed})</Typography></Typography>
+          <Typography variant="body2" color="text.secondary">
             {`Key ${server.fingerprint} · version ${server.version || '–'} · last seen ${when(server.lastSeenAt)} · ${server.usage?.people ?? 0} people this month · ${server.usage?.requests ?? 0} agent requests, ${server.usage?.minutes ?? 0} listening minutes`}
           </Typography>
           {Object.keys(server.grants || {}).length > 0 && (
@@ -76,5 +72,5 @@ export default function ConnectedServersCard() {
           mt: 0.5
         }}>{`What passes through Slatebox Cloud: ${CONNECT_DATA_FLOWS.map((f) => f.flow.toLowerCase()).join(', ')}.`}</Typography>
     </Box>
-  );
+  )
 }

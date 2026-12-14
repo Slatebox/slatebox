@@ -68,7 +68,7 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
     let slates = []
     try { slates = (await projectsApi.slates({ projectId: drive._id, folders: true }))?.slates ?? [] } catch (e) { setError(projectErrorWords(e)); return }
     const copy = deleteDriveCopy(slates, Meteor.userId())
-    if (!(await confirmService.show({ theme, title: copy.title, message: copy.body }))) return
+    if (!await confirmService.show({ theme, title: copy.title, message: copy.body })) return
     try {
       await projectsApi.remove({ projectId: drive._id })
       changed()
@@ -160,5 +160,5 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
         {abilities.deleteDrive && <MenuItem onClick={deleteDrive} sx={{ color: 'error.main' }}>Delete project</MenuItem>}
       </Menu>
     </Box>
-  );
+  )
 }

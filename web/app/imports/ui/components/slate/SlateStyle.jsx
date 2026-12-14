@@ -256,5 +256,5 @@ export default function SlateStyle({ slate = null }) {
       </>)}
       {problem && <Typography role="alert" variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>{problem}</Typography>}
     </Box>
-  );
+  )
 }
