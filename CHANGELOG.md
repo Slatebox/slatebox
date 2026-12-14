@@ -20,12 +20,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.45.0] - 2026-12-14
+
+### Highlights
+
 Library pages paint their words sooner. The server's text for a library item, the library list and the courses page now
 opens the page, so a phone shows it in the first frame instead of one frame after the loading line.
 
 Pages no longer log "Permissions policy violation: unload" in Chrome. The real-time connection's library asked for an
 unload listener, which Chrome refuses; the page now runs that cleanup on pagehide instead, so a page can still be kept in
 the browser's back/forward cache.
+
+### Changed
+
+- **library:** the server's page opens the body, so its words are the first frame painted ([9f049d1c](https://github.com/Slatebox/slatebox/commit/9f049d1c7dd18e4fc67c2137a351b1735e390e7b))
+
+### Fixed
+
+- **first-load:** SockJS's unload listener becomes pagehide, so no page logs an unload violation ([57ce9a80](https://github.com/Slatebox/slatebox/commit/57ce9a80658a51abd9489c3cc93729e6e4600a51))
 
 ## [2.44.1] - 2026-12-14
 
@@ -4136,7 +4148,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.44.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.45.0...HEAD
+[2.45.0]: https://github.com/Slatebox/slatebox/compare/v2.44.1...v2.45.0
 [2.44.1]: https://github.com/Slatebox/slatebox/compare/v2.44.0...v2.44.1
 [2.44.0]: https://github.com/Slatebox/slatebox/compare/v2.43.0...v2.44.0
 [2.43.0]: https://github.com/Slatebox/slatebox/compare/v2.42.0...v2.43.0
