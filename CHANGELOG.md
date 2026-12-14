@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.43.0] - 2026-12-14
+
 ### Highlights
 
 The start page paints its question right away for visitors who arrive from an ad or a search result. Links tagged by
@@ -29,6 +31,13 @@ new check keeps that first paint inside its time budget.
 In Ask Slatebox, "remove Claude" now finds an agent listed as "<name>'s agent · Claude". Before, it had to be the full
 name. Dependencies are up to date: opentype.js 2 for text and icon outlines, lru-cache 11, Playwright 1.66 and the
 month's minor and patch updates.
+
+### Fixed
+
+- **slatebox:** install the signed 2.42.0 image ([37a318ef](https://github.com/Slatebox/slatebox/commit/37a318ef8b2822146150e41740de38fd8f94ee32))
+- **new:** the start page's question shows for ?probe=1 and ad click ids, so it stays the LCP ([210bd683](https://github.com/Slatebox/slatebox/commit/210bd6831e0529057738c935a76896a5b664c54c))
+- **server:** lru-cache 11 (Dependabot #111) takes the named LRUCache ([8178b334](https://github.com/Slatebox/slatebox/commit/8178b3344713c5e0e163ed9bc3e9c665d6434a24))
+- **ask:** "remove Claude" names a roster agent "<name>'s agent · Claude" ([0780653d](https://github.com/Slatebox/slatebox/commit/0780653d00b4cbfb3a46d17da47e3669fdd755c2))
 
 ## [2.42.0] - 2026-12-14
 
@@ -4088,7 +4097,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.42.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.43.0...HEAD
+[2.43.0]: https://github.com/Slatebox/slatebox/compare/v2.42.0...v2.43.0
 [2.42.0]: https://github.com/Slatebox/slatebox/compare/v2.41.1...v2.42.0
 [2.41.1]: https://github.com/Slatebox/slatebox/compare/v2.41.0...v2.41.1
 [2.41.0]: https://github.com/Slatebox/slatebox/compare/v2.40.0...v2.41.0
