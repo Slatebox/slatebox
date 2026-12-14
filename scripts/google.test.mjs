@@ -351,15 +351,19 @@ test('the google actions join the one registry; signing in is the app\'s own; th
   assert.deepEqual(connect.principals, ['person'])
   assert.equal(connect.input.properties.code.writeOnly, true)
   for (const id of ids.filter((id) => id !== 'google.connect')) assert.ok(registry.get(id).mounts.http, id)
-  const { buildClientManifest, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
+  const { bigLine, buildClientManifest, renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
   const manifest = buildClientManifest(registry)
   const tool = renderExecTool(manifest)
   assert.ok(tool.exec.description.length <= 3500, String(tool.exec.description.length))
-  // every new method stays named: on its own line, or in its namespace's one line
+  // every new method stays named: on its own line, in its namespace's one line, or (agent surface 2026-12-14: the
+  // slates, shapes and presentations lines stay whole first) in its namespace's count line that names describe's area
+  const lines = tool.exec.description.split('\n')
   for (const name of ['integrations.invite', 'integrations.applyRules', 'google.importFile', 'google.exportDoc']) {
     const [namespace, fn] = [name.slice(0, name.lastIndexOf('.')), name.slice(name.lastIndexOf('.') + 1)]
-    assert.ok(tool.exec.description.includes(name) || new RegExp(`${namespace.replace('.', '\\.')}\\.\\{[^}]*\\b${fn}\\b`).test(tool.exec.description), name)
+    const count = manifest.methods.filter((m) => m.name.slice(0, m.name.lastIndexOf('.')) === namespace).length
+    assert.ok(tool.exec.description.includes(name) || new RegExp(`${namespace.replace('.', '\\.')}\\.\\{[^}]*\\b${fn}\\b`).test(tool.exec.description) || lines.includes(bigLine(namespace, count)), name)
   }
+  assert.ok(tool.exec.description.includes('slates.applyOperations(') && tool.exec.description.includes('shapes.apply('))
 })
 
 // ---------- review fixes (2026-11-24) ----------
