@@ -1,11 +1,11 @@
 // What "Keep what you made here" brings (joiner-keep.mjs: people who took part on someone else's slate), for the growth
 // readout (admin.growth `live.joinerKeep`, read by the launch watch beside live.viewerCopy): the funnel's own day counts
 // (growthDays rows, probes never in them). The card's steps (growth.mjs JOINER_STEPS) under any source, by moment (edit,
-// live); and the shared slate's own ways in (source 'shared-join': landing, first visit, first slate, signed up), by where
-// the link was pressed (edit, live, header). Counts only: no account, slate or address. Pure: tested in
+// live; a sign-up after the header's Try free under header); and the shared slate's own ways in (source 'shared-join':
+// landing, first visit, first slate, signed up), by where the link was pressed (edit, live, header). Counts only: no account, slate or address. Pure: tested in
 // scripts/joiner-keep.test.mjs.
 import { JOINER_STEPS, joinerStepKind } from '../../imports/api/common/growth.mjs'
-import { JOINER_FROMS, JOINER_MOMENTS, JOINER_REF } from '../../imports/api/common/joiner-keep.mjs'
+import { JOINER_FROMS, JOINER_REF } from '../../imports/api/common/joiner-keep.mjs'
 
 /** What each moment counts: the card shown, pressed (keep, start), put away, slates kept, sign-ups after. */
 export const JOINER_READ_FIELDS = Object.freeze(['shown', 'keepClicked', 'startClicked', 'dismissed', 'kept', 'signups'])
@@ -52,7 +52,8 @@ export function joinerReadout(rows = [], { now = Date.now() } = {}) {
       }
       if (!JOINER_STEPS.includes(row.step)) continue
       const found = fieldOf(row)
-      if (!found || !JOINER_MOMENTS.includes(found[1])) continue
+      // by moment (edit, live), and header for a sign-up after the header's Try free (joinerStepKind allows it only there)
+      if (!found || !JOINER_FROMS.includes(found[1])) continue
       const [field, moment] = found
       out[field] += n
       out.byMoment[moment] = out.byMoment[moment] || empty()

@@ -542,6 +542,8 @@ const JOINER_OFFER_STEPS = new Set(['joiner-card-clicked', 'joiner-signup'])
 export function joinerStepKind(step, kind) {
   if (!JOINER_STEPS.includes(step) || typeof kind !== 'string') return null
   const [moment, offer, ...rest] = kind.split('-')
+  // the shared slate header's Try free is a Start with no card: its sign-up is 'header-start' (joiner-keep.mjs rememberHeaderStart)
+  if (step === 'joiner-signup' && moment === 'header' && offer === 'start' && !rest.length) return 'header-start'
   if (rest.length || !joinerMomentOf(moment)) return null
   if (JOINER_OFFER_STEPS.has(step)) return joinerOffer(offer) ? `${moment}-${offer}` : null
   return offer === undefined ? moment : null

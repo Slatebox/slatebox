@@ -401,6 +401,40 @@ test('the readout (admin.growth live.joinerKeep): the card by moment, and the sh
   assert.match(read('web/app/server/growth/meteor.js'), /live\.joinerKeep = joinerReadout\(rows, \{ now \}\)/)
 })
 
+// r5 walk: a sign-up after the shared slate header's Try free was counted only when the browser had no earlier source
+// (first touch wins), so launch-watch could not count it. Try free now keeps a pending Start (moment header), and the
+// saved account's page reports joiner-signup 'header-start' under whatever source the account has.
+test('Try free in the shared slate header: a pending Start kept, the sign-up after counted as header-start, read out under header', async () => {
+  const kept = new Map()
+  const storage = { setItem: (k, v) => kept.set(k, v), getItem: (k) => kept.get(k) ?? null }
+  joiner.rememberHeaderStart({ storage, now: T0 })
+  assert.deepEqual(joiner.readPendingJoiner(kept.get(joiner.JOINER_PENDING_KEY), T0 + DAY), { moment: 'header', offer: 'start', at: T0 })
+  // a keep is never the header's
+  assert.equal(joiner.readPendingJoiner(JSON.stringify({ moment: 'header', offer: 'keep', at: T0 }), T0), null)
+  assert.deepEqual(JSON.parse(joiner.pendingJoiner('header', 'keep', 5)), { moment: 'edit', offer: 'keep', at: 5 })
+  // private mode: nothing thrown
+  joiner.rememberHeaderStart({ storage: { setItem() { throw new Error('quota') } }, now: T0 })
+  // the kind the sign-up reports (ViewerCopySignup: `${pending.moment}-${pending.offer}`) is a known one
+  assert.equal(joinerStepKind('joiner-signup', 'header-start'), 'header-start')
+  assert.equal(joinerStepKind('joiner-card-clicked', 'header-start'), null, 'the header has no card to press')
+  assert.equal(joinerStepKind('joiner-card-shown', 'header'), null)
+  // counted once for a new account, under its own source (here: it came in on a shared link with no ref)
+  const { growth, stores } = funnel()
+  await stores.people.insertOne({ _id: 'new', source: 'shared-link', campaign: null, steps: { signup: '2026-12-13' } })
+  assert.equal(await growth.step({ userId: 'new', step: 'joiner-signup', kind: 'header-start' }), true)
+  assert.equal(await growth.step({ userId: 'new', step: 'joiner-signup', kind: 'header-start' }), false, 'once')
+  assert.deepEqual(counts(stores), [{ step: 'joiner-signup', kind: 'header-start', source: 'shared-link', campaign: null, n: 1 }])
+  const rows = counts(stores).map((row) => ({ ...row, day: '2026-12-13' }))
+  const { today } = joinerReadout(rows, { now: T0 })
+  assert.equal(today.signups, 1)
+  assert.deepEqual(today.byMoment.header, { shown: 0, keepClicked: 0, startClicked: 0, dismissed: 0, kept: 0, signups: 1 })
+  // the header's link keeps it when pressed
+  const bar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
+  assert.match(bar, /href=\{joinerStartHref\('header'\)\}\s*onClick=\{\(\) => rememberHeaderStart\(\)\} data-try-free="">Try free<\/Button>/)
+  // and the saved account's page reads that pending value into the report
+  assert.match(read('web/app/imports/ui/components/ViewerCopySignup.jsx'), /reportJoiner\('signup', `\$\{pending\.moment\}-\$\{pending\.offer\}`/)
+})
+
 test('growth.joiner: a guest\'s or visitor\'s card; kept needs the guest account; a sign-up only a saved account', () => {
   const meteor = read('web/app/server/growth/meteor.js')
   const method = meteor.slice(meteor.indexOf('async [CONSTANTS.methods.growth.joiner]'), meteor.indexOf('// The pay sheet (pay funnel)'))
