@@ -5,6 +5,9 @@ Thanks for contributing! A few things that help this land quickly (CONTRIBUTING.
 - Rebase on main rather than merging main in.
 - Sign off every commit (git commit -s): it says you agree to the Developer Certificate of Origin.
 - Security fixes go through a private advisory first (SECURITY.md), not a public pull request.
+- A maintainer reviews it, usually within a week. CI on pull requests is informational. Changes
+  land through the project's ship script, not the merge button, so an accepted pull request may
+  be closed with a link to the commit that landed it, with you as its author.
 -->
 
 ## What and why

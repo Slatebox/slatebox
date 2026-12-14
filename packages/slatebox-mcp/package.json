@@ -60,7 +60,7 @@
     "LICENSE.md"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --import ./scripts/dev-one-engine.mjs --test"
   },
   "engines": {
     "node": ">=22.13.0"

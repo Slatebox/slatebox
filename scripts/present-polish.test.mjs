@@ -24,6 +24,7 @@ import { addNoteOps } from '../web/app/server/agents/suggestions.mjs'
 import { DOC_TITLE, PAGE_TITLE } from '../web/app/imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { withPageTitle } from '../web/app/server/library/item-meta.mjs'
 import { capabilitySummary } from '../enterprise/server/tools.mjs'
+import { browserSkip } from './lib/test-skips.mjs'
 
 const require = createRequire(import.meta.url)
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -111,7 +112,7 @@ const keepOnCanvas = (tab, ops) => tab.evaluate(async (operations) => {
   return { found: Boolean(node), fill, picture: image?.getAttribute('href') || image?.getAttribute('xlink:href') || null }
 }, ops)
 
-test('a kept photo note draws its picture on an open canvas at once, not a blue box (real engine, real browser)', { skip: !chromium && 'playwright is not installed' }, async () => {
+test('a kept photo note draws its picture on an open canvas at once, not a blue box (real engine, real browser)', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
     const { tab, errors } = await engineTab(browser)
@@ -187,7 +188,7 @@ const measureButtons = (tab) => tab.evaluate(() => {
   })
 })
 
-test('on a touch phone the bar\'s icons stay round at their size, and each still takes a 44px tap (360, 390, 414)', { skip: !chromium && 'playwright is not installed' }, async () => {
+test('on a touch phone the bar\'s icons stay round at their size, and each still takes a 44px tap (360, 390, 414)', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
     for (const width of [360, 390, 414]) {
@@ -256,7 +257,7 @@ const measureStage = (tab) => tab.evaluate(() => {
 })
 const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
-test('a published deck\'s caption keeps clear of its logo at 360, 390, 414, 768, 1280 and 1440', { skip: !chromium && 'playwright is not installed' }, async () => {
+test('a published deck\'s caption keeps clear of its logo at 360, 390, 414, 768, 1280 and 1440', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
     for (const width of [360, 390, 414, 768, 1280, 1440]) {

@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { browserSkip } from './lib/test-skips.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const app = (path) => readFileSync(`${root}web/app/${path}`, 'utf8')
@@ -51,7 +52,7 @@ ${app('imports/ui/common/main.css')}
 
 const NAMES = ['Where Slatebox fits', 'Untitled slate', 'Launch plan for the mobile app']
 
-test('a phone header shows the slate name readably at 390 and 360 (never "W…")', { skip: !chromium && 'playwright is not installed' }, async () => {
+test('a phone header shows the slate name readably at 390 and 360 (never "W…")', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
     for (const width of [390, 360]) {

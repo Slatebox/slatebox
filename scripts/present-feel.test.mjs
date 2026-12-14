@@ -22,6 +22,7 @@ import {
 } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { PHONE_TAP, TAP, phoneBarSx, refineButtonSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
+import { browserSkip } from './lib/test-skips.mjs'
 
 const require = createRequire(import.meta.url)
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -224,7 +225,7 @@ const measure = (tab) => tab.evaluate(() => Object.fromEntries([...document.quer
   return [b.getAttribute('aria-label'), { w: r.width, h: r.height, radius: getComputedStyle(b).borderTopLeftRadius, tap: parseFloat(before.width) || 0, below: Boolean(at && (at === b || b.contains(at))) }]
 })))
 
-test('laid out: the wand is as round as its neighbor at 1440 and at 390, and takes a 44px tap on a touch phone', { skip: !chromium && 'playwright is not installed' }, async () => {
+test('laid out: the wand is as round as its neighbor at 1440 and at 390, and takes a 44px tap on a touch phone', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
     for (const { width, touch } of [{ width: 1440, touch: false }, { width: 390, touch: true }]) {

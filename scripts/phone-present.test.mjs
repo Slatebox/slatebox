@@ -18,6 +18,7 @@ import { isPhoneScreen } from '../web/app/imports/ui/components/presentations/pr
 import { litWithGround } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { WORKSHOP_STYLE, boardDress, boardStyleOf, publishedBoardStyle } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { snapshotDeck } from '../web/app/server/library/snapshot.mjs'
+import { browserSkip } from './lib/test-skips.mjs'
 
 const require = createRequire(import.meta.url)
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -87,7 +88,7 @@ const CASES = [
   { name: 'a plain deck with its deck tools', chrome: null },
 ]
 
-test('the owner\'s presenter bar fits a phone at 360, 390 and 414: no control outside the screen', { skip: !chromium && 'playwright is not installed' }, async () => {
+test('the owner\'s presenter bar fits a phone at 360, 390 and 414: no control outside the screen', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
     for (const width of WIDTHS) {

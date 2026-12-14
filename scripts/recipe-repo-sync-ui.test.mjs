@@ -18,6 +18,7 @@ import { CATALOG, manifestFor } from '../enterprise/common/recipes/catalog.mjs'
 import { installPlan } from '../enterprise/common/recipes/install-plan.mjs'
 import { defaultRepoSync } from '../enterprise/common/recipes/repo-sync.mjs'
 import { customManifestOf } from '../enterprise/client/recipes/recipesModel.mjs'
+import { browserSkip } from './lib/test-skips.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const require = createRequire(import.meta.url)
@@ -226,7 +227,7 @@ body{margin:0;font:400 16px Arial,sans-serif;line-height:1.5}main{box-sizing:bor
 </style></head><body><main>${markup}</main></body></html>`
 }
 
-test('nothing passes the edge at 390 and 1280: the step with a long repository, its warnings and fixes, and Settings\' status', { skip: !chromium && 'playwright is not installed' }, async () => {
+test('nothing passes the edge at 390 and 1280: the step with a long repository, its warnings and fixes, and Settings\' status', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const recipe = { ...RECIPES['a recipe built from words'], label: 'Weekly roadmap from Linear for the platform engineering and developer experience teams' }
   const value = { ...defaultRepoSync(recipe, { name: recipe.label }), on: true, repo: LONG_REPO, mode: 'default_branch' }
   const check = { ...fine, repo: LONG_REPO, private: false, publicWarning: { privateSlates: 12 }, defaultBranch: 'main-production-release-branch-for-everything', fix: { code: 'app_cannot_write', words: 'The Slatebox GitHub App cannot write here yet. Accept its updated permissions on GitHub.', url: 'https://github.com/organizations/acme-platform-engineering/settings/installations/1234567' }, sharesWith: [{ instanceId: 'x', name: 'Living architecture: infrastructure · ' + LONG_REPO }] }
