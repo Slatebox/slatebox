@@ -35,7 +35,7 @@ export function stepOf(view, viewpoints, { live = false } = {}) {
  * last step, Previous on the cover). -1 is the cover before the first viewpoint (a deck that starts on the whole
  * slate); on a live deck (`live`) the cover is the first step, and -1 stands for it. A step that shows the same as the
  * step on screen (`same(a, b)`: the same frame, the same notes lit and hidden, the same words) is skipped, never shown
- * twice in a row.
+ * twice in a row, except that Next always reaches the last step (where the deck ends).
  */
 export function viewAfter(view, direction, viewpoints, { live = false, same = () => false } = {}) {
   const count = viewpoints?.length || 0
@@ -45,7 +45,10 @@ export function viewAfter(view, direction, viewpoints, { live = false, same = ()
   if (direction === 'next') {
     let k = at + 1
     while (k < count && repeats(k)) k += 1
-    return k < count ? k : null
+    // the steps left all repeat the one on screen: the last step all the same, so the deck still reaches its end
+    // (its Restart; autoplay stops there) instead of Next doing nothing short of it
+    if (k >= count) return at < count - 1 ? count - 1 : null
+    return k
   }
   if (direction === 'prev') {
     if (at <= lowest) return null

@@ -48,6 +48,10 @@ test('Next and Previous: the cover, the first step, the last; never the same pic
   // a held frame that reveals something is a step of its own
   const reveal = [step('s0'), step('s1'), { ...step('s1'), lit: ['s1', 'answer'], move: 'hold' }]
   assert.equal(viewAfter(1, 'next', reveal, { live: true, same }), 2)
+  // a last step that repeats the one before it is still reached: Next never stalls short of the end (and its Restart)
+  const tail = [step('s0'), step('s1'), { ...step('s1'), id: 'again' }]
+  assert.equal(viewAfter(1, 'next', tail, { live: true, same }), 2)
+  assert.equal(viewAfter(2, 'next', tail, { live: true, same }), null)
 })
 
 test('a swipe: more than 60px across and less than 40px up or down; never one that starts on a board', () => {
