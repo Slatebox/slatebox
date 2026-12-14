@@ -24,9 +24,9 @@
 //
 // The hand-off is still (r7 TEST walk 2026-12-14: on a phone the words moved about 29 px and the card about 33 px as the
 // player took over): the shell's bar is the player's bar (CourseBar.jsx) row for row, the guest line and Close included,
-// so the shell frames the stop under a bar as tall as the one the player measures; and its words are set at the
-// engine's own size (textBias 1 here: a note's words wrap and stand where the engine's will, and the server's line boxes,
-// a little taller than the engine's glyphs, keep the largest paint the server's).
+// so the shell frames the stop under a bar as tall as the one the player measures; and its words are set 2% over the
+// engine's size (COURSE_SHELL textBias 1.02, not the canvas shell's larger bias: a note's words wrap and stand about
+// where the engine's will, and at no bias Chrome counted the player's SVG text as the largest paint).
 //
 // MIT, runs without Meteor: server/startup.js reads the course and appends courseShellHtml(...) to the body.
 import { SHELL_BOARD, drawnSlate, esc, linesHtml, noteHtml } from './canvas-shell-board.mjs'
