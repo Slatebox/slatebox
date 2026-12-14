@@ -157,7 +157,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const agents=useAtomValue(askableAgentsAtom)
   // Every agent the corner shows on this slate, a visiting MCP agent too: the "isn't on this slate" reply lists them all.
   // Read when a message is sent (the roster changes every second while an agent works; this never re-renders on it).
-  const store=useStore()
+  const rosterStore=useStore()
   const openChip=useSetAtom(openAgentAtom)
   // Edit on a feedback card: the Send feedback dialog, with the draft (components/feedback/FeedbackDialog.jsx).
   const openFeedback=useSetAtom(feedbackOpenAtom)
@@ -424,7 +424,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // "remove DeepWiki" or "take X off this slate" naming no agent here: said in plain words (with the agents that are
       // here), never an empty drawing preview. A note that says X is the drawing's to remove.
-      const absent=made ? null : notOnSlateReply(message,{vendors,agentsHere:agentsOnSlateForReply(agents,store.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts({nodes:(()=>{try {return JSON.parse(readNodes())} catch {return null}})()})})
+      const absent=made ? null : notOnSlateReply(message,{vendors,agentsHere:agentsOnSlateForReply(agents,rosterStore.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts({nodes:(()=>{try {return JSON.parse(readNodes())} catch {return null}})()})})
       if(absent) {
         remember({id,message,reply:absent.say})
         return replyAnswer(absent.say)
