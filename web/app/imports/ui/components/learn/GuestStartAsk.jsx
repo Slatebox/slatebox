@@ -65,7 +65,7 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
   const card = useRef(null)
   const compact = usePhoneWindow()
   const slim = useShortWindow() && !compact
-  useEffect(() => { first.current?.focus?.() }, [compact])
+  useEffect(() => { first.current?.focus?.() }, [compact, slim])
   // where the card ends, from the window's top, as it shows, wraps or the window turns (0 once it goes): the camera
   // frames the stop below it, so the card never stands over the board
   useLayoutEffect(() => {

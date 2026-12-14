@@ -248,6 +248,13 @@ test('a short wide window: the ask is the slim strip (title, Sign in, Create acc
   const tall = createRoot(win.document.getElementById('root'))
   await act(async () => { tall.render(React.createElement(GuestStartAsk, { title: 'x', signInTo: '/a', createTo: '/b', onGuest: () => {}, top: 116 })) })
   assert.ok(!win.document.querySelector('[data-course-guest-ask]').hasAttribute('data-slim'))
+  // the window turns short while the ask shows: the strip replaces the card, and focus stays in the ask (on Sign in),
+  // so Escape still goes on as a guest
+  Object.defineProperty(win, 'innerHeight', { value: 720, configurable: true })
+  await act(async () => { win.dispatchEvent(new win.Event('resize')) })
+  const turned = win.document.querySelector('[data-course-guest-ask]')
+  assert.ok(turned.hasAttribute('data-slim'))
+  assert.equal(win.document.activeElement, turned.querySelector('[data-course-guest-signin]'), 'focus follows into the strip')
   await act(async () => { tall.unmount() })
 })
 
