@@ -132,7 +132,8 @@ test('the viewer steps sit beside the funnel, each labeled, with known kinds onl
     assert.ok(SIDE_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.ok(VIEWER_STEP_LABELS[step], step)
   }
-  assert.deepEqual(VIEWER_ANONYMOUS_STEPS, ['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed'])
+  // Restated (shared-link leftovers, 2026-12-14): the dwell step viewer-engaged too (scripts/shared-link-leftovers.test.mjs)
+  assert.deepEqual(VIEWER_ANONYMOUS_STEPS, ['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-engaged'])
   assert.equal(viewerStepKind('viewer-card-shown', 'public'), 'public')
   assert.equal(viewerStepKind('viewer-card-shown', 'public-copy'), null)
   assert.equal(viewerStepKind('viewer-card-clicked', 'embed-start'), 'embed-start')

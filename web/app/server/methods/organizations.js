@@ -7,6 +7,8 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
 import { getSharerName } from './users'
+import { guestSharerName } from '../common/sharer-name.mjs'
+import { presenceSecret } from '../common/presence-secret.mjs'
 import { recordGuestAdmission } from './guest-admission.mjs'
 import { refundBalance } from './wallet'
 import { removeAccountAfterRefund } from '../wallet-stripe.mjs'
@@ -286,6 +288,11 @@ async function deleteTeamOnly(user) {
   return { success: true, reason: `The team and your slates in it are removed. Your account and your other teams stay.`, teamOnly: true }
 }
 
+async function guestOwnerName(slate) {
+  const owner = typeof slate.userId === 'string' && await Meteor.users.findOneAsync({ _id: slate.userId }, { fields: { isAnonymous: 1 } })
+  return guestSharerName({ owner, shareId: slate.shareId, secret: presenceSecret(Meteor.settings) })
+}
+
 async function admitSlateGuest(slateId, viewer, visitor) {
   if (
     typeof slateId !== 'string' ||
@@ -321,8 +328,9 @@ async function admitSlateGuest(slateId, viewer, visitor) {
     return { allow: false }
   // Anyone with the link is admitted, however many people visit. The receipt is the
   // 24-hour access record other code checks.
-  // the sharer's own name for the people who open it, never their email's local part (getSharerName)
-  const slateOwner = await getSharerName(slate.userId)
+  // the sharer's own name for the people who open it, never their email's local part (getSharerName); a guest sharer's
+  // name on this slate, the one their peers see there (sharer-name.mjs)
+  const slateOwner = await getSharerName(slate.userId) || await guestOwnerName(slate)
   await recordGuestAdmission({ views: GuestViews.rawCollection() }, slate, viewer, visitor)
   // A guest on a team's slate, once an hour per guest: someone outside the team (or no account).
   if (slate.orgId && slate.shareId && viewer?.orgId !== slate.orgId) {

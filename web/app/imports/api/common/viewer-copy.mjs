@@ -11,8 +11,8 @@
 // - only viewing: never the slate's owner, someone in its team, an editor or a commenter (an edit or comment link), and
 //   never while the slate is still loading or who is looking is not known yet;
 // - not after they put it away on that slate (VIEWER_DISMISS_PREFIX + shareId, kept in the browser).
-// Make your own copy is offered only where the server lets a viewer copy (a public slate: slates.copy); on a view-only
-// link the card offers Start your own slate alone.
+// Make your own copy is offered only where the server lets a viewer copy (a public slate: slates.copy), and never when the
+// owner turned copying off (options.allowCopy false); otherwise the card offers Start your own slate alone.
 //
 // Counted in the growth funnel (growth.mjs VIEWER_STEPS, source of the Start link: ref=viewer-copy): shown, a button
 // pressed (copy or start), put away, a copy made, and a sign-up after any of them (VIEWER_SIGNUP_DAYS), each by surface.
@@ -50,6 +50,16 @@ export const VIEWER_COPY_WORDS = Object.freeze({
   label: 'Make your own copy of this slate',
 })
 
+/**
+ * The card's line under its title: who shared the slate (their name as the canvas has it: a saved account's profile name,
+ * a guest sharer's name on that slate such as "Teal Otter (guest)"; never a bare placeholder), then what it offers.
+ */
+export function viewerCardLine({ canCopy = false, sharer = '' } = {}) {
+  const name = typeof sharer === 'string' ? sharer.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
+  const offer = canCopy ? VIEWER_COPY_WORDS.body : VIEWER_COPY_WORDS.bodyStart
+  return name && !/^guest$/i.test(name) ? `Shared by ${name}. ${offer}` : offer
+}
+
 /** A surface as kept: a known one, else null. */
 export const viewerSurface = (value) => (typeof value === 'string' && VIEWER_SURFACES.includes(value) ? value : null)
 /** An offer as kept: a known one, else null. */
@@ -58,8 +68,24 @@ export const viewerOffer = (value) => (typeof value === 'string' && VIEWER_OFFER
 /** The surface a viewed slate is: drawn in another site's frame, a public slate, or a shared link. */
 export const viewerSurfaceOf = ({ embedded = false, isPublic = false } = {}) => (embedded ? 'embed' : isPublic ? 'public' : 'share')
 
-/** Whether the viewer may copy the slate (slates.copy lets anyone copy a public slate; a view link alone never). */
-export const viewerCanCopy = ({ isPublic = false } = {}) => isPublic === true
+/**
+ * Whether a slate's owner lets people who only view it make their own copy: options.allowCopy, on unless the owner turned
+ * it off (slateAccess.setCopy). slates.copy refuses a viewer's copy when it is false; an editor may always copy.
+ */
+export const copyAllowed = (options) => options?.allowCopy !== false
+
+/** The owner's switch for it, in Share's Public panel (SlateSharing.jsx). */
+export const COPY_SWITCH_WORDS = Object.freeze({
+  label: 'Anyone can make a copy',
+  on: 'People who open this slate can copy it and change their copy. Your slate stays as it is.',
+  off: 'Only people who can edit this slate can copy it.',
+})
+
+/**
+ * Whether the viewer may copy the slate (slates.copy lets anyone copy a public slate whose owner left copying on; a view
+ * link alone never). allowCopy: the slate's options.allowCopy.
+ */
+export const viewerCanCopy = ({ isPublic = false, allowCopy } = {}) => isPublic === true && copyAllowed({ allowCopy })
 
 /**
  * Whether the card may show to this person on this slate at all (engagement aside: viewerEngaged).
@@ -84,6 +110,23 @@ export function viewerEngaged({ visibleMs = 0, interactions = 0, sinceInteractio
   if (visibleMs >= VIEWER_ENGAGE_MS) return true
   return interactions > 0 && visibleMs >= VIEWER_MIN_MS && sinceInteractionMs >= VIEWER_QUIET_MS
 }
+
+// ---- the dwell step (growth.mjs viewer-engaged) ----------------------------------------------------------------------
+// Everyone with no saved account on someone else's slate, card or not: viewers (share, public, embed) and people who
+// may edit there (an edit link, a workshop joined: 'edit'). After VIEWER_ENGAGE_MS on the canvas with the page visible.
+export const VIEWER_ENGAGED_SURFACES = Object.freeze([...VIEWER_SURFACES, 'edit'])
+/** A dwell kind as kept: a known surface or 'edit', else null. */
+export const viewerEngagedSurface = (value) => (typeof value === 'string' && VIEWER_ENGAGED_SURFACES.includes(value) ? value : null)
+/** The dwell's kind for this person: in another site's frame 'embed', else 'edit' for someone who may edit, else the surface. */
+export const viewerEngagedKind = ({ embedded = false, isPublic = false, editor = false } = {}) => (embedded ? 'embed' : editor ? 'edit' : viewerSurfaceOf({ isPublic }))
+/** Whether the dwell is counted for this person on this slate (a saved account, its owner or its team never). */
+export function viewerDwellCounted({ cloud = false, account = 'loading', loaded = false, overlay = false, isOwner = false, sameTeam = false } = {}) {
+  if (!cloud || !loaded || overlay) return false
+  if (account !== 'none' && account !== 'guest') return false
+  return !isOwner && !sameTeam
+}
+/** Whether they stayed long enough: VIEWER_ENGAGE_MS with the page visible (a pan or click does not shorten it). */
+export const viewerDwelled = ({ visibleMs = 0 } = {}) => visibleMs >= VIEWER_ENGAGE_MS
 
 /** Whether a trusted input is a pan, zoom or click on the canvas (not on the card, a menu or the header). */
 export const VIEWER_INPUTS = Object.freeze(['pointerdown', 'wheel', 'touchstart'])

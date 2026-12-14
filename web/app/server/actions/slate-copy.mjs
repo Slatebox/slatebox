@@ -3,6 +3,7 @@
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { copyAllowed } from '../../imports/api/common/viewer-copy.mjs'
 
 // What belongs to the source, not to a copy: its identity, sharing, links, counters and history.
 // `library` (a builder or review slate's mode) is the source's; `libraryOrigin` (the library item a
@@ -15,7 +16,7 @@ export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'last
 // Google Doc it was last exported to with that export's rendered images, and the slate as it was before
 // its first style (styleOriginal: it may hold notes its author deleted since; a copy's original is the
 // copy as made, kept when the copy first wears a style).
-export const sourceOnlyOptions = ['url_name', 'accessKey', 'allowCollaboration', 'isSharing', 'searchName', 'searchDescription', 'searchText',
+export const sourceOnlyOptions = ['url_name', 'accessKey', 'allowCollaboration', 'allowCopy', 'isSharing', 'searchName', 'searchDescription', 'searchText',
   'welcomeAid', 'uploadedFiles', 'lastSavedGoogleDocUrl', 'staticImage', 'staticImageTimestamp', 'staticFrameImage', 'styleOriginal',
   // a published course's slate mark (server/learn/course-publish.mjs): a copy is an ordinary slate its maker shares as
   // they like, never one capped at READ for everyone but its owner
@@ -85,7 +86,7 @@ export default defineAction({
   id: 'slates.copy',
   title: 'Copy slate',
   description:
-    'Make a private copy of a slate you may edit, a public slate, or a slate whose presentation is published publicly. Someone who may only view a private slate cannot copy it. The copy is an ordinary private slate, in none of your projects unless projectId names one you can edit. A published presentation of the slate is copied with it as a private presentation of the copy. To use something from the library, fork it (library.fork).',
+    'Make a private copy of a slate you may edit, a public slate, or a slate whose presentation is published publicly. Someone who may only view a private slate cannot copy it, nor a public one whose owner turned copying off. The copy is an ordinary private slate, in none of your projects unless projectId names one you can edit. A published presentation of the slate is copied with it as a private presentation of the copy. To use something from the library, fork it (library.fork).',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',
@@ -117,9 +118,12 @@ export default defineAction({
     // Who may copy: an editor (the owner and team admins included), anyone for a public slate or
     // a slate whose presentation is public. A view invitation alone has never allowed a copy. The
     // owner copies their own slate out of a read-only archive (last term's class) too: it is theirs.
+    // An owner who turned copying off (options.allowCopy false, slateAccess.setCopy) leaves the copy to those who may edit.
     const owner = Boolean(principal.userId) && found.slate.userId === principal.userId
     if (!found.canEdit && !owner && found.slate.options?.isPublic !== true && presentation?.isPublic !== true)
       throw problem(404, 'not_found', 'Slate not found or unavailable.')
+    if (!found.canEdit && !owner && !copyAllowed(found.slate.options))
+      throw problem(403, 'copy_off', 'The owner of this slate turned off copying.')
     return { source: found.slate, presentation }
   },
   async handler(principal, input, { deps, now, resource: { source, presentation } }) {

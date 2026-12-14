@@ -160,10 +160,17 @@ test('"isn\'t on this slate" lists the agents the corner shows, a visiting MCP a
   ])
   assert.deepEqual(both.map((a) => a.name), ['Walk Ideas', 'DeepWiki', 'Their Bot', 'Claude', 'Cursor'])
   assert.deepEqual(notOnSlateReply('take GitHub off this slate', { vendors, agentsHere: both, noteTexts: [] }), { say: 'GitHub isn\'t on this slate. Agents on it: Walk Ideas, DeepWiki, Their Bot, Claude and Cursor.' })
-  // naming the visitor: it is here, working on its own connection; never "isn't on this slate"
-  assert.deepEqual(notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [] }), {
+  // naming the visitor: it is here, working on its own connection; never "isn't on this slate". Someone who may edit is
+  // pointed to Pause all agents (the control they can use)…
+  assert.deepEqual(notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [], canEdit: true }), {
     say: 'Claude is working on this slate through its own connection, so there is nothing to remove here. Pause all agents in the agents menu to stop its changes.',
   })
+  // …and someone who may not (a viewer or commenter: agents.control refuses them) to the slate's owner, never to Pause
+  for (const who of [{ canEdit: false }, {}]) {
+    const reply = notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [], ...who })
+    assert.deepEqual(reply, { say: 'Claude is working on this slate through its own connection, so there is nothing to remove here. To stop its changes, ask the slate\'s owner to pause agents.' })
+    assert.doesNotMatch(reply.say, /Pause all agents/)
+  }
   // nothing on the roster and nothing invited: as before
   assert.deepEqual(agentsOnSlateForReply(null, null), [])
   assert.deepEqual(notOnSlateReply('remove GitHub', { vendors, agentsHere: agentsOnSlateForReply([], []), noteTexts: [] }), { say: 'GitHub isn\'t on this slate. No agents are on it.' })
@@ -172,7 +179,12 @@ test('"isn\'t on this slate" lists the agents the corner shows, a visiting MCP a
 test('Ask Slatebox reads the corner\'s roster for the reply: CornerPresence writes it, the conversation reads it when a message is sent', () => {
   const app = new URL('../web/app/imports/ui/components/', import.meta.url)
   const chat = readFileSync(new URL('NativeCanvasConversation.jsx', app), 'utf8')
-  assert.match(chat, /notOnSlateReply\(message,\{vendors,agentsHere:agentsOnSlateForReply\(agents,rosterStore\.get\(rosterOnSlateAtom\)\),/)
+  assert.match(chat, /notOnSlateReply\(message,\{vendors,canEdit,agentsHere:agentsOnSlateForReply\(agents,rosterStore\.get\(rosterOnSlateAtom\)\),/)
+  // the edit right comes from the canvas (the corner's own rule for Pause: not view-only, not comment-only)
+  assert.match(chat, /export default function NativeCanvasConversation\(\{[^)]*canEdit=false\}\)/)
+  const canvas = readFileSync(new URL('../pages/Canvas.jsx', app), 'utf8')
+  assert.match(canvas, /<NativeCanvasConversation key=\{id\} shareId=\{id\} board=\{nativeBoard\} library=\{libraryRequest\}\n\s*canEdit=\{!viewOnly && !commentOnly\}/)
+  assert.match(canvas, /<CornerPresence [^\n]*canEdit=\{!viewOnly && !commentOnly\}/)
   // the file still compiles: a name it already declares (its own store()) broke the Meteor build once, unseen by text pins
   const parser = createRequire(new URL('../web/app/package.json', import.meta.url))('@babel/parser')
   for (const file of ['NativeCanvasConversation.jsx', 'presence/CornerPresence.jsx']) {
@@ -231,7 +243,7 @@ test('"remove X" / "take X off" naming no agent here: a plain reply listing the 
 test('Ask Slatebox answers the not-here reply after the intent cards, before the library and the drawing preview', () => {
   const src = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
   const intentAt = src.indexOf('matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,')
-  const absentAt = src.indexOf('notOnSlateReply(message,{vendors,agentsHere:agentsOnSlateForReply(agents,rosterStore.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts(')
+  const absentAt = src.indexOf('notOnSlateReply(message,{vendors,canEdit,agentsHere:agentsOnSlateForReply(agents,rosterStore.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts(')
   const libraryAt = src.indexOf('const lib=await libraryModule()')
   const previewAt = src.indexOf("Meteor.callAsync(via+'.preview'")
   assert.ok(intentAt > 0 && absentAt > intentAt && libraryAt > absentAt && previewAt > libraryAt, `${intentAt} ${absentAt} ${libraryAt} ${previewAt}`)

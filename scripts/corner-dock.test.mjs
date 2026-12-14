@@ -14,8 +14,9 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 // Restated (viewer-to-signup, 2026-12-13): a guest's Make this slate your own (on someone else's slate) right after the
 // guest's own save card, which never shows on the same slate.
 test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date)', () => {
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'teammate', 'live', 'recipes'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 7)
+  // Restated (activation P5, 2026-12-14): Make your own slate on an untouched ready-made board, after the worked-together card.
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 8)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
@@ -50,6 +51,7 @@ test('every corner item renders into the dock in its place; none keeps its own f
     'web/app/imports/ui/components/TeammateNudge.jsx': 'teammate',
     'web/app/imports/ui/components/ViewerCopyCard.jsx': 'viewerCopy',
     'web/app/imports/ui/components/JoinerKeepCard.jsx': 'joinerKeep',
+    'web/app/imports/ui/components/OwnSlateCard.jsx': 'ownSlate',
   }
   for (const [path, order] of Object.entries(items)) {
     const source = read(path)
@@ -211,7 +213,10 @@ test('the guest save card and its pill never ask for more than the dock gives th
 // Restated (viewer-to-signup, 2026-12-13): the viewer card is a growth card too, last, so it waits for any other.
 test('on a phone at most one growth card shows (guest save, then together, then teammate, then the viewer card); wide screens show all', async () => {
   const { GROWTH_CARDS, visibleCards } = await import('../web/app/imports/api/common/corner-dock.mjs')
-  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy'])
+  // Restated (activation P5, 2026-12-14): Make your own slate last of all, so it waits for any other card on a phone.
+  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy', 'ownSlate'])
+  assert.deepEqual(visibleCards({ phone: true, cards: ['ownSlate', 'guestSave'] }), ['guestSave'], 'the save card first on a phone')
+  assert.deepEqual(visibleCards({ phone: true, cards: ['ownSlate'] }), ['ownSlate'])
   assert.deepEqual(visibleCards({ phone: true, cards: ['viewerCopy', 'together'] }), ['together'], 'the viewer card waits on a phone')
   assert.deepEqual(visibleCards({ phone: true, cards: ['viewerCopy', 'live'] }), ['viewerCopy', 'live'])
   // the joiner's keep card (shared-link sign-up 2026-12-13) comes right after the save card, before the others
@@ -226,7 +231,7 @@ test('on a phone at most one growth card shows (guest save, then together, then 
   assert.deepEqual(visibleCards({ phone: true }), [])
   const dock = readFileSync(new URL('../web/app/imports/ui/components/CanvasCornerDock.jsx', import.meta.url), 'utf8')
   assert.match(dock, /const waiting = Boolean\(growth\) && !visibleCards\(\{ phone, cards: up \}\)\.includes\(growth\)/)
-  for (const [file, kind] of [['GuestSaveNudge.jsx', 'guestSave'], ['TeammateNudge.jsx', 'teammate'], ['TogetherCardDock.jsx', 'together']]) {
+  for (const [file, kind] of [['GuestSaveNudge.jsx', 'guestSave'], ['TeammateNudge.jsx', 'teammate'], ['TogetherCardDock.jsx', 'together'], ['OwnSlateCard.jsx', 'ownSlate']]) {
     const source = readFileSync(new URL(`../web/app/imports/ui/components/${file}`, import.meta.url), 'utf8')
     assert.match(source, new RegExp(`<CornerDockItem order=\\{DOCK_ORDER\\.${kind}\\} growth="${kind}"`), `${file} is a growth card`)
   }

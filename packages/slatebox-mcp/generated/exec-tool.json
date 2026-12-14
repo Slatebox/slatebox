@@ -14491,7 +14491,7 @@
     {
       "name": "copy_slate",
       "title": "Copy a slate",
-      "description": "Make a private copy of a slate the person may edit, or of a public slate (such as a template to start from), and return the copy's id.\n\nMake a private copy of a slate you may edit, a public slate, or a slate whose presentation is published publicly. Someone who may only view a private slate cannot copy it. The copy is an ordinary private slate, in none of your projects unless projectId names one you can edit. A published presentation of the slate is copied with it as a private presentation of the copy. To use something from the library, fork it (library.fork).",
+      "description": "Make a private copy of a slate the person may edit, or of a public slate (such as a template to start from), and return the copy's id.\n\nMake a private copy of a slate you may edit, a public slate, or a slate whose presentation is published publicly. Someone who may only view a private slate cannot copy it, nor a public one whose owner turned copying off. The copy is an ordinary private slate, in none of your projects unless projectId names one you can edit. A published presentation of the slate is copied with it as a private presentation of the copy. To use something from the library, fork it (library.fork).",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -60,7 +60,9 @@ test('on a phone no welcome at all (the banner says it: one layer); on a desktop
   assert.equal(sharedWelcomeLine({ verb: 'full', owner: '' }), 'You can edit this slate.')
 })
 
-test('the sharer\'s name is their profile name, never the email\'s local part, nothing for a guest', () => {
+// Restated (shared-link leftovers, 2026-12-14): getSharerName still names nobody for a guest; the guest sharer's name on
+// the slate comes after it (sharer-name.mjs, scripts/shared-link-leftovers.test.mjs).
+test('the sharer\'s name is their profile name, never the email\'s local part; getSharerName names no guest', () => {
   const users = read('web/app/server/methods/users.js')
   const fn = users.slice(users.indexOf('export async function getSharerName'), users.indexOf('// Names an account.'))
   assert.match(fn, /fields: \{ isAnonymous: 1, profile: 1 \}/, 'never reads the email')

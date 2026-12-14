@@ -5,6 +5,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { attachWorkshop, rulebookLoaded, validateWorkshop, workshopLanePlaces, workshopCandidate, workshopNodeIds, workshopOverrideCandidate, workshopRefusal, workshopReserve, workshopWithoutCardLines } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
+import { markOwnChange } from '../../common/ownChange.mjs'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
@@ -266,6 +267,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       // reaches collaborators only once it is saved, and the slate's drawing saves wait for it.
       if (live.current !== board) { settleTrades(result); tell(true); return }
       known.current = { revision: result.revision, model: result.model }
+      // a change of this person's the server took: no Make your own slate on this board (own-slate-step.mjs)
+      markOwnChange(shareId)
       // The server's record of the trade comes first: the canvas then tells the room of it.
       settleTrades(result)
       // The step recorded when the change was made (queueChange) is what the server did: the board before

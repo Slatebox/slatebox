@@ -122,11 +122,13 @@ const onANote = (name, noteTexts) => {
  *   vendors     the gallery's cards: a vendor's name is an agent's name
  *   noteTexts   the slate's note texts, or null when unknown: a bare "remove X" whose X is written on a note is the
  *               note's (the drawing removes it), so it is never answered here
+ *   canEdit     this person may edit the slate: only then does a reply point to Pause all agents (the server refuses
+ *               agents.control to anyone else); someone who may not is pointed to the slate's owner
  * X must be a name: a vendor's, typed as one past its first letter, said as "the X agent", or capitalized with "from
  * this slate" / "off this slate" ("take the notes off this slate" stays the drawing's). A bare "remove X", "drop X" or
  * "take X off" is read only when the notes are known, and never when a note on the slate says X.
  */
-export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts = null } = {}) {
+export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts = null, canEdit = false } = {}) {
   const clean = cleanRequest(text)
   if (!clean) return null
   const found = DISCONNECT.exec(clean) || REMOVE.exec(clean)
@@ -143,7 +145,8 @@ export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts
   if (named) {
     const agent = here[Number(named.id.slice(4))]
     // a visiting agent (an MCP client working here on its own connection, on the corner's roster): nothing to take off
-    if (agent.visiting) return { say: `${agent.name} is working on this slate through its own connection, so there is nothing to remove here. Pause all agents in the agents menu to stop its changes.` }
+    // (Pause all agents is for someone who may edit; anyone else is pointed to the slate's owner, small-edges review nit)
+    if (agent.visiting) return { say: `${agent.name} is working on this slate through its own connection, so there is nothing to remove here. ${canEdit ? 'Pause all agents in the agents menu to stop its changes.' : "To stop its changes, ask the slate's owner to pause agents."}` }
     // here, and this person may remove it: the Remove card (the disconnect row) answers, not these words
     if (agent.removable) return null
     return { say: `${agent.name} is on this slate, but only the person who invited it or the slate's owner can remove it.` }

@@ -9,7 +9,7 @@ import { growthOn, privacySignal, readRemembered, uncountedBrowser, viewerStepKi
 import { isStudentAccount } from '../../api/common/classroom.mjs'
 import { VIEWER_PENDING_KEY, pendingViewer, readPendingViewer } from '../../api/common/viewer-copy.mjs'
 
-const STEPS = { shown: 'viewer-card-shown', clicked: 'viewer-card-clicked', dismissed: 'viewer-card-dismissed', copy: 'viewer-copy-made', signup: 'viewer-signup' }
+const STEPS = { shown: 'viewer-card-shown', clicked: 'viewer-card-clicked', dismissed: 'viewer-card-dismissed', copy: 'viewer-copy-made', signup: 'viewer-signup', engaged: 'viewer-engaged' }
 
 function counting() {
   if (!growthOn(Meteor.settings) || privacySignal() || isStudentAccount(Meteor.user())) return null
@@ -19,7 +19,7 @@ function counting() {
 }
 
 /**
- * One report: step shown | clicked | dismissed | copy | signup, kind as viewerStepKind keeps it. retryMs: asked once more
+ * One report: step shown | clicked | dismissed | copy | signup | engaged, kind as viewerStepKind keeps it. retryMs: asked once more
  * that much later when it was not counted (a brand-new guest's or account's funnel row may be a moment behind).
  */
 export function reportViewer(step, kind, { retryMs = 0 } = {}) {

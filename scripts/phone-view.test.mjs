@@ -216,7 +216,8 @@ test('the slate header on a phone: Share, Invite people and Make a copy; larger-
   assert.match(bar, /const sharer = owner\n/)
   assert.match(bar, /\{sharer && <Button className="sb-board-share"/)
   assert.match(bar, /\{sharer && <><Divider[\s\S]{0,300}Invite people/)
-  assert.match(bar, /user && \(manage \|\| privacy\.isPublic\) && !overlayKind && \{ key: 'copy', label: 'Make a copy'/)
+  // Restated (shared-link leftovers, 2026-12-14): a public slate's viewer only while its owner leaves copying on (allowCopy)
+  assert.match(bar, /user && \(manage \|\| owner \|\| \(privacy\.isPublic && copyAllowed\(slate\?\.options\)\)\) && !overlayKind && \{ key: 'copy', label: 'Make a copy'/)
   assert.match(bar, /const shareId = await copySlate\([^\n]*\n\s*openMadeSlateEditing\(shareId\)/, 'a copy made here opens editing')
   assert.match(bar, /\{ key: 'link', label: 'Copy link'/, 'Copy link stays')
   // The menu and Present leave off what is built for a larger screen, and say so once at the sheet's foot.

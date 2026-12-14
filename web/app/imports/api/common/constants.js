@@ -528,6 +528,8 @@ const CONSTANTS = {
       get: 'slateAccess.get',
       configureLink: 'slateAccess.configureLink',
       configureMember: 'slateAccess.configureMember',
+      // whether people who only view a public slate may make their own copy (options.allowCopy; viewer-copy.mjs)
+      setCopy: 'slateAccess.setCopy',
       recipients: 'slateAccess.recipients',
       // a protected invitation link: what stands at it, and entering its password (server/link-protection)
       linkGate: 'slateAccess.linkGate',

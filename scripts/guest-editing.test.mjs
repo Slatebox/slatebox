@@ -61,7 +61,10 @@ test('the method hands its work to collaboratorDetails with a secret made once p
   const source = app('server/methods/collaborators.js')
   assert.doesNotMatch(source, /=\s*Meteor\.settings\.slateboxAPI\s*$/m, 'the key pair is never read unguarded')
   assert.match(source, /collaboratorDetails\(/)
-  assert.match(source, /randomBytes\(32\)/)
+  // Restated (shared-link leftovers, 2026-12-14): the secret moved to presence-secret.mjs, shared with the guest sharer's name
+  assert.match(source, /import \{ PROCESS_SECRET, presenceSecret \} from '\.\.\/common\/presence-secret\.mjs'/)
+  assert.match(source, /fallbackSecret: PROCESS_SECRET,/)
+  assert.match(app('server/common/presence-secret.mjs'), /export const PROCESS_SECRET = randomBytes\(32\)\.toString\('hex'\)/)
 })
 
 test('the canvas records a visit even when collaborators.init fails', () => {

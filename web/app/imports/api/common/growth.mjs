@@ -19,7 +19,7 @@
 
 import { FOUND_US_STEPS } from './found-us.mjs'
 import { MADE_WITH_REF, madeWithSurface } from './made-with.mjs'
-import { VIEWER_COPY_REF, viewerOffer, viewerSurface } from './viewer-copy.mjs'
+import { VIEWER_COPY_REF, viewerEngagedSurface, viewerOffer, viewerSurface } from './viewer-copy.mjs'
 import { JOINER_REF, joinerFrom, joinerMomentOf, joinerOffer } from './joiner-keep.mjs'
 
 export const GROWTH_STORAGE_KEY = 'sb-growth'
@@ -77,7 +77,9 @@ export const AGENT_STEP_LABELS = Object.freeze({
 // showing is counted too (abandoned = shown, not kept, not discarded) and a lost abandoned is sent on the next visit.
 // Growth tick 60 (2026-12-05): an example the agent declined, left unchanged or failed on the first try (asked once more,
 // then the board's ready-made example), kind '<board>.<refused|no-ops|error>.<retry|fallback|none>' (agent-starters.mjs).
-export const STARTER_STEPS = Object.freeze(['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned', 'example-failed'])
+// Activation P5 (2026-12-14, own-slate-step.mjs): "Make your own slate" on a ready-made board its owner left untouched,
+// shown, pressed and put away, kind the board's firstRun key.
+export const STARTER_STEPS = Object.freeze(['starter-shown', 'starter-used', 'preview-shown', 'preview-kept', 'preview-discarded', 'preview-abandoned', 'example-failed', 'own-slate-shown', 'own-slate-used', 'own-slate-dismissed'])
 export const STARTER_STEP_LABELS = Object.freeze({
   'starter-shown': 'Saw agent starters on a slate',
   'starter-used': 'Ran an agent starter',
@@ -86,6 +88,9 @@ export const STARTER_STEP_LABELS = Object.freeze({
   'preview-discarded': "Discarded the agent's example",
   'preview-abandoned': "Left with the agent's example not kept",
   'example-failed': "The agent's example needed a second try or a ready-made one",
+  'own-slate-shown': 'Saw Make your own slate on a ready-made board they left untouched',
+  'own-slate-used': 'Pressed Make your own slate on a ready-made board',
+  'own-slate-dismissed': 'Put away Make your own slate',
 })
 // Side steps too: the paid funnel's prompts (W1.0, owner 2026-11-30): the moments where Slatebox offers the next step,
 // each shown, clicked and converted, once per account per moment (and offer). No new gate: these are the offers the
@@ -500,20 +505,26 @@ export const ACTIVATION_STEP_LABELS = Object.freeze({ activated: 'Changed a slat
 // (said by the saved account's page: a Google sign-up may be another account than the guest's). Dot-free kinds (each names
 // the account's once-only mark): once per account per step and kind; a visitor with no account (shown, clicked,
 // dismissed) is counted by the day under the source their browser remembers. No ids, no names, no slate content.
-export const VIEWER_STEPS = Object.freeze(['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-copy-made', 'viewer-signup'])
+// viewer-engaged (shared-link leftovers, 2026-12-14): the dwell step. Someone with no saved account stayed VIEWER_ENGAGE_MS
+// (20 s, page visible) on a slate someone else made, card or not, kind the surface or 'edit' (an edit link, a workshop
+// joined), once per slate in a tab: launch-watch's shared path counts opens, then engaged, then the cards.
+export const VIEWER_STEPS = Object.freeze(['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-copy-made', 'viewer-signup', 'viewer-engaged'])
 /** The viewer steps a visitor with no account may report (a copy makes a guest account first; a sign-up is an account). */
-export const VIEWER_ANONYMOUS_STEPS = Object.freeze(['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed'])
+export const VIEWER_ANONYMOUS_STEPS = Object.freeze(['viewer-card-shown', 'viewer-card-clicked', 'viewer-card-dismissed', 'viewer-engaged'])
 export const VIEWER_STEP_LABELS = Object.freeze({
   'viewer-card-shown': 'Saw Make this slate your own on someone else\'s slate',
   'viewer-card-clicked': 'Pressed Make your own copy or Start your own slate',
   'viewer-card-dismissed': 'Put away Make this slate your own',
   'viewer-copy-made': 'Made their own copy of someone else\'s slate',
   'viewer-signup': 'Signed up after a copy or Start from someone else\'s slate',
+  'viewer-engaged': 'Stayed 20 s on someone else\'s slate',
 })
 const VIEWER_OFFER_STEPS = new Set(['viewer-card-clicked', 'viewer-signup'])
 /** A viewer step's kind as kept: the surface, or '<surface>-<offer>' for a click or a sign-up; anything else null. */
 export function viewerStepKind(step, kind) {
   if (!VIEWER_STEPS.includes(step) || typeof kind !== 'string') return null
+  // the dwell step is counted for editors too (an edit link, a workshop joined): kind 'edit'
+  if (step === 'viewer-engaged') return viewerEngagedSurface(kind)
   const [surface, offer, ...rest] = kind.split('-')
   if (rest.length || !viewerSurface(surface)) return null
   if (VIEWER_OFFER_STEPS.has(step)) return viewerOffer(offer) ? `${surface}-${offer}` : null
