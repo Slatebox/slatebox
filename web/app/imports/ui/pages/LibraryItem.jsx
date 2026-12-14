@@ -46,7 +46,7 @@ import { automatedBrowser } from '../../api/common/growth.mjs'
 import { readTeamRequest, teamCanvasPath } from '../../api/common/team-start.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
-import { markPageDrawn } from '../../api/client/page-drawn.mjs'
+import { markPageDrawn, serverItemTitle } from '../../api/client/page-drawn.mjs'
 import { warmCanvas, warmCanvasProps } from '../../api/client/canvas-warm'
 import {
   authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
@@ -72,6 +72,8 @@ async function sayItLikeThis(workshop) {
  */
 export default function LibraryItem() {
   const { slug } = useParams()
+  // the title the server's page shows, set in its place while the item loads (no line-high placeholder under a long one)
+  const [arrivalTitle] = useState(() => serverItemTitle(slug))
   const location = useLocation()
   const navigate = useNavigate()
   const [answer, setAnswer] = useState(null)
@@ -257,7 +259,7 @@ export default function LibraryItem() {
   return (
     <AppPage
       titleId="item-title"
-      title={item ? item.title : <Skeleton width="40%" />}
+      title={item ? item.title : (arrivalTitle || <Skeleton width="40%" />)}
       eyebrow={<Button component={RouterLink} to={backTo.to} startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1 }}>{backTo.label}</Button>}
     >
       <Box sx={{ display: 'grid', gap: { xs: 2, md: 4 }, rowGap: { md: 2 }, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 3fr) minmax(280px, 2fr)' }, alignItems: 'start' }}>
@@ -392,9 +394,10 @@ export default function LibraryItem() {
                 {item.provenance?.upstream && <><dt>Based on</dt><dd data-library-upstream="">{upstreamLine(item.provenance.upstream).replace(/^Based on /, '')}</dd></>}
               </Box>
             </>
-          ) : (
-            <><Skeleton /><Skeleton width="80%" /></>
-          )}
+          ) : null}
+          {/* Nothing here until the item is in (library item CLS, 2026-12-14): the server's page covers this one until
+              then (page-drawn.mjs), so a placeholder is never seen, but on one column its lines sat under the first
+              column's placeholder and moved down when the item came, a layout shift of 0.02 on a phone (Lighthouse). */}
         </Box>
         {moves.length > 0 && (
           <Box component="section" aria-labelledby="say-heading" sx={{ gridColumn: { md: 1 }, gridRow: { md: 2 } }}>
