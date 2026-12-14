@@ -14,7 +14,7 @@ import { BOOT_WARM } from '../web/app/imports/api/client/boot-warm.mjs'
 import { BOOT_BUDGET, SERVER_PAGES, blockingTime, largestPaintReasons, layoutShift, middle, overBudget } from './boot-tbt-budget.mjs'
 import { importInSlices, isStylesheet, warmOrder } from '../web/app/imports/api/client/sliced-import.mjs'
 import { IN_TURNS, nextShown, shownNow } from '../web/app/imports/api/client/in-turns.mjs'
-import { BUNDLE_LOADER, bundleAfterPaint, bundleTag } from '../web/app/server/first-load/bundle-after-paint.mjs'
+import { BUNDLE_LOADER, PAGEHIDE_FOR_UNLOAD, bundleAfterPaint, bundleTag } from '../web/app/server/first-load/bundle-after-paint.mjs'
 import { firstPaintOf } from './public-paint-budget.mjs'
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '../web/app')
@@ -635,6 +635,58 @@ test('the page names its bundle in inert tags, and the loader asks for it once t
   assert.deepEqual(firstPaintOf(page).blocking, ['/app.css?meteor_css_resource=true'])
   const bare = `<!DOCTYPE html><html><head></head><body>${bundleTag({ url: '/abc.js' })}<script type="text/javascript" src="/plain.js"></script></body></html>`
   assert.deepEqual(firstPaintOf(bare).blocking, ['/plain.js'], 'the inert tag blocks nothing; a plain script still does')
+})
+
+// 'Permissions policy violation: unload is not allowed in this document.' on every page (r15 walk, PROD v2.43.0 and
+// v2.44.0): SockJS, bundled in Meteor's socket-stream-client, adds an unload listener on window as the bundle loads.
+// The loader turns that into a pagehide listener that runs only when the page really goes (not into the bfcache).
+function fakeWindow() {
+  const listeners = []
+  const win = {}
+  const proto = {
+    addEventListener(type, fn, opts) { if (this !== win) throw new TypeError('Illegal invocation'); listeners.push({ type, fn, opts }) },
+    removeEventListener(type, fn) { const i = listeners.findIndex((l) => l.type === type && l.fn === fn); if (i !== -1) listeners.splice(i, 1) },
+  }
+  Object.setPrototypeOf(win, proto)
+  const fire = (type, event = {}) => listeners.filter((l) => l.type === type).forEach((l) => (typeof l.fn === 'function' ? l.fn.call(win, event) : l.fn.handleEvent(event)))
+  return { win, listeners, fire }
+}
+
+test('the loader turns an unload listener on window into pagehide (not into the bfcache), before the bundle runs', () => {
+  assert.ok(BUNDLE_LOADER.startsWith(`<script>${PAGEHIDE_FOR_UNLOAD}`), 'first in the loader: in place before any bundle file runs')
+  const { win, listeners, fire } = fakeWindow()
+  new Function('window', PAGEHIDE_FOR_UNLOAD)(win) // eslint-disable-line no-new-func
+  const calls = []
+  const sockjs = function (e) { calls.push(['fn', this === win, e.persisted]) }
+  // SockJS's own call (utils/event.js attachEvent: global.addEventListener('unload', fn, false))
+  win.addEventListener('unload', sockjs, false)
+  win.addEventListener('unload', sockjs, false)
+  assert.deepEqual(listeners.map((l) => l.type), ['pagehide'], 'no unload listener reaches the browser, and one stand-in per listener')
+  fire('pagehide', { persisted: true })
+  assert.deepEqual(calls, [], 'entering the back/forward cache is not leaving')
+  fire('pagehide', { persisted: false })
+  assert.deepEqual(calls, [['fn', true, false]])
+  // a listener object, and removing one
+  const obj = { handleEvent: (e) => calls.push(['obj', e.persisted]) }
+  win.addEventListener('unload', obj)
+  fire('pagehide', { persisted: false })
+  assert.deepEqual(calls.slice(-2), [['fn', true, false], ['obj', false]])
+  win.removeEventListener('unload', sockjs)
+  win.removeEventListener('unload', obj)
+  assert.deepEqual(listeners, [])
+  // everything else is untouched: other types (pagehide, beforeunload, load) go straight through, with their options
+  const other = () => {}
+  win.addEventListener('beforeunload', other, true)
+  win.addEventListener('pagehide', other)
+  assert.deepEqual(listeners.map((l) => [l.type, l.fn === other, l.opts]), [['beforeunload', true, true], ['pagehide', true, undefined]])
+  win.removeEventListener('pagehide', other)
+  assert.deepEqual(listeners.map((l) => l.type), ['beforeunload'])
+  // without a window (a worker, the server's tests) it does nothing
+  assert.doesNotThrow(() => new Function('window', PAGEHIDE_FOR_UNLOAD)(undefined)) // eslint-disable-line no-new-func
+  // as SockJS would add it before the shim (the page as it was): the browser gets 'unload'
+  const bare = fakeWindow()
+  bare.win.addEventListener('unload', sockjs, false)
+  assert.deepEqual(bare.listeners.map((l) => l.type), ['unload'])
 })
 
 test('the loader: after the page is parsed and the next frame has painted; at once in a hidden tab; never twice', () => {
