@@ -36,6 +36,13 @@
 //
 //   node scripts/boot-tbt-budget.mjs <origin> --canvas <share id>   the public pages and the slate's (CANVAS_TAGS)
 
+// 2026-12-14 (boot TBT budget): both budgets met on a local production build (4x CPU, middle of 3): a library item
+// (/library/passkeys-explained) 724 -> 211 ms, PROD's 54-note public slate 1316 -> 479 ms (?srsltid=x 1201 -> 437 ms).
+// The item's live slate loads in slices and places its words a few notes a slice (LibraryLiveSlate.jsx); its version line
+// writes its date without Intl; a slate's load pieces draw one line each and a slice runs 15 ms (slate-load-slices.mjs);
+// and the engine draws lines that waited for their end handles again a few per turn, each once (slateboxjs
+// handlesLazy.js). The ship gate can hold these pages to the budget (SLATEBOX_BOOT_GATE=enforce).
+
 // The pages measured when none is named: the public pages a visitor or a crawler arrives on. / (the site's "Open app",
 // 2026-12-13) shows a first visit the start page's question from the HTML and moves the address to /new before the app
 // starts (server/first-load/new-shell.mjs), so it is measured as it arrives, from /.
