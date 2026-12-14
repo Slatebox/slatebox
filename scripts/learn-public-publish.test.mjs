@@ -690,3 +690,52 @@ test('the server loads what the publishing account is verified as (Meteor loadUs
   assert.match(src, /'services\.google': 1, 'services\.github': 1, 'services\.microsoft': 1/)
   assert.match(src, /emails: 1/)
 })
+
+// TEST walk C (2026-12-13, v2.35.0): check_course_build answered 500 "items.findOne is not a function" for any draft
+// that was ever published (check's own checklist shadowed the items collection)
+test('a course published once can be checked again: check reads its published item, never a 500', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal((await w.drafts.findOne({ _id: 'draft-ann' })).itemId, out.itemId, 'the draft knows its course')
+  const checked = await w.publisher.check(ANN, { draftId: 'draft-ann' })
+  assert.deepEqual([checked.ready, checked.meetsBar], [true, true])
+  assert.ok(checked.items.some((item) => item.id === 'teach-before-test' && item.pass))
+})
+
+// Owner rule (2026-12-13): a course never asks what that run has not taught. A guess before any lesson that teaches it
+// is refused at publish, link only or public, with the author-facing words and the way forward; the draft stays.
+const guessFirst = (userId, { after = null } = {}) => {
+  const draft = fixtureDraft(userId)
+  const steps = draft.entry.script.steps
+  const guess = { id: 'pr0', kind: 'predict', era: 'early', title: 'Guess', interactionId: 'pr0', teaches: 'decide', cites: [ARTIFACTS.nature], prompt: 'When did the bread slicer come?', choices: ['1928', '1960'], answer: '1928', reveal: 'In 1928.' }
+  steps.splice(after ? steps.findIndex((s) => s.id === after) + 1 : steps.findIndex((s) => s.id === 'intro') + 1, 0, guess)
+  return draft
+}
+
+test('a course that asks before it teaches is refused, link only and public, with what to teach first; the draft stays and nothing is taken', async () => {
+  for (const visibility of ['unlisted', 'public']) {
+    const w = world({ drafts: [guessFirst('ann')] })
+    await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann', visibility }), (e) => {
+      assert.equal(e.status, 422)
+      assert.equal(e.code, 'quality_failed')
+      assert.match(e.message, /^Not published yet: this course asks something before it teaches it\. A course may only ask what an earlier stop taught\./)
+      assert.match(e.message, /When did the bread slicer come\?/)
+      assert.match(e.message, /Your draft is saved\./)
+      assert.ok(e.details.items.some((item) => item.id === 'teach-before-test' && item.fixHint))
+      return true
+    })
+    assert.deepEqual(w.taken, [], `${visibility}: a refused publish takes no publish from the day`)
+    assert.equal((await w.items.find({ kind: 'course' }).toArray()).length, 0, `${visibility}: nothing published`)
+    assert.ok(await w.drafts.findOne({ _id: 'draft-ann' }), 'the draft stays')
+  }
+  const w = world({ drafts: [guessFirst('ann')] })
+  const checked = await w.publisher.check(ANN, { draftId: 'draft-ann' })
+  assert.equal(checked.ready, false, 'check says it is not ready')
+  const item = checked.items.find((i) => i.id === 'teach-before-test')
+  assert.equal(item.pass, false)
+  assert.match(item.fixHint, /move it after the exhibit that teaches it/)
+  // the same guess after the room that teaches 1928 publishes
+  const moved = world({ drafts: [guessFirst('ann', { after: 'e2' })] })
+  const out = await moved.publisher.publish(ANN, { draftId: 'draft-ann', visibility: 'unlisted' })
+  assert.equal(out.status, 'published')
+})

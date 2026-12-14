@@ -323,3 +323,81 @@ test('over MCP, a course under the bar is coached, published link only into revi
   assert.equal(improved.rubric.stale, false, 'reviewed again after the change')
   assert.ok(improved.rubric.mean > drafted.rubric.mean)
 })
+
+// The 2026-12-13 TEST walk C (v2.35.0): the agent's own default draft failed teach before you test because the checker
+// read "Pad 39A" as not teaching 39 and "two and a half hours" as not teaching 2.5. This draft says both, in those words.
+const APOLLO_DRAFT = (() => {
+  const draft = structuredClone(GATE_DRAFT)
+  const apollo = draft.sections[1]
+  const room = apollo.steps.find((step) => step.kind === 'exhibit' && step.title === 'Apollo 11')
+  room.whatChanged = 'Apollo 11 lifted off from Pad 39A at Kennedy Space Center in Florida. On the Moon, Armstrong and Aldrin walked outside for about two and a half hours.'
+  apollo.check.questions.push(
+    { type: 'single', prompt: 'Where did Apollo 11 launch from?', choices: ['Pad 39A at Kennedy Space Center in Florida', 'Vandenberg in California', 'Baikonur in Kazakhstan'], answer: 'Pad 39A at Kennedy Space Center in Florida', explain: 'It lifted off from Pad 39A.', citeIds: ['a1'] },
+    { type: 'single', prompt: 'For how many hours did Armstrong and Aldrin walk on the Moon?', choices: ['2.5', '8', '21'], answer: '2.5', explain: 'About two and a half hours.', citeIds: ['a1'] },
+  )
+  return draft
+})()
+
+test('a default agent-built draft (start, then "just build it") passes teach before you test: "Pad 39A" teaches 39A, "two and a half hours" teaches 2.5', async (t) => {
+  const { connect } = await courseAgentWorld(t, { builder: { draft: APOLLO_DRAFT } })
+  const agent = await connect()
+  const started = await call(agent, 'start_course_build', { topic: 'How Apollo 11 reached the Moon' })
+  const drafted = await call(agent, 'answer_course_interview', { draftId: started.draftId, skip: true })
+  assert.equal(drafted.stage, 'ready', JSON.stringify(drafted).slice(0, 400))
+  const checked = await call(agent, 'check_course_build', { draftId: started.draftId, authorName: 'Ada Lovelace', topic: 'history' })
+  const taught = checked.items.find((item) => item.id === 'teach-before-test')
+  assert.ok(taught, 'the check reads teach before you test')
+  assert.equal(taught.pass, true, taught.detail)
+  assert.equal(checked.ready, true, JSON.stringify(checked.items.filter((item) => !item.pass)))
+})
+
+test('a guess the builder cannot move after its lesson: publish_public_course refuses it (link only and public) with the fix, the draft stays, and a fixed course publishes and can be checked again', async (t) => {
+  const { connect, lib } = await courseAgentWorld(t, { builder: { draft: GATE_DRAFT } })
+  const agent = await connect()
+  const started = await call(agent, 'start_course_build', { topic: 'The race to the Moon' })
+  const { draftId } = started
+  await call(agent, 'answer_course_interview', { draftId, skip: true })
+  // the walk's guess: in the overview, with no lesson anywhere before it (teachFirst has nowhere to move it)
+  const added = await call(agent, 'change_course_component', { draftId, sectionId: 'overview', action: 'add', component: { kind: 'predict', prompt: 'How tall was the Saturn V rocket, would you guess?', choices: ['363 feet', '120 feet'], answer: '363 feet', reveal: 'It stood 363 feet tall.', citeIds: ['a3'] } })
+  const guess = added.sections.find((s) => s.sectionId === 'overview').pending.steps.find((s) => s.kind === 'predict')
+  assert.ok(guess, 'the guess waits in the overview')
+  const kept = await call(agent, 'keep_course_section', { draftId, sectionId: 'overview' })
+  assert.ok(kept.sections.find((s) => s.sectionId === 'overview').steps.some((s) => s.id === guess.id), 'the draft keeps it: drafts stay savable')
+  assert.equal(kept.coaching.usable, false, 'the coaching says it cannot be shared yet')
+  assert.match(kept.coaching.summary, /Before you can share it: Every question and guess comes after the stops that teach what it asks/)
+
+  const choices = { draftId, authorName: 'Ada Lovelace', topic: 'history' }
+  const checked = await call(agent, 'check_course_build', choices)
+  const item = checked.items.find((i) => i.id === 'teach-before-test')
+  assert.equal(item.pass, false)
+  assert.match(item.detail, /How tall was the Saturn V rocket/)
+  assert.match(item.fixHint, /A course may only ask what an earlier stop taught/)
+  assert.equal(checked.ready, false, 'not ready: publish would refuse it')
+
+  for (const visibility of ['unlisted', 'public']) {
+    const held = await call(agent, 'publish_public_course', { ...choices, visibility })
+    const refused = held.status === 'confirmation_required'
+      ? await call(agent, 'publish_public_course', { ...choices, visibility, confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey })
+      : held
+    assert.equal(refused.status, 'failed', `${visibility}: ${JSON.stringify(refused).slice(0, 300)}`)
+    assert.equal(refused.error.code, 'quality_failed')
+    assert.match(refused.error.message, /^Not published yet: this course asks something before it teaches it\. A course may only ask what an earlier stop taught\./)
+    assert.match(refused.error.message, /How tall was the Saturn V rocket/)
+    assert.match(refused.error.message, /Your draft is saved\. Make the builder's suggested change, or revise the section it names, then publish again\./)
+  }
+  assert.equal((await lib.items.find({ kind: 'course', origin: 'user' }).toArray()).length, 0, 'nothing was published, not even link only')
+  assert.equal((await call(agent, 'get_course_build', { draftId })).drafts[0].draftId, draftId, 'the draft is still there')
+
+  // the way forward: take the guess out (or move it after its lesson), and it publishes
+  await call(agent, 'change_course_component', { draftId, sectionId: 'overview', action: 'remove', stepId: guess.id })
+  await call(agent, 'keep_course_section', { draftId, sectionId: 'overview' })
+  const fixed = await call(agent, 'check_course_build', choices)
+  assert.equal(fixed.items.find((i) => i.id === 'teach-before-test').pass, true)
+  const held = await call(agent, 'publish_public_course', choices)
+  const published = await call(agent, 'publish_public_course', { ...choices, confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey })
+  assert.equal(published.status, 'published', JSON.stringify(published).slice(0, 300))
+  // and a course published once can be checked again (TEST walk C5: check_course_build answered 500 "items.findOne is
+  // not a function" for every draft that was ever published)
+  const again = await call(agent, 'check_course_build', choices)
+  assert.equal(again.ready, true, JSON.stringify(again).slice(0, 300))
+})

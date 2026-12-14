@@ -9,13 +9,14 @@ import assert from 'node:assert/strict'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import {
-  answerTokens, factIdsOf, keyFactsByExhibit, lessonFacts, monthLabel, numberVariants, revealedFactIds, teachBeforeTest, teachProblemLine, visibleByStop,
+  answerTokens, factIdsOf, keyFactsByExhibit, lessonFacts, monthLabel, numberVariants, numberWords, revealedFactIds, teachBeforeTest, teachProblemLine, teachStem, tokenTaught, visibleByStop,
 } from '../web/app/imports/api/common/learn/course-teach.mjs'
 import { courseQuality, isListingItem, qualityBar, teachItem } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import { ym } from '../web/app/imports/api/common/learn/library-courses/interactions.mjs'
 import { createSourceVerifier } from '../web/app/server/learn/source-verify.mjs'
 import { BUILDER_KINDS, compileDraft, confirmedSources, partsFromDraft, scriptFrom, taughtFirstNote, teachFirst, teachingSentence } from '../web/app/server/learn/public-builder.mjs'
 import { CANDIDATES, DRAFT, webFetch } from './public-builder-fixture.mjs'
+import { fixtureEntry } from './public-course-fixture.mjs'
 
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const compiled = (entry, script = entry.script) => compileCourse(script, { path: entry.steps })
@@ -195,7 +196,7 @@ test('a scrap of taught words proves nothing: a public question naming "the race
   assert.deepEqual(teachBeforeTest(shown, { script: taught }).problems, [])
 })
 
-test('the quality checklist: teach-before-test on the compiled tour, a catalog listing item (the bar never refuses)', () => {
+test('the quality checklist: teach-before-test on the compiled tour, a refusing item outside the catalog bar (owner 2026-12-13)', () => {
   const e = entryOf('ai-literacy-at-work')
   const out = compiled(e)
   const pass = courseQuality({ script: e.script, minutes: 30, compiled: out, path: e.steps, library: true }).items.find((i) => i.id === 'teach-before-test')
@@ -205,9 +206,10 @@ test('the quality checklist: teach-before-test on the compiled tour, a catalog l
   assert.equal(item.pass, false)
   assert.match(item.detail, /stop 13 \(c-check-article-4 question 2\)/)
   assert.match(item.fixHint, /A guess counts too/)
-  assert.ok(isListingItem('teach-before-test'))
+  // a course never asks what that run has not taught: not published at all, link only or public, until it is fixed
+  assert.equal(isListingItem('teach-before-test'), false)
   const bar = qualityBar({ items: [item] })
-  assert.deepEqual([bar.usable, bar.meetsBar, bar.below.map((i) => i.id)], [true, false, ['teach-before-test']], 'it publishes link only; the catalog waits')
+  assert.deepEqual([bar.usable, bar.meetsBar, bar.blocking.map((i) => i.id)], [false, false, ['teach-before-test']], 'it is refused, not published link only')
 })
 
 test('the public builder teaches first and says so: a timeline asking a date no room showed gets it as a key fact', async () => {
@@ -241,4 +243,63 @@ test('the public builder teaches first and says so: a timeline asking a date no 
   assert.deepEqual(found && [found.exhibit.title, found.sentence], ['Sputnik 1', 'It started the space race.'])
   assert.equal(teachingSentence({ type: 'truefalse', prompt: 'Sputnik carried people.', answer: false }, [{ whatChanged: 'Sputnik carried people.' }]), null, 'a false statement is never "taught" by a sentence')
   assert.ok(BUILDER_KINDS.length > 0)
+})
+
+// TEST walk C (2026-12-13, v2.35.0): the agent's own default draft failed its teach-before-test item through the
+// matcher: "Pad 39A" was read as not teaching the 39 its answer holds, and "two and a half hours" as not teaching 2.5.
+test('the matcher reads numbers as people write them: inside a name, in words, as fractions and with units; never looser than the fact', () => {
+  const single = (answer, prompt = 'Which one?') => answerTokens({ type: 'single', prompt, answer })
+  const taught = (seen, tokens) => tokens.every((token) => tokenTaught(seen, token))
+  // a number glued to letters is a name: the name is what must be taught
+  const pad = single('Pad 39A at Kennedy Space Center in Florida', 'Where did Apollo 11 launch from?')
+  assert.deepEqual(pad.map((t) => t.label), ['the answer: 39A'])
+  assert.ok(taught('apollo 11 lifted off from pad 39a at kennedy space center', pad))
+  assert.ok(taught('it left from pad 39-a', pad))
+  assert.ok(!taught('it left from pad 39b at kennedy', pad), 'another pad does not teach 39A')
+  assert.ok(!taught('launch complex 39 at kennedy', pad), '39 alone does not teach the name 39A')
+  assert.ok(!taught('it took 39 hours', pad))
+  // spelled-out numbers and fractions
+  const hours = single('2.5', 'For how many hours did they walk on the Moon?')
+  assert.ok(taught('armstrong and aldrin walked outside for about two and a half hours', hours))
+  assert.ok(taught('they walked for 2 1/2 hours', hours))
+  assert.ok(taught('they walked for 2½ hours', hours))
+  assert.ok(taught('a two-and-a-half-hour walk', hours))
+  assert.ok(!taught('they walked for two hours', hours), 'two hours does not teach 2.5')
+  assert.ok(!taught('they walked for 25 hours', hours))
+  assert.ok(!taught('they walked for three and a half hours', hours))
+  assert.ok(!taught('in the second half of the walk they rested', single('0.5')), 'the bare word half teaches no number')
+  assert.ok(taught('one half of the crew stayed in orbit', single('0.5')))
+  assert.deepEqual(numberWords(363), ['three hundred sixty-three', 'three hundred and sixty-three', 'three hundred sixty three', 'three hundred and sixty three'])
+  assert.ok(numberVariants(21).includes('twenty-one'))
+  assert.ok(numberVariants(1969).includes('one thousand nine hundred sixty-nine'))
+  assert.ok(taught('the saturn v stood three hundred sixty-three feet tall', single('363 feet')))
+  assert.ok(!taught('the saturn v stood three hundred sixty feet tall', single('363 feet')))
+  // a unit written right after the number, as a page abbreviates it
+  assert.ok(taught('the saturn v stood 363ft tall', single('363 feet')))
+  assert.ok(taught('the walk lasted 2.5h', hours))
+  assert.ok(taught('it launched on july 16th', single('July 16')))
+  assert.ok(taught('a 40min bake', answerTokens({ type: 'estimate', answer: 40 })))
+  assert.ok(!taught('the 1960s were busy', single('1960')), 'a decade does not teach its first year')
+  assert.ok(!taught('a 5g network', single('5')), 'a name like 5G is not a unit')
+  // an answer written with a unit glued to it is the number
+  assert.deepEqual(single('363ft').map((t) => t.label), ['the answer: 363'])
+  // light stemming, for a question that names nothing taught: its answer's words in another form still count
+  assert.equal(teachStem('launched'), 'launch')
+  assert.equal(teachStem('launching'), 'launch')
+  assert.equal(teachStem('rockets'), 'rocket')
+  assert.equal(teachStem('stories'), 'story')
+  assert.equal(teachStem('glass'), 'glass')
+  assert.equal(teachStem('moon'), 'moon')
+})
+
+test('stems count for an unnamed answer; a screen that does not teach the fact still fails', () => {
+  const problems = (keyFacts) => {
+    const entry = fixtureEntry()
+    const script = entry.script
+    script.steps.find((x) => x.id === 'e3').keyFacts = keyFacts
+    script.steps.find((x) => x.id === 'c2').question = { type: 'single', prompt: 'What did the engines do?', choices: ['Launched rockets', 'Nothing at all'], answer: 'Launched rockets' }
+    return teachBeforeTest(compileCourse(script, { path: entry.steps }), { script, path: entry.steps }).problems.filter((p) => p.stepId === 'c2')
+  }
+  assert.deepEqual(problems(['The engines launch a rocket.']), [], '"launch a rocket" teaches "launched rockets"')
+  assert.equal(problems(['The crew ate breakfast and waved.']).length, 1, 'a screen that does not say it still fails')
 })
