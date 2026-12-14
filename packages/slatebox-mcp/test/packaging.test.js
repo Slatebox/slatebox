@@ -198,6 +198,15 @@ test("the link check: 429 on every attempt is not checked, a dead link still fai
   assert.equal(verdict(405), "ok");
   assert.equal(verdict(429), "unchecked");
   for (const dead of [404, 410, 500, 403, "ENOTFOUND"]) assert.equal(verdict(dead), "fail", String(dead));
+  // claude.ai refuses scripts with 403 (the Slatebox plugin's directory page, 2026-12-14): not checked, never passing;
+  // its 404 still fails, and a 403 from any other host still fails.
+  const { verdictFor } = await import("../../../scripts/check-readme-links.mjs");
+  const plugin = "https://claude.ai/customize/plugins/id/60024c4a-0427-4e68-850c-b95535c21a3e%40anthropic-plugin-directory?via=directory";
+  assert.equal(verdictFor(plugin, 403), "unchecked");
+  assert.equal(verdictFor(plugin, 200), "ok");
+  assert.equal(verdictFor(plugin, 404), "fail");
+  assert.equal(verdictFor("https://slatebox.com/plans/", 403), "fail");
+  assert.equal(verdictFor("https://evil.example.org/claude.ai/x", 403), "fail");
 });
 
 // Agent surface audit 2026-12-14 (C4): the published README said "about ten core typed tools" (it lists eleven, with
