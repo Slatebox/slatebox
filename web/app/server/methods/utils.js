@@ -3,27 +3,11 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { optimize } from '../common/svgo.cjs'
 import sharp from 'sharp'
-import LRU from 'lru-cache'
 import CONSTANTS from '../../imports/api/common/constants'
 import { fetchPublicImage, safeFetch } from '../common/safe-fetch.mjs'
 import { readStoredFile } from '../common/fileStore'
 import { isRasterImage } from '../common/upload-kinds.mjs'
-
-// Create an LRU cache with size and memory limits
-const base64Cache = new LRU({
-  // Maximum size of cache in bytes (100MB)
-  maxSize: 100 * 1024 * 1024,
-  // Maximum number of items in cache
-  max: 1000,
-  // Calculate size of entries in bytes
-  sizeCalculation: (value, key) =>
-    // Base64 string size in bytes + key length
-    Buffer.byteLength(value, 'utf8') + Buffer.byteLength(key, 'utf8'),
-  // Items expire after 1 hour
-  ttl: 1000 * 60 * 60,
-  // When items are fetched, update their TTL
-  updateAgeOnGet: true,
-})
+import { base64Cache } from '../common/base64-cache.mjs'
 
 const imageTypes = { png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
 
