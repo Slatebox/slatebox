@@ -221,7 +221,7 @@ test('askRoom: the room the ask takes over its stop, from its bottom edge and th
 })
 
 test('the player frames the ask\'s stop below the card, refits as it shows, wraps or goes, and the presenter adds the room', () => {
-  assert.match(playerSource, /onGuest=\{onGuest\} top=\{barHeight \+ \(strip \? stripHeight : 0\)\} onBottom=\{setAskBottom\}/)
+  assert.match(playerSource, /onGuest=\{onGuest\} top=\{barHeight \+ \(strip \? stripHeight - STRIP_TUCK : 0\)\} onBottom=\{setAskBottom\}/)
   assert.match(playerSource, /const ask = askRoomRef\.current\n\s*const asking = ask && step\?\.id === ask\.stepId \? ask\.room : 0\n\s*if \(asking > stripRoom \+ quickRoom\) return asking\n\s*return stripRoom \+ quickRoom/)
   assert.match(playerSource, /const room = guestAsk && mounted \? askRoom\(askBottom, barHeight\) : 0/)
   assert.match(playerSource, /askRoomRef\.current = room \? \{ stepId: stop\?\.id, room \} : null\n\s*if \(Math\.abs\(room - was\) > 4\) presenter\.current\?\.resize\?\.\(\)/)
@@ -298,8 +298,14 @@ function walkStop() {
   const laid = phoneSlate({ options: doc.options, nodes: doc.nodes }, courseSlateBoards(doc))
   const box = laid.stops['c-check-article-4']
   const inside = laid.json.nodes.map((n) => n.options).filter((o) => o.text && o.xPos >= box.x && o.yPos >= box.y && o.xPos + o.width <= box.x + box.width && o.yPos + o.height <= box.y + box.height)
-  return { box, words: Math.min(...inside.map((o) => Number(o.fontSize))) }
+  // and the board the stop answers on, as the engine draws it there: its answer card, its column names and their
+  // counters (r9 TEST walk E1: "Your answer" at 11.5 px and the counters at 10.4 under the ask)
+  const board = laid.specs.find((b) => b.phone?.stops?.['c-check-article-4'])
+  const boardWords = [board.style.fontSize, board.style.laneFontSize, board.style.captionFontSize].map(Number)
+  return { box, words: Math.min(...inside.map((o) => Number(o.fontSize))), boardWords }
 }
+// the strip is tucked STRIP_TUCK up under the bar (CourseSlatePlayer): the ask stands 8 px under the strip's own foot
+const STRIP_TUCK = Number(/const STRIP_TUCK = (\d+)/.exec(playerSource)[1])
 // the presenter's phone framing (livePresenter adjust + presentationCamera stepTarget): the stop edge to edge (0.96), from
 // 12 px under the ask's bottom edge down to 70 px above the window's foot
 const PHONE_FILL = 0.96
@@ -312,9 +318,11 @@ const framed = (view, askBottom, box) => {
 for (const [width, height] of [[390, 664], [1440, 900]]) {
   test(`${width}x${height}: the guest's ask leaves the stop readable (a phone: one row, the board 300+ px wide, words 12+ px)`, async () => {
     const boxes = await chromeBoxes(width, height)
-    // the bar and the check strip on the walk's stop (r8 walk C at 390: the ask's top at 256 = 248 + its 8 px gap);
-    // the bar's guest line steps aside while the one-row ask shows, but the room is checked with it kept
-    const top = width < 600 ? 248 : 208
+    // the bar and the check strip on the walk's stop: r9 walk E1 at 390 (the bar's guest line aside while the one-row
+    // ask shows) measured the ask's top at 229 = 221 (the bar and the strip's height) + its 8 px gap, 30 px under the
+    // strip's foot, because the strip is tucked into the bar: the player hands the ask the strip's foot
+    assert.match(playerSource, /<GuestStartAsk [^>]*top=\{barHeight \+ \(strip \? stripHeight - STRIP_TUCK : 0\)\}/)
+    const top = width < 600 ? 221 - STRIP_TUCK : 208
     const got = await measured(width, height, await rendered(width, height, boxes, React.createElement(GuestStartAsk, {
       title: 'Agent literacy at work', signInTo: '/login?course=x', createTo: '/signup?course=x', onGuest: () => {}, onBottom: () => {}, top })))
     assert.ok(got.ask, JSON.stringify(got))
@@ -330,6 +338,7 @@ for (const [width, height] of [[390, 664], [1440, 900]]) {
     const stop = framed({ w: width, h: height }, got.ask.b, box)
     assert.ok(stop.width >= 300, `the board is ${stop.width.toFixed(0)} px wide under the ask (at least 300)`)
     assert.ok(words * stop.scale >= 12, `its words are ${(words * stop.scale).toFixed(1)} px (at least 12)`)
+    for (const size of walkStop().boardWords) assert.ok(size * stop.scale >= 12, `the board's words are ${(size * stop.scale).toFixed(1)} px (at least 12): ${walkStop().boardWords}`)
   })
 }
 
