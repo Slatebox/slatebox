@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.41.0] - 2026-12-14
+
+### Highlights
+
 Shared slates give the owner more say. A new switch under Share, Anyone can make a copy, lets you turn copying off, and
 then people who can only view your slate are no longer offered a copy. Visitors who can only view no longer see Huddle.
 When a guest shares a slate, the people who open it now see the name the guest goes by. If someone who can only view
@@ -32,6 +36,20 @@ a swipe never skips a question. Keyboard focus stays put when the window crosses
 
 On the canvas, a right-click or a Control-click on a line now selects it and opens its settings. A slate you can only
 read keeps the browser's own menu. During a dot vote, a selected card's bar no longer covers Reveal results.
+
+### Added
+
+- **courses:** swipe through course stops that have no board ([c7d06d76](https://github.com/Slatebox/slatebox/commit/c7d06d76cee8f8485c304c5b14ecc748cd566a80))
+
+### Fixed
+
+- **courses:** the quick-run gate counts the run as the player plays it ([d43f8a7c](https://github.com/Slatebox/slatebox/commit/d43f8a7ccce3a75f978774343189d387a1aaa4fa))
+- **slates:** every reader takes a note's place through notePos (x first) ([2f147858](https://github.com/Slatebox/slatebox/commit/2f1478589dbb5ef4330c23b47b29484a34b29a4f))
+- **courses:** on a short laptop screen the guest's ask is one slim strip ([f335eb7e](https://github.com/Slatebox/slatebox/commit/f335eb7efb1dd66ef6b5ba5b5f35b5b1440cc9ed))
+- **courses:** focus follows when the guest's ask turns into the slim strip ([e29c9e41](https://github.com/Slatebox/slatebox/commit/e29c9e41611905f53b07b2ec5ee2856d4a995cbb))
+- **shared-link:** leftovers E7/E8/E14 - Huddle for visitors, allowCopy, guest sharer name, dwell step, agent reply, own-slate step ([bcfb55d8](https://github.com/Slatebox/slatebox/commit/bcfb55d853289e1c8116ac3cfee60b5b26c8ab79))
+- **own-slate:** a first-run board with a kept agent change is not untouched on a later visit ([352b4299](https://github.com/Slatebox/slatebox/commit/352b429942109f96a40feee8c774637b636398a2))
+- **style-bar:** a selected card's bar keeps clear of the vote bar, so Reveal results takes the click ([fd2807e8](https://github.com/Slatebox/slatebox/commit/fd2807e8bf9ea7054cfbf1f8073f6f005b7768a1))
 
 ## [2.40.0] - 2026-12-14
 
@@ -4023,7 +4041,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.40.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.41.0...HEAD
+[2.41.0]: https://github.com/Slatebox/slatebox/compare/v2.40.0...v2.41.0
 [2.40.0]: https://github.com/Slatebox/slatebox/compare/v2.39.0...v2.40.0
 [2.39.0]: https://github.com/Slatebox/slatebox/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/Slatebox/slatebox/compare/v2.37.0...v2.38.0
