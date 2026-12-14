@@ -6,7 +6,7 @@
 //   4. both vote on the cards with the bar's Add a dot: the dots left count down, a second dot on the same card is
 //      refused with the rule's own words, the turnout counts both, and nobody sees a tally before the reveal
 //   5. the owner reveals: both screens list the cards by dots, the card with two dots first, and a reload keeps it
-//   6. the owner clears the vote: the bar leaves both screens
+//   6. the owner clears the vote: its rules and results leave both screens (the shared timer runs on)
 //
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c playwright.config.mjs retro-dot-vote.spec.mjs
 // Against test.slatebox.com add SLATEBOX_PROBE=1 (?probe=1 pages and the slatebox-probe user agent).
@@ -101,8 +101,8 @@ test('a retro board: start a vote, two people vote with dots, reveal, the result
   await visitor.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })
   await expect(bar(visitor)).toBeVisible({ timeout: 30000 })
   await expect(visitor.locator('[data-vote-left]')).toHaveText('3 of 3 dots left', { timeout: 15000 })
-  // the teammate votes; only the person who started it reveals and clears
-  await expect(visitor.locator('[data-vote-reveal]')).toHaveCount(0)
+  // a joined teammate edits the board, so they may run the vote too (server/voting/meteor.js: canRun is canEdit)
+  await expect(visitor.locator('[data-vote-reveal]')).toBeVisible()
 
   // 4. Dots. The owner: one on each card; a second on the same card is refused with the rule's words.
   await addDot(owner, first.id)
@@ -122,7 +122,11 @@ test('a retro board: start a vote, two people vote with dots, reveal, the result
   await shot(visitor, 'voted')
 
   // 5. Reveal: both screens list the cards by dots, the card with two first.
-  await owner.locator('[data-vote-reveal]').click()
+  // Reveal. The selected card's bar (Edit, Move to, Ask Slatebox) is placed above the card and can cover the vote
+  // bar's buttons (seen on TEST 2026-12-14: the click never landed): the selection is let go first, as a person would.
+  await owner.evaluate(() => window.slate.v2.selectNodes([]))
+  await expect(owner.locator('.sb-style-anchor')).toHaveCount(0, { timeout: 10000 })
+  await owner.locator('[data-vote-reveal]').click({ timeout: 15000 })
   for (const page of [owner, visitor]) {
     const results = page.locator('[data-vote-results] [data-vote-result]')
     await expect(results).toHaveCount(2, { timeout: 15000 })
@@ -139,11 +143,14 @@ test('a retro board: start a vote, two people vote with dots, reveal, the result
   await ready(owner)
   await expect(owner.locator('[data-vote-results] [data-vote-result]').first()).toHaveAttribute('data-vote-result', first.id, { timeout: 30000 })
 
-  // 6. Clear: the bar leaves both screens.
-  await owner.locator('[data-vote-clear]').click()
-  await owner.locator('[data-vote-confirm-yes="clear"]').click()
-  await expect(bar(owner)).toHaveCount(0, { timeout: 15000 })
-  await expect(bar(visitor)).toHaveCount(0, { timeout: 15000 })
+  // 6. Clear: the vote (its rules, dots and results) leaves both screens; the shared timer it started keeps running.
+  await owner.locator('[data-vote-clear]').click({ timeout: 15000 })
+  await owner.locator('[data-vote-confirm-yes="clear"]').click({ timeout: 15000 })
+  for (const page of [owner, visitor]) {
+    await expect(page.locator('[data-vote-rules]')).toHaveCount(0, { timeout: 15000 })
+    await expect(page.locator('[data-vote-results]')).toHaveCount(0)
+    await expect(page.locator('[data-vote-title]')).toHaveCount(0)
+  }
 
   expect(errors).toEqual([])
   await visitorContext.close()
