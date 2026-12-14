@@ -20,6 +20,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Selecting a card during a dot vote works again. In 2.41.0, on the test site only, it could blank the page while the
+card's bar was being moved clear of the vote bar.
+
 ## [2.41.0] - 2026-12-14
 
 ### Highlights

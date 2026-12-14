@@ -140,7 +140,9 @@ export default function StyleBar({
     const box = layer.getBoundingClientRect()
     const size = bar.getBoundingClientRect()
     const place = placeBar({ frame: what === 'path' ? pathFrame : frame, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
-    set(place ? { left: Math.round(place.left - box.left), top: Math.round(place.top - box.top) } : null)
+    // Never a NaN place: NaN !== NaN, so set would take it as new on every render and loop (React #185).
+    const ok = place && Number.isFinite(place.left) && Number.isFinite(place.top)
+    set(ok ? { left: Math.round(place.left - box.left), top: Math.round(place.top - box.top) } : null)
   })
   // The vote and ideas bars at the top of the canvas grow and shrink (a vote starts, results come in):
   // place again when they do, so this bar never ends up over Reveal results.

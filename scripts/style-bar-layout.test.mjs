@@ -151,3 +151,36 @@ test('the style bar passes the facilitation bars along the top of the canvas to 
   const canvasSrc = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   assert.match(canvasSrc, /data-facilitation-bars=""/, 'Canvas.jsx still names the bars StyleBar keeps clear of')
 })
+
+// TEST 2026-12-14 (v2.41.0): StyleBar passes the layer's getBoundingClientRect(), a DOMRect whose sides are prototype
+// getters. A spread copy of it lost left/right/bottom, the place came out NaN, and NaN !== NaN made StyleBar set its
+// place on every render (React #185, the whole app blank) as soon as a card was selected during a vote.
+class RectLike {
+  constructor(left, top, width, height) { this._r = { left, top, width, height } }
+  get left() { return this._r.left }
+  get top() { return this._r.top }
+  get width() { return this._r.width }
+  get height() { return this._r.height }
+  get right() { return this._r.left + this._r.width }
+  get bottom() { return this._r.top + this._r.height }
+}
+
+test('keepClear works with DOMRect-like rects (sides are getters): the place is always finite', () => {
+  const card = frame(600, 300, 220, 60, 44)
+  const layer = new RectLike(0, 64, 1440, 836)
+  assert.equal({ ...layer }.left, undefined, 'a spread of it really does lose the sides')
+  const vote = new RectLike(440, 72, 560, 148)
+  for (const anchorTop of [250, null]) {
+    const at = placeBar({ frame: card, bar: cardBarSize, canvas: layer, anchorTop, keepClear: [vote] })
+    assert.ok(Number.isFinite(at.left) && Number.isFinite(at.top), `finite place ${JSON.stringify(at)}`)
+    assert.ok(!overlaps(rect(at.left, at.top, cardBarSize.width, cardBarSize.height), rect(440, 72, 560, 148)))
+  }
+  const close = placeBar({ frame: frame(600, 240, 220, 60, 44), bar: cardBarSize, canvas: layer, anchorTop: 230, keepClear: [vote] })
+  assert.ok(Number.isFinite(close.left) && Number.isFinite(close.top))
+})
+
+test('StyleBar never stores a NaN place (NaN !== NaN would set it on every render)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../web/app/imports/ui/components/stylebar/StyleBar.jsx', import.meta.url), 'utf8')
+  assert.match(src, /Number\.isFinite\(place\.left\) && Number\.isFinite\(place\.top\)/)
+})

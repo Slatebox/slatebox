@@ -607,15 +607,16 @@ export function placeBar({ frame, bar, canvas, anchorTop = null, keepClear = [] 
   if (!first || !clear.length) return first
   const covers = (at, c) => at.left < c.right && at.left + bar.width > c.left && at.top < c.bottom && at.top + bar.height > c.top
   let place = first
-  let area = canvas
+  // A plain copy: the canvas is often a DOMRect, whose sides are getters that a spread does not copy.
+  let area = { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom }
   for (let i = 0; i < clear.length; i++) {
     const hits = clear.filter((c) => covers(place, c))
     if (!hits.length) return place
     // placeWithin keeps 8px inside the canvas's top, so this leaves BAR_GAP under the lowest bar hit.
     area = { ...area, top: Math.max(area.top, ...hits.map((c) => c.bottom + BAR_GAP - 8)) }
     const next = placeWithin({ frame, bar, canvas: area, anchorTop })
-    // The selection itself is under those bars: nothing better to do than where it was.
-    if (!next) return place
+    // The selection itself is under those bars (or the numbers went wrong): nothing better than where it was.
+    if (!next || !Number.isFinite(next.left) || !Number.isFinite(next.top)) return place
     place = next
   }
   return place
