@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.36.0] - 2026-12-14
+
+### Highlights
+
 Courses open in under a second. The first stop of every library course and quick run is drawn on the server, so you
 can start reading right away while the rest of the course loads behind it, and the boards you have not reached yet
 load only when you get to them.
@@ -33,6 +37,25 @@ Smaller fixes: signed-in members see their account menu on the start page, askin
 visiting agents too, your own icon packs come first and new packs save, a sign-up from Try free on a shared slate is
 credited to that slate, and the course progress bar reads only its stop count to screen readers. The changelog now has
 Highlights for every earlier minor release.
+
+### Added
+
+- **start:** an account entry on /new for a signed-in member (My slates, Settings, Sign out) ([c0bffd5c](https://github.com/Slatebox/slatebox/commit/c0bffd5ced8bc784776b19a0d2a037088cf4f8ee))
+
+### Changed
+
+- **course:** a course's first stop comes in the HTML; the course loads in slices, boards on demand ([19acf04e](https://github.com/Slatebox/slatebox/commit/19acf04e1d373d2cfe4f64cbc4b39637ae0a253a))
+
+### Fixed
+
+- **course:** boards drawn on demand keep the keyboard row's tab order; the shell reads a namespaced session token ([be94f720](https://github.com/Slatebox/slatebox/commit/be94f720a36bfa3ca36b3fa9cc3aa24a00d91e19))
+- **courses:** refuse publishing a course that asks before it teaches, check again after publish, read numbers as people write them ([026de7ac](https://github.com/Slatebox/slatebox/commit/026de7aca313cb3ae8963cdae78e47e1da95283f))
+- **courses:** part of a longer number never teaches the shorter one; a capital letter after a number is a name ([8e52135f](https://github.com/Slatebox/slatebox/commit/8e52135f76e27dbd0be1cf745efdb36a5df9950d))
+- **icon-packs:** a new pack (_id null) is made, not refused with 400 Match failed; own packs listed first ([60cb1640](https://github.com/Slatebox/slatebox/commit/60cb1640acb8131d90049573e5e49684affdfdc1))
+- **chat:** "X isn't on this slate" lists every agent the corner shows, a visiting MCP agent too ([16c8ab03](https://github.com/Slatebox/slatebox/commit/16c8ab03d9442201f41bc7e799e93e77e0008856))
+- **growth:** a sign-up after the shared slate header's Try free counts as joiner-signup header-start ([f5858e79](https://github.com/Slatebox/slatebox/commit/f5858e7939cc778a0c9a17dd23e7ec219dd1f483))
+- **course-bar:** the track's aria label names the stop count only ([5717195d](https://github.com/Slatebox/slatebox/commit/5717195d1bc5b3c3327cdc92730da23392de6fb2))
+- **chat:** the roster store has its own name (store() was already declared; the Meteor build refused it) ([f61707fb](https://github.com/Slatebox/slatebox/commit/f61707fbce78503050094560210d54928dbab69a))
 
 ## [2.35.0] - 2026-12-14
 
@@ -3854,7 +3877,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.35.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.36.0...HEAD
+[2.36.0]: https://github.com/Slatebox/slatebox/compare/v2.35.0...v2.36.0
 [2.35.0]: https://github.com/Slatebox/slatebox/compare/v2.34.0...v2.35.0
 [2.34.0]: https://github.com/Slatebox/slatebox/compare/v2.33.0...v2.34.0
 [2.33.0]: https://github.com/Slatebox/slatebox/compare/v2.32.0...v2.33.0
