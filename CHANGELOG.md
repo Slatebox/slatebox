@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.42.0] - 2026-12-14
+
+### Highlights
+
 Slates your agent made are easy to share. After an agent makes or changes a slate, it offers once to invite your team,
 or points you to Share. On the slate, "Made by <agent> for you" stays until you share it or put it away, with a big Copy
 edit link button and a small cheer when the link is copied. When someone joins, you see "<name> joined your slate" in
@@ -29,6 +33,17 @@ ticked and you can untick it, and each new invite link still waits for your yes.
 When you open your own slate on a phone in view mode, Ask Slatebox no longer tells you to ask the slate's owner to pause
 an agent. It tells you to tap Edit, then Pause all agents. Visits from crawlers no longer count as views of a Living
 architecture slate.
+
+### Added
+
+- **agent-slates:** make sharing the next step after an agent makes a slate ([16afcc69](https://github.com/Slatebox/slatebox/commit/16afcc69eea91a76159b874d10deaaf17d45bd0f))
+
+### Fixed
+
+- **growth:** a crawler or headless browser on a Living architecture slate counts nothing ([b78479a5](https://github.com/Slatebox/slatebox/commit/b78479a5245bf536ce4adf1e850d978820c05885))
+- **growth:** agent-slate-share-offered label says made or changed, and whose step it is ([9c356734](https://github.com/Slatebox/slatebox/commit/9c3567343b987ddf46e74be5caec7cfe2261dd8a))
+- **ask:** never tell the slate's owner to ask the slate's owner ([16d14e00](https://github.com/Slatebox/slatebox/commit/16d14e00e78ba734d444a4ca4754a455a11f0b32))
+- **agent-slates:** declare the share-offer and join-notice indexes, never createIndex at start ([491e9cce](https://github.com/Slatebox/slatebox/commit/491e9ccebecd36d14962d0ce2d0aee70ebf787ec))
 
 ## [2.41.1] - 2026-12-14
 
@@ -4063,7 +4078,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.41.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.42.0...HEAD
+[2.42.0]: https://github.com/Slatebox/slatebox/compare/v2.41.1...v2.42.0
 [2.41.1]: https://github.com/Slatebox/slatebox/compare/v2.41.0...v2.41.1
 [2.41.0]: https://github.com/Slatebox/slatebox/compare/v2.40.0...v2.41.0
 [2.40.0]: https://github.com/Slatebox/slatebox/compare/v2.39.0...v2.40.0
