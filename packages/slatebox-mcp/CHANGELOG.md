@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.23.4] - 2026-12-14
+
+### Fixed
+
+- **courses:** refuse publishing a course that asks before it teaches, check again after publish, read numbers as people write them ([026de7ac](https://github.com/Slatebox/slatebox/commit/026de7aca313cb3ae8963cdae78e47e1da95283f))
+- **agents:** measured token figures, README counts from the manifest, installer version drift ([c84871f6](https://github.com/Slatebox/slatebox/commit/c84871f666ebc4ee9b2577e014c7992c6d32a7f1))
+
 ## [0.23.3] - 2026-12-13
 
 ### Highlights
@@ -777,7 +784,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.4...HEAD
+[0.23.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.3...slatebox-mcp%400.23.4
 [0.23.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.2...slatebox-mcp%400.23.3
 [0.23.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.1...slatebox-mcp%400.23.2
 [0.23.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.0...slatebox-mcp%400.23.1
