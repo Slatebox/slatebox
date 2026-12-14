@@ -11,6 +11,8 @@
 // session, or when opened), and with them their entries here.
 // 2026-12-14 (r9 /new TBT): Send feedback (when opened), the growth beacon, the self-host Move to Cloud parts, the
 // gallery's words and the agent pass-through left the first load too.
+// 2026-12-14 (MUI 9): @mui/system and @mui/utils dropped their esm/ folders and "module" field; the bundle takes their
+// CommonJS main, so their ids lost the esm/ segment.
 // eslint-disable-next-line import/prefer-default-export
 export const BOOT_WARM = Object.freeze([
   '/node_modules/react-dom/client.js',
@@ -19,24 +21,24 @@ export const BOOT_WARM = Object.freeze([
   '/imports/ui/router.browser.js',
   '/node_modules/react-router/dist/production/chunk-RFC7P4DG.js',
   '/node_modules/react-router/dist/production/index.js',
-  '/node_modules/@mui/system/esm/index.js',
+  '/node_modules/@mui/system/index.js',
   '/node_modules/@emotion/react/dist/emotion-react.esm.js',
   '/node_modules/@emotion/react/dist/emotion-element-d59e098f.esm.js',
   '/node_modules/@emotion/cache/dist/emotion-cache.esm.js',
   '/node_modules/@emotion/styled/dist/emotion-styled.esm.js',
   '/node_modules/@mui/styled-engine/StyledEngineProvider/StyledEngineProvider.js',
-  '/node_modules/@mui/system/esm/spacing/spacing.js',
-  '/node_modules/@mui/system/esm/borders/borders.js',
-  '/node_modules/@mui/system/esm/cssGrid/index.js',
-  '/node_modules/@mui/system/esm/cssGrid/cssGrid.js',
-  '/node_modules/@mui/system/esm/sizing/sizing.js',
-  '/node_modules/@mui/system/esm/useTheme/useTheme.js',
-  '/node_modules/@mui/system/esm/flexbox/flexbox.js',
-  '/node_modules/@mui/system/esm/getThemeValue/getThemeValue.js',
-  '/node_modules/@mui/system/esm/colorManipulator/colorManipulator.js',
-  '/node_modules/@mui/utils/esm/index.js',
-  '/node_modules/@mui/system/esm/cssVars/createCssVarsProvider.js',
-  '/node_modules/@mui/system/esm/Grid/createGrid.js',
+  '/node_modules/@mui/system/spacing/spacing.js',
+  '/node_modules/@mui/system/borders/borders.js',
+  '/node_modules/@mui/system/cssGrid/index.js',
+  '/node_modules/@mui/system/cssGrid/cssGrid.js',
+  '/node_modules/@mui/system/sizing/sizing.js',
+  '/node_modules/@mui/system/useTheme/useTheme.js',
+  '/node_modules/@mui/system/flexbox/flexbox.js',
+  '/node_modules/@mui/system/getThemeValue/getThemeValue.js',
+  '/node_modules/@mui/system/colorManipulator/colorManipulator.js',
+  '/node_modules/@mui/utils/index.js',
+  '/node_modules/@mui/system/cssVars/createCssVarsProvider.js',
+  '/node_modules/@mui/system/Grid/createGrid.js',
   '/node_modules/@mui/material/styles/index.js',
   '/node_modules/@mui/material/styles/createPalette.js',
   '/node_modules/@mui/material/styles/createThemeWithVars.js',
