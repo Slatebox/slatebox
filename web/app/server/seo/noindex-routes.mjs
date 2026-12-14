@@ -33,7 +33,9 @@ export const KNOWN_ROUTES = Object.freeze([
   '/library/:slug/results', '/library/:slug/slate', '/library/mine', '/library/more', '/link/:key',
   '/login-link/:token', '/p/:accessKey', '/pro', '/profile', '/projects', '/projects/:projectId/:folderId?',
   '/recipes/install/:key', '/recipes/new', '/recover/:email?', '/reset-password/:token', '/schools', '/signup',
-  '/simulate/:type/:identifier', '/teach', '/team', '/team/audit', '/team/branding', '/team/settings', '/team/slates',
+  '/simulate/:type/:identifier', '/teach', '/team', '/team/audit',
+  '/team/branding', // the old /team/branding redirects to Team settings > Branding (SBRoutes BrandingRedirect)
+  '/team/settings', '/team/slates',
   '/trash', '/verify-email/:token', '/zoom/panel',
 ])
 

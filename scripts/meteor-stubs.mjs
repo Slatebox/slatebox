@@ -281,7 +281,10 @@ const mongoDriver = {
 }
 const MongoInternals = {
   defaultRemoteCollectionDriver: () => mongoDriver,
-  NpmModules: { mongodb: { module: {} } },
+  // Meteor exposes the MongoDB driver here; server/file-keys-writes.js wraps its Collection.prototype writes. The
+  // in-memory rows above are not driver collections, so in this harness the wrap has nothing to wrap
+  // (scripts/upload-removal.test.mjs checks the wrap itself with a recording driver).
+  NpmModules: { mongodb: { module: { Collection: class Collection {} } } },
 }
 const Mongo = { Collection, Cursor, ObjectID: class ObjectID { constructor(hex) { this._str = hex || Random.hexString(24) } toHexString() { return this._str } } }
 
