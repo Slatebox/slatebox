@@ -152,6 +152,28 @@ const SENSITIVE_WEAK = Object.freeze({
   legal: /\b(laws?|legal(ly)?|court|contracts?|wills?|liabilit(y|ies)|rights)\b/i,
   financial: /\b(invest|stocks?|bonds?|trading|savings?|debt|interest rates?|ira|money)\b/i,
 })
+/**
+ * How often a sensitive kind's own (strong) words must come up in a course's whole text before the course is held to
+ * that kind's rules (its disclaimer chapter, reputable sources): at least `min` times, and once per `perWords` words of
+ * text. The topic's own reading (classifyTopic, kept on the draft's policy) is what marks a course sensitive; this only
+ * catches a course whose words went there anyway.
+ */
+export const CONTENT_SENSITIVE = Object.freeze({ min: 2, perWords: 500 })
+
+/**
+ * The sensitive kinds a course's text reads as, from the strong words alone (r7 TEST walk 2026-12-14: a course on how
+ * bees make honey was asked for a "not legal advice" disclaimer; the ambiguous words, "the queen's court", "the laws of
+ * the hive", "contracts", counted with no classifier to weigh them, as SENSITIVE_WEAK says they must not for a whole
+ * course). A word or two in passing (a copyright line in the credits, a bee disease) never makes a course legal,
+ * medical or financial. → [kind]
+ */
+export function contentSensitive(text) {
+  const all = String(text ?? '').normalize('NFKC')
+  const words = all.split(/\s+/).filter(Boolean).length
+  const need = Math.max(CONTENT_SENSITIVE.min, Math.ceil(words / CONTENT_SENSITIVE.perWords))
+  return SENSITIVE_KINDS.filter((kind) => (all.match(new RegExp(SENSITIVE_PATTERNS[kind].source, 'gi')) || []).length >= need)
+}
+
 const sensitiveIn = (text, { weak = true } = {}) => SENSITIVE_KINDS.filter((kind) => SENSITIVE_PATTERNS[kind].test(text) || (weak && SENSITIVE_WEAK[kind].test(text)))
 
 /** The text normalized for matching: NFKC, zero-width characters out, spaced, at most `max` characters. */

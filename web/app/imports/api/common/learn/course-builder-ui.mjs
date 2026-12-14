@@ -30,6 +30,9 @@ export const BUILDER_WORDS = Object.freeze({
   checklist: 'Ready to publish?',
   checklistOk: 'Every item passes. You can publish.',
   checklistWait: 'Publish opens once every item passes.',
+  // where Publish would be while an item keeps it from publishing (r7 TEST walk 2026-12-14: Publish was simply not
+  // there, so the author never heard why or that the draft was kept): what stops it, that the draft is saved, what next
+  publishWait: (label, fixable) => `Not ready to publish yet. Still to do: ${String(label || '').replace(/[.\s]+$/, '')}. Your draft is saved. ${fixable ? 'Press Fix this under that item, or revise the section it names, then publish.' : 'Fix the item marked with a cross, then publish.'}`,
   // the quality bar governs only the public catalog (owner 2026-12-05): under it, the course still publishes link only
   checklistShare: 'You can publish it now and share it with your team by link; they can earn its badge. It is under the bar for the public catalog, so asking for the catalog sends it to review.',
   improve: (n) => (n === 1 ? 'Make this change' : 'Make these changes'),
@@ -227,7 +230,10 @@ export function checklistView(quality, budget) {
   // usable: it can be published (link only at least) though it is under the catalog's bar; an older server without it
   // says nothing, and publish opens only at the bar as before
   const usable = meetsBar || quality.usable === true
-  return { ok: usable, meetsBar, usable, items, failing: items.filter((i) => !i.pass).length }
+  // not publishable: the first item that keeps it so, said where Publish would be (the teach-first rule before others)
+  const stops = blocking.find((i) => i.id === 'teach-before-test') || blocking[0] || null
+  const wait = usable ? null : stops ? BUILDER_WORDS.publishWait(stops.label, Boolean(stops.fix)) : BUILDER_WORDS.checklistWait
+  return { ok: usable, meetsBar, usable, items, failing: items.filter((i) => !i.pass).length, wait }
 }
 
 /**
