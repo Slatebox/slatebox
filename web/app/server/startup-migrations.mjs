@@ -21,11 +21,13 @@ export const LIBRARY_MIGRATION = 'library-migration-2026-11'
  *        _id that marks the step done (omit for a step that looks again every build). finished(report): whether to
  *        write the flag (default: always, once run resolves).
  * settings: { done(flag) → truthy when written, mark(flag, report) } (SystemSettings).
- * → { ok, ran: [ids], skipped: [ids], failed: [ids] }. ok false when a step threw or did not finish: the lease then
- *   records the build as not done, and the next server runs it again (flagged steps already done are skipped).
+ * → { ok: true, complete, ran: [ids], skipped: [ids], failed: [ids] }. ok is the lease's answer and is always true once
+ *   the run ends, so the lease records this build as done and the other servers of the rollout do not run the steps
+ *   again one after another (a step that always fails would otherwise run on all 24). complete false when a step threw
+ *   or did not finish: its flag is not written, so the next build runs it again.
  */
 export async function runStartupMigrations({ steps, settings, log = console }) {
-  const out = { ok: true, ran: [], skipped: [], failed: [] }
+  const out = { ok: true, complete: true, ran: [], skipped: [], failed: [] }
   for (const step of steps) {
     try {
       if (step.flag && (await settings.done(step.flag))) {
@@ -36,13 +38,13 @@ export async function runStartupMigrations({ steps, settings, log = console }) {
       out.ran.push(step.id)
       const finished = step.finished ? step.finished(report) : true
       if (!finished) {
-        out.ok = false
+        out.complete = false
         out.failed.push(step.id)
       } else if (step.flag) {
         await settings.mark(step.flag, report)
       }
     } catch (error) {
-      out.ok = false
+      out.complete = false
       out.failed.push(step.id)
       log.error?.(`[${step.id}] ${error?.message}`)
     }

@@ -97,14 +97,14 @@ test('a flagged step that is done costs one findOne; a step with no flag runs ea
     { id: 'b', run: async () => { runs.push('b'); return { failed: [] } }, finished: (report) => !report.failed.length },
   ]
   const settings = settingsStore()
-  assert.deepEqual(await runStartupMigrations({ steps, settings, log: quiet }), { ok: true, ran: ['a', 'b'], skipped: [], failed: [] })
+  assert.deepEqual(await runStartupMigrations({ steps, settings, log: quiet }), { ok: true, complete: true, ran: ['a', 'b'], skipped: [], failed: [] })
   assert.deepEqual(settings.calls.mark, ['migration:a'])
   assert.deepEqual(settings.flags.get('migration:a').report, { converted: 2 })
-  assert.deepEqual(await runStartupMigrations({ steps, settings, log: quiet }), { ok: true, ran: ['b'], skipped: ['a'], failed: [] })
+  assert.deepEqual(await runStartupMigrations({ steps, settings, log: quiet }), { ok: true, complete: true, ran: ['b'], skipped: ['a'], failed: [] })
   assert.deepEqual(runs, ['a', 'b', 'b'])
 })
 
-test('a step that throws or does not finish is not flagged, the run is not ok, and the steps after it still run', async () => {
+test('a step that throws or does not finish is not flagged, the run is not complete, and the steps after it still run', async () => {
   const errors = []
   const settings = settingsStore()
   const steps = [
@@ -113,7 +113,7 @@ test('a step that throws or does not finish is not flagged, the run is not ok, a
     { id: 'fine', flag: 'migration:fine', run: async () => ({}) },
   ]
   const out = await runStartupMigrations({ steps, settings, log: { error: (line) => errors.push(line) } })
-  assert.deepEqual(out, { ok: false, ran: ['part', 'fine'], skipped: [], failed: ['boom', 'part'] })
+  assert.deepEqual(out, { ok: true, complete: false, ran: ['part', 'fine'], skipped: [], failed: ['boom', 'part'] })
   assert.deepEqual(settings.calls.mark, ['migration:fine'])
   assert.deepEqual(errors, ['[boom] mongo went away'])
   // counts only on the flag row, never ids or text
@@ -157,6 +157,35 @@ test('of 24 servers starting at once, one runs the migrations; the next build re
   assert.equal(slates.finds.length, 3, 'no slates scan on the next build')
   assert.equal(presentations.finds.length, 2)
   assert.equal(settings.calls.done - doneBefore, 3)
+})
+
+test('a step that always fails runs once per rollout, not once per server, and again at the next build', async () => {
+  const locks = libraryCollection()
+  const settings = settingsStore()
+  const slates = recordingSlates()
+  const steps = [
+    { id: 'infographic-native', flag: 'migration:infographic-native-001', run: async () => { await slates.find({ 'options.infographic.v': 1 }).toArray(); return { failed: ['slate-9'] } }, finished: (report) => !report.failed.length },
+  ]
+  const sleep = () => new Promise((resolve) => setImmediate(resolve))
+  const rollout = (build) => Array.from({ length: 24 }, (_, i) => seedOnce({
+    lease: createStartupLease({ locks, holder: `pod-${i}` }), name: 'startup-migrations', build,
+    seed: () => runStartupMigrations({ steps, settings, log: quiet }), retryMs: 1, sleep, renewMs: 1_000_000,
+  }))
+  const first = await Promise.all(rollout('build-1').map((run) => run.settled))
+  assert.equal(first.filter((out) => out.ran).length, 1, 'one server runs it; the other 23 do not run it again one after another')
+  assert.equal(slates.finds.length, 1)
+  assert.equal(settings.flags.has('migration:infographic-native-001'), false, 'not flagged: it did not finish')
+  await Promise.all(rollout('build-2').map((run) => run.settled))
+  assert.equal(slates.finds.length, 2, 'the next build tries it again')
+})
+
+test('the infographic look a failed run repeats reads slates by a sparse index on its selector', () => {
+  const spec = ALL_INDEXES.map(toSpec).find((row) => row.collection === 'slates' && row.name === 'infographic_slates')
+  assert.ok(spec, 'declared in server/indexes')
+  assert.deepEqual(spec.key, { 'options.infographic.v': 1 })
+  assert.equal(spec.options.sparse, true)
+  const source = read('web/app/server/migrations/infographic-native.mjs')
+  assert.match(source, /slates\.find\(\{ 'options\.infographic\.v': 1 \}/)
 })
 
 test('the step that looks every build reads styled decks by a declared index covering its selector', async () => {
