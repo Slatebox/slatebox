@@ -7,9 +7,9 @@ import test from 'node:test'
 import vm from 'node:vm'
 import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/first-slate-route.mjs'
 import { HOME_CHUNKS, HOME_START_ATTR, SLATE_CHUNKS, afterFirstSlate, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
-import { JOBS, STORAGE_KEY } from '../web/app/imports/api/common/first-slate.mjs'
-import { START_SAVE_KEY, creationRoute } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { FROM_HOME_COOKIE, KNOWN_COOKIE, NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, homeRedirect, homeRedirectHandler, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell } from '../web/app/server/first-load/new-shell.mjs'
+import { JOBS, STORAGE_KEY, asksStepTwo, cardAnswer, validWith } from '../web/app/imports/api/common/first-slate.mjs'
+import { START_SAVE_KEY, creationRoute, linkedWords, startOrder } from '../web/app/imports/api/common/first-slate-route.mjs'
+import { FROM_HOME_COOKIE, KNOWN_COOKIE, NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_ORDER, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, homeRedirect, homeRedirectHandler, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell, shellJobHref } from '../web/app/server/first-load/new-shell.mjs'
 import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/sign-out.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
@@ -165,7 +165,7 @@ test('/new and /start carry the start page\'s question in the HTML: the same wor
   assert.match(main, /^<main id="sb-new" hidden /, 'hidden until its script decides')
   assert.ok(main.includes(`<h1 id="sb-new-title">${NEW_SHELL_WORDS.title}</h1>`))
   for (const job of JOBS) {
-    assert.ok(main.includes(`<a href="/new?job=${job.id}" data-new-job="${job.id}">`), job.id)
+    assert.ok(main.includes(`<a href="${shellJobHref(job.id).replaceAll('&', '&amp;')}" data-new-job="${job.id}">`), job.id)
     assert.ok(main.includes(job.title.replaceAll('&', '&amp;')), job.title)
     // the deep link opens the same start page on that job (first-slate-route.mjs)
     assert.equal(creationRoute({ search: `?job=${job.id}` }), 'first', job.id)
@@ -175,6 +175,40 @@ test('/new and /start carry the start page\'s question in the HTML: the same wor
   // wired: the page's server appends it to /new and /start (after the static body, so the sibling rule applies)
   const startup = read('server/startup.js')
   assert.match(startup, /if \(servesNewShell\(pathname\)\) \{\s+sink\.appendToHead\(newShellHead\(\)\)\s+sink\.appendToBody\(newShellHtml\(\)\)\s+\}/)
+})
+
+// fun 12-14 P1-2: on a phone the app took over with Learn, Present and three course cards above the jobs, so the card a
+// visitor reached for in the shell moved ~850 px. The shell and the app now draw the same blocks in the same order.
+test('/new\'s shell draws its blocks in the app\'s phone order: their own words, then the jobs; a job link builds what a card tap builds', () => {
+  const main = shellMain()
+  // the blocks in the shell's HTML, in order
+  const at = { say: main.indexOf('<form action="/new" method="get" data-new-say="">'), jobs: main.indexOf(`<h2>${NEW_SHELL_WORDS.jobs}</h2>`) }
+  assert.ok(main.indexOf(`<p class="sb-new-line">${NEW_SHELL_WORDS.line}</p>`) < at.say)
+  assert.deepEqual(Object.keys(at).filter((k) => at[k] >= 0).sort((a, b) => at[a] - at[b]), [...NEW_SHELL_ORDER])
+  // the app's phone order starts with the shell's, and only a visitor from the site's courses gets anything else first
+  for (const search of ['', '?ref=presentations', '?utm_source=x', '?ref=hn']) assert.deepEqual(startOrder({ search, phone: true }).slice(0, NEW_SHELL_ORDER.length), [...NEW_SHELL_ORDER], search)
+  assert.deepEqual(startOrder({ search: '?ref=courses', phone: true }), ['say', 'extras', 'quick', 'jobs'])
+  assert.deepEqual(startOrder({ search: '', phone: false }), ['say', 'extras', 'quick', 'jobs'])
+  // the form: the field the page fills from ?say= (never sent on its own), one line of up to the page's 1,200 characters
+  assert.match(main, /<input id="sb-new-say" name="say" type="text" required maxlength="1200" enterkeyhint="go" autocomplete="off" placeholder="Tell Slatebox what you need">/)
+  assert.match(main, /<label class="sb-new-vh" for="sb-new-say">Tell Slatebox what you need<\/label>/)
+  assert.equal(linkedWords('?say=Explain+how+k12.io+works'), 'Explain how k12.io works')
+  assert.equal(creationRoute({ search: '?say=Explain+how+k12.io+works' }), 'first')
+  const page = read('imports/ui/pages/FirstSlate.jsx')
+  assert.match(page, /linkedWords\(params\.toString\(\)\) \|\| shellWords\(\)/, 'words typed into the shell before the app took over are kept')
+  assert.match(page, /#sb-new input\[name="say"\]/)
+  // each job's link: the same answer a card tap gives (cardAnswer), so the deep link builds at once rather than asking step two
+  for (const job of JOBS) {
+    const href = /href="([^"]+)" data-new-job="([^"]+)"/g
+    const found = [...main.matchAll(href)].find((m) => m[2] === job.id)
+    assert.ok(found, job.id)
+    const url = new URL(found[1].replaceAll('&amp;', '&'), 'https://app.slatebox.com')
+    assert.equal(url.pathname, '/new')
+    const answer = cardAnswer(job.id)
+    assert.deepEqual({ job: url.searchParams.get('job'), with: url.searchParams.get('with') }, answer, job.id)
+    if (asksStepTwo(job.id)) assert.ok(validWith(job.id, url.searchParams.get('with')), job.id)
+    assert.equal(creationRoute({ search: url.search }), 'first', job.id)
+  }
 })
 
 // /new LCP (2026-12-13): Chrome takes a later paint as the LCP only when it is strictly larger. The question painted in

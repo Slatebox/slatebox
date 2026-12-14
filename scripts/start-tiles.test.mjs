@@ -311,13 +311,20 @@ test('the start page: the talk\'s card under their own words, then Yours, Made f
   assert.doesNotMatch(page, /visuallyHidden/)
   // their words, the talk (where the words do not already open it: fun P2-1), Yours, Made for you (For you's own component
   // and data), then "Or start from a job" and the jobs
-  const words = page.indexOf('label="Tell Slatebox what you need"')
+  // (each a block of its own, drawn in startOrder's order: on a phone the jobs come right under their words, then the
+  // talk and the tiles; scripts/first-run-start.test.mjs draws both orders)
+  const block = (name) => page.indexOf(`const ${name} = <>`)
   const talkCard = page.indexOf('{!oneDoor && <ButtonBase data-start-talk=""')
   const yours = page.indexOf('<YourTiles ')
   const forYou = page.indexOf('<ForYou variant="start" />')
   const jobsHeading = page.indexOf("'Or start from a job'")
   const jobs = page.indexOf('role="group" aria-labelledby={legendId}')
-  assert.ok(words > 0 && talkCard > words && yours > talkCard && forYou > yours && jobsHeading > forYou && jobs > jobsHeading)
+  assert.ok(block('extrasBlock') > 0 && talkCard > block('extrasBlock') && talkCard < block('quickBlock'))
+  assert.ok(yours > block('mineBlock') && forYou > yours && forYou < block('jobsBlock'))
+  assert.ok(jobsHeading > block('jobsBlock') && jobs > jobsHeading)
+  const words = page.indexOf('label="Tell Slatebox what you need"')
+  const placed = page.indexOf('{jobsFirst ? <>{mineBlock}{jobsBlock}{extrasBlock}{quickBlock}</> : <>{extrasBlock}{quickBlock}{mineBlock}{jobsBlock}</>}')
+  assert.ok(words > 0 && placed > words)
   assert.match(page, /\{JOBS\.map\(\(job, index\) => \{/)
   assert.doesNotMatch(page, /component="fieldset"[^\n]*\n[^\n]*\n[^\n]*What should your first slate do/, 'the sections are not inside the first question\'s fieldset')
   // someone coming back is asked about this slate, is not told no account is needed, and keeps an empty slate at the top

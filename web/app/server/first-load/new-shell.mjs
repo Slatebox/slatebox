@@ -1,8 +1,9 @@
 // The start page's question, in the served HTML of /new (public routes, 2026-12-11): a first-time visitor reads
 // "What should your first slate do?" and the eight jobs the moment the page arrives, instead of the boot splash while
-// the app downloads. It is the same words as pages/FirstSlate.jsx (scripts/public-routes-lazy.test.mjs keeps them
-// equal), each job a plain link (/new?job=<id>, the start page's own deep link), so a click before the app has
-// loaded still starts that job.
+// the app downloads. It is the same words as pages/FirstSlate.jsx (scripts/first-load.test.mjs keeps them
+// equal), their own words as a plain form (/new?say=…), and each job a plain link (/new?job=<id>&with=<first answer>,
+// the start page's own deep link with the answer a card tap gives), so a click before the app has loaded builds that
+// job's board at once.
 //
 // Shown only to someone the app will show that page to (first-slate-route.mjs creationRoute 'first', for someone
 // with no session): no login token, nothing started in this browser, no Save your work return, no launch-day
@@ -30,7 +31,7 @@
 // keeps My slates and sees the redirect at most once.
 //
 // MIT, runs without Meteor; server/startup.js appends it to the body of /new and /start, and of /.
-import { JOBS, STORAGE_KEY } from '../../imports/api/common/first-slate.mjs'
+import { FIRST_TEXT_LIMIT, JOBS, STORAGE_KEY, cardAnswer } from '../../imports/api/common/first-slate.mjs'
 import { LAUNCH_WELCOMES, START_SAVE_KEY } from '../../imports/api/common/first-slate-route.mjs'
 import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
@@ -47,9 +48,25 @@ export { HOME_START_ATTR }
 export const servesHomeShell = (pathname) => pathname === HOME_SHELL_PATH || pathname === ''
 export const NEW_SHELL_WORDS = Object.freeze({
   title: 'What should your first slate do?',
-  line: 'Pick one and it opens as a working board you can change. No account needed.',
+  line: 'Say what you need, or pick a job below. No account needed.',
+  say: 'Tell Slatebox what you need',
+  make: 'Make it',
   jobs: 'Start from a job',
 })
+/**
+ * The shell's blocks, top to bottom, as the app draws them on a phone (first-slate-route.mjs startOrder, fun 12-14 P1-2):
+ * their own words (a plain form: /new?say=…, which the page fills in, linkedWords), then the jobs. Nothing the app adds
+ * comes above the jobs on a phone, so nothing moves above them when it takes over.
+ */
+export const NEW_SHELL_ORDER = Object.freeze(['say', 'jobs'])
+/**
+ * A job's link: the start page's own deep link with the answer a card tap gives (cardAnswer: the second question's first
+ * answer for a job that asks one), so a tap before the app has loaded builds the board at once, as the card does.
+ */
+export const shellJobHref = (id) => {
+  const answer = cardAnswer(id)
+  return '/new?job=' + encodeURIComponent(id) + (answer?.with ? '&with=' + encodeURIComponent(answer.with) : '')
+}
 
 /** Whether a page's path (no query, no trailing slash) is served with the shell. */
 export const servesNewShell = (pathname) => NEW_SHELL_PATHS.includes(pathname)
@@ -91,14 +108,23 @@ const STYLE = '<style>'
   + `#sb-new .sb-new-col{max-width:${L.column}px;margin:0 auto}`
   + '#sb-new h1{margin:0;font-family:sb-new-title,Manrope,system-ui,sans-serif;font-weight:800;letter-spacing:-.035em;line-height:1.05}'
   + '#sb-new .sb-new-line{margin:12px 0 32px;max-width:640px;font-size:17px;color:#53685b}#sb-new.sb-dark .sb-new-line{color:#bdcdbd}'
-  + '#sb-new h2{margin:0 0 12px;font-size:18px;font-weight:700}'
-  + '#sb-new ul{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}'
-  + '#sb-new a{display:block;min-height:48px;padding:14px 16px;border:1px solid #d9dccf;border-radius:12px;background:#fff;color:inherit;text-decoration:none}'
+  + '#sb-new h2{margin:0 0 12px;font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.25}'
+  // their own words: the page's field and Make it (56 px; Make it under the field on a phone)
+  + '#sb-new form{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px}'
+  + '#sb-new .sb-new-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}'
+  + '#sb-new input{flex:1 1 240px;min-width:0;box-sizing:border-box;min-height:56px;padding:0 14px;border:1px solid #c4c8bb;border-radius:12px;background:#fff;color:inherit;font:inherit}'
+  + '#sb-new button{flex:none;min-height:56px;padding:0 24px;border:0;border-radius:28px;background:#254b3b;color:#fff;font:inherit;font-weight:700;cursor:pointer}'
+  + '#sb-new.sb-dark input{background:#1f2f28;border-color:#33463c}#sb-new.sb-dark button{background:#f2ce8b;color:#17251f}'
+  + '#sb-new input:focus-visible,#sb-new button:focus-visible{outline:3px solid #223e32;outline-offset:2px}'
+  + '#sb-new ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}'
+  // a job: a 64 px row on a phone, as the page's job cards are
+  + '#sb-new a{display:block;box-sizing:border-box;min-height:64px;padding:12px;border:1px solid #d9dccf;border-radius:12px;background:#fff;color:inherit;text-decoration:none}'
   + '#sb-new.sb-dark a{background:#1f2f28;border-color:#33463c}#sb-new a:focus-visible{outline:3px solid #223e32;outline-offset:2px}'
   + '#sb-new .sb-new-job{display:block;font-weight:700}#sb-new .sb-new-job-line{display:block;font-size:14px;color:#53685b}#sb-new.sb-dark .sb-new-job-line{color:#bdcdbd}'
   + at(0)
+  + '@media (max-width:599.95px){#sb-new button{width:100%}}'
   + `${NEW_SHELL_PHONE_TAP}{#sb-new{padding-top:${L.tapTop}px}}`
-  + `@media (min-width:600px){${at(1)}#sb-new .sb-new-line{font-size:20px}}@media (min-width:900px){${at(2)}}`
+  + `@media (min-width:600px){${at(1)}#sb-new .sb-new-line{font-size:20px}#sb-new h2{font-size:24px}#sb-new ul{gap:12px}#sb-new a{padding:14px 16px}}@media (min-width:900px){${at(2)}}`
   + '#react-target:not(:empty)~#sb-new{display:none}'
   + '</style>'
 
@@ -207,11 +233,14 @@ export function newShellScript({ home = false } = {}) {
     + '})()</script>'
 }
 
-/** The shell: its style, the hidden <main> with the question and the jobs, and the script that shows it. */
+/** The shell: its style, the hidden <main> with the question, their own words and the jobs, and the script that shows it. */
 export function newShellHtml({ home = false } = {}) {
-  const jobs = JOBS.map((job) => `<li><a href="/new?job=${encodeURIComponent(job.id)}" data-new-job="${esc(job.id)}">`
+  const jobs = JOBS.map((job) => `<li><a href="${esc(shellJobHref(job.id))}" data-new-job="${esc(job.id)}">`
     + `<span class="sb-new-job">${esc(job.title)}</span><span class="sb-new-job-line">${esc(job.line)}</span></a></li>`).join('')
   return `${STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
     + `<h1 id="sb-new-title">${esc(NEW_SHELL_WORDS.title)}</h1><p class="sb-new-line">${esc(NEW_SHELL_WORDS.line)}</p>`
+    + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(NEW_SHELL_WORDS.say)}</label>`
+    + `<input id="sb-new-say" name="say" type="text" required maxlength="${FIRST_TEXT_LIMIT}" enterkeyhint="go" autocomplete="off" placeholder="${esc(NEW_SHELL_WORDS.say)}">`
+    + `<button type="submit">${esc(NEW_SHELL_WORDS.make)}</button></form>`
     + `<h2>${esc(NEW_SHELL_WORDS.jobs)}</h2><ul>${jobs}</ul></div></main>${newShellScript({ home })}`
 }

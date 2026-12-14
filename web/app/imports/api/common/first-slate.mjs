@@ -229,15 +229,36 @@ const titled = text => {
   return line.length > 60 ? line.slice(0, 59).replace(/\s+\S*$/, '') + '…' : line
 }
 const words = text => text.split(/\s+/).filter(Boolean).length
-// Their list: one item a line, or items split by commas (three or more, or two short ones; a sentence
-// with one comma in it is not a list).
-const itemsOf = text => {
+// Their list: one item a line (bullets or newlines), or items split by commas. A comma line is a list only when it is
+// clearly one (fun 12-14 P1-1: "Explain how k12.io works, read their site" was a board of two cards):
+// - after a heading ("Kanban for the launch: design, build, ship") or a kind they name: two or more items;
+// - else three or more short noun phrases ("Design, Build, QA, Launch"): each 4 words or fewer, none with a linking
+//   word in it ("onboarding for new hires"), and the line not opening on an imperative with an object ("compare Miro").
+// A site to read (a URL or domain) is never a list; on one line, neither is a question, nor (with no heading) words
+// about themselves ("Help me plan…", "our offsite"). Those are talked through.
+const SITE = /\bhttps?:\/\/|\bwww\.|\b[a-z0-9][\w-]*\.(?:com|io|org|net|dev|ai|edu|gov|co|app|so|me|us|uk|ca|de|xyz)\b/i
+// a bare "I" only before a word ("I need…"), never a numeral ("Phase I, Phase II")
+const FIRST_PERSON = /\bI(?=\s+[a-z])|\b(?:I'm|I’m|I've|I’ve|I'd|I’d)\b|\b(?:me|my|mine|we|our|ours|myself|ourselves)\b|\bus\b/
+const FIRST_PERSON_CAP = /\b(?:Me|My|We|Our)\b/
+// a linking word between words ("onboarding for new hires"); one that opens an item is a column name ("To do", "In review")
+const LINKING = /\s(?:for|to|in|on|at|with|about|from|by|of|into|than|how|what|why|when|where|who|which|if|so|but|or|is|are|was|were|be)\b/i
+const IMPERATIVE = /^(?:explain|help|compare|plan|make|write|read|build|show|teach|map|design|create|draw|tell|describe|summari[sz]e|find|list|give|research|analy[sz]e|outline|review)\s+\S/i
+const firstPerson = text => FIRST_PERSON.test(text) || FIRST_PERSON_CAP.test(text)
+const nounPhrase = part => words(part) <= 4 && !LINKING.test(part.replace(/^and\s+/i, '').trim())
+const itemsOf = (text, { headed = false } = {}) => {
+  if (SITE.test(text)) return []
   const lines = tidy(text).split('\n').map(line => line.trim().replace(/^[-*•]\s+|^\d+[.)]\s+/, '')).filter(Boolean)
   if (lines.length > 1) return lines.map(part => part.slice(0, 80))
-  const parts = lines[0]?.split(/\s*[,;]\s*/).filter(Boolean) ?? []
-  const list = parts.length > 2 || (parts.length === 2 && parts.every(part => words(part) <= 4))
+  const line = lines[0] ?? ''
+  if (line.includes('?')) return []
+  const parts = line.split(/\s*[,;]\s*/).filter(Boolean)
+  const list = headed
+    ? parts.length > 2 || (parts.length === 2 && parts.every(part => words(part) <= 4))
+    : parts.length > 2 && !firstPerson(line) && !IMPERATIVE.test(line) && parts.every(nounPhrase)
   return list ? parts.map(part => part.replace(/^and\s+/i, '').slice(0, 80)) : []
 }
+// the items after a heading (or after a kind they name): read as a headed list
+const headedItems = text => (SITE.test(text) ? [] : itemsOf(afterHeading(text), { headed: true }))
 
 // A roadmap they name ("A roadmap for Q1: …", "Product roadmap"), read by the roadmap plan
 const ROADMAP = /\broad[\s-]?maps?\b/i
@@ -272,7 +293,7 @@ export function resolveFirstText(input) {
   // is the retro board; a kanban is the team board, with their list as its cards.
   // Two kinds named at once ("a kanban and a mind map for the launch") is a mix the agent plans, never only the first.
   const kind = mixedKinds(text) ? { id: 'mixed', board: 'slate' } : namedKind(text)
-  const items = itemsOf(kind ? afterHeading(text) : text)
+  const items = kind ? headedItems(text) : itemsOf(text)
   if (kind?.id === 'kanban' && items.length > 1) return { route: 'list', key: 'text.list', title: headingOf(text) || 'Our board', kind: kind.id, board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items.slice(0, 12)) } }
   // an infographic (or a comparison) they name is made by the agent from their words, never a board of their commas
   if (kind?.board === 'slate' || kind?.board === 'infographic') return { route: 'named', key: `text.named.${kind.id}`, kind: kind.id, title: titled(text), board: null }
@@ -281,7 +302,7 @@ export function resolveFirstText(input) {
   // "X: a, b, c" is the kind X names with a, b and c as its items (PROD v2.13.1 walk, 2026-12-06: "A roadmap for Q1: research,
   // design, build, launch" made the generic board, its first card "A roadmap for Q1: research"): a roadmap is the roadmap
   // board with their items as its cards; any other heading titles the board, and is never one of its cards.
-  const headed = itemsOf(afterHeading(text))
+  const headed = headingOf(text) ? headedItems(text) : []
   if (roadmapNamed(text)) {
     if (headingOf(text) && headed.length > 1) return { route: 'keyword', key: 'text.roadmap', plan: 'roadmap', job: 'plan', with: null, title: headingOf(text), items: headed.slice(0, 12) }
   } else if (headingOf(text) && headed.length > 1) {
@@ -340,11 +361,11 @@ export function textRoute(input) {
   // a kind they name wins over a list's shape: only a kanban of their list is built at once
   if (mixedKinds(text)) return 'talk'
   const kind = namedKind(text)
-  if (kind) return kind.id === 'kanban' && itemsOf(afterHeading(text)).length > 1 ? 'structured' : 'talk'
+  if (kind) return kind.id === 'kanban' && headedItems(text).length > 1 ? 'structured' : 'talk'
   // a roadmap of their items ("A roadmap for Q1: research, design, build, launch") is built at once; a roadmap with no
   // heading for its list is talked through, never a board of its commas
-  if (roadmapNamed(text)) return headingOf(text) && itemsOf(afterHeading(text)).length > 1 ? 'structured' : 'talk'
-  return itemsOf(text).length > 1 || (headingOf(text) && itemsOf(afterHeading(text)).length > 1) ? 'structured' : 'talk'
+  if (roadmapNamed(text)) return headingOf(text) && headedItems(text).length > 1 ? 'structured' : 'talk'
+  return itemsOf(text).length > 1 || (headingOf(text) && headedItems(text).length > 1) ? 'structured' : 'talk'
 }
 
 /** The note their own words make on a slate opened for a conversation: the slate's first note, a heading at the top left. */
