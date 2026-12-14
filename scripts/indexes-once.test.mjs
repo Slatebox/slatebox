@@ -16,6 +16,7 @@ import { createSingleton, createStartupLease } from '../web/app/server/startup-l
 import { ensureIndexes, ensureIndexesOnce, specsHash, toSpec, defaultName } from '../web/app/server/indexes/ensure.mjs'
 import { ALL_INDEXES, INDEX_GROUPS } from '../web/app/server/indexes/all.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
+import RECIPE_INDEXES from '../enterprise/server/indexes/recipes.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const quiet = { info() {}, warn() {} }
@@ -157,6 +158,28 @@ test('a failed run is run again by the next server; the run logs one "ensured" l
   assert.deepEqual(two.report.made.map((name) => name.split('.')[0]), ALL_INDEXES.map(toSpec).filter((spec) => spec.collection === 'feedback').map(() => 'feedback'))
 })
 
+test('the recipes\' indexes are their own group under their own lease: well formed, made once, apart from the rest', async () => {
+  const specs = RECIPE_INDEXES.map(toSpec)
+  assert.equal(specs.length, 28, 'the 28 createIndex calls recipes/store.mjs made at every start')
+  const keys = specs.map((spec) => `${spec.collection}:${JSON.stringify(Object.entries(spec.key))}`)
+  assert.equal(new Set(keys).size, keys.length)
+  assert.ok(specs.every((spec) => spec.collection.startsWith('recipe')))
+  assert.deepEqual(specs.find((spec) => spec.collection === 'recipeCards' && spec.options.unique)?.key, { instanceId: 1, key: 1 })
+  assert.equal(specs.find((spec) => spec.collection === 'recipeRuns' && spec.key.finishedAt)?.options.expireAfterSeconds, 90 * 86400)
+  const locks = libraryCollection()
+  const db = fakeDb()
+  const sleep = () => new Promise((resolve) => setImmediate(resolve))
+  const all = ensureIndexesOnce({ lease: createStartupLease({ locks, holder: 'pod-a' }), build: 'b', specs: ALL_INDEXES, collection: db.collection, log: quiet })
+  await all.settled
+  const lines = []
+  const runs = Array.from({ length: 3 }, (_, i) => ensureIndexesOnce({ lease: createStartupLease({ locks, holder: `pod-${i}` }), build: 'b', name: 'recipe-indexes', specs: RECIPE_INDEXES, collection: db.collection, log: { info: (line) => lines.push(line), warn: () => {} }, retryMs: 1, sleep, renewMs: 1_000_000 }))
+  assert.equal((await Promise.all(runs.map((run) => run.why))).filter((why) => why === 'seeding').length, 1, 'the main group being done does not skip the recipes')
+  await Promise.all(runs.map((run) => run.settled))
+  assert.equal(db.calls.createIndex, ALL_INDEXES.length + RECIPE_INDEXES.length)
+  assert.ok(lines.every((line) => !line.startsWith('[indexes] ensured')), 'the ship reads one "[indexes] ensured" line per build')
+  assert.ok(lines.some((line) => line.startsWith('[indexes] recipe-indexes ensured 28')))
+})
+
 test('the declared specs are well formed, uniquely named, and hash stably', () => {
   const specs = ALL_INDEXES.map(toSpec)
   const names = specs.map((spec) => `${spec.collection}.${spec.name}`)
@@ -172,7 +195,7 @@ test('the declared specs are well formed, uniquely named, and hash stably', () =
   assert.notEqual(specsHash(ALL_INDEXES), specsHash(ALL_INDEXES.slice(1)))
   assert.notEqual(specsHash([['a', { x: 1 }]]), specsHash([['a', { x: -1 }]]))
   assert.notEqual(specsHash([['a', { x: 1 }]]), specsHash([['a', { x: 1 }, { unique: true }]]))
-  assert.deepEqual(Object.keys(INDEX_GROUPS), ['launch', 'publications', 'projects', 'slateApi', 'sweeps'])
+  assert.deepEqual(Object.keys(INDEX_GROUPS), ['launch', 'publications', 'projects', 'slateApi', 'sweeps', 'learn'])
   assert.throws(() => toSpec(['slates', {}]), /needs a collection and a key/)
 })
 
@@ -183,7 +206,12 @@ test('the start makes the declared indexes under the lease, beside the start', (
   assert.doesNotMatch(startup, /ensureLaunchIndexes|Projects\.rawCollection\(\)\.createIndex|SlateOperationRuns\.rawCollection\(\)\.createIndex/)
   const meteor = read('web/app/server/indexes/meteor.js')
   assert.match(meteor, /createStartupLease\(\{ locks: db\.collection\('startupLeases'\), holder \}\)/)
-  assert.match(meteor, /ensureIndexesOnce\(\{ lease, build, specs: ALL_INDEXES, collection: \(name\) => db\.collection\(name\) \}\)/)
+  assert.match(meteor, /export function ensureDeclaredIndexes\(\{ name = 'indexes', specs = ALL_INDEXES \} = \{\}\)/)
+  assert.match(meteor, /ensureIndexesOnce\(\{ lease, build, name, specs, collection: \(collectionName\) => db\.collection\(collectionName\) \}\)/)
+  // Learn and the recipes no longer make their own indexes at every start (speed P2-1, 2026-12-14)
+  assert.doesNotMatch(read('web/app/server/learn/meteor.js'), /rawCollection\(\)\.createIndex/)
+  assert.doesNotMatch(read('enterprise/server/recipes/store.mjs'), /createIndex/)
+  assert.match(read('enterprise/server/recipes/meteor.js'), /ensureDeclaredIndexes\(\{ name: 'recipe-indexes', specs: RECIPE_INDEXES \}\)/)
   // the sweeps' collections no longer make their own indexes at every start
   assert.doesNotMatch(read('web/app/server/trash/meteor.js'), /createIndex/)
   assert.doesNotMatch(read('web/app/server/upload-removal.js'), /createIndex/)

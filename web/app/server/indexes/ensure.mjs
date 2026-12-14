@@ -98,21 +98,22 @@ export async function ensureIndexes({ collection, specs, log = console }) {
  * ensureIndexes on one server per build and specs.
  *   lease   createStartupLease() over startupLeases
  *   build   bundleBuild(): the same on every server of one image
+ *   name    the lease's _id: 'indexes' for server/indexes/all.mjs, another for a group made on its own (recipes)
  * → seedOnce's { first, why, settled }; settled carries { ran, ok, report? } on the server that ran it.
  * Logs "[indexes] ensured N in X ms" once, on the server that ran it.
  */
-export function ensureIndexesOnce({ lease, build, specs, collection, log = console, now = Date.now, ...options }) {
+export function ensureIndexesOnce({ lease, build, specs, collection, name = 'indexes', log = console, now = Date.now, ...options }) {
   const hash = specsHash(specs)
   let report = null
   const run = seedOnce({
     lease,
-    name: 'indexes',
+    name,
     build: `${build}:${hash}`,
     now,
     seed: async () => {
       const started = now()
       report = await ensureIndexes({ collection, specs, log })
-      log.info?.(`[indexes] ensured ${specs.length} in ${now() - started} ms (${report.made.length} made, ${report.created} createIndex calls)`)
+      log.info?.(`[indexes]${name === 'indexes' ? '' : ` ${name}`} ensured ${specs.length} in ${now() - started} ms (${report.made.length} made, ${report.created} createIndex calls)`)
       return { ok: report.failed.length === 0 }
     },
     log: (what, error) => log.warn?.(`[indexes] lease ${what} ${error?.message || ''}`.trim()),

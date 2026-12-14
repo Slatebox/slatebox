@@ -44,36 +44,6 @@ export const isDuplicate = (error) => error?.code === 11000 || /E11000/.test(Str
 export function createRecipeStore(collection) {
   const store = {}
   for (const [key, name] of Object.entries(COLLECTIONS)) store[key] = collection(name)
-  store.ensureIndexes = async () => {
-    const { instances, runs, notes, grants, hooks, deliveries, ledger, inbox, cards, installs } = store
-    await instances.createIndex({ state: 1, nextDueAt: 1 })
-    await instances.createIndex({ state: 1, debounceUntil: 1 })
-    await instances.createIndex({ state: 1, savesDueAt: 1 })
-    await instances.createIndex({ watchSlates: 1 }, { sparse: true })
-    await instances.createIndex({ projectId: 1 })
-    await instances.createIndex({ ownerId: 1 })
-    await instances.createIndex({ 'match.github.installationId': 1 })
-    await instances.createIndex({ 'match.slack.teamId': 1 })
-    await runs.createIndex({ state: 1, dueAt: 1 })
-    await runs.createIndex({ instanceId: 1, startedAt: -1 })
-    await runs.createIndex({ instanceId: 1, created: -1 })
-    await runs.createIndex({ ownerId: 1, state: 1 })
-    await runs.createIndex({ finishedAt: 1 }, { expireAfterSeconds: RETENTION.runsDays * 86400 })
-    await notes.createIndex({ slateId: 1 })
-    await notes.createIndex({ instanceId: 1 })
-    await grants.createIndex({ instanceId: 1, kind: 1 })
-    await hooks.createIndex({ 'scope.instanceId': 1 })
-    await hooks.createIndex({ 'scope.projectId': 1 })
-    await deliveries.createIndex({ state: 1, nextAt: 1 })
-    await deliveries.createIndex({ hookId: 1, created: -1 })
-    await deliveries.createIndex({ created: 1 }, { expireAfterSeconds: RETENTION.deliveriesDays * 86400 })
-    await ledger.createIndex({ instanceId: 1, kind: 1, at: -1 })
-    await ledger.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
-    await inbox.createIndex({ at: 1 }, { expireAfterSeconds: RETENTION.inboxDays * 86400 })
-    await cards.createIndex({ instanceId: 1, state: 1 })
-    await cards.createIndex({ instanceId: 1, key: 1 }, { unique: true })
-    await installs.createIndex({ updatedAt: 1 }, { expireAfterSeconds: RETENTION.installDays * 86400 })
-    await installs.createIndex({ userId: 1, instanceId: 1 })
-  }
+  // The indexes are declared in enterprise/server/indexes/recipes.mjs (made once per build, never per server start).
   return store
 }

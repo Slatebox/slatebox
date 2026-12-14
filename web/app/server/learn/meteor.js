@@ -379,40 +379,8 @@ Accounts.onLogin((attempt) => {
 })
 
 const indexed = (promise) => promise.catch((error) => console.error('[learn] index', error?.message)) // eslint-disable-line no-console
-// A learner's attempts are read by slate, board and learner; progress by learner and by course.
-indexed(LearnAttempts.rawCollection().createIndex({ slateId: 1, boardId: 1, learner: 1 }))
-indexed(LearnAttempts.rawCollection().createIndex({ guestId: 1 }, { sparse: true }))
-indexed(LearnProgress.rawCollection().createIndex({ userId: 1 }, { sparse: true }))
-indexed(LearnProgress.rawCollection().createIndex({ guestId: 1 }, { sparse: true }))
-indexed(LearnProgress.rawCollection().createIndex({ projectId: 1 }))
-// enrollments by learner (My learning) and by course (its owner's results); answers by enrollment and by course
-indexed(LearnEnrollments.rawCollection().createIndex({ userId: 1 }, { sparse: true }))
-indexed(LearnEnrollments.rawCollection().createIndex({ guestId: 1 }, { sparse: true }))
-indexed(LearnEnrollments.rawCollection().createIndex({ itemId: 1 }))
-indexed(LearnResponses.rawCollection().createIndex({ enrollmentId: 1 }))
-indexed(LearnResponses.rawCollection().createIndex({ itemId: 1 }))
-// learn.tally counts one component's rows (a poll or scale on a course slate) on every answer
-indexed(LearnResponses.rawCollection().createIndex({ itemId: 1, componentId: 1 }, { partialFilterExpression: { componentId: { $exists: true } } }))
-indexed(LearnResponses.rawCollection().createIndex({ userId: 1 }, { sparse: true }))
+// The other Learn indexes are declared in server/indexes/learn.mjs (made once per build, never per server start).
 indexed(certificateStore.ensureIndexes())
-indexed(LearnAssignments.rawCollection().createIndex({ projectId: 1 }))
-indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.userId': 1 }, { sparse: true }))
-indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.email': 1 }, { sparse: true }))
-indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.teamId': 1 }, { sparse: true }))
-// course emails: counted by who sent them and by address (the limits), gone after a year
-indexed(LearnAssignmentMail.rawCollection().createIndex({ by: 1, at: -1 }))
-indexed(LearnAssignmentMail.rawCollection().createIndex({ addressHash: 1, projectId: 1 }))
-indexed(LearnAssignmentMail.rawCollection().createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }))
-// suggestions are read by project (or, before one is made, by their author) and go after their purgeAt
-indexed(CourseSuggestions.rawCollection().createIndex({ driveId: 1, created: -1 }))
-indexed(CourseSuggestions.rawCollection().createIndex({ 'applied.driveId': 1 }, { sparse: true }))
-indexed(CourseSuggestions.rawCollection().createIndex({ createdBy: 1, driveId: 1 }))
-indexed(CourseSuggestions.rawCollection().createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }))
-// one drafting request per project (or person) at a time, across servers; one live run of a step at a time
-indexed(CourseSuggestions.rawCollection().createIndex({ lockKey: 1 }, { unique: true, partialFilterExpression: { status: { $eq: 'drafting' } } }))
-indexed(LearnSessions.rawCollection().createIndex({ slateId: 1, stepId: 1 }, { unique: true, partialFilterExpression: { live: { $eq: true } } }))
-indexed(LearnSessions.rawCollection().createIndex({ slateId: 1, stepId: 1, state: 1 }))
-indexed(LearnSessions.rawCollection().createIndex({ projectId: 1 }))
 
 // A deleted slate takes its answers and every attempt at its checks; a deleted account takes its attempts and its
 // progress; a deleted project takes everyone's progress through its course.
