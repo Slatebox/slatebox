@@ -373,10 +373,9 @@ export function courseShellHtml(view, { frame = COURSE_FRAME } = {}) {
   // and its lines are hidden for the title alone, and so is it
   const guest = lines.guest ? `<p class="sb-cguest">${esc(lines.guest.line)} <a href="${esc(lines.guest.to)}">${esc(lines.guest.action)}</a></p>` : ''
   // the place line, and beside it the quick run's link (a link a screen reader reaches: only the place words are hidden)
-  const place = !lines.place ? ''
-    : lines.offer
-      ? `<p class="sb-cline"><span aria-hidden="true">${esc(lines.place)}</span> <span class="sb-coffer"><span aria-hidden="true">· </span><a href="${esc(lines.offer.href)}" data-course-shell-quick-offer="">${esc(lines.offer.label)}</a></span></p>`
-      : `<p class="sb-cline" aria-hidden="true">${esc(lines.place)}</p>`
+  let place = ''
+  if (lines.place && lines.offer) place = `<p class="sb-cline"><span aria-hidden="true">${esc(lines.place)}</span> <span class="sb-coffer"><span aria-hidden="true">· </span><a href="${esc(lines.offer.href)}" data-course-shell-quick-offer="">${esc(lines.offer.label)}</a></span></p>`
+  else if (lines.place) place = `<p class="sb-cline" aria-hidden="true">${esc(lines.place)}</p>`
   const bar = `<header class="sb-cbar"><div class="sb-crow"><p class="sb-ccrumb" aria-hidden="true">${crumb}</p>${close}</div>`
     + `<div class="sb-ctrack" aria-hidden="true">${segments}</div>${place}${guest}</header>`
   const stage = drawn
