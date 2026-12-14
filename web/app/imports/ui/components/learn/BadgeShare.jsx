@@ -41,10 +41,20 @@ export default function BadgeShare({ cert, title }) {
         <Button size="small" onClick={() => copyText(readmeMarkdown(record), setSaid, 'Markdown copied. Paste it into your README.')} data-badge-share-markdown="">Copy Markdown</Button>
       </Box>
       <FormControlLabel
-        control={<Switch size="small" checked={showName} disabled={busy} onChange={(e) => toggle(e.target.checked)} inputProps={{ 'data-badge-share-name': '' }} />}
+        control={<Switch size="small" checked={showName} disabled={busy} onChange={(e) => toggle(e.target.checked)} slotProps={{
+          input: { 'data-badge-share-name': '' }
+        }} />}
         label={<Typography variant="body2">Show my name on the share picture and README badge</Typography>}
       />
-      <Typography role="status" aria-live="polite" variant="caption" color="text.secondary" sx={{ minHeight: '1.2em', overflowWrap: 'anywhere' }}>{said}</Typography>
+      <Typography
+        role="status"
+        aria-live="polite"
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          minHeight: '1.2em',
+          overflowWrap: 'anywhere'
+        }}>{said}</Typography>
     </Box>
-  )
+  );
 }

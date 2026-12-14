@@ -20,11 +20,11 @@ async function authorize(shareId) {
   }
   const record = await Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId, forHuddle: true })
   const user = await Meteor.userAsync()
-  const grant = huddleGrant(record, user, Boolean(Meteor.settings.deepgram?.secret) || await aiSettings.hasAuxKey('deepgram').catch(() => false))
+  const grant = huddleGrant(record, user, Boolean(Meteor.settings.deepgram?.secret) || (await aiSettings.hasAuxKey('deepgram').catch(() => false)))
   if (!grant) throw new Meteor.Error('huddle-forbidden', 'You cannot join a call on this slate.')
   // A Living architecture slate anyone with the link views (a public repository's) never lets them into
   // its team's calls: only people the slate is shared with (canReadSlate leaves that link out here).
-  if (!await canReadSlate(user?._id || null, await findSlate({ shareId: grant.shareId }))) {
+  if (!(await canReadSlate(user?._id || null, await findSlate({ shareId: grant.shareId })))) {
     throw new Meteor.Error('huddle-forbidden', 'You cannot join a call on this slate.')
   }
   if (!Meteor.settings.daily?.apiKey) {
@@ -207,7 +207,7 @@ Meteor.methods({
 // notices), never who pays or how.
 Meteor.publish('meter.calls', async function (shareId) {
   check(shareId, String)
-  if (!await canReadSlate(this.userId, await findSlate({ shareId }))) return this.ready()
+  if (!(await canReadSlate(this.userId, await findSlate({ shareId })))) return this.ready()
   return HuddleCalls.find({ shareId, state: 'open' }, { fields: {
     shareId: 1, mode: 1, state: 1, roomName: 1, starterName: 1, starterId: 1, roomExpAt: 1, warning: 1, videoFallbackAt: 1, videoSwitches: 1,
   } })

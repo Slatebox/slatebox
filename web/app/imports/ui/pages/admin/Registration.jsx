@@ -29,10 +29,12 @@ const when = (d) => (d ? new Date(d).toLocaleString('en-US', { dateStyle: 'mediu
 function Row({ label, children }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '180px 1fr' }, gap: { xs: 0.25, sm: 2 }, py: 0.75 }}>
-      <Typography color="text.secondary">{label}</Typography>
+      <Typography sx={{
+        color: "text.secondary"
+      }}>{label}</Typography>
       <Box>{children}</Box>
     </Box>
-  )
+  );
 }
 
 // The anonymous install count: on unless this server's settings or an administrator turned it off.
@@ -49,12 +51,14 @@ function TelemetryCard() {
   }
   return (
     <AccountSection title={TELEMETRY_WORDS.title} data-telemetry="" data-telemetry-on={view.on ? 'true' : 'false'}>
-      <FormControlLabel control={<Switch checked={view.on} onChange={change} disabled={busy || view.locked} inputProps={{ 'data-telemetry-switch': '' }} />}
+      <FormControlLabel control={<Switch checked={view.on} onChange={change} disabled={busy || view.locked} slotProps={{
+        input: { 'data-telemetry-switch': '' }
+      }} />}
         label={view.on ? TELEMETRY_WORDS.on : TELEMETRY_WORDS.off} />
       <FinePrint>{telemetryNote(view)}</FinePrint>
       {error && <FinePrint role="alert">{error}</FinePrint>}
     </AccountSection>
-  )
+  );
 }
 
 export default function Registration() {

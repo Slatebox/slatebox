@@ -68,7 +68,7 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
     let slates = []
     try { slates = (await projectsApi.slates({ projectId: drive._id, folders: true }))?.slates ?? [] } catch (e) { setError(projectErrorWords(e)); return }
     const copy = deleteDriveCopy(slates, Meteor.userId())
-    if (!await confirmService.show({ theme, title: copy.title, message: copy.body })) return
+    if (!(await confirmService.show({ theme, title: copy.title, message: copy.body }))) return
     try {
       await projectsApi.remove({ projectId: drive._id })
       changed()
@@ -114,8 +114,18 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
                 </Typography>
                 {role && role !== 'owner' && <Chip size="small" variant="outlined" label={linkKey ? `${ROLE_WORDS[role]} by link` : ROLE_WORDS[role]} />}
               </Box>
-              {drive.description && <Typography color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-line' }}>{drive.description}</Typography>}
-              {here && here._id !== drive._id && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>In the folder “{here.name}”</Typography>}
+              {drive.description && <Typography
+                sx={{
+                  color: "text.secondary",
+                  mt: 0.5,
+                  whiteSpace: 'pre-line'
+                }}>{drive.description}</Typography>}
+              {here && here._id !== drive._id && <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mt: 0.5
+                }}>In the folder “{here.name}”</Typography>}
             </>
           )}
         </Box>
@@ -150,5 +160,5 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
         {abilities.deleteDrive && <MenuItem onClick={deleteDrive} sx={{ color: 'error.main' }}>Delete project</MenuItem>}
       </Menu>
     </Box>
-  )
+  );
 }

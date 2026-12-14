@@ -121,7 +121,7 @@ async function walletFor(which, write) {
   if (student) throw new Meteor.Error('classroom_blocked', student)
   if (which === 'team') {
     if (!user.orgId) throw new Meteor.Error('team', 'You are not in a team.')
-    if (write && !await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id })) {
+    if (write && !(await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id }))) {
       throw new Meteor.Error('team-admin', 'Only a team admin can top up or refund the team balance.')
     }
     return { user, walletId: 'org:' + user.orgId }
@@ -182,7 +182,7 @@ const refundIo = {
 }
 
 export async function refundBalance(walletId, requestId = Random.id()) {
-  if (!await Wallets.findOneAsync({ _id: walletId }, { fields: { _id: 1 } })) return { refundedCents: 0 }
+  if (!(await Wallets.findOneAsync({ _id: walletId }, { fields: { _id: 1 } }))) return { refundedCents: 0 }
   try {
     return await refundBalanceOnce({ stripe: stripeClient(), io: refundIo, walletId, requestId, now: Date.now() })
   } catch (error) {
@@ -232,7 +232,7 @@ Meteor.methods({
     const known = await WalletLedger.findOneAsync({ idempotencyKey: 'topup:' + sessionId })
     const settledOn = async walletId => (await Wallets.rawCollection().findOne({ _id: walletId }, { projection: { settledTopUps: 1 } }))?.settledTopUps?.[sessionId]
     // not in the ledger yet, or in it but not credited or refunded (a delivery stopped half way)
-    if (!known || !await settledOn(known.walletId)) {
+    if (!known || !(await settledOn(known.walletId))) {
       const session = await stripeClient().checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] })
       const allowed = [`user:${user._id}`, ...(user.orgId ? [`org:${user.orgId}`] : [])]
       if (!allowed.includes(session.metadata?.walletId)) throw new Meteor.Error('invalid', 'This payment is not yours.')
@@ -240,7 +240,7 @@ Meteor.methods({
       const settledNow = await handleWalletEvent({ type: 'checkout.session.completed', data: { object: session } }, walletIo)
       if (settledNow?.credited) growthTopUp(session.metadata?.walletId)
     }
-    const entry = known || await WalletLedger.findOneAsync({ idempotencyKey: 'topup:' + sessionId })
+    const entry = known || (await WalletLedger.findOneAsync({ idempotencyKey: 'topup:' + sessionId }))
     if (!entry) return { status: 'pending' }
     const settled = await settledOn(entry.walletId)
     if (settled === 'refused') return { status: 'refunded', amountCents: microsToCents(entry.amountMicros) }

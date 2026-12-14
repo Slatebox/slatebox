@@ -78,10 +78,14 @@ function ConnectForm({ tool, onDone, onCancel }) {
       ) : (
         <TextField key={f.id} size="small" label={f.label} required={f.required} type={f.mask ? 'password' : 'text'} placeholder={f.placeholder}
           value={values[f.id]} helperText={f.help} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
-          inputProps={{ spellCheck: false, ...(f.mask ? secretInputAttrs(`compliance ${f.id}`) : plainInputAttrs(`compliance ${f.id}`)), 'data-compliance-field': f.id }} />
+          slotProps={{
+            htmlInput: { spellCheck: false, ...(f.mask ? secretInputAttrs(`compliance ${f.id}`) : plainInputAttrs(`compliance ${f.id}`)), 'data-compliance-field': f.id }
+          }} />
       )))}
       <VendorLinks links={tool.links} vendor={tool.id} />
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         {tool.checks ? `Slatebox checks it with ${tool.name}, then keeps it sealed on the server.` : `Slatebox keeps it sealed on the server; ${tool.name} has no way to check it ahead of time, so your first send does.`} It is never shown again.
       </Typography>
       <Box sx={{ display: 'flex', gap: 1 }}>
@@ -90,7 +94,7 @@ function ConnectForm({ tool, onDone, onCancel }) {
       </Box>
       {note && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
-  )
+  );
 }
 
 // "an evidence item", "a control"
@@ -139,7 +143,12 @@ function ToolRow({ tool, onChanged, bare = false }) {
             <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>{tool.name}</Typography>
           </Box>
         )}
-        <Typography variant="body2" color="text.secondary" sx={{ flex: '2 1 200px' }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            flex: '2 1 200px'
+          }}>
           {tool.connected && (tool.account ? `Connected (${tool.account}).` : 'Connected.')}
           {tool.connected && tool.checked === false && ' Not checked yet: your first send checks the key.'}
           {needsReconnect && `${tool.name} needs you to connect again.`}
@@ -161,7 +170,7 @@ function ToolRow({ tool, onChanged, bare = false }) {
       {note && <Typography role="status" variant="body2" sx={{ mt: 0.75 }}>{note}</Typography>}
       {note && (tool.auth === 'delegate' || tool.auth === 'oauth') && !tool.connected && <VendorLinks links={tool.links} vendor={tool.id} sx={{ mt: 0.5 }} />}
     </Box>
-  )
+  );
 }
 
 /** One compliance tool (its id), in its side sheet on the Integrations page. */

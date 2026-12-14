@@ -72,13 +72,19 @@ function FixRow({ row, connectUrl, onSwitchToPr }) {
   const here = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/'
   return (
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-repo-sync-fix={row.code}>
-      <Typography variant="body2" color="warning.main" sx={{ flex: '1 1 240px', minWidth: 0 }}>{row.words}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "warning.main",
+          flex: '1 1 240px',
+          minWidth: 0
+        }}>{row.words}</Typography>
       {row.code === 'github_not_installed' && url && <Button size="small" variant="contained" disableElevation href={url} data-repo-sync-connect="">Connect GitHub</Button>}
       {row.code === 'github_app_missing' && <Button size="small" variant="outlined" href={adminSetupLink(here)} data-repo-sync-admin-setup="">Set up GitHub (admin)</Button>}
       {row.code !== 'github_not_installed' && row.code !== 'github_app_missing' && row.fix === 'link' && url && <Button size="small" variant="outlined" href={url} target="_blank" rel="noopener">Fix it on GitHub</Button>}
       {row.fix === 'switchToPr' && onSwitchToPr && <Button size="small" variant="outlined" onClick={onSwitchToPr} data-repo-sync-use-pr="">Use a pull request instead</Button>}
     </Box>
-  )
+  );
 }
 
 /**
@@ -110,8 +116,12 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
   return (
     <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }} data-repo-sync-fields={on ? 'on' : 'off'}>
       <Box>
-        <FormControlLabel control={<Switch checked={on} disabled={disabled} onChange={(e) => set({ on: e.target.checked })} inputProps={{ 'data-repo-sync-switch': '' }} />} label={REPO_SYNC_SWITCH} />
-        <Typography variant="caption" color="text.secondary" component="div">{REPO_SYNC_HELP}</Typography>
+        <FormControlLabel control={<Switch checked={on} disabled={disabled} onChange={(e) => set({ on: e.target.checked })} slotProps={{
+          input: { 'data-repo-sync-switch': '' }
+        }} />} label={REPO_SYNC_SWITCH} />
+        <Typography variant="caption" component="div" sx={{
+          color: "text.secondary"
+        }}>{REPO_SYNC_HELP}</Typography>
       </Box>
       {on && fixed && (
         <Typography variant="body2" data-repo-sync-fixed="">Each repository it reads keeps its diagrams in {block.folder}, through one pull request from {block.branch} that you merge.</Typography>
@@ -122,11 +132,18 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
             value={picked} getOptionLabel={(o) => (typeof o === 'string' ? o : o.label)} isOptionEqualToValue={(a, b) => a.value === b.value}
             onChange={(e, next) => set({ repo: typeof next === 'string' ? next.trim() : next?.value ?? null })}
             onInputChange={(e, text, reason) => { if (reason === 'input' && /^[\w.-]+\/[\w.-]+$/.test(text.trim())) set({ repo: text.trim() }) }}
-            renderInput={(params) => <TextField {...params} label="Repository" placeholder="acme/web" inputProps={{ ...params.inputProps, 'data-repo-sync-repo': '' }} />} />}
+            renderInput={(params) => <TextField {...params} label="Repository" placeholder="acme/web" slotProps={{
+              ...params.slotProps,
+              htmlInput: { ...params.slotProps.htmlInput, 'data-repo-sync-repo': '' }
+            }} />} />}
           {!fixed && <TextField size="small" label="Folder" value={value?.folder || ''} disabled={disabled} onChange={(e) => set({ folder: e.target.value })}
-            helperText="Slatebox writes only in this folder." inputProps={{ maxLength: 200, 'data-repo-sync-folder': '' }} />}
+            helperText="Slatebox writes only in this folder." slotProps={{
+            htmlInput: { maxLength: 200, 'data-repo-sync-folder': '' }
+          }} />}
           {!fixed && <Box component="fieldset" sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
-            <Typography component="legend" variant="body2" fontWeight={650}>How it writes</Typography>
+            <Typography component="legend" variant="body2" sx={{
+              fontWeight: 650
+            }}>How it writes</Typography>
             <RadioGroup value={value?.mode || 'pull_request'} onChange={(e) => set({ mode: e.target.value, branch: e.target.value === 'pull_request' ? null : (e.target.value === 'branch' ? '' : null) })}>
               {modes.map((m) => (
                 <Box key={m.value}>
@@ -139,21 +156,40 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
           {!fixed && (value?.mode || 'pull_request') !== 'default_branch' && (
             <TextField size="small" label="Branch" value={value?.mode === 'branch' ? (value?.branch || '') : (value?.branch || normal.value.branch || '')} disabled={disabled}
               onChange={(e) => set({ branch: e.target.value })} helperText={value?.mode === 'branch' ? 'Any branch but the default one. Slatebox makes it if it is missing.' : 'A pull request comes from a branch named slatebox/<name>.'}
-              inputProps={{ maxLength: 120, 'data-repo-sync-branch': '' }} />
+              slotProps={{
+                htmlInput: { maxLength: 120, 'data-repo-sync-branch': '' }
+              }} />
           )}
           {value?.mode === 'default_branch' && (
             <Box data-repo-sync-default-warning="">
-              <Typography variant="body2" color="warning.main" role="note">{defaultBranchWarning(check?.defaultBranch || null)}</Typography>
-              <FormControlLabel control={<Checkbox checked={confirmedDefault} disabled={disabled} onChange={(e) => onConfirmDefault(e.target.checked)} inputProps={{ 'data-repo-sync-confirm-default': '' }} />} label={`Commit straight to ${check?.defaultBranch || 'the default branch'}`} />
+              <Typography variant="body2" role="note" sx={{
+                color: "warning.main"
+              }}>{defaultBranchWarning(check?.defaultBranch || null)}</Typography>
+              <FormControlLabel control={<Checkbox checked={confirmedDefault} disabled={disabled} onChange={(e) => onConfirmDefault(e.target.checked)} slotProps={{
+                input: { 'data-repo-sync-confirm-default': '' }
+              }} />} label={`Commit straight to ${check?.defaultBranch || 'the default branch'}`} />
             </Box>
           )}
-          {!check && value?.repo && value.repo !== EACH_READ_REPO && <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><CircularProgress size={14} /> Checking {value.repo}…</Typography>}
+          {!check && value?.repo && value.repo !== EACH_READ_REPO && <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: 'flex',
+              gap: 1,
+              alignItems: 'center'
+            }}><CircularProgress size={14} /> Checking {value.repo}…</Typography>}
           {fixes.map((row) => <FixRow key={row.code} row={row} connectUrl={connectUrl} onSwitchToPr={() => set({ mode: 'pull_request', branch: null })} />)}
-          {check?.sharesWith?.length > 0 && <Typography variant="body2" color="text.secondary" data-repo-sync-shares="">{sharesWithLine(check.sharesWith)}.</Typography>}
-          {normal.problems.map((p) => <Typography key={p} variant="body2" color="warning.main" data-repo-sync-problem="">{p}</Typography>)}
+          {check?.sharesWith?.length > 0 && <Typography variant="body2" data-repo-sync-shares="" sx={{
+            color: "text.secondary"
+          }}>{sharesWithLine(check.sharesWith)}.</Typography>}
+          {normal.problems.map((p) => <Typography key={p} variant="body2" data-repo-sync-problem="" sx={{
+            color: "warning.main"
+          }}>{p}</Typography>)}
           {plan.length > 0 && (
             <Box sx={{ minWidth: 0 }} data-repo-sync-plan="">
-              <Typography variant="body2" fontWeight={650}>What goes there</Typography>
+              <Typography variant="body2" sx={{
+                fontWeight: 650
+              }}>What goes there</Typography>
               <Box component="ul" sx={{ m: 0, pl: 2.5, typography: 'body2', overflowWrap: 'anywhere' }}>
                 {plan.map((p) => <li key={`${p.role}-${p.key || ''}`}>{p.files.join(', ')}</li>)}
               </Box>
@@ -161,15 +197,21 @@ export function RepoSyncFields({ manifest, name, value, onChange, check = null, 
           )}
           {needsConfirm && (
             <Box data-repo-sync-public="">
-              <Typography variant="body2" color="warning.main">{publicConfirmWords(check.publicWarning.repos?.length ? check.publicWarning.repos.join(', ') : value.repo, check.publicWarning.privateSlates)}</Typography>
-              <FormControlLabel control={<Checkbox checked={confirmed} disabled={disabled} onChange={(e) => onConfirm(e.target.checked)} inputProps={{ 'data-repo-sync-confirm-public': '' }} />} label={PUBLIC_CONFIRM_LABEL} />
+              <Typography variant="body2" sx={{
+                color: "warning.main"
+              }}>{publicConfirmWords(check.publicWarning.repos?.length ? check.publicWarning.repos.join(', ') : value.repo, check.publicWarning.privateSlates)}</Typography>
+              <FormControlLabel control={<Checkbox checked={confirmed} disabled={disabled} onChange={(e) => onConfirm(e.target.checked)} slotProps={{
+                input: { 'data-repo-sync-confirm-public': '' }
+              }} />} label={PUBLIC_CONFIRM_LABEL} />
             </Box>
           )}
-          {repoSyncPermission(normal.value) && <Typography variant="body2" fontWeight={600} data-repo-sync-permission="">Turning it on lets Slatebox: {repoSyncPermission(normal.value)}</Typography>}
+          {repoSyncPermission(normal.value) && <Typography variant="body2" data-repo-sync-permission="" sx={{
+            fontWeight: 600
+          }}>Turning it on lets Slatebox: {repoSyncPermission(normal.value)}</Typography>}
         </>
       )}
     </Box>
-  )
+  );
 }
 
 /** The input part of a RepoSyncView (what the fields edit): no server-kept fields. */
@@ -186,22 +228,37 @@ export function RepoSyncStatus({ view, onSwitchToPr = null, onSyncAnyway = null,
   const error = last?.error ? repoSyncFix(last.error) : null
   return (
     <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0, overflowWrap: 'anywhere' }} data-repo-sync-status={view.state || 'waiting'}>
-      <Typography variant="body2" fontWeight={650}>{repoSyncStateWords(view)}</Typography>
+      <Typography variant="body2" sx={{
+        fontWeight: 650
+      }}>{repoSyncStateWords(view)}</Typography>
       <Typography variant="body2" data-repo-sync-last="">{repoSyncLastLine(last)}</Typography>
       {last?.pr?.url && <Box><Button size="small" href={last.pr.url} target="_blank" rel="noopener" data-repo-sync-pr={last.pr.number}>Open pull request #{last.pr.number}</Button></Box>}
       {!last?.pr && last?.commit?.url && <Box><Button size="small" href={last.commit.url} target="_blank" rel="noopener" data-repo-sync-commit="">Open commit {String(last.commit.sha || '').slice(0, 7)}</Button></Box>}
       {(last?.held || []).map((h) => (
         <Box key={h.path} sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }} data-repo-sync-held="">
-          <Typography variant="caption" color="warning.main" component="div" sx={{ flex: '1 1 200px', minWidth: 0 }}>Held: {h.path}{h.why === 'secret' ? ' (it looks like it contains a secret)' : h.why ? ` (${h.why})` : ''}</Typography>
+          <Typography
+            variant="caption"
+            component="div"
+            sx={{
+              color: "warning.main",
+              flex: '1 1 200px',
+              minWidth: 0
+            }}>Held: {h.path}{h.why === 'secret' ? ' (it looks like it contains a secret)' : h.why ? ` (${h.why})` : ''}</Typography>
           {h.why === 'secret' && onSyncAnyway && <Button size="small" variant="outlined" disabled={busy} onClick={() => onSyncAnyway(h.path)} data-repo-sync-anyway={h.path}>Sync it anyway</Button>}
         </Box>
       ))}
-      {(last?.waiting || []).length > 0 && <Typography variant="caption" color="text.secondary" component="div" data-repo-sync-waiting="">Waiting for permission: {last.waiting.join(', ')}</Typography>}
-      {(last?.warnings || []).length > 0 && <Typography variant="caption" color="text.secondary" component="div">Not carried over: {last.warnings.join('; ')}</Typography>}
+      {(last?.waiting || []).length > 0 && <Typography variant="caption" component="div" data-repo-sync-waiting="" sx={{
+        color: "text.secondary"
+      }}>Waiting for permission: {last.waiting.join(', ')}</Typography>}
+      {(last?.warnings || []).length > 0 && <Typography variant="caption" component="div" sx={{
+        color: "text.secondary"
+      }}>Not carried over: {last.warnings.join('; ')}</Typography>}
       {error && <FixRow row={error} onSwitchToPr={onSwitchToPr} />}
-      {view.sharesWith?.length > 0 && <Typography variant="body2" color="text.secondary" data-repo-sync-shares-with="">{sharesWithLine(view.sharesWith, last?.pr)}.</Typography>}
+      {view.sharesWith?.length > 0 && <Typography variant="body2" data-repo-sync-shares-with="" sx={{
+        color: "text.secondary"
+      }}>{sharesWithLine(view.sharesWith, last?.pr)}.</Typography>}
     </Box>
-  )
+  );
 }
 
 /** A recipe's Settings section: what it syncs now, the fields, Save, Save to repo now and Turn off (the files stay). */
@@ -247,7 +304,9 @@ export default function RepoSyncSettings({ instance, manifest, canEdit = true, e
   const blocked = repoSyncBlocked({ value, manifest, name: instance.name, check, confirmed, confirmedDefault })
   return (
     <Box component="section" aria-labelledby={`repo-sync-${instance._id}`} sx={{ display: 'grid', gap: 1.5, border: 1, borderColor: 'divider', borderRadius: 1, p: 2, minWidth: 0 }} data-repo-sync-settings={view?.state || 'loading'}>
-      <Typography id={`repo-sync-${instance._id}`} component="h3" variant="subtitle1" fontWeight={700}>Sync to GitHub</Typography>
+      <Typography id={`repo-sync-${instance._id}`} component="h3" variant="subtitle1" sx={{
+        fontWeight: 700
+      }}>Sync to GitHub</Typography>
       {!view && <CircularProgress size={20} aria-label="Reading its sync" />}
       <RepoSyncStatus view={view} onSwitchToPr={toPr} onSyncAnyway={owner ? syncAnyway : null} busy={Boolean(busy)} />
       {value && owner && (
@@ -260,8 +319,10 @@ export default function RepoSyncSettings({ instance, manifest, canEdit = true, e
         {editor && view?.on && <Button variant="outlined" disabled={Boolean(busy)} onClick={saveNow} data-repo-sync-save-now="">Save to repo now</Button>}
         {canEdit && view?.on && <Button disabled={Boolean(busy)} onClick={() => save({ on: false })} data-repo-sync-turn-off="">Turn off</Button>}
       </Box>
-      {view?.on && canEdit && <Typography variant="caption" color="text.secondary">{REPO_SYNC_OFF_NOTE}</Typography>}
+      {view?.on && canEdit && <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{REPO_SYNC_OFF_NOTE}</Typography>}
       {note && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
-  )
+  );
 }

@@ -17,14 +17,14 @@ export default function PasskeySignIn({ onSignedIn, onError }) {
     mounted.current = true
     let autofill = false
     ;(async () => {
-      if (!await passkeysAvailable() || !mounted.current) return
+      if (!(await passkeysAvailable()) || !mounted.current) return
       setAvailable(true)
       // Autofill waits in the background until a passkey is picked in the email field. It is
       // conditional only: it never opens the passkey sheet by itself.
-      if (!await autofillAvailable() || !mounted.current) return
+      if (!(await autofillAvailable()) || !mounted.current) return
       autofill = true
       try {
-        if (await signInWithPasskey({ autofill: true }) && mounted.current) onSignedIn()
+        if ((await signInWithPasskey({ autofill: true })) && mounted.current) onSignedIn()
       } catch (error) {
         const text = browserErrorText(error)
         if (text && mounted.current) onError(text)
@@ -43,7 +43,7 @@ export default function PasskeySignIn({ onSignedIn, onError }) {
     setWaiting(true)
     try {
       // This replaces the autofill request; the browser shows its passkey prompt.
-      if (await signInWithPasskey({ gesture: true }) && mounted.current) onSignedIn()
+      if ((await signInWithPasskey({ gesture: true })) && mounted.current) onSignedIn()
     } catch (error) {
       const text = browserErrorText(error)
       if (text && mounted.current) onError(text)

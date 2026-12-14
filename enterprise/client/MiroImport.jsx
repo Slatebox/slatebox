@@ -83,7 +83,12 @@ export default function MiroImport({ onImport, busy = false }) {
       <Typography variant="subtitle2" component="h3"><VendorName vendor="miro" size={24} mark={14}>Import from Miro</VendorName></Typography>
       {!status.connected ? (
         <>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 1
+            }}>
             {status.status === 'needs_sign_in' ? 'Miro needs you to connect again.' : 'Connect Miro once, then pick a board. Slatebox only reads your boards.'}
           </Typography>
           <Button variant="outlined" data-miro-connect="" disabled={working || busy} onClick={connect}>{working ? 'Connecting…' : status.status === 'needs_sign_in' ? 'Connect again' : 'Connect Miro'}</Button>
@@ -91,21 +96,30 @@ export default function MiroImport({ onImport, busy = false }) {
       ) : (
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: 'wrap', mt: 1 }}>
           {boards?.length ? (
-            <TextField select size="small" label="Board" value={boards.some((b) => b.id === board) ? board : ''} onChange={(e) => setBoard(e.target.value)} sx={{ minWidth: 220, flex: 1 }} inputProps={{ 'data-miro-board': '' }}>
+            <TextField select size="small" label="Board" value={boards.some((b) => b.id === board) ? board : ''} onChange={(e) => setBoard(e.target.value)} sx={{ minWidth: 220, flex: 1 }} slotProps={{
+              htmlInput: { 'data-miro-board': '' }
+            }}>
               {boards.map((b) => <MenuItem key={b.id} value={b.id}>{b.name}</MenuItem>)}
             </TextField>
           ) : null}
-          <TextField size="small" label="Or paste a board link" value={boards?.some((b) => b.id === board) ? '' : board} onChange={(e) => setBoard(e.target.value)} sx={{ minWidth: 220, flex: 1 }} inputProps={{ 'data-miro-link': '' }} />
+          <TextField size="small" label="Or paste a board link" value={boards?.some((b) => b.id === board) ? '' : board} onChange={(e) => setBoard(e.target.value)} sx={{ minWidth: 220, flex: 1 }} slotProps={{
+            htmlInput: { 'data-miro-link': '' }
+          }} />
           <Button variant="contained" data-miro-import-go="" disabled={busy || !board.trim()} onClick={go}>Import from Miro</Button>
         </Box>
       )}
       {status.connected && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-          <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{status.team ? `Connected to ${status.team}.` : 'Connected.'}</Typography>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              flex: 1
+            }}>{status.team ? `Connected to ${status.team}.` : 'Connected.'}</Typography>
           <Button size="small" color="inherit" data-miro-disconnect="" disabled={busy} onClick={disconnect}>Disconnect</Button>
         </Box>
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  )
+  );
 }

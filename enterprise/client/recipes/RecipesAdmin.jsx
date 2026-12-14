@@ -37,14 +37,18 @@ export function RecipesOffSwitch() {
   }
   return (
     <Box sx={{ display: 'grid', gap: 1, justifyItems: 'start', py: 2 }} data-recipes-off="">
-      <Typography fontWeight={650}>Recipes are off on this server</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography sx={{
+        fontWeight: 650
+      }}>Recipes are off on this server</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Recipes are agents that keep slates up to date from GitHub, Slack, Google Drive and webhooks, as the people who add them. Turn them on to let people add them to their projects.
       </Typography>
       <Button variant="contained" disableElevation disabled={busy} onClick={turnOn}>Turn on recipes</Button>
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
     </Box>
-  )
+  );
 }
 
 export default function RecipesAdmin() {
@@ -57,12 +61,12 @@ export default function RecipesAdmin() {
   useEffect(() => { if (admin) load() }, [admin])
   if (!admin) return null
   async function setEnabled(enabled) {
-    if (!enabled && !await confirmService.show({ theme, title: 'Turn recipes off?', message: 'Every recipe on this server stops running and people can’t add new ones. Their slates stay as they are.' })) return
+    if (!enabled && !(await confirmService.show({ theme, title: 'Turn recipes off?', message: 'Every recipe on this server stops running and people can’t add new ones. Their slates stay as they are.' }))) return
     setBusy(true); setNote('')
     try { await recipesApi.admin.setEnabled({ enabled }); await load(); await refreshCatalog() } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy(false) }
   }
   async function pauseAll() {
-    if (!await confirmService.show({ theme, title: 'Pause every recipe?', message: 'Each one stays paused until its owner resumes it.' })) return
+    if (!(await confirmService.show({ theme, title: 'Pause every recipe?', message: 'Each one stays paused until its owner resumes it.' }))) return
     setBusy(true); setNote('')
     try { await recipesApi.admin.pauseAll(); await load(); setNote('Every recipe is paused.') } catch (e) { setNote(recipeErrorWords(e)) } finally { setBusy(false) }
   }
@@ -70,7 +74,9 @@ export default function RecipesAdmin() {
     <Card variant="outlined" id="recipes" data-admin-recipes="">
       <CardContent sx={{ display: 'grid', gap: 1.5 }}>
         <Typography variant="h6" component="h2">Recipes</Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Agents people attach to their projects to keep slates up to date from GitHub, Slack, Google Drive, schedules and webhooks. They run as the person who added them, with that person’s sign-ins.
         </Typography>
         {status && (
@@ -93,5 +99,5 @@ export default function RecipesAdmin() {
         {note && <Typography role="status" variant="body2">{note}</Typography>}
       </CardContent>
     </Card>
-  )
+  );
 }

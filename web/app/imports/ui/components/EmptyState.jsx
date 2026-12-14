@@ -22,8 +22,18 @@ export const AMBER = '#fbcc88'
 export function TileArt({ variant = 'empty', size = 132 }) {
   const outline = { fill: 'none', stroke: 'currentColor', strokeWidth: 0.9, strokeDasharray: '2.4 1.8', vectorEffect: 'non-scaling-stroke' }
   return (
-    <Box component="svg" viewBox="-34 -42 84 70" width={size} height={size * 70 / 84} aria-hidden="true" focusable="false"
-      sx={{ color: 'text.secondary', overflow: 'visible', display: 'block' }}>
+    <Box
+      component="svg"
+      viewBox="-34 -42 84 70"
+      aria-hidden="true"
+      focusable="false"
+      sx={{
+        width: size,
+        height: size * 70 / 84,
+        color: 'text.secondary',
+        overflow: 'visible',
+        display: 'block'
+      }}>
       {TILES.map((t, i) => {
         const last = i === TILES.length - 1
         const filled = variant === 'lost' ? !last : i === 0
@@ -35,7 +45,7 @@ export function TileArt({ variant = 'empty', size = 132 }) {
         </g>
       )}
     </Box>
-  )
+  );
 }
 
 const linkButton = (item, variant) => (

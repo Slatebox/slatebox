@@ -85,7 +85,9 @@ export default function Schools() {
           younger students are coming. If your school blocks the sign-in, this page has a message to send your IT team.
         </Typography>
       )}
-      {problem && <Typography {...body} color="text.secondary">You can close this window after you copy the message.</Typography>}
+      {problem && <Typography {...body} sx={[{
+        color: "text.secondary"
+      }, ...(Array.isArray(body.sx) ? body.sx : [body.sx])]}>You can close this window after you copy the message.</Typography>}
 
       {(problem ? [problem, ...order.filter((s) => s !== problem)] : order).map((service, at) => (
         <Problem key={service} service={service} first={at === 0 && Boolean(problem)} clientId={clients[service]} origin={origin} />
@@ -130,5 +132,5 @@ export default function Schools() {
         </Typography>
       </Box>
     </AppPage>
-  )
+  );
 }

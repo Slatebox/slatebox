@@ -21,7 +21,11 @@ function ConnectFallback({ source, state, shareId = null, onConnected }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const words = pickWords(source, state)
-  if (state.kind === 'unset') return <Typography variant="body2" color="text.secondary" data-picker-unset="">{state.message}</Typography>
+  if (state.kind === 'unset') return (
+    <Typography variant="body2" data-picker-unset="" sx={{
+      color: "text.secondary"
+    }}>{state.message}</Typography>
+  );
   const who = source.connectName || source.name
   const label = state.again ? `Connect ${who} again` : `Connect ${who}`
   // The tool's own sign-in in this browser where it has one (Miro's import; SharePoint and OneDrive in this same
@@ -46,13 +50,25 @@ function ConnectFallback({ source, state, shareId = null, onConnected }) {
     : source.connectHref && { href: source.connectHref, target: '_blank', rel: 'noopener' }
   return (
     <Box data-picker-connect={source.cardId}>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{words.connect}</Typography>
-      {source.connectNote && <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }} data-picker-connect-about="">{source.connectNote}</Typography>}
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>{words.connect}</Typography>
+      {source.connectNote && <Typography
+        variant="caption"
+        component="p"
+        data-picker-connect-about=""
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>{source.connectNote}</Typography>}
       {way && <Button size="small" variant="outlined" data-picker-connect-go="" {...way}>{busy ? 'Connecting…' : label}</Button>}
       <Button size="small" color="inherit" sx={{ ml: 1 }} onClick={onConnected}>I connected it</Button>
       {note && <Typography role="status" variant="body2" sx={{ mt: 0.5 }} data-picker-connect-note="">{note}</Typography>}
     </Box>
-  )
+  );
 }
 
 /**
@@ -104,7 +120,9 @@ export default function PickerCard({ source, call, shareId = null, onDone = () =
   return (
     <Box data-picker-card={source.entryId} data-picker-state={state.kind} sx={{ mt: 0.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
       <Typography variant="subtitle2" component="h3">{words.heading}</Typography>
-      {state.kind === 'loading' && <Typography variant="body2" color="text.secondary">{words.loading}</Typography>}
+      {state.kind === 'loading' && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{words.loading}</Typography>}
       {state.kind === 'error' && (
         <Box data-picker-error="">
           <Typography variant="body2" role="alert">{state.message}</Typography>
@@ -114,7 +132,9 @@ export default function PickerCard({ source, call, shareId = null, onDone = () =
       {state.kind === 'ready' && (
         <>
           <Box component="form" onSubmit={(e) => { e.preventDefault(); load(query.trim()) }} sx={{ display: 'flex', gap: 1, mt: 1 }}>
-            <TextField size="small" label={`Search your ${source.name} ${source.shape?.noun || 'item'}s`} value={query} onChange={(e) => setQuery(e.target.value)} sx={{ flex: 1 }} inputProps={{ 'data-picker-search': '', maxLength: source.shape?.queryMax || 120 }} />
+            <TextField size="small" label={`Search your ${source.name} ${source.shape?.noun || 'item'}s`} value={query} onChange={(e) => setQuery(e.target.value)} sx={{ flex: 1 }} slotProps={{
+              htmlInput: { 'data-picker-search': '', maxLength: source.shape?.queryMax || 120 }
+            }} />
             <Button type="submit" size="small" disabled={Boolean(busy)}>Search</Button>
           </Box>
           {state.items.length ? (
@@ -127,15 +147,27 @@ export default function PickerCard({ source, call, shareId = null, onDone = () =
               ))}
             </List>
           ) : (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-picker-empty="">{busy === 'list' ? 'Searching…' : words.empty}</Typography>
+            <Typography
+              variant="body2"
+              data-picker-empty=""
+              sx={{
+                color: "text.secondary",
+                mt: 1
+              }}>{busy === 'list' ? 'Searching…' : words.empty}</Typography>
           )}
           {state.more && <Button size="small" data-picker-more="" disabled={Boolean(busy)} onClick={more}>{busy === 'more' ? 'Loading…' : 'More'}</Button>}
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
+          <Typography
+            variant="caption"
+            component="p"
+            sx={{
+              color: "text.secondary",
+              mt: 0.5
+            }}>
             {source.shape?.slate ? `The Slatebox agent builds this slate from the ${source.shape.noun} you pick.` : 'What you pick comes in as notes on this slate, to keep or discard.'}
           </Typography>
         </>
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 0.5 }} data-picker-note="">{note}</Typography>}
     </Box>
-  )
+  );
 }

@@ -78,7 +78,9 @@ export default function BusinessPane({ state, summary = null, onChoose, onTeam, 
       {move && (
         <Box sx={{ mb: 2 }} data-business-end-pro={endPro ? 'on' : 'off'}>
           <FormControlLabel
-            control={<Checkbox checked={endPro} disabled={busy} onChange={e => onChoose({ ...state.choice, interval, endPro: e.target.checked })} inputProps={{ 'data-business-end-pro-box': '' }} />}
+            control={<Checkbox checked={endPro} disabled={busy} onChange={e => onChoose({ ...state.choice, interval, endPro: e.target.checked })} slotProps={{
+              input: { 'data-business-end-pro-box': '' }
+            }} />}
             label={<Box component="b" sx={{ fontSize: 14 }}>{move.label}</Box>}
           />
           <Box sx={{ fontSize: 13, color: 'text.secondary', ml: 4 }} data-business-pro-credit={offer?.pro?.creditCents ?? ''}>

@@ -71,14 +71,14 @@ const methods = registrationMethods({
   },
 })
 // A refusal from the methods, as the client reads a Meteor error.
-const asMeteor = (fn) => async function call(...args) {
+const asMeteor = (fn) => (async function call(...args) {
   try {
     return await fn(this.userId, ...args)
   } catch (error) {
     if (error instanceof MethodRefusal) throw new Meteor.Error(error.code, error.message)
     throw error
   }
-}
+})
 
 Meteor.methods({
   [CONSTANTS.methods.admin.installRegistrations]: asMeteor(methods.installRegistrations),

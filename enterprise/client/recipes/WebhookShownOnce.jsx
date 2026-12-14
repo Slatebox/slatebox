@@ -29,10 +29,12 @@ export default function WebhookShownOnce({ hook }) {
   const url = hookUrl(hook)
   return (
     <Box sx={{ display: 'grid', gap: 1 }} data-recipe-hook="">
-      <Typography fontWeight={650}>Its webhook (the secret is shown once)</Typography>
+      <Typography sx={{
+        fontWeight: 650
+      }}>Its webhook (the secret is shown once)</Typography>
       <TextField label="Address" value={url} slotProps={{ htmlInput: { readOnly: true } }} />
       <TextField label="Secret" value={hook.secret} slotProps={{ htmlInput: { readOnly: true, spellCheck: false } }} />
       {hookSnippets(url, hook.secret).map((s) => <TextField key={s.id} label={s.label} value={s.text} multiline minRows={2} slotProps={{ htmlInput: { readOnly: true, spellCheck: false, style: { fontFamily: 'monospace', fontSize: 12 } } }} />)}
     </Box>
-  )
+  );
 }

@@ -18,13 +18,18 @@ export function Section({ id, title, intro = null, action = null, children = nul
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, mb: 1.5, flexWrap: 'wrap' }}>
         <Box sx={{ flex: 1, minWidth: 200 }}>
           <Typography variant="subtitle1" component="h3" id={`brand-${id}`} sx={{ fontWeight: 750, lineHeight: 1.3 }}>{title}</Typography>
-          {intro && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{intro}</Typography>}
+          {intro && <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mt: 0.25
+            }}>{intro}</Typography>}
         </Box>
         {action}
       </Box>
       <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }}>{children}</Box>
     </Box>
-  )
+  );
 }
 
 /** A small label over a field group. */
@@ -32,9 +37,11 @@ export function Label({ children, hint = null }) {
   return (
     <Box>
       <Typography variant="body2" sx={{ fontWeight: 650 }}>{children}</Typography>
-      {hint && <Typography variant="caption" color="text.secondary" component="div">{hint}</Typography>}
+      {hint && <Typography variant="caption" component="div" sx={{
+        color: "text.secondary"
+      }}>{hint}</Typography>}
     </Box>
-  )
+  );
 }
 
 /**

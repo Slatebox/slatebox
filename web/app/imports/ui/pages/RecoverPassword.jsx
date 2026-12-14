@@ -8,7 +8,7 @@ import Link from '@mui/material/Link'
 import Container from '@mui/material/Container'
 import { useSetAtom } from 'jotai'
 import Button from '@mui/material/Button'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import TextField from '@mui/material/TextField'
 import promisify from '../../api/client/promisify'
 import CONSTANTS from '../../api/common/constants'
@@ -73,14 +73,13 @@ export default function RecoverPassword(props) {
         {!recoverySent && (
           <Grid
             container
-            alignItems="center"
-            justifyContent="space-evenly"
             sx={{
+              alignItems: "center",
+              justifyContent: "space-evenly",
               width: '100%',
               height: '250px',
-              marginTop: theme.spacing(1),
-            }}
-          >
+              marginTop: theme.spacing(1)
+            }}>
             <Grid size={12}>
               <Typography component="h1" variant="body2">
                 Provide your email below and we&apos;ll send you a recovery
@@ -117,14 +116,13 @@ export default function RecoverPassword(props) {
         {recoverySent && (
           <Grid
             container
-            alignItems="center"
-            justifyContent="center"
             sx={{
+              alignItems: "center",
+              justifyContent: "center",
               width: '100%',
               height: '250px',
-              marginTop: theme.spacing(1),
-            }}
-          >
+              marginTop: theme.spacing(1)
+            }}>
             <Grid size={12}>
               <Typography component="h1" variant="subtitle1">
                 Email sent! Please check your email and use the link to reset
@@ -135,5 +133,5 @@ export default function RecoverPassword(props) {
         )}
       </Box>
     </Container>
-  )
+  );
 }

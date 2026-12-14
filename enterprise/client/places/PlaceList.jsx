@@ -27,7 +27,12 @@ export default function PlaceList({ place, entries = [], hidden = 0, busy = fals
   return (
     <Box component="section" data-place-list={place} aria-label={words.title} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 2, mb: 1 }}>
       <Typography variant="subtitle2" component="h3">{words.title}</Typography>
-      {words.about && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{words.about}</Typography>}
+      {words.about && <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>{words.about}</Typography>}
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
         {entries.map((entry) => {
           const offering = entry.state === 'connect' || unsetRow(entry)
@@ -38,7 +43,13 @@ export default function PlaceList({ place, entries = [], hidden = 0, busy = fals
               {logo(entry.icon)}
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{rowLabel(entry)}</Typography>
-                {hint && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{hint}</Typography>}
+                {hint && <Typography
+                  variant="caption"
+                  component="p"
+                  sx={{
+                    color: "text.secondary",
+                    m: 0
+                  }}>{hint}</Typography>}
               </Box>
               {!unsetRow(entry) && (
                 <Button variant="outlined" color="secondary" size="small" disabled={busy} data-place-pick=""
@@ -53,12 +64,12 @@ export default function PlaceList({ place, entries = [], hidden = 0, busy = fals
                 </IconButton>
               )}
             </Box>
-          )
+          );
         })}
       </Box>
       {hidden > 0 && (
         <Button size="small" color="secondary" startIcon={<VisibilityOutlined fontSize="small" />} onClick={onShowHidden} data-place-show-hidden="">{showHiddenLabel(hidden)}</Button>
       )}
     </Box>
-  )
+  );
 }

@@ -24,7 +24,11 @@ const pct = (rate) => `${Math.round((rate || 0) * 100)}%`
 const day = (at) => (at ? new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '')
 
 function Trend({ trend }) {
-  if (!trend.length) return <Typography variant="body2" color="text.secondary">No runs yet.</Typography>
+  if (!trend.length) return (
+    <Typography variant="body2" sx={{
+      color: "text.secondary"
+    }}>No runs yet.</Typography>
+  );
   return (
     <Box role="img" aria-label={`Slatebox named in ${trend.map((r) => `${pct(r.summary?.rate)} on ${day(r.startedAt)}`).join(', ')}`}
       sx={{ display: 'flex', alignItems: 'flex-end', gap: '2px', height: 72, borderBottom: '1px solid', borderColor: 'divider' }} data-sov-trend="">
@@ -72,7 +76,9 @@ export default function ShareOfVoiceCard() {
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 1.25, flexWrap: 'wrap' }}>
         <Box>
           <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>Share of voice</Typography>
-          <Typography variant="body2" color="text.secondary">How often the models in AI control name Slatebox when asked {view?.questions?.length ?? 50} questions people ask.</Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>How often the models in AI control name Slatebox when asked {view?.questions?.length ?? 50} questions people ask.</Typography>
         </Box>
         {view?.enabled && (
           <Box sx={{ display: 'flex', gap: 1 }}>
@@ -83,30 +89,47 @@ export default function ShareOfVoiceCard() {
       </Box>
       {state.error && <Alert severity="warning" variant="outlined">{state.error}</Alert>}
       {message && <Alert severity={message.severity} onClose={() => setMessage(null)} sx={{ mb: 1.5 }}>{message.text}</Alert>}
-      {view && !view.enabled && <Typography variant="body2" color="text.secondary">Share of voice runs on Slatebox Cloud only.</Typography>}
+      {view && !view.enabled && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Share of voice runs on Slatebox Cloud only.</Typography>}
       {view?.enabled && (
         <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
           <Box>
             <Typography sx={{ fontSize: { xs: 24, sm: 28 }, fontWeight: 750, lineHeight: 1.15 }}>{summary ? pct(summary.rate) : '–'}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 1.5
+              }}>
               {summary ? `of answers named Slatebox (${summary.mentioned} of ${summary.answered}), ${day(latest.startedAt)}` : 'No run yet.'}
               {view.nextRunAt && ` Next weekly run ${day(view.nextRunAt)}.`}
             </Typography>
             <Trend trend={view.trend} />
-            <Typography variant="caption" color="text.secondary">Last {view.trend.length} runs, oldest first.</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Last {view.trend.length} runs, oldest first.</Typography>
             {!view.providers.length && <Alert severity="info" variant="outlined" sx={{ mt: 1.5 }}>No model provider in AI control has a key. Add one there to run.</Alert>}
           </Box>
           <Box>
             <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>By model</Typography>
             {(summary?.providers || []).map((p) => (
               <Box key={p.provider} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.75, borderTop: '1px solid', borderColor: 'divider', '&:first-of-type': { borderTop: 0 } }}>
-                <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{p.label} ({p.model})</Typography>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    minWidth: 0,
+                    overflowWrap: 'anywhere'
+                  }}>{p.label} ({p.model})</Typography>
                 <Typography variant="body2" sx={{ fontWeight: 600, flex: 'none', fontVariantNumeric: 'tabular-nums' }}>
                   {pct(p.rate)}{p.meanPosition ? ` · place ${p.meanPosition}` : ''}
                 </Typography>
               </Box>
             ))}
-            {!summary && <Typography variant="body2" color="text.secondary">Nothing yet.</Typography>}
+            {!summary && <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>Nothing yet.</Typography>}
             {summary?.competitors?.length > 0 && (
               <>
                 <Typography variant="body2" sx={{ fontWeight: 650, mt: 1.5, mb: 0.75 }}>Also named</Typography>
@@ -129,7 +152,12 @@ export default function ShareOfVoiceCard() {
                   </Box>
                   {answers.map((a) => (
                     <Box key={a.provider} sx={{ mt: 1, pl: 1.5, borderLeft: '2px solid', borderColor: a.mentioned ? 'primary.main' : 'divider' }}>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 600
+                        }}>
                         {a.label} · {a.error ? `failed: ${a.error}` : a.mentioned ? `Slatebox named, place ${a.position}` : 'Slatebox not named'}
                       </Typography>
                       {a.answer && <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>{a.answer}</Typography>}
@@ -145,8 +173,15 @@ export default function ShareOfVoiceCard() {
       <Dialog open={editing !== null} onClose={() => setEditing(null)} fullWidth maxWidth="md">
         <DialogTitle>Questions to ask</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>One question per line, at most 80. Ask as a person would, without naming Slatebox.</Typography>
-          <TextField multiline fullWidth minRows={12} maxRows={24} value={editing ?? ''} onChange={(e) => setEditing(e.target.value)} inputProps={{ 'aria-label': 'Questions, one per line' }} />
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 1
+            }}>One question per line, at most 80. Ask as a person would, without naming Slatebox.</Typography>
+          <TextField multiline fullWidth minRows={12} maxRows={24} value={editing ?? ''} onChange={(e) => setEditing(e.target.value)} slotProps={{
+            htmlInput: { 'aria-label': 'Questions, one per line' }
+          }} />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => save(null)}>Reset to defaults</Button>
@@ -155,5 +190,5 @@ export default function ShareOfVoiceCard() {
         </DialogActions>
       </Dialog>
     </Box>
-  )
+  );
 }

@@ -647,7 +647,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         setDrawing(null)
         running.current = false
         setBusy(false)
-        return replyAnswer(said.replace(/ · /g, ': '))
+        return replyAnswer(said.replace(/ · /g, ': '));
       }
       const count = drawing.labels.length
       const said = (drawing.mode === 'play' ? 'Added a playable route' : count === 1 ? 'Added a note' : 'Added ' + count + ' notes') + ' · ' + drawing.labels.join(', ')
@@ -655,7 +655,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       examplePreview(shareId, drawing.example, 'kept')
       // The turn is in local storage before the page reloads (after voice, if on, has said so).
       setTimeout(reloadPage, 50)
-      return replyAnswer(said.replace(/ · /g, ': '))
+      return replyAnswer(said.replace(/ · /g, ': '));
     } catch (err) {
       if (mounted.current) setError(err.reason || err.message || 'Could not add this to the slate. Try again.')
       running.current = false
@@ -801,7 +801,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const composer = <ConversationComposer inputRef={input} value={request} onChange={setRequest} onSubmit={submit} hold={hold}
     mentions={mentionList.length ? { items: mentionList, invite: null } : null}
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
-    notice={agentLeft && !payRefusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
+    notice={agentLeft && !payRefusal ? <Typography variant="body2" role="status" data-agent-left="" sx={{
+      color: "text.secondary"
+    }}>{agentLeft}</Typography> : null}
     voice={{ surface: 'voice.chat', shareId, run: voiceRun }}
     canSubmit={Boolean(request.trim()) && !busy && !locked && access !== null} maxLength={1000} error={error}
     placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : focus ? focusPlaceholder(model, actor) : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea')}
@@ -846,78 +848,82 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     </Suspense>
   </ConversationPanel></>
 
-  return <>{bar}<ConversationPanel onClose={onClose} composer={composer}>
-    <Box component="ol" role="log" aria-label="Conversation" sx={{ listStyle: 'none', p: 0, my: 1 }}>
-      {/* A first-run slate's welcome, until the first message. */}
-      {!history.length && creationBrief && <ChatTurn who="you">{'You asked for: ' + creationBrief}</ChatTurn>}
-      {!history.length && firstRun && <ChatTurn who="slatebox">{firstRunGreeting(firstRun)}</ChatTurn>}
-      {history.map((turn, index) => {
-        const last = index === history.length - 1
-        return turn.role === 'user'
-          ? <ChatTurn who={turn.example ? 'example' : 'you'} key={index}>{turn.content}</ChatTurn>
-          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || (last && (turn.adds || turn.boards || turn.choices))) && <>
-            {/* A routed action's card: the same card Ask Slatebox shows on a plain slate (RoutedIntentCard). */}
-            {turn.routed && <RoutedIntentCard routed={turn.routed} shareId={shareId} host={cardHost} context={routedContext}
-              onChange={next => settleRouted(index, next)} onSuggestion={actionId => revealSuggestion(shareId, actionId)} />}
-            {/* Feedback said here: send it, edit it in Send feedback, dismiss it, or take it back to the slate. */}
-            {turn.feedback && <FeedbackChatCard draft={turn.feedback.draft}
-              onSent={(to, { admin } = {}) => settleFeedback(index, to !== 'admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin)}
-              onEdit={() => { openFeedback({ ...turn.feedback.draft, via: 'chat' }); settleFeedback(index, 'Opened in Send feedback to finish there.') }}
-              onDismiss={() => settleFeedback(index, 'Not sent.')}
-              onNotFeedback={busy ? null : () => { const words = turn.feedback.again; setHistory(prev => keep(prev.filter((_t, i) => i !== index && i !== index - 1))); submit(words, null, { notFeedback: true }) }} />}
-            {/* A look to choose from: each chip says its sentence, read with no AI call. */}
-            {turn.choices && last && <Box role="group" aria-label="Choose a look" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
-              {turn.choices.map(item => <Button key={item.say} size="small" variant="outlined" data-look-choice={item.label} sx={{ textTransform: 'none' }}
-                onClick={() => submit(item.say)}>{item.label}</Button>)}
-            </Box>}
-            {turn.opens && <Button size="small" variant="outlined" onClick={() => openNewSlate(turn.opens)}>Open on a new slate</Button>}
-            {turn.adds && last && <Box sx={{ display: 'flex', gap: .5 }}>
-              <Button size="small" variant="outlined" onClick={() => submit(turn.adds)}>Add it beside this board</Button>
-              <Button size="small" onClick={() => append({ role: 'user', content: 'Not now' }, { role: 'assistant', content: 'Alright. The board stays as it is.' })}>Not now</Button>
-            </Box>}
-            {/* "Which board?": one chip per board; the message goes to the board picked. */}
-            {turn.boards && last && <Box role="group" aria-label="Which board" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
-              {turn.boards.map(item => <Button key={item.id} size="small" variant="outlined" data-pick-board={item.id} sx={{ textTransform: 'none' }}
-                onClick={() => submit(turn.again, item.id)}>{item.title}</Button>)}
-            </Box>}
-            {turn.catalog && <Suspense fallback={null}><CatalogCards ids={turn.catalog} onAdd={addEntry} full={full} onOpen={entry => browse({ entry: entry.id })} /></Suspense>}
-          </>}>{last && turn.pay && payRefusal && !hold
-            // The refusal's ways on inside its own message: Pro or a balance, in the same pay sheet; the request runs again once paid.
-            ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} agentLimit={isAgentLimitRefusal(payRefusal)} />
-              : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message)} inline ownKey />
-            : turn.content}</ChatTurn>
-      })}
-      {busy && !preview && !drawing && (askingAgent
-        ? <ChatTurn who="agent" agent={askingAgent}><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn>
-        : <ChatThinking />)}
-    </Box>
-    {moves && <Suspense fallback={null}><BoardMoves moves={moves} onSay={text => suggest({ text })} /></Suspense>}
-    {drawing ? <Box aria-label="Review proposed drawing" aria-live="polite" sx={{ my: 1 }}>
-      <ChatTurn who={drawing.example ? 'example' : 'you'} as="div">{drawing.message}</ChatTurn>
-      <ChatTurn who="slatebox" as="div"><Box sx={{ typography: 'body2', '& ul': { my: .5, pl: 2.5 } }}>
-      <Typography variant="body2" sx={{ fontWeight: 700, mb: .5 }}>{drawing.provider === 'ai' ? 'Agent preview' : 'Preview'} · {drawingHeading(drawing)}</Typography>
-      <Typography variant="body2">{drawingStale ? 'Your drawing changed after this preview, so it is no longer shown. Discard it and ask again on the drawing as it is now.'
-        : 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'}</Typography>
-      {drawing.component || drawing.beside || drawing.replace ? drawing.canvas?.workshop && <BoardRules workshop={drawing.canvas.workshop} />
-        : <ul>{drawing.labels.map((label, i) => <li key={i}>{label}</li>)}</ul>}
-      {/* What Keep does, in the board's own words: "play the route" is a map's only. */}
-      {!drawingStale && (drawing.component || drawing.mode === 'play') && previewKeepSentence(drawing) && <Typography variant="body2">{previewKeepSentence(drawing)}</Typography>}
-      </Box></ChatTurn>
-    </Box> : preview && <Box aria-label={map ? 'Review proposed map' : 'Review proposed workshop'} aria-live="polite" sx={{ my: 2 }}>
-      <Typography sx={{ fontWeight: 600 }}>{stale ? map ? 'A teammate changed this map.' : 'A teammate changed the workshop.' : preview.override ? 'Move anyway?' : orderChanged ? 'Proposed presentation order' : 'Proposed change · shown on the canvas'}</Typography>
-      {/* The rule the move breaks, in the board's words: what "Move anyway" overrides. */}
-      {!stale && preview.override && <Typography variant="body2" data-move-anyway-rule="" sx={{ overflowWrap: 'anywhere' }}>{preview.override.sentence}</Typography>}
-      {stale ? <Typography variant="body2">Discard this preview and ask again on the latest {map ? 'map' : 'workshop'}.</Typography> : <>
-        {!map && preview.summary !== history.at(-1)?.content && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{preview.summary}</Typography>}
-        {preview.diff && <Box component="section" aria-label="Rules" sx={{ my: 1, fontFamily: 'monospace', fontSize: 13 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600 }}>Rules (rev {preview.diff.from} → {preview.diff.to})</Typography>
-          {preview.diff.lines.map(line => <Typography key={line} variant="body2" sx={{ fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}>{line}</Typography>)}
-          <Typography variant="body2">{preview.diff.over.length ? 'Now: nothing moves. ' + preview.diff.over.join(' ') : 'Now: nothing moves.'}</Typography>
-        </Box>}
-        {orderChanged && <ol aria-label="Proposed presentation order">{proposedScenes.map(scene => <li key={scene.id}>{scene.label}</li>)}</ol>}
-      </>}
-    </Box>}
-  </ConversationPanel></>
+  return (
+    <>{bar}<ConversationPanel onClose={onClose} composer={composer}>
+      <Box component="ol" role="log" aria-label="Conversation" sx={{ listStyle: 'none', p: 0, my: 1 }}>
+        {/* A first-run slate's welcome, until the first message. */}
+        {!history.length && creationBrief && <ChatTurn who="you">{'You asked for: ' + creationBrief}</ChatTurn>}
+        {!history.length && firstRun && <ChatTurn who="slatebox">{firstRunGreeting(firstRun)}</ChatTurn>}
+        {history.map((turn, index) => {
+          const last = index === history.length - 1
+          return turn.role === 'user'
+            ? <ChatTurn who={turn.example ? 'example' : 'you'} key={index}>{turn.content}</ChatTurn>
+            : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || (last && (turn.adds || turn.boards || turn.choices))) && <>
+              {/* A routed action's card: the same card Ask Slatebox shows on a plain slate (RoutedIntentCard). */}
+              {turn.routed && <RoutedIntentCard routed={turn.routed} shareId={shareId} host={cardHost} context={routedContext}
+                onChange={next => settleRouted(index, next)} onSuggestion={actionId => revealSuggestion(shareId, actionId)} />}
+              {/* Feedback said here: send it, edit it in Send feedback, dismiss it, or take it back to the slate. */}
+              {turn.feedback && <FeedbackChatCard draft={turn.feedback.draft}
+                onSent={(to, { admin } = {}) => settleFeedback(index, to !== 'admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin)}
+                onEdit={() => { openFeedback({ ...turn.feedback.draft, via: 'chat' }); settleFeedback(index, 'Opened in Send feedback to finish there.') }}
+                onDismiss={() => settleFeedback(index, 'Not sent.')}
+                onNotFeedback={busy ? null : () => { const words = turn.feedback.again; setHistory(prev => keep(prev.filter((_t, i) => i !== index && i !== index - 1))); submit(words, null, { notFeedback: true }) }} />}
+              {/* A look to choose from: each chip says its sentence, read with no AI call. */}
+              {turn.choices && last && <Box role="group" aria-label="Choose a look" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
+                {turn.choices.map(item => <Button key={item.say} size="small" variant="outlined" data-look-choice={item.label} sx={{ textTransform: 'none' }}
+                  onClick={() => submit(item.say)}>{item.label}</Button>)}
+              </Box>}
+              {turn.opens && <Button size="small" variant="outlined" onClick={() => openNewSlate(turn.opens)}>Open on a new slate</Button>}
+              {turn.adds && last && <Box sx={{ display: 'flex', gap: .5 }}>
+                <Button size="small" variant="outlined" onClick={() => submit(turn.adds)}>Add it beside this board</Button>
+                <Button size="small" onClick={() => append({ role: 'user', content: 'Not now' }, { role: 'assistant', content: 'Alright. The board stays as it is.' })}>Not now</Button>
+              </Box>}
+              {/* "Which board?": one chip per board; the message goes to the board picked. */}
+              {turn.boards && last && <Box role="group" aria-label="Which board" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
+                {turn.boards.map(item => <Button key={item.id} size="small" variant="outlined" data-pick-board={item.id} sx={{ textTransform: 'none' }}
+                  onClick={() => submit(turn.again, item.id)}>{item.title}</Button>)}
+              </Box>}
+              {turn.catalog && <Suspense fallback={null}><CatalogCards ids={turn.catalog} onAdd={addEntry} full={full} onOpen={entry => browse({ entry: entry.id })} /></Suspense>}
+            </>}>{last && turn.pay && payRefusal && !hold
+              // The refusal's ways on inside its own message: Pro or a balance, in the same pay sheet; the request runs again once paid.
+              ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} agentLimit={isAgentLimitRefusal(payRefusal)} />
+                : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message)} inline ownKey />
+              : turn.content}</ChatTurn>
+        })}
+        {busy && !preview && !drawing && (askingAgent
+          ? <ChatTurn who="agent" agent={askingAgent}><Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>Working on it…</Typography></ChatTurn>
+          : <ChatThinking />)}
+      </Box>
+      {moves && <Suspense fallback={null}><BoardMoves moves={moves} onSay={text => suggest({ text })} /></Suspense>}
+      {drawing ? <Box aria-label="Review proposed drawing" aria-live="polite" sx={{ my: 1 }}>
+        <ChatTurn who={drawing.example ? 'example' : 'you'} as="div">{drawing.message}</ChatTurn>
+        <ChatTurn who="slatebox" as="div"><Box sx={{ typography: 'body2', '& ul': { my: .5, pl: 2.5 } }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, mb: .5 }}>{drawing.provider === 'ai' ? 'Agent preview' : 'Preview'} · {drawingHeading(drawing)}</Typography>
+        <Typography variant="body2">{drawingStale ? 'Your drawing changed after this preview, so it is no longer shown. Discard it and ask again on the drawing as it is now.'
+          : 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'}</Typography>
+        {drawing.component || drawing.beside || drawing.replace ? drawing.canvas?.workshop && <BoardRules workshop={drawing.canvas.workshop} />
+          : <ul>{drawing.labels.map((label, i) => <li key={i}>{label}</li>)}</ul>}
+        {/* What Keep does, in the board's own words: "play the route" is a map's only. */}
+        {!drawingStale && (drawing.component || drawing.mode === 'play') && previewKeepSentence(drawing) && <Typography variant="body2">{previewKeepSentence(drawing)}</Typography>}
+        </Box></ChatTurn>
+      </Box> : preview && <Box aria-label={map ? 'Review proposed map' : 'Review proposed workshop'} aria-live="polite" sx={{ my: 2 }}>
+        <Typography sx={{ fontWeight: 600 }}>{stale ? map ? 'A teammate changed this map.' : 'A teammate changed the workshop.' : preview.override ? 'Move anyway?' : orderChanged ? 'Proposed presentation order' : 'Proposed change · shown on the canvas'}</Typography>
+        {/* The rule the move breaks, in the board's words: what "Move anyway" overrides. */}
+        {!stale && preview.override && <Typography variant="body2" data-move-anyway-rule="" sx={{ overflowWrap: 'anywhere' }}>{preview.override.sentence}</Typography>}
+        {stale ? <Typography variant="body2">Discard this preview and ask again on the latest {map ? 'map' : 'workshop'}.</Typography> : <>
+          {!map && preview.summary !== history.at(-1)?.content && <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{preview.summary}</Typography>}
+          {preview.diff && <Box component="section" aria-label="Rules" sx={{ my: 1, fontFamily: 'monospace', fontSize: 13 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>Rules (rev {preview.diff.from} → {preview.diff.to})</Typography>
+            {preview.diff.lines.map(line => <Typography key={line} variant="body2" sx={{ fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}>{line}</Typography>)}
+            <Typography variant="body2">{preview.diff.over.length ? 'Now: nothing moves. ' + preview.diff.over.join(' ') : 'Now: nothing moves.'}</Typography>
+          </Box>}
+          {orderChanged && <ol aria-label="Proposed presentation order">{proposedScenes.map(scene => <li key={scene.id}>{scene.label}</li>)}</ol>}
+        </>}
+      </Box>}
+    </ConversationPanel></>
+  );
 }
 
 /** A catalogue turn on a slate that has a board: the cards (each added beside the boards; on a slate of 8, on a new slate). */

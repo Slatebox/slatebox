@@ -20,9 +20,15 @@ export default function IconCredits({ slate }) {
     <section aria-labelledby="slate-icon-credits" data-icon-credits={packs.join(' ')}>
       <Typography id="slate-icon-credits" variant="subtitle2" sx={{ mt: 1 }}>Icon credits</Typography>
       {creditLines(packs).map((line) => (
-        <Typography key={line} variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>{line}</Typography>
+        <Typography
+          key={line}
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 0.5
+          }}>{line}</Typography>
       ))}
       <Link href="/credits" target="_blank" rel="noopener" variant="body2">Credits and licenses</Link>
     </section>
-  )
+  );
 }

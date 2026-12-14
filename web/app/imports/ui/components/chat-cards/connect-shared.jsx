@@ -61,10 +61,12 @@ export function VendorCardFrame({ cardId, name, job, data, children }) {
         <VendorLogo vendor={cardId} size={32} mark={18} radius="9px" decorative fallback={<MonogramTile title={title} initials={initialsOf(title)} size={32} radius="9px" decorative />} />
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle2" component="h3" sx={{ lineHeight: 1.2 }}>{title}</Typography>
-          {job && <Typography variant="caption" color="text.secondary">{job}</Typography>}
+          {job && <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{job}</Typography>}
         </Box>
       </Box>
       {children}
     </Box>
-  )
+  );
 }

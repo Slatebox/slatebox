@@ -33,30 +33,39 @@ export default function MentionList({ id, items = [], active = -1, onPick, onAct
       </Typography>
     </Paper>
   }
-  return <Paper elevation={6} sx={{ maxHeight: 240, overflowY: 'auto', py: 0.5 }}>
-    <Box component="ul" id={id} role="listbox" aria-label="Agents to mention" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-      {items.map((item, i) => {
-        const selected = i === active
-        const back = item.key === 'slatebox'
-        return <Box component="li" key={item.key} id={`${id}-${i}`} role="option" aria-selected={selected} aria-disabled={item.disabled || undefined}
-          data-mention-option={item.name}
-          // Focus stays in the message box: a press on an option never blurs it (mouse or touch).
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => { if (!item.disabled) onPick?.(item) }}
-          onMouseMove={() => { if (!item.disabled && !selected) onActive?.(i) }}
-          sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, minHeight: 40, cursor: item.disabled ? 'default' : 'pointer',
-            bgcolor: selected ? 'action.selected' : 'transparent', color: item.disabled ? 'text.disabled' : 'text.primary',
-            // Hover never outshines the highlighted option, nor lights up one that cannot be picked.
-            '@media (hover:hover)': { '&:hover': { bgcolor: hoverColor(item, selected) } } }}>
-          <Box aria-hidden="true" sx={{ flex: 'none', width: 10, height: 10, borderRadius: '50%', bgcolor: item.color || 'primary.main', opacity: item.disabled ? 0.5 : 1 }} />
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>@{item.name}</Typography>
-            {(item.why || back) && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-              {back ? 'Hand the conversation back to Slatebox' : item.why}
-            </Typography>}
-          </Box>
-        </Box>
-      })}
-    </Box>
-  </Paper>
+  return (
+    <Paper elevation={6} sx={{ maxHeight: 240, overflowY: 'auto', py: 0.5 }}>
+      <Box component="ul" id={id} role="listbox" aria-label="Agents to mention" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {items.map((item, i) => {
+          const selected = i === active
+          const back = item.key === 'slatebox'
+          return (
+            <Box component="li" key={item.key} id={`${id}-${i}`} role="option" aria-selected={selected} aria-disabled={item.disabled || undefined}
+              data-mention-option={item.name}
+              // Focus stays in the message box: a press on an option never blurs it (mouse or touch).
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { if (!item.disabled) onPick?.(item) }}
+              onMouseMove={() => { if (!item.disabled && !selected) onActive?.(i) }}
+              sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.75, minHeight: 40, cursor: item.disabled ? 'default' : 'pointer',
+                bgcolor: selected ? 'action.selected' : 'transparent', color: item.disabled ? 'text.disabled' : 'text.primary',
+                // Hover never outshines the highlighted option, nor lights up one that cannot be picked.
+                '@media (hover:hover)': { '&:hover': { bgcolor: hoverColor(item, selected) } } }}>
+              <Box aria-hidden="true" sx={{ flex: 'none', width: 10, height: 10, borderRadius: '50%', bgcolor: item.color || 'primary.main', opacity: item.disabled ? 0.5 : 1 }} />
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>@{item.name}</Typography>
+                {(item.why || back) && <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    display: 'block'
+                  }}>
+                  {back ? 'Hand the conversation back to Slatebox' : item.why}
+                </Typography>}
+              </Box>
+            </Box>
+          );
+        })}
+      </Box>
+    </Paper>
+  );
 }

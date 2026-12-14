@@ -72,7 +72,7 @@ export function micErrorCode(error) {
 /** A getDisplayMedia failure → its code (Chrome says "by system" when the computer blocks sharing). */
 export function shareErrorCode(error) {
   const name = error?.name || ''
-  if (name === 'NotAllowedError') return /system/i.test(error?.message || '') ? 'share-blocked' : 'share-canceled'
+  if (name === 'NotAllowedError') return /system/i.test(error?.message || '') ? 'share-blocked' : 'share-canceled';
   if (name === 'SecurityError') return 'share-blocked'
   if (name === 'NotSupportedError' || name === 'TypeError') return 'tab-unsupported'
   if (name === 'AbortError') return 'share-canceled'

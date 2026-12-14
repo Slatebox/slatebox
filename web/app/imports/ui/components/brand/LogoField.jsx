@@ -8,7 +8,7 @@ import IconButton from '@mui/material/IconButton'
 import LinearProgress from '@mui/material/LinearProgress'
 import Typography from '@mui/material/Typography'
 import UploadIcon from '@mui/icons-material/FileUploadOutlined'
-import DeleteIcon from '@mui/icons-material/DeleteOutline'
+import DeleteIcon from '@mui/icons-material/DeleteOutlined'
 import uploadImage from '../../../api/client/uploadImage'
 import { LOGO_TYPES_ACCEPTED, logoFileProblem } from './brandKit.mjs'
 
@@ -54,7 +54,9 @@ export default function LogoField({ type, logo = null, onUploaded, onRemove, dis
     <Box data-logo-field={type.key} sx={{ display: 'grid', gap: 1, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ fontWeight: 650 }}>{type.name}</Typography>
-        <Typography variant="caption" color="text.secondary">{type.use}</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{type.use}</Typography>
       </Box>
       {logo?.url ? (
         <Box sx={{ display: 'flex', gap: 1, position: 'relative' }}>
@@ -105,5 +107,5 @@ export default function LogoField({ type, logo = null, onUploaded, onRemove, dis
         </Box>
       )}
     </Box>
-  )
+  );
 }

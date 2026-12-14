@@ -12,7 +12,7 @@ const method = {}
 // the canvas: whoever may edit the slate removes that note's comments and their notifications.
 method[CONSTANTS.methods.comments.removeForDeletedNote] = async function removeForDeletedNote(opts) {
   check(opts, { slateId: String, nodeId: String })
-  if (!this.userId || !await canEditSlate(this.userId, await findSlate({ slateId: opts.slateId })))
+  if (!this.userId || !(await canEditSlate(this.userId, await findSlate({ slateId: opts.slateId }))))
     throw new Meteor.Error(403, 'Only someone who may edit this slate can remove its comments.')
   const removeComments = await Comments.removeAsync({ slateId: opts.slateId, nodeId: opts.nodeId })
   const removeMessages = await Messages.removeAsync({ slateId: opts.slateId, nodeId: opts.nodeId })

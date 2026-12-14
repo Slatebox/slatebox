@@ -32,8 +32,13 @@ export default function ClassroomStrip() {
       {classroomStripLinks({ rooms: roomsHere() }).map((link) => (
         <Button key={link.id} component={RouterLink} to={link.to} size="small" variant="outlined" data-classroom-strip-link={link.id} sx={{ textTransform: 'none', minHeight: 36 }}>{link.label}</Button>
       ))}
-      <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 220px' }}>{CLASSROOM_SHARE_LINE}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          flex: '1 1 220px'
+        }}>{CLASSROOM_SHARE_LINE}</Typography>
       <Button size="small" onClick={hide} data-classroom-strip-hide="" sx={{ textTransform: 'none', ml: 'auto' }}>Hide</Button>
     </Box>
-  )
+  );
 }

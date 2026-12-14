@@ -132,7 +132,15 @@ export default function Library() {
           Smart components, slates (infographic slates too) and presentations anyone can use{stats && Number.isInteger(stats.recipes) ? ', and recipes that keep your slates up to date' : ''}. Open a copy to make it yours, or add a component to one of your slates. Everything here is free.
         </Box>
         {/* its line is always there, so the counts arriving never move what is below them */}
-        <Typography variant="body2" color="text.primary" sx={{ mt: 1, minHeight: '1.43em' }} data-library-count-line aria-hidden={stats ? undefined : true}>{stats ? countLine(stats) : '\u00a0'}</Typography>
+        <Typography
+          variant="body2"
+          data-library-count-line
+          aria-hidden={stats ? undefined : true}
+          sx={{
+            color: "text.primary",
+            mt: 1,
+            minHeight: '1.43em'
+          }}>{stats ? countLine(stats) : '\u00a0'}</Typography>
       </>}
       actions={phoneView ? undefined : (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', flexShrink: 0 }}>
@@ -185,11 +193,12 @@ export default function Library() {
           placeholder="Search the library"
           value={query}
           onChange={e => setQuery(e.target.value)}
-          inputProps={{ 'aria-label': 'Search the library', maxLength: 100 }}
-          InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
           sx={{ width: { xs: '100%', md: 260 }, minHeight: 40, flexShrink: 0 }}
           data-library-search=""
-        />
+          slotProps={{
+            input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> },
+            htmlInput: { 'aria-label': 'Search the library', maxLength: 100 }
+          }} />
         <ToggleButtonGroup sx={{ order: { xs: 1, md: 0 }, flexShrink: 0, alignSelf: { xs: 'flex-start', md: 'auto' } }} size="small" exclusive value={filters.sort} onChange={(_e, value) => value && setFilters({ sort: value })} aria-label="Sort">
           {SORTS.map(sort => <ToggleButton key={sort.id} value={sort.id}>{sort.label}</ToggleButton>)}
         </ToggleButtonGroup>
@@ -200,7 +209,11 @@ export default function Library() {
       {list.total === 0 && !loading && !error && !dropCategory && (
         <Box sx={{ py: 6, textAlign: 'center' }} data-library-empty>
           <Typography variant="h6">Nothing here yet</Typography>
-          <Typography color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             {filters.format === 'infographic' && infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : filters.kind === 'infographic' && infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : emptyTabText(filters, { making: infographicsHere() })}
           </Typography>
           {/* making here: Ask Slatebox makes one; a self-hosted server that only holds them: get them from the Slatebox library */}
@@ -237,5 +250,5 @@ export default function Library() {
       <Snackbar open={Boolean(added)} onClose={() => setAdded(null)} autoHideDuration={8000} message={added?.words}
         action={added ? <Button color="inherit" size="small" onClick={() => navigate(`/canvas/${added.shareId}`)}>Open</Button> : null} />
     </AppPage>
-  )
+  );
 }

@@ -52,10 +52,14 @@ function Section({ id, title, count = null, action = null, children }) {
 function Empty({ id, children, action = null }) {
   return (
     <Box data-my-courses-empty={id} sx={{ p: 2.5, border: '1px dashed', borderColor: 'divider', borderRadius: 3, display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-      <Typography color="text.secondary" sx={{ flex: '1 1 280px' }}>{children}</Typography>
+      <Typography
+        sx={{
+          color: "text.secondary",
+          flex: '1 1 280px'
+        }}>{children}</Typography>
       {action}
     </Box>
-  )
+  );
 }
 
 function RowCard({ children, ...props }) {
@@ -74,7 +78,9 @@ function CompletedRow({ row }) {
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{row.title}</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {[row.completedAt && `Finished ${day(row.completedAt)}`, cert?.badge?.name && `Badge: ${cert.badge.name}`].filter(Boolean).join(' · ')}
           </Typography>
           {renew && <Typography variant="body2" data-my-courses-renew="" color={cert?.expired ? 'warning.main' : 'text.secondary'}>{renew}</Typography>}
@@ -87,7 +93,7 @@ function CompletedRow({ row }) {
       </Box>
       {cert?.verifyUrl && <BadgeShare cert={cert} title={row.title} />}
     </RowCard>
-  )
+  );
 }
 
 function MadeRow({ row }) {
@@ -99,8 +105,12 @@ function MadeRow({ row }) {
         <Typography sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{row.title}</Typography>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', mt: 0.5 }}>
           <Chip size="small" color={tone} variant={row.kind === 'draft' ? 'outlined' : 'filled'} label={row.status} data-my-courses-status="" />
-          {row.kind === 'published' && row.rating?.count ? <Typography variant="caption" color="text.secondary">{`${row.rating.average} of 5 (${row.rating.count})`}</Typography> : null}
-          {row.updatedAt && <Typography variant="caption" color="text.secondary">{`${row.kind === 'draft' ? 'Started' : 'Published'} ${day(row.updatedAt)}`}</Typography>}
+          {row.kind === 'published' && row.rating?.count ? <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{`${row.rating.average} of 5 (${row.rating.count})`}</Typography> : null}
+          {row.updatedAt && <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{`${row.kind === 'draft' ? 'Started' : 'Published'} ${day(row.updatedAt)}`}</Typography>}
         </Box>
       </Box>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -108,7 +118,7 @@ function MadeRow({ row }) {
         {row.url && <Button size="small" component={Link} to={row.url} data-my-courses-open="">{row.visibility === 'unlisted' ? 'Open (share the link)' : 'Open'}</Button>}
       </Box>
     </RowCard>
-  )
+  );
 }
 
 export default function MyCourses() {
@@ -143,7 +153,9 @@ export default function MyCourses() {
   const create = (
     <Box sx={{ display: 'grid', justifyItems: { xs: 'start', sm: 'end' }, gap: 0.5 }}>
       <Button component={Link} to={CREATE_PATH} variant="contained" color="primary" disableElevation startIcon={<AutoAwesome />} sx={{ borderRadius: 6, fontWeight: 700 }} data-my-courses-create="">{CREATE_LABEL}</Button>
-      <Typography variant="caption" color="text.secondary" data-my-courses-create-hint="">{CREATE_HINT}</Typography>
+      <Typography variant="caption" data-my-courses-create-hint="" sx={{
+        color: "text.secondary"
+      }}>{CREATE_HINT}</Typography>
     </Box>
   )
 
@@ -194,12 +206,16 @@ export default function MyCourses() {
           <Section id="find" title="Find courses" action={<Button component={Link} to={CATALOG_PATH} size="small" data-my-courses-browse="">Browse all courses</Button>}>
             <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap', mb: 2 }}>
               <TextField size="small" placeholder="Search courses" value={query} onChange={(e) => onType(e.target.value)}
-                InputProps={{
-                  startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>,
-                  inputProps: { 'aria-label': 'Search courses', maxLength: 100, 'data-my-courses-search': '' },
-                }}
-                sx={{ width: { xs: '100%', sm: 320 } }} />
-              <Typography variant="body2" color="text.secondary" data-my-courses-free="">{FREE_LINE}</Typography>
+                sx={{ width: { xs: '100%', sm: 320 } }}
+                slotProps={{
+                  input: {
+                    startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>,
+                    inputProps: { 'aria-label': 'Search courses', maxLength: 100, 'data-my-courses-search': '' },
+                  }
+                }} />
+              <Typography variant="body2" data-my-courses-free="" sx={{
+                color: "text.secondary"
+              }}>{FREE_LINE}</Typography>
             </Box>
             <Typography role="status" data-my-courses-search-status="" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
               {searchStatus}
@@ -211,5 +227,5 @@ export default function MyCourses() {
         </>
       )}
     </AppPage>
-  )
+  );
 }

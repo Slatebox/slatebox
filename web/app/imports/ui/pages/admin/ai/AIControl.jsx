@@ -84,9 +84,11 @@ export default function AIControl() {
       <Tabs variant="scrollable" scrollButtons={false} value={tab} onChange={(_event, next) => setTab(next)} aria-label="AI control sections" sx={{ borderBottom: 1, borderColor: 'divider' }}>
         {tabs.map((t) => <Tab key={t.id} value={t.id} label={t.label} id={`ai-control-tab-${t.id}`} aria-controls={`ai-control-panel-${t.id}`} />)}
       </Tabs>
-      <Box role="tabpanel" id={`ai-control-panel-${tab}`} aria-labelledby={`ai-control-tab-${tab}`} py={3}>
+      <Box role="tabpanel" id={`ai-control-panel-${tab}`} aria-labelledby={`ai-control-tab-${tab}`} sx={{
+        py: 3
+      }}>
         <Panel />
       </Box>
     </AppPage>
-  )
+  );
 }

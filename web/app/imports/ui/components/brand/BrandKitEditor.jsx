@@ -23,8 +23,8 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import UndoIcon from '@mui/icons-material/Undo'
-import CheckIcon from '@mui/icons-material/CheckCircleOutline'
-import ErrorIcon from '@mui/icons-material/ErrorOutline'
+import CheckIcon from '@mui/icons-material/CheckCircleOutlined'
+import ErrorIcon from '@mui/icons-material/ErrorOutlined'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import AuthManager from '../../../api/common/AuthManager'
 import CONSTANTS from '../../../api/common/constants'
@@ -252,10 +252,11 @@ export default function BrandKitEditor() {
   // Team settings shows no sections to someone outside a team; this is the same answer if it is reached anyway.
   if (!orgId && ready) {
     return (
-      <Typography variant="body2" color="text.secondary">
-        A brand kit belongs to a team. <Link component={RouterLink} to="/team">Make or join a team</Link> to set one up.
-      </Typography>
-    )
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>A brand kit belongs to a team. <Link component={RouterLink} to="/team">Make or join a team</Link>to set one up.
+              </Typography>
+    );
   }
 
   const kit = (
@@ -306,7 +307,9 @@ export default function BrandKitEditor() {
             <Typography variant="body2" sx={{ fontWeight: 650 }}>
               {warnings.length === 1 ? '1 pair is hard to read' : `${warnings.length} pairs are hard to read`} (below WCAG AA at the size it is drawn: 4.5:1, or 3:1 for text {LARGE_TEXT_PX}px and up)
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {warnings.map((w) => `${w.label} ${w.ratio.toFixed(1)}:1 at ${w.size}px`).join(' · ')}. Choose &quot;Automatic&quot; text, or a darker or lighter color.
             </Typography>
           </Box>
@@ -333,7 +336,9 @@ export default function BrandKitEditor() {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: previewOpen ? 1.5 : 0 }}>
         <Box sx={{ flex: 1 }}>
           <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 750 }}>Live preview</Typography>
-          <Typography variant="caption" color="text.secondary">Every slate, before it saves.</Typography>
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>Every slate, before it saves.</Typography>
         </Box>
         {phone && (
           <Button size="small" variant={previewOpen ? 'text' : 'outlined'} onClick={() => setPreviewOpen(!previewOpen)} aria-expanded={previewOpen} aria-controls="brand-preview-body"
@@ -351,7 +356,13 @@ export default function BrandKitEditor() {
   return (
     <Box data-brand-kit="" sx={{ display: 'grid', gap: 2, alignContent: 'start', minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 220 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            flex: 1,
+            minWidth: 220
+          }}>
           Your logos, colors and fonts, and the one style every slate and presentation starts with.
         </Typography>
         {editable && <SaveState state={saveState} onUndo={runUndo} canUndo={undo.length > 0} undoLabel={undo[undo.length - 1]?.label || ''} />}
@@ -374,8 +385,12 @@ export default function BrandKitEditor() {
                 <Typography variant="body2" sx={{ fontWeight: 700, flex: 1 }}>{u.place}</Typography>
                 <Typography variant="caption" sx={{ color: u.state === 'on' ? 'success.main' : 'text.secondary', fontWeight: 650 }}>{u.state === 'on' ? 'Using your kit' : 'Slatebox defaults'}</Typography>
               </Box>
-              <Typography variant="body2" color="text.secondary">{u.what}</Typography>
-              <Typography variant="caption" color="text.secondary">From: {u.from}{u.link && <> · <Link component={RouterLink} to={u.link.to}>{u.link.label}</Link></>}</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{u.what}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>From: {u.from}{u.link && <> · <Link component={RouterLink} to={u.link.to}>{u.link.label}</Link></>}</Typography>
             </Box>
           ))}
         </Box>
@@ -387,5 +402,5 @@ export default function BrandKitEditor() {
         </Box>
       </Section>
     </Box>
-  )
+  );
 }

@@ -28,14 +28,24 @@ export function RecipeCardFrame({ id, name, subtitle, chip, actions, children })
     <Box component="article" data-recipe-instance={id} aria-label={name} sx={CARD_SX}>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', minWidth: 0 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography fontWeight={700} title={name} sx={clamp(2)} data-recipe-card-title="">{name}</Typography>
-          {subtitle && <Typography variant="body2" color="text.secondary" title={subtitle} sx={clamp(2)}>{subtitle}</Typography>}
+          <Typography
+            title={name}
+            data-recipe-card-title=""
+            sx={[{
+              fontWeight: 700
+            }, clamp(2)]}>{name}</Typography>
+          {subtitle && <Typography
+            variant="body2"
+            title={subtitle}
+            sx={[{
+              color: "text.secondary"
+            }, clamp(2)]}>{subtitle}</Typography>}
         </Box>
         {chip && <Box sx={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 0.5 }}>{chip}{actions}</Box>}
       </Box>
       {children}
     </Box>
-  )
+  );
 }
 
 /** A recipe built from words: When, Reads, Keeps, Posts. */
@@ -45,12 +55,14 @@ export function RecipeCardLines({ lines }) {
     <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 1, rowGap: 0.25 }} data-recipe-card-lines="">
       {lines.map((l) => (
         <React.Fragment key={l.key}>
-          <Typography component="dt" variant="caption" fontWeight={700}>{l.label}</Typography>
+          <Typography component="dt" variant="caption" sx={{
+            fontWeight: 700
+          }}>{l.label}</Typography>
           <Typography component="dd" variant="caption" sx={{ m: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{l.text}</Typography>
         </React.Fragment>
       ))}
     </Box>
-  )
+  );
 }
 
 export const AUTO_APPLY_LABEL = 'Apply future updates automatically'
@@ -61,12 +73,21 @@ export function AutoApplySwitch({ checked, disabled, onChange }) {
   const help = useId()
   return (
     <FormControlLabel sx={{ alignItems: 'flex-start', mr: 0, minWidth: 0 }} data-recipe-auto-apply=""
-      control={<Switch size="small" checked={checked} disabled={disabled} onChange={onChange} sx={{ flexShrink: 0 }} inputProps={{ 'aria-describedby': help }} />}
+      control={<Switch size="small" checked={checked} disabled={disabled} onChange={onChange} sx={{ flexShrink: 0 }} slotProps={{
+        input: { 'aria-describedby': help }
+      }} />}
       label={(
         <Box sx={{ minWidth: 0, pt: '2px' }}>
           <Typography variant="body2">{AUTO_APPLY_LABEL}</Typography>
-          <Typography id={help} variant="caption" color="text.secondary" component="span" sx={{ display: 'block' }}>{AUTO_APPLY_HELP}</Typography>
+          <Typography
+            id={help}
+            variant="caption"
+            component="span"
+            sx={{
+              color: "text.secondary",
+              display: 'block'
+            }}>{AUTO_APPLY_HELP}</Typography>
         </Box>
       )} />
-  )
+  );
 }

@@ -38,10 +38,12 @@ const failure = (e) => e?.reason || e?.message || 'That did not work. Try again.
 function Row({ label, children }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 1.5, py: 0.5 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{label}</Typography>
       <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{children}</Box>
     </Box>
-  )
+  );
 }
 
 // A self-hosted server's switch: whether people here may send feedback to the Slatebox team.
@@ -57,12 +59,14 @@ function CentralCard() {
   }
   return (
     <AccountSection title={FEEDBACK_PAGE.centralTitle} data-feedback-central="">
-      <FormControlLabel control={<Switch checked={state.central} onChange={change} disabled={busy || state.locked} inputProps={{ 'data-feedback-central-switch': '' }} />}
+      <FormControlLabel control={<Switch checked={state.central} onChange={change} disabled={busy || state.locked} slotProps={{
+        input: { 'data-feedback-central-switch': '' }
+      }} />}
         label={state.central ? FEEDBACK_PAGE.centralOn : FEEDBACK_PAGE.centralOff} />
       <FinePrint>{state.locked ? FEEDBACK_PAGE.centralLocked : FEEDBACK_PAGE.centralDetail}</FinePrint>
       {error && <FinePrint role="alert">{error}</FinePrint>}
     </AccountSection>
-  )
+  );
 }
 
 function DigestCard({ digest, onOpen }) {
@@ -74,7 +78,9 @@ function DigestCard({ digest, onOpen }) {
         {Object.entries(digest.byKind).filter(([, n]) => n).map(([kind, n]) => <Chip key={kind} size="small" label={`${kind === 'none' ? 'No kind' : KIND_LABELS[kind]}: ${n}`} />)}
         {Object.entries(digest.bySource).filter(([, n]) => n).map(([source, n]) => <Chip key={source} size="small" variant="outlined" label={`${SOURCE_LABELS[source]}: ${n}`} />)}
       </Box>
-      {digest.topTags.length > 0 && <Typography variant="body2" color="text.secondary">{`Top tags: ${digest.topTags.map((t) => `${t.tag} (${t.count})`).join(', ')}`}</Typography>}
+      {digest.topTags.length > 0 && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{`Top tags: ${digest.topTags.map((t) => `${t.tag} (${t.count})`).join(', ')}`}</Typography>}
       {digest.oldestNew.length > 0 && (
         <>
           <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>Waiting longest</Typography>
@@ -88,7 +94,7 @@ function DigestCard({ digest, onOpen }) {
         </>
       )}
     </AccountSection>
-  )
+  );
 }
 
 function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
@@ -137,7 +143,9 @@ function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
     if (answer?.removed) onClose()
   }
   return (
-    <Drawer anchor="right" open={Boolean(id)} onClose={onClose} PaperProps={{ sx: { width: { xs: '100%', sm: 520 }, p: 3 } }} data-feedback-drawer="">
+    <Drawer anchor="right" open={Boolean(id)} onClose={onClose} data-feedback-drawer="" slotProps={{
+      paper: { sx: { width: { xs: '100%', sm: 520 }, p: 3 } }
+    }}>
       {!item && !note && <Skeleton variant="rounded" height={240} />}
       {note && <Alert severity={note.severity} sx={{ mb: 2 }}>{note.text}</Alert>}
       {item && (
@@ -155,7 +163,9 @@ function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
             <Row label="Kept until"><Typography variant="body2">{when(item.deleteAfter)}</Typography></Row>
           </Box>
           {shot && <Box component="img" src={shot} alt="The picture of the slate that came with this feedback" sx={{ maxWidth: '100%', border: 1, borderColor: 'divider', borderRadius: 1 }} />}
-          <TextField select size="small" label="Status" value={item.status} disabled={busy} onChange={(e) => act(() => Meteor.callAsync(A.setStatus, id, e.target.value))} inputProps={{ 'data-feedback-status': '' }}>
+          <TextField select size="small" label="Status" value={item.status} disabled={busy} onChange={(e) => act(() => Meteor.callAsync(A.setStatus, id, e.target.value))} slotProps={{
+            htmlInput: { 'data-feedback-status': '' }
+          }}>
             {STATUSES.map((status) => <MenuItem key={status} value={status}>{STATUS_LABELS[status]}</MenuItem>)}
           </TextField>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
@@ -164,7 +174,9 @@ function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
           </Box>
           {item.contact ? (
             <Box sx={{ display: 'grid', gap: 1 }}>
-              <TextField multiline minRows={3} label={`Reply to ${item.contact.email}`} value={reply} onChange={(e) => setReply(e.target.value)} disabled={busy} inputProps={{ maxLength: 4000, 'data-feedback-reply': '' }} />
+              <TextField multiline minRows={3} label={`Reply to ${item.contact.email}`} value={reply} onChange={(e) => setReply(e.target.value)} disabled={busy} slotProps={{
+                htmlInput: { maxLength: 4000, 'data-feedback-reply': '' }
+              }} />
               <Box><Button variant="contained" disableElevation disabled={busy || !reply.trim()} onClick={async () => { if (await act(() => Meteor.callAsync(A.reply, id, reply), 'Reply sent by email.')) setReply('') }}>Send reply</Button></Box>
               {!item.contact.verified && <FinePrint>{FEEDBACK_PAGE.unverifiedReply}</FinePrint>}
               {item.replies.length > 0 && <FinePrint>{item.replies.map((r) => `Replied ${when(r.at)}`).join(' · ')}</FinePrint>}
@@ -179,7 +191,7 @@ function ItemDrawer({ id, onClose, onChanged, onNext = null }) {
         </Box>
       )}
     </Drawer>
-  )
+  );
 }
 
 export default function Feedback() {
@@ -244,7 +256,9 @@ export default function Feedback() {
             )}
           </Box>
           {!page && <Skeleton variant="rounded" height={200} />}
-          {page && page.items.length === 0 && <Typography color="text.secondary">{FEEDBACK_PAGE.empty}</Typography>}
+          {page && page.items.length === 0 && <Typography sx={{
+            color: "text.secondary"
+          }}>{FEEDBACK_PAGE.empty}</Typography>}
           {page && page.items.length > 0 && (
             <List disablePadding data-feedback-list="">
               {page.items.map((item) => (
@@ -257,7 +271,9 @@ export default function Feedback() {
                   </ListItemButton>
                   {/* Triage from the list: the status changes here, without opening the item. */}
                   <TextField select size="small" value={item.status} onChange={(e) => setStatus(item.id, e.target.value)} sx={{ width: 130, mt: 1 }}
-                    inputProps={{ 'aria-label': `Status of "${item.excerpt.slice(0, 40)}"`, 'data-feedback-row-status': item.id }}>
+                    slotProps={{
+                      htmlInput: { 'aria-label': `Status of "${item.excerpt.slice(0, 40)}"`, 'data-feedback-row-status': item.id }
+                    }}>
                     {STATUSES.map((status) => <MenuItem key={status} value={status}>{STATUS_LABELS[status]}</MenuItem>)}
                   </TextField>
                 </Box>
@@ -268,5 +284,5 @@ export default function Feedback() {
       </Box>
       <ItemDrawer id={open} onClose={() => setOpen(null)} onChanged={() => setTick((n) => n + 1)} onNext={nextOf(open) ? () => setOpen(nextOf(open)) : null} />
     </AppPage>
-  )
+  );
 }

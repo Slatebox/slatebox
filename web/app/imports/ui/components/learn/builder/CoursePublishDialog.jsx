@@ -56,16 +56,26 @@ export default function CoursePublishDialog({ open, draftId, title = '', guest =
       <form onSubmit={send} noValidate data-publish-dialog="">
         <DialogTitle id="publish-course-title">Publish “{title}”</DialogTitle>
         <DialogContent sx={{ display: 'grid', gap: 2, pt: '8px !important' }}>
-          <Typography variant="body2" color="text.secondary" data-publish-bar={belowBar ? 'below' : 'meets'} data-publish-listing={listing.state}>{listing.text}</Typography>
-          <TextField label="Your name as the author" value={authorName} onChange={(e) => setAuthorName(e.target.value)} required={guest} inputProps={{ maxLength: AUTHOR_MAX + 1, 'data-field': 'authorName' }}
-            error={Boolean(errors.authorName)} helperText={errors.authorName || (guest ? 'People see this name. No email needed.' : 'People see this name.')} autoFocus />
+          <Typography variant="body2" data-publish-bar={belowBar ? 'below' : 'meets'} data-publish-listing={listing.state} sx={{
+            color: "text.secondary"
+          }}>{listing.text}</Typography>
+          <TextField label="Your name as the author" value={authorName} onChange={(e) => setAuthorName(e.target.value)} required={guest} error={Boolean(errors.authorName)}
+            helperText={errors.authorName || (guest ? 'People see this name. No email needed.' : 'People see this name.')} autoFocus slotProps={{
+            htmlInput: { maxLength: AUTHOR_MAX + 1, 'data-field': 'authorName' }
+          }} />
           <TextField select label="Topic" value={topic} onChange={(e) => setTopic(e.target.value)} required error={Boolean(errors.topic)} helperText={errors.topic || 'Where it sits in the catalog.'}
-            SelectProps={{ inputProps: { 'data-field': 'topic' } }}>
+            slotProps={{
+              select: { inputProps: { 'data-field': 'topic' } }
+            }}>
             {COURSE_TOPICS.map((t) => <MenuItem key={t.slug} value={t.slug}>{t.title}</MenuItem>)}
           </TextField>
-          <TextField label="Tags (optional)" value={tags} onChange={(e) => setTags(e.target.value)} inputProps={{ 'data-field': 'tags' }}
-            error={Boolean(errors.tags)} helperText={errors.tags || 'Up to 5, separated by commas.'} />
-          <FormControlLabel control={<Switch checked={unlisted} onChange={(e) => setUnlisted(e.target.checked)} inputProps={{ 'data-field': 'unlisted' }} />} label="Only people with the link" />
+          <TextField label="Tags (optional)" value={tags} onChange={(e) => setTags(e.target.value)} error={Boolean(errors.tags)}
+            helperText={errors.tags || 'Up to 5, separated by commas.'} slotProps={{
+            htmlInput: { 'data-field': 'tags' }
+          }} />
+          <FormControlLabel control={<Switch checked={unlisted} onChange={(e) => setUnlisted(e.target.checked)} slotProps={{
+            input: { 'data-field': 'unlisted' }
+          }} />} label="Only people with the link" />
           {refused && <Alert severity="warning" data-publish-refused="">{refused}</Alert>}
         </DialogContent>
         <DialogActions>
@@ -74,5 +84,5 @@ export default function CoursePublishDialog({ open, draftId, title = '', guest =
         </DialogActions>
       </form>
     </Dialog>
-  )
+  );
 }

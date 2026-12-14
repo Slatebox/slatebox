@@ -63,12 +63,20 @@ export const repoSyncCanSave = (card) => card?.mode === 'status' && Boolean(card
 export function PullRequestLine({ pullRequest, name = null }) {
   const call = pullRequestCall(pullRequest)
   if (!call) return null
-  if (call.kind === 'merged') return <Typography variant="body2" color="success.main" data-repo-sync-pr-merged={call.number}>{call.text}</Typography>
-  return <Box sx={{ display: 'grid', gap: 0.25 }}>
-    {name && <Typography variant="caption" color="text.secondary">{name}</Typography>}
-    <Link href={call.url} target="_blank" rel="noopener noreferrer" variant="body2" underline="always" data-repo-sync-pr-waiting={call.number} data-card-link=""
-      sx={{ fontWeight: 700, color: 'warning.dark' }} aria-label={`${call.text.replace(' ↗', '')} (opens GitHub in a new tab)`}>{call.text}</Link>
-  </Box>
+  if (call.kind === 'merged') return (
+    <Typography variant="body2" data-repo-sync-pr-merged={call.number} sx={{
+      color: "success.main"
+    }}>{call.text}</Typography>
+  );
+  return (
+    <Box sx={{ display: 'grid', gap: 0.25 }}>
+      {name && <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{name}</Typography>}
+      <Link href={call.url} target="_blank" rel="noopener noreferrer" variant="body2" underline="always" data-repo-sync-pr-waiting={call.number} data-card-link=""
+        sx={{ fontWeight: 700, color: 'warning.dark' }} aria-label={`${call.text.replace(' ↗', '')} (opens GitHub in a new tab)`}>{call.text}</Link>
+    </Box>
+  );
 }
 
 export default function RepoSyncCard({ card, busy, onPress }) {
@@ -81,37 +89,59 @@ export default function RepoSyncCard({ card, busy, onPress }) {
   const title = card.mode === 'waiting' ? 'Waiting for you on GitHub' : card.mode === 'off' ? 'Stop syncing to GitHub' : card.mode === 'status' ? 'Sync to GitHub' : 'Keep these slates in a GitHub repo'
   const values = () => ({ repo: repo.trim(), folder: folder.trim() || null, mode, branch: mode === 'pull_request' ? null : (branch.trim() || null),
     ...(card.confirm?.kind === 'public' && { confirmPublic: confirmed }), ...(card.confirm?.kind === 'default_branch' && { confirmDefaultBranch: confirmed }) })
-  return <Box data-chat-card="repo-sync" data-repo-sync-mode={card.mode} sx={frame}>
-    <Typography variant="body2" sx={{ fontWeight: 700 }}>{title}{card.name ? `: ${card.name}` : ''}</Typography>
-    {!card.instanceId && (card.recipes || []).length > 0 && <Box sx={row} data-repo-sync-pick="">
-      {card.recipes.map((r) => <Button key={r.instanceId} size="small" variant="outlined" disabled={busy} onClick={() => onPress('pick', { instanceId: r.instanceId })} data-card-press="pick">{r.name}</Button>)}
-    </Box>}
-    {card.instanceId && card.mode === 'status' && repoSyncCardLines(card).map((line) => <Typography key={line} variant="body2" data-repo-sync-line="">{line}</Typography>)}
-    {card.mode === 'waiting' && (card.waiting || []).map((w) => <PullRequestLine key={w.pullRequest.url} pullRequest={w.pullRequest} name={w.name} />)}
-    {card.instanceId && card.mode === 'status' && pullRequestCall(card.view?.pullRequest) && <PullRequestLine pullRequest={card.view.pullRequest} />}
-    {card.instanceId && card.mode === 'status' && !pullRequestCall(card.view?.pullRequest) && card.view?.last?.pr?.url && <Box sx={row}><Button size="small" href={card.view.last.pr.url} target="_blank" rel="noopener" data-card-link="">Open pull request #{card.view.last.pr.number}</Button></Box>}
-    {card.instanceId && card.mode === 'form' && <>
-      <TextField size="small" label="Repository" placeholder="acme/web" value={repo} onChange={(e) => setRepo(e.target.value)} inputProps={{ maxLength: 140, 'data-repo-sync-repo': '' }} />
-      <TextField size="small" label="Folder" placeholder="docs/roadmap/" value={folder} onChange={(e) => setFolder(e.target.value)} inputProps={{ maxLength: 200, 'data-repo-sync-folder': '' }} helperText="Slatebox writes only in this folder." />
-      <TextField select size="small" label="How it writes" value={mode} onChange={(e) => setMode(e.target.value)} inputProps={{ 'data-repo-sync-how': '' }}>
-        {Object.entries(REPO_SYNC_MODE_WORDS).map(([id, words]) => <MenuItem key={id} value={id}>{words}</MenuItem>)}
-      </TextField>
-      {mode === 'branch' && <TextField size="small" label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} inputProps={{ maxLength: 120 }} />}
-      {mode === 'default_branch' && <Typography variant="body2" color="warning.main" data-repo-sync-default-warning="">Changes go straight to the default branch with no review. Anyone watching it sees each update.</Typography>}
-      {card.check?.fix?.words && <Typography variant="body2" color="warning.main" data-repo-sync-fix={card.check.fix.code}>{card.check.fix.words}{card.check.fix.url ? ' ' : ''}{card.check.fix.url && <a href={card.check.fix.url} target="_blank" rel="noopener">Fix it on GitHub</a>}</Typography>}
-      {card.check?.sharesWith?.length > 0 && <Typography variant="caption" color="text.secondary">Shares its pull request with {card.check.sharesWith.map((s) => s.name).join(', ')}.</Typography>}
-      {card.confirm && <FormControlLabel data-repo-sync-confirm={card.confirm.kind} control={<Checkbox size="small" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />}
-        label={<Typography variant="body2">{card.confirm.kind === 'public' ? `I understand anyone can read these slates in ${repo}` : 'Commit straight to the default branch'}</Typography>} />}
-    </>}
-    {(card.problems || []).map((p) => <Typography key={p} variant="body2" color="warning.main">{p}</Typography>)}
-    {card.error?.words && <Typography variant="body2" color="warning.main" data-repo-sync-error={card.error.code}>{card.error.words}{card.error.url ? ' ' : ''}{card.error.url && <a href={card.error.url} target="_blank" rel="noopener">Open GitHub</a>}</Typography>}
-    {card.instanceId && <Box sx={row}>
-      {card.mode === 'form' && <Button size="small" variant="contained" disableElevation disabled={busy || !repo.trim() || (Boolean(card.confirm) && !confirmed)} onClick={() => onPress('turnOn', values())} data-card-press="turnOn">Turn on sync</Button>}
-      {card.mode === 'form' && <Button size="small" disabled={busy || !repo.trim()} onClick={() => onPress('check', values())} data-card-press="check">Check access</Button>}
-      {card.mode === 'off' && <Button size="small" variant="contained" disableElevation disabled={busy} onClick={() => onPress('turnOff')} data-card-press="turnOff">Stop syncing</Button>}
-      {repoSyncCanSave(card) && <Button size="small" variant="outlined" disabled={busy} onClick={() => onPress('saveNow')} data-card-press="saveNow">Save to repo now</Button>}
-      {card.mode !== 'status' && <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>}
-    </Box>}
-    {card.mode === 'off' && <Typography variant="caption" color="text.secondary">The files already in the repository stay.</Typography>}
-  </Box>
+  return (
+    <Box data-chat-card="repo-sync" data-repo-sync-mode={card.mode} sx={frame}>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>{title}{card.name ? `: ${card.name}` : ''}</Typography>
+      {!card.instanceId && (card.recipes || []).length > 0 && <Box sx={row} data-repo-sync-pick="">
+        {card.recipes.map((r) => <Button key={r.instanceId} size="small" variant="outlined" disabled={busy} onClick={() => onPress('pick', { instanceId: r.instanceId })} data-card-press="pick">{r.name}</Button>)}
+      </Box>}
+      {card.instanceId && card.mode === 'status' && repoSyncCardLines(card).map((line) => <Typography key={line} variant="body2" data-repo-sync-line="">{line}</Typography>)}
+      {card.mode === 'waiting' && (card.waiting || []).map((w) => <PullRequestLine key={w.pullRequest.url} pullRequest={w.pullRequest} name={w.name} />)}
+      {card.instanceId && card.mode === 'status' && pullRequestCall(card.view?.pullRequest) && <PullRequestLine pullRequest={card.view.pullRequest} />}
+      {card.instanceId && card.mode === 'status' && !pullRequestCall(card.view?.pullRequest) && card.view?.last?.pr?.url && <Box sx={row}><Button size="small" href={card.view.last.pr.url} target="_blank" rel="noopener" data-card-link="">Open pull request #{card.view.last.pr.number}</Button></Box>}
+      {card.instanceId && card.mode === 'form' && <>
+        <TextField size="small" label="Repository" placeholder="acme/web" value={repo} onChange={(e) => setRepo(e.target.value)} slotProps={{
+          htmlInput: { maxLength: 140, 'data-repo-sync-repo': '' }
+        }} />
+        <TextField size="small" label="Folder" placeholder="docs/roadmap/" value={folder} onChange={(e) => setFolder(e.target.value)} helperText="Slatebox writes only in this folder." slotProps={{
+          htmlInput: { maxLength: 200, 'data-repo-sync-folder': '' }
+        }} />
+        <TextField select size="small" label="How it writes" value={mode} onChange={(e) => setMode(e.target.value)} slotProps={{
+          htmlInput: { 'data-repo-sync-how': '' }
+        }}>
+          {Object.entries(REPO_SYNC_MODE_WORDS).map(([id, words]) => <MenuItem key={id} value={id}>{words}</MenuItem>)}
+        </TextField>
+        {mode === 'branch' && <TextField size="small" label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)} slotProps={{
+          htmlInput: { maxLength: 120 }
+        }} />}
+        {mode === 'default_branch' && <Typography variant="body2" data-repo-sync-default-warning="" sx={{
+          color: "warning.main"
+        }}>Changes go straight to the default branch with no review. Anyone watching it sees each update.</Typography>}
+        {card.check?.fix?.words && <Typography variant="body2" data-repo-sync-fix={card.check.fix.code} sx={{
+          color: "warning.main"
+        }}>{card.check.fix.words}{card.check.fix.url ? ' ' : ''}{card.check.fix.url && <a href={card.check.fix.url} target="_blank" rel="noopener">Fix it on GitHub</a>}</Typography>}
+        {card.check?.sharesWith?.length > 0 && <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>Shares its pull request with {card.check.sharesWith.map((s) => s.name).join(', ')}.</Typography>}
+        {card.confirm && <FormControlLabel data-repo-sync-confirm={card.confirm.kind} control={<Checkbox size="small" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />}
+          label={<Typography variant="body2">{card.confirm.kind === 'public' ? `I understand anyone can read these slates in ${repo}` : 'Commit straight to the default branch'}</Typography>} />}
+      </>}
+      {(card.problems || []).map((p) => <Typography key={p} variant="body2" sx={{
+        color: "warning.main"
+      }}>{p}</Typography>)}
+      {card.error?.words && <Typography variant="body2" data-repo-sync-error={card.error.code} sx={{
+        color: "warning.main"
+      }}>{card.error.words}{card.error.url ? ' ' : ''}{card.error.url && <a href={card.error.url} target="_blank" rel="noopener">Open GitHub</a>}</Typography>}
+      {card.instanceId && <Box sx={row}>
+        {card.mode === 'form' && <Button size="small" variant="contained" disableElevation disabled={busy || !repo.trim() || (Boolean(card.confirm) && !confirmed)} onClick={() => onPress('turnOn', values())} data-card-press="turnOn">Turn on sync</Button>}
+        {card.mode === 'form' && <Button size="small" disabled={busy || !repo.trim()} onClick={() => onPress('check', values())} data-card-press="check">Check access</Button>}
+        {card.mode === 'off' && <Button size="small" variant="contained" disableElevation disabled={busy} onClick={() => onPress('turnOff')} data-card-press="turnOff">Stop syncing</Button>}
+        {repoSyncCanSave(card) && <Button size="small" variant="outlined" disabled={busy} onClick={() => onPress('saveNow')} data-card-press="saveNow">Save to repo now</Button>}
+        {card.mode !== 'status' && <Button size="small" disabled={busy} onClick={() => onPress('cancel')} data-card-press="cancel">Cancel</Button>}
+      </Box>}
+      {card.mode === 'off' && <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>The files already in the repository stay.</Typography>}
+    </Box>
+  );
 }

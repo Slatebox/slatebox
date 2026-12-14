@@ -86,7 +86,9 @@ function AddProvider({ open, presets, onClose, onDone }) {
           <VendorLinks links={modelKeyLinks(form.preset)} vendor={form.preset} />
           {(preset.models || []).length > 0 && (
             <Box>
-              <Typography variant="body2" color="text.secondary">Models to add</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>Models to add</Typography>
               {preset.models.map((m) => (
                 <FormControlLabel key={m.model} control={<Checkbox checked={form.models.includes(m.model)} onChange={() => toggleModel(m.model)} />}
                   label={<span>{m.label} <span style={mono}>{m.model}</span> · {priceText(m)}</span>} />
@@ -101,7 +103,7 @@ function AddProvider({ open, presets, onClose, onDone }) {
         <Button variant="contained" disabled={busy || (other && (!form.baseUrl.trim() || !form.id.trim()))} onClick={save}>Save</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 // Add a key (a provider with none), or replace the active one ("cycle"): paste, test, switch. The
@@ -194,22 +196,40 @@ function KeyRow({ k, tested, onTest, onActivate, onRevoke, onDelete }) {
   const revoked = k.status === 'revoked'
   return (
     <Box data-testid={`key-${k.id}`} sx={{ py: 1, borderTop: 1, borderColor: 'divider', opacity: revoked ? 0.65 : 1 }}>
-      <Box display="flex" alignItems="baseline" gap={1} flexWrap="wrap">
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "baseline",
+          gap: 1,
+          flexWrap: "wrap"
+        }}>
         <Chip size="small" color={k.status === 'active' ? 'success' : 'default'} label={keyStatusText(k)} />
         <Typography component="span" sx={mono}>{k.keyFingerprint}</Typography>
-        <Typography component="span" variant="body2" color="text.secondary">{keyAddedText(k)}</Typography>
-        {!revoked && <Typography component="span" variant="body2" color="text.secondary">· {lastUsedText(k)}</Typography>}
+        <Typography component="span" variant="body2" sx={{
+          color: "text.secondary"
+        }}>{keyAddedText(k)}</Typography>
+        {!revoked && <Typography component="span" variant="body2" sx={{
+          color: "text.secondary"
+        }}>· {lastUsedText(k)}</Typography>}
       </Box>
-      {!revoked && <Typography variant="body2" color="text.secondary">{lastTestText(k)}</Typography>}
+      {!revoked && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{lastTestText(k)}</Typography>}
       {tested && <Alert severity={tested.ok ? 'success' : 'warning'} sx={{ mt: 1, py: 0 }}>{tested.text}</Alert>}
-      <Stack direction="row" spacing={1} sx={{ mt: 0.5 }} flexWrap="wrap">
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          flexWrap: "wrap",
+          mt: 0.5
+        }}>
         {!revoked && <Button size="small" onClick={() => onTest(k)}>Test</Button>}
         {k.status === 'standby' && <Button size="small" onClick={() => onActivate(k)}>Switch to this key</Button>}
         {!revoked && <Button size="small" color="error" onClick={() => onRevoke(k)}>Revoke…</Button>}
         {k.status !== 'active' && <Button size="small" onClick={() => onDelete(k)}>Delete…</Button>}
       </Stack>
     </Box>
-  )
+  );
 }
 
 export default function Providers() {
@@ -272,7 +292,11 @@ export default function Providers() {
   }
 
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!snap) return <Typography color="text.secondary">Reading providers…</Typography>
+  if (!snap) return (
+    <Typography sx={{
+      color: "text.secondary"
+    }}>Reading providers…</Typography>
+  );
   const labelOf = (id) => snap.providers.find((p) => p.id === id)?.label || id
   const imports = (snap.health || []).filter((h) => h.kind === 'keys-import')
   const leftovers = (snap.health || []).filter((h) => h.kind === 'keys-settings')
@@ -286,23 +310,41 @@ export default function Providers() {
     const models = snap.models.filter((m) => m.provider === p.id).map((m) => m.label || m.model)
     return (
       <Paper key={p.id} variant="outlined" sx={{ p: 2 }} data-testid={`provider-${p.id}`}>
-        <Box display="flex" alignItems="baseline" gap={1} flexWrap="wrap">
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "baseline",
+            gap: 1,
+            flexWrap: "wrap"
+          }}>
           <Typography variant="subtitle1" component="h3">{p.label}</Typography>
-          <Typography component="span" variant="caption" color="text.secondary">{providerSubtitle(p)}</Typography>
+          <Typography component="span" variant="caption" sx={{
+            color: "text.secondary"
+          }}>{providerSubtitle(p)}</Typography>
         </Box>
-        {!active && <Typography variant="body2" color="warning.main" sx={{ mt: 0.5 }}>No active key: the parts that use {p.label} do not answer until you add one.</Typography>}
+        {!active && <Typography
+          variant="body2"
+          sx={{
+            color: "warning.main",
+            mt: 0.5
+          }}>No active key: the parts that use {p.label} do not answer until you add one.</Typography>}
         {own.map((k) => (
           <KeyRow key={k.id} k={k} tested={tests[k.id]} onTest={test} onActivate={activate}
             onRevoke={(key) => setConfirming({ kind: 'revoke', key, provider: p })}
             onDelete={(key) => setConfirming({ kind: 'delete', key, provider: p })} />
         ))}
-        {!p.aux && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Models: {models.length ? models.join(', ') : 'none yet (add them on the Models tab)'}</Typography>}
+        {!p.aux && <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 1
+          }}>Models: {models.length ? models.join(', ') : 'none yet (add them on the Models tab)'}</Typography>}
         <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
           <Button size="small" variant="outlined" disabled={!keysAvailable} onClick={() => setKeying({ provider: p, active })}>{active ? 'Replace key…' : 'Add a key'}</Button>
           {!p.aux && <Button size="small" color="error" onClick={() => setConfirming({ kind: 'archive', provider: p })}>Archive…</Button>}
         </Stack>
       </Paper>
-    )
+    );
   }
 
   return (
@@ -311,16 +353,33 @@ export default function Providers() {
       {imports.map((h) => <Alert key={h.id} severity="error" sx={{ mb: 2 }} data-testid="keys-import-alert">{h.problem}</Alert>)}
       {leftovers.map((h) => <Alert key={h.id} severity="warning" sx={{ mb: 2 }}>{h.problem}</Alert>)}
       {!keysAvailable && <Alert severity="error" sx={{ mb: 2 }}>This server has no key-encryption key, so it cannot store keys. Set SLATEBOX_KEY_ENCRYPTION_KEY and restart.</Alert>}
-      <Box display="flex" alignItems="baseline" gap={2} flexWrap="wrap" mb={1}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "baseline",
+          gap: 2,
+          flexWrap: "wrap",
+          mb: 1
+        }}>
         <Typography variant="h6" component="h2">Providers and keys</Typography>
         <Button variant="outlined" size="small" onClick={() => setAdding(true)}>Add a provider</Button>
       </Box>
-      <Typography variant="body2" color="text.secondary" mb={2}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         Keys are stored encrypted on this server. Slatebox never shows a key again after you save it.
       </Typography>
       <Stack spacing={2}>{modelProviders.map(card)}</Stack>
       <Typography variant="h6" component="h2" sx={{ mt: 4, mb: 1 }}>Services beside the models</Typography>
-      <Typography variant="body2" color="text.secondary" mb={1}>Generated pictures, picture search, icons and call transcription.</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>Generated pictures, picture search, icons and call transcription.</Typography>
       <Stack spacing={2}>{services.map(card)}</Stack>
       <AddProvider open={adding} presets={addablePresets(snap.presets || [], snap.providers)} onClose={() => setAdding(false)} onDone={done} />
       <KeyDialog open={keying} onClose={() => setKeying(null)} onDone={done} />
@@ -342,5 +401,5 @@ export default function Providers() {
         }}
       />
     </Box>
-  )
+  );
 }

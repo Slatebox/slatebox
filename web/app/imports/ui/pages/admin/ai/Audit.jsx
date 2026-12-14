@@ -34,17 +34,27 @@ const failure = (err, fallback) => err?.reason || err?.message || fallback
 // exec and the CSV name them.
 function Details({ row }) {
   return (
-    <Typography component="div" variant="caption" color="text.secondary" sx={{ mt: 1 }} data-testid="audit-details">
-      Action <span style={mono}>{row.action}</span>
+    <Typography
+      component="div"
+      variant="caption"
+      data-testid="audit-details"
+      sx={{
+        color: "text.secondary",
+        mt: 1
+      }}>Action <span style={mono}>{row.action}</span>
       {row.target?.kind && <> on <span style={mono}>{row.target.kind} {row.target.id}</span></>}
     </Typography>
-  )
+  );
 }
 
 function Changes({ row }) {
   const rows = diffRows(row.before, row.after)
   if (row.outcome === 'refused') return <><Typography variant="body2">Refused: {row.error || 'not allowed'}. Nothing changed.</Typography><Details row={row} /></>
-  if (!rows.length) return <><Typography variant="body2" color="text.secondary">No field changed.</Typography><Details row={row} /></>
+  if (!rows.length) return (
+    <><Typography variant="body2" sx={{
+      color: "text.secondary"
+    }}>No field changed.</Typography><Details row={row} /></>
+  );
   return (
     <>
     <Table size="small" aria-label="What changed">
@@ -116,7 +126,14 @@ export default function Audit() {
 
   return (
     <Box>
-      <Box display="flex" gap={2} flexWrap="wrap" alignItems="center" mb={2}>
+      <Box
+        sx={{
+          display: "flex",
+          gap: 2,
+          flexWrap: "wrap",
+          alignItems: "center",
+          mb: 2
+        }}>
         <TextField select size="small" label="Show" value={area} onChange={(e) => setArea(e.target.value)} sx={{ minWidth: 280 }}>
           {AREAS.map((a) => <MenuItem key={a.value || 'all'} value={a.value}>{a.label}</MenuItem>)}
         </TextField>
@@ -128,7 +145,9 @@ export default function Audit() {
         <Button variant="outlined" onClick={download} disabled={!rows?.length}>Download CSV</Button>
       </Box>
       {error && <Alert severity="warning" sx={{ mb: 2 }}>{error}</Alert>}
-      {rows && !rows.length && <Typography color="text.secondary">No changes recorded yet.</Typography>}
+      {rows && !rows.length && <Typography sx={{
+        color: "text.secondary"
+      }}>No changes recorded yet.</Typography>}
       {rows?.length > 0 && (
         <TableContainer>
           <Table size="small" aria-label="AI configuration changes">
@@ -173,7 +192,9 @@ export default function Audit() {
           </Table>
         </TableContainer>
       )}
-      {next && <Box mt={2}><Button onClick={() => load(next)}>Show older changes</Button></Box>}
+      {next && <Box sx={{
+        mt: 2
+      }}><Button onClick={() => load(next)}>Show older changes</Button></Box>}
     </Box>
-  )
+  );
 }

@@ -424,7 +424,9 @@ export default function DisplaySlates({
                 aria-pressed={courseSlates === 'only'} title={COURSE_SLATES_HINT}
                 onClick={() => { setCourseSlates(courseSlates === 'only' ? 'hide' : 'only'); setSlateFilter({ ...slateFilter, slatePage: 1 }); setRerender(Random.id()) }}
                 {...(courseSlates === 'only' && { onDelete: () => { setCourseSlates('hide'); setSlateFilter({ ...slateFilter, slatePage: 1 }); setRerender(Random.id()) } })} />
-              {courseSlates === 'only' && <Typography variant="caption" color="text.secondary">{COURSE_SLATES_HINT}</Typography>}
+              {courseSlates === 'only' && <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>{COURSE_SLATES_HINT}</Typography>}
             </Box>
           )}
         </Box>
@@ -489,7 +491,9 @@ export default function DisplaySlates({
           </ImageList>
         ) : view === 'error' ? (
           <Box role="alert" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 1, py: 6 }}>
-            <Typography variant="body1" color="text.secondary">{SLATES_FAILED_COPY.line}</Typography>
+            <Typography variant="body1" sx={{
+              color: "text.secondary"
+            }}>{SLATES_FAILED_COPY.line}</Typography>
             <Button size="small" onClick={() => setRerender(Random.id())}>{SLATES_FAILED_COPY.retry}</Button>
           </Box>
         ) : view === 'empty' && type === 'project' && projectEmpty && !slateFilter.filterString ? (
@@ -557,19 +561,25 @@ export default function DisplaySlates({
                         sx={{ display: 'block', maxWidth: '100%', p: 0, border: 0, background: 'none', color: 'text.primary', fontWeight: 650, cursor: 'pointer', textAlign: 'left' }}>
                         {name}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap component="p" title={author}>
+                      <Typography variant="caption" noWrap component="p" title={author} sx={{
+                        color: "text.secondary"
+                      }}>
                         {author}
                       </Typography>
                     </Box>
                     {/* A phone views slates: no Delete, privacy or selection on its cards (phoneView.mjs). */}
                     {!phoneView && <SlateMenu slate={slate} projectRole={projectRole} onMoveToFolder={selectable && onMoveToFolder ? () => onMoveToFolder(slate) : null} />}
                     {selectable && (
-                      <Checkbox size="small" checked={picked} inputProps={{ 'aria-label': `Select ${name}` }}
-                        onClick={(e) => { e.stopPropagation(); onSelect(slate.shareId, { shift: e.shiftKey }) }} />
+                      <Checkbox size="small" checked={picked} onClick={(e) => { e.stopPropagation(); onSelect(slate.shareId, { shift: e.shiftKey }) }}
+                        slotProps={{
+                          input: { 'aria-label': `Select ${name}` }
+                        }} />
                     )}
                     {type === 'mine' && !phoneView && (
-                      <Checkbox size="small" checked={isSlateChecked(slate.options?.id)} inputProps={{ 'aria-label': `Select ${name}` }}
-                        onChange={e => addSlateToChecked(slate, e.target.checked)} />
+                      <Checkbox size="small" checked={isSlateChecked(slate.options?.id)} onChange={e => addSlateToChecked(slate, e.target.checked)}
+                        slotProps={{
+                          input: { 'aria-label': `Select ${name}` }
+                        }} />
                     )}
                   </Box>
                   {(large || !showDescription) && slate.options?.description && <Typography variant="body2" sx={large ? { color: 'text.secondary' } : undefined}>{slate.options.description}</Typography>}
@@ -579,7 +589,7 @@ export default function DisplaySlates({
                     ))}
                   </Box>
                 </Box>
-              )
+              );
             })}
           </ImageList>
         )}
@@ -592,5 +602,5 @@ export default function DisplaySlates({
       </Box>
       </Box>
     </AppPage>
-  )
+  );
 }

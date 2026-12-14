@@ -21,7 +21,11 @@ export default function PromptTest({ prompt, body, wrap, titles }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [run, setRun] = useState(null)
-  if (!prompt.samples.length) return <Typography variant="body2" color="text.secondary">There are no samples for this part of Slatebox yet.</Typography>
+  if (!prompt.samples.length) return (
+    <Typography variant="body2" sx={{
+      color: "text.secondary"
+    }}>There are no samples for this part of Slatebox yet.</Typography>
+  );
   const go = async () => {
     setBusy(true)
     setError('')
@@ -36,7 +40,9 @@ export default function PromptTest({ prompt, body, wrap, titles }) {
   }
   return (
     <Box data-testid="prompt-test">
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{
+        alignItems: { sm: 'center' }
+      }}>
         <TextField select size="small" label="Sample" value={sample} onChange={(e) => setSample(e.target.value)} sx={{ minWidth: 260 }}>
           {prompt.samples.map((s) => <MenuItem key={s.id} value={s.id}>{s.title}</MenuItem>)}
         </TextField>
@@ -45,17 +51,23 @@ export default function PromptTest({ prompt, body, wrap, titles }) {
         </TextField>
         <Button variant="outlined" onClick={go} disabled={busy}>{busy ? 'Running…' : 'Run test'}</Button>
       </Stack>
-      <Typography variant="caption" color="text.secondary">Sends the text in the editor. Charged to you as an admin test run; the answer is shown, never applied. 30 an hour.</Typography>
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>Sends the text in the editor. Charged to you as an admin test run; the answer is shown, never applied. 30 an hour.</Typography>
       {error && <Alert severity="warning" sx={{ mt: 1 }}>{error}</Alert>}
       {run && (
-        <Box mt={1.5}>
+        <Box sx={{
+          mt: 1.5
+        }}>
           <Alert severity={run.parses.ok ? 'success' : 'error'} sx={{ mb: 1 }} data-testid="prompt-test-verdict">
             {run.parses.ok ? 'The answer is one this part of Slatebox can use.' : `The answer cannot be used: ${run.parses.problem}`}
             {' '}{run.model ? `Model ${run.model}, ` : ''}{run.latencyMs} ms{run.costMicros ? `, about $${(run.costMicros / 1e6).toFixed(4)}` : ''}.
           </Alert>
           <Typography variant="subtitle2">The answer</Typography>
           <Box sx={mono} data-testid="prompt-test-answer">{run.answer.toolCall ? `${run.answer.toolCall.name} ${JSON.stringify(run.answer.toolCall.arguments, null, 2)}` : run.answer.text || '(no text)'}</Box>
-          <Typography variant="subtitle2" mt={1}>What was sent</Typography>
+          <Typography variant="subtitle2" sx={{
+            mt: 1
+          }}>What was sent</Typography>
           {run.rendered.system && (
             <>
               <Typography variant="caption">Instructions</Typography>
@@ -68,9 +80,11 @@ export default function PromptTest({ prompt, body, wrap, titles }) {
               <Box sx={mono}>{contentText(p.content)}</Box>
             </React.Fragment>
           ))}
-          {run.rendered.tools.map((t) => <Typography key={t.name} variant="caption" display="block">Tool {t.name}: {t.description}</Typography>)}
+          {run.rendered.tools.map((t) => <Typography key={t.name} variant="caption" sx={{
+            display: "block"
+          }}>Tool {t.name}: {t.description}</Typography>)}
         </Box>
       )}
     </Box>
-  )
+  );
 }

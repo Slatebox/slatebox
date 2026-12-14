@@ -108,18 +108,25 @@ function SectionHeader({ id, title, intro = null }) {
     <Box sx={{ mb: 0.5 }}>
       {/* tabIndex -1: choosing a section moves focus here, so keyboard and screen-reader users land on it */}
       <Typography variant="h6" component="h2" id={`team-settings-${id}`} tabIndex={-1} sx={{ fontWeight: 750, '&:focus': { outline: 'none' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>{title}</Typography>
-      {intro && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{intro}</Typography>}
+      {intro && <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 0.25
+        }}>{intro}</Typography>}
     </Box>
-  )
+  );
 }
 
 function Fact({ label, value }) {
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 1, borderTop: '1px solid', borderColor: 'divider', '&:first-of-type': { borderTop: 0, pt: 0 } }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{label}</Typography>
       <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right' }}>{value}</Typography>
     </Box>
-  )
+  );
 }
 
 // A row that opens another page: what it is, one line on what is there, and a chevron.
@@ -130,11 +137,13 @@ function LinkRow({ to, title, detail, testId }) {
         '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="body1" sx={{ fontWeight: 650 }}>{title}</Typography>
-        <Typography variant="body2" color="text.secondary">{detail}</Typography>
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{detail}</Typography>
       </Box>
       <ChevronRight aria-hidden sx={{ color: 'text.secondary' }} />
     </Box>
-  )
+  );
 }
 
 function TeamName({ org = null, admin, noun }) {
@@ -165,17 +174,21 @@ function TeamName({ org = null, admin, noun }) {
         <TextField id="orgName" name="orgName" label="Name" size="small" fullWidth value={name} disabled={!admin}
           onChange={(e) => { setName(e.target.value); setNote(null) }}
           error={changed && Boolean(problem)} helperText={changed && problem ? problem : `Shown to everyone in the ${noun}, in invitations and emails.`}
-          inputProps={{ maxLength: TEAM_NAME_MAX + 1, 'data-testid': 'team-name-input' }} />
+          slotProps={{
+            htmlInput: { maxLength: TEAM_NAME_MAX + 1, 'data-testid': 'team-name-input' }
+          }} />
         {admin && (
           <Button type="submit" variant="contained" disableElevation disabled={busy || !changed || Boolean(problem)} sx={{ flexShrink: 0, minHeight: 40 }}>
             Save
           </Button>
         )}
       </Box>
-      {!admin && <Typography variant="body2" color="text.secondary">Only {noun} admins can change the name.</Typography>}
+      {!admin && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Only {noun} admins can change the name.</Typography>}
       {note && <Typography role="status" variant="body2" color={note.severity === 'error' ? 'error' : 'success.main'}>{note.text}</Typography>}
     </Card>
-  )
+  );
 }
 
 function DeleteTeam({ org = null, owner, implications = null, failed = false, onRetry, noun, people }) {
@@ -206,7 +219,9 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
   }
   return (
     <Card danger title={`Delete this ${noun}`} icon={WarningAmberOutlined} data-testid="danger-zone" data-delete-state={plan.state}>
-      {plan.state === 'loading' && <Typography variant="body2" color="text.secondary">Checking who and what is still in the {noun}…</Typography>}
+      {plan.state === 'loading' && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Checking who and what is still in the {noun}…</Typography>}
       {plan.state === 'failed' && (
         <Alert severity="warning" action={<Button color="inherit" size="small" onClick={onRetry}>Try again</Button>}>
           We could not check who and what is still in the {noun}, so it cannot be deleted right now.
@@ -225,7 +240,9 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
       )}
       {/* a form, so Enter deletes too, but only once the name is typed (remove checks it) */}
       <Dialog open={open} onClose={close} maxWidth="sm" fullWidth aria-labelledby="delete-team-title" aria-describedby="delete-team-body"
-        PaperProps={{ component: 'form', onSubmit: remove, noValidate: true }}>
+        slotProps={{
+          paper: { component: 'form', onSubmit: remove, noValidate: true }
+        }}>
         <DialogTitle id="delete-team-title">Delete {teamName} and your account?</DialogTitle>
         <DialogContent id="delete-team-body">
           {plan.state === 'ready' && (
@@ -239,11 +256,18 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
                 <Box>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>Before anything is removed</Typography>
                   <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{plan.first.map((l) => <Typography component="li" variant="body2" key={l}>{l}</Typography>)}</Box>
-                  {plan.safety && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{plan.safety}</Typography>}
+                  {plan.safety && <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mt: 0.5
+                    }}>{plan.safety}</Typography>}
                 </Box>
               )}
               <TextField autoFocus fullWidth size="small" label={`Type the ${noun} name, ${teamName}, to confirm`} value={typed}
-                onChange={(e) => setTyped(e.target.value)} autoComplete="off" inputProps={{ 'data-testid': 'delete-team-typed', spellCheck: false }} />
+                onChange={(e) => setTyped(e.target.value)} autoComplete="off" slotProps={{
+                htmlInput: { 'data-testid': 'delete-team-typed', spellCheck: false }
+              }} />
               {error && <Alert severity="error">{error}</Alert>}
             </Box>
           )}
@@ -256,7 +280,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
         </DialogActions>
       </Dialog>
     </Card>
-  )
+  );
 }
 
 function TeamAI({ noun }) {
@@ -269,13 +293,17 @@ function TeamAI({ noun }) {
   }, [])
   let body
   if (error) body = <Alert severity="warning">{error}</Alert>
-  else if (!settings) body = <Typography variant="body2" color="text.secondary">Reading the {noun}&apos;s AI…</Typography>
+  else if (!settings) body = <Typography variant="body2" sx={{
+    color: "text.secondary"
+  }}>Reading the {noun}&apos;s AI…</Typography>
   else if (!settings.team) {
     body = <Typography variant="body2">This server uses the AI its administrator set up. Own AI providers are turned off, so the {noun} cannot connect its own.</Typography>
   } else {
     body = (
       <>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {settings.hosted
             ? `Use the ${noun}'s own key: connections the ${noun} adds here are used by every member who has not chosen their own. It is optional and free to use, and requests on the ${noun}'s key spend no Slatebox credits. A member's own choice wins, then the ${noun}'s, then Slatebox's models.`
             : `Agent features run on the models this server's administrator set up, or on the ${noun}'s own: connections the ${noun} adds here are used by every member who has not chosen their own. A member's own choice wins, then the ${noun}'s, then this server's.`}
@@ -480,7 +508,9 @@ export default function TeamSettings() {
             <Typography variant="body2">
               Each slate&apos;s owner chooses who may bring outside agents onto it: its editors, only the owner, or no one. They change it from the slate&apos;s <b>+ Invite agent</b>.
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Agents and Google accounts are connected by each person, once, on Integrations. Connections shared by the whole {noun} are not available yet.
             </Typography>
             <LinkRow to="/integrations" testId="link-integrations" title="Integrations" detail="Your connected agents and Google account." />
@@ -536,9 +566,11 @@ export default function TeamSettings() {
         {holding ? <Box /> : nav}
         <Box sx={{ display: 'grid', gap: 2, alignContent: 'start', minWidth: 0 }} data-team-settings-panel={active || ''}
           role="region" aria-labelledby={active ? `team-settings-${active}` : undefined}>
-          {holding ? <Typography variant="body2" color="text.secondary" data-team-settings-holding="">Opening…</Typography> : panel}
+          {holding ? <Typography variant="body2" data-team-settings-holding="" sx={{
+            color: "text.secondary"
+          }}>Opening…</Typography> : panel}
         </Box>
       </Box>
     </AppPage>
-  )
+  );
 }

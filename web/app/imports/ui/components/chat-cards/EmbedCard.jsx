@@ -34,15 +34,24 @@ export default function EmbedCard({ shareId, preset = null }) {
   return (
     <Box data-chat-card="embed" data-state={state?.kind || 'loading'} sx={{ maxWidth: 400 }}>
       <ExportCard title="Embed" description="The live slate, read-only, in a web page, wiki or doc.">
-        {!state && <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><CircularProgress size={14} /> Getting the code…</Typography>}
+        {!state && <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            display: 'flex',
+            gap: 1,
+            alignItems: 'center'
+          }}><CircularProgress size={14} /> Getting the code…</Typography>}
         {state?.kind === 'code' && (
           <>
             <Box component="pre" data-embed-code="" sx={{ m: 0, p: 1, maxHeight: 140, overflow: 'auto', borderRadius: 1, bgcolor: 'action.hover', typography: 'caption', fontFamily: 'monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{state.html}</Box>
             <Box><Button variant="contained" size="small" onClick={copy} data-embed-copy="">{copied ? 'Copied' : 'Copy'}</Button></Box>
           </>
         )}
-        {state?.kind === 'refused' && <Typography variant="body2" role="note" color="warning.main" data-embed-warning={state.reason}>{state.message}</Typography>}
+        {state?.kind === 'refused' && <Typography variant="body2" role="note" data-embed-warning={state.reason} sx={{
+          color: "warning.main"
+        }}>{state.message}</Typography>}
       </ExportCard>
     </Box>
-  )
+  );
 }

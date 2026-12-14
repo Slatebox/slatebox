@@ -92,7 +92,9 @@ function FactRow({ fact, error = '', onSave, onHide, onRemove }) {
       <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
         <Typography sx={{ overflowWrap: 'anywhere' }} color={fact.hidden ? 'text.secondary' : 'text.primary'}>
           {fact.text}
-          {fact.hidden && <Typography component="span" variant="body2" color="text.secondary">{' (hidden, not used)'}</Typography>}
+          {fact.hidden && <Typography component="span" variant="body2" sx={{
+            color: "text.secondary"
+          }}>{' (hidden, not used)'}</Typography>}
         </Typography>
         <FinePrint>{sourceLine(fact.source)}</FinePrint>
       </Box>
@@ -101,7 +103,7 @@ function FactRow({ fact, error = '', onSave, onHide, onRemove }) {
       <Button size="small" color="error" onClick={() => onRemove(fact)} aria-label={`Remove: ${fact.text}`}>Remove</Button>
       {said}
     </Box>
-  )
+  );
 }
 
 export default function AboutYou() {

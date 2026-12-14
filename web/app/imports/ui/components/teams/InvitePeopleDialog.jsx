@@ -84,7 +84,12 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
           <IconButton aria-label="Close" onClick={onClose} disabled={sending} sx={{ position: 'absolute', right: 12, top: 12 }}><CloseIcon /></IconButton>
         </DialogTitle>
         <DialogContent sx={{ flex: 1 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Each person gets an email to join. They show as invited until they accept.
           </Typography>
           {!mayEmail && <VerifyEmailPanel lead={VERIFY_WORDS.invite} sx={{ mb: 2 }} />}
@@ -112,17 +117,27 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
                   <Box sx={{ display: 'flex', gap: 1, flexDirection: { xs: 'column', sm: 'row' } }}>
                     <TextField size="small" fullWidth required label="First name" value={person.firstName}
                       error={Boolean(error) && !person.firstName.trim()} onChange={(e) => edit(person.email, 'firstName', e.target.value)}
-                      inputProps={{ 'aria-label': `First name for ${person.email}` }} />
+                      slotProps={{
+                        htmlInput: { 'aria-label': `First name for ${person.email}` }
+                      }} />
                     <TextField size="small" fullWidth required label="Last name" value={person.lastName}
                       error={Boolean(error) && !person.lastName.trim()} onChange={(e) => edit(person.email, 'lastName', e.target.value)}
-                      inputProps={{ 'aria-label': `Last name for ${person.email}` }} />
+                      slotProps={{
+                        htmlInput: { 'aria-label': `Last name for ${person.email}` }
+                      }} />
                   </Box>
                 </Box>
               ))}
             </Box>
           )}
           {count > 0 && !error && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }} data-team-invite-review="">Check the names, then send.</Typography>
+            <Typography
+              variant="body2"
+              data-team-invite-review=""
+              sx={{
+                color: "text.secondary",
+                mt: 1.5
+              }}>Check the names, then send.</Typography>
           )}
           {error && <Typography role="alert" color="error" variant="body2" sx={{ mt: 1.5 }}>{error}</Typography>}
         </DialogContent>
@@ -134,5 +149,5 @@ export default function InvitePeopleDialog({ teamName, taken, own, onClose, onSe
         </DialogActions>
       </Box>
     </Dialog>
-  )
+  );
 }

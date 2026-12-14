@@ -50,7 +50,12 @@ export function ChangeEmailDialog({ member, onClose, say }) {
       <Box component="form" onSubmit={save} noValidate>
         <DialogTitle id="team-email-title">Change {displayName(member)}&apos;s email</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             We send a new invitation to sign in to the new address. The old address stops working for sign-in.
           </Typography>
           {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
@@ -63,7 +68,7 @@ export function ChangeEmailDialog({ member, onClose, say }) {
         </DialogActions>
       </Box>
     </Dialog>
-  )
+  );
 }
 
 export function RemoveMemberDialog({ member, teamName, onClose, say }) {
@@ -142,7 +147,12 @@ export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, o
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" fullScreen={fullScreen} aria-labelledby="team-advanced-title" data-team-advanced={member._id}>
       <DialogTitle id="team-advanced-title" sx={{ pb: 0.5 }}>Advanced permissions</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 1.5
+          }}>
           {displayName(member)} is {role.id === 'admin' ? 'an' : 'a'} <b>{role.label}</b>. Turn single permissions on or off; the role follows.
           {isAdmin && ' An admin has every permission.'}
         </Typography>
@@ -156,12 +166,16 @@ export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, o
               <Box component="li" key={claim._id} sx={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 2, py: 1, '& + &': { borderTop: '1px solid', borderColor: 'divider' } }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography id={id} sx={{ fontWeight: 600 }}>{words.label}</Typography>
-                  <Typography variant="body2" color="text.secondary">{included ? 'Included with Admin.' : words.description}</Typography>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>{included ? 'Included with Admin.' : words.description}</Typography>
                 </Box>
                 <Switch checked={held || included} disabled={!canEdit || included || claim._id === SERVER_ADMIN || busy !== null}
-                  onChange={(e) => toggle(claim, e.target.checked)} inputProps={{ 'aria-labelledby': id }} />
+                  onChange={(e) => toggle(claim, e.target.checked)} slotProps={{
+                  input: { 'aria-labelledby': id }
+                }} />
               </Box>
-            )
+            );
           })}
         </Box>
       </DialogContent>
@@ -169,5 +183,5 @@ export function AdvancedPermissionsDialog({ member, claims, claimIds, canEdit, o
         <Button variant="contained" onClick={onClose}>Done</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

@@ -84,10 +84,20 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
     >
       <Box ref={host} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', '& svg': { display: 'block' } }} />
       {state !== 'drawn' && (
-        <Typography variant="caption" color="text.secondary" sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', px: 2, textAlign: 'center' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            position: 'absolute',
+            inset: 0,
+            display: 'grid',
+            placeItems: 'center',
+            px: 2,
+            textAlign: 'center'
+          }}>
           {state === 'failed' ? 'The picture could not be drawn.' : state === 'empty' ? 'Nothing to show yet.' : 'Drawing…'}
         </Typography>
       )}
     </Box>
-  )
+  );
 }

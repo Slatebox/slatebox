@@ -146,9 +146,11 @@ export default function DeviceSignIn() {
             label="Code"
             value={code}
             onChange={(event) => setCode(event.target.value.toUpperCase())}
-            inputProps={{ 'data-testid': 'device-code', autoCapitalize: 'characters', autoComplete: 'off', spellCheck: false, maxLength: 12 }}
             placeholder="WDJB-MJHT"
             autoFocus
+            slotProps={{
+              htmlInput: { 'data-testid': 'device-code', autoCapitalize: 'characters', autoComplete: 'off', spellCheck: false, maxLength: 12 }
+            }}
           />
           {error && <Alert severity="error">{error}</Alert>}
           <AccountActions>

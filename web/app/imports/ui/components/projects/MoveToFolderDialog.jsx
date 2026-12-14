@@ -74,7 +74,11 @@ export default function MoveToFolderDialog({ open, drive, folders, what, userId,
               <ListItemText primary={q && row.path ? row.path : row.label} secondary={row.disabled ? row.reason : null} />
             </ListItemButton>
           ))}
-          {!rows.length && <Typography sx={{ p: 2 }} color="text.secondary">No folder matches “{q}”.</Typography>}
+          {!rows.length && <Typography
+            sx={{
+              color: "text.secondary",
+              p: 2
+            }}>No folder matches “{q}”.</Typography>}
         </List>
         {naming && (
           <Box component="form" onSubmit={(e) => { e.preventDefault(); makeAndGo() }} sx={{ display: 'flex', gap: 1, p: 2 }}>
@@ -93,5 +97,5 @@ export default function MoveToFolderDialog({ open, drive, folders, what, userId,
         </Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

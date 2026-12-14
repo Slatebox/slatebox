@@ -437,7 +437,9 @@ export default function Register({ user = null }) {
             '& .MuiButton-root': { minHeight: 44 },
           }}
         >
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <MarkEmailUnreadOutlinedIcon color="primary" fontSize="small" aria-hidden="true" />
             <Typography component="h2" variant="subtitle1" id="account-claim-title" sx={{ fontWeight: 700, flex: 1 }}>
               {copy.heading}
@@ -446,7 +448,9 @@ export default function Register({ user = null }) {
               <CloseIcon fontSize="small" />
             </IconButton>
           </Stack>
-          <Typography variant="body2" color="text.secondary" data-verify-address={emailAddress}>
+          <Typography variant="body2" data-verify-address={emailAddress} sx={{
+            color: "text.secondary"
+          }}>
             {verifyLede}
           </Typography>
           <Box component="form" onSubmit={invokeRegistration} noValidate sx={{ mt: 1.5 }}>
@@ -469,7 +473,9 @@ export default function Register({ user = null }) {
                 sx={{ mb: 1.5 }}
               />
             )}
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Button type="submit" variant="contained" color="primary" disabled={verifyDisabled} sx={{ flex: 1 }}>
                 {isSubmitting ? <CircularProgress size={22} color="inherit" /> : actionLabel}
               </Button>
@@ -480,14 +486,21 @@ export default function Register({ user = null }) {
               )}
             </Stack>
             {!isVerified && emailSent && (
-              <Typography variant="caption" color="text.secondary" role="status" sx={{ display: 'block', mt: 1 }}>
+              <Typography
+                variant="caption"
+                role="status"
+                sx={{
+                  color: "text.secondary",
+                  display: 'block',
+                  mt: 1
+                }}>
                 Check your inbox. This closes after verification.
               </Typography>
             )}
           </Box>
         </Paper>
       </Slide>
-    )
+    );
   }
 
   return (
@@ -528,13 +541,16 @@ export default function Register({ user = null }) {
       <Container component="main" maxWidth="sm">
         {!accountTypeReady ? (
           <Stack
-            alignItems="center"
-            justifyContent="center"
             spacing={2}
-            sx={{ minHeight: '60vh' }}
-          >
+            sx={{
+              alignItems: "center",
+              justifyContent: "center",
+              minHeight: '60vh'
+            }}>
             <CircularProgress color="primary" />
-            <Typography color="text.secondary">
+            <Typography sx={{
+              color: "text.secondary"
+            }}>
               Preparing your workspace…
             </Typography>
           </Stack>
@@ -566,15 +582,21 @@ export default function Register({ user = null }) {
             >
               {copy.heading}
             </Typography>
-            <Typography color="text.secondary" sx={{ maxWidth: 520 }}>
+            <Typography
+              sx={{
+                color: "text.secondary",
+                maxWidth: 520
+              }}>
               {isAnon ? copy.lede : verifyLede}
             </Typography>
             {getRegistrationDetails.registrationMessage && (
               <Typography
                 variant="body2"
-                color="primary.main"
-                sx={{ mt: 2.5, fontWeight: 600 }}
-              >
+                sx={{
+                  color: "primary.main",
+                  mt: 2.5,
+                  fontWeight: 600
+                }}>
                 {getRegistrationDetails.registrationMessage}
               </Typography>
             )}
@@ -652,9 +674,10 @@ export default function Register({ user = null }) {
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={1.5}
-                alignItems={{ xs: 'stretch', sm: 'center' }}
-                sx={{ mt: 4 }}
-              >
+                sx={{
+                  alignItems: { xs: 'stretch', sm: 'center' },
+                  mt: 4
+                }}>
                 <Button
                   type="submit"
                   variant="contained"
@@ -684,12 +707,15 @@ export default function Register({ user = null }) {
               {!isAnon && !isVerified && emailSent && (
                 <Stack
                   direction="row"
-                  alignItems="center"
                   spacing={2}
-                  sx={{ mt: 3 }}
-                >
+                  sx={{
+                    alignItems: "center",
+                    mt: 3
+                  }}>
                   <CircularProgress size={20} color="secondary" />
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Check your inbox. This window will close after verification.
                   </Typography>
                 </Stack>
@@ -699,6 +725,6 @@ export default function Register({ user = null }) {
         )}
       </Container>
     </Dialog>
-  )
+  );
 }
 

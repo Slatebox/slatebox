@@ -247,7 +247,9 @@ export default function BuildBar({ slate = null }) {
   </Box>
 
   const detailsSheet = folds && <Drawer anchor="bottom" open={details} onClose={() => setDetails(false)} sx={{ zIndex: 1300 }}
-    PaperProps={{ 'aria-label': 'Builder', 'data-build-details': '', sx: { borderRadius: '16px 16px 0 0', px: 3, pt: 2.5, pb: 'max(20px, env(safe-area-inset-bottom))', maxHeight: '80dvh' } }}>
+    slotProps={{
+      paper: { 'aria-label': 'Builder', 'data-build-details': '', sx: { borderRadius: '16px 16px 0 0', px: 3, pt: 2.5, pb: 'max(20px, env(safe-area-inset-bottom))', maxHeight: '80dvh' } }
+    }}>
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
       <Dot />
       <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18, flex: '1 1 auto' }}>{words.heading}</Typography>

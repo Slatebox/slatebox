@@ -40,7 +40,9 @@ export function ColorChoice({ value = null, palette, onChange, label, allowAuto 
       </ButtonBase>
       <Popover open={Boolean(anchor)} anchorEl={anchor} onClose={() => setAnchor(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}>
         <Box sx={{ p: 1.5, display: 'grid', gap: 1, maxWidth: 280 }}>
-          <Typography variant="caption" color="text.secondary">{label}</Typography>
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{label}</Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
             {swatches.map((s) => (
               <ButtonBase key={s.value} onClick={() => pick(s.value)} aria-label={s.name} title={s.name}
@@ -55,7 +57,7 @@ export function ColorChoice({ value = null, palette, onChange, label, allowAuto 
         </Box>
       </Popover>
     </>
-  )
+  );
 }
 
 function FontField({ label, family, size, isSet, onFamily, onSize, sample, disabled, id, unsetHint, setHint = null }) {
@@ -67,11 +69,19 @@ function FontField({ label, family, size, isSet, onFamily, onSize, sample, disab
       <Label hint={isSet ? setHint : unsetHint}>{label}</Label>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField select size="small" value={info.family} disabled={disabled} onChange={(e) => onFamily(e.target.value)}
-          SelectProps={{ inputProps: { 'aria-label': `${label} font` }, renderValue: (v) => <Box component="span" sx={{ fontFamily: `"${v}"` }}>{v}</Box> }} sx={{ minWidth: 200, flex: '1 1 200px' }}>
+          sx={{ minWidth: 200, flex: '1 1 200px' }} slotProps={{
+          select: { inputProps: { 'aria-label': `${label} font` }, renderValue: (v) => <Box component="span" sx={{ fontFamily: `"${v}"` }}>{v}</Box> }
+        }}>
           {options.map((f) => (
             <MenuItem key={f.family} value={f.family} sx={{ fontFamily: `"${f.family}"`, display: 'flex', gap: 1 }}>
               <span>{f.label === f.family ? f.family : `${f.family}`}</span>
-              <Typography component="span" variant="caption" color="text.secondary" sx={{ fontFamily: 'inherit' }}>
+              <Typography
+                component="span"
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  fontFamily: 'inherit'
+                }}>
                 {f.source === 'served' ? f.label : f.source === 'system' ? 'on every computer' : 'not available on slates'}
               </Typography>
             </MenuItem>
@@ -81,9 +91,19 @@ function FontField({ label, family, size, isSet, onFamily, onSize, sample, disab
           onChange={(_e, v) => v && onSize(v)}>
           {SIZE_CHOICES.map((s) => <ToggleButton key={s.key} value={s.size} aria-label={`${s.name}, ${s.size} pixels`} sx={{ px: 1.25 }}>{s.key}</ToggleButton>)}
         </ToggleButtonGroup>
-        <TextField size="small" type="number" value={size} disabled={disabled} onChange={(e) => { const n = fontSize(e.target.value); if (n) onSize(n) }}
-          inputProps={{ min: MIN_FONT_SIZE, max: MAX_FONT_SIZE, 'aria-label': `${label} size in pixels` }} sx={{ width: 92 }}
-          InputProps={{ endAdornment: <Typography variant="caption" color="text.secondary">px</Typography> }} />
+        <TextField
+          size="small"
+          type="number"
+          value={size}
+          disabled={disabled}
+          onChange={(e) => { const n = fontSize(e.target.value); if (n) onSize(n) }}
+          sx={{ width: 92 }}
+          slotProps={{
+            input: { endAdornment: <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>px</Typography> },
+            htmlInput: { min: MIN_FONT_SIZE, max: MAX_FONT_SIZE, 'aria-label': `${label} size in pixels` }
+          }} />
       </Box>
       {info.source === 'missing' && (
         <Typography variant="caption" color="error" component="div" role="note">
@@ -94,7 +114,7 @@ function FontField({ label, family, size, isSet, onFamily, onSize, sample, disab
         {sample}
       </Box>
     </Box>
-  )
+  );
 }
 
 /** A small group heading inside the style card. */
@@ -177,7 +197,14 @@ export default function StyleSection({ preset, style, palette, onChange, disable
       </Group>
       <Group id="ai-notes" title="Notes under headings (Ask Slatebox only)">
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <Typography variant="body2" color="text.secondary" sx={{ flex: 1, minWidth: 180 }} data-ai-notes-summary="">{aiSummary}</Typography>
+          <Typography
+            variant="body2"
+            data-ai-notes-summary=""
+            sx={{
+              color: "text.secondary",
+              flex: 1,
+              minWidth: 180
+            }}>{aiSummary}</Typography>
           <Button size="small" onClick={() => setAiNotesOpen((o) => !o)} aria-expanded={aiNotesOpen} aria-controls="brand-ai-notes" data-ai-notes-toggle=""
             endIcon={<ExpandMoreIcon sx={{ transform: aiNotesOpen ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />}>
             {aiNotesOpen ? 'Hide' : disabled ? 'Show' : 'Edit'}
@@ -204,7 +231,9 @@ export default function StyleSection({ preset, style, palette, onChange, disable
               <ToggleButton value="gradient">Soft gradient</ToggleButton>
             </ToggleButtonGroup>
             {kind !== 'none' && <ColorChoice label="Background color" value={bgHex} palette={palette} disabled={disabled || shading} onChange={(v) => setBackground(kind, v)} testId="background" />}
-            {shading && <Typography variant="caption" color="text.secondary">Making the gradient…</Typography>}
+            {shading && <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Making the gradient…</Typography>}
           </Box>
         </Box>
         <Box sx={{ display: 'grid', gap: 1 }}>
@@ -219,5 +248,5 @@ export default function StyleSection({ preset, style, palette, onChange, disable
         </Box>
       </Group>
     </Box>
-  )
+  );
 }

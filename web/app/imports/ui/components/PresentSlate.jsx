@@ -14,7 +14,7 @@ import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
 import SvgIcon from '@mui/material/SvgIcon'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import PublishIcon from '@mui/icons-material/Publish'
 import SettingsIcon from '@mui/icons-material/Settings'
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh'
@@ -1395,7 +1395,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         </IconButton>
       </Box>
       <Typography variant="subtitle2">Audience for version {currentVersion}: {audience}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>
         Publishing lets anyone with the presentation link or an embed view this version.
         Your canvas sharing settings stay the same.
       </Typography>
@@ -1419,7 +1424,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           label={
             <Box>
               <Typography>Make presentation public</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Mark the published version as public. Leave off for an unlisted link.
               </Typography>
             </Box>
@@ -1438,7 +1445,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           label={
             <Box>
               <Typography>Show Scene Boundaries</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 View scene boundaries for editing (never shown when published)
               </Typography>
             </Box>
@@ -1461,7 +1470,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           label={
             <Box>
               <Typography>Show narratives in scenes</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Show the flyout narratives during presentations
               </Typography>
             </Box>
@@ -1486,7 +1497,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           label={
             <Box>
               <Typography>Autoplay on load</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Immediately starts the presentation on load and hides the
                 control menu
               </Typography>
@@ -1512,7 +1525,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           label={
             <Box>
               <Typography>Embedded mode</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Hides the top step (1/10, etc) menu during autoplay
               </Typography>
             </Box>
@@ -1546,7 +1561,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                 Play On Hover{' '}
                 <i style={{ fontSize: '0.8rem' }}>(embedded only)</i>
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Play the presentation when hovering, pause when exiting
               </Typography>
             </Box>
@@ -1560,7 +1577,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       {authoring && (
         <Box data-testid="present-library" sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider', display: 'grid', gap: 1 }}>
           <Typography variant="subtitle2">Library</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Publish this presentation as it is now, for anyone to copy and make their own after a review.
           </Typography>
           <PublishStatus kind="presentation" shareId={slate?.shareId} guest={Boolean(Meteor.user()?.isAnonymous)}
@@ -2131,7 +2150,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               <CloseIcon />
             </IconButton>
           </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Adjust this presentation with AI prompts.
           </Typography>
         </Box>
@@ -2199,5 +2223,5 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
 
       {viewpointSettingsPopover}
     </>
-  )
+  );
 }

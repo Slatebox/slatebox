@@ -17,10 +17,15 @@ export default function ImportedFrom({ imported, sx }) {
   if (!imported?.format) return null
   const original = httpsOnly(imported.sourceUrl)
   return (
-    <Typography variant="body2" color="text.secondary" data-imported-from={imported.format} sx={sx}>
+    <Typography
+      variant="body2"
+      data-imported-from={imported.format}
+      sx={[{
+        color: "text.secondary"
+      }, ...(Array.isArray(sx) ? sx : [sx])]}>
       {original ? (
         <>Imported from {imported.format} · <Link href={original} target="_blank" rel="noopener noreferrer" data-imported-original="">Open original</Link></>
       ) : imported.fileName ? `Imported from the ${imported.format} file ${imported.fileName}.` : `Imported from ${imported.format}.`}
     </Typography>
-  )
+  );
 }

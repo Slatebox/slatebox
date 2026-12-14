@@ -47,11 +47,19 @@ export default function JoinRequestsCard({ orgId, cardSx, say }) {
     <Box component="section" aria-labelledby="team-requests-title" data-team-join-requests="" sx={cardSx}>
       <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: { xs: 1.75, sm: 2 }, pt: 1.75, pb: 1.25 }}>
         <Typography id="team-requests-title" variant="h6" component="h2" sx={{ fontWeight: 700, flex: 1, fontSize: 18 }}>Requests to join</Typography>
-        <FormControlLabel control={<Switch checked={state.open} onChange={(e) => setOpen(e.target.checked)} inputProps={{ 'data-team-join-open': '' }} />}
+        <FormControlLabel control={<Switch checked={state.open} onChange={(e) => setOpen(e.target.checked)} slotProps={{
+          input: { 'data-team-join-open': '' }
+        }} />}
           label="People can ask to join" />
       </Box>
       {state.requests.length === 0 && (
-        <Typography variant="body2" color="text.secondary" sx={{ px: 2, pb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            px: 2,
+            pb: 2
+          }}>
           {state.open ? 'No one is waiting. People who open your architecture from GitHub can ask to join here.' : 'Asking to join is off: people join only when you invite them.'}
         </Typography>
       )}
@@ -61,7 +69,9 @@ export default function JoinRequestsCard({ orgId, cardSx, say }) {
             sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 2, py: 1.25, borderTop: '1px solid', borderColor: 'divider' }}>
             <Box sx={{ flex: 1, minWidth: 200 }}>
               <Typography sx={{ fontWeight: 650 }}>{row.name || row.email}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {[row.name ? row.email : null, row.emailVerified ? null : 'email not confirmed', row.via ? `from the architecture of ${row.via}` : null, new Date(row.createdAt).toLocaleDateString()].filter(Boolean).join(' · ')}
               </Typography>
               {row.note && <Typography variant="body2">{row.note}</Typography>}
@@ -72,5 +82,5 @@ export default function JoinRequestsCard({ orgId, cardSx, say }) {
         ))}
       </Box>
     </Box>
-  )
+  );
 }

@@ -506,7 +506,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth fullScreen={phone} aria-labelledby="invite-agent-title" data-invite-agent=""
-      PaperProps={{ sx: (t) => ({ bgcolor: '#f6f5ed', backgroundImage: 'none', ...(!phone && { borderRadius: '20px' }), ...t.applyStyles('dark', { bgcolor: '#17251f' }) }) }}>
+      slotProps={{
+        paper: { sx: (t) => ({ bgcolor: '#f6f5ed', backgroundImage: 'none', ...(!phone && { borderRadius: '20px' }), ...t.applyStyles('dark', { bgcolor: '#17251f' }) }) }
+      }}>
       <Box sx={(t) => ({
         display: 'flex', alignItems: 'center', gap: 1.5, px: { xs: 2, sm: 3 }, pt: { xs: 2, sm: 2.5 }, pb: 2,
         background: 'linear-gradient(180deg, #fffef8 0%, #f6f5ed 100%)', borderBottom: '1px solid #e3e5d8',
@@ -523,7 +525,14 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
             <DialogTitle id="invite-agent-title" sx={{ p: 0, fontSize: { xs: 17, sm: 19 }, fontWeight: 750, lineHeight: 1.3, letterSpacing: '-0.01em' }}>
               {upgrade ? `Let ${upgrade.name} make changes too` : integrationMode ? 'Connect an integration' : `Invite an agent to “${slateName || 'this slate'}”`}
             </DialogTitle>
-            {subtitle && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, overflowWrap: 'anywhere' }} data-invite-subtitle="">{subtitle}</Typography>}
+            {subtitle && <Typography
+              variant="body2"
+              data-invite-subtitle=""
+              sx={{
+                color: "text.secondary",
+                mt: 0.25,
+                overflowWrap: 'anywhere'
+              }}>{subtitle}</Typography>}
           </Box>
           {/* The slate owner's choice of who may bring outside agents here: a small control in the
               header's corner (under the title when the dialog is narrow), only for whoever may change it.
@@ -532,11 +541,17 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
           {step === 'choose' && !upgrade && setting?.canChange && (
             <Box sx={{ flex: '0 1 auto', minWidth: 0, maxWidth: '100%', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: 0.5 }} data-invite-outside-agents="">
               <Typography component="span" id="invite-outside-agents-label" sx={(t) => ({ fontSize: 13, fontWeight: 650, color: '#3b6a50', whiteSpace: 'nowrap', ...t.applyStyles('dark', { color: '#bed7b5' }) })}>Who can add agents</Typography>
-              <TextField select size="small" value={setting.outsideAgents} title="Who can bring outside agents onto this slate"
-                SelectProps={{ labelId: 'invite-outside-agents-label' }}
-                inputProps={{ 'data-invite-outside-agents-select': '' }}
+              <TextField
+                select
+                size="small"
+                value={setting.outsideAgents}
+                title="Who can bring outside agents onto this slate"
                 sx={{ minWidth: 0, maxWidth: '100%', '& .MuiInputBase-root': { fontSize: 13.5, bgcolor: 'background.paper' }, '& .MuiSelect-select': { py: 0.625, pl: 1.25 } }}
-                onChange={(e) => Meteor.callAsync('integrations.setSlateSetting', { shareId, outsideAgents: e.target.value }).then((answer) => live.current && setSetting(answer)).catch((err) => setError(errorText(err)))}>
+                onChange={(e) => Meteor.callAsync('integrations.setSlateSetting', { shareId, outsideAgents: e.target.value }).then((answer) => live.current && setSetting(answer)).catch((err) => setError(errorText(err)))}
+                slotProps={{
+                  htmlInput: { 'data-invite-outside-agents-select': '' },
+                  select: { labelId: 'invite-outside-agents-label' }
+                }}>
                 <MenuItem value="editors">Anyone who can edit</MenuItem>
                 <MenuItem value="owner">Only me</MenuItem>
                 <MenuItem value="off">No one</MenuItem>
@@ -590,7 +605,13 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
             )}
             {tab === 'existing' && (
               <Box role="tabpanel" id="connect-panel-existing" aria-labelledby="connect-tab-existing" data-invite-panel="existing" sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5 }} data-invite-tab-line="existing">{CONNECT_TABS.find((t) => t.id === 'existing').line}</Typography>
+                <Typography
+                  variant="body2"
+                  data-invite-tab-line="existing"
+                  sx={{
+                    color: "text.secondary",
+                    lineHeight: 1.5
+                  }}>{CONNECT_TABS.find((t) => t.id === 'existing').line}</Typography>
                 {!integrationMode && integrations.length > 0 && (
                   <Box sx={(t) => ({ ...section(t), display: 'grid', gap: 1 })} data-invite-integrations="">
                     <Typography component="div" sx={heading}>Your integrations</Typography>
@@ -604,12 +625,16 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                             <b>{integration.name}</b> · {integration.host}{blocked ? ` · ${STATUS_WORDS[integration.status] || integration.status}` : ''}
                           </Typography>
                           {here
-                            ? <Typography variant="caption" color="text.secondary">✓ On this slate</Typography>
+                            ? <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>✓ On this slate</Typography>
                             : <Button size="small" variant="outlined" disabled={blocked || step === 'inviting'} data-invite-integration-go="" onClick={() => inviteIntegration(integration)}>Invite to this slate</Button>}
                         </Box>
-                      )
+                      );
                     })}
-                    <Typography variant="caption" color="text.secondary" component="div">No new sign-in. It sees only what you ask, unless you change that on its chip. <Link to="/integrations">Manage integrations</Link></Typography>
+                    <Typography variant="caption" component="div" sx={{
+                      color: "text.secondary"
+                    }}>No new sign-in. It sees only what you ask, unless you change that on its chip. <Link to="/integrations">Manage integrations</Link></Typography>
                   </Box>
                 )}
                 {(gallery.cards || []).length > FILTER_FROM && (
@@ -630,7 +655,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                       })}
                     </Box>
                     <TextField size="small" type="search" placeholder="Search agents" value={filter.query} onChange={(e) => setFilter({ ...filter, query: e.target.value })}
-                      sx={{ width: { xs: '100%', sm: 200 }, flexShrink: 0 }} inputProps={{ 'aria-label': 'Search agents', 'data-gallery-search': '', maxLength: 80 }} />
+                      sx={{ width: { xs: '100%', sm: 200 }, flexShrink: 0 }} slotProps={{
+                      htmlInput: { 'aria-label': 'Search agents', 'data-gallery-search': '', maxLength: 80 }
+                    }} />
                   </Box>
                 )}
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(auto-fill, minmax(200px, 1fr))' }, gap: 1.5 }}>
@@ -641,7 +668,14 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                     </Box>
                   )}
                   {gallery.cards && !shownCards.length && !shownNotSetUp.length && (
-                    <Typography variant="body2" color="text.secondary" data-gallery-none="" sx={{ gridColumn: '1 / -1', py: 1 }}>None of the agents here match. Any MCP server works: <Button size="small" onClick={() => setTab('custom')} data-gallery-none-custom="" sx={{ p: 0, minWidth: 0, verticalAlign: 'baseline', textTransform: 'none', fontSize: 'inherit' }}>paste its address under Custom</Button>.</Typography>
+                    <Typography
+                      variant="body2"
+                      data-gallery-none=""
+                      sx={{
+                        color: "text.secondary",
+                        gridColumn: '1 / -1',
+                        py: 1
+                      }}>None of the agents here match. Any MCP server works: <Button size="small" onClick={() => setTab('custom')} data-gallery-none-custom="" sx={{ p: 0, minWidth: 0, verticalAlign: 'baseline', textTransform: 'none', fontSize: 'inherit' }}>paste its address under Custom</Button>.</Typography>
                   )}
                   {shownCards.map((item) => {
                     const state = cardState(item, invited, integrations)
@@ -694,7 +728,13 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                                 </Box>
                               )}
                             </Box>
-                            <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.35 }}>{item.job} · {cardCost(item)}</Typography>
+                            <Typography
+                              variant="caption"
+                              component="div"
+                              sx={{
+                                color: "text.secondary",
+                                lineHeight: 1.35
+                              }}>{item.job} · {cardCost(item)}</Typography>
                           </Box>
                         </Box>
                         {next && (
@@ -704,9 +744,11 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                           </Typography>
                         )}
                         <Typography variant="body2" sx={{ lineHeight: 1.45 }}>{item.lands}</Typography>
-                        {item.origin === 'community' && item.sharedBy && <Typography variant="caption" color="text.secondary" component="div">Suggested by {item.sharedBy}</Typography>}
+                        {item.origin === 'community' && item.sharedBy && <Typography variant="caption" component="div" sx={{
+                          color: "text.secondary"
+                        }}>Suggested by {item.sharedBy}</Typography>}
                       </Box>
-                    )
+                    );
                   })}
                   {shownNotSetUp.map((item) => (
                     <Box key={item.id} data-gallery-not-set-up={item.id} aria-disabled="true"
@@ -719,39 +761,90 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                         )} />
                         <Box sx={{ minWidth: 0 }}>
                           <Typography variant="subtitle2" sx={{ fontWeight: 750, lineHeight: 1.3 }}>{item.name}</Typography>
-                          <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.35 }}>{item.job}</Typography>
+                          <Typography
+                            variant="caption"
+                            component="div"
+                            sx={{
+                              color: "text.secondary",
+                              lineHeight: 1.35
+                            }}>{item.job}</Typography>
                         </Box>
                       </Box>
                       <Typography variant="body2" sx={{ lineHeight: 1.45, fontWeight: 650 }} data-gallery-not-set-up-words="">Not set up on this server yet.</Typography>
-                      <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.45 }}>
+                      <Typography
+                        variant="caption"
+                        component="div"
+                        sx={{
+                          color: "text.secondary",
+                          lineHeight: 1.45
+                        }}>
                         Its administrator registers an app with the vendor first: <Box component="a" href={APPS_DOC} target="_blank" rel="noopener noreferrer" sx={{ color: 'inherit', fontWeight: 650 }}>how to set it up</Box>.
                       </Typography>
                     </Box>
                   ))}
                 </Box>
-                <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, lineHeight: 1.5 }} data-invite-footer="">Not listed here? Any MCP server works under Custom. Community cards were suggested by people using Slatebox and reviewed by Slatebox. Each agent&apos;s answers become suggestions on your slate.</Typography>
+                <Typography
+                  variant="caption"
+                  component="p"
+                  data-invite-footer=""
+                  sx={{
+                    color: "text.secondary",
+                    m: 0,
+                    lineHeight: 1.5
+                  }}>Not listed here? Any MCP server works under Custom. Community cards were suggested by people using Slatebox and reviewed by Slatebox. Each agent&apos;s answers become suggestions on your slate.</Typography>
               </Box>
             )}
             {tab === 'custom' && (
               <Box role="tabpanel" id="connect-panel-custom" aria-labelledby="connect-tab-custom" data-invite-panel="custom" sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5 }} data-invite-tab-line="custom">{CONNECT_TABS.find((t) => t.id === 'custom').line}</Typography>
+                <Typography
+                  variant="body2"
+                  data-invite-tab-line="custom"
+                  sx={{
+                    color: "text.secondary",
+                    lineHeight: 1.5
+                  }}>{CONNECT_TABS.find((t) => t.id === 'custom').line}</Typography>
                 {ownCard?.ownAddress?.help && <Typography variant="body2" sx={{ lineHeight: 1.5 }} data-invite-own-address={ownCard.id}><b>{ownCard.name}:</b> {ownCard.ownAddress.help}</Typography>}
                 {ownCard?.ownAddress?.links && <VendorLinks links={ownCard.ownAddress.links} vendor={ownCard.id} />}
                 <Box component="form" onSubmit={(e) => { e.preventDefault(); discover(undefined, { fromCustom: true }) }} sx={(t) => ({ ...section(t), display: 'grid', gap: 1.5 })} data-invite-custom="">
-                  <TextField size="small" fullWidth label={ownCard?.ownAddress?.label || 'Paste an MCP address'} placeholder={ownCard?.ownAddress?.example || 'https://example.com/mcp'} value={address} autoFocus
-                    error={Boolean(addressError)} helperText={addressError || undefined}
-                    FormHelperTextProps={{ id: 'invite-address-problem', role: 'alert', 'data-invite-address-problem': '' }}
+                  <TextField
+                    size="small"
+                    fullWidth
+                    label={ownCard?.ownAddress?.label || 'Paste an MCP address'}
+                    placeholder={ownCard?.ownAddress?.example || 'https://example.com/mcp'}
+                    value={address}
+                    autoFocus
+                    error={Boolean(addressError)}
+                    helperText={addressError || undefined}
                     onChange={(e) => { setAddress(e.target.value); if (addressError) setAddressError('') }}
-                    inputProps={{ 'data-invite-address': '', inputMode: 'url', autoCapitalize: 'none', spellCheck: false, ...(addressError && { 'aria-describedby': 'invite-address-problem', 'aria-invalid': true }) }} />
+                    slotProps={{
+                      htmlInput: { 'data-invite-address': '', inputMode: 'url', autoCapitalize: 'none', spellCheck: false, ...(addressError && { 'aria-describedby': 'invite-address-problem', 'aria-invalid': true }) },
+                      formHelperText: { id: 'invite-address-problem', role: 'alert', 'data-invite-address-problem': '' }
+                    }} />
                   <TextField size="small" fullWidth label="Name on your slates (optional)" value={customName} onChange={(e) => setCustomName(e.target.value)}
-                    helperText="Left empty, Slatebox suggests one. You can change it before you connect." inputProps={{ maxLength: 32, 'data-invite-custom-name': '' }} />
+                    helperText="Left empty, Slatebox suggests one. You can change it before you connect." slotProps={{
+                    htmlInput: { maxLength: 32, 'data-invite-custom-name': '' }
+                  }} />
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                     <Button type="submit" variant="contained" disabled={!address.trim()} data-invite-check="" sx={{ px: 2.5, width: { xs: '100%', sm: 'auto' } }}>Check it</Button>
-                    <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 200 }}>Nothing is saved until you choose its tools and connect.</Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        flex: 1,
+                        minWidth: 200
+                      }}>Nothing is saved until you choose its tools and connect.</Typography>
                   </Box>
                 </Box>
                 {lookalikeHost(address.trim()) && <Lookalike />}
-                <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, lineHeight: 1.5 }} data-invite-custom-footer="">Open servers connect straight away; others after you sign in on their own page or paste a key. Only public https addresses work. Once it works, you can suggest it for the Slatebox library.</Typography>
+                <Typography
+                  variant="caption"
+                  component="p"
+                  data-invite-custom-footer=""
+                  sx={{
+                    color: "text.secondary",
+                    m: 0,
+                    lineHeight: 1.5
+                  }}>Open servers connect straight away; others after you sign in on their own page or paste a key. Only public https addresses work. Once it works, you can suggest it for the Slatebox library.</Typography>
               </Box>
             )}
           </Box>
@@ -760,7 +853,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
           <Box aria-live="polite" sx={(t) => ({ ...section(t), py: 3, px: 3, textAlign: 'center', display: 'grid', gap: 1 })} data-invite-slack-waiting="">
             <Hexagon color={MARK} size={34} style={{}} />
             <Typography variant="body1" sx={{ fontWeight: 650 }}>Allow Slatebox in the Slack window that opened.</Typography>
-            <Typography variant="body2" color="text.secondary">Slatebox reads Slack as you, only what you can see, and each message it would post waits on a card you approve. {SLACK_ADMIN_NOTE}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>Slatebox reads Slack as you, only what you can see, and each message it would post waits on a card you approve. {SLACK_ADMIN_NOTE}</Typography>
             <LinearProgress sx={{ mt: 1, height: 6, borderRadius: 3 }} />
           </Box>
         )}
@@ -786,7 +881,13 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                 <Typography variant="body2">Finish signing in in the window that opened. Slatebox carries on here by itself.</Typography>
                 <LinearProgress sx={{ mt: 1.5, height: 6, borderRadius: 3 }} />
                 {windowGone && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }} data-invite-window-gone="">
+                  <Typography
+                    variant="body2"
+                    data-invite-window-gone=""
+                    sx={{
+                      color: "text.secondary",
+                      mt: 1.5
+                    }}>
                     Still waiting for {plan.authHost || found.host}. Closed its window before finishing?{' '}
                     <Button size="small" data-invite-sign-in-again="" onClick={() => { pending.current?.cancel(); setStep('signin'); setError('') }} sx={{ verticalAlign: 'baseline', p: 0, minWidth: 0 }}>Sign in again</Button>
                   </Typography>
@@ -813,10 +914,21 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                   <Box>
                     {plan.needsClientId && (
                       <TextField size="small" fullWidth label={`Client id from ${found.host}`} value={clientId} onChange={(e) => setClientId(e.target.value)} sx={{ mb: 1.5 }}
-                        helperText="This server needs a registered app. Paste the client id it gave you." inputProps={{ maxLength: 500, 'data-invite-client-id': '' }} />
+                        helperText="This server needs a registered app. Paste the client id it gave you." slotProps={{
+                        htmlInput: { maxLength: 500, 'data-invite-client-id': '' }
+                      }} />
                     )}
                     <Button variant="contained" data-invite-sign-in="" disabled={plan.needsClientId && !clientId.trim()} onClick={signIn} sx={{ px: 2.5, width: { xs: '100%', sm: 'auto' } }}>Sign in to {signInWith} →</Button>
-                    <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1.25, mb: 0, lineHeight: 1.5 }} data-invite-sign-in-reach="">
+                    <Typography
+                      variant="caption"
+                      component="p"
+                      data-invite-sign-in-reach=""
+                      sx={{
+                        color: "text.secondary",
+                        mt: 1.25,
+                        mb: 0,
+                        lineHeight: 1.5
+                      }}>
                       A window opens on {plan.authHost || found.host}'s own page. Slatebox never sees your password.
                       {plan.sendsTo && plan.sendsTo !== plan.authHost ? ` Your ${signInWith} sign-in will be sent to ${plan.sendsTo}, and only there.` : ''}
                       {plan.reach ? ` ${plan.reach}` : ''}
@@ -832,7 +944,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                       <TextField size="small" fullWidth label={card.orgDomain.label} placeholder={card.orgDomain.placeholder} value={orgDomain}
                         onChange={(e) => { setOrgDomain(e.target.value); if (orgProblem) setOrgProblem('') }}
                         error={Boolean(orgProblem)} helperText={orgProblem || card.orgDomain.help}
-                        inputProps={{ maxLength: 300, autoCapitalize: 'none', spellCheck: false, 'data-invite-org-domain-input': '' }} />
+                        slotProps={{
+                          htmlInput: { maxLength: 300, autoCapitalize: 'none', spellCheck: false, 'data-invite-org-domain-input': '' }
+                        }} />
                       <Button type="submit" variant="outlined" disabled={!orgDomain.trim()} data-invite-org-domain-go="" sx={{ flexShrink: 0, px: 2 }}>Use it</Button>
                     </Box>
                   </Box>
@@ -845,7 +959,9 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                     {showKey && (
                       <Box component="form" onSubmit={useKey} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
                         <TextField size="small" fullWidth type="password" label={`Key or token for ${found.host}`} value={key} onChange={(e) => setKey(e.target.value)}
-                          helperText="Stored encrypted, never shown to anyone on the slate." inputProps={{ maxLength: 4096, ...secretInputAttrs('agent key'), 'data-invite-key': '' }} />
+                          helperText="Stored encrypted, never shown to anyone on the slate." slotProps={{
+                          htmlInput: { maxLength: 4096, ...secretInputAttrs('agent key'), 'data-invite-key': '' }
+                        }} />
                         <Button type="submit" variant={plan.method === 'key' ? 'contained' : 'outlined'} disabled={!key.trim()} data-invite-use-key="" sx={{ flexShrink: 0, px: 2 }}>Use key</Button>
                       </Box>
                     )}
@@ -897,8 +1013,10 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
             )}
             {found.lookalike && <Lookalike />}
             <Box sx={section}>
-              <TextField size="small" fullWidth label="Name on your slate" value={name} onChange={(e) => setName(e.target.value)} inputProps={{ maxLength: 32, 'data-invite-name': '' }}
-                helperText={`Shown as “${name || '…'} · added by you”. Names can't say Slatebox, admin, support or a person's name.`} />
+              <TextField size="small" fullWidth label="Name on your slate" value={name} onChange={(e) => setName(e.target.value)} helperText={`Shown as “${name || '…'} · added by you”. Names can't say Slatebox, admin, support or a person's name.`}
+                slotProps={{
+                  htmlInput: { maxLength: 32, 'data-invite-name': '' }
+                }} />
             </Box>
             <Box sx={section}>
               <Typography component="div" sx={heading}>Look things up</Typography>
@@ -909,7 +1027,14 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                     label={(
                       <>
                         <Typography component="span" sx={{ display: 'block', fontWeight: 700, fontSize: 14.5, lineHeight: 1.35 }}>{toolLabel(tool)}</Typography>
-                        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4 }}>→ {found.summary.lookups.find((l) => l.name === tool.name)?.lands || 'adds notes'}</Typography>
+                        <Typography
+                          component="span"
+                          variant="body2"
+                          sx={{
+                            color: "text.secondary",
+                            display: 'block',
+                            lineHeight: 1.4
+                          }}>→ {found.summary.lookups.find((l) => l.name === tool.name)?.lands || 'adds notes'}</Typography>
                       </>
                     )} />
                 ))}
@@ -1018,5 +1143,5 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
         )}
       </DialogActions>
     </Dialog>
-  )
+  );
 }

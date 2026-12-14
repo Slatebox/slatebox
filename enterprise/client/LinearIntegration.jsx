@@ -77,7 +77,15 @@ export default function LinearIntegration() {
       <Typography variant="body2" sx={{ mt: 0.5 }}>
         Keep a live roadmap, your team&apos;s cycle board and release maps from Linear on your slates, and add Linear to the weekly digest. Recipes read Linear as you, with your access there.
       </Typography>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75, mb: 0 }} data-linear-scope="">
+      <Typography
+        variant="caption"
+        component="p"
+        data-linear-scope=""
+        sx={{
+          color: "text.secondary",
+          mt: 0.75,
+          mb: 0
+        }}>
         {status.projectDates
           ? 'Slatebox may move issues, add comments and change project target dates in Linear, and only when you allow it on a recipe or approve the change.'
           : 'Slatebox reads Linear, and moves issues or adds comments only when you allow it on a recipe or approve the change.'}
@@ -93,7 +101,13 @@ export default function LinearIntegration() {
             <Button size="small" variant="outlined" data-linear-project-dates="" disabled={busy} onClick={() => connect(true)}>Let recipes change project target dates</Button>
           )}
           {status.connected && !status.projectDates && (
-            <Typography variant="caption" color="text.secondary" component="div" sx={{ flexBasis: '100%' }}>
+            <Typography
+              variant="caption"
+              component="div"
+              sx={{
+                color: "text.secondary",
+                flexBasis: '100%'
+              }}>
               Moving a card on the live roadmap can then change that project&apos;s target date in Linear. Linear asks you to allow write access, because it has no narrower access for project dates; Slatebox still changes only the date, and only when you allow it.
             </Typography>
           )}
@@ -110,5 +124,5 @@ export default function LinearIntegration() {
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  )
+  );
 }

@@ -66,9 +66,13 @@ function GlobalSwitch({ open, onClose, onDone }) {
           {open.to ? 'Every part of Slatebox answers with AI again within seconds.' : 'No part of Slatebox asks a model until AI is turned back on. These admin pages keep working.'}
         </Typography>
         {turningOff && (
-          <TextField label="What people see" value={message} onChange={(e) => setMessage(e.target.value)} fullWidth inputProps={{ maxLength: 300 }} sx={{ mb: 2 }} />
+          <TextField label="What people see" value={message} onChange={(e) => setMessage(e.target.value)} fullWidth sx={{ mb: 2 }} slotProps={{
+            htmlInput: { maxLength: 300 }
+          }} />
         )}
-        <TextField label="Why (kept in the change history)" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 500 }} autoFocus />
+        <TextField label="Why (kept in the change history)" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} autoFocus slotProps={{
+          htmlInput: { maxLength: 500 }
+        }} />
         {error && <Alert severity="warning" sx={{ mt: 2 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions>
@@ -78,7 +82,7 @@ function GlobalSwitch({ open, onClose, onDone }) {
         </Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 export default function Overview() {
@@ -104,7 +108,11 @@ export default function Overview() {
   useEffect(() => { load() }, [])
 
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!snapshot || !effective) return <Typography color="text.secondary">Reading AI control…</Typography>
+  if (!snapshot || !effective) return (
+    <Typography sx={{
+      color: "text.secondary"
+    }}>Reading AI control…</Typography>
+  );
 
   const titles = Object.fromEntries(snapshot.surfaces.map((s) => [s.id, s.title]))
   const usage = effective.usage?.surfaces || {}
@@ -132,7 +140,14 @@ export default function Overview() {
       )}
       {note && <Alert severity={note.severity} sx={{ mb: 2 }} onClose={() => setNote(null)}>{note.text}</Alert>}
 
-      <Box display="flex" alignItems="baseline" gap={2} flexWrap="wrap" mb={1}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "baseline",
+          gap: 2,
+          flexWrap: "wrap",
+          mb: 1
+        }}>
         <Typography variant="h6" component="h2">Models answering now</Typography>
         <FormControlLabel
           data-testid="ai-control-global"
@@ -140,7 +155,12 @@ export default function Overview() {
           label={snapshot.global.aiEnabled ? 'AI for everyone: on' : `AI for everyone: off (“${snapshot.global.aiDisabledMessage || 'AI is turned off on this server.'}”)`}
         />
       </Box>
-      <Typography variant="body2" color="text.secondary" mb={1}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>
         As it resolves for someone not signed in. Calls, failures and spend are for the last 24 hours.
       </Typography>
       <TableContainer>
@@ -169,19 +189,23 @@ export default function Overview() {
                     <>
                       <TableCell>
                         <Typography variant="body2">{r.enabled === false ? r.disabledMessage : routeText(r.route)}</Typography>
-                        {r.route && !r.route.error && !r.route.aux && !r.route.hasKey && <Typography variant="caption" color="warning.main">No active key</Typography>}
+                        {r.route && !r.route.error && !r.route.aux && !r.route.hasKey && <Typography variant="caption" sx={{
+                          color: "warning.main"
+                        }}>No active key</Typography>}
                       </TableCell>
                       <TableCell><Typography variant="body2">{sourceText(r, titles)}</Typography></TableCell>
                     </>
                   ) : (
-                    <TableCell colSpan={2}><Typography variant="body2" color="text.secondary">{NOTES[s.note] || s.note}</Typography></TableCell>
+                    <TableCell colSpan={2}><Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>{NOTES[s.note] || s.note}</Typography></TableCell>
                   )}
                   <TableCell align="right">{s.inBuild ? used.calls : ''}</TableCell>
                   <TableCell align="right">{s.inBuild ? used.errors : ''}</TableCell>
                   <TableCell align="right" data-col="retried">{s.inBuild ? (used.retried || 0) : ''}</TableCell>
                   <TableCell align="right">{s.inBuild ? usd(used.costMicros) : ''}</TableCell>
                 </TableRow>
-              )
+              );
             })}
           </TableBody>
         </Table>
@@ -196,5 +220,5 @@ export default function Overview() {
         }}
       />
     </Box>
-  )
+  );
 }

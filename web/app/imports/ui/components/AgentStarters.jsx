@@ -228,7 +228,12 @@ export default function AgentStarters({ shareId = null, slate = null, available 
   </Box>
   const body = <>
     {head}
-    <Typography variant="body2" color="text.secondary" sx={{ mt: .25 }}>{STARTER_COPY.body}</Typography>
+    <Typography
+      variant="body2"
+      sx={{
+        color: "text.secondary",
+        mt: .25
+      }}>{STARTER_COPY.body}</Typography>
     {choices}
     <Button size="small" data-agent-starters-later="" sx={{ mt: .5, textTransform: 'none' }} onClick={dismiss}>{STARTER_COPY.later}</Button>
   </>

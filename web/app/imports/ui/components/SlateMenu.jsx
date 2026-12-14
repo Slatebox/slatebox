@@ -152,7 +152,9 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
                 {/* the keyboard's way; the second line says the same can be done by dragging */}
                 <Box>
                   <Typography>Move to folder…</Typography>
-                  <Typography variant="caption" color="text.secondary" component="div" data-move-drag-note="">or drag it onto a folder</Typography>
+                  <Typography variant="caption" component="div" data-move-drag-note="" sx={{
+                    color: "text.secondary"
+                  }}>or drag it onto a folder</Typography>
                 </Box>
               </MenuItem>
             )}
@@ -226,5 +228,5 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
           )}
         </>
     </div>
-  )
+  );
 }

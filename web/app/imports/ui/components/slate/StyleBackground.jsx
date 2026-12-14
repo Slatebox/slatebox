@@ -196,7 +196,13 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
               sx={{ flex: 1, fontSize: 13, px: 1, py: 0.25, border: 1, borderColor: 'divider', borderRadius: '8px' }} />
             <Button size="small" type="submit" variant="outlined" disabled={busy || searching || !query.trim()}>{searching ? 'Searching…' : 'Search'}</Button>
           </Box>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>Each search counts as agent use.</Typography>
+          <Typography
+            variant="caption"
+            component="p"
+            sx={{
+              color: "text.secondary",
+              mt: 0.5
+            }}>Each search counts as agent use.</Typography>
           {refused && <PayNotice plain refusal={refused} from="pictures" retry={() => search(refused.page)} />}
           {found.items.length > 0 && (
             <Box role="group" aria-label="Pictures found" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, mt: 1 }}>
@@ -230,11 +236,17 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
                 data-slate-picture-tint={tint.color} aria-disabled={busy || undefined} onClick={() => !busy && tint.color !== color && onApply(current, tint.color)} />
             ))}
           </Box>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
+          <Typography
+            variant="caption"
+            component="p"
+            sx={{
+              color: "text.secondary",
+              mt: 0.5
+            }}>
             The color is laid over the picture so notes on it stay readable, and words drawn straight on the canvas take the ink that reads on it.
           </Typography>
         </>
       )}
     </Box>
-  )
+  );
 }

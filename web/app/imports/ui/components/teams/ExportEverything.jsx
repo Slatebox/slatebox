@@ -91,7 +91,9 @@ export default function ExportEverything() {
             onChange={(event) => setPassphrase(event.target.value)}
             error={tooShort || Boolean(problem)}
             helperText={tooShort ? `Use at least ${MIN} characters.` : problem || ' '}
-            inputProps={{ ...secretInputAttrs('export phrase'), 'data-testid': 'export-passphrase' }}
+            slotProps={{
+              htmlInput: { ...secretInputAttrs('export phrase'), 'data-testid': 'export-passphrase' }
+            }}
           />
           <TextField
             type="password"
@@ -101,7 +103,9 @@ export default function ExportEverything() {
             onChange={(event) => setAgain(event.target.value)}
             error={mismatch}
             helperText={mismatch ? 'The passphrases differ.' : ' '}
-            inputProps={{ ...secretInputAttrs('export phrase again'), 'data-testid': 'export-passphrase-again' }}
+            slotProps={{
+              htmlInput: { ...secretInputAttrs('export phrase again'), 'data-testid': 'export-passphrase-again' }
+            }}
           />
         </Box>
         <AccountActions sx={{ pt: 0 }}>
@@ -118,5 +122,5 @@ export default function ExportEverything() {
         {error && <Alert severity="error">{error}</Alert>}
       </AccountSection>
     </AccountPanel>
-  )
+  );
 }

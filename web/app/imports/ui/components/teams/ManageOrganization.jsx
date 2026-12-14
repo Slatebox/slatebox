@@ -155,8 +155,16 @@ function MemberRow({ member, me, claimIds, viewer, nouns, onAction, onRole, send
                 </Tooltip>
               )}
             </Box>
-            <Typography variant="body2" color="text.secondary" title={member.emails?.[0]?.address}
-              sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} data-member-email="">
+            <Typography
+              variant="body2"
+              title={member.emails?.[0]?.address}
+              data-member-email=""
+              sx={{
+                color: "text.secondary",
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap'
+              }}>
               {member.emails?.[0]?.address || 'No email address yet (brought by a team import)'}
             </Typography>
           </>
@@ -191,7 +199,7 @@ function MemberRow({ member, me, claimIds, viewer, nouns, onAction, onRole, send
         )}
       </Box>
     </Box>
-  )
+  );
 }
 
 function RoleControl({ member, name, role, roles, mayEdit, showCustom, extras, onRole, onAction }) {
@@ -199,8 +207,19 @@ function RoleControl({ member, name, role, roles, mayEdit, showCustom, extras, o
   const extraWords = extras.map((id) => claimWords({ _id: id }).label).join(', ')
   const more = extras.length > 0 && (
     <Tooltip title={`Also: ${extraWords}`}>
-      <Typography component="span" variant="caption" color="text.secondary" tabIndex={0} aria-label={`Also: ${extraWords}`}
-        sx={{ ml: 0.75, whiteSpace: 'nowrap', borderBottom: '1px dotted', borderColor: 'text.secondary', cursor: 'help' }}>
+      <Typography
+        component="span"
+        variant="caption"
+        tabIndex={0}
+        aria-label={`Also: ${extraWords}`}
+        sx={{
+          color: "text.secondary",
+          ml: 0.75,
+          whiteSpace: 'nowrap',
+          borderBottom: '1px dotted',
+          borderColor: 'text.secondary',
+          cursor: 'help'
+        }}>
         +{extras.length} more
       </Typography>
     </Tooltip>
@@ -224,19 +243,23 @@ function RoleControl({ member, name, role, roles, mayEdit, showCustom, extras, o
         {roles.map((r) => (
           <MenuItem key={r.id} value={r.id} sx={{ whiteSpace: 'normal', alignItems: 'flex-start', display: 'block' }}>
             <Typography sx={{ fontWeight: 650 }}>{r.label}</Typography>
-            <Typography variant="body2" color="text.secondary">{r.blurb}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{r.blurb}</Typography>
           </MenuItem>
         ))}
         {showCustom && (
           <MenuItem value="custom" sx={{ whiteSpace: 'normal', display: 'block' }}>
             <Typography sx={{ fontWeight: 650 }}>Custom</Typography>
-            <Typography variant="body2" color="text.secondary">Open Advanced permissions</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>Open Advanced permissions</Typography>
           </MenuItem>
         )}
       </Select>
       {more}
     </Box>
-  )
+  );
 }
 
 export default function ManageOrganization() {
@@ -437,17 +460,39 @@ export default function ManageOrganization() {
           ))}
         </Box>
         {shown.length === 0 && count > 0 && (
-          <Typography role="status" color="text.secondary" sx={{ px: 2, py: 3, textAlign: 'center' }}>No one matches that search.</Typography>
+          <Typography
+            role="status"
+            sx={{
+              color: "text.secondary",
+              px: 2,
+              py: 3,
+              textAlign: 'center'
+            }}>No one matches that search.</Typography>
         )}
         {!viewer.canView && (
-          <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 2, borderTop: '1px solid', borderColor: 'divider' }} data-team-list-hidden="">
+          <Typography
+            variant="body2"
+            data-team-list-hidden=""
+            sx={{
+              color: "text.secondary",
+              px: 2,
+              py: 2,
+              borderTop: '1px solid',
+              borderColor: 'divider'
+            }}>
             The {nouns.team.toLowerCase()}&apos;s owner, admins and managers see everyone on the {nouns.team.toLowerCase()}.
           </Typography>
         )}
         {viewer.canView && others.length === 0 && (
           <Box sx={{ px: 2, py: 3, textAlign: 'center', borderTop: '1px solid', borderColor: 'divider' }} data-team-empty="">
             <Typography sx={{ fontWeight: 650 }}>It&apos;s just you so far</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: viewer.canAdd ? 1.5 : 0 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 0.5,
+                mb: viewer.canAdd ? 1.5 : 0
+              }}>
               Invite {nouns.people} to work on slates together. They show here as invited until they accept.
             </Typography>
             {viewer.canAdd && <Button variant="outlined" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={() => setInviting(true)}>Invite people</Button>}
@@ -484,5 +529,5 @@ export default function ManageOrganization() {
           canEdit={viewer.canEdit && (viewer.isAdmin || !(claimsOf.get(dialog.member._id) || []).includes(ADMIN))} onClose={() => setDialog(null)} say={say} />
       )}
     </Box>
-  )
+  );
 }

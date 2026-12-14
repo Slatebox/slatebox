@@ -72,9 +72,18 @@ export default function TeamAddressesAdmin() {
           {data.live} live of {data.maxTunnels} at most. New claims are {data.paused ? 'paused' : 'open'}
           {data.pausedBySettings ? ' (closed in the server settings: nothing calls Cloudflare)' : ''}.
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ my: 1 }} flexWrap="wrap" useFlexGap>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{
+            flexWrap: "wrap",
+            my: 1
+          }}>
           <TextField size="small" label="Find a name, id or owner id" value={q} onChange={(event) => setQ(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && load(q)} inputProps={{ 'data-testid': 'team-addresses-search' }} />
+            onKeyDown={(event) => event.key === 'Enter' && load(q)} slotProps={{
+            htmlInput: { 'data-testid': 'team-addresses-search' }
+          }} />
           <Button variant="outlined" onClick={() => load(q)} disabled={busy}>Find</Button>
           <Button variant="outlined" disabled={busy || !q}
             onClick={async () => setWhy(await Meteor.callAsync(M.why, { name: q }).catch((error) => ({ name: q, reason: error?.reason })))}>
@@ -139,5 +148,5 @@ export default function TeamAddressesAdmin() {
         <FinePrint>Abuse reports arrive at abuse@slatebox.com. A suspension keeps the name, so it cannot be claimed again meanwhile.</FinePrint>
       </AccountSection>
     </AccountPanel>
-  )
+  );
 }

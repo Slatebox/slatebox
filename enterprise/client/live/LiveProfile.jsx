@@ -31,12 +31,16 @@ export default function LiveProfile() {
   }
   return (
     <Box data-profile-live="" sx={{ display: 'grid', gap: 0.75, mt: 2 }}>
-      <Typography fontWeight={650}>{SETTINGS_WORDS.title}</Typography>
+      <Typography sx={{
+        fontWeight: 650
+      }}>{SETTINGS_WORDS.title}</Typography>
       <FormControlLabel control={<Switch checked={on} onChange={(e) => change(e.target.checked)} />} label={SETTINGS_WORDS.personSwitch} />
-      <Typography variant="body2" color="text.secondary">{SETTINGS_WORDS.personHint}</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{SETTINGS_WORDS.personHint}</Typography>
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
       <ZoomPairings />
       <LiveCalls />
     </Box>
-  )
+  );
 }

@@ -95,7 +95,9 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
         <Button size="small" onClick={() => { setStarted(Date.now()); setNow(Date.now()) }}>Restart</Button>
         <IconButton size="small" aria-label="Close speaker notes" onClick={onClose}><CloseIcon fontSize="small" /></IconButton>
       </Box>
-      <Typography variant="caption" color="text.secondary">Only you see these. They are not on the slate or in the published presentation.</Typography>
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>Only you see these. They are not on the slate or in the published presentation.</Typography>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>{view.heading}</Typography>
       {view.editable ? (
         <TextField
@@ -107,18 +109,24 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
           onChange={(e) => setDraft(e.target.value)}
           onBlur={save}
           placeholder="What you will say on this step"
-          inputProps={{ maxLength: MAX_SPEAKER_NOTE_CHARS, 'aria-label': 'Speaker notes for this step', 'data-speaker-notes-text': '' }}
           helperText={error || (saving ? 'Saving…' : 'Saved when you click away.')}
           error={Boolean(error)}
+          slotProps={{
+            htmlInput: { maxLength: MAX_SPEAKER_NOTE_CHARS, 'aria-label': 'Speaker notes for this step', 'data-speaker-notes-text': '' }
+          }}
         />
       ) : (
-        <Typography variant="body2" color="text.secondary" data-speaker-notes-wait="">{view.message}</Typography>
+        <Typography variant="body2" data-speaker-notes-wait="" sx={{
+          color: "text.secondary"
+        }}>{view.message}</Typography>
       )}
       {view.next && (
-        <Typography variant="body2" color="text.secondary" data-speaker-notes-next="">
+        <Typography variant="body2" data-speaker-notes-next="" sx={{
+          color: "text.secondary"
+        }}>
           <strong>Next:</strong> {view.next}
         </Typography>
       )}
     </Box>
-  )
+  );
 }

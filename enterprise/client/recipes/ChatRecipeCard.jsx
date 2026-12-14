@@ -42,16 +42,24 @@ export function RecipeHandOff({ draft = null, projectId = null, words = null, on
     <Box sx={{ display: 'grid', gap: 1 }} data-recipe-handoff="">
       {lines.length > 0 && (
         <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1, rowGap: 0.25 }}>
-          {lines.map((l) => <React.Fragment key={l.key}><Typography component="dt" variant="body2" fontWeight={700}>{l.label}</Typography><Typography component="dd" variant="body2" sx={{ m: 0 }}>{l.text}</Typography></React.Fragment>)}
+          {lines.map((l) => <React.Fragment key={l.key}><Typography component="dt" variant="body2" sx={{
+            fontWeight: 700
+          }}>{l.label}</Typography><Typography component="dd" variant="body2" sx={{ m: 0 }}>{l.text}</Typography></React.Fragment>)}
         </Box>
       )}
-      {draft?.spec && sync && draft?.repoSync?.repo && <Typography variant="body2" data-recipe-syncs-to=""><Box component="span" fontWeight={700}>Syncs to:</Box> {repoSyncLine({ ...draft.repoSync, on: true })}</Typography>}
-      {draft?.spec && <FormControlLabel control={<Switch size="small" checked={sync} onChange={(e) => setSync(e.target.checked)} inputProps={{ 'data-recipe-sync-switch': '' }} />} label={<Typography variant="body2">{REPO_SYNC_SWITCH}</Typography>} />}
-      {(draft?.problems || []).map((p) => <Typography key={p} variant="body2" color="warning.main">{p}</Typography>)}
+      {draft?.spec && sync && draft?.repoSync?.repo && <Typography variant="body2" data-recipe-syncs-to=""><Box component="span" sx={{
+        fontWeight: 700
+      }}>Syncs to:</Box> {repoSyncLine({ ...draft.repoSync, on: true })}</Typography>}
+      {draft?.spec && <FormControlLabel control={<Switch size="small" checked={sync} onChange={(e) => setSync(e.target.checked)} slotProps={{
+        input: { 'data-recipe-sync-switch': '' }
+      }} />} label={<Typography variant="body2">{REPO_SYNC_SWITCH}</Typography>} />}
+      {(draft?.problems || []).map((p) => <Typography key={p} variant="body2" sx={{
+        color: "warning.main"
+      }}>{p}</Typography>)}
       {(draft?.spec || words) && <Button variant="contained" disableElevation size="small" sx={{ justifySelf: 'start' }} onClick={setUp} disabled={busy} data-recipe-set-up-chat="">Set it up</Button>}
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
     </Box>
-  )
+  );
 }
 
 export default function ChatRecipeCard({ draft = null, projectId = null, words = null }) {

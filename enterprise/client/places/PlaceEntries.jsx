@@ -264,7 +264,9 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
     return (
       <>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', mt: 0.5 }} data-place-suggest={place} role="group" aria-label="Suggestions from your connected tools">
-          <Typography variant="caption" color="text.secondary">You could also</Typography>
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>You could also</Typography>
           {ready.map((entry) => (
             <Button key={entry.id} size="small" variant="outlined" color="secondary" data-place-row={entry.id} onClick={(e) => pick(entry, e.currentTarget)}
               startIcon={<IntegrationLogo card={entry.icon} decorative size={18} mark={12} radius="5px" />} sx={{ textTransform: 'none' }}>{rowLabel(entry)}</Button>
@@ -272,7 +274,7 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
         </Box>
         {card}
       </>
-    )
+    );
   }
   if (variant === 'bar') {
     // The note menu: what can run on the notes selected now; nothing with nothing selected, never a Connect row.

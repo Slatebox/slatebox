@@ -68,7 +68,15 @@ export default function CanvaIntegration() {
       <Typography variant="body2" sx={{ mt: 0.5 }}>
         Save a slate to Canva as a design you can edit or as a graphic, from Export › Save to. Bring a Canva design in as notes you can edit, from Import.
       </Typography>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75, mb: 0 }} data-canva-scope="">
+      <Typography
+        variant="caption"
+        component="p"
+        data-canva-scope=""
+        sx={{
+          color: "text.secondary",
+          mt: 0.75,
+          mb: 0
+        }}>
         Slatebox reads your designs, makes new designs from the files you send, and uploads pictures you send. It only acts when you click.
       </Typography>
       {!status.configured && <Typography variant="body2" sx={{ mt: 1 }} data-canva-unset="">{status.message || CANVA_NOT_SET_UP}</Typography>}
@@ -91,5 +99,5 @@ export default function CanvaIntegration() {
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  )
+  );
 }

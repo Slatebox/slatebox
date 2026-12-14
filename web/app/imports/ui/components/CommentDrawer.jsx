@@ -23,7 +23,7 @@ import { commentCall } from './comment-calls.mjs'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import Container from '@mui/material/Container'
 import Divider from '@mui/material/Divider'
 import { getExternalUserName, getUserName } from '../../api/common/getUserName'
@@ -162,7 +162,9 @@ export default function CommentDrawer({
     index,
     focused
   ) => (
-    <Box p={1}>
+    <Box sx={{
+      p: 1
+    }}>
       <Typography
         color="secondary"
         variant="overline"
@@ -317,9 +319,16 @@ export default function CommentDrawer({
     >
       <StyledContent>
         <Container component="main" maxWidth="lg">
-          <Grid container alignItems="center" justifyContent="space-between">
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
             <Grid size={12}>
-              <Box m={2}>
+              <Box sx={{
+                m: 2
+              }}>
                 <Typography variant="h5">Comment</Typography>
               </Box>
             </Grid>
@@ -400,7 +409,13 @@ export default function CommentDrawer({
             </Grid>
             </>) : (
               <Grid size={12}>
-                <Typography variant="body2" color="text.secondary" sx={{ mx: 2, mb: 2 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    mx: 2,
+                    mb: 2
+                  }}>
                   You can read the comments here. Commenting needs the comment role on this slate: ask its owner.
                 </Typography>
               </Grid>
@@ -409,12 +424,15 @@ export default function CommentDrawer({
               {comments.map((c) => (
                 <Grid
                   container
-                  alignItems="flex-start"
-                  justifyContent="space-between"
                   key={c._id}
-                >
+                  sx={{
+                    alignItems: "flex-start",
+                    justifyContent: "space-between"
+                  }}>
                   <Grid size={12}>
-                    <Box p={2}>
+                    <Box sx={{
+                      p: 2
+                    }}>
                       <Divider />
                     </Box>
                   </Grid>
@@ -508,7 +526,7 @@ export default function CommentDrawer({
         </Container>
       </StyledContent>
     </StyledSwipeableDrawer>
-  )
+  );
 }
 
 // You can use these styled components for other parts of your component as needed

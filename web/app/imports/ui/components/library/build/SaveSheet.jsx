@@ -26,44 +26,46 @@ export default function SaveSheet({ submitting = false, defaults, locked = null,
     onSave(read.input, read.note, read.credit)
   }
   const said = (field) => (problem?.field === field ? problem.problem : undefined)
-  return <Box component="form" aria-label={submitting ? 'Submit to the library' : 'Save to your library'} onSubmit={send}
-    onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onCancel() } }}
-    sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-    <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>{submitting ? 'Submit to the library' : 'Save to your library'}</Typography>
-    <TextField inputRef={first} label="Name" size="small" value={title} onChange={(e) => setTitle(e.target.value)} error={Boolean(said('title'))} helperText={said('title')}
-      slotProps={{ htmlInput: { maxLength: 80 } }} />
-    <TextField label="What it does, in one line" size="small" value={summary} onChange={(e) => setSummary(e.target.value)} error={Boolean(said('summary'))}
-      helperText={said('summary') ?? 'For example: Ideas go in piles; each pile holds up to five.'} slotProps={{ htmlInput: { maxLength: 160 } }} />
-    <Box role="group" aria-label="Category">
-      <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: .5 }}>Category</Typography>
-      {locked
-        ? <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: .5 }} data-category-locked={locked}>
-          <LockIcon fontSize="inherit" aria-hidden="true" />{categoryLabel(locked)}{parentTitle ? ` (from ${parentTitle})` : ''}: a branch stays in its parent’s category.
-        </Typography>
-        : <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
-          {LIBRARY_CATEGORIES.map((id) => <Chip key={id} label={CATEGORY_LABELS[id]} clickable size="medium" aria-pressed={category === id}
-            color={category === id ? 'primary' : 'default'} variant={category === id ? 'filled' : 'outlined'} onClick={() => setCategory(category === id ? null : id)}
-            sx={{ minHeight: 36 }} />)}
-        </Box>}
-      {said('category') && <Typography variant="caption" color="error" role="alert">{said('category')}</Typography>}
+  return (
+    <Box component="form" aria-label={submitting ? 'Submit to the library' : 'Save to your library'} onSubmit={send}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onCancel() } }}
+      sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>{submitting ? 'Submit to the library' : 'Save to your library'}</Typography>
+      <TextField inputRef={first} label="Name" size="small" value={title} onChange={(e) => setTitle(e.target.value)} error={Boolean(said('title'))} helperText={said('title')}
+        slotProps={{ htmlInput: { maxLength: 80 } }} />
+      <TextField label="What it does, in one line" size="small" value={summary} onChange={(e) => setSummary(e.target.value)} error={Boolean(said('summary'))}
+        helperText={said('summary') ?? 'For example: Ideas go in piles; each pile holds up to five.'} slotProps={{ htmlInput: { maxLength: 160 } }} />
+      <Box role="group" aria-label="Category">
+        <Typography variant="caption" sx={{ fontWeight: 700, display: 'block', mb: .5 }}>Category</Typography>
+        {locked
+          ? <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: .5 }} data-category-locked={locked}>
+            <LockIcon fontSize="inherit" aria-hidden="true" />{categoryLabel(locked)}{parentTitle ? ` (from ${parentTitle})` : ''}: a branch stays in its parent’s category.
+          </Typography>
+          : <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
+            {LIBRARY_CATEGORIES.map((id) => <Chip key={id} label={CATEGORY_LABELS[id]} clickable size="medium" aria-pressed={category === id}
+              color={category === id ? 'primary' : 'default'} variant={category === id ? 'filled' : 'outlined'} onClick={() => setCategory(category === id ? null : id)}
+              sx={{ minHeight: 36 }} />)}
+          </Box>}
+        {said('category') && <Typography variant="caption" color="error" role="alert">{said('category')}</Typography>}
+      </Box>
+      <TextField label="Words people might search for (optional)" size="small" value={synonyms} onChange={(e) => setSynonyms(e.target.value)}
+        helperText="Separate them with commas: standup, sprint, to do" />
+      {submitting && askName && <TextField label={CREDIT_QUESTION} size="small" value={credit} onChange={(e) => setCredit(e.target.value)}
+        error={Boolean(said('credit'))} helperText={said('credit') ?? CREDIT_HELP} slotProps={{ htmlInput: { maxLength: 80, 'data-credit-name': '' }, inputLabel: { shrink: true } }} />}
+      {submitting && <>
+        <TextField label="Note for the reviewer (optional)" size="small" multiline minRows={2} maxRows={5} value={note} onChange={(e) => setNote(e.target.value)}
+          slotProps={{ htmlInput: { maxLength: 2000 }, inputLabel: { shrink: true } }} />
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>{LIBRARY_LICENSE_LINE}</Typography>
+      </>}
+      {error && <Typography variant="body2" color="error" role="alert">{String(error.reason ?? '').replace(/\s*\(\/signup\)/, '')}
+        {error.code === 'sign_in_to_publish' && <> <Link href="/signup">Sign up</Link></>}</Typography>}
+      {submitting && guest && !error && <Typography variant="body2" role="note">Sign up to publish: your slates come with you. <Link href="/signup">Sign up</Link></Typography>}
+      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+        <Button onClick={onCancel} disabled={Boolean(busy)}>Cancel</Button>
+        <Button type="submit" variant="contained" disabled={Boolean(busy)}>
+          {busy === 'saving' ? 'Saving…' : busy === 'submitting' ? 'Submitting…' : submitting ? 'Submit for review' : 'Save'}
+        </Button>
+      </Box>
     </Box>
-    <TextField label="Words people might search for (optional)" size="small" value={synonyms} onChange={(e) => setSynonyms(e.target.value)}
-      helperText="Separate them with commas: standup, sprint, to do" />
-    {submitting && askName && <TextField label={CREDIT_QUESTION} size="small" value={credit} onChange={(e) => setCredit(e.target.value)}
-      error={Boolean(said('credit'))} helperText={said('credit') ?? CREDIT_HELP} slotProps={{ htmlInput: { maxLength: 80, 'data-credit-name': '' }, inputLabel: { shrink: true } }} />}
-    {submitting && <>
-      <TextField label="Note for the reviewer (optional)" size="small" multiline minRows={2} maxRows={5} value={note} onChange={(e) => setNote(e.target.value)}
-        slotProps={{ htmlInput: { maxLength: 2000 }, inputLabel: { shrink: true } }} />
-      <Typography variant="body2" sx={{ color: 'text.secondary' }}>{LIBRARY_LICENSE_LINE}</Typography>
-    </>}
-    {error && <Typography variant="body2" color="error" role="alert">{String(error.reason ?? '').replace(/\s*\(\/signup\)/, '')}
-      {error.code === 'sign_in_to_publish' && <> <Link href="/signup">Sign up</Link></>}</Typography>}
-    {submitting && guest && !error && <Typography variant="body2" role="note">Sign up to publish: your slates come with you. <Link href="/signup">Sign up</Link></Typography>}
-    <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-      <Button onClick={onCancel} disabled={Boolean(busy)}>Cancel</Button>
-      <Button type="submit" variant="contained" disabled={Boolean(busy)}>
-        {busy === 'saving' ? 'Saving…' : busy === 'submitting' ? 'Submitting…' : submitting ? 'Submit for review' : 'Save'}
-      </Button>
-    </Box>
-  </Box>
+  );
 }

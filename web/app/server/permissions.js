@@ -99,8 +99,8 @@ Messages.allow({
     if (doc.type !== CONSTANTS.messageTypes.system || typeof doc.commentId !== 'string' || typeof doc.userId !== 'string') return false
     const sender = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
     return Boolean(sender?.orgId &&
-      await Comments.findOneAsync({ _id: doc.commentId, createdByUserId: userId, mentionedTeamMembers: doc.userId }, { fields: { _id: 1 } }) &&
-      await Meteor.users.findOneAsync(withMembers(sender.orgId, { _id: doc.userId }), { fields: { _id: 1 } }))
+      (await Comments.findOneAsync({ _id: doc.commentId, createdByUserId: userId, mentionedTeamMembers: doc.userId }, { fields: { _id: 1 } })) &&
+      (await Meteor.users.findOneAsync(withMembers(sender.orgId, { _id: doc.userId }), { fields: { _id: 1 } })));
   },
   update(userId, doc, fieldNames) {
     return signedIn(userId) && doc.userId === userId && onlyFields(fieldNames, ['read'])
@@ -167,7 +167,7 @@ Organizations.allow({
   async update(userId, doc, fieldNames) {
     if (!signedIn(userId) || !onlyFields(fieldNames, ['name'])) return false
     const user = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
-    return Boolean(user?.orgId === doc._id && await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]))
+    return Boolean(user?.orgId === doc._id && (await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id])));
   },
 })
 

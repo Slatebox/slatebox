@@ -40,7 +40,9 @@ export default function SelectionRecipeNotice({ slate, noteIds, editable, placem
         display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1, rowGap: 0.5, pointerEvents: 'auto',
       }}>
       <AutorenewIcon aria-hidden fontSize="small" sx={{ mt: '2px' }} />
-      <Typography id="recipe-notice-title" variant="body2" fontWeight={700}>{notice.title}</Typography>
+      <Typography id="recipe-notice-title" variant="body2" sx={{
+        fontWeight: 700
+      }}>{notice.title}</Typography>
       <Typography variant="body2" sx={{ gridColumn: 2, color: 'var(--sb-secondary-ink, #486351)' }}>{notice.explain}</Typography>
       <Typography variant="caption" sx={{ gridColumn: 2, color: 'var(--sb-secondary-ink, #486351)' }}>{STOP_VS_LOCK}</Typography>
       <Box sx={{ gridColumn: 2, mt: 0.5 }}>
@@ -48,5 +50,5 @@ export default function SelectionRecipeNotice({ slate, noteIds, editable, placem
       </Box>
       {error && <Typography role="alert" variant="body2" color="error" sx={{ gridColumn: 2 }}>{error}</Typography>}
     </Box>
-  )
+  );
 }

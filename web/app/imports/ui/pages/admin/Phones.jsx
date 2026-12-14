@@ -44,13 +44,15 @@ function JoinByPhone() {
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
       {state && (
         <FormControlLabel
-          control={<Switch checked={state.guests} disabled={busy} onChange={(e) => set(e.target.checked)} inputProps={{ 'data-rooms-guests-switch': '' }} />}
+          control={<Switch checked={state.guests} disabled={busy} onChange={(e) => set(e.target.checked)} slotProps={{
+            input: { 'data-rooms-guests-switch': '' }
+          }} />}
           label="People without an account may join rooms"
         />
       )}
       <FinePrint>A presenter shows a QR code and a short code; people answer polls and ask questions from their phones. Turned off, only people with an account here can join.</FinePrint>
     </AccountSection>
-  )
+  );
 }
 
 export default function Phones() {
@@ -90,7 +92,9 @@ export default function Phones() {
         <Box sx={{ display: 'grid', gap: 3 }} data-testid="admin-phones" data-phones-on={String(view.on)}>
           <AccountSection title="Phone app">
             <FormControlLabel
-              control={<Switch checked={view.on} disabled={busy || !view.words.canChange} onChange={(e) => act(M.set, e.target.checked)} inputProps={{ 'data-phones-switch': '' }} />}
+              control={<Switch checked={view.on} disabled={busy || !view.words.canChange} onChange={(e) => act(M.set, e.target.checked)} slotProps={{
+                input: { 'data-phones-switch': '' }
+              }} />}
               label={view.on ? 'On' : 'Off'}
             />
             <Typography sx={{ mt: 1 }} data-phones-words="">{view.words.text}</Typography>
@@ -114,5 +118,5 @@ export default function Phones() {
         </Box>
       )}
     </AppPage>
-  )
+  );
 }

@@ -368,7 +368,9 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const menuItem = (item, close) => <MenuItem key={item.key} disabled={item.disabled} onClick={() => { close(); item.run() }}
     sx={item.danger ? { color: 'error.main' } : undefined}>
     <ListItemIcon sx={{ color: 'inherit', '& svg': { fontSize: 20 } }}>{item.icon}</ListItemIcon>
-    <ListItemText primary={item.label} secondary={item.hint} secondaryTypographyProps={{ variant: 'caption' }} />
+    <ListItemText primary={item.label} secondary={item.hint} slotProps={{
+      secondary: { variant: 'caption' }
+    }} />
     {item.dismiss && <IconButton size="small" edge="end" aria-label={item.dismissLabel || 'Hide'} title="Hide" sx={{ ml: 1 }}
       onClick={(e) => { e.stopPropagation(); close(); item.dismiss() }}><CloseIcon fontSize="small" /></IconButton>}
   </MenuItem>
@@ -409,130 +411,134 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   const shell = theme.palette.shell
   const tokens = { '--sb-surface': shell.surface, '--sb-border': shell.border, '--sb-offset': shell.offset,
     '--sb-ink2': shell.secondaryInk, '--sb-selected': shell.selected, '--sb-selected-ink': shell.selectedInk }
-  return <div className={'sb-board-toolbar' + (narrow ? ' sb-board-toolbar-narrow' : '')} style={tokens}>
-    <Tooltip title="Menu">
-      <IconButton color="inherit" onClick={onOpenNav} className="sb-board-nav" aria-haspopup="dialog" aria-expanded={Boolean(navOpen)}
-        aria-label={narrow && unread && !guest ? `Open menu, ${unread} unread notification${unread > 1 ? 's' : ''}` : 'Open menu'}>
-        <MenuIcon />
-        {narrow && unread > 0 && !guest && <Box component="span" aria-hidden="true" className="sb-unread-dot" sx={{ bgcolor: unreadColor }} />}
-      </IconButton>
-    </Tooltip>
-    <Tooltip title="My slates">
-      <Link className="sb-board-brand" to={user ? '/' : '/start'} aria-label="My slates"><img src="/brand/slatebox.svg" alt="" /></Link>
-    </Tooltip>
-    <div className="sb-board-name">
-      {renaming
-        ? <InputBase autoFocus defaultValue={title} className="sb-board-rename"
-            inputProps={{ 'aria-label': 'Slate name', maxLength: slate?.workshopTitled ? 120 : 200 }}
-            onFocus={e => e.target.select()}
-            onKeyDown={e => {
-              if (e.key === 'Enter') { e.preventDefault(); commitRename(e.currentTarget.value) }
-              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename() }
-            }}
-            onBlur={e => commitRename(e.currentTarget.value)} />
-        // The name opens the slate menu (its one tab stop, where the keyboard comes back to); the cog
-        // beside it is the visible way in, so the name carries no chevron.
-        : <ButtonBase ref={titleButton} className="sb-board-title" aria-label={`${name}${narrow && presence ? `, ${presence}` : ''}, slate menu`} aria-haspopup={narrow ? 'dialog' : 'menu'}
-            aria-expanded={Boolean(slateMenu)} onClick={e => setSlateMenu(e.currentTarget)} disabled={!slate}>
-            {slateLabel}
-          </ButtonBase>}
-      {/* The cog beside the name opens the slate menu (settings, style, history and the rest): easier
-          to find than knowing the name is a button. On a phone too, where the menu is a sheet (a dialog).
-          For the pointer only: the name is the same control's one tab stop, so a keyboard meets it once. */}
-      {!renaming && <Tooltip title="Slate settings and actions">
-        <span className="sb-board-cog-wrap">
-          <IconButton className="sb-board-cog" color="inherit" size="small" tabIndex={-1} aria-label="Slate settings and actions" aria-haspopup={narrow ? 'dialog' : 'menu'}
-            aria-expanded={Boolean(slateMenu)} data-slate-cog onClick={() => setSlateMenu(titleButton.current)} disabled={!slate}>
-            <SettingsOutlined fontSize="small" />
-          </IconButton>
-        </span>
-      </Tooltip>}
-      {!narrow && visibility && (sharer
-        ? <ButtonBase className="sb-board-privacy" onClick={onShare} aria-label={`${visibility}. Change who can see this slate`}>
-            {privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</ButtonBase>
-        : <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>)}
-      {!narrow && credit && <Box component={Link} to={credit.href} data-library-credit="" title={credit.text}
-        sx={{ ml: 1, minWidth: 0, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, color: 'var(--sb-ink2)', textDecoration: 'underline', textUnderlineOffset: '0.15em' }}>
-        {credit.text}</Box>}
+  return (
+    <div className={'sb-board-toolbar' + (narrow ? ' sb-board-toolbar-narrow' : '')} style={tokens}>
+      <Tooltip title="Menu">
+        <IconButton color="inherit" onClick={onOpenNav} className="sb-board-nav" aria-haspopup="dialog" aria-expanded={Boolean(navOpen)}
+          aria-label={narrow && unread && !guest ? `Open menu, ${unread} unread notification${unread > 1 ? 's' : ''}` : 'Open menu'}>
+          <MenuIcon />
+          {narrow && unread > 0 && !guest && <Box component="span" aria-hidden="true" className="sb-unread-dot" sx={{ bgcolor: unreadColor }} />}
+        </IconButton>
+      </Tooltip>
+      <Tooltip title="My slates">
+        <Link className="sb-board-brand" to={user ? '/' : '/start'} aria-label="My slates"><img src="/brand/slatebox.svg" alt="" /></Link>
+      </Tooltip>
+      <div className="sb-board-name">
+        {renaming
+          ? <InputBase autoFocus defaultValue={title} className="sb-board-rename"
+              inputProps={{ 'aria-label': 'Slate name', maxLength: slate?.workshopTitled ? 120 : 200 }}
+              onFocus={e => e.target.select()}
+              onKeyDown={e => {
+                if (e.key === 'Enter') { e.preventDefault(); commitRename(e.currentTarget.value) }
+                if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelRename() }
+              }}
+              onBlur={e => commitRename(e.currentTarget.value)} />
+          // The name opens the slate menu (its one tab stop, where the keyboard comes back to); the cog
+          // beside it is the visible way in, so the name carries no chevron.
+          : <ButtonBase ref={titleButton} className="sb-board-title" aria-label={`${name}${narrow && presence ? `, ${presence}` : ''}, slate menu`} aria-haspopup={narrow ? 'dialog' : 'menu'}
+              aria-expanded={Boolean(slateMenu)} onClick={e => setSlateMenu(e.currentTarget)} disabled={!slate}>
+              {slateLabel}
+            </ButtonBase>}
+        {/* The cog beside the name opens the slate menu (settings, style, history and the rest): easier
+            to find than knowing the name is a button. On a phone too, where the menu is a sheet (a dialog).
+            For the pointer only: the name is the same control's one tab stop, so a keyboard meets it once. */}
+        {!renaming && <Tooltip title="Slate settings and actions">
+          <span className="sb-board-cog-wrap">
+            <IconButton className="sb-board-cog" color="inherit" size="small" tabIndex={-1} aria-label="Slate settings and actions" aria-haspopup={narrow ? 'dialog' : 'menu'}
+              aria-expanded={Boolean(slateMenu)} data-slate-cog onClick={() => setSlateMenu(titleButton.current)} disabled={!slate}>
+              <SettingsOutlined fontSize="small" />
+            </IconButton>
+          </span>
+        </Tooltip>}
+        {!narrow && visibility && (sharer
+          ? <ButtonBase className="sb-board-privacy" onClick={onShare} aria-label={`${visibility}. Change who can see this slate`}>
+              {privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</ButtonBase>
+          : <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>)}
+        {!narrow && credit && <Box component={Link} to={credit.href} data-library-credit="" title={credit.text}
+          sx={{ ml: 1, minWidth: 0, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, color: 'var(--sb-ink2)', textDecoration: 'underline', textUnderlineOffset: '0.15em' }}>
+          {credit.text}</Box>}
+      </div>
+      <div ref={setBuilderSlot} className="sb-board-builder" />
+
+      {!narrow && others > 0 && <ButtonBase className="sb-board-peers" aria-haspopup="dialog" aria-expanded={Boolean(peopleAnchor)}
+        aria-label={`People on this slate: you and ${others} other${others > 1 ? 's' : ''}`} onClick={e => setPeopleAnchor(e.currentTarget)}>
+        {people.slice(0, 3).map(p => <Avatar key={p.key} name={peerName(p)} colour={p.color} size={28} />)}
+        {others > 3 && <span className="sb-board-more">+{others - 3}</span>}
+      </ButtonBase>}
+      <Popover open={Boolean(peopleAnchor)} anchorEl={peopleAnchor} onClose={() => setPeopleAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} transformOrigin={{ vertical: 'top', horizontal: 'center' }}
+        slotProps={{ paper: { role: 'dialog', 'aria-label': 'On this slate', sx: { width: 280, mt: 1, p: 2, pb: 1 } } }}>
+        <Typography variant="overline" component="h2" sx={{ fontWeight: 700, lineHeight: 1.5 }}>On this slate</Typography>
+        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>{peerList}</Box>
+        {sharer && <><Divider sx={{ my: 1 }} />
+          <Button fullWidth color="inherit" startIcon={<GroupAdd />} sx={{ justifyContent: 'flex-start' }}
+            onClick={() => { setPeopleAnchor(null); onShare() }}>Invite people</Button></>}
+      </Popover>
+
+      {!narrow && slate && huddle !== 'disabled' && <HuddleUp />}
+      {!narrow && canAsk && <Button className="sb-ask" data-conversation-toggle color="inherit" variant="outlined" aria-pressed={Boolean(askOpen)}
+        startIcon={<AutoAwesome />} aria-label="Ask Slatebox" onClick={() => { setAskOpen(toggledConversation({ open: askOpen, arrival: askArrival, now: performance.now() })); setAskArrival(null) }}><span className="sb-btn-text">Ask Slatebox</span></Button>}
+      {presentButton}
+      {sharer && <Button className="sb-board-share" variant="contained" color="primary" disableElevation onClick={openShare}>{shareLabel}</Button>}
+      {!narrow && !owner && slate && (privacy.isPublic || privacy.isUnlisted) &&
+        <Button color="inherit" variant="outlined" startIcon={<LinkIcon />} onClick={copyLink}>Copy link</Button>}
+      {!narrow && <span className="sb-board-divider" aria-hidden="true" />}
+      {!narrow && user && !guest && <MessagesMenu />}
+      {!narrow && guest && <Button className="sb-save-work" variant="outlined" color="inherit" startIcon={<Save />} onClick={saveYourWork}
+        aria-label="Save your work"><span className="sb-save-long">Save your work</span><span className="sb-save-short" aria-hidden="true">Save</span></Button>}
+      {/* Someone with no account on a slate shared with them: a way to start their own next to Sign in (shared-link sign-up
+          2026-12-13: the header offered Sign in only). A whole-page link, so the funnel reads ref=shared-join&from=header; pressed,
+          it keeps a pending Start so the sign-up after counts as joiner-signup header-start (rememberHeaderStart). */}
+      {!user && !narrow && <Button className="sb-try-free" variant="contained" color="primary" disableElevation component="a" href={joinerStartHref('header')}
+        onClick={() => rememberHeaderStart()} data-try-free="">Try free</Button>}
+      {!user && <Button color="inherit" variant="outlined" startIcon={narrow ? undefined : <Login />} onClick={() => navigate('/login')}>Sign in</Button>}
+      {/* Send feedback, one click from the slate */}
+      <FeedbackButton size="small" />
+      <AccountMenu sheet={narrow} />
+
+      <HeaderMenu label="Slate" sheet={narrow} anchorEl={slateMenu} open={Boolean(slateMenu)} onClose={closeSlateMenu} width={240}
+        footer={slateMenuLeftOff ? PHONE_MORE_TOOLS : null}
+        onExited={() => { const next = afterSlateMenu.current; afterSlateMenu.current = null; next?.() }}
+        heading={narrow ? <Box sx={{ pb: .5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+            <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>{name}</Typography>
+            {visibility && <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>}
+          </Box>
+          <Typography variant="body2" sx={{ color: 'shell.secondaryInk', mt: .5 }}>
+            On this slate: {['you', ...people.map(peerName)].join(', ')}</Typography>
+        </Box> : null}>
+        {slateItems.map((item, i) => item === 'divider' ? <Divider key={'d' + i} /> : menuItem(item, closeSlateMenu))}
+      </HeaderMenu>
+      {syncedCards && <EnterpriseSlot name="canvas.syncedCards" shareId={route} boards={draftBoards} onClose={() => setSyncedCards(false)} />}
+      <HeaderMenu label="Present" sheet={narrow} anchorEl={presentMenu} open={Boolean(presentMenu)} onClose={() => setPresentMenu(null)}
+        footer={presentLeftOff ? PHONE_MORE_TOOLS : null}
+        align="right" width={290} heading={narrow ? <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>Present</Typography> : null}>
+        {presentItems.flatMap((item, i) => {
+          const close = () => setPresentMenu(null)
+          if (item.group !== 'agent') return [menuItem(item, close)]
+          // An agent's row: its card opens beside the Present button, once the menu has closed.
+          const row = menuItem({ ...item, run: () => item.run(presentAnchor.current) }, close)
+          return presentItems[i - 1]?.group === 'agent' ? [row]
+            : [<Divider key="agents-divider" />, <ListSubheader key="agents-heading" disableSticky
+              sx={{ lineHeight: '28px', bgcolor: 'transparent', fontSize: 12, fontWeight: 600 }}>{PLACE_GROUP_HEADING}</ListSubheader>, row]
+        })}
+      </HeaderMenu>
+      {placeItems.view}
+
+      {live.view}
+      {walkthroughs.view}
+      {rooms && (roomOpen || askRoomOpen) && <Suspense fallback={null}>
+        {roomOpen && <RoomChrome shareId={route} adopt={roomAdopted} onClose={() => { setRoomOpen(false); setRoomAdopted(null) }} />}
+        {askRoomOpen && <AskTheRoomDialog shareId={route} open onClose={(added) => { setAskRoomOpen(false); if (added) setTold('Added a question for the room to the step.') }} />}
+      </Suspense>}
+      <Snackbar open={Boolean(told)} autoHideDuration={4000} onClose={() => setTold('')} message={told}
+        anchorOrigin={{ vertical: 'top', horizontal: 'center' }} slotProps={{
+        content: { role: 'status' }
+      }} />
+      {projection && <Dialog fullScreen open onClose={() => setProjection(null)} slotProps={{ paper: { 'aria-label': 'Slate presentation' } }}>
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', p: 1 }}><Button onClick={() => setProjection(null)}>Exit presentation</Button></Box>
+        <CreativeSlate shareId={projection.shareId} readOnly onExitPresentation={() => setProjection(null)} />
+      </Dialog>}
     </div>
-    <div ref={setBuilderSlot} className="sb-board-builder" />
-
-    {!narrow && others > 0 && <ButtonBase className="sb-board-peers" aria-haspopup="dialog" aria-expanded={Boolean(peopleAnchor)}
-      aria-label={`People on this slate: you and ${others} other${others > 1 ? 's' : ''}`} onClick={e => setPeopleAnchor(e.currentTarget)}>
-      {people.slice(0, 3).map(p => <Avatar key={p.key} name={peerName(p)} colour={p.color} size={28} />)}
-      {others > 3 && <span className="sb-board-more">+{others - 3}</span>}
-    </ButtonBase>}
-    <Popover open={Boolean(peopleAnchor)} anchorEl={peopleAnchor} onClose={() => setPeopleAnchor(null)}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} transformOrigin={{ vertical: 'top', horizontal: 'center' }}
-      slotProps={{ paper: { role: 'dialog', 'aria-label': 'On this slate', sx: { width: 280, mt: 1, p: 2, pb: 1 } } }}>
-      <Typography variant="overline" component="h2" sx={{ fontWeight: 700, lineHeight: 1.5 }}>On this slate</Typography>
-      <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>{peerList}</Box>
-      {sharer && <><Divider sx={{ my: 1 }} />
-        <Button fullWidth color="inherit" startIcon={<GroupAdd />} sx={{ justifyContent: 'flex-start' }}
-          onClick={() => { setPeopleAnchor(null); onShare() }}>Invite people</Button></>}
-    </Popover>
-
-    {!narrow && slate && huddle !== 'disabled' && <HuddleUp />}
-    {!narrow && canAsk && <Button className="sb-ask" data-conversation-toggle color="inherit" variant="outlined" aria-pressed={Boolean(askOpen)}
-      startIcon={<AutoAwesome />} aria-label="Ask Slatebox" onClick={() => { setAskOpen(toggledConversation({ open: askOpen, arrival: askArrival, now: performance.now() })); setAskArrival(null) }}><span className="sb-btn-text">Ask Slatebox</span></Button>}
-    {presentButton}
-    {sharer && <Button className="sb-board-share" variant="contained" color="primary" disableElevation onClick={openShare}>{shareLabel}</Button>}
-    {!narrow && !owner && slate && (privacy.isPublic || privacy.isUnlisted) &&
-      <Button color="inherit" variant="outlined" startIcon={<LinkIcon />} onClick={copyLink}>Copy link</Button>}
-    {!narrow && <span className="sb-board-divider" aria-hidden="true" />}
-    {!narrow && user && !guest && <MessagesMenu />}
-    {!narrow && guest && <Button className="sb-save-work" variant="outlined" color="inherit" startIcon={<Save />} onClick={saveYourWork}
-      aria-label="Save your work"><span className="sb-save-long">Save your work</span><span className="sb-save-short" aria-hidden="true">Save</span></Button>}
-    {/* Someone with no account on a slate shared with them: a way to start their own next to Sign in (shared-link sign-up
-        2026-12-13: the header offered Sign in only). A whole-page link, so the funnel reads ref=shared-join&from=header; pressed,
-        it keeps a pending Start so the sign-up after counts as joiner-signup header-start (rememberHeaderStart). */}
-    {!user && !narrow && <Button className="sb-try-free" variant="contained" color="primary" disableElevation component="a" href={joinerStartHref('header')}
-      onClick={() => rememberHeaderStart()} data-try-free="">Try free</Button>}
-    {!user && <Button color="inherit" variant="outlined" startIcon={narrow ? undefined : <Login />} onClick={() => navigate('/login')}>Sign in</Button>}
-    {/* Send feedback, one click from the slate */}
-    <FeedbackButton size="small" />
-    <AccountMenu sheet={narrow} />
-
-    <HeaderMenu label="Slate" sheet={narrow} anchorEl={slateMenu} open={Boolean(slateMenu)} onClose={closeSlateMenu} width={240}
-      footer={slateMenuLeftOff ? PHONE_MORE_TOOLS : null}
-      onExited={() => { const next = afterSlateMenu.current; afterSlateMenu.current = null; next?.() }}
-      heading={narrow ? <Box sx={{ pb: .5 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-          <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>{name}</Typography>
-          {visibility && <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>}
-        </Box>
-        <Typography variant="body2" sx={{ color: 'shell.secondaryInk', mt: .5 }}>
-          On this slate: {['you', ...people.map(peerName)].join(', ')}</Typography>
-      </Box> : null}>
-      {slateItems.map((item, i) => item === 'divider' ? <Divider key={'d' + i} /> : menuItem(item, closeSlateMenu))}
-    </HeaderMenu>
-    {syncedCards && <EnterpriseSlot name="canvas.syncedCards" shareId={route} boards={draftBoards} onClose={() => setSyncedCards(false)} />}
-    <HeaderMenu label="Present" sheet={narrow} anchorEl={presentMenu} open={Boolean(presentMenu)} onClose={() => setPresentMenu(null)}
-      footer={presentLeftOff ? PHONE_MORE_TOOLS : null}
-      align="right" width={290} heading={narrow ? <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>Present</Typography> : null}>
-      {presentItems.flatMap((item, i) => {
-        const close = () => setPresentMenu(null)
-        if (item.group !== 'agent') return [menuItem(item, close)]
-        // An agent's row: its card opens beside the Present button, once the menu has closed.
-        const row = menuItem({ ...item, run: () => item.run(presentAnchor.current) }, close)
-        return presentItems[i - 1]?.group === 'agent' ? [row]
-          : [<Divider key="agents-divider" />, <ListSubheader key="agents-heading" disableSticky
-            sx={{ lineHeight: '28px', bgcolor: 'transparent', fontSize: 12, fontWeight: 600 }}>{PLACE_GROUP_HEADING}</ListSubheader>, row]
-      })}
-    </HeaderMenu>
-    {placeItems.view}
-
-    {live.view}
-    {walkthroughs.view}
-    {rooms && (roomOpen || askRoomOpen) && <Suspense fallback={null}>
-      {roomOpen && <RoomChrome shareId={route} adopt={roomAdopted} onClose={() => { setRoomOpen(false); setRoomAdopted(null) }} />}
-      {askRoomOpen && <AskTheRoomDialog shareId={route} open onClose={(added) => { setAskRoomOpen(false); if (added) setTold('Added a question for the room to the step.') }} />}
-    </Suspense>}
-    <Snackbar open={Boolean(told)} autoHideDuration={4000} onClose={() => setTold('')} message={told}
-      anchorOrigin={{ vertical: 'top', horizontal: 'center' }} ContentProps={{ role: 'status' }} />
-    {projection && <Dialog fullScreen open onClose={() => setProjection(null)} slotProps={{ paper: { 'aria-label': 'Slate presentation' } }}>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', p: 1 }}><Button onClick={() => setProjection(null)}>Exit presentation</Button></Box>
-      <CreativeSlate shareId={projection.shareId} readOnly onExitPresentation={() => setProjection(null)} />
-    </Dialog>}
-  </div>
+  );
 }

@@ -75,7 +75,9 @@ function Row({ row, installId, path, refresh, waiting }) {
   }
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1 }} data-install-connect={row.vendor}>
-      <Typography fontWeight={700}><VendorName vendor={row.vendor}>{row.name}{row.connected ? ': connected' : ''}</VendorName></Typography>
+      <Typography sx={{
+        fontWeight: 700
+      }}><VendorName vendor={row.vendor}>{row.name}{row.connected ? ': connected' : ''}</VendorName></Typography>
       <Typography variant="body2">{row.access}</Typography>
       {!row.connected && waiting && <Typography role="status" variant="body2">Waiting for approval. Check again once they approve.</Typography>}
       {!row.connected && !notSetUp && (
@@ -86,7 +88,9 @@ function Row({ row, installId, path, refresh, waiting }) {
       )}
       {!row.connected && notSetUp && (
         <Box sx={{ display: 'grid', gap: 1, justifyItems: 'start' }} data-recipe-not-set-up={row.vendor}>
-          <Typography variant="body2" color="text.secondary">{notSetUpWords(row.vendor, { admin: admin === true })}</Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{notSetUpWords(row.vendor, { admin: admin === true })}</Typography>
           {admin === true
             ? <Button component={RouterLink} to={adminLink} variant="contained" disableElevation data-recipe-setup={row.vendor}>Set it up</Button>
             : <Button variant="outlined" onClick={copyAsk} data-recipe-ask-admin={row.vendor}>{copied ? 'Link copied: send it to your admin' : 'Ask an admin: copy the link'}</Button>}
@@ -94,7 +98,7 @@ function Row({ row, installId, path, refresh, waiting }) {
       )}
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
     </Box>
-  )
+  );
 }
 
 export default function Connect({ view, busy, refresh, installId, note = null }) {

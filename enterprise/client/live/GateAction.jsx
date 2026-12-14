@@ -39,11 +39,13 @@ export function GatePopupBody({ gate, onSignUp = null }) {
   return (
     <>
       <Typography variant="body2">{gate.text}</Typography>
-      {gate.price && <Typography variant="body2" color="text.secondary" data-live-price="">{gate.price}</Typography>}
+      {gate.price && <Typography variant="body2" data-live-price="" sx={{
+        color: "text.secondary"
+      }}>{gate.price}</Typography>}
       <GateAction action={gate.action} onSignUp={onSignUp} />
       <GateAction action={gate.more} variant="outlined" />
     </>
-  )
+  );
 }
 
 /** The notice: its sentence and its actions. */
@@ -53,9 +55,11 @@ export default function GateNotice({ gate, openUrl = null }) {
   return (
     <Box sx={{ display: 'grid', gap: 0.75, justifyItems: 'start' }} data-live-gate="">
       <Typography variant="body2" role="status">{gate.text}</Typography>
-      {gate.price && <Typography variant="body2" color="text.secondary" data-live-price="">{gate.price}</Typography>}
+      {gate.price && <Typography variant="body2" data-live-price="" sx={{
+        color: "text.secondary"
+      }}>{gate.price}</Typography>}
       <GateAction action={gate.action} openUrl={openUrl} />
       <GateAction action={gate.more} openUrl={openUrl} variant="outlined" />
     </Box>
-  )
+  );
 }

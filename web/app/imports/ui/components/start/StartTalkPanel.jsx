@@ -25,7 +25,12 @@ function PlanCard({ plan, onBuild, onChange, busy }) {
   return (
     <Box data-start-talk-plan="" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
       <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{plan.title}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{plan.blurb}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          overflowWrap: 'anywhere'
+        }}>{plan.blurb}</Typography>
       {plan.read && <Typography variant="body2" data-start-talk-read="" sx={{ overflowWrap: 'anywhere' }}>{plan.read}</Typography>}
       <Box component="ol" aria-label="What it builds" sx={{ m: 0, pl: 2.5, display: 'flex', flexDirection: 'column', gap: .5 }}>
         {plan.boards.map((board, index) => (
@@ -43,7 +48,7 @@ function PlanCard({ plan, onBuild, onChange, busy }) {
         <Button size="small" onClick={onChange} disabled={busy} data-start-talk-change="">Change something</Button>
       </Box>
     </Box>
-  )
+  );
 }
 
 export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt }) {
@@ -98,10 +103,17 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
                 {turn.plan && index === lastPlan && <PlanCard plan={turn.plan} busy={waiting === 'build'} onBuild={() => build()}
                   onChange={() => { hold(); setText(CHANGE); requestAnimationFrame(() => input.current?.focus()) }} />}
                 {auto && index === lastAsk && <AutoLine auto={auto} onHold={hold} />}
-                {lines?.refine && index === lastPlan && <Typography variant="body2" color="text.secondary" data-start-talk-refine="" sx={{ mt: .75, overflowWrap: 'anywhere' }}>{lines.refine}</Typography>}
+                {lines?.refine && index === lastPlan && <Typography
+                  variant="body2"
+                  data-start-talk-refine=""
+                  sx={{
+                    color: "text.secondary",
+                    mt: .75,
+                    overflowWrap: 'anywhere'
+                  }}>{lines.refine}</Typography>}
               </>
             )}>{lines ? lines.lead : turn.content}</ChatTurn>
-          )
+          );
         })}
         {waiting && waiting !== 'build' && <Box component="li" role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>
           {waiting === 'plan' ? START_WORDS.planning : START_TALK_WORDS.thinking}
@@ -132,7 +144,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
         )}
       </Box>
     </ConversationPanel>
-  )
+  );
 }
 
 /**

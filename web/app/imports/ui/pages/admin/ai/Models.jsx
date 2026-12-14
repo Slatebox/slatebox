@@ -87,7 +87,9 @@ function ModelDialog({ open, providers, onClose, onDone }) {
           <TextField select label="Provider" value={form.provider} onChange={set('provider')} disabled={form.existing}>
             {providers.map((p) => <MenuItem key={p.id} value={p.id}>{p.label}</MenuItem>)}
           </TextField>
-          <Stack direction="row" spacing={1} alignItems="flex-start">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "flex-start"
+          }}>
             <TextField label="Model id" value={form.model} onChange={set('model')} disabled={form.existing} fullWidth helperText="As the provider names it, for example muse-ember-1.0." />
             {!form.existing && !listens && <Button onClick={find} disabled={!form.provider} sx={{ mt: 1 }}>Find models</Button>}
           </Stack>
@@ -97,13 +99,17 @@ function ModelDialog({ open, providers, onClose, onDone }) {
           <TextField label="Name shown" value={form.label} onChange={set('label')} placeholder="Muse Ember" />
           {listens ? (
             <>
-              <Typography variant="body2" color="text.secondary">Turns speech into text for Listening to calls, and nothing else.</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>Turns speech into text for Listening to calls, and nothing else.</Typography>
               <TextField label="Price ($ per minute heard)" value={form.perMinute} onChange={set('perMinute')} />
             </>
           ) : (
             <>
               <Box>
-                <Typography variant="body2" color="text.secondary">What it can do</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>What it can do</Typography>
                 {CAPS.map(([cap, text]) => <FormControlLabel key={cap} control={<Checkbox checked={Boolean(form.caps[cap])} onChange={(e) => setForm({ ...form, caps: { ...form.caps, [cap]: e.target.checked } })} />} label={text} />)}
               </Box>
               <Stack direction="row" spacing={2}>
@@ -128,7 +134,7 @@ function ModelDialog({ open, providers, onClose, onDone }) {
         <Button variant="contained" disabled={busy || !form.provider || !form.model.trim()} onClick={save}>Save model</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 export default function Models() {
@@ -165,7 +171,11 @@ export default function Models() {
   }
 
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!snap) return <Typography color="text.secondary">Reading models…</Typography>
+  if (!snap) return (
+    <Typography sx={{
+      color: "text.secondary"
+    }}>Reading models…</Typography>
+  );
   const providers = snap.providers.filter((p) => !p.aux && p.status !== 'archived')
   const labelOf = (id) => providers.find((p) => p.id === id)?.label || id
   const unpriced = unpricedIds(snap.warnings)
@@ -174,7 +184,14 @@ export default function Models() {
   return (
     <Box>
       {note && <Alert severity={note.severity} sx={{ mb: 2 }} onClose={() => setNote(null)}>{note.text}</Alert>}
-      <Box display="flex" alignItems="baseline" gap={2} flexWrap="wrap" mb={1}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "baseline",
+          gap: 2,
+          flexWrap: "wrap",
+          mb: 1
+        }}>
         <Typography variant="h6" component="h2">Models</Typography>
         <Button variant="outlined" size="small" disabled={!providers.length} onClick={() => setEditing({})}>Add a model</Button>
       </Box>
@@ -200,7 +217,12 @@ export default function Models() {
                 <TableCell>{capsText(m.capabilities)}</TableCell>
                 <TableCell>
                   {priceText(m)}
-                  {unpriced.has(m._id) && <Typography variant="caption" color="warning.main" display="block">{unpricedWords}</Typography>}
+                  {unpriced.has(m._id) && <Typography
+                    variant="caption"
+                    sx={{
+                      color: "warning.main",
+                      display: "block"
+                    }}>{unpricedWords}</Typography>}
                   {tests[m._id] && <Alert severity={tests[m._id].ok ? 'success' : 'warning'} sx={{ mt: 0.5, py: 0 }}>{tests[m._id].text}</Alert>}
                 </TableCell>
                 <TableCell align="right">
@@ -227,5 +249,5 @@ export default function Models() {
         }}
       />
     </Box>
-  )
+  );
 }

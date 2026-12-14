@@ -79,7 +79,11 @@ export default function RecipeRunsTable({ instance, canEdit }) {
     return { ready: sub.ready(), runs: RunsCollection.find({ instanceId: instance._id }, { sort: { startedAt: -1, dueAt: -1 }, limit }).fetch() }
   }, [instance._id, limit, tick])
   const slateLinks = instance.slateLinks || {}
-  if (ready && !runs.length) return <Typography color="text.secondary">No runs yet. Run now starts one.</Typography>
+  if (ready && !runs.length) return (
+    <Typography sx={{
+      color: "text.secondary"
+    }}>No runs yet. Run now starts one.</Typography>
+  );
   return (
     <Box sx={{ overflowX: 'auto' }}>
       <Table size="small" aria-label="Runs">

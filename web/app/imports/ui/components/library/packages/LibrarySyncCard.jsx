@@ -45,14 +45,25 @@ export default function LibrarySyncCard() {
   const account = sync.account || {}
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2, mb: 3 }} data-library-sync-card="">
-      <FormControlLabel control={<Switch checked={Boolean(sync.on)} onChange={flip} disabled={sync.locked} inputProps={{ 'data-library-sync': '' }} />} label="Get more from the Slatebox library" />
-      <Typography variant="body2" color="text.secondary">
+      <FormControlLabel control={<Switch checked={Boolean(sync.on)} onChange={flip} disabled={sync.locked} slotProps={{
+        input: { 'data-library-sync': '' }
+      }} />} label="Get more from the Slatebox library" />
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         On, people here browse and copy everything in the public Slatebox library, fetched from app.slatebox.com only when they open it. Off, this server lists only the copy its image carries and fetches nothing.
       </Typography>
-      {sync.locked && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Set by this server&apos;s operator ({sync.by === 'env' ? 'SLATEBOX_LIBRARY_SYNC' : 'settings'}).</Typography>}
+      {sync.locked && <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 1
+        }}>Set by this server&apos;s operator ({sync.by === 'env' ? 'SLATEBOX_LIBRARY_SYNC' : 'settings'}).</Typography>}
       <Box sx={{ mt: 2 }} data-library-cloud-account={account.set ? 'set' : 'unset'}>
         <Typography variant="subtitle2">Slatebox Cloud account</Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Courses people made on Slatebox Cloud carry the answers to their checks, so Slatebox Cloud gives them to a signed-in account only. Add a Slatebox Cloud API token (Settings › API tokens on app.slatebox.com; read only is enough) and people here can copy them. It is used for nothing else.
         </Typography>
         {account.set && (
@@ -67,9 +78,14 @@ export default function LibrarySyncCard() {
             <Button type="submit" variant="outlined" disabled={!token.trim() || account.canSave === false}>Sign in</Button>
           </Box>
         )}
-        {!account.set && account.canSave === false && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>This server has no key to keep a token with. Its operator can set SLATEBOX_LIBRARY_TOKEN instead.</Typography>}
+        {!account.set && account.canSave === false && <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 1
+          }}>This server has no key to keep a token with. Its operator can set SLATEBOX_LIBRARY_TOKEN instead.</Typography>}
       </Box>
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
-  )
+  );
 }

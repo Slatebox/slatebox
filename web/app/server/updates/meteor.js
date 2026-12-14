@@ -85,7 +85,7 @@ if (updatesApply) {
     if (!method.userId || !(await isInstanceAdmin(method.userId))) throw new Meteor.Error(403, 'Only a server administrator can do that.')
     return { by: method.userId }
   }
-  const plain = (fn) => async function (...args) {
+  const plain = (fn) => (async function(...args) {
     const who = await asAdmin(this)
     try {
       return await fn.call(this, who, ...args)
@@ -93,7 +93,7 @@ if (updatesApply) {
       if (error instanceof UpdatesError) throw new Meteor.Error(error.code, error.message, error.details)
       throw error
     }
-  }
+  })
 
   Meteor.methods({
     [M.status]: plain(async () => service.status()),

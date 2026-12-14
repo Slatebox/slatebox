@@ -114,59 +114,71 @@ export default function VoiceControl({ surface, shareId = null, run, status = nu
 
   const stop = <Button ref={stopButton} size="small" variant="outlined" color="inherit" startIcon={<StopIcon />} onClick={voice.stop} data-voice-stop="">{VOICE_WORDS.stop}</Button>
 
-  return <Box ref={root} data-voice="" data-voice-phase={state.phase} onKeyDown={stopKeys} sx={{ display: 'flex', flexDirection: 'column', gap: .5, minWidth: 0 }}>
-    {/* What a screen reader is told: voice on, reconnecting, a notice, the person's own words, why it ended. */}
-    <Box role="status" aria-live="polite" sx={visuallyHidden}>{state.announce ? <span key={state.announce.at}>{state.announce.words}</span> : null}</Box>
-    {asking && !active && <Box role="group" aria-label="About the microphone" data-voice-note="" sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}>
-      <Typography variant="body2">{MIC_NOTE}</Typography>
-      <Box sx={{ display: 'flex', gap: .5, mt: .5 }}>
-        <Button ref={noteOk} size="small" variant="contained" onClick={accept}>{VOICE_WORDS.noteOk}</Button>
-        <Button size="small" onClick={dismissNote}>{VOICE_WORDS.noteCancel}</Button>
-      </Box>
-    </Box>}
-    {!active && !asking && <Box sx={{ display: 'flex', alignItems: 'center', gap: .5 }}>
-      <Tooltip title={voice.carryOn ? VOICE_WORDS.carryOn : VOICE_WORDS.start}>
-        <IconButton ref={micButton} size="small" aria-label={voice.carryOn ? VOICE_WORDS.carryOn : VOICE_WORDS.start} data-voice-start="" onClick={begin}
-          color={voice.carryOn ? 'primary' : 'default'}><MicIcon fontSize="small" /></IconButton>
-      </Tooltip>
-      {voice.carryOn && <Typography variant="caption" color="text.secondary" data-voice-carry="">{VOICE_WORDS.paused}</Typography>}
-    </Box>}
-    {active && <Box role="group" aria-label="Voice" data-voice-bar="" sx={{ display: 'flex', flexDirection: 'column', gap: .5, p: 1, border: 1, borderColor: 'primary.main', borderRadius: 1 }}>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: .5 }}>
-        <MicIcon fontSize="small" color={live && (state.mode === 'open' || state.pressed) ? 'primary' : 'disabled'} aria-hidden="true" />
-        <Typography variant="body2" data-voice-status="" sx={{ flex: '1 1 120px', minWidth: 0, fontWeight: 600, overflowWrap: 'anywhere' }}>{line}</Typography>
-        {stop}
-      </Box>
-      {live && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: .5 }}>
-        <ToggleButtonGroup size="small" exclusive value={state.mode} aria-label="How the mic listens" onChange={(_, mode) => { if (mode) voice.setMode(mode) }}>
-          <ToggleButton value="open" sx={{ textTransform: 'none', py: .25 }}>{VOICE_WORDS.openMic}</ToggleButton>
-          <ToggleButton value="ptt" sx={{ textTransform: 'none', py: .25 }}>{VOICE_WORDS.pushToTalk}</ToggleButton>
-        </ToggleButtonGroup>
-        {/* One fixed name, its pressed state says whether it is talking (the status line says how). */}
-        {state.mode === 'ptt' && <Button size="small" variant={state.pressed ? 'contained' : 'outlined'} aria-pressed={state.pressed} data-voice-hold="" {...holdKeys}
-          sx={{ touchAction: 'none', userSelect: 'none' }}>{VOICE_WORDS.talk}</Button>}
+  return (
+    <Box ref={root} data-voice="" data-voice-phase={state.phase} onKeyDown={stopKeys} sx={{ display: 'flex', flexDirection: 'column', gap: .5, minWidth: 0 }}>
+      {/* What a screen reader is told: voice on, reconnecting, a notice, the person's own words, why it ended. */}
+      <Box role="status" aria-live="polite" sx={visuallyHidden}>{state.announce ? <span key={state.announce.at}>{state.announce.words}</span> : null}</Box>
+      {asking && !active && <Box role="group" aria-label="About the microphone" data-voice-note="" sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+        <Typography variant="body2">{MIC_NOTE}</Typography>
+        <Box sx={{ display: 'flex', gap: .5, mt: .5 }}>
+          <Button ref={noteOk} size="small" variant="contained" onClick={accept}>{VOICE_WORDS.noteOk}</Button>
+          <Button size="small" onClick={dismissNote}>{VOICE_WORDS.noteCancel}</Button>
+        </Box>
       </Box>}
-      {state.notice && <Typography variant="caption" color="warning.main" data-voice-notice="">{state.notice}</Typography>}
-      {echoNote && <Typography variant="caption" color="text.secondary" data-voice-echo="">{echoNote}</Typography>}
-      {live && !state.userCaptions && <Typography variant="caption" color="text.secondary" data-voice-no-captions="">{VOICE_WORDS.captionsOff}</Typography>}
-      {/* Live captions of both sides: what the person said and what the agent says, as it is said. */}
-      {state.captions.length > 0 && <Box component="ul" aria-label="Captions" data-voice-captions="" sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 96, overflowY: 'auto' }}>
-        {state.captions.slice(-4).map(row => <Typography component="li" key={row.key} variant="body2" color={row.final ? 'text.primary' : 'text.secondary'} sx={{ overflowWrap: 'anywhere' }}>
-          <b>{row.role === 'user' ? 'You' : 'Agent'}:</b> {row.text}
-        </Typography>)}
+      {!active && !asking && <Box sx={{ display: 'flex', alignItems: 'center', gap: .5 }}>
+        <Tooltip title={voice.carryOn ? VOICE_WORDS.carryOn : VOICE_WORDS.start}>
+          <IconButton ref={micButton} size="small" aria-label={voice.carryOn ? VOICE_WORDS.carryOn : VOICE_WORDS.start} data-voice-start="" onClick={begin}
+            color={voice.carryOn ? 'primary' : 'default'}><MicIcon fontSize="small" /></IconButton>
+        </Tooltip>
+        {voice.carryOn && <Typography variant="caption" data-voice-carry="" sx={{
+          color: "text.secondary"
+        }}>{VOICE_WORDS.paused}</Typography>}
       </Box>}
-    </Box>}
-    {!active && state.closing && state.closing.reason !== 'ended' && !capRefusal &&
-      <Typography variant="body2" color="text.secondary" role="note" data-voice-closed={state.closing.reason}>{state.closing.message}</Typography>}
-    {!active && error && (pays
-      ? <PayNotice refusal={{ error: error.code, reason: error.message, details: error.details }} from="voice" retry={() => { setRefusedFirst(null); voice.start() }} inline />
-      : <Typography variant="body2" color="error" role="alert" data-voice-error={error.code}>{error.message}</Typography>)}
-    {/* The conversation is out of sight while voice is on: what it is doing, and Stop, stay in view. */}
-    {active && hidden && typeof document !== 'undefined' && createPortal(
-      <Paper elevation={6} role="group" aria-label="Voice" data-voice-chip="" sx={{ position: 'fixed', left: 16, bottom: 'max(16px, var(--sb-room-badge-rise, 0px))', zIndex: 1400, display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: .75, maxWidth: 'calc(100vw - 32px)' }}>
-        <MicIcon fontSize="small" color={live && (state.mode === 'open' || state.pressed) ? 'primary' : 'disabled'} aria-hidden="true" />
-        <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>{line}</Typography>
-        <Button size="small" variant="outlined" color="inherit" startIcon={<StopIcon />} onClick={voice.stop} data-voice-chip-stop="">{VOICE_WORDS.stop}</Button>
-      </Paper>, document.body)}
-  </Box>
+      {active && <Box role="group" aria-label="Voice" data-voice-bar="" sx={{ display: 'flex', flexDirection: 'column', gap: .5, p: 1, border: 1, borderColor: 'primary.main', borderRadius: 1 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: .5 }}>
+          <MicIcon fontSize="small" color={live && (state.mode === 'open' || state.pressed) ? 'primary' : 'disabled'} aria-hidden="true" />
+          <Typography variant="body2" data-voice-status="" sx={{ flex: '1 1 120px', minWidth: 0, fontWeight: 600, overflowWrap: 'anywhere' }}>{line}</Typography>
+          {stop}
+        </Box>
+        {live && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: .5 }}>
+          <ToggleButtonGroup size="small" exclusive value={state.mode} aria-label="How the mic listens" onChange={(_, mode) => { if (mode) voice.setMode(mode) }}>
+            <ToggleButton value="open" sx={{ textTransform: 'none', py: .25 }}>{VOICE_WORDS.openMic}</ToggleButton>
+            <ToggleButton value="ptt" sx={{ textTransform: 'none', py: .25 }}>{VOICE_WORDS.pushToTalk}</ToggleButton>
+          </ToggleButtonGroup>
+          {/* One fixed name, its pressed state says whether it is talking (the status line says how). */}
+          {state.mode === 'ptt' && <Button size="small" variant={state.pressed ? 'contained' : 'outlined'} aria-pressed={state.pressed} data-voice-hold="" {...holdKeys}
+            sx={{ touchAction: 'none', userSelect: 'none' }}>{VOICE_WORDS.talk}</Button>}
+        </Box>}
+        {state.notice && <Typography variant="caption" data-voice-notice="" sx={{
+          color: "warning.main"
+        }}>{state.notice}</Typography>}
+        {echoNote && <Typography variant="caption" data-voice-echo="" sx={{
+          color: "text.secondary"
+        }}>{echoNote}</Typography>}
+        {live && !state.userCaptions && <Typography variant="caption" data-voice-no-captions="" sx={{
+          color: "text.secondary"
+        }}>{VOICE_WORDS.captionsOff}</Typography>}
+        {/* Live captions of both sides: what the person said and what the agent says, as it is said. */}
+        {state.captions.length > 0 && <Box component="ul" aria-label="Captions" data-voice-captions="" sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 96, overflowY: 'auto' }}>
+          {state.captions.slice(-4).map(row => <Typography component="li" key={row.key} variant="body2" color={row.final ? 'text.primary' : 'text.secondary'} sx={{ overflowWrap: 'anywhere' }}>
+            <b>{row.role === 'user' ? 'You' : 'Agent'}:</b> {row.text}
+          </Typography>)}
+        </Box>}
+      </Box>}
+      {!active && state.closing && state.closing.reason !== 'ended' && !capRefusal &&
+        <Typography variant="body2" role="note" data-voice-closed={state.closing.reason} sx={{
+          color: "text.secondary"
+        }}>{state.closing.message}</Typography>}
+      {!active && error && (pays
+        ? <PayNotice refusal={{ error: error.code, reason: error.message, details: error.details }} from="voice" retry={() => { setRefusedFirst(null); voice.start() }} inline />
+        : <Typography variant="body2" color="error" role="alert" data-voice-error={error.code}>{error.message}</Typography>)}
+      {/* The conversation is out of sight while voice is on: what it is doing, and Stop, stay in view. */}
+      {active && hidden && typeof document !== 'undefined' && createPortal(
+        <Paper elevation={6} role="group" aria-label="Voice" data-voice-chip="" sx={{ position: 'fixed', left: 16, bottom: 'max(16px, var(--sb-room-badge-rise, 0px))', zIndex: 1400, display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: .75, maxWidth: 'calc(100vw - 32px)' }}>
+          <MicIcon fontSize="small" color={live && (state.mode === 'open' || state.pressed) ? 'primary' : 'disabled'} aria-hidden="true" />
+          <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>{line}</Typography>
+          <Button size="small" variant="outlined" color="inherit" startIcon={<StopIcon />} onClick={voice.stop} data-voice-chip-stop="">{VOICE_WORDS.stop}</Button>
+        </Paper>, document.body)}
+    </Box>
+  );
 }

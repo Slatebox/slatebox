@@ -7,14 +7,18 @@ import Link from '@mui/material/Link'
 
 export default function RequestPrivateBeta({ title }) {
   return (
-    <Box p={5}>
+    <Box sx={{
+      p: 5
+    }}>
       <Typography color="secondary" variant="h5">
         {title}
       </Typography>
       <Typography style={{ color: '#fff' }} variant="body2">
         Want to join? Reach out and we'll get you on the waitlist.
       </Typography>
-      <Box marginTop={5}>
+      <Box sx={{
+        marginTop: 5
+      }}>
         <Link
           style={{ color: '#fff', fontSize: '24pt' }}
           href={`mailto:beta@slatebox.com?subject=Teams Private Beta&body=I'd love to be on the waitlist! My identifier is ${Meteor.userId()}`}
@@ -23,5 +27,5 @@ export default function RequestPrivateBeta({ title }) {
         </Link>
       </Box>
     </Box>
-  )
+  );
 }

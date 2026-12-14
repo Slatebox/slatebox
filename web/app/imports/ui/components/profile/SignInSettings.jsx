@@ -16,7 +16,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import KeyIcon from '@mui/icons-material/Key'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import CONSTANTS from '../../../api/common/constants'
 import confirmService from '../../common/confirm'
 import { AccountActions, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
@@ -119,7 +119,11 @@ export default function SignInSettings({ user, passwordForm, onMessage }) {
       <ConnectedSignIns user={user} onMessage={onMessage} onChanged={refresh} />
 
       <AccountSection title={PASSKEY_WORDS.sectionTitle} data-testid="passkeys">
-        <Typography color="text.secondary" sx={{ maxWidth: 560 }}>{PASSKEY_WORDS.sectionLede}</Typography>
+        <Typography
+          sx={{
+            color: "text.secondary",
+            maxWidth: 560
+          }}>{PASSKEY_WORDS.sectionLede}</Typography>
         {state && !state.available && passkeys.length === 0 ? (
           <FinePrint>{['sso-linked', 'sso-only'].includes(state.reason) ? PASSKEY_WORDS.ssoLinked : PASSKEY_WORDS.off}</FinePrint>
         ) : null}
@@ -192,7 +196,11 @@ export default function SignInSettings({ user, passwordForm, onMessage }) {
       <AccountSection title={PASSKEY_WORDS.passwordTitle}>
         {state && !state.hasPassword ? (
           <>
-            <Typography color="text.secondary" sx={{ maxWidth: 560 }}>{PASSKEY_WORDS.noPassword}</Typography>
+            <Typography
+              sx={{
+                color: "text.secondary",
+                maxWidth: 560
+              }}>{PASSKEY_WORDS.noPassword}</Typography>
             <AccountActions>
               <Button color="secondary" variant="outlined" onClick={emailPasswordLink} disabled={!email}>{PASSKEY_WORDS.setPassword}</Button>
             </AccountActions>
@@ -200,5 +208,5 @@ export default function SignInSettings({ user, passwordForm, onMessage }) {
         ) : passwordForm}
       </AccountSection>
     </>
-  )
+  );
 }

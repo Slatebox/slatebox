@@ -127,7 +127,9 @@ export default function ZoomPanel() {
       <Typography variant="h6" component="h1">{ZOOM_WORDS.panelTitle}</Typography>
       {signedIn && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }} data-zoom-panel-who="">
-          <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.signedInAs(email)}</Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{ZOOM_WORDS.signedInAs(email)}</Typography>
           {zoom?.inZoom && <Button size="small" onClick={notMe} disabled={codeState.busy} data-zoom-panel-not-me="">{ZOOM_WORDS.notYou}</Button>}
         </Box>
       )}
@@ -140,10 +142,14 @@ export default function ZoomPanel() {
               <Typography variant="body2">{ZOOM_WORDS.signInBrowserHint}</Typography>
               <Button variant="outlined" onClick={openBrowser} sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.openBrowser}</Button>
               <TextField size="small" label={ZOOM_WORDS.codeLabel} value={code} onChange={(e) => { setCode(e.target.value); setConfirmFor(null) }} autoComplete="one-time-code"
-                inputProps={{ maxLength: 12, autoCapitalize: 'characters', spellCheck: false }} sx={{ maxWidth: 240 }} />
+                sx={{ maxWidth: 240 }} slotProps={{
+                htmlInput: { maxLength: 12, autoCapitalize: 'characters', spellCheck: false }
+              }} />
               {confirmFor ? (
                 <Box sx={{ display: 'grid', gap: 1 }} role="alertdialog" aria-live="assertive" data-zoom-panel-confirm="">
-                  <Typography variant="body2" fontWeight="bold">{ZOOM_WORDS.signInConfirm(confirmFor.email)}</Typography>
+                  <Typography variant="body2" sx={{
+                    fontWeight: "bold"
+                  }}>{ZOOM_WORDS.signInConfirm(confirmFor.email)}</Typography>
                   <Box sx={{ display: 'flex', gap: 1 }}>
                     <Button variant="contained" onClick={() => signInWithCode(null, true)} disabled={codeState.busy}>
                       {codeState.busy ? ZOOM_WORDS.codeSigningIn : ZOOM_WORDS.signInConfirmAction}
@@ -173,7 +179,9 @@ export default function ZoomPanel() {
           <Typography variant="subtitle2" component="h2">{ZOOM_WORDS.signInCodeTitle}</Typography>
           <Typography variant="body2">{ZOOM_WORDS.signInCodeHint}</Typography>
           {shown
-            ? <Typography variant="body1" fontWeight="bold" role="status" data-zoom-panel-code-shown="">{ZOOM_WORDS.signInCodeShown(shown)}</Typography>
+            ? <Typography variant="body1" role="status" data-zoom-panel-code-shown="" sx={{
+            fontWeight: "bold"
+          }}>{ZOOM_WORDS.signInCodeShown(shown)}</Typography>
             : <Button variant="contained" onClick={getCode} disabled={codeState.busy} sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.signInCodeAction}</Button>}
           {codeState.message && <Typography variant="body2" role="alert">{codeState.message}</Typography>}
         </Box>
@@ -183,7 +191,9 @@ export default function ZoomPanel() {
           <Typography variant="body2">{ZOOM_WORDS.pickSlate}</Typography>
           <Button variant="contained" onClick={() => open('/new?empty=1')} sx={{ justifySelf: 'start' }} data-zoom-panel-new="">{ZOOM_WORDS.newSlate}</Button>
           <Typography variant="subtitle2">{ZOOM_WORDS.recent}</Typography>
-          {slates && !slates.length && <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.noRecent}</Typography>}
+          {slates && !slates.length && <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{ZOOM_WORDS.noRecent}</Typography>}
           {slates?.length > 0 && (
             <List dense disablePadding>
               {slates.map((s) => (
@@ -196,5 +206,5 @@ export default function ZoomPanel() {
         </>
       )}
     </Box>
-  )
+  );
 }

@@ -17,15 +17,35 @@ const placed = keyframes`from { fill-opacity: 0; transform: translateY(-4px) } t
 
 /** The tile mark, its tiles settling in turn: on a loop while something loads, or `once` to arrive and stay. */
 export function TileLoader({ size = 96, once = false, ink = 'text.secondary' }) {
-  return <Box component="svg" viewBox="-34 -42 84 70" width={size} height={size * 70 / 84} aria-hidden="true" focusable="false"
-    sx={{ color: ink, overflow: 'visible', display: 'block',
-      '& rect': { fill: AMBER, stroke: 'currentColor', strokeWidth: .9, strokeOpacity: once ? 0 : .6, vectorEffect: 'non-scaling-stroke' },
-      '@media (prefers-reduced-motion: reduce)': { '& rect': { animation: 'none !important', fillOpacity: 1 } } }}>
-    {TILES.map((t, i) => <Box component="rect" key={`${t.x},${t.y}`} x={t.x} y={t.y} width={t.w} height={t.h} rx={1.2}
-      sx={once ? { fillOpacity: 0, animation: `${placed} .45s ${.15 + i * .09}s ease-out forwards` }
-        // Started part way in, so the first frame already shows the first tiles placed: the mark reads at once.
-        : { fillOpacity: 0, animation: `${settle} 2.4s ${(i * .18 - .55).toFixed(2)}s infinite ease-in-out` }} />)}
-  </Box>
+  return (
+    <Box
+      component="svg"
+      viewBox="-34 -42 84 70"
+      aria-hidden="true"
+      focusable="false"
+      sx={{
+        width: size,
+        height: size * 70 / 84,
+        color: ink,
+        overflow: 'visible',
+        display: 'block',
+        '& rect': { fill: AMBER, stroke: 'currentColor', strokeWidth: .9, strokeOpacity: once ? 0 : .6, vectorEffect: 'non-scaling-stroke' },
+        '@media (prefers-reduced-motion: reduce)': { '& rect': { animation: 'none !important', fillOpacity: 1 } }
+      }}>
+      {TILES.map((t, i) => <Box
+        component="rect"
+        key={`${t.x},${t.y}`}
+        x={t.x}
+        y={t.y}
+        rx={1.2}
+        sx={[{
+          width: t.w,
+          height: t.h
+        }, once ? { fillOpacity: 0, animation: `${placed} .45s ${.15 + i * .09}s ease-out forwards` }
+          // Started part way in, so the first frame already shows the first tiles placed: the mark reads at once.
+          : { fillOpacity: 0, animation: `${settle} 2.4s ${(i * .18 - .55).toFixed(2)}s infinite ease-in-out` }]} />)}
+    </Box>
+  );
 }
 
 /** The whole page, or (`fill={false}`) the area it is placed in. */

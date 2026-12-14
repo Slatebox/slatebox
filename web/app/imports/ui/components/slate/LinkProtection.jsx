@@ -43,30 +43,34 @@ export default function LinkProtection({ shareId, grant, busy }) {
     }
   }
   const off = busy || saving || !shareId
-  return <Box data-link-protection="" sx={{ display: 'grid', gap: 1.25, width: '100%', mt: 1 }}>
-    <Typography variant="subtitle2" component="h3">Link safety</Typography>
-    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-      <TextField size="small" type="password" label={guard?.password ? 'New password' : 'Password'} value={password}
-        onChange={event => setPassword(event.target.value)} helperText="At least 6 characters"
-        slotProps={{ htmlInput: { minLength: 6, maxLength: 128, ...secretInputAttrs('link guard'), 'data-link-password': '' } }} />
-      <Button variant="outlined" disabled={off || password.length < 6} onClick={async () => {
-        if (await save({ password }, 'Password set. People with the link enter it first.')) setPassword('')
-      }}>Set password</Button>
-      {guard?.password && <Button disabled={off} onClick={() => save({ password: null }, 'Password removed.')}>Remove password</Button>}
+  return (
+    <Box data-link-protection="" sx={{ display: 'grid', gap: 1.25, width: '100%', mt: 1 }}>
+      <Typography variant="subtitle2" component="h3">Link safety</Typography>
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+        <TextField size="small" type="password" label={guard?.password ? 'New password' : 'Password'} value={password}
+          onChange={event => setPassword(event.target.value)} helperText="At least 6 characters"
+          slotProps={{ htmlInput: { minLength: 6, maxLength: 128, ...secretInputAttrs('link guard'), 'data-link-password': '' } }} />
+        <Button variant="outlined" disabled={off || password.length < 6} onClick={async () => {
+          if (await save({ password }, 'Password set. People with the link enter it first.')) setPassword('')
+        }}>Set password</Button>
+        {guard?.password && <Button disabled={off} onClick={() => save({ password: null }, 'Password removed.')}>Remove password</Button>}
+      </Box>
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+        <TextField size="small" type="date" label="Link works until" value={day} onChange={event => setDay(event.target.value)}
+          helperText="Up to two years from today"
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: today, max: latest, 'data-link-ends': '' } }} />
+        <Button variant="outlined" disabled={off || !day || day < today || day > latest} onClick={() => save({ expiresAt: endOfDay(day) }, `The link stops working after ${day}.`)}>Set end date</Button>
+        {guard?.expiresAt && <Button disabled={off} onClick={() => save({ expiresAt: null }, 'End date removed.')}>Remove end date</Button>}
+      </Box>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
+        {guard?.password ? 'People with the link enter the password first. ' : ''}
+        {ended ? 'This link has ended: it opens for nobody until you set a new date or remove it.'
+          : guard?.expiresAt ? `The link stops working after ${dateField(guard.expiresAt)}.` : ''}
+        {!guard ? 'Anyone with the link can open this slate.' : ' Teammates you named still open it.'}
+      </Typography>
+      {note && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
-    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-      <TextField size="small" type="date" label="Link works until" value={day} onChange={event => setDay(event.target.value)}
-        helperText="Up to two years from today"
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: today, max: latest, 'data-link-ends': '' } }} />
-      <Button variant="outlined" disabled={off || !day || day < today || day > latest} onClick={() => save({ expiresAt: endOfDay(day) }, `The link stops working after ${day}.`)}>Set end date</Button>
-      {guard?.expiresAt && <Button disabled={off} onClick={() => save({ expiresAt: null }, 'End date removed.')}>Remove end date</Button>}
-    </Box>
-    <Typography variant="body2" color="text.secondary">
-      {guard?.password ? 'People with the link enter the password first. ' : ''}
-      {ended ? 'This link has ended: it opens for nobody until you set a new date or remove it.'
-        : guard?.expiresAt ? `The link stops working after ${dateField(guard.expiresAt)}.` : ''}
-      {!guard ? 'Anyone with the link can open this slate.' : ' Teammates you named still open it.'}
-    </Typography>
-    {note && <Typography role="status" variant="body2">{note}</Typography>}
-  </Box>
+  );
 }

@@ -27,29 +27,39 @@ function ColorRow({ color, onChange, onRemove, disabled }) {
           onChange={(e) => setHex(e.target.value)} onBlur={(e) => commitHex(e.target.value)}
           style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', height: '100%', cursor: 'inherit', border: 0, padding: 0 }} />
       </Box>
-      <TextField size="small" value={name} disabled={disabled} inputProps={{ 'aria-label': 'Color name', maxLength: 40 }}
-        onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
-      <TextField size="small" value={hex} disabled={disabled} error={!normalHex(hex)} inputProps={{ 'aria-label': `${color.name} hex`, spellCheck: false, maxLength: 7 }}
-        onChange={(e) => setHex(e.target.value)} onBlur={(e) => commitHex(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
-        sx={{ display: { xs: 'none', sm: 'block' }, '& input': { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13 } }} />
-      <TextField select size="small" value={color.role || ''} disabled={disabled} SelectProps={{ displayEmpty: true, inputProps: { 'aria-label': `${color.name} role` } }}
-        onChange={(e) => onChange({ role: e.target.value || null })} sx={{ display: { xs: 'none', sm: 'block' } }}>
+      <TextField size="small" value={name} disabled={disabled} onChange={(e) => setName(e.target.value)}
+        onBlur={commitName} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} slotProps={{
+        htmlInput: { 'aria-label': 'Color name', maxLength: 40 }
+      }} />
+      <TextField size="small" value={hex} disabled={disabled} error={!normalHex(hex)} onChange={(e) => setHex(e.target.value)}
+        onBlur={(e) => commitHex(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} sx={{ display: { xs: 'none', sm: 'block' }, '& input': { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13 } }}
+        slotProps={{
+          htmlInput: { 'aria-label': `${color.name} hex`, spellCheck: false, maxLength: 7 }
+        }} />
+      <TextField select size="small" value={color.role || ''} disabled={disabled} onChange={(e) => onChange({ role: e.target.value || null })}
+        sx={{ display: { xs: 'none', sm: 'block' } }} slotProps={{
+        select: { displayEmpty: true, inputProps: { 'aria-label': `${color.name} role` } }
+      }}>
         <MenuItem value=""><em>No role</em></MenuItem>
         {ROLES.map((r) => <MenuItem key={r.key} value={r.key}>{r.name}</MenuItem>)}
       </TextField>
       <IconButton size="small" aria-label={`Remove ${color.name}`} disabled={disabled} onClick={onRemove}><CloseIcon fontSize="small" /></IconButton>
       {/* On a phone the hex and role sit under the name. */}
       <Box sx={{ display: { xs: 'flex', sm: 'none' }, gap: 1, gridColumn: '2 / 4' }}>
-        <TextField size="small" value={hex} disabled={disabled} error={!normalHex(hex)} inputProps={{ 'aria-label': `${color.name} hex (phone)`, spellCheck: false, maxLength: 7 }}
-          onChange={(e) => setHex(e.target.value)} onBlur={(e) => commitHex(e.target.value)} sx={{ flex: 1, '& input': { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13 } }} />
-        <TextField select size="small" value={color.role || ''} disabled={disabled} SelectProps={{ displayEmpty: true, inputProps: { 'aria-label': `${color.name} role (phone)` } }}
-          onChange={(e) => onChange({ role: e.target.value || null })} sx={{ flex: 1 }}>
+        <TextField size="small" value={hex} disabled={disabled} error={!normalHex(hex)} onChange={(e) => setHex(e.target.value)}
+          onBlur={(e) => commitHex(e.target.value)} sx={{ flex: 1, '& input': { fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13 } }} slotProps={{
+          htmlInput: { 'aria-label': `${color.name} hex (phone)`, spellCheck: false, maxLength: 7 }
+        }} />
+        <TextField select size="small" value={color.role || ''} disabled={disabled} onChange={(e) => onChange({ role: e.target.value || null })}
+          sx={{ flex: 1 }} slotProps={{
+          select: { displayEmpty: true, inputProps: { 'aria-label': `${color.name} role (phone)` } }
+        }}>
           <MenuItem value=""><em>No role</em></MenuItem>
           {ROLES.map((r) => <MenuItem key={r.key} value={r.key}>{r.name}</MenuItem>)}
         </TextField>
       </Box>
     </Box>
-  )
+  );
 }
 
 export function Suggestions({ colors, onAdd, onDismiss }) {
@@ -59,14 +69,20 @@ export function Suggestions({ colors, onAdd, onDismiss }) {
   return (
     <Box data-brand-suggestions="" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: 1.5, display: 'grid', gap: 1 }}>
       <Typography variant="body2" sx={{ fontWeight: 650 }}>From your logo</Typography>
-      {!colors.length && <Typography variant="body2" color="text.secondary">No new colors: the kit already has the ones in your logo.</Typography>}
+      {!colors.length && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>No new colors: the kit already has the ones in your logo.</Typography>}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
         {colors.map((c, i) => (
           <Box component="label" key={c.value} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, pr: 1, borderRadius: '999px', border: '1px solid', borderColor: 'divider', cursor: 'pointer' }}>
-            <Checkbox size="small" checked={picked[i]} onChange={(e) => setPicked(picked.map((p, j) => (j === i ? e.target.checked : p)))} inputProps={{ 'aria-label': `${c.name} ${c.value}` }} />
+            <Checkbox size="small" checked={picked[i]} onChange={(e) => setPicked(picked.map((p, j) => (j === i ? e.target.checked : p)))} slotProps={{
+              input: { 'aria-label': `${c.name} ${c.value}` }
+            }} />
             <Box component="span" aria-hidden sx={{ width: 18, height: 18, borderRadius: '50%', bgcolor: c.value, border: '1px solid rgba(0,0,0,.18)' }} />
             <Typography variant="body2">{c.name}</Typography>
-            {c.role && <Typography variant="caption" color="text.secondary">{ROLES.find((r) => r.key === c.role)?.name}</Typography>}
+            {c.role && <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{ROLES.find((r) => r.key === c.role)?.name}</Typography>}
           </Box>
         ))}
       </Box>
@@ -79,7 +95,7 @@ export function Suggestions({ colors, onAdd, onDismiss }) {
         <Button size="small" onClick={onDismiss} data-brand-suggestions-dismiss="">{colors.length ? 'Not now' : 'OK'}</Button>
       </Box>
     </Box>
-  )
+  );
 }
 
 export default function ColorsSection({ palette, onAdd, onChange, onRemove, disabled, pull, applyOffer = null }) {
@@ -91,7 +107,9 @@ export default function ColorsSection({ palette, onAdd, onChange, onRemove, disa
   return (
     <Box sx={{ display: 'grid', gap: 1.25 }}>
       {!palette.length && (
-        <Typography variant="body2" color="text.secondary">No colors yet. Add your brand colors, or pull them from your logo.</Typography>
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>No colors yet. Add your brand colors, or pull them from your logo.</Typography>
       )}
       {palette.length > 0 && (
         <Box sx={{ display: { xs: 'none', sm: 'grid' }, gridTemplateColumns: '44px minmax(0,1.3fr) 110px 128px 34px', gap: 1, color: 'text.secondary' }}>
@@ -110,7 +128,9 @@ export default function ColorsSection({ palette, onAdd, onChange, onRemove, disa
       {applyOffer && !disabled && (
         <Box role="status" data-brand-apply-offer="" sx={(t) => ({ borderRadius: '10px', p: 1.5, display: 'grid', gap: 1, bgcolor: '#eef4ea', ...t.applyStyles('dark', { bgcolor: '#2c4a33' }) })}>
           <Typography variant="body2" sx={{ fontWeight: 650 }}>{applyOffer.title}</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Apply them to your slate style: new notes in your primary color, Ask Slatebox&apos;s notes in your accent, the background in your neutral, and the presentation bar in your primary. You can undo it.
           </Typography>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -129,9 +149,11 @@ export default function ColorsSection({ palette, onAdd, onChange, onRemove, disa
           )}
         </Box>
       )}
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         Roles: {ROLES.map((r) => `${r.name.toLowerCase()} for ${r.hint.toLowerCase()}`).join('; ')}. One color per role.
       </Typography>
     </Box>
-  )
+  );
 }

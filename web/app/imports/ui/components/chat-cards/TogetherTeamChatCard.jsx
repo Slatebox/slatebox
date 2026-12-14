@@ -25,7 +25,15 @@ export default function TogetherTeamChatCard({ intent, shareId, onSettled }) {
       .catch((error) => { if (live) setWords(error?.reason || error?.message || 'That did not work. Try again.') })
     return () => { live = false }
   }, [shareId, focus])
-  if (words) return <Typography variant="body2" color="text.secondary" role="status">{words}</Typography>
-  if (!data) return <Typography variant="body2" color="text.secondary">Checking who is here…</Typography>
+  if (words) return (
+    <Typography variant="body2" role="status" sx={{
+      color: "text.secondary"
+    }}>{words}</Typography>
+  );
+  if (!data) return (
+    <Typography variant="body2" sx={{
+      color: "text.secondary"
+    }}>Checking who is here…</Typography>
+  );
   return <TogetherTeamCard shareId={shareId} data={data} focus={focus} onSettled={onSettled} elevation={0} />
 }

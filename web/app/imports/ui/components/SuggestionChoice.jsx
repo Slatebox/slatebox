@@ -14,7 +14,11 @@ export default function SuggestionChoice({ shareId, actionId }) {
   const [error, setError] = useState('')
   const state = actionChoice(actions.find((action) => action.actionId === actionId))
   if (!state) return null
-  if (state !== 'pending') return <Typography variant="body2" color="text.secondary" data-suggestion-choice={state}>{CHOICE_WORDS[state]}</Typography>
+  if (state !== 'pending') return (
+    <Typography variant="body2" data-suggestion-choice={state} sx={{
+      color: "text.secondary"
+    }}>{CHOICE_WORDS[state]}</Typography>
+  );
   const choose = async (decision) => {
     setBusy(true)
     setError('')

@@ -66,7 +66,9 @@ function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
   const presetName = choice?.name
   return (
     <Dialog open={open} onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="sso-connection-title"
-      PaperProps={{ component: 'form', onSubmit: save, noValidate: true, 'data-testid': 'sso-connection-dialog' }}>
+      slotProps={{
+        paper: { component: 'form', onSubmit: save, noValidate: true, 'data-testid': 'sso-connection-dialog' }
+      }}>
       <DialogTitle id="sso-connection-title">{editing ? `Change ${editing.label}` : 'Connect your identity provider'}</DialogTitle>
       <DialogContent sx={{ display: 'grid', gap: 2 }}>
         {!editing && (
@@ -84,7 +86,9 @@ function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
             </Typography>
             <CopyValue label="Redirect URI" value={redirectUriFor(origin)} />
             {preset === 'entra' && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Under Token configuration, add the optional claims email and xms_edov to the ID token. Without xms_edov, people sign in with their user principal name, which must be at a verified domain.
               </Typography>
             )}
@@ -101,7 +105,9 @@ function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
             type={f.secret ? 'password' : 'text'} multiline={Boolean(f.multiline)} minRows={f.multiline ? 4 : undefined}
             onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))}
             helperText={f.secret && editing?.oidc?.secretSaved ? `A secret is saved (fingerprint ${editing.oidc.secretFingerprint}). Leave empty to keep it.` : f.help}
-            inputProps={{ ...(f.secret ? secretInputAttrs(`sso ${f.name}`) : plainInputAttrs(`sso ${f.name}`)), 'data-field': f.name, spellCheck: false }} />
+            slotProps={{
+              htmlInput: { ...(f.secret ? secretInputAttrs(`sso ${f.name}`) : plainInputAttrs(`sso ${f.name}`)), 'data-field': f.name, spellCheck: false }
+            }} />
         ))}
         {error && <Alert severity="error">{error}</Alert>}
       </DialogContent>
@@ -110,7 +116,7 @@ function ConnectionDialog({ open, onClose, editing = null, origin, act }) {
         <Button type="submit" variant="contained" disableElevation disabled={busy}>{busy ? 'Checking…' : 'Save'}</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 function Connection({ connection, view, act, onEdit, noun }) {
@@ -142,22 +148,30 @@ function Connection({ connection, view, act, onEdit, noun }) {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Box sx={{ mr: 'auto', minWidth: 0 }}>
           <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{connection.label}</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {connection.managed ? 'The server\'s own sign-in (Keycloak), set by its administrator.' : `${connection.presetName}${connection.oidc ? ` · ${connection.oidc.issuer}` : ''}`}
           </Typography>
         </Box>
         {connection.managed ? <Chip size="small" label="Set by the server" /> : (
           <>
-            <Switch checked={connection.enabled} disabled={!canChange || busy} inputProps={{ 'aria-label': connection.enabled ? 'Turn off' : 'Turn on' }}
-              onChange={(e) => run('teamSso.saveConnection', { id: connection.id, enabled: e.target.checked })} />
-            <Typography variant="body2" color="text.secondary">{connection.enabled ? 'On' : 'Off'}</Typography>
+            <Switch checked={connection.enabled} disabled={!canChange || busy} onChange={(e) => run('teamSso.saveConnection', { id: connection.id, enabled: e.target.checked })}
+              slotProps={{
+                input: { 'aria-label': connection.enabled ? 'Turn off' : 'Turn on' }
+              }} />
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{connection.enabled ? 'On' : 'Off'}</Typography>
           </>
         )}
       </Box>
       {!connection.managed && (
         <>
           <Box sx={{ display: 'grid', gap: 0.75 }}>
-            <Typography variant="body2" color="text.secondary">Give your identity provider:</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>Give your identity provider:</Typography>
             {copyRows(connection).map((row) => <CopyValue key={row.label} label={row.label} value={row.value} />)}
           </Box>
           {canChange && (
@@ -175,7 +189,7 @@ function Connection({ connection, view, act, onEdit, noun }) {
         </>
       )}
     </Box>
-  )
+  );
 }
 
 export default function SsoConnectionsCard({ view, act, origin, noun }) {

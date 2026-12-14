@@ -72,7 +72,9 @@ export default function EducationPane() {
         <AccountSection title={STAFF_WORDS.toggle}>
           <Alert severity="warning" data-educator-mode-note="">{STAFF_WORDS.preview}</Alert>
           <TextField select label={STAFF_WORDS.trackLabel} value={status.track || 'k12'} disabled={busy} sx={{ ...field, mt: SPACE.tight }}
-            onChange={(e) => staff({ on: true, track: e.target.value })} inputProps={{ 'data-educator-mode-track': '' }}>
+            onChange={(e) => staff({ on: true, track: e.target.value })} slotProps={{
+            htmlInput: { 'data-educator-mode-track': '' }
+          }}>
             {Object.entries(W.tracks).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
           </TextField>
           <AccountActions>
@@ -82,7 +84,7 @@ export default function EducationPane() {
           {answer?.severity === 'error' && <Alert severity="error" sx={{ mt: SPACE.tight }} role="status">{answer.text}</Alert>}
         </AccountSection>
       </AccountPanel>
-    )
+    );
   }
   const line = statusLine(status)
   // renewal opens 30 days before the date; until then a verified person has nothing to do here
@@ -106,7 +108,9 @@ export default function EducationPane() {
           <TextField
             type="email" autoComplete="email" variant="outlined" color="secondary" fullWidth
             label={W.emailLabel} value={email} onChange={(e) => setEmail(e.target.value)}
-            sx={{ ...field, mt: SPACE.tight }} inputProps={{ 'data-education-email': '' }}
+            sx={{ ...field, mt: SPACE.tight }} slotProps={{
+            htmlInput: { 'data-education-email': '' }
+          }}
           />
           {confirm}
           <AccountActions>
@@ -124,7 +128,9 @@ export default function EducationPane() {
             <Box sx={{ display: 'grid', gap: 1.5, mt: 1, ...field }} data-education-request="">
               <TextField label={W.schoolName} value={school.schoolName} onChange={(e) => setSchool({ ...school, schoolName: e.target.value })} />
               <TextField label={W.website} value={school.website} onChange={(e) => setSchool({ ...school, website: e.target.value })} />
-              <TextField label={W.country} value={school.country} inputProps={{ maxLength: 2 }} onChange={(e) => setSchool({ ...school, country: e.target.value })} />
+              <TextField label={W.country} value={school.country} onChange={(e) => setSchool({ ...school, country: e.target.value })} slotProps={{
+                htmlInput: { maxLength: 2 }
+              }} />
               <TextField select label={W.track} value={school.track} onChange={(e) => setSchool({ ...school, track: e.target.value })}>
                 {Object.entries(W.tracks).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
               </TextField>
@@ -145,5 +151,5 @@ export default function EducationPane() {
         <FinePrint data-education-students="">{W.students}</FinePrint>
       </AccountSection>
     </AccountPanel>
-  )
+  );
 }

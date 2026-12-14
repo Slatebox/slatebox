@@ -124,13 +124,19 @@ export default function Classroom() {
         {note && <Alert severity="success" sx={{ mb: 2 }}>{note}</Alert>}
         {caps.classes && (
           <AccountSection title="Your classes">
-            {courses === null && <Typography color="text.secondary">Loading your classes…</Typography>}
-            {courses && !courses.length && <Typography color="text.secondary">You don&apos;t teach any active classes in Google Classroom yet.</Typography>}
+            {courses === null && <Typography sx={{
+              color: "text.secondary"
+            }}>Loading your classes…</Typography>}
+            {courses && !courses.length && <Typography sx={{
+              color: "text.secondary"
+            }}>You don&apos;t teach any active classes in Google Classroom yet.</Typography>}
             {(courses || []).map((course) => (
               <Box key={course.id} data-classroom-class={course.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
                 <Box sx={{ flex: '1 1 200px' }}>
                   <Typography variant="subtitle2">{course.name}</Typography>
-                  {course.section && <Typography variant="body2" color="text.secondary">{course.section}</Typography>}
+                  {course.section && <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>{course.section}</Typography>}
                 </Box>
                 {course.imported && <Chip size="small" label="Brought in" />}
                 {course.link && <Link href={course.link} target="_blank" rel="noopener noreferrer" variant="body2">Open in Classroom</Link>}
@@ -145,12 +151,16 @@ export default function Classroom() {
         )}
         {caps.classes && (
           <AccountSection title="Assignments Slatebox posted">
-            {!posts.length && <Typography color="text.secondary">None yet. Open a slate&apos;s Share dialog and choose {W.post}.</Typography>}
+            {!posts.length && <Typography sx={{
+              color: "text.secondary"
+            }}>None yet. Open a slate&apos;s Share dialog and choose {W.post}.</Typography>}
             {posts.map((row) => (
               <Box key={row.postId} data-classroom-post={row.postId} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
                 <Box sx={{ flex: '1 1 200px' }}>
                   <Typography variant="subtitle2">{row.title}</Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {row.kind === 'course' ? 'Learn course' : 'Slate'} · posted {day(row.createdAt)}{row.maxPoints ? ` · ${row.maxPoints} points` : ''}{row.gradesSentAt ? ` · grades sent ${day(row.gradesSentAt)}` : ''}
                   </Typography>
                 </Box>
@@ -180,5 +190,5 @@ export default function Classroom() {
         </DialogActions>
       </Dialog>
     </AppPage>
-  )
+  );
 }

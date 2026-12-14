@@ -67,8 +67,10 @@ export default function DownloadCard({ shareId, format: asked = null }) {
         </Box>
         {done?.fileName && <Typography variant="body2" role="status" data-download-done="">Downloaded {done.fileName}. <a href={done.url} target="_blank" rel="noopener noreferrer">Open it again</a> (for 15 minutes).</Typography>}
         {done?.copied && <Typography variant="body2" role="status" data-download-copied="">Copied the Mermaid.</Typography>}
-        {error && <Typography variant="body2" role="alert" color="error.main">{error}</Typography>}
+        {error && <Typography variant="body2" role="alert" sx={{
+          color: "error.main"
+        }}>{error}</Typography>}
       </ExportCard>
     </Box>
-  )
+  );
 }

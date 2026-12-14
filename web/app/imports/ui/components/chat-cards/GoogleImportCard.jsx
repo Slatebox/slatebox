@@ -14,7 +14,11 @@ export const GOOGLE_UNAVAILABLE = 'Importing from Google Drive is not available 
 export default function GoogleImportCard({ Picker = null, call, shareId = null, onDone = () => {} }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  if (!Picker) return <Typography variant="body2" color="text.secondary" data-google-import-card="unavailable">{GOOGLE_UNAVAILABLE}</Typography>
+  if (!Picker) return (
+    <Typography variant="body2" data-google-import-card="unavailable" sx={{
+      color: "text.secondary"
+    }}>{GOOGLE_UNAVAILABLE}</Typography>
+  );
   const chosen = async (file) => {
     if (!file) return
     setBusy(true)

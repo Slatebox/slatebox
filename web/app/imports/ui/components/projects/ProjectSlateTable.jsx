@@ -51,8 +51,10 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
               sx={canSelect && onDragSlates ? { cursor: 'grab', '&:active': { cursor: 'grabbing' }, '&:hover [data-drag-handle], &:focus-within [data-drag-handle]': { opacity: 1 } } : undefined}>
               {canSelect && (
                 <TableCell padding="checkbox">
-                  <Checkbox size="small" checked={picked} inputProps={{ 'aria-label': `Select ${name}` }}
-                    onClick={(e) => onSelect(slate.shareId, { shift: e.shiftKey })} />
+                  <Checkbox size="small" checked={picked} onClick={(e) => onSelect(slate.shareId, { shift: e.shiftKey })}
+                    slotProps={{
+                      input: { 'aria-label': `Select ${name}` }
+                    }} />
                 </TableCell>
               )}
               <TableCell sx={{ maxWidth: 360 }}>
@@ -72,9 +74,9 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
               <TableCell sx={{ color: 'text.secondary' }}>{sharedLabel(slate.options, { projectSharedByLink })}</TableCell>
               <TableCell padding="checkbox"><SlateMenu slate={slate} projectRole={projectRole} onMoveToFolder={canSelect && onMoveToFolder ? () => onMoveToFolder(slate) : null} /></TableCell>
             </TableRow>
-          )
+          );
         })}
       </TableBody>
     </Table>
-  )
+  );
 }

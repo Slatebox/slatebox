@@ -17,11 +17,13 @@ const row = { display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }
 function Confirm({ text, yes, onYes, onNo, busy, name }) {
   return (
     <Box sx={{ ...row, mt: 0.75 }} role="group" aria-label={text} data-ideas-confirm={name}>
-      <Typography variant="body2" fontWeight={700}>{text}</Typography>
+      <Typography variant="body2" sx={{
+        fontWeight: 700
+      }}>{text}</Typography>
       <Button size="small" variant="contained" color="warning" disabled={busy} onClick={onYes} data-ideas-confirm-yes={name}>{yes}</Button>
       <Button size="small" color="inherit" disabled={busy} onClick={onNo} data-ideas-confirm-no={name}>Keep it</Button>
     </Box>
-  )
+  );
 }
 
 // replacing: an open round is on the slate (its private ideas would go, so it asks first); over: a revealed one
@@ -33,10 +35,16 @@ function Setup({ onCall, onClose, busy, replacing = false, over = false }) {
   return (
     <Box data-ideas-setup-panel="" sx={{ display: 'grid', gap: 1, mt: 1 }}>
       <TextField size="small" label="Question (optional)" placeholder="What went well?" value={prompt} onChange={(e) => setPrompt(e.target.value)}
-        inputProps={{ maxLength: IDEA_LIMITS.prompt, 'data-ideas-prompt': '' }} />
-      <FormControlLabel control={<Checkbox size="small" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} inputProps={{ 'data-ideas-anonymous': '' }} />}
+        slotProps={{
+          htmlInput: { maxLength: IDEA_LIMITS.prompt, 'data-ideas-prompt': '' }
+        }} />
+      <FormControlLabel control={<Checkbox size="small" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} slotProps={{
+        input: { 'data-ideas-anonymous': '' }
+      }} />}
         label="Reveal without names" />
-      {replacing && <Typography variant="body2" color="text.secondary">Starting a new round removes the one on the slate now. Ideas not yet revealed are lost.</Typography>}
+      {replacing && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Starting a new round removes the one on the slate now. Ideas not yet revealed are lost.</Typography>}
       {asking && (
         <Confirm name="replace" text="Remove the current round and everyone's private ideas?" yes="Replace round" busy={busy}
           onYes={() => { setAsking(false); onCall('ideas.start', { ...startInput({ prompt, anonymous }), replace: true }) }} onNo={() => setAsking(false)} />
@@ -47,7 +55,7 @@ function Setup({ onCall, onClose, busy, replacing = false, over = false }) {
         <Button size="small" color="inherit" onClick={onClose} data-ideas-setup-close="">Close</Button>
       </Box>
     </Box>
-  )
+  );
 }
 
 export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, busy = false, error = '', notice = '' }) {
@@ -73,14 +81,26 @@ export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, bus
 
       {round && (
         <Box sx={{ mt: 0.5 }}>
-          {round.prompt && <Typography variant="body1" fontWeight={700} sx={{ overflowWrap: 'anywhere' }} data-ideas-question="">{round.prompt}</Typography>}
-          <Typography variant="body2" color="text.secondary" data-ideas-rules="">{round.rules.join(' ')}</Typography>
-          <Typography variant="body2" color="text.secondary" data-ideas-turnout="" aria-live="polite">{round.turnout}</Typography>
+          {round.prompt && <Typography
+            variant="body1"
+            data-ideas-question=""
+            sx={{
+              fontWeight: 700,
+              overflowWrap: 'anywhere'
+            }}>{round.prompt}</Typography>}
+          <Typography variant="body2" data-ideas-rules="" sx={{
+            color: "text.secondary"
+          }}>{round.rules.join(' ')}</Typography>
+          <Typography variant="body2" data-ideas-turnout="" aria-live="polite" sx={{
+            color: "text.secondary"
+          }}>{round.turnout}</Typography>
           {round.status === 'open' && model.canWrite && (
             <>
               <Box component="form" sx={{ ...row, mt: 0.75 }} onSubmit={(e) => { e.preventDefault(); add() }}>
                 <TextField size="small" label="Your idea" value={draft} onChange={(e) => setDraft(e.target.value)} disabled={!round.canAdd}
-                  sx={{ flex: '1 1 220px' }} inputProps={{ maxLength: IDEA_LIMITS.text, 'data-ideas-input': '' }} />
+                  sx={{ flex: '1 1 220px' }} slotProps={{
+                  htmlInput: { maxLength: IDEA_LIMITS.text, 'data-ideas-input': '' }
+                }} />
                 <Button type="submit" size="small" variant="contained" disabled={busy || !round.canAdd || !ideaText(draft)} data-ideas-add="">Add</Button>
               </Box>
               {round.mine.length > 0 && (
@@ -97,7 +117,13 @@ export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, bus
             </>
           )}
           {round.revealing && <Typography variant="body2" sx={{ mt: 0.5 }}>Revealing the ideas now.</Typography>}
-          {round.clusterAsked && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }} data-ideas-cluster-asked="">Grouping asked for. It arrives as suggestions on the slate: keep or discard them.</Typography>}
+          {round.clusterAsked && <Typography
+            variant="body2"
+            data-ideas-cluster-asked=""
+            sx={{
+              color: "text.secondary",
+              mt: 0.5
+            }}>Grouping asked for. It arrives as suggestions on the slate: keep or discard them.</Typography>}
           {canRun && clearing && (
             <Confirm name="clear" text={round.status === 'open' ? `This removes everyone's private ideas.` : 'This closes the round. The notes stay on the slate.'}
               yes="Clear round" busy={busy} onYes={() => { setClearing(false); onCall('ideas.clear') }} onNo={() => setClearing(false)} />
@@ -116,5 +142,5 @@ export default function IdeasBarView({ model, onCall, onCloseSetup, onSetup, bus
       {notice && <Typography variant="body2" role="status" sx={{ mt: 0.5 }} data-ideas-notice="">{notice}</Typography>}
       {error && <Typography variant="caption" color="error" role="alert" data-ideas-error="">{error}</Typography>}
     </Paper>
-  )
+  );
 }

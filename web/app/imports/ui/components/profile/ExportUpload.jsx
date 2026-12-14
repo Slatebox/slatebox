@@ -151,14 +151,20 @@ export default function ExportUpload({ settings = null, setSource, onKept, annou
             return (
               <Box component="li" key={fact.id} sx={chip} data-export-upload-fact={fact.id}>
                 <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.3 }}>{KIND_LABELS[fact.kind] || fact.kind}</Typography>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      display: 'block',
+                      lineHeight: 1.3
+                    }}>{KIND_LABELS[fact.kind] || fact.kind}</Typography>
                   <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{fact.text}</Typography>
                 </Box>
                 <Button size="small" color="secondary" ref={(node) => { if (node) keepButtons.current.set(fact.id, node); else keepButtons.current.delete(fact.id) }} onClick={() => keep(fact)} disabled={saving} aria-label={`Keep: ${words}`} data-export-upload-keep="">Keep</Button>
                 <Button size="small" onClick={() => skip(fact)} aria-label={`Skip: ${words}`}>Skip</Button>
                 {fact.error && <Alert severity="warning" role="alert" sx={{ flexBasis: '100%' }}>{fact.error}</Alert>}
               </Box>
-            )
+            );
           })}
         </Box>
       )}
@@ -175,5 +181,5 @@ export default function ExportUpload({ settings = null, setSource, onKept, annou
         </Box>
       )}
     </Box>
-  )
+  );
 }

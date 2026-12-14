@@ -76,18 +76,30 @@ export default function PostToClassroomDialog({ open, onClose, kind = 'slate', s
           </Box>
         ) : (
           <Box sx={{ display: 'grid', gap: 2, pt: 1 }}>
-            <Typography variant="body2" color="text.secondary">{W.postLede}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{W.postLede}</Typography>
             {courses && !courses.length && !problem && <Alert severity="info">You don&apos;t teach any active classes in Google Classroom yet.</Alert>}
             {courses && courses.length > 0 && (
-              <TextField select size="small" label="Class" value={courseId} onChange={(e) => setCourseId(e.target.value)} inputProps={{ 'data-classroom-course': '' }}>
+              <TextField select size="small" label="Class" value={courseId} onChange={(e) => setCourseId(e.target.value)} slotProps={{
+                htmlInput: { 'data-classroom-course': '' }
+              }}>
                 {courses.map((course) => <MenuItem key={course.id} value={course.id}>{course.name}{course.section ? ` · ${course.section}` : ''}</MenuItem>)}
               </TextField>
             )}
-            <TextField size="small" label="Title" value={title} onChange={(e) => setTitle(e.target.value)} inputProps={{ maxLength: POST_LIMITS.titleChars }} />
-            <TextField size="small" label="Instructions (optional)" value={instructions} onChange={(e) => setInstructions(e.target.value)} multiline minRows={2} inputProps={{ maxLength: POST_LIMITS.instructionsChars }} />
+            <TextField size="small" label="Title" value={title} onChange={(e) => setTitle(e.target.value)} slotProps={{
+              htmlInput: { maxLength: POST_LIMITS.titleChars }
+            }} />
+            <TextField size="small" label="Instructions (optional)" value={instructions} onChange={(e) => setInstructions(e.target.value)} multiline minRows={2} slotProps={{
+              htmlInput: { maxLength: POST_LIMITS.instructionsChars }
+            }} />
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: '1fr 1fr' }}>
-              <TextField size="small" type="date" label="Due (optional)" InputLabelProps={{ shrink: true }} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-              <TextField size="small" label={kind === 'course' ? 'Points' : 'Points (optional)'} value={points} onChange={(e) => setPoints(e.target.value.replace(/[^\d]/g, ''))} inputProps={{ inputMode: 'numeric' }} />
+              <TextField size="small" type="date" label="Due (optional)" value={dueDate} onChange={(e) => setDueDate(e.target.value)} slotProps={{
+                inputLabel: { shrink: true }
+              }} />
+              <TextField size="small" label={kind === 'course' ? 'Points' : 'Points (optional)'} value={points} onChange={(e) => setPoints(e.target.value.replace(/[^\d]/g, ''))} slotProps={{
+                htmlInput: { inputMode: 'numeric' }
+              }} />
             </Box>
           </Box>
         )}
@@ -98,5 +110,5 @@ export default function PostToClassroomDialog({ open, onClose, kind = 'slate', s
         {!done && <Button variant="contained" onClick={post} disabled={busy || !courseId} data-classroom-post-submit="">Post</Button>}
       </DialogActions>
     </Dialog>
-  )
+  );
 }

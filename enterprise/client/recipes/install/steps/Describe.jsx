@@ -33,12 +33,18 @@ export default function Describe({ view, busy, act, set, installId }) {
     <Box sx={{ display: 'grid', gap: 1.5 }} data-install-describe="">
       {drafted && (
         <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 1.5, rowGap: 0.5 }} data-install-card="">
-          {(view.recipe.card || []).map((l) => <React.Fragment key={l.key}><Typography component="dt" fontWeight={700}>{l.label}</Typography><Typography component="dd" sx={{ m: 0 }}>{l.text}</Typography></React.Fragment>)}
-          {sync?.on && sync.repo && <><Typography component="dt" fontWeight={700}>Syncs to</Typography><Typography component="dd" sx={{ m: 0 }} data-install-syncs-to="">{repoSyncLine(sync)}</Typography></>}
+          {(view.recipe.card || []).map((l) => <React.Fragment key={l.key}><Typography component="dt" sx={{
+            fontWeight: 700
+          }}>{l.label}</Typography><Typography component="dd" sx={{ m: 0 }}>{l.text}</Typography></React.Fragment>)}
+          {sync?.on && sync.repo && <><Typography component="dt" sx={{
+            fontWeight: 700
+          }}>Syncs to</Typography><Typography component="dd" sx={{ m: 0 }} data-install-syncs-to="">{repoSyncLine(sync)}</Typography></>}
         </Box>
       )}
       {drafted && set && (
-        <FormControlLabel control={<Switch checked={Boolean(sync?.on)} disabled={Boolean(busy)} onChange={(e) => set({ repoSync: { ...(sync || {}), on: e.target.checked } })} inputProps={{ 'data-install-describe-sync': '' }} />} label={REPO_SYNC_SWITCH} />
+        <FormControlLabel control={<Switch checked={Boolean(sync?.on)} disabled={Boolean(busy)} onChange={(e) => set({ repoSync: { ...(sync || {}), on: e.target.checked } })} slotProps={{
+          input: { 'data-install-describe-sync': '' }
+        }} />} label={REPO_SYNC_SWITCH} />
       )}
       <TextField autoFocus multiline minRows={3} label={drafted ? 'Change it in words' : DESCRIBE_PROMPT} placeholder={DESCRIBE_EXAMPLE} value={words} disabled={Boolean(busy)}
         onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) describe() }} slotProps={{ htmlInput: { maxLength: 2000 } }}
@@ -51,11 +57,20 @@ export default function Describe({ view, busy, act, set, installId }) {
           ))}
         </Box>
       )}
-      {(view.draft?.problems || []).map((p) => <Typography key={p} variant="body2" color="warning.main">{p}</Typography>)}
-      {busy === 'describe' && <Typography role="status" sx={{ display: 'flex', gap: 1, alignItems: 'center' }} color="text.secondary"><CircularProgress size={18} /> Drafting the recipe…</Typography>}
+      {(view.draft?.problems || []).map((p) => <Typography key={p} variant="body2" sx={{
+        color: "warning.main"
+      }}>{p}</Typography>)}
+      {busy === 'describe' && <Typography
+        role="status"
+        sx={{
+          color: "text.secondary",
+          display: 'flex',
+          gap: 1,
+          alignItems: 'center'
+        }}><CircularProgress size={18} /> Drafting the recipe…</Typography>}
       <StepActions>
         <Button variant="contained" disableElevation onClick={() => describe()} disabled={Boolean(busy) || !words.trim()} data-recipe-build="">{drafted ? 'Change it' : 'Build it'}</Button>
       </StepActions>
     </Box>
-  )
+  );
 }

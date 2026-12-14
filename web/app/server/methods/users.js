@@ -119,12 +119,12 @@ method[CONSTANTS.methods.users.isMasterUser] = async () => {
 // sharing already lets in. A link key is never handed out here.
 method[CONSTANTS.methods.users.getSlateAccessUrl] = async function getSlateAccessUrl(opts) {
   check(opts, Match.ObjectIncluding({ slateId: String, nodeId: Match.Maybe(String) }))
-  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, isMasterUser: 1 } })
+  const user = this.userId && (await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, isMasterUser: 1 } }))
   if (!user) return null
   const slate = await Slates.findOneAsync({ _id: opts.slateId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
   if (!slate) return null
   const isAdmin = Boolean(user.isMasterUser === true ||
-    (user.orgId && user.orgId === slate.orgId && await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id])))
+    (user.orgId && user.orgId === slate.orgId && (await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.admin._id]))))
   const grants = slate.userId === user._id ? [] : await SlateAccess.find({ slateId: slate._id, type: slateVisibility(slate) }, {
     fields: { slateId: 1, type: 1, userId: 1, accessKey: 1, slateAccessPermissionId: 1 },
   }).fetchAsync()
@@ -141,7 +141,7 @@ method[CONSTANTS.methods.users.getSlateAccessUrl] = async function getSlateAcces
 
 // Server-only: the name shown for an account.
 export async function getUserName(userId) {
-  const user = typeof userId === 'string' && await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, profile: 1, emails: 1 } })
+  const user = typeof userId === 'string' && (await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, profile: 1, emails: 1 } }))
   if (!user) return ''
   let userName = user.isAnonymous
     ? 'Guest'
@@ -156,9 +156,9 @@ export async function getUserName(userId) {
  * anyone with the link), and nothing for a guest. '' when there is none.
  */
 export async function getSharerName(userId) {
-  const user = typeof userId === 'string' && await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, profile: 1 } })
+  const user = typeof userId === 'string' && (await Meteor.users.findOneAsync({ _id: userId }, { fields: { isAnonymous: 1, profile: 1 } }))
   if (!user || user.isAnonymous) return ''
-  return `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 80)
+  return `${user.profile?.firstName ?? ''} ${user.profile?.lastName ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
 // Names an account. A guest becomes a registered account here, and only by choosing its own
@@ -171,7 +171,7 @@ method[CONSTANTS.methods.users.identify] = async (opts) => {
   const user = await Meteor.userAsync()
   if (user) {
     // A guest from before a self-hosted server had setup links saves itself only after setup.
-    if (user.isAnonymous && await setupRequired()) throw new Meteor.Error('not-set-up', NOT_SET_UP_MESSAGE)
+    if (user.isAnonymous && (await setupRequired())) throw new Meteor.Error('not-set-up', NOT_SET_UP_MESSAGE)
     if (user.isAnonymous && !(opts.password?.length >= 6)) {
       throw new Meteor.Error('password-required', 'Choose a password to save your account.')
     }
@@ -220,7 +220,7 @@ method[CONSTANTS.methods.users.identify] = async (opts) => {
 // library when their account has no name): saved to their profile. A guest has no profile to name.
 method[CONSTANTS.methods.users.setCreditName] = async function setCreditName(text) {
   check(text, String)
-  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1 } })
+  const user = this.userId && (await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1 } }))
   if (!user) throw new Meteor.Error('sign-in', 'Sign in first.')
   if (user.isAnonymous) throw new Meteor.Error('sign_in_to_publish', 'Sign up to publish to the library. Your slates come with you.')
   const read = readCreditName(text)
@@ -283,8 +283,8 @@ method[CONSTANTS.methods.users.get] = async function getUsers(opts) {
   ))
   // another account's: the caller's own address (a guest who just saved it) is not "taken"
   if (opts.email) return Meteor.users.find({ 'emails.0.address': opts.email, ...(this.userId && { _id: { $ne: this.userId } }) }).countAsync()
-  const actor = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
-  if (!actor?.orgId || !await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canRemoveUsers._id, CONSTANTS.claims.canViewUsers._id])) return null
+  const actor = this.userId && (await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } }))
+  if (!actor?.orgId || !(await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canRemoveUsers._id, CONSTANTS.claims.canViewUsers._id]))) return null
   // a member of the caller's team, whichever team is their current one; only their slates in this team
   const member = await Meteor.users.findOneAsync(withMembers(actor.orgId, { _id: opts._id }), { fields: { profile: 1, emails: 1 } })
   if (!member) return null
@@ -444,10 +444,10 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
     userId: String, firstName: Match.Maybe(String), lastName: Match.Maybe(String), email: Match.Maybe(String),
     audioMutedOnStart: Match.Maybe(Boolean), transcribeOnStart: Match.Maybe(Boolean), orgId: Match.Maybe(String),
   }))
-  const actor = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
+  const actor = this.userId && (await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } }))
   if (!actor) return 'You do not have permission to update this user'
   const self = opts.userId === actor._id
-  if (!self && !(actor.orgId && await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canEditUsers._id]))) {
+  if (!self && !(actor.orgId && (await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canEditUsers._id])))) {
     return 'You do not have permission to update this user'
   }
   const user = await Meteor.users.findOneAsync(self ? { _id: actor._id } : withMembers(actor.orgId, { _id: opts.userId }))
@@ -493,7 +493,7 @@ async function inviteTeam(opts = {}, resend) {
   const orgId = actor?.orgId
   const claimIds = [CONSTANTS.claims.canAddUsers._id, CONSTANTS.claims.admin._id]
   if (!orgId || (opts.orgId && opts.orgId !== orgId) ||
-      !await Permissions.findOneAsync({ userId: actor._id, orgId, claimId: { $in: claimIds } })) {
+      !(await Permissions.findOneAsync({ userId: actor._id, orgId, claimId: { $in: claimIds } }))) {
     throw new Meteor.Error('invite-denied', 'Only a team inviter can send enrollment email for this team.')
   }
   const org = await Organizations.findOneAsync(orgId, { fields: { _id: 1 } })
@@ -513,7 +513,7 @@ async function inviteTeam(opts = {}, resend) {
   ] }, { $set: { invitationLease: lease() } })
   if (!acquired) throw new Meteor.Error('invite-busy', 'Team invitations are being processed. Try again shortly.')
   const refresh = async () => {
-    if (!await Organizations.updateAsync({ _id: orgId, 'invitationLease.id': lock }, { $set: { invitationLease: lease() } })) {
+    if (!(await Organizations.updateAsync({ _id: orgId, 'invitationLease.id': lock }, { $set: { invitationLease: lease() } }))) {
       throw new Meteor.Error('invite-busy', 'The invitation request expired. Try again.')
     }
   }
@@ -649,8 +649,8 @@ const CLAIM_WORDS = { admin: 'an admin', canViewUsers: 'sees the team', canEditU
 // target is read from the database, never from the request, and uberMensch is never granted.
 method[CONSTANTS.methods.users.changeRoles] = async function changeRoles(opts) {
   check(opts, Match.ObjectIncluding({ users: [Match.ObjectIncluding({ userId: String, claimIds: [String], action: Match.OneOf('add', 'delete') })] }))
-  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
-  if (!user?.orgId || !await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canEditUsers._id])) return false
+  const user = this.userId && (await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } }))
+  if (!user?.orgId || !(await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canEditUsers._id]))) return false
   const caller = await teamPerson(user._id)
   for (const u of opts.users) {
     if (u.claimIds.includes(CONSTANTS.claims.uberMensch._id)) throw new Meteor.Error('roles-denied', 'That role cannot be given.')

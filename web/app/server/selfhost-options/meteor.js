@@ -70,7 +70,7 @@ const selfHosted = () => {
 }
 // The service's refusals reach the panel with their own code and words.
 const asMeteor = (fn) =>
-  async function wrapped(...args) {
+  (async function wrapped(...args) {
     try {
       return await fn.apply(this, args)
     } catch (error) {
@@ -79,7 +79,7 @@ const asMeteor = (fn) =>
       console.error('[selfhost]', error?.stack || error)
       throw new Meteor.Error('failed', 'Something went wrong on this server. Try again.')
     }
-  }
+  })
 const flowId = Match.Where((value) => typeof value === 'string' && /^[a-f0-9]{24}$/.test(value))
 
 Meteor.methods({

@@ -59,7 +59,9 @@ export default function InkTools({ engine, current, phone = false, open: openWan
 
   const snackbar = (
     <Snackbar open={Boolean(told)} autoHideDuration={4000} onClose={() => setTold('')} message={told}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} ContentProps={{ role: 'status' }} />
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} slotProps={{
+      content: { role: 'status' }
+    }} />
   )
 
   // Closed: only Tidy ink's message, if one is still showing.

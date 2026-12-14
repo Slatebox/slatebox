@@ -351,7 +351,7 @@ export const deps = {
     photoAllowed: (url) => {
       const full = typeof url === 'string' && url.startsWith('/files/') ? Meteor.absoluteUrl(url.slice(1)) : url
       const key = storedFileKey(full)
-      return Boolean(key && uploadKeyFor(key, /\/u_([A-Za-z0-9]{17})_/.exec(key)?.[1]))
+      return Boolean(key && uploadKeyFor(key, /\/u_([A-Za-z0-9]{17})_/.exec(key)?.[1]));
     },
     // profile.*: About you, the person's own facts and switches (server/profile)
     profile: profileStore,

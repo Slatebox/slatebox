@@ -83,7 +83,7 @@ export const setProCardReader = reader => { proCardReader = reader }
 let cached = null
 export async function meterSettings() {
   if (cached && cached.until > Date.now()) return cached.value
-  const stored = await SystemSettings.findOneAsync({ _id: 'metering' }) || {}
+  const stored = (await SystemSettings.findOneAsync({ _id: 'metering' })) || {}
   const value = resolveMetering({ stored, deploy: Meteor.settings.metering, ownKeys: await ownKeysOn() })
   cached = { value, until: Date.now() + 15000 }
   return value
@@ -125,7 +125,7 @@ export async function staffMonthMicros(now) {
 }
 
 export async function walletState(walletId, now, settings) {
-  const wallet = await Wallets.findOneAsync({ _id: walletId }) || { ...emptyWallet(), _id: walletId }
+  const wallet = (await Wallets.findOneAsync({ _id: walletId })) || { ...emptyWallet(), _id: walletId }
   const since = now - settings.topUp.holdHours * 3600_000
   const topups = await WalletLedger.find({ walletId, type: 'topup', created: { $gt: since } }, { fields: { amountMicros: 1, created: 1 } }).fetchAsync()
   return { ...wallet, recentTopUpMicros: topups.reduce((s, t) => s + t.amountMicros, 0), topups }
@@ -399,7 +399,7 @@ const usageIo = {
   },
   async debitWallet(walletId, chargeMicros, event, releaseMicros = 0) {
     for (let attempt = 0; attempt < 5; attempt++) {
-      const wallet = await Wallets.findOneAsync({ _id: walletId }) || { ...emptyWallet(), _id: walletId }
+      const wallet = (await Wallets.findOneAsync({ _id: walletId })) || { ...emptyWallet(), _id: walletId }
       // a wallet being refunded is not debited: Slatebox carries that last moment
       if (wallet.refunding) return { debitedMicros: 0, exhausted: true, wallet }
       const out = debitWithRelease(wallet, chargeMicros, releaseMicros)
@@ -512,9 +512,9 @@ export async function checkAlerts(now) {
   const global = await globalTotals(now)
   const { percent, dailyCeilingHit } = budgetLevel({ ...global, budget: { ...settings.budget, hold: null } })
   for (const stage of [50, 70, 90, 100, 110]) {
-    if (percent >= stage && await once(`alert:${stage}:${monthKey(now)}`)) await sendAlert(STAGE_TEXT[stage], now)
+    if (percent >= stage && (await once(`alert:${stage}:${monthKey(now)}`))) await sendAlert(STAGE_TEXT[stage], now)
   }
-  if (dailyCeilingHit && await once(`alert:daily:${dayKey(now)}`)) {
+  if (dailyCeilingHit && (await once(`alert:daily:${dayKey(now)}`))) {
     await sendAlert('Today\'s free spend reached the daily ceiling. Free calls pause until midnight UTC.', now)
   }
   const days = []
@@ -522,7 +522,7 @@ export async function checkAlerts(now) {
   const past = await MeterTotals.find({ _id: { $in: days } }).fetchAsync()
   if (past.length >= 3) {
     const average = past.reduce((s, r) => s + (r.freeMicros || 0), 0) / 7
-    if (average > 0 && global.todayFreeMicros > settings.budget.spikeFactor * average && await once(`alert:spike:${dayKey(now)}`)) {
+    if (average > 0 && global.todayFreeMicros > settings.budget.spikeFactor * average && (await once(`alert:spike:${dayKey(now)}`))) {
       await sendAlert('Today\'s free spend is more than twice the 7-day average.', now)
     }
   }
@@ -541,7 +541,7 @@ export async function checkStaffAlerts(now, { reached = false } = {}) {
   const spent = row?.staffMicros || 0
   const stage = reached ? 100 : staffAlertStage(spent, settings.staffMonthlyCapMicros)
   for (const at of STAFF_ALERT_STAGES) {
-    if (stage >= at && await once(`alert:staff:${at}:${monthKey(now)}`)) {
+    if (stage >= at && (await once(`alert:staff:${at}:${monthKey(now)}`))) {
       console.warn(`[meter] staff cap ${at}% ${monthKey(now)} spent ${spent} of ${settings.staffMonthlyCapMicros} micros`)
       await sendAlert({ key: `staff-cap:${at}:${monthKey(now)}`, text: STAFF_ALERT_TEXT[at], url: '/admin/ai?tab=staff' }, now)
     }
@@ -576,7 +576,7 @@ installMeter(createMeter({
   })(),
   async decide(opts) {
     const userId = opts.userId ?? Meteor.userId()
-    const user = userId && await Meteor.users.findOneAsync(userId, userFields)
+    const user = userId && (await Meteor.users.findOneAsync(userId, userFields))
     const { decision } = await routeFor({ user, kind: opts.kind, feature: opts.feature, estimateMicros: opts.estimateMicros, countsAsDraft: opts.countsAsDraft, allowanceTaken: opts.allowanceTaken ?? null, planPaid: opts.planPaid === true })
     return { decision, userId: user?._id ?? null, address: callerAddress() }
   },
@@ -683,7 +683,7 @@ async function keyOwnerFor(user, owner, write) {
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to manage your own keys.')
   if (owner === 'team') {
     if (!user.orgId) throw new Meteor.Error('team', 'You are not in a team.')
-    if (write && !await isTeamAdmin(user)) throw new Meteor.Error('team-admin', 'Only a team admin can change team keys.')
+    if (write && !(await isTeamAdmin(user))) throw new Meteor.Error('team-admin', 'Only a team admin can change team keys.')
     return { ownerType: 'org', ownerId: user.orgId }
   }
   return { ownerType: 'user', ownerId: user._id }
@@ -727,7 +727,7 @@ Meteor.methods({
   async 'keys.save'(input) {
     check(input, { owner: Match.OneOf('me', 'team'), provider: String, key: Match.Maybe(String), baseUrl: Match.Maybe(String), model: Match.Maybe(String) })
     if (!VAULT) throw new Meteor.Error('unavailable', NOT_AVAILABLE)
-    if (!await ownKeysAvailable()) throw new Meteor.Error('own-keys-off', OWN_KEYS_OFF)
+    if (!(await ownKeysAvailable())) throw new Meteor.Error('own-keys-off', OWN_KEYS_OFF)
     if (!PROVIDERS.includes(input.provider)) throw new Meteor.Error('invalid-key', 'Choose DeepInfra, your own model or Daily.')
     const user = await Meteor.userAsync()
     const owner = await keyOwnerFor(user, input.owner, true)
@@ -831,11 +831,11 @@ Meteor.methods({
   },
 
   async 'meter.adminSummary'() {
-    if (!await isUberMensch(Meteor.userId())) throw new Meteor.Error('denied', 'Only an administrator can see the free budget.')
+    if (!(await isUberMensch(Meteor.userId()))) throw new Meteor.Error('denied', 'Only an administrator can see the free budget.')
     const now = Date.now()
     const settings = await meterSettings()
     const month = monthKey(now)
-    const totals = await MeterTotals.findOneAsync({ _id: 'global:' + month }) || {}
+    const totals = (await MeterTotals.findOneAsync({ _id: 'global:' + month })) || {}
     const global = await globalTotals(now)
     const { level, percent } = budgetLevel({ ...global, budget: settings.budget })
     const days = []
@@ -918,7 +918,7 @@ Meteor.methods({
 
   // Admin → AI control → Free agent allowance: its settings in force, where they come from, and today's spend.
   async 'meter.agentAllowanceAdmin'() {
-    if (!await isUberMensch(Meteor.userId())) throw new Meteor.Error('denied', 'Only an administrator can see the free agent allowance.')
+    if (!(await isUberMensch(Meteor.userId()))) throw new Meteor.Error('denied', 'Only an administrator can see the free agent allowance.')
     if (!meterOn()) return { metered: false }
     const now = Date.now()
     const settings = await meterSettings()
@@ -934,7 +934,7 @@ Meteor.methods({
   async 'meter.setAgentAllowance'(input) {
     check(input, Object)
     const userId = Meteor.userId()
-    if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change the free agent allowance.')
+    if (!(await isUberMensch(userId))) throw new Meteor.Error('denied', 'Only an administrator can change the free agent allowance.')
     const set = {}, unset = {}
     for (const [key, value] of Object.entries(input)) {
       if (value === null) {
@@ -955,12 +955,12 @@ Meteor.methods({
 
   // Admin › AI control › Slatebox staff: the staff domains and monthly safety cap in force, where they come from, and this month's staff spend.
   async 'meter.staffAdmin'() {
-    if (!await isUberMensch(Meteor.userId())) throw new Meteor.Error('denied', 'Only an administrator can see Slatebox staff metering.')
+    if (!(await isUberMensch(Meteor.userId()))) throw new Meteor.Error('denied', 'Only an administrator can see Slatebox staff metering.')
     if (!meterOn()) return { metered: false }
     const now = Date.now()
     const settings = await meterSettings()
-    const stored = await SystemSettings.findOneAsync({ _id: 'metering' }, { fields: { staffDomains: 1, staffMonthlyCapMicros: 1 } }) || {}
-    const row = await MeterTotals.findOneAsync({ _id: staffMonthKey(monthKey(now)) }) || {}
+    const stored = (await SystemSettings.findOneAsync({ _id: 'metering' }, { fields: { staffDomains: 1, staffMonthlyCapMicros: 1 } })) || {}
+    const row = (await MeterTotals.findOneAsync({ _id: staffMonthKey(monthKey(now)) })) || {}
     return {
       metered: true, staffDomains: settings.staffDomains, staffMonthlyCapMicros: settings.staffMonthlyCapMicros,
       stored: { ...(stored.staffDomains !== undefined && { staffDomains: stored.staffDomains }), ...(stored.staffMonthlyCapMicros !== undefined && { staffMonthlyCapMicros: stored.staffMonthlyCapMicros }) },
@@ -975,7 +975,7 @@ Meteor.methods({
   async 'meter.setStaff'(input) {
     check(input, { staffDomains: Match.Optional(Match.OneOf(null, [String])), staffMonthlyCapMicros: Match.Optional(Match.OneOf(null, Match.Integer)) })
     const userId = Meteor.userId()
-    if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change Slatebox staff metering.')
+    if (!(await isUberMensch(userId))) throw new Meteor.Error('denied', 'Only an administrator can change Slatebox staff metering.')
     const set = {}, unset = {}
     try {
       if (input.staffDomains === null) unset.staffDomains = ''
@@ -996,7 +996,7 @@ Meteor.methods({
   async 'meter.setFreeStopped'(input) {
     check(input, { userId: String, stopped: Boolean })
     const adminId = Meteor.userId()
-    if (!await isUberMensch(adminId)) throw new Meteor.Error('denied', 'Only an administrator can change free use.')
+    if (!(await isUberMensch(adminId))) throw new Meteor.Error('denied', 'Only an administrator can change free use.')
     const changed = await Meteor.users.updateAsync({ _id: input.userId }, input.stopped ? { $set: { freeStopped: true } } : { $unset: { freeStopped: '' } })
     if (!changed) throw new Meteor.Error('not-found', 'That account was not found.')
     await Audit.insertAsync({ type: input.stopped ? 'free-use-stopped' : 'free-use-allowed', userId: adminId, targetUserId: input.userId, created: Date.now() })
@@ -1012,7 +1012,7 @@ Meteor.methods({
       creditDollars: Match.Optional(Number),
     })
     const userId = Meteor.userId()
-    if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change the free budget.')
+    if (!(await isUberMensch(userId))) throw new Meteor.Error('denied', 'Only an administrator can change the free budget.')
     const set = {}
     if (input.monthlyDollars !== undefined && input.monthlyDollars !== null) {
       if (!Number.isFinite(input.monthlyDollars) || input.monthlyDollars < 0 || input.monthlyDollars > 1_000_000) throw new Meteor.Error('invalid', 'Enter a budget in dollars.')
@@ -1064,7 +1064,7 @@ async function agentAllowanceToday({ person, usage, global, settings, now }) {
 
 // Today's free agent allowance on Cloud (the global day row): spend, held, uses by tier, and the day's cap.
 async function agentToday(now) {
-  const row = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { agentMicros: 1, agentHeldMicros: 1, agentGuestMicros: 1, agentGuestHeldMicros: 1, agentUses: 1, agentUsesBy: 1 } }) || {}
+  const row = (await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { agentMicros: 1, agentHeldMicros: 1, agentGuestMicros: 1, agentGuestHeldMicros: 1, agentUses: 1, agentUsesBy: 1 } })) || {}
   const settings = await meterSettings()
   return {
     day: dayKey(now), spentMicros: row.agentMicros || 0, heldMicros: row.agentHeldMicros || 0, uses: row.agentUses || 0,
@@ -1127,7 +1127,7 @@ export async function tickCall(call, now = Date.now()) {
   const client = await callClient(call, ownKey)
   const count = await client.presence(call.roomName)
   // a call started on Pro credits is never paused by the shared budget (calls.mjs startCall)
-  const level = call.pro ? 0 : budgetLevel({ ...await globalTotals(now), budget: settings.budget }).level
+  const level = call.pro ? 0 : budgetLevel({ ...(await globalTotals(now)), budget: settings.budget }).level
   const minutesLeft = call.provider === 'slatebox' ? await minutesLeftForCall(call, now, settings) : { voice: 0, video: 0 }
   const out = tick({ call, presence: count === null ? null : { count }, now, minutesLeft, level })
   if (out.charge) await recordCallMinutes(call, out.charge, now)
@@ -1164,9 +1164,9 @@ async function sweepStaleHolds(now) {
 
 async function runTicks() {
   const now = Date.now()
-  if (!await takeLease(now)) return
+  if (!(await takeLease(now))) return
   await sweepStaleHolds(now).catch(error => console.error('stale hold sweep failed', error.message))
-  if (!await HuddleCalls.findOneAsync({ state: 'open' }, { fields: { _id: 1 } })) return
+  if (!(await HuddleCalls.findOneAsync({ state: 'open' }, { fields: { _id: 1 } }))) return
   for (const call of await HuddleCalls.find({ state: 'open' }).fetchAsync()) {
     await tickCall(call, now).catch(error => console.error('call tick failed', call._id, error.message))
   }

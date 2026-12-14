@@ -263,8 +263,10 @@ export default function TeamImports() {
             label="Passphrase"
             value={passphrase}
             onChange={(event) => setPassphrase(event.target.value)}
-            inputProps={{ ...secretInputAttrs('import phrase'), 'data-testid': 'import-passphrase' }}
             sx={{ width: '100%' }}
+            slotProps={{
+              htmlInput: { ...secretInputAttrs('import phrase'), 'data-testid': 'import-passphrase' }
+            }}
           />
         </Box>
         <AccountActions>
@@ -316,5 +318,5 @@ export default function TeamImports() {
         </AccountSection>
       )}
     </AccountPanel>
-  )
+  );
 }

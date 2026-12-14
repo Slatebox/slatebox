@@ -55,7 +55,7 @@ export async function completeSetupWith(token, makeAccount, { teamName, via }) {
     await Permissions.insertAsync({ userId, claimId: CONSTANTS.claims.uberMensch._id })
   }
   const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
-  const teamId = user.orgId || await createTeamFor(user, teamName || 'Our team')
+  const teamId = user.orgId || (await createTeamFor(user, teamName || 'Our team'))
   await SystemSettings.rawCollection().updateOne({ _id: SETUP_ID }, completedModifier(userId, { via, teamId }))
   markSetUp()
   console.log(`[setup] the first administrator was created (${via}); sign-up now follows this server's normal rules`)
@@ -68,7 +68,7 @@ export async function completeSetupWith(token, makeAccount, { teamName, via }) {
  * (the first sign-in through the setup link makes its own team) and when that team is gone.
  */
 export async function defaultTeamId(sso) {
-  if (applies && await setupRequired()) return null
+  if (applies && (await setupRequired())) return null
   const teamId = sso?.defaultTeamId || (applies ? await defaultTeamFrom(await readDoc(), async (id) => (
     await Meteor.users.findOneAsync({ _id: id }, { fields: { orgId: 1 } }))?.orgId) : null)
   if (!teamId) return null

@@ -26,7 +26,9 @@ export default function VideoParticipant({ sessionId, audioOnly, isActiveSpeaker
   const visibleVideo = !audioOnly && !videoMuted && !properties.open
 
   return (
-    <Stack alignItems="center" spacing={0.25}>
+    <Stack spacing={0.25} sx={{
+      alignItems: "center"
+    }}>
       <Box
         sx={{
           width: audioOnly ? 84 : 120,
@@ -62,7 +64,9 @@ export default function VideoParticipant({ sessionId, audioOnly, isActiveSpeaker
           {isLocal ? 'You' : name}
         </Typography>
       </Box>
-      <Stack direction="row" alignItems="center">
+      <Stack direction="row" sx={{
+        alignItems: "center"
+      }}>
         {isLocal ? (
           <IconButton
             size="small"
@@ -87,5 +91,5 @@ export default function VideoParticipant({ sessionId, audioOnly, isActiveSpeaker
         )}
       </Stack>
     </Stack>
-  )
+  );
 }

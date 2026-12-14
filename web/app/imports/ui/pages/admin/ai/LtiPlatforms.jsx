@@ -78,7 +78,9 @@ function ManualForm({ onSaved, onCancel }) {
       {FORM_ROWS.map(([key, label, placeholder]) => (
         <TextField key={key} size="small" label={label} placeholder={placeholder} value={form[key]}
           onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-          inputProps={{ spellCheck: false, ...plainInputAttrs(`lti ${key}`), 'data-lti-field': key }} />
+          slotProps={{
+            htmlInput: { spellCheck: false, ...plainInputAttrs(`lti ${key}`), 'data-lti-field': key }
+          }} />
       ))}
       <Box sx={{ gridColumn: '1 / -1', display: 'flex', gap: 1 }}>
         <Button variant="contained" size="small" onClick={save} disabled={busy}>Save</Button>
@@ -86,7 +88,7 @@ function ManualForm({ onSaved, onCancel }) {
       </Box>
       {problem && <Alert severity="warning" sx={{ gridColumn: '1 / -1' }}>{problem}</Alert>}
     </Box>
-  )
+  );
 }
 
 function PlatformRow({ platform, onChanged }) {
@@ -119,7 +121,12 @@ function PlatformRow({ platform, onChanged }) {
         <Button size="small" onClick={toggle}>{platform.enabled ? 'Turn off' : 'Turn on'}</Button>
         <Button size="small" color="error" onClick={() => setRemoving(true)}>Remove</Button>
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>
         Issuer <Box component="span" sx={mono}>{platform.issuer}</Box> · client id <Box component="span" sx={mono}>{platform.clientId}</Box>
         {platform.deploymentIds.length ? <> · deployments <Box component="span" sx={mono}>{platform.deploymentIds.join(', ')}</Box></> : ''}
         {platform.lastLaunchAt ? ` · last opened ${new Date(platform.lastLaunchAt).toLocaleString()}` : ' · not opened yet'}
@@ -132,7 +139,7 @@ function PlatformRow({ platform, onChanged }) {
         </Alert>
       )}
     </Box>
-  )
+  );
 }
 
 export default function LtiPlatforms() {
@@ -161,7 +168,12 @@ export default function LtiPlatforms() {
   return (
     <Box data-lti-platforms="" sx={{ mt: 4 }}>
       <Typography variant="h6" sx={{ mb: 0.5 }}>Learning management systems (LTI 1.3)</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         Let Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace or Sakai open Slatebox. Teachers add slates and
         presentations to a course, bring in the class list and get grades back. The LMS you register belongs to your current team.
       </Typography>
@@ -169,7 +181,12 @@ export default function LtiPlatforms() {
       {view.available && (
         <>
           <Typography variant="subtitle2">If your LMS supports Dynamic Registration</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 1
+            }}>
             Make a one-time link and paste it into your LMS where it asks for a tool&apos;s registration URL. It works once, within 7 days.
           </Typography>
           {link
@@ -179,7 +196,9 @@ export default function LtiPlatforms() {
           <Box sx={{ display: 'grid', gap: 0.5, my: 1 }}>
             {TOOL_ROWS.map(([key, label]) => <CopyRow key={key} label={label} value={view.tool[key]} />)}
           </Box>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Then add the LMS here with the values it shows you. Allow the class list (Names and Role Provisioning) and grades
             (Assignment and Grade Services) for Slatebox in the LMS.
           </Typography>
@@ -193,5 +212,5 @@ export default function LtiPlatforms() {
       )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
-  )
+  );
 }

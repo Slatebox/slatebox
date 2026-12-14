@@ -51,11 +51,20 @@ function NextCard({ entry, dark = false }) {
         <Typography variant="overline" sx={{ lineHeight: 1.4, opacity: 0.75, display: 'block' }}>{NEXT_WORDS.kinds[entry.kind] || entry.kind}</Typography>
         <Typography sx={{ fontWeight: 700, lineHeight: 1.3 }}>{entry.title}</Typography>
         {!dark && entry.summary && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{entry.summary}</Typography>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mt: 0.25,
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden'
+            }}>{entry.summary}</Typography>
         )}
       </Box>
     </Box>
-  )
+  );
 }
 
 function MakeYourOwn({ dark = false }) {
@@ -71,10 +80,15 @@ function MakeYourOwn({ dark = false }) {
       </Box>
       <Box sx={{ minWidth: 0 }}>
         <Typography sx={{ fontWeight: 700, lineHeight: 1.3 }}>{MAKE_YOUR_OWN.label}</Typography>
-        {!dark && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{MAKE_YOUR_OWN.line}</Typography>}
+        {!dark && <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 0.25
+          }}>{MAKE_YOUR_OWN.line}</Typography>}
       </Box>
     </Box>
-  )
+  );
 }
 
 /** "Keep going" on a presentation's page: its next items and Make your own. */

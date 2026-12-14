@@ -50,10 +50,10 @@ method[CONSTANTS.methods.utils.base64StringFromRemoteUrl] = async (opts) => {
     const stored = await readStoredFile(url)
     if (stored && !(isPdf ? stored.contentType === 'application/pdf' : Object.values(imageTypes).includes(stored.contentType))) throw new Error('That file is not of the type asked for.')
     if (isPdf) {
-      const { bytes } = stored ?? await safeFetch(url, { contentTypes: ['application/pdf'] })
+      const { bytes } = stored ?? (await safeFetch(url, { contentTypes: ['application/pdf'] }))
       base64 = `data:application/pdf;base64,${bytes.toString('base64')}`
     } else {
-      const { bytes } = stored ?? await fetchPublicImage(url)
+      const { bytes } = stored ?? (await fetchPublicImage(url))
       if (imgType === 'gif') {
         base64 = `data:image/gif;base64,${bytes.toString('base64')}`
       } else {

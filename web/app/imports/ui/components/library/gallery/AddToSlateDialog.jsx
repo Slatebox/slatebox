@@ -60,7 +60,14 @@ export default function AddToSlateDialog({ open, title, busy, onPick, onClose })
             <ListItemIcon><AddIcon /></ListItemIcon>
             <ListItemText primary="New slate" secondary="A new slate with this board on it" />
           </ListItemButton>
-          {slates === null && <Typography sx={{ p: 2, display: 'flex', gap: 1, alignItems: 'center' }} color="text.secondary"><CircularProgress size={16} /> Finding your slates…</Typography>}
+          {slates === null && <Typography
+            sx={{
+              color: "text.secondary",
+              p: 2,
+              display: 'flex',
+              gap: 1,
+              alignItems: 'center'
+            }}><CircularProgress size={16} /> Finding your slates…</Typography>}
           {slates?.map(slate => (
             <ListItemButton key={slate.shareId} onClick={() => onPick(slate)} disabled={busy} data-add-target={slate.shareId}>
               <ListItemIcon><DashboardIcon /></ListItemIcon>
@@ -74,5 +81,5 @@ export default function AddToSlateDialog({ open, title, busy, onPick, onClose })
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

@@ -46,7 +46,7 @@ export default function MoveToProjectDialog({ open, slate, onClose, onMoved }) {
         if (e?.error !== 'course_step') throw e
         const course = e?.details?.details?.course ?? e?.details?.course
         const message = `“${name}” is a step of the course${course ? ` “${course}”` : ''}. Moving it out of the project takes it out of the course too.`
-        if (!await confirmService.show({ theme, title: 'Take it out of the course?', message })) { setBusy(false); return }
+        if (!(await confirmService.show({ theme, title: 'Take it out of the course?', message }))) { setBusy(false); return }
         await projectsApi.moveSlate({ shareId: slate.shareId, projectId, removeCourseStep: true })
       }
       changed()
@@ -60,8 +60,19 @@ export default function MoveToProjectDialog({ open, slate, onClose, onMoved }) {
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="xs" aria-labelledby="move-to-project-title">
       <DialogTitle id="move-to-project-title">Move “{name}” to a project</DialogTitle>
       <DialogContent dividers sx={{ p: 0 }}>
-        {rows === null && <Typography sx={{ p: 2, display: 'flex', gap: 1, alignItems: 'center' }} color="text.secondary"><CircularProgress size={16} /> Finding your projects…</Typography>}
-        {rows?.length === 0 && <Typography sx={{ p: 2 }} color="text.secondary">No project you can add slates to yet. Make one from Projects in the menu.</Typography>}
+        {rows === null && <Typography
+          sx={{
+            color: "text.secondary",
+            p: 2,
+            display: 'flex',
+            gap: 1,
+            alignItems: 'center'
+          }}><CircularProgress size={16} /> Finding your projects…</Typography>}
+        {rows?.length === 0 && <Typography
+          sx={{
+            color: "text.secondary",
+            p: 2
+          }}>No project you can add slates to yet. Make one from Projects in the menu.</Typography>}
         <List dense disablePadding>
           {rows?.map((row) => (
             <ListItemButton key={row.id ?? 'none'} onClick={() => move(row.id)} disabled={busy} selected={Boolean(row.current)}
@@ -78,5 +89,5 @@ export default function MoveToProjectDialog({ open, slate, onClose, onMoved }) {
         <Button onClick={onClose} disabled={busy}>Cancel</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

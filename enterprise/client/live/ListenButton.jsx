@@ -192,10 +192,12 @@ function BrowserListen({ slate, canEdit }) {
       <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
         <Paper elevation={3} sx={{ p: 1.25, maxWidth: 360, display: { xs: 'none', md: 'grid' }, gap: 0.5 }}>
           <Button variant="contained" size="small" onClick={session.carryOn} sx={{ justifySelf: 'start' }}>{UI_WORDS.carryOn}</Button>
-          <Typography variant="caption" color="text.secondary">{UI_WORDS.carryOnHint}</Typography>
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{UI_WORDS.carryOnHint}</Typography>
         </Paper>
       </CornerDockItem>
-    )
+    );
   }
   if (view.kind === 'hidden') return null
   // asked from elsewhere (the + menu's Zoom entry, Ask Slatebox's Live card): that way in opened (growth live-opened)

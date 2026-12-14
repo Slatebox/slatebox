@@ -33,11 +33,13 @@ function RoleSelect({ value, options, onChange, label, disabled }) {
       {options.map((role) => (
         <MenuItem key={role} value={role} sx={{ display: 'block' }}>
           <Typography>{ROLE_WORDS[role]}</Typography>
-          {ROLE_HELP[role] && <Typography variant="caption" color="text.secondary">{ROLE_HELP[role]}</Typography>}
+          {ROLE_HELP[role] && <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{ROLE_HELP[role]}</Typography>}
         </MenuItem>
       ))}
     </Select>
-  )
+  );
 }
 
 export default function ProjectShareDialog({ open, drive, role, onClose }) {
@@ -93,7 +95,9 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
     <Dialog open={open} onClose={busy ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="project-share-title">
       <DialogTitle id="project-share-title">Share “{drive?.name}”</DialogTitle>
       <DialogContent dividers sx={{ display: 'grid', gap: 2 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Everyone here gets their role on every slate in this project and its folders. Slates stay their owner’s.
         </Typography>
         {options.length > 0 && (
@@ -104,12 +108,19 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
           </Box>
         )}
         <Box component="ul" aria-label="People with access" sx={{ m: 0, p: 0, display: 'grid', gap: 1 }}>
-          {grants === null && <Typography component="li" sx={{ listStyle: 'none' }} color="text.secondary">Finding who has access…</Typography>}
+          {grants === null && <Typography
+            component="li"
+            sx={{
+              color: "text.secondary",
+              listStyle: 'none'
+            }}>Finding who has access…</Typography>}
           {grants && rows.map((row) => (
             <Box component="li" key={row.key} sx={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 1 }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography noWrap>{row.name}</Typography>
-                {row.detail && <Typography variant="caption" color="text.secondary" noWrap component="div">{row.detail}</Typography>}
+                {row.detail && <Typography variant="caption" noWrap component="div" sx={{
+                  color: "text.secondary"
+                }}>{row.detail}</Typography>}
               </Box>
               {row.removable && options.length > 0 && options.includes(row.role) ? (
                 <>
@@ -120,7 +131,9 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
                     <CloseIcon />
                   </IconButton>
                 </>
-              ) : <Typography color="text.secondary">{ROLE_WORDS[row.role]}</Typography>}
+              ) : <Typography sx={{
+                color: "text.secondary"
+              }}>{ROLE_WORDS[row.role]}</Typography>}
             </Box>
           ))}
         </Box>
@@ -138,7 +151,9 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
           <>
             <Divider />
             <Box sx={{ display: 'grid', gap: 1.5, justifyItems: 'start' }}>
-              <Typography fontWeight={650}>Link</Typography>
+              <Typography sx={{
+                fontWeight: 650
+              }}>Link</Typography>
               <Select size="small" value={link.role} disabled={busy} inputProps={{ 'aria-label': 'Who the link lets in' }}
                 onChange={(e) => share({ link: e.target.value })}>
                 {LINK_ROLES.map((r) => <MenuItem key={r} value={r}>{LINK_WORDS[r]}</MenuItem>)}
@@ -162,5 +177,5 @@ export default function ProjectShareDialog({ open, drive, role, onClose }) {
       </DialogContent>
       <DialogActions><Button onClick={onClose} disabled={busy}>Done</Button></DialogActions>
     </Dialog>
-  )
+  );
 }

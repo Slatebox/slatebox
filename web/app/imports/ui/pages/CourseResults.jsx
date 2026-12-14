@@ -24,11 +24,16 @@ function Bars({ labels, counts }) {
         <Box key={label} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 14em) 1fr 3.5em', gap: 1, alignItems: 'center' }}>
           <Typography variant="body2" noWrap title={label}>{label}</Typography>
           <LinearProgress variant="determinate" value={pct(counts[i], total)} aria-label={`${label}: ${counts[i]} of ${total}`} sx={{ height: 8, borderRadius: 4 }} />
-          <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'right' }}>{counts[i]}</Typography>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              textAlign: 'right'
+            }}>{counts[i]}</Typography>
         </Box>
       ))}
     </Box>
-  )
+  );
 }
 
 export default function CourseResults() {
@@ -57,11 +62,15 @@ export default function CourseResults() {
                 const s = stepOf(row.stepId)
                 return (
                   <Box key={row.stepId} sx={{ p: 2, border: 1, borderColor: 'divider', borderRadius: 2 }} data-result-step={row.stepId}>
-                    <Typography fontWeight={700}>{row.title}</Typography>
-                    <Typography variant="body2" color="text.secondary">{`${row.kind} · reached by ${row.reached} · median time ${seconds(row.medianMs)}${row.answered !== undefined ? ` · answered by ${row.answered}` : ''}${row.correct !== undefined ? ` · right ${row.correct} (${pct(row.correct, row.answered)}%)` : ''}${row.passed !== undefined ? ` · passed ${row.passed}, mean ${row.meanPercent ?? '—'}%` : ''}${row.mean !== undefined && row.mean !== null ? ` · mean ${row.mean}` : ''}`}</Typography>
+                    <Typography sx={{
+                      fontWeight: 700
+                    }}>{row.title}</Typography>
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>{`${row.kind} · reached by ${row.reached} · median time ${seconds(row.medianMs)}${row.answered !== undefined ? ` · answered by ${row.answered}` : ''}${row.correct !== undefined ? ` · right ${row.correct} (${pct(row.correct, row.answered)}%)` : ''}${row.passed !== undefined ? ` · passed ${row.passed}, mean ${row.meanPercent ?? '—'}%` : ''}${row.mean !== undefined && row.mean !== null ? ` · mean ${row.mean}` : ''}`}</Typography>
                     {row.counts && s && <Bars labels={s.kind === 'poll' ? s.options : s.kind === 'confidence' ? row.counts.map((_, i) => String(i + 1)) : s.kind === 'predict' ? s.choices : s.question?.type === 'truefalse' ? ['True', 'False'] : (s.question?.choices || [])} counts={row.counts} />}
                   </Box>
-                )
+                );
               })}
             </Box>
           </Box>
@@ -85,5 +94,5 @@ export default function CourseResults() {
         </Box>
       )}
     </AppPage>
-  )
+  );
 }

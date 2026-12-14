@@ -114,7 +114,7 @@ export function askableEntries(connections, { readSelection, readView } = {}) {
           }
         }
       },
-    }))
+    }));
 }
 
 /** What the chip says it may see. */
@@ -257,7 +257,13 @@ export function InvitePanel({ open, anchorEl, onClose, shareId, readView, integr
           onKeyDown={(e) => { if (e.key === 'Escape') { onClose(); anchorEl.focus?.() } }}
           sx={{ width: { xs: 'calc(100vw - 32px)', sm: 360 }, maxHeight: '60vh', overflowY: 'auto', p: 1.5, borderRadius: '14px' }}>
           <Typography variant="overline" component="div" sx={{ lineHeight: 1.6 }}>Your connected agents</Typography>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>Add one here in a click: no new sign-in. Its changes outside Slatebox still wait for your approval.</Typography>
+          <Typography
+            variant="caption"
+            component="div"
+            sx={{
+              color: "text.secondary",
+              mb: 1
+            }}>Add one here in a click: no new sign-in. Its changes outside Slatebox still wait for your approval.</Typography>
           {integrations.map((integration) => {
             const decision = addDecision(integration, { invited: mine, setting, isOwner })
             const everySlate = integration.rule === 'my_slates'
@@ -266,17 +272,28 @@ export function InvitePanel({ open, anchorEl, onClose, shareId, readView, integr
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <Hexagon color={agentColor(integration.colorIndex ?? 1)} size={18} style={{}} />
                   <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><b>{integration.name}</b> · {integration.host}</Typography>
-                  {decision.act === 'here' && <Typography variant="caption" color="text.secondary" data-invite-quick-here="">✓ On this slate</Typography>}
+                  {decision.act === 'here' && <Typography variant="caption" data-invite-quick-here="" sx={{
+                    color: "text.secondary"
+                  }}>✓ On this slate</Typography>}
                   {decision.act === 'add' && <Button size="small" variant="contained" disabled={Boolean(busy)} data-invite-quick-add="" aria-label={`Add ${integration.name} to this slate`} onClick={() => add(integration)}>{busy === integration.integrationId ? 'Adding…' : 'Add'}</Button>}
                   {(decision.act === 'review' || decision.act === 'sign-in') && <Button size="small" component={Link} to={hrefFor({ open: integration.integrationId })} data-invite-quick-fix="">{decision.act === 'review' ? 'Review' : 'Sign in'}</Button>}
                 </Box>
-                {decision.why && <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.25 }} data-invite-quick-why="">{decision.why}</Typography>}
+                {decision.why && <Typography
+                  variant="caption"
+                  component="div"
+                  data-invite-quick-why=""
+                  sx={{
+                    color: "text.secondary",
+                    mt: 0.25
+                  }}>{decision.why}</Typography>}
                 {decision.act === 'add' && !everySlate && (
                   <Button size="small" disabled={Boolean(busy)} data-invite-quick-every="" onClick={() => add(integration, { everySlate: true })} sx={{ p: 0, mt: 0.25, minWidth: 0, textTransform: 'none', fontSize: 13 }}>Add to every slate I own</Button>
                 )}
-                {everySlate && decision.act !== 'blocked' && <Typography variant="caption" color="text.secondary" component="div">Joins every slate you own.</Typography>}
+                {everySlate && decision.act !== 'blocked' && <Typography variant="caption" component="div" sx={{
+                  color: "text.secondary"
+                }}>Joins every slate you own.</Typography>}
               </Box>
-            )
+            );
           })}
           {note && <Typography role="status" variant="body2" sx={{ mt: 1 }} data-invite-quick-note="">{note}</Typography>}
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mt: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
@@ -286,7 +303,7 @@ export function InvitePanel({ open, anchorEl, onClose, shareId, readView, integr
         </Paper>
       </ClickAwayListener>
     </Popper>
-  )
+  );
 }
 
 /**
@@ -329,47 +346,65 @@ export function AgentChanges({ c, shareId, canEdit, waiting }) {
       {cards.map((card) => (
         <Box key={card.cardId} sx={{ py: 0.5, borderTop: '1px solid', borderColor: 'divider' }} data-agent-change={card.state}>
           <Typography variant="body2"><b>{CARD_WORDS[card.state] || card.state}</b> · {card.label}{card.preview?.item ? ` ${card.preview.item}` : ''}{card.preview?.title ? `: ${card.preview.title}` : ''}</Typography>
-          {card.preview?.target && <Typography variant="caption" color="text.secondary" component="div">{card.preview.target}</Typography>}
+          {card.preview?.target && <Typography variant="caption" component="div" sx={{
+            color: "text.secondary"
+          }}>{card.preview.target}</Typography>}
           {/* Everything approving it sends, in full, while it waits. */}
           {(card.state === 'waiting' || card.state === 'failed') && card.preview?.body && <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap' }} data-agent-change-body="">{card.preview.body}</Typography>}
-          {(card.state === 'waiting' || card.state === 'failed') && (card.preview?.more || []).map((line) => <Typography key={line} variant="caption" color="text.secondary" component="div" data-agent-change-more="">{line}</Typography>)}
+          {(card.state === 'waiting' || card.state === 'failed') && (card.preview?.more || []).map((line) => <Typography key={line} variant="caption" component="div" data-agent-change-more="" sx={{
+            color: "text.secondary"
+          }}>{line}</Typography>)}
           {card.destructive && card.state === 'waiting' && <Typography variant="caption" color="error" component="div">Deletes, closes or merges something; Slatebox cannot undo it.</Typography>}
           {(card.state === 'failed' || card.state === 'unclear') && <Typography variant="caption" component="div">{card.error}</Typography>}
-          {card.state === 'unclear' && <Typography variant="caption" color="text.secondary" component="div">Look in {card.system} first: it may already be there.</Typography>}
+          {card.state === 'unclear' && <Typography variant="caption" component="div" sx={{
+            color: "text.secondary"
+          }}>Look in {card.system} first: it may already be there.</Typography>}
           {card.link && <Typography variant="caption" component="div"><a href={card.link} target="_blank" rel="noopener noreferrer">{card.link}</a></Typography>}
-          {card.actedWithoutAsking && <Typography variant="caption" color="text.secondary" component="div">Done without asking.</Typography>}
+          {card.actedWithoutAsking && <Typography variant="caption" component="div" sx={{
+            color: "text.secondary"
+          }}>Done without asking.</Typography>}
           {['waiting', 'failed', 'unclear'].includes(card.state) && canEdit && (
             <Box sx={{ display: 'flex', gap: 1, mt: 0.5 }}>
               {mayApprove && <Button size="small" variant={card.state === 'unclear' ? 'outlined' : 'contained'} disabled={busy} data-agent-change-approve="" onClick={run(() => Meteor.callAsync('connectors.approve', { cardId: card.cardId, ...(card.state === 'unclear' && { again: true }) }))}>{card.state === 'unclear' ? 'Try again anyway' : card.state === 'failed' ? 'Try again' : 'Approve'}</Button>}
               <Button size="small" disabled={busy} data-agent-change-decline="" onClick={run(() => Meteor.callAsync('connectors.decline', { cardId: card.cardId }))}>{card.state === 'unclear' ? 'Dismiss' : 'Decline'}</Button>
             </Box>
           )}
-          {['waiting', 'failed', 'unclear'].includes(card.state) && !mayApprove && <Typography variant="caption" color="text.secondary" component="div">Only {c.inviterName || 'the person who invited it'} can approve it.</Typography>}
+          {['waiting', 'failed', 'unclear'].includes(card.state) && !mayApprove && <Typography variant="caption" component="div" sx={{
+            color: "text.secondary"
+          }}>Only {c.inviterName || 'the person who invited it'} can approve it.</Typography>}
         </Box>
       ))}
       {(c.mine || owner) && agent && (
         <Box sx={{ display: 'grid', gap: 1, mt: 1 }} data-agent-acting-settings="">
           <TextField select size="small" label="Changes outside Slatebox" value={c.mine ? (agent.actWithoutAsking ? 'on' : 'off') : agent.actWithoutAsking ? 'on' : 'off'}
-            inputProps={{ 'data-agent-acting': '' }}
-            onChange={(e) => run(() => Meteor.callAsync('connectors.setActing', { connectionId: c._id, actWithoutAsking: e.target.value }))()}>
+            onChange={(e) => run(() => Meteor.callAsync('connectors.setActing', { connectionId: c._id, actWithoutAsking: e.target.value }))()}
+            slotProps={{
+              htmlInput: { 'data-agent-acting': '' }
+            }}>
             <MenuItem value="off">Ask first: each waits on a card</MenuItem>
             <MenuItem value="on" disabled={!c.mine || agent.lockedByOwner || Boolean(cardOf(c)?.alwaysAsk)}>{cardOf(c)?.alwaysAsk ? `${c.name} always asks first` : 'Act without asking (not deleting, closing or merging)'}</MenuItem>
             {owner && agent.lockedByOwner && <MenuItem value="inherit">Let {c.inviterName || 'its inviter'} choose again</MenuItem>}
           </TextField>
-          {agent.lockedByOwner && <Typography variant="caption" color="text.secondary" component="div" data-agent-acting-locked="">{owner ? `You turned acting without asking off here; ${c.inviterName || 'its inviter'} cannot turn it back on until you let them.` : 'This slate\'s owner turned acting without asking off here.'}</Typography>}
-          <TextField select size="small" label="Who approves" value={agent.approvers} inputProps={{ 'data-agent-approvers': '' }}
-            onChange={(e) => run(() => Meteor.callAsync('connectors.setActing', { connectionId: c._id, approvers: e.target.value }))()}>
+          {agent.lockedByOwner && <Typography variant="caption" component="div" data-agent-acting-locked="" sx={{
+            color: "text.secondary"
+          }}>{owner ? `You turned acting without asking off here; ${c.inviterName || 'its inviter'} cannot turn it back on until you let them.` : 'This slate\'s owner turned acting without asking off here.'}</Typography>}
+          <TextField select size="small" label="Who approves" value={agent.approvers} onChange={(e) => run(() => Meteor.callAsync('connectors.setActing', { connectionId: c._id, approvers: e.target.value }))()}
+            slotProps={{
+              htmlInput: { 'data-agent-approvers': '' }
+            }}>
             <MenuItem value="inviter">{c.mine ? 'Only me' : `Only ${c.inviterName || 'its inviter'}`}</MenuItem>
             <MenuItem value="editors">Anyone who can edit</MenuItem>
           </TextField>
         </Box>
       )}
       {(state.activity || []).slice(0, 3).map((row) => (
-        <Typography key={row.at + row.text} variant="caption" color="text.secondary" component="div">{row.by}: {row.text}</Typography>
+        <Typography key={row.at + row.text} variant="caption" component="div" sx={{
+          color: "text.secondary"
+        }}>{row.by}: {row.text}</Typography>
       ))}
       {note && <Typography role="status" variant="body2" sx={{ mt: 0.5 }}>{note}</Typography>}
     </Box>
-  )
+  );
 }
 
 export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused = false, waiting = 0 }) {
@@ -425,11 +460,15 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
         {card?.lands && <Typography variant="body2">{card.lands}</Typography>}
         {/* Invited before it left the gallery: it still works; the chip says why it is not listed. */}
         {!card && c.retired && <Typography variant="body2" data-agent-retired="">No longer in the gallery: {c.retired}</Typography>}
-        {c.mine && <Typography variant="caption" color="text.secondary" component="div">{seesText(c.contextLevel)}</Typography>}
+        {c.mine && <Typography variant="caption" component="div" sx={{
+          color: "text.secondary"
+        }}>{seesText(c.contextLevel)}</Typography>}
         {/* What it may see here, its inviter's choice (the walkthrough's, changed later). */}
         {c.mine && (
-          <TextField select size="small" label="It may see" value={c.contextLevel || 'request'} sx={{ mt: 1, minWidth: 240 }} inputProps={{ 'data-agent-sees': '' }}
-            onChange={(e) => changeSees(e.target.value)}>
+          <TextField select size="small" label="It may see" value={c.contextLevel || 'request'} sx={{ mt: 1, minWidth: 240 }} onChange={(e) => changeSees(e.target.value)}
+            slotProps={{
+              htmlInput: { 'data-agent-sees': '' }
+            }}>
             <MenuItem value="request">Only what I ask</MenuItem>
             <MenuItem value="selection">What I ask, and the notes I select</MenuItem>
             <MenuItem value="slate">What I ask, and every note on this slate</MenuItem>
@@ -437,7 +476,13 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
         )}
         {c.mine && c.status === 'active' && (
           <>
-            <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+            <Typography
+              variant="caption"
+              component="div"
+              sx={{
+                color: "text.secondary",
+                mt: 0.5
+              }}>
               Ask it in Ask Slatebox: @{c.name}{card?.try ? `, for example “@${c.name} ${card.try}”` : ''}.
             </Typography>
             <Button size="small" variant="contained" sx={{ mt: 1 }} data-agent-ask-in-chat="" onClick={askInChat} disabled={paused}>Ask in chat</Button>
@@ -451,8 +496,12 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
         )}
       </Box>
       <AgentChanges c={c} shareId={shareId} canEdit={canEdit} waiting={waiting} />
-      {c.joinedBy === 'rule' && <Typography variant="caption" color="text.secondary" component="div" data-agent-joined-by-rule="">{c.mine ? 'Joined by your standing rule (Integrations).' : `Joined by ${c.inviterName || 'its owner'}'s rule.`}</Typography>}
-      {!c.mine && <Typography variant="body2" color="text.secondary">Only {c.inviterName || 'the person who invited it'} can ask {c.name}.</Typography>}
+      {c.joinedBy === 'rule' && <Typography variant="caption" component="div" data-agent-joined-by-rule="" sx={{
+        color: "text.secondary"
+      }}>{c.mine ? 'Joined by your standing rule (Integrations).' : `Joined by ${c.inviterName || 'its owner'}'s rule.`}</Typography>}
+      {!c.mine && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Only {c.inviterName || 'the person who invited it'} can ask {c.name}.</Typography>}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
         {c.mine && c.status === 'needs_sign_in' && <Button size="small" variant="outlined" data-agent-sign-in-again="" onClick={signInAgain}>Sign in again</Button>}
@@ -470,5 +519,5 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
         </Box>
       )}
     </Box>
-  )
+  );
 }

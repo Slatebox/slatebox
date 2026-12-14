@@ -26,9 +26,11 @@ function ResourceList({ items = [], unreadable = [] }) {
   return (
     <Box component="ul" data-builder-resources="" sx={{ m: 0, mt: 0.75, pl: 2, display: 'grid', gap: 0.25 }}>
       {items.map((r) => <Typography component="li" variant="body2" key={r.resourceId} data-builder-resource={r.resourceId}>{resourceChip({ readable: true, ...r })}</Typography>)}
-      {unreadable.map((u) => <Typography component="li" variant="body2" color="text.secondary" key={u.label} data-builder-unreadable="">{`${u.label}: ${u.message}`}</Typography>)}
+      {unreadable.map((u) => <Typography component="li" variant="body2" key={u.label} data-builder-unreadable="" sx={{
+        color: "text.secondary"
+      }}>{`${u.label}: ${u.message}`}</Typography>)}
     </Box>
-  )
+  );
 }
 
 // The one step "go now" never skips: one click says the resources are the person's to use, and builds (or talks first).
@@ -115,11 +117,18 @@ function SectionCard({ section, budget, busy, previewing, onAction, onFocus }) {
         <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{shownTitle}</Typography>
         <Chip size="small" label={section.pending ? 'Changed' : STATUS_WORDS[section.status] || section.status} color={section.status === 'kept' && !section.pending ? 'success' : 'default'} variant="outlined" />
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{sectionSummary(section.pending || section)}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>{sectionSummary(section.pending || section)}</Typography>
       {section.pending?.message && <Typography variant="body2" sx={{ mt: 0.5 }}>You asked: “{section.pending.message}”</Typography>}
       {!section.pending && section.advice?.length > 0 && (
         <Box component="ul" sx={{ ...list, mt: 0.75, pl: 2 }}>
-          {section.advice.slice(0, 3).map((a) => <Typography key={a} component="li" variant="body2" color="text.secondary">{a}</Typography>)}
+          {section.advice.slice(0, 3).map((a) => <Typography key={a} component="li" variant="body2" sx={{
+            color: "text.secondary"
+          }}>{a}</Typography>)}
         </Box>
       )}
       {previewing && <Typography variant="caption" color="primary" component="div" sx={{ mt: 0.5 }} data-section-on-slate="">On the slate now.</Typography>}
@@ -132,7 +141,7 @@ function SectionCard({ section, budget, busy, previewing, onAction, onFocus }) {
         ))}
       </Box>
     </Box>
-  )
+  );
 }
 
 // What Slatebox says once the course is built (owner 2026-12-05: the quality bar never refuses): how it did in plain
@@ -186,20 +195,34 @@ function ManualFix({ manual, busy, onFixMyself, onFocus }) {
   }
   return (
     <Box sx={{ display: 'block', mt: 0.25 }} data-manual-fix={manual.action}>
-      <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>{manual.text}</Typography>
+      <Typography
+        component="span"
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          display: 'block'
+        }}>{manual.text}</Typography>
       {!open && <Button size="small" variant="outlined" disabled={busy} onClick={start} data-builder-fix-myself={manual.action} sx={{ textTransform: 'none', mt: 0.5 }}>{manual.label}</Button>}
       {open && (
         <Box sx={{ display: 'grid', gap: 1, mt: 1, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', ...PHONE_TARGETS }} data-manual-form={manual.action}>
           {manual.action === 'question' && (
             <>
-              <TextField size="small" label={MANUAL_FORM_WORDS.question} value={form.prompt} onChange={(e) => set('prompt', e.target.value)} inputProps={{ maxLength: 200, 'data-field': 'prompt' }} autoFocus />
-              <TextField size="small" label={MANUAL_FORM_WORDS.right} value={form.right} onChange={(e) => set('right', e.target.value)} inputProps={{ maxLength: 60, 'data-field': 'right' }} />
+              <TextField size="small" label={MANUAL_FORM_WORDS.question} value={form.prompt} onChange={(e) => set('prompt', e.target.value)} autoFocus slotProps={{
+                htmlInput: { maxLength: 200, 'data-field': 'prompt' }
+              }} />
+              <TextField size="small" label={MANUAL_FORM_WORDS.right} value={form.right} onChange={(e) => set('right', e.target.value)} slotProps={{
+                htmlInput: { maxLength: 60, 'data-field': 'right' }
+              }} />
               {form.others.map((o, i) => (
-                <TextField key={i} size="small" label={i === 0 ? MANUAL_FORM_WORDS.other : MANUAL_FORM_WORDS.otherOptional} value={o} onChange={(e) => set('others', form.others.map((x, j) => (j === i ? e.target.value : x)))} inputProps={{ maxLength: 60, 'data-field': `other-${i}` }} />
+                <TextField key={i} size="small" label={i === 0 ? MANUAL_FORM_WORDS.other : MANUAL_FORM_WORDS.otherOptional} value={o} onChange={(e) => set('others', form.others.map((x, j) => (j === i ? e.target.value : x)))} slotProps={{
+                  htmlInput: { maxLength: 60, 'data-field': `other-${i}` }
+                }} />
               ))}
             </>
           )}
-          <TextField select size="small" label={MANUAL_FORM_WORDS.source} value={form.sourceId} onChange={(e) => set('sourceId', e.target.value)} inputProps={{ 'data-field': 'source' }}>
+          <TextField select size="small" label={MANUAL_FORM_WORDS.source} value={form.sourceId} onChange={(e) => set('sourceId', e.target.value)} slotProps={{
+            htmlInput: { 'data-field': 'source' }
+          }}>
             {manual.sources.map((src) => <MenuItem key={src.id} value={src.id} sx={{ minHeight: { xs: 44, sm: 'auto' } }}>{src.title}</MenuItem>)}
           </TextField>
           {error && <Typography component="span" variant="caption" color="error" role="alert">{error}</Typography>}
@@ -210,7 +233,7 @@ function ManualFix({ manual, busy, onFixMyself, onFocus }) {
         </Box>
       )}
     </Box>
-  )
+  );
 }
 
 function Checklist({ quality, budget, busy, onFix, onPublish }) {
@@ -228,7 +251,9 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
                 <Box component="span" sx={srOnly}>{item.pass ? 'Passes: ' : 'Not yet: '}</Box>
                 {item.label}
               </Typography>
-              {!item.pass && (item.detail || item.hint) && <Typography variant="caption" color="text.secondary" component="div">{[item.detail, item.hint].filter(Boolean).join(' ')}</Typography>}
+              {!item.pass && (item.detail || item.hint) && <Typography variant="caption" component="div" sx={{
+                color: "text.secondary"
+              }}>{[item.detail, item.hint].filter(Boolean).join(' ')}</Typography>}
               {item.fix && (
                 <Button size="small" disabled={busy} onClick={() => onFix(item.fix)} data-fix={item.id} sx={{ textTransform: 'none', mt: 0.25, px: 0.5, minWidth: 0 }}>Fix this</Button>
               )}
@@ -239,7 +264,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
       <Typography variant="body2" sx={{ mt: 1.25 }} color={view.meetsBar ? 'success.main' : 'text.secondary'} data-checklist-state={view.meetsBar ? 'meets' : view.usable ? 'share' : 'wait'}>{view.meetsBar ? BUILDER_WORDS.checklistOk : view.usable ? BUILDER_WORDS.checklistShare : view.wait}</Typography>
       {view.ok && <Button variant="contained" disableElevation disabled={busy} onClick={onPublish} data-builder-publish="" sx={{ mt: 1, textTransform: 'none' }}>{BUILDER_WORDS.publish}</Button>}
     </Box>
-  )
+  );
 }
 
 /**
@@ -274,7 +299,13 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
       {fromResources && draft.talk?.reply && (
         <ChatTurn who="slatebox" data-builder-talk="">
           <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{draft.talk.reply}</Typography>
-          {draft.freeTry && <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{RESOURCE_WORDS.freeTry}</Typography>}
+          {draft.freeTry && <Typography
+            variant="caption"
+            component="div"
+            sx={{
+              color: "text.secondary",
+              mt: 0.5
+            }}>{RESOURCE_WORDS.freeTry}</Typography>}
         </ChatTurn>
       )}
       {fromResources && said.map((words, i) => <ChatTurn key={`said-${i}`} who="you">{words}</ChatTurn>)}
@@ -285,7 +316,13 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
           {(!fromResources || draft.talk?.questions?.length > 0) && <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{fromResources ? draft.talk.questions.join(' ') : BUILDER_WORDS.interview}</Typography>}
           <Picks name="audience" label={BUILDER_WORDS.audience} options={draft.chips.audience || []} value={picks.audience ?? null} onPick={(v) => onPick('audience', v)} disabled={busy} />
           {(draft.chips.minutes || []).length > 0 && <Picks name="minutes" label={BUILDER_WORDS.minutes} options={draft.chips.minutes} value={picks.minutes ?? null} onPick={(v) => onPick('minutes', v)} disabled={busy} />}
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>{fromResources ? RESOURCE_WORDS.goNowHint : `${BUILDER_WORDS.angle} Type it below, then choose Build it.`}</Typography>
+          <Typography
+            variant="caption"
+            component="div"
+            sx={{
+              color: "text.secondary",
+              mt: 1
+            }}>{fromResources ? RESOURCE_WORDS.goNowHint : `${BUILDER_WORDS.angle} Type it below, then choose Build it.`}</Typography>
           <Button size="small" variant={fromResources ? 'contained' : 'outlined'} disableElevation disabled={busy} onClick={onSkip} data-builder-skip="" sx={{ mt: 1, textTransform: 'none' }}>{fromResources ? 'Build it now' : draft.chips.skip || BUILDER_WORDS.skip}</Button>
         </ChatTurn>
       )}
@@ -308,10 +345,22 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
         <ChatTurn who="slatebox" data-builder-ready="">
           <Typography variant="body2" sx={{ lineHeight: 1.5 }}>{BUILDER_WORDS.ready}</Typography>
           {draft.title && <Typography variant="subtitle1" sx={{ fontWeight: 700, mt: 0.75 }}>{draft.title}</Typography>}
-          {draft.summary && <Typography variant="body2" color="text.secondary">{draft.summary}</Typography>}
-          {draft.sources && <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{`Built from ${draft.sources.artifacts} confirmed source${draft.sources.artifacts === 1 ? '' : 's'}${draft.sources.dropped ? `; ${draft.sources.dropped} found source${draft.sources.dropped === 1 ? ' was' : 's were'} left out because they could not be confirmed` : ''}.`}</Typography>}
-          {fromResources && draft.basedOn?.length > 0 && <Typography variant="caption" color="text.secondary" component="div" data-builder-based-on="">{`Based on ${draft.basedOn.map((b) => `${b.title}${b.author ? ` by ${b.author}` : ''}`).join('; ')}.`}</Typography>}
-          {fromResources && draft.supportNote && <Typography variant="caption" color="text.secondary" component="div">{draft.supportNote}</Typography>}
+          {draft.summary && <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{draft.summary}</Typography>}
+          {draft.sources && <Typography
+            variant="caption"
+            component="div"
+            sx={{
+              color: "text.secondary",
+              mt: 0.5
+            }}>{`Built from ${draft.sources.artifacts} confirmed source${draft.sources.artifacts === 1 ? '' : 's'}${draft.sources.dropped ? `; ${draft.sources.dropped} found source${draft.sources.dropped === 1 ? ' was' : 's were'} left out because they could not be confirmed` : ''}.`}</Typography>}
+          {fromResources && draft.basedOn?.length > 0 && <Typography variant="caption" component="div" data-builder-based-on="" sx={{
+            color: "text.secondary"
+          }}>{`Based on ${draft.basedOn.map((b) => `${b.title}${b.author ? ` by ${b.author}` : ''}`).join('; ')}.`}</Typography>}
+          {fromResources && draft.supportNote && <Typography variant="caption" component="div" sx={{
+            color: "text.secondary"
+          }}>{draft.supportNote}</Typography>}
         </ChatTurn>
       )}
       {parts.map((section) => (
@@ -346,5 +395,5 @@ export default function CourseBuilderTurns({ draft, shown = Infinity, picks = {}
         <ChatTurn who="slatebox">Try another topic below.</ChatTurn>
       )}
     </Box>
-  )
+  );
 }

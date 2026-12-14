@@ -26,14 +26,18 @@ export default function SaveToLibrary({ instanceId, spec = null, onSaved = () =>
   }
   return (
     <Box sx={{ display: 'grid', gap: 1 }} data-recipe-save-library="">
-      <Typography variant="body2" fontWeight={650}>Save to library</Typography>
+      <Typography variant="body2" sx={{
+        fontWeight: 650
+      }}>Save to library</Typography>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         {AUDIENCE_CHOICES.map((c) => (
           <Chip key={c.audience} label={busy === c.audience ? 'Saving…' : c.label} title={c.help} onClick={() => save(c.audience)} disabled={busy !== null} variant="outlined" data-recipe-audience={c.audience} />
         ))}
       </Box>
-      <Typography variant="caption" color="text.secondary">It keeps what the recipe does, never what you picked, what you allowed it to do, or its webhooks.</Typography>
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>It keeps what the recipe does, never what you picked, what you allowed it to do, or its webhooks.</Typography>
       {note && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
-  )
+  );
 }

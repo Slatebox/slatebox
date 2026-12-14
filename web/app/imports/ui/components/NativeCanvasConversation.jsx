@@ -681,7 +681,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   const composer = <ConversationComposer shareId={shareId} inputRef={input} value={text} onChange={setText} onSubmit={submit} mentions={mentions}
     voice={{surface:'voice.chat',shareId,run:voiceRun}}
     // Few of today's free agent requests left (or none): pinned above the box, never scrolled out of sight.
-    notice={agentLeft && !refusal ? <Typography variant="body2" color="text.secondary" role="status" data-agent-left="">{agentLeft}</Typography> : null}
+    notice={agentLeft && !refusal ? <Typography variant="body2" role="status" data-agent-left="" sx={{
+      color: "text.secondary"
+    }}>{agentLeft}</Typography> : null}
     hold={hold} canSubmit={Boolean(text.trim())} placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : goal && firstTurn ? goal.placeholder : empty ? (board.library?.mode==='build' ? 'Describe the board, or pick a shape' : 'What are you working on?') : agents.some(a=>a.canAsk) ? `Ask anything, or @${agents.find(a=>a.canAsk).name}` : 'Ask anything'} maxLength={goal && firstTurn ? GOAL_ANSWER_MAX : 1200} error={error}
     extra={!hold && <>
       {/* Who the next message goes to, after "@name": × hands the conversation back to Slatebox. */}
@@ -695,7 +697,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {/* A whiteboard photo, a sketch, a screenshot or a document: the agent reads it, plans first, and suggests it here. */}
       {/* On the empty slate's first turn, what a document becomes: a diagram (the agent reads the file), an infographic or a presentation (its words, pasted). */}
       {!view && !draft && firstTurn && !goal ? <Box role="group" aria-label="Turn a picture or document into" data-from-document="" sx={{display:'flex',flexWrap:'wrap',alignItems:'center',columnGap:.25,mt:.5}}>
-        <Typography variant="caption" color="text.secondary" sx={{px:.5}}>Turn a picture or document into</Typography>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            px:.5
+          }}>Turn a picture or document into</Typography>
         <Button size="small" data-picture-to-diagram="" onClick={()=>openImport('picture')} sx={{px:.5,minWidth:0,textTransform:'none'}}>a diagram…</Button>
         {infographicsHere() && infographicStartChipHere() && <Button size="small" data-from-document-goal="infographic" onClick={()=>askGoal(startGoal('infographic'),{doc:true})} sx={{px:.5,minWidth:0,textTransform:'none'}}>an infographic</Button>}
         <Button size="small" data-from-document-goal="presentation" onClick={()=>askGoal(startGoal('presentation'),{doc:true})} sx={{px:.5,minWidth:0,textTransform:'none'}}>a presentation</Button>
@@ -717,105 +724,111 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     </Suspense>
   </ConversationPanel>
   // A drawing previewed on the canvas: under it (a phone), the sheet gives the canvas room to show it.
-  return <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} onClose={onClose} composer={composer} previewRoom={Boolean(draft?.canvas && !stale)}>
-    {about}
-    {/* A launch-day welcome's slate (Show HN, Product Hunt) says hello first, until the first message. */}
-    {!history.length && board.options?.firstRun?.welcome && <ChatTurn who="slatebox" as="div">{firstRunGreeting(board.options.firstRun)}</ChatTurn>}
-    {/* A save into this person's own Canva or Google that an agent asked for (MCP, exec, the API): it waits here for them. */}
-    <EnterpriseSlot name="chat.pendingPlaces" shareId={shareId} />
-    {brief && <Box aria-label="Opening message" sx={{my:1}}>
-      <ChatTurn who="you" as="div" after={!draft && !history.some(turn=>turn.message===brief) &&
-        <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(brief,{to:'slatebox',outside:true})}>Draft from this brief</Button>}>{brief}</ChatTurn></Box>}
-    {firstTurn && goal && <Box component="section" aria-label="Opening message" data-goal-asked={goal.id} sx={{my:1}}>
-      <ChatTurn who="you" as="div">{goal.label}</ChatTurn>
-      <ChatTurn who="slatebox" as="div" after={<Button size="small" data-goal-back="" onClick={()=>setGoal(null)}>Pick something else</Button>}>{goal.question}</ChatTurn>
-    </Box>}
-    {firstTurn && !goal && <Suspense fallback={null}><FirstTurn onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={browse} onGoal={value=>suggest({text:value})} onAsk={askGoal}
-      infographics={infographicsHere() && infographicStartChipHere()} build={board.library?.mode==='build' ? board.library : null} onSend={value=>ask(value,{to:'slatebox',outside:true})} /></Suspense>}
-    <PendingInviteCards invites={pendingInvites} host={cardHost} />
-    {history.length>0 && <Box component="ol" aria-label="Kept conversation" sx={{listStyle:'none',p:0,my:1}}>
-      {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>
-        {turn.message && turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
-        {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
-          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.suggest && turn===history[history.length-1] && turn.attach?.type!=='intent' ? <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />
-            : turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
-            : turn.attach?.type==='sharePresent' ? <SharePresentTurn match={turn.attach.match} host={cardHost} />
-            : turn.attach?.type==='card' ? <ChatCard card={turn.attach.card} busy={cardBusy===turn.id} onPress={(button,values)=>pressTurnCard(turn,button,values)} />
-            : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} words={turn.attach.words} />
-            : turn.attach?.type==='feedback' ? <FeedbackChatCard draft={turn.attach.draft}
-              onSent={(to,{admin}={})=>remember({id:turn.id,message:turn.message,reply:to!=='admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin})}
-              onEdit={()=>{openFeedback({...turn.attach.draft,via:'chat'});remember({id:turn.id,message:turn.message,reply:'Opened in Send feedback to finish there.'})}}
-              onDismiss={()=>remember({id:turn.id,message:turn.message,reply:'Not sent.'})}
-              onNotFeedback={busy ? null : ()=>ask(turn.message,{replace:turn.id,notFeedback:true})} />
-            // An intent's card (Connect, Disconnect, What's connected, Invite…): once it settles, its words replace it.
-            : turn.attach?.type==='intent' ? <><Suspense fallback={null}><ChatIntentCard intent={turn.attach.intent} shareId={shareId} onSettled={said=>remember({id:turn.id,message:turn.message,reply:said})} /></Suspense>
-              {/* after a Save to or a download, what connected tools offer (ask.suggest: "Make a Gamma deck"), while it is the newest turn */}
-              {['save-to','download'].includes(turn.attach.intent.card) && turn===history[history.length-1] && <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />}</>
-            : turn.hint ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
-              <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
-              <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>
-            </Box>
-            : turn.card ? <ChatCardTurn card={turn.card} shareId={shareId} onDone={outcome=>{
-              // What the card did is the turn's reply: a suggestion keeps Keep and Discard here, a new slate its link.
-              remember({id:turn.id,message:turn.message,reply:outcome.reply,...(outcome.kind==='suggestion' && {suggestion:{actionId:outcome.actionId}}),...(outcome.kind==='slate' && {link:{shareId:outcome.shareId}})})
-              if(outcome.kind==='suggestion') revealSuggestion(shareId,outcome.actionId)}} />
-            : turn.link ? <Button size="small" variant="contained" data-turn-link="" href={`/canvas/${turn.link.shareId}`}>Open the new slate</Button>
-            : turn.suggestion ? <SuggestionChoice shareId={shareId} actionId={turn.suggestion.actionId} />
-            : turn.next?.kind==='pay' ? <PayNotice refusal={turn.next.refusal} from="draft" retry={() => ask(turn.message,{replace:turn.id})} inline ownKey />
-            : turn.next?.kind==='signIn' || turn.next?.kind==='chip' ? <Button size="small" data-turn-next={turn.next.kind} onClick={()=>openChip(turn.next.agentId)}>{turn.next.kind==='signIn' ? 'Sign in again' : 'Open its details'}</Button>
-            : turn.next?.kind==='retry' ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
-              <Button size="small" data-turn-next="retry" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{replace:turn.id,to:turn.next.agentId || 'slatebox'})}>Try again</Button>
-              {/* The person's words back in the box, to say it another way (never lost to a failed turn). */}
-              <Button size="small" data-turn-next="edit" disabled={Boolean(busy)} onClick={()=>{setText(turn.message);requestAnimationFrame(()=>input.current?.focus())}}>Edit request</Button>
-            </Box>
-            : null}>{turn.reply}</ChatTurn>}
-      </Box>)}
-    </Box>}
-    {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}
-    {refusal && !busy && <Box ref={refusalRef} aria-label="Refused request" data-refused-request="" sx={{my:1}}>
-      <ChatTurn who="you" as="div">{refusal.message}</ChatTurn>
-      <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} agentLimit={isAgentLimitRefusal(refusal)} />
-        : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message)} inline ownKey />}</ChatTurn>
-    </Box>}
-    {draft && <Box aria-label="Review the preview" aria-live="polite" sx={{my:1}}>
-      <ChatTurn who="you" as="div">{draft.message}</ChatTurn>
-      <ChatTurn who="slatebox" as="div"><Box sx={{typography:'body2','& ul':{my:.5,pl:2.5}}}>
-      <Typography variant="body2" sx={{mb:.5,fontWeight:700}}>{previewHeading(draft)}</Typography>
-      <Typography variant="body2">{stale ? 'Your drawing changed after this preview, so it is no longer shown. Discard it and ask again on the drawing as it is now.'
-        : 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'}</Typography>
-      <ul>{draft.labels.map((label,i)=><li key={i}>{label}</li>)}</ul>
-      {draft.changes?.length>0 && <Box component="section" aria-label="Notes this rewrites">
-        <Typography variant="body2">Rewrites {draft.changes.length===1?'1 note':draft.changes.length+' notes'}:</Typography>
-        <ul>{draft.changes.map(c=><li key={c.id}><s>{c.before}</s> → {c.after}</li>)}</ul>
+  return (
+    <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} onClose={onClose} composer={composer} previewRoom={Boolean(draft?.canvas && !stale)}>
+      {about}
+      {/* A launch-day welcome's slate (Show HN, Product Hunt) says hello first, until the first message. */}
+      {!history.length && board.options?.firstRun?.welcome && <ChatTurn who="slatebox" as="div">{firstRunGreeting(board.options.firstRun)}</ChatTurn>}
+      {/* A save into this person's own Canva or Google that an agent asked for (MCP, exec, the API): it waits here for them. */}
+      <EnterpriseSlot name="chat.pendingPlaces" shareId={shareId} />
+      {brief && <Box aria-label="Opening message" sx={{my:1}}>
+        <ChatTurn who="you" as="div" after={!draft && !history.some(turn=>turn.message===brief) &&
+          <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(brief,{to:'slatebox',outside:true})}>Draft from this brief</Button>}>{brief}</ChatTurn></Box>}
+      {firstTurn && goal && <Box component="section" aria-label="Opening message" data-goal-asked={goal.id} sx={{my:1}}>
+        <ChatTurn who="you" as="div">{goal.label}</ChatTurn>
+        <ChatTurn who="slatebox" as="div" after={<Button size="small" data-goal-back="" onClick={()=>setGoal(null)}>Pick something else</Button>}>{goal.question}</ChatTurn>
       </Box>}
-      {draft.removed?.length>0 && <Box component="section" aria-label="Notes this removes">
-        <Typography variant="body2">Removes {draft.removed.length===1?'1 note':draft.removed.length+' notes'}:</Typography>
-        <ul>{draft.removed.map(r=><li key={r.id}>{r.text}</li>)}</ul>
+      {firstTurn && !goal && <Suspense fallback={null}><FirstTurn onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={browse} onGoal={value=>suggest({text:value})} onAsk={askGoal}
+        infographics={infographicsHere() && infographicStartChipHere()} build={board.library?.mode==='build' ? board.library : null} onSend={value=>ask(value,{to:'slatebox',outside:true})} /></Suspense>}
+      <PendingInviteCards invites={pendingInvites} host={cardHost} />
+      {history.length>0 && <Box component="ol" aria-label="Kept conversation" sx={{listStyle:'none',p:0,my:1}}>
+        {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>
+          {turn.message && turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
+          {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
+            : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.suggest && turn===history[history.length-1] && turn.attach?.type!=='intent' ? <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />
+              : turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
+              : turn.attach?.type==='sharePresent' ? <SharePresentTurn match={turn.attach.match} host={cardHost} />
+              : turn.attach?.type==='card' ? <ChatCard card={turn.attach.card} busy={cardBusy===turn.id} onPress={(button,values)=>pressTurnCard(turn,button,values)} />
+              : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} words={turn.attach.words} />
+              : turn.attach?.type==='feedback' ? <FeedbackChatCard draft={turn.attach.draft}
+                onSent={(to,{admin}={})=>remember({id:turn.id,message:turn.message,reply:to!=='admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin})}
+                onEdit={()=>{openFeedback({...turn.attach.draft,via:'chat'});remember({id:turn.id,message:turn.message,reply:'Opened in Send feedback to finish there.'})}}
+                onDismiss={()=>remember({id:turn.id,message:turn.message,reply:'Not sent.'})}
+                onNotFeedback={busy ? null : ()=>ask(turn.message,{replace:turn.id,notFeedback:true})} />
+              // An intent's card (Connect, Disconnect, What's connected, Invite…): once it settles, its words replace it.
+              : turn.attach?.type==='intent' ? <><Suspense fallback={null}><ChatIntentCard intent={turn.attach.intent} shareId={shareId} onSettled={said=>remember({id:turn.id,message:turn.message,reply:said})} /></Suspense>
+                {/* after a Save to or a download, what connected tools offer (ask.suggest: "Make a Gamma deck"), while it is the newest turn */}
+                {['save-to','download'].includes(turn.attach.intent.card) && turn===history[history.length-1] && <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />}</>
+              : turn.hint ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
+                <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
+                <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>
+              </Box>
+              : turn.card ? <ChatCardTurn card={turn.card} shareId={shareId} onDone={outcome=>{
+                // What the card did is the turn's reply: a suggestion keeps Keep and Discard here, a new slate its link.
+                remember({id:turn.id,message:turn.message,reply:outcome.reply,...(outcome.kind==='suggestion' && {suggestion:{actionId:outcome.actionId}}),...(outcome.kind==='slate' && {link:{shareId:outcome.shareId}})})
+                if(outcome.kind==='suggestion') revealSuggestion(shareId,outcome.actionId)}} />
+              : turn.link ? <Button size="small" variant="contained" data-turn-link="" href={`/canvas/${turn.link.shareId}`}>Open the new slate</Button>
+              : turn.suggestion ? <SuggestionChoice shareId={shareId} actionId={turn.suggestion.actionId} />
+              : turn.next?.kind==='pay' ? <PayNotice refusal={turn.next.refusal} from="draft" retry={() => ask(turn.message,{replace:turn.id})} inline ownKey />
+              : turn.next?.kind==='signIn' || turn.next?.kind==='chip' ? <Button size="small" data-turn-next={turn.next.kind} onClick={()=>openChip(turn.next.agentId)}>{turn.next.kind==='signIn' ? 'Sign in again' : 'Open its details'}</Button>
+              : turn.next?.kind==='retry' ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
+                <Button size="small" data-turn-next="retry" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{replace:turn.id,to:turn.next.agentId || 'slatebox'})}>Try again</Button>
+                {/* The person's words back in the box, to say it another way (never lost to a failed turn). */}
+                <Button size="small" data-turn-next="edit" disabled={Boolean(busy)} onClick={()=>{setText(turn.message);requestAnimationFrame(()=>input.current?.focus())}}>Edit request</Button>
+              </Box>
+              : null}>{turn.reply}</ChatTurn>}
+        </Box>)}
       </Box>}
-      {!draft.component && draft.capacities?.map(l=><Typography variant="body2" key={l.label}>{l.label} holds up to {l.capacity} cards.</Typography>)}
-      {/* The board's rules as the chips it draws above itself on the canvas (boardLegend): the chat and the canvas say the same. */}
-      {draft.canvas?.workshop && <BoardRules workshop={draft.canvas.workshop} />}
-      {/* Only a board that comes with no cards asks for them; a described smart component brings its pieces. */}
-      {previewAsksForCards(draft) && <Typography variant="body2">Add your cards in the workshop after Keep.</Typography>}
-      {previewSaidLine(draft) && <Typography variant="body2">{previewSaidLine(draft)}</Typography>}
-      {draft.imported && <Typography variant="body2" data-import-summary="">Imported drawing: {draft.imported.notes} {draft.imported.notes===1?'note':'notes'}, {draft.imported.lines} {draft.imported.lines===1?'line':'lines'}. Keep it to add them to this slate.</Typography>}
-      {/* What Keep does, in the board's own words: "play the route" is a map's only. */}
-      {!draft.said && (draft.component || draft.mode==='play') && previewKeepSentence(draft) && <Typography variant="body2">{previewKeepSentence(draft)}</Typography>}
-      {draft.warnings?.map(w=><Typography variant="body2" key={w.rule} role="note" color="warning.main">{WARNINGS[w.rule]?.(w.count,w)}</Typography>)}
-      {/* An infographic's three looks: compare them and use another (placed as a suggestion), only where infographics are on. */}
-      {/* What fitting the infographic on one page left out, never silently (fit.mjs). */}
-      {draft.picker && infographicsHere() && !stale && leftOutLine(draft.picker) && <Typography variant="body2" role="note" data-left-out="">{leftOutLine(draft.picker)}</Typography>}
-      {draft.picker && infographicsHere() && !stale && <Suspense fallback={null}><Box sx={{mt:1}}>
-        <InfographicLooks picker={draft.picker} disabled={Boolean(busy)} onUsed={(index,placed)=>{
-          // the look placed as a suggestion: Keep and Discard here too, and the canvas brings it into view (suggestion-view.mjs)
-          const actionId=placedActionId(placed)
-          remember({id:draft.id,message:draft.message,reply:usedLookWords(index,{suggested:Boolean(actionId)}),...(actionId && {suggestion:{actionId}})})
-          if(actionId) revealSuggestion(shareId,actionId)
-          discard()}} />
-      </Box></Suspense>}
-      </Box></ChatTurn>
-    </Box>}
-  </ConversationPanel>
+      {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}
+      {refusal && !busy && <Box ref={refusalRef} aria-label="Refused request" data-refused-request="" sx={{my:1}}>
+        <ChatTurn who="you" as="div">{refusal.message}</ChatTurn>
+        <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} agentLimit={isAgentLimitRefusal(refusal)} />
+          : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message)} inline ownKey />}</ChatTurn>
+      </Box>}
+      {draft && <Box aria-label="Review the preview" aria-live="polite" sx={{my:1}}>
+        <ChatTurn who="you" as="div">{draft.message}</ChatTurn>
+        <ChatTurn who="slatebox" as="div"><Box sx={{typography:'body2','& ul':{my:.5,pl:2.5}}}>
+        <Typography variant="body2" sx={{mb:.5,fontWeight:700}}>{previewHeading(draft)}</Typography>
+        <Typography variant="body2">{stale ? 'Your drawing changed after this preview, so it is no longer shown. Discard it and ask again on the drawing as it is now.'
+          : 'Shown on the canvas with dashed outlines. Nothing is added until you keep it.'}</Typography>
+        <ul>{draft.labels.map((label,i)=><li key={i}>{label}</li>)}</ul>
+        {draft.changes?.length>0 && <Box component="section" aria-label="Notes this rewrites">
+          <Typography variant="body2">Rewrites {draft.changes.length===1?'1 note':draft.changes.length+' notes'}:</Typography>
+          <ul>{draft.changes.map(c=><li key={c.id}><s>{c.before}</s> → {c.after}</li>)}</ul>
+        </Box>}
+        {draft.removed?.length>0 && <Box component="section" aria-label="Notes this removes">
+          <Typography variant="body2">Removes {draft.removed.length===1?'1 note':draft.removed.length+' notes'}:</Typography>
+          <ul>{draft.removed.map(r=><li key={r.id}>{r.text}</li>)}</ul>
+        </Box>}
+        {!draft.component && draft.capacities?.map(l=><Typography variant="body2" key={l.label}>{l.label} holds up to {l.capacity} cards.</Typography>)}
+        {/* The board's rules as the chips it draws above itself on the canvas (boardLegend): the chat and the canvas say the same. */}
+        {draft.canvas?.workshop && <BoardRules workshop={draft.canvas.workshop} />}
+        {/* Only a board that comes with no cards asks for them; a described smart component brings its pieces. */}
+        {previewAsksForCards(draft) && <Typography variant="body2">Add your cards in the workshop after Keep.</Typography>}
+        {previewSaidLine(draft) && <Typography variant="body2">{previewSaidLine(draft)}</Typography>}
+        {draft.imported && <Typography variant="body2" data-import-summary="">Imported drawing: {draft.imported.notes} {draft.imported.notes===1?'note':'notes'}, {draft.imported.lines} {draft.imported.lines===1?'line':'lines'}. Keep it to add them to this slate.</Typography>}
+        {/* What Keep does, in the board's own words: "play the route" is a map's only. */}
+        {!draft.said && (draft.component || draft.mode==='play') && previewKeepSentence(draft) && <Typography variant="body2">{previewKeepSentence(draft)}</Typography>}
+        {draft.warnings?.map(w=><Typography variant="body2" key={w.rule} role="note" sx={{
+          color: "warning.main"
+        }}>{WARNINGS[w.rule]?.(w.count,w)}</Typography>)}
+        {/* An infographic's three looks: compare them and use another (placed as a suggestion), only where infographics are on. */}
+        {/* What fitting the infographic on one page left out, never silently (fit.mjs). */}
+        {draft.picker && infographicsHere() && !stale && leftOutLine(draft.picker) && <Typography variant="body2" role="note" data-left-out="">{leftOutLine(draft.picker)}</Typography>}
+        {draft.picker && infographicsHere() && !stale && <Suspense fallback={null}><Box sx={{mt:1}}>
+          <InfographicLooks picker={draft.picker} disabled={Boolean(busy)} onUsed={(index,placed)=>{
+            // the look placed as a suggestion: Keep and Discard here too, and the canvas brings it into view (suggestion-view.mjs)
+            const actionId=placedActionId(placed)
+            remember({id:draft.id,message:draft.message,reply:usedLookWords(index,{suggested:Boolean(actionId)}),...(actionId && {suggestion:{actionId}})})
+            if(actionId) revealSuggestion(shareId,actionId)
+            discard()}} />
+        </Box></Suspense>}
+        </Box></ChatTurn>
+      </Box>}
+    </ConversationPanel>
+  );
 }
 
 /**

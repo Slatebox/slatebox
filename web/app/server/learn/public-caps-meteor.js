@@ -171,7 +171,7 @@ export const publicCourseCaps = {
 
   /** The caps in force, where they come from, and Cloud's day. Administrators only. */
   async admin(userId) {
-    if (!await isInstanceAdmin(userId)) throw problem(403, 'forbidden', 'Only an administrator of this server can see the course builder caps.')
+    if (!(await isInstanceAdmin(userId))) throw problem(403, 'forbidden', 'Only an administrator of this server can see the course builder caps.')
     const stored = await SystemSettings.findOneAsync({ _id: 'learn' }, { fields: { publicCourses: 1 } })
     const current = await caps()
     const { metered, ...values } = current
@@ -187,7 +187,7 @@ export const publicCourseCaps = {
    * that part off), or null to go back to the deploy value or the default. → true when something changed.
    */
   async set(userId, input = {}) {
-    if (!await isInstanceAdmin(userId)) throw problem(403, 'forbidden', 'Only an administrator of this server can change the course builder caps.')
+    if (!(await isInstanceAdmin(userId))) throw problem(403, 'forbidden', 'Only an administrator of this server can change the course builder caps.')
     const set = {}, unset = []
     for (const [key, value] of Object.entries(input)) {
       try {

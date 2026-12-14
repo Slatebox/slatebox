@@ -27,16 +27,28 @@ function DriveCard({ drive, shared, live = null }) {
         '&:hover': { borderColor: 'primary.main' }, '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main' } }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <ProjectDot size={10} color={PROJECT_COLORS[drive.color] || 'text.disabled'} state={state} live={live} />
-        <Typography fontWeight={700} noWrap>{drive.name}</Typography>
+        <Typography noWrap sx={{
+          fontWeight: 700
+        }}>{drive.name}</Typography>
         <LiveWords state={state} live={live} />
       </Box>
-      {drive.description && <Typography variant="body2" color="text.secondary" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{drive.description}</Typography>}
-      <Typography variant="caption" color="text.secondary">
+      {drive.description && <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          display: '-webkit-box',
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: 'vertical',
+          overflow: 'hidden'
+        }}>{drive.description}</Typography>}
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         {[shared ? `${ROLE_WORDS[drive.role] || 'Viewer'} · shared by ${drive.ownerName || 'someone'}` : null,
           Number.isInteger(drive.slateCount) ? `${drive.slateCount} ${drive.slateCount === 1 ? 'slate' : 'slates'}` : null].filter(Boolean).join(' · ')}
       </Typography>
     </Box>
-  )
+  );
 }
 
 export default function Projects() {

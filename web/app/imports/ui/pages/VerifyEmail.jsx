@@ -11,7 +11,7 @@ import { useAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import Link from '@mui/material/Link'
 import { Messages } from '../../api/common/models'
 import CONSTANTS from '../../api/common/constants'
@@ -115,20 +115,27 @@ export default function VerifyEmail() {
         {verified && (
           <Grid
             container
-            alignItems="center"
-            justifyContent="center"
             spacing={10}
-            sx={{ width: '100%', height: '250px', mt: 1 }}
-          >
+            sx={{
+              alignItems: "center",
+              justifyContent: "center",
+              width: '100%',
+              height: '250px',
+              mt: 1
+            }}>
             <Grid size={12}>
-              <Box m="auto">
+              <Box sx={{
+                m: "auto"
+              }}>
                 <Typography component="h1" variant="h5" sx={{ color: 'text.primary' }}>
                   Your email is verified
                 </Typography>
               </Box>
             </Grid>
             <Grid size={12}>
-              <Box m="auto">
+              <Box sx={{
+                m: "auto"
+              }}>
                 <Typography
                   component="div"
                   variant="subtitle1"
@@ -146,5 +153,5 @@ export default function VerifyEmail() {
         )}
       </Box>
     </Container>
-  )
+  );
 }

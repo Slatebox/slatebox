@@ -42,22 +42,32 @@ export default function FeedbackChatCard({ draft, onSent, onEdit, onDismiss, onN
   // Send to my admin: offered to everyone but the admin, who gets "Keep it here" only when Slatebox is off or out of reach.
   const adminButton = options && !cloud && (!admin || !central || unreachable) ? (admin ? FEEDBACK_WORDS.keepHere : FEEDBACK_WORDS.toAdmin) : null
   const empty = !text.trim()
-  return <Box data-feedback-card="" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1 }}>
-    {draft?.kind && <Typography variant="caption" color="text.secondary" data-feedback-card-kind={draft.kind}>{KIND_LABELS[draft.kind]}</Typography>}
-    {empty
-      ? <Typography variant="body2" color="text.secondary">Write what you would like to tell us: choose Edit.</Typography>
-      : <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }} data-feedback-card-text="">{text}</Typography>}
-    {options && !cloud && central && <Typography variant="caption" color="text.secondary">{`${FEEDBACK_WORDS.toSlatebox}: ${FEEDBACK_WORDS.selfHostLine}${options.registered ? ` ${FEEDBACK_WORDS.installGoes}` : ''}`}</Typography>}
-    {adminButton && !admin && <Typography variant="caption" color="text.secondary">{FEEDBACK_WORDS.adminLine}</Typography>}
-    {unreachable && <Typography variant="body2" role="alert">{FEEDBACK_WORDS.unreachable}</Typography>}
-    {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-      {options && cloud && <Button size="small" variant="contained" disableElevation disabled={busy || empty} onClick={() => send('slatebox')} data-feedback-card-send="slatebox">Send</Button>}
-      {options && !cloud && central && !unreachable && <Button size="small" variant={admin ? 'contained' : 'outlined'} disableElevation disabled={busy || empty} onClick={() => send('slatebox')} data-feedback-card-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
-      {adminButton && <Button size="small" variant="outlined" disabled={busy || empty} onClick={() => send('admin')} data-feedback-card-send="admin">{adminButton}</Button>}
-      <Button size="small" disabled={busy} onClick={onEdit} data-feedback-card-edit="">Edit</Button>
-      <Button size="small" disabled={busy} onClick={onDismiss} data-feedback-card-dismiss="">Dismiss</Button>
-      {onNotFeedback && <Button size="small" disabled={busy} onClick={onNotFeedback} data-feedback-card-not="">{FEEDBACK_WORDS.notFeedback}</Button>}
+  return (
+    <Box data-feedback-card="" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1 }}>
+      {draft?.kind && <Typography variant="caption" data-feedback-card-kind={draft.kind} sx={{
+        color: "text.secondary"
+      }}>{KIND_LABELS[draft.kind]}</Typography>}
+      {empty
+        ? <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Write what you would like to tell us: choose Edit.</Typography>
+        : <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }} data-feedback-card-text="">{text}</Typography>}
+      {options && !cloud && central && <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{`${FEEDBACK_WORDS.toSlatebox}: ${FEEDBACK_WORDS.selfHostLine}${options.registered ? ` ${FEEDBACK_WORDS.installGoes}` : ''}`}</Typography>}
+      {adminButton && !admin && <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{FEEDBACK_WORDS.adminLine}</Typography>}
+      {unreachable && <Typography variant="body2" role="alert">{FEEDBACK_WORDS.unreachable}</Typography>}
+      {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+        {options && cloud && <Button size="small" variant="contained" disableElevation disabled={busy || empty} onClick={() => send('slatebox')} data-feedback-card-send="slatebox">Send</Button>}
+        {options && !cloud && central && !unreachable && <Button size="small" variant={admin ? 'contained' : 'outlined'} disableElevation disabled={busy || empty} onClick={() => send('slatebox')} data-feedback-card-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
+        {adminButton && <Button size="small" variant="outlined" disabled={busy || empty} onClick={() => send('admin')} data-feedback-card-send="admin">{adminButton}</Button>}
+        <Button size="small" disabled={busy} onClick={onEdit} data-feedback-card-edit="">Edit</Button>
+        <Button size="small" disabled={busy} onClick={onDismiss} data-feedback-card-dismiss="">Dismiss</Button>
+        {onNotFeedback && <Button size="small" disabled={busy} onClick={onNotFeedback} data-feedback-card-not="">{FEEDBACK_WORDS.notFeedback}</Button>}
+      </Box>
     </Box>
-  </Box>
+  );
 }

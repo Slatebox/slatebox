@@ -68,8 +68,16 @@ export default function SyncedWithRepo({ slate, canEdit }) {
           sx={{ position: 'absolute', bottom: 40, left: 0, width: 'min(360px, calc(100vw - 32px))', display: 'grid', gap: 0.75, p: 1.25 }}>
           {synced.map((s) => (
             <Box key={s.instanceId} sx={{ display: 'grid', gap: 0.5 }}>
-              <Typography variant="body2" fontWeight={650} sx={{ overflowWrap: 'anywhere' }} data-synced-direction={isOneWay(s) ? 'one-way' : 'two-way'}>{isOneWay(s) ? oneWayLine(s) : syncedLine(s)}</Typography>
-              <Typography variant="caption" color="text.secondary">{syncedState(s)}</Typography>
+              <Typography
+                variant="body2"
+                data-synced-direction={isOneWay(s) ? 'one-way' : 'two-way'}
+                sx={{
+                  fontWeight: 650,
+                  overflowWrap: 'anywhere'
+                }}>{isOneWay(s) ? oneWayLine(s) : syncedLine(s)}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>{syncedState(s)}</Typography>
               <PullRequestCall call={pullRequestCall(s.pullRequest)} id={s.instanceId} />
               {canEdit && s.canSave && (
                 <Button size="small" variant="outlined" sx={{ justifySelf: 'start' }} disabled={busy !== null} onClick={() => saveNow(s)}>Save to repo now</Button>
@@ -81,5 +89,5 @@ export default function SyncedWithRepo({ slate, canEdit }) {
       )}
       {!open && note && <Box component="span" role="status" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{note}</Box>}
     </Box>
-  )
+  );
 }

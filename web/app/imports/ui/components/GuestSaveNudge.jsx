@@ -455,44 +455,53 @@ export default function GuestSaveNudge() {
 
   // On a canvas it sits in the corner dock (CanvasCornerDock.jsx), nearest Undo/Redo, below Listen to a call;
   // elsewhere in its own fixed place. On a phone it is the one growth card shown (growth: CanvasCornerDock.jsx).
-  return <CornerDockItem order={DOCK_ORDER.guestSave} growth="guestSave" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
-  <Paper elevation={6} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''} data-guest-save-moment={moment || ''}
-    data-guest-save-reason={card.reason} data-guest-save-one-click={oneClick ? '' : undefined} data-guest-save-armed={armed ? '' : undefined}
-    onPointerEnter={touch} onFocus={touch} onKeyDown={(event) => { if (event.key === 'Escape') fold() }}
-    sx={{
-      width: phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2,
-      borderLeft: 4, borderColor: 'primary.main',
-      // no press lands until it is armed (SAVE_CARD_ARM_MS): a click aimed at the canvas as it slid in
-      pointerEvents: armed ? 'auto' : 'none',
-      animation: 'sbSaveNudgeIn .22s ease-out',
-      '@keyframes sbSaveNudgeIn': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
-      '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-    }}>
-    <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{words.title}</Typography>
-    <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>{words.body}</Typography>
-    {oneClick ? <Box sx={{ display: 'grid', gap: 1, mt: 1.5 }}>
-      {google && <Button variant="outlined" color="inherit" fullWidth data-guest-save-google="" startIcon={<GoogleMark />}
-        onClick={continueWithGoogle} sx={{ ...big, borderColor: 'divider', bgcolor: 'background.paper' }}>{ONE_CLICK_COPY.google}</Button>}
-      {passkeyHere && !asking && <Button variant={google ? 'outlined' : 'contained'} fullWidth data-guest-save-passkey="" startIcon={<KeyIcon />}
-        onClick={askPasskey} sx={big}>{ONE_CLICK_COPY.passkey}</Button>}
-      {passkeyHere && asking && <Box component="form" noValidate onSubmit={savePasskey} data-guest-save-passkey-form="" sx={{ display: 'grid', gap: 1 }}>
-        <TextField size="small" type="email" autoComplete="email" inputMode="email" autoFocus fullWidth
-          label={ONE_CLICK_COPY.passkeyEmail} value={email} onChange={(e) => { setEmail(e.target.value); setEmailBad(false) }}
-          error={emailBad} helperText={emailBad ? 'Enter a valid email address.' : undefined} />
-        <Button type="submit" variant="contained" fullWidth disabled={waitingKey} startIcon={<KeyIcon />} data-guest-save-passkey-go="" sx={big}>
-          {waitingKey ? ONE_CLICK_COPY.passkeyWaiting : ONE_CLICK_COPY.passkeyGo}</Button>
+  return (
+    <CornerDockItem order={DOCK_ORDER.guestSave} growth="guestSave" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+    <Paper elevation={6} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''} data-guest-save-moment={moment || ''}
+      data-guest-save-reason={card.reason} data-guest-save-one-click={oneClick ? '' : undefined} data-guest-save-armed={armed ? '' : undefined}
+      onPointerEnter={touch} onFocus={touch} onKeyDown={(event) => { if (event.key === 'Escape') fold() }}
+      sx={{
+        width: phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2,
+        borderLeft: 4, borderColor: 'primary.main',
+        // no press lands until it is armed (SAVE_CARD_ARM_MS): a click aimed at the canvas as it slid in
+        pointerEvents: armed ? 'auto' : 'none',
+        animation: 'sbSaveNudgeIn .22s ease-out',
+        '@keyframes sbSaveNudgeIn': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
+        '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+      }}>
+      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{words.title}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: .5
+        }}>{words.body}</Typography>
+      {oneClick ? <Box sx={{ display: 'grid', gap: 1, mt: 1.5 }}>
+        {google && <Button variant="outlined" color="inherit" fullWidth data-guest-save-google="" startIcon={<GoogleMark />}
+          onClick={continueWithGoogle} sx={{ ...big, borderColor: 'divider', bgcolor: 'background.paper' }}>{ONE_CLICK_COPY.google}</Button>}
+        {passkeyHere && !asking && <Button variant={google ? 'outlined' : 'contained'} fullWidth data-guest-save-passkey="" startIcon={<KeyIcon />}
+          onClick={askPasskey} sx={big}>{ONE_CLICK_COPY.passkey}</Button>}
+        {passkeyHere && asking && <Box component="form" noValidate onSubmit={savePasskey} data-guest-save-passkey-form="" sx={{ display: 'grid', gap: 1 }}>
+          <TextField size="small" type="email" autoComplete="email" inputMode="email" autoFocus fullWidth
+            label={ONE_CLICK_COPY.passkeyEmail} value={email} onChange={(e) => { setEmail(e.target.value); setEmailBad(false) }}
+            error={emailBad} helperText={emailBad ? 'Enter a valid email address.' : undefined} />
+          <Button type="submit" variant="contained" fullWidth disabled={waitingKey} startIcon={<KeyIcon />} data-guest-save-passkey-go="" sx={big}>
+            {waitingKey ? ONE_CLICK_COPY.passkeyWaiting : ONE_CLICK_COPY.passkeyGo}</Button>
+        </Box>}
+        {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
+        <Typography variant="caption" data-guest-save-footnote="" sx={{
+          color: "text.secondary"
+        }}>{ONE_CLICK_COPY.footnote}</Typography>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
+          <Button size="small" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }} onClick={moreWays}>{ONE_CLICK_COPY.more}</Button>
+          <Button size="small" color="inherit" data-guest-save-nudge-later="" sx={{ textTransform: 'none', color: 'text.secondary' }} onClick={fold}>{ONE_CLICK_COPY.later}</Button>
+        </Box>
+      </Box> : <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
+        <Button size="small" variant="contained" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }}
+          onClick={moreWays}>{NUDGE_COPY.save}</Button>
+        <Button size="small" data-guest-save-nudge-later="" sx={{ textTransform: 'none' }} onClick={fold}>{NUDGE_COPY.later}</Button>
       </Box>}
-      {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
-      <Typography variant="caption" color="text.secondary" data-guest-save-footnote="">{ONE_CLICK_COPY.footnote}</Typography>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
-        <Button size="small" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }} onClick={moreWays}>{ONE_CLICK_COPY.more}</Button>
-        <Button size="small" color="inherit" data-guest-save-nudge-later="" sx={{ textTransform: 'none', color: 'text.secondary' }} onClick={fold}>{ONE_CLICK_COPY.later}</Button>
-      </Box>
-    </Box> : <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
-      <Button size="small" variant="contained" data-guest-save-nudge-save="" sx={{ textTransform: 'none' }}
-        onClick={moreWays}>{NUDGE_COPY.save}</Button>
-      <Button size="small" data-guest-save-nudge-later="" sx={{ textTransform: 'none' }} onClick={fold}>{NUDGE_COPY.later}</Button>
-    </Box>}
-  </Paper>
-  </CornerDockItem>
+    </Paper>
+    </CornerDockItem>
+  );
 }

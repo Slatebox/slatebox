@@ -47,7 +47,12 @@ export default function InfographicLooks({ picker, onUsed, disabled = false }) {
       <Dialog open={open} onClose={() => !busy && setOpen(false)} fullWidth maxWidth="lg" aria-labelledby="ig-looks-title">
         <DialogTitle id="ig-looks-title">Compare looks</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Every look has the same words and numbers. Use this one places it on the slate as a suggestion you keep or discard.
           </Typography>
           {leftOutLine(picker) && <Typography variant="body2" role="note" sx={{ mb: 2 }} data-left-out="">{leftOutLine(picker)}</Typography>}
@@ -68,5 +73,5 @@ export default function InfographicLooks({ picker, onUsed, disabled = false }) {
         </DialogActions>
       </Dialog>
     </>
-  )
+  );
 }

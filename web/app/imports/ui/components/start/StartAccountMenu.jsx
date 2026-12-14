@@ -29,21 +29,31 @@ export default function StartAccountMenu() {
   if (!view) return null
   const close = () => setAnchor(null)
   const go = (path) => () => { close(); navigate(path) }
-  return <>
-    <ButtonBase data-start-account="" aria-label={`Account, ${view.name}`} aria-haspopup="menu" aria-expanded={anchor ? 'true' : 'false'}
-      aria-controls={anchor ? 'start-account-menu' : undefined} onClick={(event) => setAnchor(event.currentTarget)}
-      sx={{ width: 48, height: 48, borderRadius: '50%', flex: 'none', '&:focus-visible': ring }}>
-      <Box component="span" aria-hidden="true" sx={{ display: 'grid', placeItems: 'center', width: 36, height: 36, borderRadius: '50%',
-        bgcolor: '#c8dcb8', color: '#1d3326', fontWeight: 800, fontSize: 14, letterSpacing: '.02em' }}>{view.initials}</Box>
-    </ButtonBase>
-    <Menu id="start-account-menu" anchorEl={anchor} open={Boolean(anchor)} onClose={close}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-      slotProps={{ paper: { sx: { minWidth: 220, mt: .75 } } }} MenuListProps={{ 'aria-label': `Account, ${view.name}` }}>
-      {view.items.map((item) => <MenuItem key={item.id} data-start-account-item={item.id}
-        onClick={item.id === 'signout' ? () => { close(); signOut() } : go(item.path)}>
-        <ListItemIcon>{item.id === 'slates' ? <DashboardOutlined fontSize="small" /> : item.id === 'settings' ? <SettingsOutlined fontSize="small" /> : <Logout fontSize="small" />}</ListItemIcon>
-        <ListItemText>{item.label}</ListItemText>
-      </MenuItem>)}
-    </Menu>
-  </>
+  return (
+    <>
+      <ButtonBase data-start-account="" aria-label={`Account, ${view.name}`} aria-haspopup="menu" aria-expanded={anchor ? 'true' : 'false'}
+        aria-controls={anchor ? 'start-account-menu' : undefined} onClick={(event) => setAnchor(event.currentTarget)}
+        sx={{ width: 48, height: 48, borderRadius: '50%', flex: 'none', '&:focus-visible': ring }}>
+        <Box component="span" aria-hidden="true" sx={{ display: 'grid', placeItems: 'center', width: 36, height: 36, borderRadius: '50%',
+          bgcolor: '#c8dcb8', color: '#1d3326', fontWeight: 800, fontSize: 14, letterSpacing: '.02em' }}>{view.initials}</Box>
+      </ButtonBase>
+      <Menu
+        id="start-account-menu"
+        anchorEl={anchor}
+        open={Boolean(anchor)}
+        onClose={close}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{
+          paper: { sx: { minWidth: 220, mt: .75 } },
+          list: { 'aria-label': `Account, ${view.name}` }
+        }}>
+        {view.items.map((item) => <MenuItem key={item.id} data-start-account-item={item.id}
+          onClick={item.id === 'signout' ? () => { close(); signOut() } : go(item.path)}>
+          <ListItemIcon>{item.id === 'slates' ? <DashboardOutlined fontSize="small" /> : item.id === 'settings' ? <SettingsOutlined fontSize="small" /> : <Logout fontSize="small" />}</ListItemIcon>
+          <ListItemText>{item.label}</ListItemText>
+        </MenuItem>)}
+      </Menu>
+    </>
+  );
 }

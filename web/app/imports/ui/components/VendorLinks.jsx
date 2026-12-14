@@ -13,7 +13,16 @@ export default function VendorLinks({ links, lead = null, vendor = null, sx = nu
   const safe = safeVendorLinks(links)
   if (!safe.length) return null
   return (
-    <Typography variant="caption" component="p" color="text.secondary" data-vendor-links={vendor || ''} sx={{ m: 0, lineHeight: 1.5, ...sx }}>
+    <Typography
+      variant="caption"
+      component="p"
+      data-vendor-links={vendor || ''}
+      sx={{
+        color: "text.secondary",
+        m: 0,
+        lineHeight: 1.5,
+        ...sx
+      }}>
       {lead && <>{lead}{' '}</>}
       {safe.map((l, i) => (
         <React.Fragment key={l.href}>
@@ -26,5 +35,5 @@ export default function VendorLinks({ links, lead = null, vendor = null, sx = nu
         </React.Fragment>
       ))}
     </Typography>
-  )
+  );
 }

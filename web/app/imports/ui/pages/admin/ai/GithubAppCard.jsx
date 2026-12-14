@@ -90,7 +90,13 @@ export default function GithubAppCard() {
       </Box>
       {note && <Alert severity={note.severity} sx={{ mt: 1 }} data-github-app-returned="">{note.text}</Alert>}
       <Typography variant="body2" sx={{ mt: 1 }} data-github-app-title="">{status.title}</Typography>
-      {status.lines.map((line) => <Typography key={line} variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{line}</Typography>)}
+      {status.lines.map((line) => <Typography
+        key={line}
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>{line}</Typography>)}
       {(status.appUrl || status.installUrl) && (
         <Box sx={{ mt: 1, display: 'flex', gap: 2, flexWrap: 'wrap' }}>
           {status.appUrl && <Link href={status.appUrl} target="_blank" rel="noopener noreferrer" variant="body2" data-github-app-page="">The App on GitHub</Link>}
@@ -100,8 +106,10 @@ export default function GithubAppCard() {
       {view && status.canCreate && (
         <Box sx={{ mt: 1.5, display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: 'wrap' }}>
           <TextField size="small" label="GitHub organization" value={org} onChange={(e) => setOrg(e.target.value)} sx={{ minWidth: 240 }}
-            inputProps={{ spellCheck: false, autoComplete: 'off', 'data-github-app-org': '' }}
-            helperText={makes?.defaultOrg ? `The App belongs to this organization (${makes.defaultOrg} for Slatebox Cloud).` : 'Leave blank to make it in your own GitHub account.'} />
+            helperText={makes?.defaultOrg ? `The App belongs to this organization (${makes.defaultOrg} for Slatebox Cloud).` : 'Leave blank to make it in your own GitHub account.'}
+            slotProps={{
+              htmlInput: { spellCheck: false, autoComplete: 'off', 'data-github-app-org': '' }
+            }} />
           <Button variant="contained" size="small" disabled={busy || !view.secretsAvailable} onClick={create} sx={{ mt: 0.5 }} data-github-app-create="">
             Create the GitHub App
           </Button>
@@ -114,5 +122,5 @@ export default function GithubAppCard() {
         body="Slatebox forgets the App's keys. Recipes on GitHub stop until an App is set up again. The App itself stays on GitHub; delete it there if you no longer want it."
         action="Clear" onClose={() => setClearing(false)} onConfirm={clear} />
     </Box>
-  )
+  );
 }

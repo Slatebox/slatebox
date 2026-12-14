@@ -56,7 +56,7 @@ export default function LiveAdmin() {
     try { take(await Meteor.callAsync('live.admin.set', patch)); setNote(W.saved) } catch (e) { setNote(e?.reason || e?.message || W.failed) } finally { setBusy(false) }
   }
   async function setOn(on) {
-    if (!on && !await confirmService.show({ theme, title: W.adminOffConfirmTitle, message: W.adminOffConfirmBody })) return
+    if (!on && !(await confirmService.show({ theme, title: W.adminOffConfirmTitle, message: W.adminOffConfirmBody }))) return
     change({ on })
   }
   function saveNumbers() {
@@ -80,7 +80,9 @@ export default function LiveAdmin() {
     <Card variant="outlined" id="live" data-admin-live="">
       <CardContent sx={{ display: 'grid', gap: 1.5 }}>
         <Typography variant="h6" component="h2">{W.title}</Typography>
-        <Typography variant="body2" color="text.secondary">{W.adminIntro}</Typography>
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{W.adminIntro}</Typography>
         <FormControlLabel control={<Switch checked={view.on} disabled={busy} onChange={(e) => setOn(e.target.checked)} />} label={view.on ? W.adminSwitch : W.adminSwitchOff} />
         <TextField select size="small" label={W.hold} value={view.hold} disabled={busy} onChange={(e) => change({ hold: e.target.value })} sx={{ maxWidth: 420 }}>
           <MenuItem value="none">{W.holdNone}</MenuItem>
@@ -91,7 +93,9 @@ export default function LiveAdmin() {
         {view.cloud && view.spend && (
           <>
             <Typography variant="body2">{C.adminSpent(dollars(view.spend.todayMicros), dollars(view.dailyBudgetMicros))}</Typography>
-            <Typography variant="body2" color="text.secondary">{C.adminPlanSpend(dollars(view.spend.planTodayMicros))}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{C.adminPlanSpend(dollars(view.spend.planTodayMicros))}</Typography>
           </>
         )}
         <Box sx={{ display: 'grid', gap: 1 }}>
@@ -100,7 +104,9 @@ export default function LiveAdmin() {
           {field('retentionDays', W.serverRetention)}
           {view.cloud && (
             <>
-              <Typography variant="body2" fontWeight={650}>{C.adminAllowances}</Typography>
+              <Typography variant="body2" sx={{
+                fontWeight: 650
+              }}>{C.adminAllowances}</Typography>
               {field('pro', C.adminPro)}
               {field('business', C.adminBusiness)}
               {field('tryMinutes', C.adminTry)}
@@ -110,35 +116,47 @@ export default function LiveAdmin() {
           <Box><Button variant="outlined" disabled={busy} onClick={saveNumbers}>{W.save}</Button></Box>
         </Box>
         <Box sx={{ display: 'grid', gap: 0.5 }}>
-          <Typography variant="body2" fontWeight={650}>{W.zoom}</Typography>
+          <Typography variant="body2" sx={{
+            fontWeight: 650
+          }}>{W.zoom}</Typography>
           {ZOOM.map((name) => {
             const line = zoomLine(name, view.zoom[name], { cloud: Boolean(view.cloud) })
             return line.switchable
               ? <FormControlLabel key={name} control={<Switch checked={line.on} disabled={busy} onChange={(e) => change({ zoom: { [name]: e.target.checked } })} />} label={`${line.label}: ${line.text}`} />
-              : <Typography key={name} variant="body2" color="text.secondary">{line.label}: {line.text}</Typography>
+              : <Typography key={name} variant="body2" sx={{
+              color: "text.secondary"
+            }}>{line.label}: {line.text}</Typography>;
           })}
           <TextField size="small" multiline minRows={2} label={W.zoomPilot} helperText={W.zoomPilotHint} value={form.pilot} disabled={busy}
             onChange={(e) => { setNote(''); setForm({ ...form, pilot: e.target.value }) }} sx={{ maxWidth: 480 }} data-admin-live-zoom-pilot="" />
-          <TextField size="small" label={W.zoomInstallUrl} helperText={W.zoomInstallUrlHint} value={form.installUrl} disabled={busy} inputProps={{ inputMode: 'url', maxLength: 500 }}
-            onChange={(e) => { setNote(''); setForm({ ...form, installUrl: e.target.value }) }} sx={{ maxWidth: 480 }} />
+          <TextField size="small" label={W.zoomInstallUrl} helperText={W.zoomInstallUrlHint} value={form.installUrl} disabled={busy} onChange={(e) => { setNote(''); setForm({ ...form, installUrl: e.target.value }) }}
+            sx={{ maxWidth: 480 }} slotProps={{
+            htmlInput: { inputMode: 'url', maxLength: 500 }
+          }} />
           <Box><Button variant="outlined" disabled={busy} onClick={saveZoom}>{W.zoomSave}</Button></Box>
         </Box>
         {/* a self-hosted server registers its own Zoom app: the addresses to give Zoom (no prices) */}
         {!view.cloud && (
           <Box sx={{ display: 'grid', gap: 0.5 }} data-admin-live-zoom-setup="">
-            <Typography variant="body2" fontWeight={650}>{ZOOM_WORDS.setupTitle}</Typography>
-            <Typography variant="body2" color="text.secondary">{ZOOM_WORDS.setupIntro}</Typography>
+            <Typography variant="body2" sx={{
+              fontWeight: 650
+            }}>{ZOOM_WORDS.setupTitle}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{ZOOM_WORDS.setupIntro}</Typography>
             <Box component="ol" sx={{ m: 0, pl: 3 }}>
               {ZOOM_WORDS.setupSteps({ origin: window.location.origin }).map((step) => <Typography component="li" variant="body2" key={step}>{step}</Typography>)}
             </Box>
           </Box>
         )}
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography variant="body2" color="text.secondary">{W.provider}{view.provider.label ? ` (${view.provider.label})` : ''}</Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{W.provider}{view.provider.label ? ` (${view.provider.label})` : ''}</Typography>
           <Button component={Link} to={view.provider.link} size="small">{W.providerLink}</Button>
         </Box>
         {note && <Typography role="status" variant="body2" color={note === W.saved ? 'text.secondary' : 'error'}>{note}</Typography>}
       </CardContent>
     </Card>
-  )
+  );
 }

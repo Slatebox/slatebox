@@ -36,13 +36,17 @@ export default function PreviewShown({ preview, githubUrl = null }) {
                 <Box role="img" aria-label={s.name} sx={{ height: 160, border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
                   <Box inert="" sx={{ width: '100%', height: '100%' }}><Suspense fallback={null}><SnapSlate slate={s.slate} allowDrag={false} allowZoom={false} disableCollab index={i} /></Suspense></Box>
                 </Box>
-                <Typography fontWeight={650} noWrap>{s.name}</Typography>
-                <Typography variant="caption" color="text.secondary">{previewCaption(s)}</Typography>
+                <Typography noWrap sx={{
+                  fontWeight: 650
+                }}>{s.name}</Typography>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>{previewCaption(s)}</Typography>
               </Box>
             ))}
           </Box>
         )}
       {(preview.wouldWrite || []).map((w) => <Typography key={`${w.kind}:${w.target}`} variant="body2">{w.kind === 'github.pull_request' ? 'Would open a pull request: ' : 'Would post: '}“{w.text}”</Typography>)}
     </Box>
-  )
+  );
 }

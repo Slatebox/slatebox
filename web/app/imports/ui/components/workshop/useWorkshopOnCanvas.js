@@ -1036,5 +1036,5 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         setError('Could not join this slate. Reopen the link to check your access.')
       } finally { setJoining(false) }
     },
-  }
+  };
 }

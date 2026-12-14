@@ -1,6 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import Switch from '@mui/material/Switch'
@@ -106,7 +106,13 @@ export default function SlateSettings({ onChange }) {
   }
 
   return (
-    <Grid container alignItems="center" justifyContent="flex-start" spacing={1}>
+    <Grid
+      container
+      spacing={1}
+      sx={{
+        alignItems: "center",
+        justifyContent: "flex-start"
+      }}>
       <Grid size={12}>
         <TextField
           label="Name"
@@ -139,7 +145,9 @@ export default function SlateSettings({ onChange }) {
       </Grid>
       <Grid size={4}>
         <Tooltip title="A note you add joins its neighbor with a line" placement="top">
-          <Switch onChange={setMindMap} checked={mindMapMode} inputProps={{ 'aria-label': 'Mind map mode' }} />
+          <Switch onChange={setMindMap} checked={mindMapMode} slotProps={{
+            input: { 'aria-label': 'Mind map mode' }
+          }} />
         </Tooltip>
       </Grid>
       <Grid size={8}>
@@ -150,7 +158,9 @@ export default function SlateSettings({ onChange }) {
           <Switch
             onChange={setAutoResize}
             checked={autoResizeNodesBasedOnText}
-            inputProps={{ 'aria-label': 'Notes grow to fit their text' }}
+            slotProps={{
+              input: { 'aria-label': 'Notes grow to fit their text' }
+            }}
           />
         </Tooltip>
       </Grid>
@@ -180,7 +190,9 @@ export default function SlateSettings({ onChange }) {
       </Grid>
       <Grid size={4}>
         <Tooltip title="Show a grid behind the notes" placement="top">
-          <Switch onChange={setShowGrid} checked={showGrid} inputProps={{ 'aria-label': 'Show grid' }} />
+          <Switch onChange={setShowGrid} checked={showGrid} slotProps={{
+            input: { 'aria-label': 'Show grid' }
+          }} />
         </Tooltip>
       </Grid>
       <Grid size={8}>
@@ -188,7 +200,9 @@ export default function SlateSettings({ onChange }) {
       </Grid>
       <Grid size={4}>
         <Tooltip title="A note you drag lines up with the notes beside it" placement="top">
-          <Switch onChange={setSnapToObjects} checked={snapToObjects} inputProps={{ 'aria-label': 'Snap to neighbors' }} />
+          <Switch onChange={setSnapToObjects} checked={snapToObjects} slotProps={{
+            input: { 'aria-label': 'Snap to neighbors' }
+          }} />
         </Tooltip>
       </Grid>
       <Grid size={8}>
@@ -196,12 +210,14 @@ export default function SlateSettings({ onChange }) {
       </Grid>
       <Grid size={4}>
         <Tooltip title="Everyone on the slate sees what you see as you move around" placement="top">
-          <Switch onChange={setFollowMe} checked={isFollowMe} inputProps={{ 'aria-label': 'Follow me' }} />
+          <Switch onChange={setFollowMe} checked={isFollowMe} slotProps={{
+            input: { 'aria-label': 'Follow me' }
+          }} />
         </Tooltip>
       </Grid>
       <Grid size={12}>
         <IconCredits slate={slate} />
       </Grid>
     </Grid>
-  )
+  );
 }

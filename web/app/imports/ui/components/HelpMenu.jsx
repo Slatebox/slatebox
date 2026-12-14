@@ -16,13 +16,13 @@ import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
+import HelpOutlineIcon from '@mui/icons-material/HelpOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined'
 import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined'
-import MailOutlineIcon from '@mui/icons-material/MailOutline'
+import MailOutlineIcon from '@mui/icons-material/MailOutlined'
 import GitHubIcon from '@mui/icons-material/GitHub'
-import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline'
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlined'
 import NewReleasesOutlinedIcon from '@mui/icons-material/NewReleasesOutlined'
 import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined'
 import InstallDesktopOutlinedIcon from '@mui/icons-material/InstallDesktopOutlined'
@@ -63,46 +63,50 @@ export default function HelpMenu({ collapsed = false, onDone }) {
   const computer = useMediaQuery('(pointer: fine)')
   const canInstall = installMenuItem({ offered, installed: runningAsApp(), framed: framed(), computer })
   const install = () => { done(); installApp().catch(() => null) }
-  return <Box component="li" sx={{ listStyle: 'none' }}>
-    <Tooltip placement="right" title={collapsed ? `Help and support${unread ? ': something new' : ''}` : ''}>
-      <ListItemButton id="help-menu-button" aria-haspopup="menu" aria-expanded={anchor ? 'true' : undefined} aria-controls={anchor ? 'help-menu' : undefined}
-        aria-label={unread ? 'Help and support, something new' : undefined}
-        onClick={(e) => setAnchor(e.currentTarget)} sx={{ mx: .5, borderRadius: 1, color: 'shell.ink' }}>
-        {/* The row's dot sits on the icon, collapsed or not: at the 205px drawer the label fills the row, and a dot
-            after it overlapped the "t" of "support". */}
-        <ListItemIcon sx={{ color: 'inherit', position: 'relative' }}><HelpOutlineIcon />
-          {unread && <UnreadDot sx={{ position: 'absolute', top: 0, left: 18 }} />}</ListItemIcon>
-        <ListItemText primary="Help and support" sx={{ ml: -2 }} />
-      </ListItemButton>
-    </Tooltip>
-    <Menu id="help-menu" anchorEl={anchor} open={Boolean(anchor)} onClose={close}
-      anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-      MenuListProps={{ 'aria-labelledby': 'help-menu-button', dense: true }}>
-      {chat && <MenuItem onClick={() => { done(); window.$chatwoot.toggle() }}>
-        <ListItemIcon><ChatBubbleOutlineIcon fontSize="small" /></ListItemIcon>
-        <ListItemText primary="Chat with us" secondary="Talk to a person now" />
-      </MenuItem>}
-      {feedback && <MenuItem onClick={() => { done(); openFeedback({ via: 'app' }) }} data-help={feedback.id}>
-        <ListItemIcon><RateReviewOutlinedIcon fontSize="small" /></ListItemIcon>
-        <ListItemText primary={feedback.label} secondary={feedback.detail} />
-      </MenuItem>}
-      <MenuItem component="a" href={whatsNewUrl(release.version)} target="_blank" rel="noopener noreferrer" onClick={openWhatsNew}
-        data-help="whats-new" data-unread={unread ? 'true' : 'false'} aria-label={unread ? "What's new, unread" : undefined}>
-        <ListItemIcon><NewReleasesOutlinedIcon fontSize="small" /></ListItemIcon>
-        <ListItemText primary="What's new" secondary={`What changed in Slatebox ${release.version.split('.').slice(0, 2).join('.')}`} />
-        {unread && <UnreadDot sx={{ ml: 1.5 }} />}
-      </MenuItem>
-      {canInstall && <MenuItem onClick={install} data-help="install-app">
-        <ListItemIcon><InstallDesktopOutlinedIcon fontSize="small" /></ListItemIcon>
-        <ListItemText primary="Install app" secondary="Open Slatebox in its own window" />
-      </MenuItem>}
-      {links.map(({ id, label, detail, href }) => {
-        const Icon = icons[id]
-        return <MenuItem key={id} component="a" href={href} target="_blank" rel="noopener noreferrer" onClick={done} data-help={id}>
-          <ListItemIcon><Icon fontSize="small" /></ListItemIcon>
-          <ListItemText primary={label} secondary={detail} />
+  return (
+    <Box component="li" sx={{ listStyle: 'none' }}>
+      <Tooltip placement="right" title={collapsed ? `Help and support${unread ? ': something new' : ''}` : ''}>
+        <ListItemButton id="help-menu-button" aria-haspopup="menu" aria-expanded={anchor ? 'true' : undefined} aria-controls={anchor ? 'help-menu' : undefined}
+          aria-label={unread ? 'Help and support, something new' : undefined}
+          onClick={(e) => setAnchor(e.currentTarget)} sx={{ mx: .5, borderRadius: 1, color: 'shell.ink' }}>
+          {/* The row's dot sits on the icon, collapsed or not: at the 205px drawer the label fills the row, and a dot
+              after it overlapped the "t" of "support". */}
+          <ListItemIcon sx={{ color: 'inherit', position: 'relative' }}><HelpOutlineIcon />
+            {unread && <UnreadDot sx={{ position: 'absolute', top: 0, left: 18 }} />}</ListItemIcon>
+          <ListItemText primary="Help and support" sx={{ ml: -2 }} />
+        </ListItemButton>
+      </Tooltip>
+      <Menu id="help-menu" anchorEl={anchor} open={Boolean(anchor)} onClose={close}
+        anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{
+          list: { 'aria-labelledby': 'help-menu-button', dense: true }
+        }}>
+        {chat && <MenuItem onClick={() => { done(); window.$chatwoot.toggle() }}>
+          <ListItemIcon><ChatBubbleOutlineIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="Chat with us" secondary="Talk to a person now" />
+        </MenuItem>}
+        {feedback && <MenuItem onClick={() => { done(); openFeedback({ via: 'app' }) }} data-help={feedback.id}>
+          <ListItemIcon><RateReviewOutlinedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary={feedback.label} secondary={feedback.detail} />
+        </MenuItem>}
+        <MenuItem component="a" href={whatsNewUrl(release.version)} target="_blank" rel="noopener noreferrer" onClick={openWhatsNew}
+          data-help="whats-new" data-unread={unread ? 'true' : 'false'} aria-label={unread ? "What's new, unread" : undefined}>
+          <ListItemIcon><NewReleasesOutlinedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="What's new" secondary={`What changed in Slatebox ${release.version.split('.').slice(0, 2).join('.')}`} />
+          {unread && <UnreadDot sx={{ ml: 1.5 }} />}
         </MenuItem>
-      })}
-    </Menu>
-  </Box>
+        {canInstall && <MenuItem onClick={install} data-help="install-app">
+          <ListItemIcon><InstallDesktopOutlinedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="Install app" secondary="Open Slatebox in its own window" />
+        </MenuItem>}
+        {links.map(({ id, label, detail, href }) => {
+          const Icon = icons[id]
+          return <MenuItem key={id} component="a" href={href} target="_blank" rel="noopener noreferrer" onClick={done} data-help={id}>
+            <ListItemIcon><Icon fontSize="small" /></ListItemIcon>
+            <ListItemText primary={label} secondary={detail} />
+          </MenuItem>
+        })}
+      </Menu>
+    </Box>
+  );
 }

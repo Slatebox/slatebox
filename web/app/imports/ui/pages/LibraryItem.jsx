@@ -16,7 +16,7 @@ import AddIcon from '@mui/icons-material/Add'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import LinkIcon from '@mui/icons-material/Link'
-import MailOutlineIcon from '@mui/icons-material/MailOutline'
+import MailOutlineIcon from '@mui/icons-material/MailOutlined'
 import OpenInFullIcon from '@mui/icons-material/OpenInFull'
 import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
@@ -211,13 +211,21 @@ export default function LibraryItem() {
         {canDownloadPackage(item) && !phoneView && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 3, flexWrap: 'wrap' }}>
             <DownloadPackageButton item={item} size="small" />
-            <Typography variant="body2" color="text.secondary">Take this course to your own Slatebox server.</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>Take this course to your own Slatebox server.</Typography>
           </Box>
         )}
-        {item.provenance?.upstream && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-library-upstream="">{upstreamLine(item.provenance.upstream)}</Typography>}
+        {item.provenance?.upstream && <Typography
+          variant="body2"
+          data-library-upstream=""
+          sx={{
+            color: "text.secondary",
+            mt: 1
+          }}>{upstreamLine(item.provenance.upstream)}</Typography>}
         <Box sx={{ display: 'flex', mt: 3 }}><MadeWithSlatebox surface="library" placement="inline" /></Box>
       </AppPage>
-    )
+    );
   }
 
   const from = item && provenanceLine(item)
@@ -267,7 +275,9 @@ export default function LibraryItem() {
             <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }} data-recipe-item="">
               <RecipeFace item={item} height={140} />
               <Box component="dl" sx={{ m: 0, p: 2.5, display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: 2, rowGap: 1 }}>
-                {(content?.card || []).map((line) => <React.Fragment key={line.key}><Typography component="dt" fontWeight={700}>{line.label}</Typography><Typography component="dd" sx={{ m: 0 }}>{line.text}</Typography></React.Fragment>)}
+                {(content?.card || []).map((line) => <React.Fragment key={line.key}><Typography component="dt" sx={{
+                  fontWeight: 700
+                }}>{line.label}</Typography><Typography component="dd" sx={{ m: 0 }}>{line.text}</Typography></React.Fragment>)}
               </Box>
             </Box>
           )}
@@ -291,7 +301,9 @@ export default function LibraryItem() {
           {live && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <Button size="small" variant="outlined" component={RouterLink} to={fullViewPath(item)} startIcon={<OpenInFullIcon aria-hidden />} data-library-full-view="">{LIVE_SLATE_WORDS.openFull}</Button>
-              <Typography variant="caption" color="text.secondary">{LIVE_SLATE_WORDS.readOnly}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>{LIVE_SLATE_WORDS.readOnly}</Typography>
             </Box>
           )}
           {tables.length > 0 && <InfographicTables tables={tables} />}
@@ -310,14 +322,21 @@ export default function LibraryItem() {
             </Box>
           )}
           {item?.kind === 'presentation' && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 1
+              }}>
               {deckSteps ? `${deckSteps} ${deckSteps === 1 ? 'step' : 'steps'}. ` : ''}Play it here, no sign-in needed. Open a copy to change it and present it as your own.
             </Typography>
           )}
           {/* an infographic slate's Play sits beside Open a copy (above it on a phone) */}
           {deck && !chip && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }} data-library-has-presentation="">
-              <Typography variant="body2" color="text.secondary">{deck.ariaLabel}. A copy brings it along.</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{deck.ariaLabel}. A copy brings it along.</Typography>
               <Button size="small" variant="outlined" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play="">Play</Button>
             </Box>
           )}
@@ -332,11 +351,18 @@ export default function LibraryItem() {
                 {item.category && <Chip size="small" variant="outlined" label={categoryLabel(item.category)} component={RouterLink} to={`/library?category=${item.category}`} clickable />}
               </Stack>
               <Typography>{item.summary}</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mt: 1.5
+                }}>
                 {authorLine(item)}
                 {from && <> · {from.text} <Link component={RouterLink} to={`/library/${from.itemId}`} data-provenance>{from.title}</Link></>}
               </Typography>
-              {uses && <Typography variant="body2" color="text.secondary">{uses}</Typography>}
+              {uses && <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{uses}</Typography>}
 
               {failure && <Alert severity="warning" sx={{ mt: 2 }}>{failure}</Alert>}
               {isDeck && !oneColumn && <Box sx={{ mt: 2.5 }}>{deckActions('side')}</Box>}
@@ -359,7 +385,13 @@ export default function LibraryItem() {
                 )}
                 {canDownloadPackage(item) && !phoneView && <DownloadPackageButton item={item} />}
               </Stack>
-              <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+              <Typography
+                variant="caption"
+                component="p"
+                sx={{
+                  color: "text.secondary",
+                  mt: 1
+                }}>
                 {phonePlan?.caption || (item.kind === 'recipe'
                   ? 'You pick where it goes and connect your own; nothing of its author\'s comes along. You see what it makes before anything is saved.'
                   : item.kind === 'component'
@@ -370,7 +402,9 @@ export default function LibraryItem() {
               </Typography>
               {phonePlan?.later && (
                 <Box sx={{ mt: 2 }} data-library-phone="">
-                  <Typography variant="body2" color="text.secondary">{phonePlan.later}</Typography>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>{phonePlan.later}</Typography>
                   <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap', rowGap: 1 }}>
                     <Button size="small" variant="outlined" startIcon={<LinkIcon aria-hidden />} onClick={copyItemLink} sx={{ minHeight: 44 }} aria-live="polite" data-library-copy-link="">
                       {linkCopied ? PHONE_LIBRARY_COPY.copied : PHONE_LIBRARY_COPY.copyLink}
@@ -399,12 +433,19 @@ export default function LibraryItem() {
         {moves.length > 0 && (
           <Box component="section" aria-labelledby="say-heading" sx={{ gridColumn: { md: 1 }, gridRow: { md: 2 } }}>
             <Typography id="say-heading" variant="h6" component="h2" sx={{ fontSize: '1rem', mb: 1 }}>Say it like this</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Once it is on your slate, ask Slatebox in chat:</Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 1
+              }}>Once it is on your slate, ask Slatebox in chat:</Typography>
             <Stack component="ul" spacing={0.75} sx={{ listStyle: 'none', p: 0, m: 0 }}>
               {moves.map(move => (
                 <Box component="li" key={move.text} sx={{ display: 'flex', gap: 1, alignItems: 'baseline', flexWrap: 'wrap' }}>
                   <Chip size="small" variant="outlined" label={`“${move.text}”`} />
-                  {move.words && <Typography variant="caption" color="text.secondary">{move.words}</Typography>}
+                  {move.words && <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>{move.words}</Typography>}
                 </Box>
               ))}
             </Stack>
@@ -424,5 +465,5 @@ export default function LibraryItem() {
       )}
       {item?.kind === 'recipe' && useAsked && <Navigate to={recipeInstallPath(item.id)} replace />}
     </AppPage>
-  )
+  );
 }

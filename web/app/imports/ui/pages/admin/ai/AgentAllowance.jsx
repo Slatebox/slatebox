@@ -75,8 +75,10 @@ export default function AgentAllowance() {
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
         {AGENT_ALLOWANCE_FIELDS.map((field) => (
           <TextField key={field.key} size="small" label={field.label} value={form[field.key] ?? ''} helperText={field.help}
-            inputProps={{ inputMode: field.dollars ? 'decimal' : 'numeric', 'data-agent-allowance-field': field.key }}
-            onChange={(e) => setForm({ ...form, [field.key]: e.target.value })} />
+            onChange={(e) => setForm({ ...form, [field.key]: e.target.value })}
+            slotProps={{
+              htmlInput: { inputMode: field.dollars ? 'decimal' : 'numeric', 'data-agent-allowance-field': field.key }
+            }} />
         ))}
       </Box>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
@@ -85,5 +87,5 @@ export default function AgentAllowance() {
       </Box>
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
-  )
+  );
 }

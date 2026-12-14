@@ -12,7 +12,7 @@ import Card from '@mui/material/Card'
 import CardActions from '@mui/material/CardActions'
 import CardContent from '@mui/material/CardContent'
 import CardHeader from '@mui/material/CardHeader'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import StarIcon from '@mui/icons-material/StarBorder'
 import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
@@ -138,8 +138,12 @@ export default function VideoHelpGuides() {
         fullScreen
         open={isVideoHelpOpen}
         onClose={handleClose}
-        TransitionComponent={Transition}
-        PaperProps={{ style: { backgroundColor: '#333', opacity: 0.95 } }}
+        slots={{
+          transition: Transition
+        }}
+        slotProps={{
+          paper: { style: { backgroundColor: '#333', opacity: 0.95 } }
+        }}
       >
         <AppBar className="appBar">
           <Toolbar>
@@ -161,9 +165,10 @@ export default function VideoHelpGuides() {
           <Grid
             container
             spacing={3}
-            justifyContent="space-evenly"
-            alignItems="center"
-          >
+            sx={{
+              justifyContent: "space-evenly",
+              alignItems: "center"
+            }}>
             {videoGuide?.guides?.map((g) => (
               <React.Fragment key={g.id}>
                 <Grid size={6}>
@@ -180,7 +185,9 @@ export default function VideoHelpGuides() {
                   </Typography>
                   {Meteor.user() && !Meteor.user().isAnonymous && (
                     <Box sx={{ display: 'flex' }}>
-                      <Box padding={1}>
+                      <Box sx={{
+                        padding: 1
+                      }}>
                         {like[g.id] ? (
                           <ThumbUpAltSharp
                             onClick={() =>
@@ -195,7 +202,9 @@ export default function VideoHelpGuides() {
                           />
                         )}
                       </Box>
-                      <Box padding={1}>
+                      <Box sx={{
+                        padding: 1
+                      }}>
                         {!like[g.id] ? (
                           <ThumbDownAltSharp
                             onClick={() =>
@@ -219,5 +228,5 @@ export default function VideoHelpGuides() {
         </Container>
       </Dialog>
     </Box>
-  )
+  );
 }

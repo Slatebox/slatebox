@@ -98,7 +98,7 @@ async function agentLeftNotice(action, shareId) {
   const left = action?.agentAllowance?.left
   if (typeof left !== 'number' || left > AGENT_LOW_NOTICE || !shareId) return
   try {
-    if (!await mayPostRefusal({ userId: Meteor.userId(), shareId, findSlate, canEditSlate })) return
+    if (!(await mayPostRefusal({ userId: Meteor.userId(), shareId, findSlate, canEditSlate }))) return
     await Messages.insertAsync({
       author: 'Slatebox', timestamp: Date.now(), slateShareId: shareId, userId: 'ai', type: CONSTANTS.messageTypes.chat,
       // the address's count is the smaller one: the words say what is left is this network's (agentLeftWords)
@@ -1186,7 +1186,7 @@ method[CONSTANTS.methods.openai.routeSlateMessage] = metered({ feature: 'welcome
   // An edit of the slate is an agent request: on the free agent allowance it takes one of today's uses
   // now (routing alone took none). With none left the edit is not made; the conversation's own request
   // then says so in the allowance's words.
-  if (!await countAgentRequest()) {
+  if (!(await countAgentRequest())) {
     return { delegated: true }
   }
   return invokeTool({
@@ -1204,7 +1204,7 @@ async function checkConversationTarget(user, opts) {
   if (opts.shareId !== undefined && opts.shareId !== null) {
     check(opts.shareId, String)
     const slate = await findSlate({ shareId: opts.shareId })
-    if (slate && !await canEditSlate(user._id, slate)) throw new Meteor.Error('slate-denied', 'You do not have permission to change this slate.')
+    if (slate && !(await canEditSlate(user._id, slate))) throw new Meteor.Error('slate-denied', 'You do not have permission to change this slate.')
   }
   if (opts.aid !== undefined && opts.aid !== null) {
     check(opts.aid, String)
@@ -1465,7 +1465,7 @@ method[CONSTANTS.methods.openai.deleteAIContent] = async function deleteAIConten
 method[CONSTANTS.methods.openai.fetchOriginalPrompt] = async (shareId) => {
   check(shareId, String)
   const user = await Meteor.userAsync()
-  if (user && shareId && await canReadSlate(user._id, await findSlate({ shareId }))) {
+  if (user && shareId && (await canReadSlate(user._id, await findSlate({ shareId })))) {
     const searchOpts = {
       slateShareId: shareId,
       role: CONSTANTS.ai.role.coordinator,

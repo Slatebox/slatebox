@@ -101,7 +101,9 @@ export default function CourseLearners({ projectId }) {
     <Box component="section" aria-labelledby="course-learners" data-course-learners={projectId} sx={{ display: 'grid', gap: 1.5, mt: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Typography id="course-learners" component="h3" variant="h6" sx={{ flex: 1 }}>Learners</Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {[`${t.learners} ${t.learners === 1 ? 'learner' : 'learners'}`, `${t.certified} certified`, t.overdue ? `${t.overdue} overdue` : '', t.invited ? `${t.invited} invited` : '', report.guests ? `${report.guests} ${report.guests === 1 ? 'guest' : 'guests'}` : ''].filter(Boolean).join(' · ')}
         </Typography>
         <Button variant="outlined" size="small" disabled={!t.learners && !t.invited} onClick={() => download(report)} data-course-csv="">Download CSV</Button>
@@ -121,7 +123,9 @@ export default function CourseLearners({ projectId }) {
       </Box>
 
       {report.learners.length === 0 && report.invited.length === 0 ? (
-        <Typography color="text.secondary">Nobody has started this course yet. Assign it above, or share the project.</Typography>
+        <Typography sx={{
+          color: "text.secondary"
+        }}>Nobody has started this course yet. Assign it above, or share the project.</Typography>
       ) : (
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small" aria-label="Learners">
@@ -139,7 +143,9 @@ export default function CourseLearners({ projectId }) {
             <TableBody>
               {report.learners.map((row) => (
                 <TableRow key={row.userId} data-learner={row.userId}>
-                  <TableCell>{row.name}{row.viaTeam ? <Typography component="span" variant="caption" color="text.secondary"> (team)</Typography> : null}</TableCell>
+                  <TableCell>{row.name}{row.viaTeam ? <Typography component="span" variant="caption" sx={{
+                    color: "text.secondary"
+                  }}> (team)</Typography> : null}</TableCell>
                   <TableCell><Chip size="small" label={STATUS_WORDS[row.status]} color={row.status === 'certified' ? 'success' : row.status === 'lapsed' ? 'warning' : 'default'} /></TableCell>
                   <TableCell>{row.done} of {row.required}</TableCell>
                   {report.checks.map((c) => {
@@ -171,5 +177,5 @@ export default function CourseLearners({ projectId }) {
         </Box>
       )}
     </Box>
-  )
+  );
 }

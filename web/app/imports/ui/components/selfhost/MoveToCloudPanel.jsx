@@ -262,7 +262,9 @@ function MoveCard({ status }) {
             <Box sx={{ display: 'grid', gap: 1 }} data-testid="move-done">
               <Alert severity="success"><b>{FLOW_WORDS.moved}.</b> This server keeps its copy, untouched, until you remove it.</Alert>
               <Button variant="contained" href={flow.cloudUrl} target="_blank" rel="noopener" endIcon={<OpenInNewIcon />} data-testid="open-cloud-team" sx={{ bgcolor: INK, textTransform: 'none', fontWeight: 800 }}>Open your team on Slatebox Cloud</Button>
-              <FormControlLabel control={<Switch checked={banner} onChange={(e) => toggleBanner(e.target.checked)} inputProps={{ 'data-testid': 'moved-banner-toggle' }} />} label="Show everyone here a banner pointing to Slatebox Cloud" />
+              <FormControlLabel control={<Switch checked={banner} onChange={(e) => toggleBanner(e.target.checked)} slotProps={{
+                input: { 'data-testid': 'moved-banner-toggle' }
+              }} />} label="Show everyone here a banner pointing to Slatebox Cloud" />
             </Box>
           )}
           {flow && ['failed', 'needs_sign_in'].includes(state) && (
@@ -283,7 +285,7 @@ function MoveCard({ status }) {
         </Box>
       )}
     </Card>
-  )
+  );
 }
 
 export default function MoveToCloudPanel({ open, onClose, status }) {

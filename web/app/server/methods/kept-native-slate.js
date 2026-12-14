@@ -51,7 +51,7 @@ Meteor.methods({
   async 'slates.canKeepNativeEdit'(key, proof) {
     if (this.userId) return false
     const source = await admittedEdit(this.connection, key, proof)
-    return Boolean(source && await GuestViews.findOneAsync({ ...source, ...activeClaim() }, { fields: { _id: 1 } }))
+    return Boolean(source && (await GuestViews.findOneAsync({ ...source, ...activeClaim() }, { fields: { _id: 1 } })));
   },
 })
 
@@ -76,8 +76,8 @@ Accounts.registerLoginHandler('native-slate-contribution', async function keepNa
       guestId = (await GuestViews.findOneAsync({ ...source, _id: receipt._id, nativeKeepRetryUntil: { $gt: Date.now() } }))?.joinedUserId
     }
   }
-  if (!guestId || !await Meteor.users.findOneAsync({ _id: guestId, isAnonymous: true }, { fields: { _id: 1 } }) ||
-      !await admittedEdit(this.connection, key, proof)) throw denied()
+  if (!guestId || !(await Meteor.users.findOneAsync({ _id: guestId, isAnonymous: true }, { fields: { _id: 1 } })) ||
+      !(await admittedEdit(this.connection, key, proof))) throw denied()
   await rememberJoinedSlate(guestId, source.slateId, key)
   return { userId: guestId }
 })

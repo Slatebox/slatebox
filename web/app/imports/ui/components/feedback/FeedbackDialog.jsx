@@ -118,7 +118,11 @@ export default function FeedbackDialog() {
         <>
           <DialogContent>
             <Typography data-feedback-sent="">{sent}</Typography>
-            {contactOk && <Typography color="text.secondary" sx={{ mt: 1 }}>{`If there is a reply, it goes to ${email.trim() || 'your email'}.`}</Typography>}
+            {contactOk && <Typography
+              sx={{
+                color: "text.secondary",
+                mt: 1
+              }}>{`If there is a reply, it goes to ${email.trim() || 'your email'}.`}</Typography>}
           </DialogContent>
           <DialogActions><Button onClick={close} variant="contained" disableElevation>Close</Button></DialogActions>
         </>
@@ -132,29 +136,51 @@ export default function FeedbackDialog() {
               ))}
             </Box>
             <TextField inputRef={field} autoFocus fullWidth multiline minRows={4} maxRows={12} value={text} onChange={(e) => setText(e.target.value)}
-              placeholder={FEEDBACK_WORDS.placeholder} inputProps={{ maxLength: LIMITS.text, 'aria-label': 'Your feedback', 'data-feedback-text': '' }}
-              helperText={text.length > LIMITS.text - 200 ? `${LIMITS.text - text.length} characters left` : ' '} />
+              placeholder={FEEDBACK_WORDS.placeholder} helperText={text.length > LIMITS.text - 200 ? `${LIMITS.text - text.length} characters left` : ' '}
+              slotProps={{
+                htmlInput: { maxLength: LIMITS.text, 'aria-label': 'Your feedback', 'data-feedback-text': '' }
+              }} />
             {shotPossible && (
               <Box sx={{ mt: 0.5 }}>
-                <FormControlLabel control={<Checkbox checked={attach} onChange={toggleShot} disabled={busy} inputProps={{ 'data-feedback-shot': '' }} />} label={FEEDBACK_WORDS.shot} />
+                <FormControlLabel control={<Checkbox checked={attach} onChange={toggleShot} disabled={busy} slotProps={{
+                  input: { 'data-feedback-shot': '' }
+                }} />} label={FEEDBACK_WORDS.shot} />
                 {attach && shot && <Box component="img" src={shot.url} alt="The picture of this slate that will be sent"
                   sx={{ display: 'block', maxWidth: '100%', maxHeight: 180, border: 1, borderColor: 'divider', borderRadius: 1, mt: 0.5 }} />}
-                {attach && !shot && <Typography variant="body2" color="text.secondary">Drawing the slate…</Typography>}
+                {attach && !shot && <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Drawing the slate…</Typography>}
               </Box>
             )}
-            <FormControlLabel control={<Checkbox checked={contactOk} onChange={(e) => setContactOk(e.target.checked)} disabled={busy} inputProps={{ 'data-feedback-contact': '' }} />}
+            <FormControlLabel control={<Checkbox checked={contactOk} onChange={(e) => setContactOk(e.target.checked)} disabled={busy} slotProps={{
+              input: { 'data-feedback-contact': '' }
+            }} />}
               label={FEEDBACK_WORDS.contact} />
             {contactOk && (
               <TextField fullWidth size="small" type="email" label="Email" value={email} onChange={(e) => setEmail(e.target.value)}
-                inputProps={{ maxLength: LIMITS.email, 'data-feedback-email': '' }} sx={{ mt: 0.5 }} />
+                sx={{ mt: 0.5 }} slotProps={{
+                htmlInput: { maxLength: LIMITS.email, 'data-feedback-email': '' }
+              }} />
             )}
             {options && !cloud && central && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }} data-feedback-selfhost-line="">
+              <Typography
+                variant="body2"
+                data-feedback-selfhost-line=""
+                sx={{
+                  color: "text.secondary",
+                  mt: 2
+                }}>
                 {[`${FEEDBACK_WORDS.toSlatebox}: ${FEEDBACK_WORDS.selfHostLine}`, attach && shot ? FEEDBACK_WORDS.shotGoes : null, options.registered ? FEEDBACK_WORDS.installGoes : null].filter(Boolean).join(' ')}
               </Typography>
             )}
             {adminButton && !admin && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: central ? 0.5 : 2 }} data-feedback-admin-line="">{FEEDBACK_WORDS.adminLine}</Typography>
+              <Typography
+                variant="body2"
+                data-feedback-admin-line=""
+                sx={{
+                  color: "text.secondary",
+                  mt: central ? 0.5 : 2
+                }}>{FEEDBACK_WORDS.adminLine}</Typography>
             )}
             {unreachable && (
               <Alert severity="warning" sx={{ mt: 2 }} data-feedback-unreachable=""
@@ -173,5 +199,5 @@ export default function FeedbackDialog() {
         </>
       )}
     </Dialog>
-  )
+  );
 }

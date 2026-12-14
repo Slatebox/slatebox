@@ -95,8 +95,17 @@ export function IntegrationTile({ tile, phone, logo, onOpen, onAction }) {
           <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tile.name}</Box>
         </ButtonBase>
         {tile.caption && (
-          <Typography variant="caption" color="text.secondary" title={tile.caption} data-integration-tile-caption=""
-            sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.35 }}>
+          <Typography
+            variant="caption"
+            title={tile.caption}
+            data-integration-tile-caption=""
+            sx={{
+              color: "text.secondary",
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              lineHeight: 1.35
+            }}>
             {tile.caption}
           </Typography>
         )}
@@ -112,7 +121,7 @@ export function IntegrationTile({ tile, phone, logo, onOpen, onAction }) {
       {phone && button}
       {phone && <ChevronRightIcon aria-hidden sx={{ color: 'text.secondary', flexShrink: 0 }} />}
     </Box>
-  )
+  );
 }
 
 /** The tiles of a tab: a grid on a wide screen, full-width rows on a phone. */

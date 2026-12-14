@@ -93,9 +93,13 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
   return (
     <Box component="section" aria-labelledby="ig-export-heading" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2, display: 'grid', gap: 1.5 }}>
       <Typography id="ig-export-heading" variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>Infographic</Typography>
-      <Typography variant="body2" color="text.secondary">Just the page, at its own size{frame ? ` (${Math.round(frame.width)} x ${Math.round(frame.height)})` : ''}.</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Just the page, at its own size{frame ? ` (${Math.round(frame.width)} x ${Math.round(frame.height)})` : ''}.</Typography>
       {open.length > 0 && (
-        <Typography variant="body2" color="warning.main">
+        <Typography variant="body2" sx={{
+          color: "warning.main"
+        }}>
           {open.length === 1 ? '1 number has' : `${open.length} numbers have`} no source and no OK yet: {open.map((f) => f.display).join(', ')}.
         </Typography>
       )}
@@ -114,7 +118,9 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
         <Button variant="contained" size="small" disabled={Boolean(busy)} onClick={() => sendToCanva('design')}>{CANVA_LABELS.design}</Button>
         <Button variant="text" size="small" disabled={Boolean(busy)} onClick={() => sendToCanva('graphic')}>{CANVA_LABELS.graphic}</Button>
       </Box>
-      {busy && <Typography variant="caption" color="text.secondary" role="status">Working on it…</Typography>}
+      {busy && <Typography variant="caption" role="status" sx={{
+        color: "text.secondary"
+      }}>Working on it…</Typography>}
       {canva && (
         <Typography variant="body2" role="status">
           {canva.url && <><Link href={canva.url} target="_blank" rel="noopener noreferrer">Open in Canva</Link>{' · '}</>}
@@ -123,5 +129,5 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
         </Typography>
       )}
     </Box>
-  )
+  );
 }

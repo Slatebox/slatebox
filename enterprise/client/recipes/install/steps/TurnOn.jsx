@@ -41,7 +41,14 @@ function Progress({ view, refresh }) {
   const also = view.recipe?.id ? alsoOffer(recipeTemplate(view.recipe.id), view.projectId) : null
   return (
     <Box aria-live="polite" sx={{ display: 'grid', gap: 1 }} data-install-progress={run?.state || 'waiting'}>
-      <Typography role="status" fontWeight={done ? 700 : 400} sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>{!done && <CircularProgress size={18} />}{runLine(run)}</Typography>
+      <Typography
+        role="status"
+        sx={{
+          fontWeight: done ? 700 : 400,
+          display: 'flex',
+          gap: 1,
+          alignItems: 'center'
+        }}>{!done && <CircularProgress size={18} />}{runLine(run)}</Typography>
       {done && run?.note?.action && <RunNote action={run.note.action} githubUrl={(view.connect || []).find((c) => c.vendor === 'github')?.url || null} />}
       {done && (view.slates || []).length > 0 && (
         <Box component="ul" sx={{ m: 0, pl: 2.5 }} data-install-ready="">
@@ -50,15 +57,19 @@ function Progress({ view, refresh }) {
       )}
       {done && syncing && !view.repoSyncError && <Typography variant="body2" data-install-syncing="">{syncing}</Typography>}
       {/* said once, in plain words: who merges, and where Slatebox says a pull request waits */}
-      {merge && !view.repoSyncError && <Typography variant="body2" fontWeight={600} data-install-merge-hint="">{merge}</Typography>}
+      {merge && !view.repoSyncError && <Typography variant="body2" data-install-merge-hint="" sx={{
+        fontWeight: 600
+      }}>{merge}</Typography>}
       {/* Sync to GitHub did not turn on at Turn on (the recipe did): what to fix, then turn it on in its Settings */}
-      {view.repoSyncError && <Typography variant="body2" color="warning.main" data-install-sync-error={view.repoSyncError.code}>{repoSyncFix(view.repoSyncError)?.words || view.repoSyncError.words} Turn it on again in its Settings, under Sync to GitHub.</Typography>}
+      {view.repoSyncError && <Typography variant="body2" data-install-sync-error={view.repoSyncError.code} sx={{
+        color: "warning.main"
+      }}>{repoSyncFix(view.repoSyncError)?.words || view.repoSyncError.words} Turn it on again in its Settings, under Sync to GitHub.</Typography>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         {done && also && <Button component={RouterLink} to={also.to} variant="outlined" data-install-also="">{also.label}</Button>}
         {view.projectId && <Button component={RouterLink} to={`/projects/${view.projectId}?tab=recipes`}>Open the project</Button>}
       </Box>
     </Box>
-  )
+  );
 }
 
 export default function TurnOn({ view, busy, set, act, refresh, installId, preview, hook, onSeeAgain }) {
@@ -89,10 +100,14 @@ export default function TurnOn({ view, busy, set, act, refresh, installId, previ
       <Box aria-live="polite">
         {preview ? <PreviewShown preview={preview} githubUrl={(view.connect || []).find((c) => c.vendor === 'github')?.url || null} /> : <Button size="small" onClick={onSeeAgain} disabled={Boolean(busy)}>See the preview again</Button>}
       </Box>
-      {turnOnWrites(view) && <Typography fontWeight={600} data-install-writes="">{turnOnWrites(view)}</Typography>}
+      {turnOnWrites(view) && <Typography data-install-writes="" sx={{
+        fontWeight: 600
+      }}>{turnOnWrites(view)}</Typography>}
       <Box>
         <FormControlLabel control={<Switch checked={view.applyAuto !== false} onChange={(e) => set({ applyAuto: e.target.checked })} disabled={Boolean(busy)} />} label={APPLY_AUTO_LABEL} data-install-apply-auto="" />
-        <Typography variant="body2" color="text.secondary">{APPLY_AUTO_HELP}</Typography>
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{APPLY_AUTO_HELP}</Typography>
       </Box>
       <StepActions>
         <Button variant="contained" disableElevation size="large" onClick={() => act('on', () => recipesApi.install.turnOn({ installId }))} disabled={Boolean(busy) || !view.previewed} data-install-turn-on="">
@@ -100,5 +115,5 @@ export default function TurnOn({ view, busy, set, act, refresh, installId, previ
         </Button>
       </StepActions>
     </Box>
-  )
+  );
 }

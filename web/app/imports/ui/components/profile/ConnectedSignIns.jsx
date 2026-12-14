@@ -77,7 +77,11 @@ function ConfirmDialog({ open, state, email, onClose, onConfirmed, say }) {
     <Dialog open={open} onClose={onClose} aria-labelledby="confirm-it-is-you" data-testid="confirm-it-is-you" maxWidth="xs" fullWidth>
       <DialogTitle id="confirm-it-is-you">{CONNECT_WORDS.confirmTitle}</DialogTitle>
       <DialogContent>
-        <Typography color="text.secondary" sx={{ mb: 2 }}>{CONNECT_WORDS.confirmLede}</Typography>
+        <Typography
+          sx={{
+            color: "text.secondary",
+            mb: 2
+          }}>{CONNECT_WORDS.confirmLede}</Typography>
         {state?.password ? (
           <form onSubmit={(event) => { event.preventDefault(); withPassword() }}>
             <TextField
@@ -98,13 +102,19 @@ function ConfirmDialog({ open, state, email, onClose, onConfirmed, say }) {
           {state?.passkeys > 0 && browserHasPasskeys() ? <Button variant="outlined" onClick={withPasskey} disabled={busy}>{CONNECT_WORDS.confirmPasskey}</Button> : null}
           {state?.emailLink && email ? <Button variant="outlined" onClick={withEmail} disabled={busy}>{CONNECT_WORDS.confirmEmail}</Button> : null}
         </div>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }} data-testid="confirm-sign-in-again">{CONNECT_WORDS.confirmSignInAgain}</Typography>
+        <Typography
+          variant="body2"
+          data-testid="confirm-sign-in-again"
+          sx={{
+            color: "text.secondary",
+            mt: 2
+          }}>{CONNECT_WORDS.confirmSignInAgain}</Typography>
       </DialogContent>
       <DialogActions>
         <Button color="inherit" onClick={onClose}>Cancel</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 export default function ConnectedSignIns({ user, onMessage, onChanged = () => {} }) {
@@ -205,7 +215,11 @@ export default function ConnectedSignIns({ user, onMessage, onChanged = () => {}
   if (!state || state.ssoOnly || state.sso || !state.providers.length) return null
   return (
     <AccountSection title={CONNECT_WORDS.title} data-testid="connected-sign-ins">
-      <Typography color="text.secondary" sx={{ maxWidth: 560 }}>{CONNECT_WORDS.lede}</Typography>
+      <Typography
+        sx={{
+          color: "text.secondary",
+          maxWidth: 560
+        }}>{CONNECT_WORDS.lede}</Typography>
       <List dense sx={{ maxWidth: 560 }} aria-label={CONNECT_WORDS.title}>
         {state.providers.map((row) => (
           <ListItem
@@ -243,5 +257,5 @@ export default function ConnectedSignIns({ user, onMessage, onChanged = () => {}
         onConfirmed={() => { setConfirming(false); refresh() }}
       />
     </AccountSection>
-  )
+  );
 }

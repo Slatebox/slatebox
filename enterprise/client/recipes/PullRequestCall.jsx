@@ -13,7 +13,15 @@ import Typography from '@mui/material/Typography'
 export default function PullRequestCall({ call, id = null }) {
   if (!call) return null
   if (call.kind === 'merged') {
-    return <Typography variant="caption" color="success.main" data-pr-merged={call.number} {...(id && { 'data-pr-for': id })}>{call.text}</Typography>
+    return (
+      <Typography
+        variant="caption"
+        data-pr-merged={call.number}
+        {...(id && { 'data-pr-for': id })}
+        sx={{
+          color: "success.main"
+        }}>{call.text}</Typography>
+    );
   }
   return (
     <Link href={call.url} target="_blank" rel="noopener noreferrer" variant="body2" underline="always" data-pr-waiting={call.number} {...(id && { 'data-pr-for': id })}

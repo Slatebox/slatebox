@@ -1,5 +1,5 @@
 import React from 'react'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import Typography from '@mui/material/Typography'
 import TextField from '@mui/material/TextField'
 import Pagination from '@mui/material/Pagination'
@@ -128,12 +128,19 @@ export default function Title({
       <Grid
         container
         spacing={1}
-        alignItems="center"
-        justifyContent="space-evenly"
-      >
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-evenly"
+        }}>
         {/* Below md the header is one row: the title takes what is left (and ellipsizes), + New keeps its own width. */}
         <Grid size={{ xs: 'grow', md: showAdd ? 3 : 5 }} sx={{ minWidth: 0 }}>
-          <Grid container alignItems="center" justifyContent="flex-start" sx={{ minWidth: 0 }}>
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "flex-start",
+              minWidth: 0
+            }}>
             <Grid sx={{ minWidth: 0, maxWidth: '100%' }}>
               {/* A page that draws its own title (a project) passes none: no empty heading. */}
               {headerMessage && <Typography variant="h5" component="h1" noWrap sx={{ fontWeight: 700, letterSpacing: '-.01em' }}>{headerMessage}</Typography>}
@@ -291,5 +298,5 @@ export default function Title({
         )}
       </Grid>
     </Box>
-  )
+  );
 }

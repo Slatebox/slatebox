@@ -43,9 +43,11 @@ export default function MadeWithCard() {
     <AccountSection title={MADE_WITH_ADMIN.title} data-testid="admin-made-with-card">
       <Typography>{MADE_WITH_ADMIN.detail}</Typography>
       <FormControlLabel sx={{ mt: 1 }}
-        control={<Switch checked={status.enabled} onChange={change} disabled={busy} inputProps={{ 'data-made-with-switch': '' }} />}
+        control={<Switch checked={status.enabled} onChange={change} disabled={busy} slotProps={{
+          input: { 'data-made-with-switch': '' }
+        }} />}
         label={status.enabled ? MADE_WITH_ADMIN.on : MADE_WITH_ADMIN.off} />
       {error && <FinePrint role="alert">{error}</FinePrint>}
     </AccountSection>
-  )
+  );
 }

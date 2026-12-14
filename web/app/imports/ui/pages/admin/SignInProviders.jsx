@@ -82,9 +82,13 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
         <Typography component="h2" variant="h6" id={`sign-in-${provider.service}`}>{provider.name}</Typography>
         <Chip size="small" label={provider.on ? 'On' : 'Off'} color={provider.on ? 'success' : 'default'} variant={provider.on ? 'filled' : 'outlined'} />
-        <Typography variant="body2" color="text.secondary">{SOURCE[provider.source]}</Typography>
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{SOURCE[provider.source]}</Typography>
       </Box>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Register the app at <Link href={provider.console.url} target="_blank" rel="noopener noreferrer">{provider.console.label}</Link>. {NOTES[provider.service]}
       </Typography>
       <Box>
@@ -96,7 +100,9 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
       </Box>
       {provider.secretUnreadable && <Alert severity="warning">The saved secret was stored under another SLATEBOX_KEY_ENCRYPTION_KEY and cannot be read. Enter it again.</Alert>}
       {provider.source !== 'admin' && provider.source !== 'none' && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Client <Box component="span" sx={mono}>{provider.clientId}</Box>, secret {provider.secretFingerprint}. Saving here takes over from it.
         </Typography>
       )}
@@ -115,7 +121,7 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
       </Box>
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
-  )
+  );
 }
 
 export default function SignInProviders() {
@@ -131,7 +137,12 @@ export default function SignInProviders() {
       eyebrow={<Link component={RouterLink} to="/admin" underline="hover" variant="body2">Server admin</Link>}
       subtitle="Let people continue with Google, GitHub or Microsoft. A provider's button shows on the sign-in page only once it is set up here.">
       <Box sx={{ display: 'grid', gap: 2.5, py: 2 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 720 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            maxWidth: 720
+          }}>
           A provider signs a person in to the account with the same address only when the provider has verified the address;
           otherwise it makes a new account. A guest who signs in keeps their slates. Teams that require single sign-on for
           their domain keep requiring it: their members cannot use these buttons. A self-hosted server can also set these in its
@@ -146,5 +157,5 @@ export default function SignInProviders() {
         ))}
       </Box>
     </AppPage>
-  )
+  );
 }

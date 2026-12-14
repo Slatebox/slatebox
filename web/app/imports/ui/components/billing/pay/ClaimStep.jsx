@@ -53,8 +53,10 @@ export default function ClaimStep({ claim = null }) {
             error={Boolean(problem)}
             helperText={problem || 'At least 8 characters.'}
             onChange={ev => { setPassword(ev.target.value); setProblem('') }}
-            inputProps={{ 'data-pay-claim-password': '' }}
             sx={{ mt: 1.5 }}
+            slotProps={{
+              htmlInput: { 'data-pay-claim-password': '' }
+            }}
           />
           <Box sx={{ display: 'flex', gap: 1, mt: 1.25 }}>
             <Button type="submit" variant="outlined" disabled={stage === 'saving'} data-pay-claim-save="">{stage === 'saving' ? 'Saving…' : copy.action}</Button>
@@ -63,5 +65,5 @@ export default function ClaimStep({ claim = null }) {
         </>
       )}
     </Box>
-  )
+  );
 }

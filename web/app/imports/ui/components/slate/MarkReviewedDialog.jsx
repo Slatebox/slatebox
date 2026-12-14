@@ -64,14 +64,18 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
             {selfReviewWarning(done) && <Alert severity="warning">{selfReviewWarning(done)}</Alert>}
             <Typography variant="body2" sx={{ fontFamily: 'ui-monospace, monospace', overflowWrap: 'anywhere' }}>SHA-256 {done.contentHash}</Typography>
             <Typography variant="body2">Anyone can check a copy of the file on its <Link href={done.verifyUrl} target="_blank" rel="noopener">check page</Link>.</Typography>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               <Button variant="contained" href={done.downloads['evidence.zip']}>Download evidence bundle</Button>
               <Button href={done.downloads['report.pdf']}>PDF</Button>
             </Stack>
           </Stack>
         ) : (
           <Stack spacing={2} sx={{ pt: 0.5 }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               You sign off the slate as it is saved now. It is frozen as a version, with your name, the date, your note and a hash anyone can check.
               {current ? ` Revision ${current.revision}.` : ''}
             </Typography>
@@ -85,7 +89,9 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
               value={note}
               onChange={(e) => setNote(e.target.value)}
               helperText="What you checked, and why this version is right."
-              inputProps={{ maxLength: 4000 }}
+              slotProps={{
+                htmlInput: { maxLength: 4000 }
+              }}
             />
             <Box>
               <Typography variant="body2" sx={{ mb: 1 }}>Sources (optional): a commit, a pull request, a ticket. Commit links on the slate's notes are added for you.</Typography>
@@ -98,7 +104,9 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
                     placeholder="https://"
                     value={value}
                     onChange={(e) => setSources(sources.map((s, i) => (i === k ? e.target.value : s)))}
-                    inputProps={{ 'aria-label': `Source ${k + 1}` }}
+                    slotProps={{
+                      htmlInput: { 'aria-label': `Source ${k + 1}` }
+                    }}
                   />
                 ))}
               </Stack>
@@ -117,5 +125,5 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
         )}
       </DialogActions>
     </Dialog>
-  )
+  );
 }

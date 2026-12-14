@@ -4,7 +4,7 @@
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import Tooltip from '@mui/material/Tooltip'
 import SvgIcon from '@mui/material/SvgIcon'
 import SpeedDial from '@mui/material/SpeedDial'
@@ -196,7 +196,9 @@ export default function QuickNodeActions({
   // eslint-disable-next-line react/no-unstable-nested-components
   function MappedShapes(row) {
     return (
-      <Grid container justifyContent="space-between" spacing={0}>
+      <Grid container spacing={0} sx={{
+        justifyContent: "space-between"
+      }}>
         {row.shapes.map((shape) => (
           <Grid key={shape.key} size={1}>
             <Tooltip title={shape.name} placement="top" aria-label={shape.key}>
@@ -213,7 +215,7 @@ export default function QuickNodeActions({
           </Grid>
         ))}
       </Grid>
-    )
+    );
   }
 
   // A shape picked in the shape maker: a new note in that shape, selected for its text.

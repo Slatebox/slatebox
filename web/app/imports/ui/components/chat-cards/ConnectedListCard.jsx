@@ -21,7 +21,11 @@ export default function ConnectedListCard({ shareId = null }) {
     return () => { live = false }
   }, [shareId])
   if (error) return <Typography variant="body2" role="alert" data-chat-card-error="">{error}</Typography>
-  if (!rows) return <Typography variant="body2" color="text.secondary" data-chat-card-loading="">Reading your integrations…</Typography>
+  if (!rows) return (
+    <Typography variant="body2" data-chat-card-loading="" sx={{
+      color: "text.secondary"
+    }}>Reading your integrations…</Typography>
+  );
   return (
     <Box component="section" aria-label="Your integrations" data-chat-card="connected"
       sx={{ mt: 0.5, p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', display: 'grid', gap: 0.75, maxWidth: 420 }}>

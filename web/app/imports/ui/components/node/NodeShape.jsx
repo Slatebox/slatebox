@@ -6,7 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtom, useSetAtom } from 'jotai'
 import { useTheme } from '@mui/material/styles'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import TextField from '@mui/material/TextField'
 import Button from '@mui/material/Button'
 import InputAdornment from '@mui/material/InputAdornment'
@@ -438,20 +438,23 @@ export default function NodeShape({
     >
       <Grid
         container
-        alignItems="flex-start"
-        justifyContent="center"
         spacing={1}
-        sx={{ height: '100%', marginTop: '5px' }}
-      >
+        sx={{
+          alignItems: "flex-start",
+          justifyContent: "center",
+          height: '100%',
+          marginTop: '5px'
+        }}>
         {!iconDiscoveryMode && (
           <Grid size={4}>
             <Grid
               container
-              alignItems="flex-start"
-              justifyContent="flex-start"
               spacing={1}
               style={{ maxHeight: '175px', overflow: 'hidden' }}
-            >
+              sx={{
+                alignItems: "flex-start",
+                justifyContent: "flex-start"
+              }}>
               {defaultShapes.map((s) => (
                 <Grid key={`${s.key}`}>
                   <IconButton
@@ -561,7 +564,12 @@ export default function NodeShape({
             overflowX: 'hidden',
           }}
         >
-          <Grid container alignItems="flex-start" justifyContent="flex-start">
+          <Grid
+            container
+            sx={{
+              alignItems: "flex-start",
+              justifyContent: "flex-start"
+            }}>
             {getNodeShapeDetails?.shapeItems &&
               getNodeShapeDetails?.shapeItems.map((s) => (
                 <Grid key={`${s.id}`}>
@@ -723,7 +731,9 @@ export default function NodeShape({
                       borderColor: 'secondary.main',
                     }}
                   >
-                    <Typography variant="body2" color="secondary.main">
+                    <Typography variant="body2" sx={{
+                      color: "secondary.main"
+                    }}>
                       <b>{getSVGChecks.length} icons selected</b> - Type a name
                       below to create a new icon pack
                     </Typography>
@@ -828,7 +838,11 @@ export default function NodeShape({
                     Want to create a new icon pack that includes the{' '}
                     {getSVGChecks?.length} checked icons?
                   </DialogContentText>
-                  <Box mt={3} p={1}>
+                  <Box
+                    sx={{
+                      mt: 3,
+                      p: 1
+                    }}>
                     <TextField
                       autoFocus
                       fullWidth
@@ -840,7 +854,9 @@ export default function NodeShape({
                       type="text"
                     />
                   </Box>
-                  <Box p={1}>
+                  <Box sx={{
+                    p: 1
+                  }}>
                     <Select
                       labelId="icon-pack-access-level"
                       id="icon-pack-access-level"
@@ -905,5 +921,5 @@ export default function NodeShape({
         )}
       </Grid>
     </Box>
-  )
+  );
 }

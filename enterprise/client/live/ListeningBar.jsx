@@ -78,61 +78,72 @@ export default function ListeningBar({ bar, cloud, notice, offer = null, onPause
   }
   return (
     <CornerDockItem order={DOCK_ORDER.live} fallback={PLACE}>
-    <Paper elevation={4} sx={{ p: 1.5, width: 380, maxWidth: '100%', display: 'grid', gap: 1 }}
-      role="region" aria-label={UI_WORDS.barLabel} data-live-bar="">
-      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-        <Typography variant="subtitle2" component="p" sx={{ display: 'flex', alignItems: 'center' }}>
-          <Dot paused={paused} />{bar.label}{bar.elapsed ? ` ${UI_WORDS.elapsed(bar.elapsed)}` : ''}
-        </Typography>
-        {/* the state is announced when it changes, not the clock every second */}
-        <Box component="span" role="status" aria-live="polite" sx={HIDDEN}>{`${UI_WORDS.barLabel}: ${bar.label}`}</Box>
-        {bar.minutes && <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>{bar.minutes}</Typography>}
-      </Box>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-        {c.pause && <Button size="small" variant="outlined" onClick={onPause}>{words.pause}</Button>}
-        {c.resume && <Button size="small" variant="contained" onClick={onResume}>{words.resume}</Button>}
-        <Button size="small" variant="outlined" color="error" onClick={onStop} data-live-stop="">{words.stop}</Button>
-        <Button size="small" onClick={onUndo} disabled={!c.undo} data-live-undo="">{words.undoLast}</Button>
-        <Button size="small" onClick={() => setConfirm(true)} disabled={!c.undoAll}>{words.undoAll}</Button>
-      </Box>
-      {bar.catchUp && <CatchUpPrompt onCatchUp={onCatchUp} />}
-      {bar.message && <Typography variant="body2" role="status" aria-live="polite">{bar.message}</Typography>}
-      <Box>
-        <Typography variant="caption" color="text.secondary" component="p">{UI_WORDS.speakers}</Typography>
-        {bar.speakers.length
-          ? (
-            <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-              {bar.speakers.map((s) => (
-                <li key={s.label}>
-                  <Chip size="small" label={s.out ? `${s.label} · ${UI_WORDS.optedOut}` : s.label} />
-                  {!s.out && c.optOut && (
-                    <Button size="small" sx={{ minWidth: 0, px: 0.75 }} onClick={() => onOptOut(s.label)} aria-label={UI_WORDS.optOutOf(s.label)}>{UI_WORDS.optOut}</Button>
-                  )}
-                </li>
-              ))}
-            </Box>
-          )
-          : <Typography variant="caption" component="p">{UI_WORDS.noSpeakers}</Typography>}
-      </Box>
-      {c.instruct && (
-        <Box component="form" onSubmit={send} sx={{ display: 'flex', gap: 0.5 }}>
-          <TextField size="small" fullWidth label={UI_WORDS.instructLabel} placeholder={words.steerPlaceholder} value={text}
-            onChange={(e) => setText(e.target.value)} inputProps={{ maxLength: LIMITS.instruction }} />
-          <Button type="submit" size="small" disabled={!text.trim()}>{UI_WORDS.send}</Button>
+      <Paper elevation={4} sx={{ p: 1.5, width: 380, maxWidth: '100%', display: 'grid', gap: 1 }}
+        role="region" aria-label={UI_WORDS.barLabel} data-live-bar="">
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+          <Typography variant="subtitle2" component="p" sx={{ display: 'flex', alignItems: 'center' }}>
+            <Dot paused={paused} />{bar.label}{bar.elapsed ? ` ${UI_WORDS.elapsed(bar.elapsed)}` : ''}
+          </Typography>
+          {/* the state is announced when it changes, not the clock every second */}
+          <Box component="span" role="status" aria-live="polite" sx={HIDDEN}>{`${UI_WORDS.barLabel}: ${bar.label}`}</Box>
+          {bar.minutes && <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              ml: 'auto'
+            }}>{bar.minutes}</Typography>}
         </Box>
-      )}
-      {bar.optoutPath && (
-        <Box sx={{ display: 'grid', gap: 0.5 }}>
-          <Button size="small" onClick={tellAgain} sx={{ justifySelf: 'start' }}>{UI_WORDS.tellAgain}</Button>
-          {shared === null && <Typography variant="caption" color="text.secondary">{UI_WORDS.optOutReady}</Typography>}
-          {shared !== null && <Typography variant="caption" role="status">{shared ? UI_WORDS.toldAgain : UI_WORDS.copyFailed}</Typography>}
-          {shared === false && <TextField size="small" value={notice} multiline slotProps={{ input: { readOnly: true } }} onFocus={(e) => e.target.select()} label={UI_WORDS.noticeLabel} />}
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+          {c.pause && <Button size="small" variant="outlined" onClick={onPause}>{words.pause}</Button>}
+          {c.resume && <Button size="small" variant="contained" onClick={onResume}>{words.resume}</Button>}
+          <Button size="small" variant="outlined" color="error" onClick={onStop} data-live-stop="">{words.stop}</Button>
+          <Button size="small" onClick={onUndo} disabled={!c.undo} data-live-undo="">{words.undoLast}</Button>
+          <Button size="small" onClick={() => setConfirm(true)} disabled={!c.undoAll}>{words.undoAll}</Button>
         </Box>
-      )}
-      {undoAllDialog}
-    </Paper>
+        {bar.catchUp && <CatchUpPrompt onCatchUp={onCatchUp} />}
+        {bar.message && <Typography variant="body2" role="status" aria-live="polite">{bar.message}</Typography>}
+        <Box>
+          <Typography variant="caption" component="p" sx={{
+            color: "text.secondary"
+          }}>{UI_WORDS.speakers}</Typography>
+          {bar.speakers.length
+            ? (
+              <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                {bar.speakers.map((s) => (
+                  <li key={s.label}>
+                    <Chip size="small" label={s.out ? `${s.label} · ${UI_WORDS.optedOut}` : s.label} />
+                    {!s.out && c.optOut && (
+                      <Button size="small" sx={{ minWidth: 0, px: 0.75 }} onClick={() => onOptOut(s.label)} aria-label={UI_WORDS.optOutOf(s.label)}>{UI_WORDS.optOut}</Button>
+                    )}
+                  </li>
+                ))}
+              </Box>
+            )
+            : <Typography variant="caption" component="p">{UI_WORDS.noSpeakers}</Typography>}
+        </Box>
+        {c.instruct && (
+          <Box component="form" onSubmit={send} sx={{ display: 'flex', gap: 0.5 }}>
+            <TextField size="small" fullWidth label={UI_WORDS.instructLabel} placeholder={words.steerPlaceholder} value={text}
+              onChange={(e) => setText(e.target.value)} slotProps={{
+              htmlInput: { maxLength: LIMITS.instruction }
+            }} />
+            <Button type="submit" size="small" disabled={!text.trim()}>{UI_WORDS.send}</Button>
+          </Box>
+        )}
+        {bar.optoutPath && (
+          <Box sx={{ display: 'grid', gap: 0.5 }}>
+            <Button size="small" onClick={tellAgain} sx={{ justifySelf: 'start' }}>{UI_WORDS.tellAgain}</Button>
+            {shared === null && <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{UI_WORDS.optOutReady}</Typography>}
+            {shared !== null && <Typography variant="caption" role="status">{shared ? UI_WORDS.toldAgain : UI_WORDS.copyFailed}</Typography>}
+            {shared === false && <TextField size="small" value={notice} multiline slotProps={{ input: { readOnly: true } }} onFocus={(e) => e.target.select()} label={UI_WORDS.noticeLabel} />}
+          </Box>
+        )}
+        {undoAllDialog}
+      </Paper>
     </CornerDockItem>
-  )
+  );
 }
 
 /** What everyone else with the slate open sees while the agent listens: read-only. */

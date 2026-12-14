@@ -49,7 +49,9 @@ export default function TeamStep({ onMade, onClose }) {
             disabled={busy}
             fullWidth
             autoComplete="organization"
-            inputProps={{ maxLength: 120, 'data-business-team-name': '' }}
+            slotProps={{
+              htmlInput: { maxLength: 120, 'data-business-team-name': '' }
+            }}
           />
         ) : <Typography variant="body2">{TEAM_STEP.saveFirst}</Typography>}
         {problem && <Box sx={{ mt: 1.5 }}><PayAlert>{problem}</PayAlert></Box>}
@@ -61,5 +63,5 @@ export default function TeamStep({ onMade, onClose }) {
         </Box>
       </SheetFooter>
     </Box>
-  )
+  );
 }

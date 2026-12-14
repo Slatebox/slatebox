@@ -36,14 +36,16 @@ export default function IntegrationSheet({ tile: current, open, phone, logo: cur
   const { tile, logo } = current ? { tile: current, logo: currentLogo } : last.current
   return (
     <Drawer anchor={phone ? 'bottom' : 'right'} open={open} onClose={onClose}
-      PaperProps={{
-        role: 'dialog',
-        'aria-modal': true,
-        'aria-labelledby': TITLE_ID,
-        'data-integration-sheet': tile?.id || '',
-        sx: phone
-          ? { height: 'calc(100dvh - 16px)', borderRadius: '16px 16px 0 0', display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', backgroundImage: 'none' }
-          : { width: 480, maxWidth: '100vw', display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', backgroundImage: 'none' },
+      slotProps={{
+        paper: {
+          role: 'dialog',
+          'aria-modal': true,
+          'aria-labelledby': TITLE_ID,
+          'data-integration-sheet': tile?.id || '',
+          sx: phone
+            ? { height: 'calc(100dvh - 16px)', borderRadius: '16px 16px 0 0', display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', backgroundImage: 'none' }
+            : { width: 480, maxWidth: '100vw', display: 'flex', flexDirection: 'column', bgcolor: 'background.paper', backgroundImage: 'none' },
+        }
       }}>
       {phone && <Box aria-hidden sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: 'divider', mx: 'auto', mt: 1 }} />}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 2, py: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
@@ -57,5 +59,5 @@ export default function IntegrationSheet({ tile: current, open, phone, logo: cur
         {children}
       </Box>
     </Drawer>
-  )
+  );
 }

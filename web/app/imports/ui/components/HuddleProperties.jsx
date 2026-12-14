@@ -7,7 +7,7 @@ import AppBar from '@mui/material/AppBar'
 import Toolbar from '@mui/material/Toolbar'
 import Select from '@mui/material/Select'
 import MenuItem from '@mui/material/MenuItem'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import Switch from '@mui/material/Switch'
@@ -183,8 +183,9 @@ export default function HuddleProperties({
       fullScreen
       open={open && devicesHaveSettled}
       onClose={handleClose}
-      TransitionComponent={SlideTransition}
-      // PaperProps={{ style: { backgroundColor: '#333', opacity: 0.96 } }}
+      slots={{
+        transition: SlideTransition
+      }}
     >
       <AppBar sx={{ position: 'relative' }}>
         <Toolbar>
@@ -255,7 +256,9 @@ export default function HuddleProperties({
             />
           </Tabs>
           <TabPanel value={tabValue} index={0}>
-            <Grid container spacing={3} alignItems="center">
+            <Grid container spacing={3} sx={{
+              alignItems: "center"
+            }}>
               <Grid size={12}>
                 <Typography variant="h5">
                   Manage Your LIVE {huddleType} Huddle Settings Below
@@ -431,7 +434,9 @@ export default function HuddleProperties({
             </Grid>
           </TabPanel>
           <TabPanel value={tabValue} index={1}>
-            <Grid container spacing={3} alignItems="center">
+            <Grid container spacing={3} sx={{
+              alignItems: "center"
+            }}>
               <Grid size={12}>
                 {callObject && slate && (
                   <TranscriptionText slateShareId={slate?.shareId} />
@@ -444,10 +449,16 @@ export default function HuddleProperties({
           container
           spacing={3}
           style={{ marginTop: '10px' }}
-          alignItems="center"
+          sx={{
+            alignItems: "center"
+          }}
         >
           <Grid size={8}>
-            <Box display="flex" justifyContent="flex-end">
+            <Box
+              sx={{
+                display: "flex",
+                justifyContent: "flex-end"
+              }}>
               <Button
                 color="secondary"
                 variant="outlined"
@@ -461,5 +472,5 @@ export default function HuddleProperties({
         </Grid>
       </Container>
     </Dialog>
-  )
+  );
 }

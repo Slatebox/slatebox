@@ -238,7 +238,9 @@ export function SlateLinkSheet({ target, status, onOpen, onClose }) {
   const s = target ? status.get(target.shareId) : null
   const ok = target && (!s || s.state === 'open')
   return (
-    <Drawer anchor="bottom" open={Boolean(target)} onClose={onClose} PaperProps={{ sx: { borderTopLeftRadius: 12, borderTopRightRadius: 12, p: 2 } }}>
+    <Drawer anchor="bottom" open={Boolean(target)} onClose={onClose} slotProps={{
+      paper: { sx: { borderTopLeftRadius: 12, borderTopRightRadius: 12, p: 2 } }
+    }}>
       {target && (
         <Box>
           <Typography variant="overline" sx={{ color: '#4b5563' }}>{s?.level || 'Linked slate'}</Typography>
@@ -247,5 +249,5 @@ export function SlateLinkSheet({ target, status, onOpen, onClose }) {
         </Box>
       )}
     </Drawer>
-  )
+  );
 }

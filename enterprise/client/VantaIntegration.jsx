@@ -38,10 +38,12 @@ export function useVanta() {
 export function RegionPicker({ value, onChange, regions = [], disabled = false }) {
   return (
     <TextField select size="small" label="Your Vanta region" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}
-      inputProps={{ 'data-vanta-region': '' }} sx={{ minWidth: 190 }}>
+      sx={{ minWidth: 190 }} slotProps={{
+      htmlInput: { 'data-vanta-region': '' }
+    }}>
       {regions.map((r) => <MenuItem key={r.id} value={r.id}>{r.name}</MenuItem>)}
     </TextField>
-  )
+  );
 }
 
 /** The Integrations page's Vanta section (in Vanta's side sheet there: no card of its own). */
@@ -85,7 +87,15 @@ export default function VantaIntegration() {
       <Typography variant="body2" sx={{ mt: 0.5 }}>
         Send a signed-off diagram version to the Vanta document you pick. Vanta gets its PDF: who reviewed it, when, the source commit and the content hash.
       </Typography>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75, mb: 0 }} data-vanta-scope="">
+      <Typography
+        variant="caption"
+        component="p"
+        data-vanta-scope=""
+        sx={{
+          color: "text.secondary",
+          mt: 0.75,
+          mb: 0
+        }}>
         Slatebox may only upload documents to Vanta, and only when you send one. It reads nothing else there.
       </Typography>
       {(status.connected || needsSignIn) && (
@@ -107,5 +117,5 @@ export default function VantaIntegration() {
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  )
+  );
 }

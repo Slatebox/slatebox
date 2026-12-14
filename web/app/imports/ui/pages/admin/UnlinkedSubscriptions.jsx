@@ -50,7 +50,9 @@ export default function UnlinkedSubscriptions() {
 
   return (
     <AccountSection title="Unlinked subscriptions" id="unlinked-subscriptions" data-admin-unlinked="" sx={{ scrollMarginTop: 80 }}>
-      {rows === null && <Typography color="text.secondary">Reading…</Typography>}
+      {rows === null && <Typography sx={{
+        color: "text.secondary"
+      }}>Reading…</Typography>}
       {rows?.length === 0 && <Typography>Every paid subscription is linked to an account or a team.</Typography>}
       {rows?.length > 0 && (
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
@@ -62,7 +64,12 @@ export default function UnlinkedSubscriptions() {
                 {!row.livemode && <Chip size="small" label="Stripe test mode" color="warning" variant="outlined" />}
                 {row.status && <Chip size="small" label={row.status.replace('_', ' ')} variant="outlined" />}
               </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  overflowWrap: 'anywhere'
+                }}>
                 <code>{row.subscriptionId}</code>{row.customerId && <> · customer <code>{row.customerId}</code></>}
                 {row.startedBy && <> · started by account <code>{row.startedBy}</code></>}
                 {row.orgId && <> · for team <code>{row.orgId}</code></>}
@@ -80,5 +87,5 @@ export default function UnlinkedSubscriptions() {
       <Typography role="status" aria-live="polite" variant="body2">{told}</Typography>
       <FinePrint>A paid subscription lands here when its account or team no longer exists (or never did), so someone may be charged for nothing. One that is linked later leaves the list by itself.</FinePrint>
     </AccountSection>
-  )
+  );
 }

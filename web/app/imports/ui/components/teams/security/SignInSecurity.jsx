@@ -27,7 +27,11 @@ export default function SignInSecurity({ noun }) {
     return next
   }, [])
   if (error) return <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}>{error}</Alert>
-  if (!view) return <Typography variant="body2" color="text.secondary">Reading the {noun}&apos;s sign-in settings…</Typography>
+  if (!view) return (
+    <Typography variant="body2" sx={{
+      color: "text.secondary"
+    }}>Reading the {noun}&apos;s sign-in settings…</Typography>
+  );
   const origin = String(Meteor.settings.public?.baseUrl || window.location.origin).replace(/\/$/, '')
   return (
     <>

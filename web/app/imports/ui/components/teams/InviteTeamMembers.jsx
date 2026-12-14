@@ -43,7 +43,15 @@ export default function InviteTeamMembers() {
       {invitees.length > 0 && (
         <Stack component="ul" aria-label="People to invite" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
           {invitees.map((person) => (
-            <Stack key={person.email} component="li" direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+            <Stack
+              key={person.email}
+              component="li"
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between"
+              }}>
               <Typography sx={{ overflowWrap: 'anywhere' }}>{person.firstName} {person.lastName} · {person.email}</Typography>
               <Button size="small" aria-label={`Remove ${person.email}`}
                 onClick={() => setInvitees(invitees.filter((invite) => invite.email !== person.email))}>Remove</Button>
@@ -65,5 +73,5 @@ export default function InviteTeamMembers() {
           disabled={!draft.firstName.trim() || !draft.lastName.trim() || !draft.email.trim()}>Add to invitation list</Button>
       </Stack>
     </Stack>
-  )
+  );
 }

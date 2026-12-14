@@ -267,7 +267,11 @@ export default function PaySheet({ state, dispatch }) {
     onKeyDown,
     ...(welcoming && { 'aria-describedby': LEAD_ID }),
   }
-  const onClose = () => close()
+  // MUI 9 has no disableEscapeKeyDown: a sheet that cannot close yet ignores Escape here.
+  const onClose = (event, reason) => {
+    if (reason === 'escapeKeyDown' && !closable) return
+    close()
+  }
   if (phone) {
     return (
       <Drawer
@@ -275,19 +279,20 @@ export default function PaySheet({ state, dispatch }) {
         open={open}
         onClose={onClose}
         disableEnforceFocus
-        disableEscapeKeyDown={!closable}
-        PaperProps={{
-          ...paperProps,
-          role: 'dialog',
-          'aria-modal': true,
-          'aria-labelledby': TITLE_ID,
-          // the drawer's paper is position: fixed at the bottom (a positioned box for the fading pane)
-          sx: { borderRadius: '16px 16px 0 0', maxHeight: '94dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', bgcolor: 'background.paper', backgroundImage: 'none' },
+        slotProps={{
+          paper: {
+            ...paperProps,
+            role: 'dialog',
+            'aria-modal': true,
+            'aria-labelledby': TITLE_ID,
+            // the drawer's paper is position: fixed at the bottom (a positioned box for the fading pane)
+            sx: { borderRadius: '16px 16px 0 0', maxHeight: '94dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden', bgcolor: 'background.paper', backgroundImage: 'none' },
+          }
         }}
       >
         {content}
       </Drawer>
-    )
+    );
   }
   return (
     <Dialog
@@ -295,14 +300,15 @@ export default function PaySheet({ state, dispatch }) {
       onClose={onClose}
       aria-labelledby={TITLE_ID}
       disableEnforceFocus
-      disableEscapeKeyDown={!closable}
       maxWidth={false}
-      PaperProps={{
-        ...paperProps,
-        sx: { width: 480, maxWidth: 'calc(100vw - 32px)', m: 2, borderRadius: '16px', maxHeight: 'calc(100vh - 48px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', backgroundImage: 'none', boxShadow: '0 24px 64px rgba(16,32,24,.32)' },
+      slotProps={{
+        paper: {
+          ...paperProps,
+          sx: { width: 480, maxWidth: 'calc(100vw - 32px)', m: 2, borderRadius: '16px', maxHeight: 'calc(100vh - 48px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', backgroundImage: 'none', boxShadow: '0 24px 64px rgba(16,32,24,.32)' },
+        }
       }}
     >
       {content}
     </Dialog>
-  )
+  );
 }

@@ -241,7 +241,9 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
               <Chip size="small" label={KindTitle(item.kind)} />
               <Chip size="small" color={reviewing ? 'info' : 'default'} label={STATE_WORDS[state] || state} data-testid="review-state" />
               {item.status === 'published' && item.pendingVersion && <Chip size="small" color="info" variant="outlined" label="Update to a published item" />}
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 by {item.authorName}{item.status === 'published' ? ` · published ${item.publishedCount ?? 1} time${(item.publishedCount ?? 1) === 1 ? '' : 's'}` : ''}
                 {item.provenance?.branchedFrom ? ` · branched from ${item.provenance.branchedFrom.title}` : ''}
                 {item.provenance?.forkedFrom ? ` · copy of ${item.provenance.forkedFrom.title}` : ''}
@@ -265,8 +267,20 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
 
           {meta && item && (
             <Box component="section" aria-label="Details" sx={{ display: 'grid', gap: 1 }}>
-              <TextField size="small" label={item.kind === 'integration' ? 'Name on its card' : 'Title'} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} inputProps={{ maxLength: item.kind === 'integration' ? 40 : 80 }} disabled={!reviewing} />
-              <TextField size="small" label="One line" value={meta.summary} onChange={(e) => setMeta({ ...meta, summary: e.target.value })} inputProps={{ maxLength: 160 }} InputLabelProps={{ shrink: true }} disabled={!reviewing} multiline />
+              <TextField size="small" label={item.kind === 'integration' ? 'Name on its card' : 'Title'} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} disabled={!reviewing} slotProps={{
+                htmlInput: { maxLength: item.kind === 'integration' ? 40 : 80 }
+              }} />
+              <TextField
+                size="small"
+                label="One line"
+                value={meta.summary}
+                onChange={(e) => setMeta({ ...meta, summary: e.target.value })}
+                disabled={!reviewing}
+                multiline
+                slotProps={{
+                  htmlInput: { maxLength: 160 },
+                  inputLabel: { shrink: true }
+                }} />
               {item.categoryLocked && item.category
                 ? <Typography variant="body2">Category: {categoryLabel(item.category)} (from {item.provenance?.branchedFrom?.title || 'its parent'}, locked)</Typography>
                 : (
@@ -282,7 +296,18 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
                 <TextField size="small" label="Words people might search for" value={meta.synonyms} onChange={(e) => setMeta({ ...meta, synonyms: e.target.value })}
                   helperText="Separated by commas." disabled={!reviewing} />
               )}
-              {item.kind !== 'integration' && <TextField size="small" label="Description" value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} multiline minRows={2} inputProps={{ maxLength: 2000 }} InputLabelProps={{ shrink: true }} disabled={!reviewing} />}
+              {item.kind !== 'integration' && <TextField
+                size="small"
+                label="Description"
+                value={meta.description}
+                onChange={(e) => setMeta({ ...meta, description: e.target.value })}
+                multiline
+                minRows={2}
+                disabled={!reviewing}
+                slotProps={{
+                  htmlInput: { maxLength: 2000 },
+                  inputLabel: { shrink: true }
+                }} />}
               {reviewing && <Box><Button size="small" variant="outlined" onClick={saveMeta} disabled={savingMeta}>{savingMeta ? 'Saving…' : 'Save the details'}</Button></Box>}
             </Box>
           )}
@@ -290,7 +315,9 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
           <Divider />
           <Box component="section" aria-label="Refine with AI" sx={{ display: 'grid', gap: 1 }} data-testid="refine-chat">
             <Typography variant="subtitle2">Refine it</Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {item?.kind === 'integration'
                 ? 'Ask for a change to its words: you see it first and keep it only if you want it. Its address never changes here.'
                 : 'Ask for a change: you see it first and keep it only if you want it. Change the notes and boards on the canvas directly.'}
@@ -300,7 +327,9 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
                 onDiscard={() => setTurns((now) => now.map((row, i) => (i === index ? { ...row, state: 'discarded' } : row)))}
                 onChange={() => { setMessage(`Instead: `); composer.current?.focus() }} />
             ))}
-            {asking && <Typography variant="body2" color="text.secondary" role="status">Thinking…</Typography>}
+            {asking && <Typography variant="body2" role="status" sx={{
+              color: "text.secondary"
+            }}>Thinking…</Typography>}
             {reviewing && (
               <>
                 {turns.length === 0 && (
@@ -312,8 +341,10 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
                 )}
                 <Box component="form" onSubmit={(event) => { event.preventDefault(); ask() }} sx={{ display: 'flex', gap: 1, alignItems: 'flex-end' }}>
                   <TextField inputRef={composer} size="small" fullWidth multiline maxRows={4} placeholder="Ask for a change…" value={message}
-                    onChange={(event) => setMessage(event.target.value)} inputProps={{ 'aria-label': 'Ask for a change', maxLength: 2000 }}
-                    onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); ask() } }} />
+                    onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); ask() } }}
+                    slotProps={{
+                      htmlInput: { 'aria-label': 'Ask for a change', maxLength: 2000 }
+                    }} />
                   <Button type="submit" variant="contained" disabled={!message.trim() || asking}>Ask</Button>
                 </Box>
               </>
@@ -325,7 +356,9 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
             <Typography variant="subtitle2">Thread with the author</Typography>
             {(data?.thread || []).map((event) => (
               <Box key={event.id} sx={{ borderLeft: 2, borderColor: event.actor?.kind === 'author' ? 'secondary.main' : 'divider', pl: 1 }}>
-                <Typography variant="caption" color="text.secondary">{new Date(event.at).toLocaleString()}</Typography>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>{new Date(event.at).toLocaleString()}</Typography>
                 <Typography variant="body2">{eventLine(event)}</Typography>
                 {event.message && <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: 'text.secondary' }}>{event.message}</Typography>}
                 {diffLines(event.diff).map((line) => <Typography key={line} variant="caption" component="div" sx={{ fontFamily: 'monospace' }}>{line}</Typography>)}
@@ -333,7 +366,9 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
             ))}
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-end' }}>
               <TextField size="small" fullWidth multiline maxRows={4} placeholder="Write to the author…" value={reply} onChange={(event) => setReply(event.target.value)}
-                inputProps={{ 'aria-label': 'Write to the author', maxLength: 2000 }} />
+                slotProps={{
+                  htmlInput: { 'aria-label': 'Write to the author', maxLength: 2000 }
+                }} />
               <Button onClick={sendReply} disabled={!reply.trim()}>Send</Button>
             </Box>
           </Box>
@@ -365,8 +400,18 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
             {askedNow === 'reject' && 'Say why. The author sees your reason.'}
             {askedNow === 'unpublish' && 'Copies people already made stay theirs. Say why: the author is told.'}
           </Typography>
-          <TextField autoFocus fullWidth multiline minRows={2} label={askedNow === 'approve' ? 'Message to the author (optional)' : 'Message to the author'}
-            value={decisionText} onChange={(event) => setDecisionText(event.target.value)} inputProps={{ maxLength: 2000, 'data-testid': 'decision-message' }} InputLabelProps={{ shrink: true }} />
+          <TextField
+            autoFocus
+            fullWidth
+            multiline
+            minRows={2}
+            label={askedNow === 'approve' ? 'Message to the author (optional)' : 'Message to the author'}
+            value={decisionText}
+            onChange={(event) => setDecisionText(event.target.value)}
+            slotProps={{
+              htmlInput: { maxLength: 2000, 'data-testid': 'decision-message' },
+              inputLabel: { shrink: true }
+            }} />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDecision(null)} disabled={deciding}>Cancel</Button>
@@ -377,7 +422,7 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
         </DialogActions>
       </Dialog>
     </Paper>
-  )
+  );
 }
 
 function RefineTurn({ turn, last = false, onAgain = null, onKeep, onDiscard, onChange }) {
@@ -408,12 +453,16 @@ function RefineTurn({ turn, last = false, onAgain = null, onKeep, onDiscard, onC
             </Box>
           )}
           {turn.state === 'keeping' && <Typography variant="caption" role="status">Keeping…</Typography>}
-          {turn.state === 'kept' && <Typography variant="caption" color="success.main" data-testid="refine-kept">Kept.</Typography>}
-          {turn.state === 'discarded' && <Typography variant="caption" color="text.secondary">Discarded.</Typography>}
+          {turn.state === 'kept' && <Typography variant="caption" data-testid="refine-kept" sx={{
+            color: "success.main"
+          }}>Kept.</Typography>}
+          {turn.state === 'discarded' && <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>Discarded.</Typography>}
         </Box>
       )}
     </Box>
-  )
+  );
 }
 
 /** A suggested integration's facts and the reviewer's own check of its server. */
@@ -424,7 +473,9 @@ function IntegrationCheck({ item, reviewing, checking, onCheck }) {
     <Box component="section" aria-label="The server" data-testid="integration-check" sx={{ display: 'grid', gap: 0.75, border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
       <Typography variant="subtitle2">The server</Typography>
       <Typography variant="body2" sx={{ overflowWrap: 'anywhere', fontFamily: 'monospace' }} data-testid="integration-address">{fields.address}</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         {INTEGRATION_AUTH_LABELS[fields.auth] || 'No sign-in'} (as the author says)
         {fields.homepage && <> · <a href={fields.homepage} target="_blank" rel="noopener noreferrer nofollow">Homepage</a></>}
       </Typography>
@@ -432,10 +483,14 @@ function IntegrationCheck({ item, reviewing, checking, onCheck }) {
         {probeLines(item.reviewProbe, { auth: fields.auth }).map((line) => (
           <Typography key={line.text} variant="body2" sx={{ color: tone[line.tone] }}>{line.tone === 'ok' ? '✓ ' : line.tone === 'error' || line.tone === 'warning' ? '! ' : ''}{line.text}</Typography>
         ))}
-        {item.reviewProbe?.at && <Typography variant="caption" color="text.secondary">Checked {new Date(item.reviewProbe.at).toLocaleString()}, signed out, with every address check.</Typography>}
+        {item.reviewProbe?.at && <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>Checked {new Date(item.reviewProbe.at).toLocaleString()}, signed out, with every address check.</Typography>}
       </Box>
-      <Typography variant="caption" color="text.secondary">Check that the name is fair to whoever runs it, that its sign-in goes where you expect, and that it is not a look-alike.</Typography>
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>Check that the name is fair to whoever runs it, that its sign-in goes where you expect, and that it is not a look-alike.</Typography>
       {reviewing && <Box><Button size="small" variant="outlined" onClick={onCheck} disabled={checking} data-testid="integration-check-again">{checking ? 'Checking…' : 'Check again'}</Button></Box>}
     </Box>
-  )
+  );
 }

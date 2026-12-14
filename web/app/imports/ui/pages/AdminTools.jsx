@@ -7,7 +7,7 @@ import React, { useEffect } from 'react'
 import { Link as RouterLink, useLocation } from '../router'
 import { Meteor } from 'meteor/meteor'
 import AppPage from '../common/AppPage'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import InputAdornment from '@mui/material/InputAdornment'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -68,10 +68,11 @@ export default function AdminTools() {
     <AppPage title="Server admin" subtitle="How this Slatebox server is doing, and the tools to run it.">
       <Grid
         container
-        alignItems="flex-start"
-        justifyContent="center"
         spacing={3}
-      >
+        sx={{
+          alignItems: "flex-start",
+          justifyContent: "center"
+        }}>
         <Grid size={12}>
           <Box component="nav" aria-label="Admin sections" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }} data-admin-sections="">
             {ADMIN_SECTIONS.map((section) => (
@@ -169,18 +170,20 @@ export default function AdminTools() {
                 onChange={(e) => {
                   setSearch(e.target.value)
                 }}
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <Button
-                        color="secondary"
-                        variant="outlined"
-                        onClick={searchUsers}
-                      >
-                        Go
-                      </Button>
-                    </InputAdornment>
-                  ),
+                slotProps={{
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <Button
+                          color="secondary"
+                          variant="outlined"
+                          onClick={searchUsers}
+                        >
+                          Go
+                        </Button>
+                      </InputAdornment>
+                    ),
+                  }
                 }}
               />
             </Grid>
@@ -196,5 +199,5 @@ export default function AdminTools() {
         )}
       </Grid>
     </AppPage>
-  )
+  );
 }

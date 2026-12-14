@@ -112,7 +112,9 @@ export default function OAuthConsent() {
             {offered.map(({ scope, label, explain }) => (scope === 'slates:read' ? (
               <Box key={scope} sx={{ pl: 4 }}>
                 <Typography variant="body2">{label} (read only)</Typography>
-                <Typography variant="caption" color="text.secondary">{explain}</Typography>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>{explain}</Typography>
               </Box>
             ) : (
               <FormControlLabel
@@ -121,7 +123,9 @@ export default function OAuthConsent() {
                 label={(
                   <Box sx={{ pt: '9px' }}>
                     <Typography variant="body2">{label}</Typography>
-                    <Typography variant="caption" color="text.secondary">{explain}</Typography>
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>{explain}</Typography>
                   </Box>
                 )}
                 control={(
@@ -179,7 +183,9 @@ export default function OAuthConsent() {
                 label={(
                   <Box sx={{ pt: '9px' }}>
                     <Typography variant="body2">{label}</Typography>
-                    <Typography variant="caption" color="text.secondary">{explain}</Typography>
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>{explain}</Typography>
                   </Box>
                 )}
                 control={(

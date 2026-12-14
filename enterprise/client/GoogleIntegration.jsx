@@ -78,7 +78,15 @@ export default function GoogleIntegration({ integrations = [], onChanged }) {
       <Typography variant="body2" sx={{ mt: 0.5 }}>
         Save slates to your Drive, export them to Google Docs, bring Docs and sheets in as notes, and invite Google Drive onto a slate as an agent that reads the files you pick for it.
       </Typography>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75, mb: 0 }} data-google-scope="">
+      <Typography
+        variant="caption"
+        component="p"
+        data-google-scope=""
+        sx={{
+          color: "text.secondary",
+          mt: 0.75,
+          mb: 0
+        }}>
         Slatebox asks Google only for the files it makes and the files you pick. It cannot see the rest of your Drive.
       </Typography>
       {!status.configured && <Typography variant="body2" sx={{ mt: 1 }}>{GOOGLE_NOT_SET_UP}</Typography>}
@@ -89,11 +97,19 @@ export default function GoogleIntegration({ integrations = [], onChanged }) {
             {row.slateCount ? ` The Drive agent is on ${row.slateCount} ${row.slateCount === 1 ? 'slate' : 'slates'}.` : ''}
           </Typography>
           {['needs_sign_in', 'paused'].includes(row.status) && <Button size="small" variant="contained" data-google-reconnect="" onClick={connect}>Connect again</Button>}
-          <TextField select size="small" label="Drive agent joins slates" value={row.rule} onChange={(e) => setRule(e.target.value)} sx={{ minWidth: 220 }} inputProps={{ 'data-google-rule': '' }}>
+          <TextField select size="small" label="Drive agent joins slates" value={row.rule} onChange={(e) => setRule(e.target.value)} sx={{ minWidth: 220 }} slotProps={{
+            htmlInput: { 'data-google-rule': '' }
+          }}>
             <MenuItem value="ask">When I invite it</MenuItem>
             <MenuItem value="my_slates">On every slate I own</MenuItem>
           </TextField>
-          {row.rule === 'my_slates' && <Typography variant="caption" color="text.secondary" component="div" sx={{ flexBasis: '100%' }}>It shows on those slates to everyone who can open them. Slates anyone with the link can view get it only when you invite it.</Typography>}
+          {row.rule === 'my_slates' && <Typography
+            variant="caption"
+            component="div"
+            sx={{
+              color: "text.secondary",
+              flexBasis: '100%'
+            }}>It shows on those slates to everyone who can open them. Slates anyone with the link can view get it only when you invite it.</Typography>}
         </Box>
       )}
       {confirming && (
@@ -107,7 +123,7 @@ export default function GoogleIntegration({ integrations = [], onChanged }) {
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  )
+  );
 }
 
 // Runs fn once Google is connected: Connect Google first when not connected.
@@ -161,7 +177,11 @@ export function GoogleImport({ onDone, variant = 'row', dark = false }) {
 export function ChatGooglePick({ onChosen, disabled = false, label = 'Choose in Google Picker' }) {
   const { status, run } = useGoogleAction()
   useEffect(() => { if (status?.enabled && status?.pickerReady) preloadGoogle({ picker: true }).catch(() => {}) }, [status?.enabled, status?.pickerReady])
-  if (status && (!status.enabled || !status.configured || !status.pickerReady)) return <Typography variant="body2" color="text.secondary" data-chat-google-pick="unset">{GOOGLE_NOT_SET_UP}</Typography>
+  if (status && (!status.enabled || !status.configured || !status.pickerReady)) return (
+    <Typography variant="body2" data-chat-google-pick="unset" sx={{
+      color: "text.secondary"
+    }}>{GOOGLE_NOT_SET_UP}</Typography>
+  );
   const go = () => run(async () => {
     const [file] = await pickFiles({ clientId: status.clientId, apiKey: Meteor.settings.public?.google?.pickerApiKey, appId: Meteor.settings.public?.google?.appId, account: status.account || null })
     onChosen(file || null)
@@ -190,10 +210,12 @@ export function DriveFiles({ shareId }) {
   })
   return (
     <Box sx={{ mt: 1 }} data-drive-files={files?.length ?? 0}>
-      <Typography variant="caption" color="text.secondary" component="div">
+      <Typography variant="caption" component="div" sx={{
+        color: "text.secondary"
+      }}>
         {files?.length ? `Reads: ${files.map((file) => file.name).join(', ')}` : 'It reads only the Drive files you pick for this slate.'}
       </Typography>
       <Button size="small" variant="outlined" sx={{ mt: 0.5 }} data-drive-files-pick="" onClick={pick}>Drive files</Button>
     </Box>
-  )
+  );
 }

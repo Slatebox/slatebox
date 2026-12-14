@@ -66,7 +66,7 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
     }
   }, [open, keepOutOfFullScreen])
 
-  return <Dialog fullScreen open={Boolean(open)} disableEscapeKeyDown={!escapeExits} onClose={() => onExit?.()}
+  return <Dialog fullScreen open={Boolean(open)} onClose={(event, reason) => { if (reason !== 'escapeKeyDown' || escapeExits) onExit?.() }}
     slotProps={{ paper: { 'aria-label': label, sx: { background: surface || 'background.default', display: 'flex', flexDirection: 'column', ...UNSCROLLABLE } } }}>
     {/* A styled deck is full bleed: the bar floats over its corner (the slate's name stays for a
         screen reader), so the deck's own colour fills the screen. */}

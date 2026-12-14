@@ -4,7 +4,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { useAtom, useSetAtom } from 'jotai'
 import React, { useEffect } from 'react'
 import Dialog from '@mui/material/Dialog'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
@@ -216,7 +216,9 @@ export default function AISettings({
       <DialogContent>
         <DialogContentText>{header}</DialogContentText>
         {showPrompt && (alreadyRanPrompt == null || alreadyRanPrompt.empty) && (
-          <Box p={1}>
+          <Box sx={{
+            p: 1
+          }}>
             <TextField
               label={aiDescription !== '' ? '' : txtLabel}
               fullWidth
@@ -227,9 +229,11 @@ export default function AISettings({
               onChange={(e) => {
                 setAIDescription(e.target.value)
               }}
-              InputLabelProps={{
-                style: { color: '#a0a0a0' },
-                shrink: false,
+              slotProps={{
+                inputLabel: {
+                  style: { color: '#a0a0a0' },
+                  shrink: false,
+                }
               }}
             />
           </Box>
@@ -337,5 +341,5 @@ export default function AISettings({
         </Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

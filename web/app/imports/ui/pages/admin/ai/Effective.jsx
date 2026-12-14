@@ -41,10 +41,23 @@ export default function Effective() {
   const rows = (result?.surfaces || []).filter((s) => s.resolved && s.id !== 'default')
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" mb={2}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         What one person gets for each part of Slatebox, and where it comes from.
       </Typography>
-      <Stack direction="row" spacing={2} alignItems="center" mb={2} flexWrap="wrap" useFlexGap>
+      <Stack
+        direction="row"
+        spacing={2}
+        useFlexGap
+        sx={{
+          alignItems: "center",
+          mb: 2,
+          flexWrap: "wrap"
+        }}>
         <TextField size="small" label="Person (user id)" value={userId} onChange={(e) => setUserId(e.target.value)} helperText="Empty: someone not signed in" sx={{ width: 260 }} />
         <Button variant="outlined" disabled={busy} onClick={show}>Show</Button>
       </Stack>
@@ -70,5 +83,5 @@ export default function Effective() {
         </Table>
       )}
     </Box>
-  )
+  );
 }

@@ -198,7 +198,12 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
         <CloseIcon fontSize="small" />
       </IconButton>
       <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{VIEWER_COPY_WORDS.title}</Typography>
-      {!embedded && <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>{canCopy ? VIEWER_COPY_WORDS.body : VIEWER_COPY_WORDS.bodyStart}</Typography>}
+      {!embedded && <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: .5
+        }}>{canCopy ? VIEWER_COPY_WORDS.body : VIEWER_COPY_WORDS.bodyStart}</Typography>}
       <Box sx={{ display: 'grid', gap: 1, mt: embedded ? 1 : 1.5 }}>
         {canCopy && <Button ref={copyButton} variant="contained" fullWidth data-viewer-copy-copy="" startIcon={<ContentCopy />} disabled={busy}
           {...copyProps} sx={big}>{busy ? VIEWER_COPY_WORDS.copying : VIEWER_COPY_WORDS.copy}</Button>}

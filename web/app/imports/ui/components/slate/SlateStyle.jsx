@@ -186,7 +186,13 @@ export default function SlateStyle({ slate = null }) {
           </Button>
         )}
       </Box>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
+      <Typography
+        variant="caption"
+        component="p"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>
         {original ? 'Revert to original brings back the notes, layout and background from before the first style. Notes and words added since are kept.' : 'Once the slate wears a style, Revert to original brings back its notes, layout and background as they are now.'}
         {worn ? ' Remove style takes off the style\'s decoration and the words it wrote, and keeps every note and word of yours.' : ''}
       </Typography>
@@ -250,5 +256,5 @@ export default function SlateStyle({ slate = null }) {
       </>)}
       {problem && <Typography role="alert" variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>{problem}</Typography>}
     </Box>
-  )
+  );
 }

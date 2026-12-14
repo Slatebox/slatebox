@@ -20,7 +20,7 @@ import Select from '@mui/material/Select'
 import MenuItem from '@mui/material/MenuItem'
 import Tooltip from '@mui/material/Tooltip'
 import Switch from '@mui/material/Switch'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import FormControl from '@mui/material/FormControl'
 import InputLabel from '@mui/material/InputLabel'
 
@@ -346,7 +346,9 @@ class Confirm extends Component {
                   dangerouslySetInnerHTML={{ __html: message }}
                 />
                 {[...captureItems, ...additionalCaptureItems].map((a) => (
-                  <Box p={1} key={a.key}>
+                  <Box key={a.key} sx={{
+                    p: 1
+                  }}>
                     {a.type === 'textfield' && (
                       <TextField
                         fullWidth
@@ -417,14 +419,18 @@ class Confirm extends Component {
                 ))}
                 {showImageDropZone && (
                   <Box
-                    p={1}
                     id="sbDropZone"
                     className="dropzone"
                     style={{ cursor: 'pointer' }}
+                    sx={{
+                      p: 1
+                    }}
                   />
                 )}
                 {allowTemplateSelect && (
-                  <Box p={1}>
+                  <Box sx={{
+                    p: 1
+                  }}>
                     <AISelect
                       aiProp="templateId"
                       aiPropDescription="Select a template"
@@ -438,14 +444,17 @@ class Confirm extends Component {
                   </Box>
                 )}
                 {allowVoiceSwitch && (
-                  <Box p={1}>
+                  <Box sx={{
+                    p: 1
+                  }}>
                     <Grid
                       container
                       spacing={1}
-                      justifyContent="flex-end"
-                      alignItems="center"
-                      alignContent="center"
-                    >
+                      sx={{
+                        justifyContent: "flex-end",
+                        alignItems: "center",
+                        alignContent: "center"
+                      }}>
                       <Grid size={4} style={{ color: '#ccc' }}>
                         Disable Voice?
                       </Grid>
@@ -491,7 +500,7 @@ class Confirm extends Component {
           </ThemeProvider>
         )}
       </div>
-    )
+    );
   }
 }
 

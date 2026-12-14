@@ -101,7 +101,13 @@ export default function FoundUsCard() {
       sx={{ width: phone ? '100%' : 360, maxWidth: phone ? '100%' : 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          {phase === 'ask' && <Typography variant="body2" color="text.secondary" data-found-us-welcome="" sx={{ mb: 0.25 }}>{FOUND_US_COPY.welcome}</Typography>}
+          {phase === 'ask' && <Typography
+            variant="body2"
+            data-found-us-welcome=""
+            sx={{
+              color: "text.secondary",
+              mb: 0.25
+            }}>{FOUND_US_COPY.welcome}</Typography>}
           <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 700 }}>
             {HEADINGS[phase] || FOUND_US_COPY.title}
           </Typography>
@@ -109,7 +115,12 @@ export default function FoundUsCard() {
         <IconButton size="small" aria-label="Close" onClick={close} data-found-us-close="" sx={{ mt: -0.5, mr: -0.5 }}><Close fontSize="small" /></IconButton>
       </Box>
       {phase === 'ask' && <>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{guess ? FOUND_US_COPY.guessed.replace('{choice}', FOUND_US_LABELS[guess]) : FOUND_US_COPY.body}</Typography>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 0.5
+          }}>{guess ? FOUND_US_COPY.guessed.replace('{choice}', FOUND_US_LABELS[guess]) : FOUND_US_COPY.body}</Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1.5 }}>
           {foundUsOrder(guess).map((value) => (
             <Chip key={value} label={FOUND_US_LABELS[value]} title={FOUND_US_HINTS[value]} variant={value === guess ? 'filled' : 'outlined'}
@@ -140,7 +151,13 @@ export default function FoundUsCard() {
           <Button type="submit" size="small" variant="contained" data-found-us-send="" sx={{ textTransform: 'none', mt: 0.5 }}>{FOUND_US_COPY.send}</Button>
         </Box>
       )}
-      {phase === 'thanks' && choice && <Typography variant="body2" color="text.secondary" role="status" sx={{ mt: 0.5 }}>{FOUND_US_LABELS[choice]}</Typography>}
+      {phase === 'thanks' && choice && <Typography
+        variant="body2"
+        role="status"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>{FOUND_US_LABELS[choice]}</Typography>}
     </Paper>
   )
   if (phone) {

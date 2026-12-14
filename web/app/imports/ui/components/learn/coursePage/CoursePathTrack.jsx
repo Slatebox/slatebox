@@ -96,10 +96,12 @@ export default function CoursePathTrack({ item, track, look }) {
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography component="h2" sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: 20 }}>Badge: {track.badge.name}</Typography>
-            <Typography variant="body2" color="text.secondary">{track.badge.state === 'earned' ? 'Earned. ' : 'Locked until you finish. '}{track.badge.criteria}</Typography>
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{track.badge.state === 'earned' ? 'Earned. ' : 'Locked until you finish. '}{track.badge.criteria}</Typography>
           </Box>
         </Box>
       )}
     </Box>
-  )
+  );
 }

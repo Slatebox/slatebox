@@ -36,9 +36,19 @@ function IdeaCard({ idea, busy, building, stale, onBuild, onDismiss, compact }) 
     <Box component="li" data-idea={idea.id} aria-labelledby={titleId} aria-busy={building || undefined}
       sx={{ listStyle: 'none', border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: compact ? SPACE.tight : SPACE.text,
         display: 'flex', flexDirection: 'column', gap: SPACE.hair, minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.3 }}>{IDEA_KIND_LABELS[idea.kind] || 'Smart component'}</Typography>
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          lineHeight: 1.3
+        }}>{IDEA_KIND_LABELS[idea.kind] || 'Smart component'}</Typography>
       <Typography id={titleId} component="h3" variant={compact ? 'body2' : 'subtitle1'} sx={{ fontWeight: 700, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{idea.title}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{idea.why}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          overflowWrap: 'anywhere'
+        }}>{idea.why}</Typography>
       {idea.tools?.length > 0 && (
         <Box role="group" sx={{ display: 'flex', flexWrap: 'wrap', gap: SPACE.hair }} aria-label="Uses">
           {idea.tools.map((tool) => <Chip key={tool} label={tool} size="small" variant="outlined" />)}
@@ -57,7 +67,7 @@ function IdeaCard({ idea, busy, building, stale, onBuild, onDismiss, compact }) 
         {!idea.built && <Button size="small" onClick={() => { if (!busy) onDismiss(idea) }} aria-disabled={busy || undefined} sx={waitingSx(busy)} aria-label={`Not for me: ${idea.title}`} data-idea-dismiss="">Not for me</Button>}
       </Box>
     </Box>
-  )
+  );
 }
 
 export default function ForYou({ variant = 'page', fresh = false }) {
@@ -170,7 +180,9 @@ export default function ForYou({ variant = 'page', fresh = false }) {
       </Box>
       {!onlyIdeas && !ideas.length && (
         <Box data-for-you-empty="" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: SPACE.tight }}>
-          <Typography variant="body2" color="text.secondary">{state.empty ? state.empty.message : IDEA_WORDS.noIdeasYet}</Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{state.empty ? state.empty.message : IDEA_WORDS.noIdeasYet}</Typography>
           {state.empty && <Button size="small" variant="outlined" component={RouterLink} to="/profile?tab=about">Open About you</Button>}
         </Box>
       )}
@@ -190,5 +202,5 @@ export default function ForYou({ variant = 'page', fresh = false }) {
       {error && <Alert severity="warning" role="alert" sx={{ mt: SPACE.tight }}>{error}</Alert>}
       <Box role="status" aria-live="polite" sx={visuallyHidden}>{status}</Box>
     </Box>
-  )
+  );
 }

@@ -136,89 +136,95 @@ export default function AccountMenu({ sheet = false }) {
   // Signing out always ends on the sign-in page: no guest, no new slate (imports/api/common/sign-out.mjs).
   const signOut = () => { setMainDrawerOpen(false); signOutAndLeave() }
 
-  return <>
-    <Tooltip title={guest ? 'Your account (guest)' : 'Your account'}>
-      <ButtonBase aria-label={`Account, ${name}`} aria-haspopup="menu" aria-expanded={Boolean(anchorEl)}
-        onClick={(e) => setAnchorEl(e.currentTarget)}
-        sx={{ borderRadius: '50%', p: '4px', flex: 'none', '&.Mui-focusVisible, &[aria-expanded="true"]': { boxShadow: '0 0 0 2px #f2cf87' } }}>
-        <Avatar name={name} />
-      </ButtonBase>
-    </Tooltip>
-    <HeaderMenu label="Account" sheet={sheet} anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={close} align="right" width={280}
-      heading={<><Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-        <Avatar name={name} size={36} />
-        <Box sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 700 }} noWrap>{name}</Typography>
-          <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap component="p">{guest ? 'Not signed in' : email}</Typography>
+  return (
+    <>
+      <Tooltip title={guest ? 'Your account (guest)' : 'Your account'}>
+        <ButtonBase aria-label={`Account, ${name}`} aria-haspopup="menu" aria-expanded={Boolean(anchorEl)}
+          onClick={(e) => setAnchorEl(e.currentTarget)}
+          sx={{ borderRadius: '50%', p: '4px', flex: 'none', '&.Mui-focusVisible, &[aria-expanded="true"]': { boxShadow: '0 0 0 2px #f2cf87' } }}>
+          <Avatar name={name} />
+        </ButtonBase>
+      </Tooltip>
+      <HeaderMenu label="Account" sheet={sheet} anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={close} align="right" width={280}
+        heading={<><Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Avatar name={name} size={36} />
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontWeight: 700 }} noWrap>{name}</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }} noWrap component="p">{guest ? 'Not signed in' : email}</Typography>
+          </Box>
         </Box>
-      </Box>
-      {staffOn && <Chip size="small" color="warning" variant="outlined" label={STAFF_WORDS.chip} data-educator-mode-chip="" sx={{ mt: 1 }} />}
-      {guest && <Typography variant="caption" component="p" sx={{ mt: 1, color: 'text.secondary', maxWidth: 248 }}>
-        Save your work to keep your slates in an account.</Typography>}
-      </>}>
-      {guest && <MenuItem onClick={go(saveYourWork)} sx={{ mx: 1, borderRadius: 1, bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 700,
-        '&:hover, &.Mui-focusVisible': { bgcolor: 'primary.dark' } }}>
-        <ListItemIcon sx={{ color: 'inherit' }}><Save fontSize="small" /></ListItemIcon>
-        <ListItemText disableTypography>Save your work: create an account</ListItemText>
-      </MenuItem>}
-      {guest && <MenuItem onClick={go(() => setLeaving(true))}>
-        <ListItemIcon><Login fontSize="small" /></ListItemIcon><ListItemText>Sign in</ListItemText>
-      </MenuItem>}
-      {pro && <MenuItem onClick={go(() => { if (proMoment) reportPrompt(proMoment, 'clicked', 'pro'); paySheet.open({ action: pro.action, from: 'profile', surface: 'menu' }) })} onPointerEnter={paySheet.prefetch} data-account-pro={pro.action}>
-        <ListItemIcon><AutoAwesome fontSize="small" /></ListItemIcon>
-        <ListItemText primary={pro.label} secondary={pro.hint} secondaryTypographyProps={{ sx: { whiteSpace: 'normal' } }} />
-      </MenuItem>}
-      {/* a member's way back to their slates from wherever the menu is (a blank slate /new opened, a course, a slate
-          shared with them): the slate header's logo goes there too, but says so only in a tooltip (r7 walk, 2026-12-14) */}
-      {!guest && <MenuItem onClick={go(() => navigate('/'))} data-account-my-slates="">
-        <ListItemIcon><Dashboard fontSize="small" /></ListItemIcon><ListItemText>My slates</ListItemText>
-      </MenuItem>}
-      {!guest && <MenuItem onClick={go(() => navigate('/profile'))}>
-        <ListItemIcon><AccountCircle fontSize="small" /></ListItemIcon><ListItemText>Profile</ListItemText>
-      </MenuItem>}
-      {offerTeach && <MenuItem onClick={go(() => navigate(TEACH_ENTRY.path))} data-account-teach="">
-        <ListItemIcon><School fontSize="small" /></ListItemIcon><ListItemText>{TEACH_ENTRY.menu}</ListItemText>
-      </MenuItem>}
-      {!guest && metered() && <MenuItem onClick={go(() => navigate('/profile?tab=credits'))}>
-        <ListItemIcon><Savings fontSize="small" /></ListItemIcon><ListItemText>Credits</ListItemText>
-      </MenuItem>}
-      {!guest && adminHome && <MenuItem onClick={go(() => navigate(adminHome.to))} data-account-admin="">
-        <ListItemIcon><AdminPanelSettings fontSize="small" /></ListItemIcon><ListItemText>Admin</ListItemText>
-      </MenuItem>}
-      {/* Teams: switch, invitations to another team, a new team (where people may be in more than one) */}
-      {!guest && multiTeamHere() && <TeamsMenuSection open={Boolean(anchorEl)} onDone={close} />}
-      <Divider />
-      {staffEligible && <MenuItem role="menuitemcheckbox" aria-checked={staffOn} onClick={toggleStaff} data-educator-mode={staffOn ? 'on' : 'off'}>
-        <ListItemIcon><CastForEducation fontSize="small" /></ListItemIcon>
-        <ListItemText primary={STAFF_WORDS.toggle} secondary={STAFF_WORDS.hint} secondaryTypographyProps={{ sx: { whiteSpace: 'normal' } }} />
-        <SwitchLook on={staffOn} />
-      </MenuItem>}
-      <MenuItem role="menuitemcheckbox" aria-checked={dark} onClick={() => setMode(dark ? 'light' : 'dark')}>
-        <ListItemIcon><Brightness4 fontSize="small" /></ListItemIcon>
-        <ListItemText>Dark mode</ListItemText>
-        <SwitchLook on={dark} />
-      </MenuItem>
-      {!guest && <Divider />}
-      {!guest && <MenuItem onClick={go(signOut)}>
-        <ListItemIcon><Logout fontSize="small" /></ListItemIcon><ListItemText>Sign out</ListItemText>
-      </MenuItem>}
-    </HeaderMenu>
-    {/* a guest no more (signed in with a provider from here): the question is gone */}
-    <Dialog open={leaving && guest} onClose={() => setLeaving(false)} aria-labelledby="sb-guest-leave-title" aria-describedby="sb-guest-leave-text">
-      <DialogTitle id="sb-guest-leave-title">Sign in to another account?</DialogTitle>
-      <DialogContent>
-        <DialogContentText id="sb-guest-leave-text">
-          The slates you made as a guest come with you to the account you sign in to.
-          New here? Save your work instead: it makes this guest an account of its own.
-        </DialogContentText>
-        {/* Google, GitHub or Microsoft, where this server has them: the guest's slates come along */}
-        <SocialSignIn next={typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`} divider={null} sx={{ mt: 2.5 }} />
-      </DialogContent>
-      <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: 3, pb: 2 }}>
-        <Button onClick={() => setLeaving(false)}>Cancel</Button>
-        <Button onClick={() => { setLeaving(false); navigate('/login') }}>Sign in anyway</Button>
-        <Button autoFocus variant="contained" disableElevation onClick={() => { setLeaving(false); saveYourWork() }}>Save your work first</Button>
-      </DialogActions>
-    </Dialog>
-  </>
+        {staffOn && <Chip size="small" color="warning" variant="outlined" label={STAFF_WORDS.chip} data-educator-mode-chip="" sx={{ mt: 1 }} />}
+        {guest && <Typography variant="caption" component="p" sx={{ mt: 1, color: 'text.secondary', maxWidth: 248 }}>
+          Save your work to keep your slates in an account.</Typography>}
+        </>}>
+        {guest && <MenuItem onClick={go(saveYourWork)} sx={{ mx: 1, borderRadius: 1, bgcolor: 'primary.main', color: 'primary.contrastText', fontWeight: 700,
+          '&:hover, &.Mui-focusVisible': { bgcolor: 'primary.dark' } }}>
+          <ListItemIcon sx={{ color: 'inherit' }}><Save fontSize="small" /></ListItemIcon>
+          <ListItemText disableTypography>Save your work: create an account</ListItemText>
+        </MenuItem>}
+        {guest && <MenuItem onClick={go(() => setLeaving(true))}>
+          <ListItemIcon><Login fontSize="small" /></ListItemIcon><ListItemText>Sign in</ListItemText>
+        </MenuItem>}
+        {pro && <MenuItem onClick={go(() => { if (proMoment) reportPrompt(proMoment, 'clicked', 'pro'); paySheet.open({ action: pro.action, from: 'profile', surface: 'menu' }) })} onPointerEnter={paySheet.prefetch} data-account-pro={pro.action}>
+          <ListItemIcon><AutoAwesome fontSize="small" /></ListItemIcon>
+          <ListItemText primary={pro.label} secondary={pro.hint} slotProps={{
+            secondary: { sx: { whiteSpace: 'normal' } }
+          }} />
+        </MenuItem>}
+        {/* a member's way back to their slates from wherever the menu is (a blank slate /new opened, a course, a slate
+            shared with them): the slate header's logo goes there too, but says so only in a tooltip (r7 walk, 2026-12-14) */}
+        {!guest && <MenuItem onClick={go(() => navigate('/'))} data-account-my-slates="">
+          <ListItemIcon><Dashboard fontSize="small" /></ListItemIcon><ListItemText>My slates</ListItemText>
+        </MenuItem>}
+        {!guest && <MenuItem onClick={go(() => navigate('/profile'))}>
+          <ListItemIcon><AccountCircle fontSize="small" /></ListItemIcon><ListItemText>Profile</ListItemText>
+        </MenuItem>}
+        {offerTeach && <MenuItem onClick={go(() => navigate(TEACH_ENTRY.path))} data-account-teach="">
+          <ListItemIcon><School fontSize="small" /></ListItemIcon><ListItemText>{TEACH_ENTRY.menu}</ListItemText>
+        </MenuItem>}
+        {!guest && metered() && <MenuItem onClick={go(() => navigate('/profile?tab=credits'))}>
+          <ListItemIcon><Savings fontSize="small" /></ListItemIcon><ListItemText>Credits</ListItemText>
+        </MenuItem>}
+        {!guest && adminHome && <MenuItem onClick={go(() => navigate(adminHome.to))} data-account-admin="">
+          <ListItemIcon><AdminPanelSettings fontSize="small" /></ListItemIcon><ListItemText>Admin</ListItemText>
+        </MenuItem>}
+        {/* Teams: switch, invitations to another team, a new team (where people may be in more than one) */}
+        {!guest && multiTeamHere() && <TeamsMenuSection open={Boolean(anchorEl)} onDone={close} />}
+        <Divider />
+        {staffEligible && <MenuItem role="menuitemcheckbox" aria-checked={staffOn} onClick={toggleStaff} data-educator-mode={staffOn ? 'on' : 'off'}>
+          <ListItemIcon><CastForEducation fontSize="small" /></ListItemIcon>
+          <ListItemText primary={STAFF_WORDS.toggle} secondary={STAFF_WORDS.hint} slotProps={{
+            secondary: { sx: { whiteSpace: 'normal' } }
+          }} />
+          <SwitchLook on={staffOn} />
+        </MenuItem>}
+        <MenuItem role="menuitemcheckbox" aria-checked={dark} onClick={() => setMode(dark ? 'light' : 'dark')}>
+          <ListItemIcon><Brightness4 fontSize="small" /></ListItemIcon>
+          <ListItemText>Dark mode</ListItemText>
+          <SwitchLook on={dark} />
+        </MenuItem>
+        {!guest && <Divider />}
+        {!guest && <MenuItem onClick={go(signOut)}>
+          <ListItemIcon><Logout fontSize="small" /></ListItemIcon><ListItemText>Sign out</ListItemText>
+        </MenuItem>}
+      </HeaderMenu>
+      {/* a guest no more (signed in with a provider from here): the question is gone */}
+      <Dialog open={leaving && guest} onClose={() => setLeaving(false)} aria-labelledby="sb-guest-leave-title" aria-describedby="sb-guest-leave-text">
+        <DialogTitle id="sb-guest-leave-title">Sign in to another account?</DialogTitle>
+        <DialogContent>
+          <DialogContentText id="sb-guest-leave-text">
+            The slates you made as a guest come with you to the account you sign in to.
+            New here? Save your work instead: it makes this guest an account of its own.
+          </DialogContentText>
+          {/* Google, GitHub or Microsoft, where this server has them: the guest's slates come along */}
+          <SocialSignIn next={typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`} divider={null} sx={{ mt: 2.5 }} />
+        </DialogContent>
+        <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: 3, pb: 2 }}>
+          <Button onClick={() => setLeaving(false)}>Cancel</Button>
+          <Button onClick={() => { setLeaving(false); navigate('/login') }}>Sign in anyway</Button>
+          <Button autoFocus variant="contained" disableElevation onClick={() => { setLeaving(false); saveYourWork() }}>Save your work first</Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
 }

@@ -48,13 +48,28 @@ export default function CourseCard({ course, width = null, headingLevel = 'h3', 
         <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 0.75, flex: 1 }}>
           <Typography variant="h6" component={headingLevel} sx={{ fontSize: '1.05rem', lineHeight: 1.3 }}>{course.title}</Typography>
           {course.summary && (
-            <Typography variant="body2" color="text.secondary" sx={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{course.summary}</Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden'
+              }}>{course.summary}</Typography>
           )}
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 'auto', pt: 0.5 }} data-course-card-line="">
+          <Typography
+            variant="caption"
+            data-course-card-line=""
+            sx={{
+              color: "text.secondary",
+              mt: 'auto',
+              pt: 0.5
+            }}>
             {cardLine(course)}{free && <Box component="span" data-course-card-free="" sx={{ fontWeight: 700, color: 'success.main' }}> · Free to take</Box>}<br />{authorLine(course)}{course.rating ? ` · ${course.rating.average} of 5 (${course.rating.count})` : ''}
           </Typography>
         </Box>
       </CardActionArea>
     </Card>
-  )
+  );
 }

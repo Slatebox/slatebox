@@ -24,7 +24,12 @@ export default function InfographicTables({ tables = [] }) {
               <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)', columnGap: 1.5, rowGap: 0.5, ...FITS }}>
                 {table.columns.map((column, c) => (
                   <React.Fragment key={c}>
-                    <Typography component="dt" variant="body2" color="text.secondary" sx={FITS}>{column}</Typography>
+                    <Typography
+                      component="dt"
+                      variant="body2"
+                      sx={[{
+                        color: "text.secondary"
+                      }, ...(Array.isArray(FITS) ? FITS : [FITS])]}>{column}</Typography>
                     <Typography component="dd" variant="body2" sx={{ m: 0, ...FITS }}>{row.cells[c]}</Typography>
                   </React.Fragment>
                 ))}
@@ -34,5 +39,5 @@ export default function InfographicTables({ tables = [] }) {
         </Box>
       ))}
     </Box>
-  )
+  );
 }

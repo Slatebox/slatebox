@@ -22,7 +22,9 @@ export default function BadgesEarned({ badges = [] }) {
               <Box component="img" src={badge.imageUrl} alt="" aria-hidden="true" loading="lazy" sx={{ width: 56, height: 56, flexShrink: 0, opacity: badge.expired ? 0.55 : 1 }} />
               <Box sx={{ minWidth: 0 }}>
                 <Typography variant="subtitle2" component="h3" sx={{ lineHeight: 1.25 }}>{badge.name}</Typography>
-                <Typography variant="caption" color="text.secondary">{badge.expired ? 'Lapsed' : badgeLine(badge)}</Typography>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>{badge.expired ? 'Lapsed' : badgeLine(badge)}</Typography>
               </Box>
             </CardActionArea>
             {badge.linkedInUrl && <AddToLinkedIn linkedInUrl={badge.linkedInUrl} issuer={badge.issuer} sx={{ px: 1.5, pb: 1.5 }} />}
@@ -30,5 +32,5 @@ export default function BadgesEarned({ badges = [] }) {
         </Box>
       ))}
     </Shelf>
-  )
+  );
 }

@@ -131,7 +131,9 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
           <Button size="small" variant="outlined" onClick={() => start(true)} disabled={busy} sx={{ justifySelf: 'start' }} data-live-zoom-told="">{ZOOM_WORDS.chatToldAction}</Button>
         </>
       )}
-      <Typography variant="caption" color="text.secondary">{words.privacy}</Typography>
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{words.privacy}</Typography>
       <Dialog open={confirm} onClose={() => setConfirm(false)} aria-labelledby="live-zoom-undo-all-title">
         <DialogTitle id="live-zoom-undo-all-title">{UI_WORDS.undoAllTitle}</DialogTitle>
         <DialogContent><DialogContentText>{UI_WORDS.undoAllBody}</DialogContentText></DialogContent>
@@ -141,5 +143,5 @@ export default function ZoomBar({ slate, canEdit, meetingUuid }) {
         </DialogActions>
       </Dialog>
     </Paper>
-  )
+  );
 }

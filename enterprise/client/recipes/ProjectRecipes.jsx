@@ -97,11 +97,15 @@ function WaitingChanges({ instance, waiting, onChanged }) {
   }
   return (
     <Box component="section" sx={{ display: 'grid', gap: 1.5, mb: 2 }} data-recipe-waiting="">
-      <Typography fontWeight={650}>Waiting for approval</Typography>
+      <Typography sx={{
+        fontWeight: 650
+      }}>Waiting for approval</Typography>
       {waiting.map((c) => (
         <Box key={c.cardId} sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5, display: 'grid', gap: 1 }}>
           <Typography variant="body2">{writePermissionText(c.kind, { repos: c.target?.repo ? [c.target.repo] : [], paths: (c.files || []).map((f) => f.path) })}</Typography>
-          {c.line && c.line !== 'outside Slatebox' && <Typography variant="body2" fontWeight={600} data-recipe-waiting-line="">{c.line}</Typography>}
+          {c.line && c.line !== 'outside Slatebox' && <Typography variant="body2" data-recipe-waiting-line="" sx={{
+            fontWeight: 600
+          }}>{c.line}</Typography>}
           {(c.files || []).length > 0 && (
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               {c.files.map((f) => <Button key={f.path} size="small" onClick={() => download(f.path, f.content)}>Download {downloadName(f.path)}</Button>)}
@@ -114,12 +118,14 @@ function WaitingChanges({ instance, waiting, onChanged }) {
                 <Button size="small" disabled={busy !== null} onClick={() => decide(c.cardId, 'decline')}>Decline</Button>
               </Box>
             )
-            : <Typography variant="caption" color="text.secondary">The person this recipe runs for approves it.</Typography>}
+            : <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>The person this recipe runs for approves it.</Typography>}
         </Box>
       ))}
       {note && <Typography role="status" variant="body2">{note}</Typography>}
     </Box>
-  )
+  );
 }
 
 const atLeast = (role, wanted) => (ROLE_RANK[role] ?? 0) >= ROLE_RANK[wanted]
@@ -144,11 +150,17 @@ function RecipeCards({ recipes, projectId, editor }) {
     <Box sx={{ display: 'grid', gap: 2 }} data-recipes-empty="">
       {groupCatalog(recipes).map((g) => (
         <Box key={g.integration ?? 'none'} component="section" sx={{ display: 'grid', gap: 1 }}>
-          <Typography component="h2" variant="subtitle1" fontWeight={700} data-recipe-vendor={g.integration ?? 'none'}>{g.integration ? <VendorName vendor={g.integration}>{INTEGRATION_WORDS[g.integration]}</VendorName> : INTEGRATION_WORDS[g.integration]}</Typography>
+          <Typography component="h2" variant="subtitle1" data-recipe-vendor={g.integration ?? 'none'} sx={{
+            fontWeight: 700
+          }}>{g.integration ? <VendorName vendor={g.integration}>{INTEGRATION_WORDS[g.integration]}</VendorName> : INTEGRATION_WORDS[g.integration]}</Typography>
           <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
             {g.recipes.map((m) => (
               <Box key={m.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, display: 'grid', gap: 1, alignContent: 'space-between' }}>
-                <Box><Typography fontWeight={700}>{m.label}</Typography><Typography variant="body2" color="text.secondary">{m.summary || outputsLine(m)}</Typography></Box>
+                <Box><Typography sx={{
+                  fontWeight: 700
+                }}>{m.label}</Typography><Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>{m.summary || outputsLine(m)}</Typography></Box>
                 {editor && <Button component={Link} to={wizardPath(m.id, { project: projectId })} size="small" variant="outlined" sx={{ justifySelf: 'start' }} data-recipe-set-up={m.id}>Set up</Button>}
               </Box>
             ))}
@@ -156,7 +168,7 @@ function RecipeCards({ recipes, projectId, editor }) {
         </Box>
       ))}
     </Box>
-  )
+  );
 }
 
 const DETAIL_TABS = [['runs', 'Runs'], ['settings', 'Settings'], ['hooks', 'Webhooks'], ['outside', 'Changes outside Slatebox']]
@@ -257,7 +269,9 @@ function CopyToProject({ instance, onClose }) {
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="recipe-copy-title">
       <DialogTitle id="recipe-copy-title">Make a copy in my project</DialogTitle>
       <DialogContent dividers sx={{ display: 'grid', gap: 1 }}>
-        <Typography variant="body2" color="text.secondary">The copy runs for you. Its picks, permissions and webhooks stay here: you pick and connect your own.</Typography>
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>The copy runs for you. Its picks, permissions and webhooks stay here: you pick and connect your own.</Typography>
         {projects === null && <CircularProgress size={20} aria-label="Finding your projects" />}
         {projects?.length === 0 && <Typography variant="body2">You edit no other project yet.</Typography>}
         {(projects || []).map((p) => <Button key={p.projectId} onClick={() => copy(p.projectId)} sx={{ justifyContent: 'flex-start' }}>{p.name}</Button>)}
@@ -265,7 +279,7 @@ function CopyToProject({ instance, onClose }) {
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Done</Button></DialogActions>
     </Dialog>
-  )
+  );
 }
 
 // Save to library, or straight to the team: who sees it (Just me, My team, Everyone reviewed).
@@ -297,12 +311,21 @@ function UpdateRecipe({ instance, newer, onClose }) {
         {item && !changes.length && <Typography variant="body2">Nothing it does changed: only its words.</Typography>}
         {changes.map((c) => (
           <Box key={c.key}>
-            <Typography variant="body2" fontWeight={700}>{c.label}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ textDecoration: 'line-through' }}>{c.before}</Typography>
+            <Typography variant="body2" sx={{
+              fontWeight: 700
+            }}>{c.label}</Typography>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                textDecoration: 'line-through'
+              }}>{c.before}</Typography>
             <Typography variant="body2">{c.after}</Typography>
           </Box>
         ))}
-        <Typography variant="caption" color="text.secondary">Your picks and permissions stay. If it now reads or posts somewhere new, it asks you again.</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>Your picks and permissions stay. If it now reads or posts somewhere new, it asks you again.</Typography>
         {note && <Typography role="status" variant="body2">{note}</Typography>}
       </DialogContent>
       <DialogActions>
@@ -310,7 +333,7 @@ function UpdateRecipe({ instance, newer, onClose }) {
         <Button variant="contained" disableElevation onClick={update} disabled={!next}>Update</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 /** The newest version of the library item a recipe came from, when it is newer than the recipe's. */
@@ -372,14 +395,29 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
       <RecipeCardLines lines={instance.card} />
       {newer && mine && <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => setSheet('update')} data-recipe-update={instance._id}>{updateLine(newer)}</Button>}
       <Typography variant="body2" data-recipe-run-status={instance.running ? 'running' : instance.state}>{runStatusLine(instance)}</Typography>
-      <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
-      {instance.companionOf && <Typography variant="caption" color="text.secondary" data-recipe-companion={instance.companionOf}>{COMPANION_LINE}</Typography>}
-      {syncsToLine(instance.repoSync) && <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }} data-recipe-syncs-to={instance._id}>{syncsToLine(instance.repoSync)}</Typography>}
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
+      {instance.companionOf && <Typography variant="caption" data-recipe-companion={instance.companionOf} sx={{
+        color: "text.secondary"
+      }}>{COMPANION_LINE}</Typography>}
+      {syncsToLine(instance.repoSync) && <Typography
+        variant="caption"
+        data-recipe-syncs-to={instance._id}
+        sx={{
+          color: "text.secondary",
+          minWidth: 0,
+          overflowWrap: 'anywhere'
+        }}>{syncsToLine(instance.repoSync)}</Typography>}
       {/* its Sync to GitHub pull request: waiting for this person to review and merge it, or merged */}
       <PullRequestCall call={recipePullRequest(instance)} id={instance._id} />
-      {creditsPaused(instance) && <Typography variant="body2" color="warning.main" data-recipe-credits-paused={instance._id}>{CREDITS_PAUSED_LINE}</Typography>}
+      {creditsPaused(instance) && <Typography variant="body2" data-recipe-credits-paused={instance._id} sx={{
+        color: "warning.main"
+      }}>{CREDITS_PAUSED_LINE}</Typography>}
       {Number.isFinite(instance.tokensThisMonth) && instance.tokensThisMonth > 0 && (
-        <Typography variant="caption" color="text.secondary">{formatTokens(instance.tokensThisMonth)} agent tokens this month</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{formatTokens(instance.tokensThisMonth)} agent tokens this month</Typography>
       )}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         {instance.state === 'draft' && canEdit && !instance.companionOf && <Button size="small" variant="contained" disableElevation onClick={() => onSetUp(instance)}>Finish setting up</Button>}
@@ -417,7 +455,7 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
       {sheet === 'save' && <SaveRecipe instance={instance} onClose={() => setSheet(null)} />}
       {sheet === 'update' && <UpdateRecipe instance={instance} newer={newer} onClose={() => setSheet(null)} />}
     </RecipeCardFrame>
-  )
+  );
 }
 
 /** project.recipes: the Recipes tab's panel. */
@@ -464,7 +502,11 @@ export default function ProjectRecipes({ projectId, project, role }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, pt: 2 }} data-project-recipes={projectId}>
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Typography color="text.secondary" sx={{ flex: '1 1 320px' }}>
+        <Typography
+          sx={{
+            color: "text.secondary",
+            flex: '1 1 320px'
+          }}>
           Recipes are agents that keep this project’s slates up to date from your tools, on a schedule or as things change. Their changes show as suggestions until you trust them.
         </Typography>
         {atLeast(role, 'manager') && instances.length > 0 && (
@@ -472,7 +514,9 @@ export default function ProjectRecipes({ projectId, project, role }) {
         )}
         {adder && <Button component={Link} to={wizardPath('pick', { project: projectId })} variant="contained" disableElevation startIcon={<AddIcon />} data-add-recipe={projectId}>Add a recipe</Button>}
       </Box>
-      {paused && <Typography role="status" color="warning.main">Every recipe in this project is paused. Nothing runs until a manager turns this off.</Typography>}
+      {paused && <Typography role="status" sx={{
+        color: "warning.main"
+      }}>Every recipe in this project is paused. Nothing runs until a manager turns this off.</Typography>}
       {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
       {!ready && <CircularProgress size={20} aria-label="Finding this project’s recipes" />}
       {ready && instances.length > 0 && (
@@ -487,5 +531,5 @@ export default function ProjectRecipes({ projectId, project, role }) {
       {open && <RecipeDetails instance={open.instance} title={shownName(open.instance)} manifest={open.instance.spec ? customManifestOf(open.instance) : byId.get(open.instance.recipeId)} initial={open.tab}
         canEdit={!phone && (open.instance.ownerId === Meteor.userId() || atLeast(role, 'manager'))} onClose={() => setOpen(null)} />}
     </Box>
-  )
+  );
 }

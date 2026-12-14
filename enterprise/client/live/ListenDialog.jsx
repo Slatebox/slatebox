@@ -59,14 +59,22 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
               {view.sources.map((s) => (
                 <Box key={s.id}>
                   <FormControlLabel value={s.id} control={<Radio />} label={s.label} />
-                  {s.id === source && s.hint && <Typography variant="caption" color="text.secondary" component="p" sx={{ ml: 4 }}>{s.hint}</Typography>}
+                  {s.id === source && s.hint && <Typography
+                    variant="caption"
+                    component="p"
+                    sx={{
+                      color: "text.secondary",
+                      ml: 4
+                    }}>{s.hint}</Typography>}
                 </Box>
               ))}
             </RadioGroup>
             {source === 'tab' && (
               <Box sx={{ ml: 4 }}>
                 <FormControlLabel control={<Checkbox checked={withMic} onChange={(e) => setWithMic(e.target.checked)} />} label={UI_WORDS.withMic} />
-                <Typography variant="caption" color="text.secondary" component="p">{UI_WORDS.withMicHint}</Typography>
+                <Typography variant="caption" component="p" sx={{
+                  color: "text.secondary"
+                }}>{UI_WORDS.withMicHint}</Typography>
               </Box>
             )}
             {source === 'zoom' && (
@@ -75,7 +83,9 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
                 {view.invite.kind === 'ready'
                   ? (
                     <>
-                      <Typography variant="body2" fontWeight="bold" data-live-zoom-panel="">{view.zoomLine.text}</Typography>
+                      <Typography variant="body2" data-live-zoom-panel="" sx={{
+                        fontWeight: "bold"
+                      }}>{view.zoomLine.text}</Typography>
                       <Typography variant="body2">{view.invite.text}</Typography>
                       {view.invite.installUrl && (
                         <Button variant="outlined" size="small" href={view.invite.installUrl} target="_blank" rel="noopener noreferrer" sx={{ justifySelf: 'start' }} data-live-zoom-install="">{ZOOM_WORDS.inviteInstall}</Button>
@@ -86,7 +96,9 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
                     <>
                       <Typography variant="body2" data-live-zoom-waiting="">{view.invite.text}</Typography>
                       <Button variant="outlined" size="small" onClick={() => setSource(view.invite.fallback.source)} sx={{ justifySelf: 'start' }} data-live-zoom-fallback="">{view.invite.fallback.label}</Button>
-                      <Typography variant="caption" color="text.secondary">{view.invite.fallback.hint}</Typography>
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>{view.invite.fallback.hint}</Typography>
                     </>
                   )}
               </Box>
@@ -97,11 +109,17 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
         )}
         {!huddle && source !== 'zoom' && (
           <TextField label={UI_WORDS.meetingLink} value={meetingLink} onChange={(e) => setMeetingLink(e.target.value)} size="small"
-            helperText={view.linkProblem || UI_WORDS.meetingLinkHint} error={Boolean(view.linkProblem)} inputProps={{ maxLength: 500, inputMode: 'url' }} />
+            helperText={view.linkProblem || UI_WORDS.meetingLinkHint} error={Boolean(view.linkProblem)} slotProps={{
+            htmlInput: { maxLength: 500, inputMode: 'url' }
+          }} />
         )}
         {source !== 'zoom' || huddle ? <TellTheRoom text={notice} told={Boolean(toldAt)} onTold={setToldAt} /> : null}
-        {minutes && <Typography variant="caption" color="text.secondary">{minutes}</Typography>}
-        <Typography variant="caption" color="text.secondary">{words.privacy}</Typography>
+        {minutes && <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{minutes}</Typography>}
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{words.privacy}</Typography>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{UI_WORDS.cancel}</Button>
@@ -111,7 +129,14 @@ export default function ListenDialog({ open, onClose, onStart, shareId, status, 
           </Button>
         )}
       </DialogActions>
-      {view.hint && (source !== 'zoom' || huddle) && <Typography id="live-start-hint" variant="caption" sx={{ px: 3, pb: 2 }} color="text.secondary">{view.hint}</Typography>}
+      {view.hint && (source !== 'zoom' || huddle) && <Typography
+        id="live-start-hint"
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          px: 3,
+          pb: 2
+        }}>{view.hint}</Typography>}
     </Dialog>
-  )
+  );
 }

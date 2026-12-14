@@ -25,7 +25,7 @@ import Tooltip from '@mui/material/Tooltip'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import CloseIcon from '@mui/icons-material/Close'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import SearchIcon from '@mui/icons-material/Search'
@@ -293,13 +293,15 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
       anchor={phone ? 'bottom' : 'right'}
       open={open}
       onClose={onClose}
-      PaperProps={{
-        'data-shape-maker': '',
-        role: 'dialog',
-        'aria-labelledby': 'shape-maker-title',
-        sx: phone
-          ? { width: '100%', maxHeight: '88dvh', borderTopLeftRadius: 16, borderTopRightRadius: 16, boxSizing: 'border-box', overflow: 'hidden', display: 'flex', flexDirection: 'column' }
-          : { width: 'min(400px, 100vw)', maxWidth: '100vw', height: '100dvh', boxSizing: 'border-box', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
+      slotProps={{
+        paper: {
+          'data-shape-maker': '',
+          role: 'dialog',
+          'aria-labelledby': 'shape-maker-title',
+          sx: phone
+            ? { width: '100%', maxHeight: '88dvh', borderTopLeftRadius: 16, borderTopRightRadius: 16, boxSizing: 'border-box', overflow: 'hidden', display: 'flex', flexDirection: 'column' }
+            : { width: 'min(400px, 100vw)', maxWidth: '100vw', height: '100dvh', boxSizing: 'border-box', overflow: 'hidden', display: 'flex', flexDirection: 'column' },
+        }
       }}
     >
       {phone && <Box aria-hidden sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: 'divider', mx: 'auto', mt: 1 }} />}
@@ -345,17 +347,22 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
               value={words}
               onChange={(e) => setWords(e.target.value)}
               onKeyDown={focusFirstResult}
-              inputProps={{ maxLength: 100, 'aria-controls': 'shape-maker-results', style: { fontSize: 16 } }}
-              InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
-            />
+              slotProps={{
+                input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> },
+                htmlInput: { maxLength: 100, 'aria-controls': 'shape-maker-results', style: { fontSize: 16 } }
+              }} />
           </Box>
-          <Typography id="shape-maker-icons" variant="body2" color="text.secondary">
+          <Typography id="shape-maker-icons" variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Pick an icon to put it on {where}.
           </Typography>
           {problem && <Typography variant="body2" color="error" role="alert">{problem}</Typography>}
           <Box id="shape-maker-results" ref={results} aria-live="polite" aria-busy={searchState === 'loading'}>
             {searchState === 'idle' && (
-              <Typography variant="body2" color="text.secondary">Type a word or two to see icons.</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>Type a word or two to see icons.</Typography>
             )}
             {searchState === 'loading' && (
               <Box sx={gridSx} aria-label="Searching icons">
@@ -369,7 +376,9 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
               </Box>
             )}
             {searchState === 'done' && search.icons.length === 0 && (
-              <Typography variant="body2" color="text.secondary">No icons for “{search.q}”. Try other words, or create one with AI below.</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>No icons for “{search.q}”. Try other words, or create one with AI below.</Typography>
             )}
             {searchState === 'done' && search.icons.length > 0 && (
               <>
@@ -378,7 +387,13 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
                     <Tile key={icon.iconId ?? icon.id} tileId={`icon-${String(icon.iconId ?? icon.id).replace(/[^\w-]/g, '-')}`} shape={icon} onPick={(s) => pick(s, { icon: true })} fill={fill} stroke={stroke} busy={applying} title={icon.credit?.text} caption={phone ? creditLine(icon) : undefined} named={!phone} />
                   ))}
                 </Box>
-                <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+                <Typography
+                  variant="caption"
+                  component="p"
+                  sx={{
+                    color: "text.secondary",
+                    mt: 1
+                  }}>
                   <Link href={search.credit?.url || 'https://thenounproject.com'} target="_blank" rel="noopener noreferrer" color="inherit">
                     {search.credit?.text || 'Icons from Noun Project'}
                   </Link>
@@ -402,7 +417,9 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
           >
             Create a custom shape with AI
           </Button>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {hasWords ? `Draws one shape of “${words.trim()}”.` : 'Type what you want above.'} Counted like your other AI use.
           </Typography>
           {drawing.problem && <Typography variant="body2" color="error" role="alert">{drawing.problem}</Typography>}
@@ -432,7 +449,9 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
                 {hasTeam && <Tab value="team" label="Team" sx={{ minHeight: 40, textTransform: 'none' }} />}
               </Tabs>
               {library.length === 0 ? (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {tab === 'team' ? 'Shapes shared with your team show here.' : 'Icons and shapes you use are kept here.'}
                 </Typography>
               ) : (
@@ -472,5 +491,5 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
         )}
       </Box>
     </Drawer>
-  )
+  );
 }

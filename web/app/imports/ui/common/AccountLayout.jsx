@@ -146,10 +146,15 @@ export function AccountActions({ children = null, sx = NO_SX }) {
 export function FinePrint({ children = null, sx = NO_SX, ...props }) {
   return (
     // eslint-disable-next-line react/jsx-props-no-spreading
-    <Typography variant="body2" color="text.secondary" sx={sx} {...props}>
+    <Typography
+      variant="body2"
+      {...props}
+      sx={[{
+        color: "text.secondary"
+      }, ...(Array.isArray(sx) ? sx : [sx]), props.sx]}>
       {children}
     </Typography>
-  )
+  );
 }
 
 // Detail grouped with the copy above it: a quiet tinted panel.

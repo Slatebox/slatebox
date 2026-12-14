@@ -68,7 +68,9 @@ function FactRow({ row, shareId, canEdit, onSaved }) {
         <Typography component="span" variant="body2" sx={{ flex: '1 1 160px' }}>{row.text}</Typography>
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, flexWrap: 'wrap' }}>
-        <Typography component="span" variant="caption" color="text.secondary" data-fact-source="">
+        <Typography component="span" variant="caption" data-fact-source="" sx={{
+          color: "text.secondary"
+        }}>
           {row.source?.href ? <Link href={row.source.href} target="_blank" rel="noopener noreferrer nofollow">{row.source.title}</Link> : row.source?.title || ''}
         </Typography>
         {row.flagged && <Chip size="small" color="warning" label={row.flag} data-fact-flag="" />}
@@ -76,9 +78,15 @@ function FactRow({ row, shareId, canEdit, onSaved }) {
       </Box>
       {editing && (
         <Box sx={{ display: 'grid', gap: 1, mt: 1 }}>
-          <TextField size="small" label={FACTS_WORDS.number} value={draft.display ?? ''} onChange={(e) => setDraft({ ...draft, display: e.target.value })} inputProps={{ maxLength: 80, 'data-fact-input': 'display' }} />
-          <TextField size="small" label={FACTS_WORDS.sourceUrl} value={draft.sourceUrl ?? ''} onChange={(e) => setDraft({ ...draft, sourceUrl: e.target.value })} inputProps={{ maxLength: 500, 'data-fact-input': 'url' }} />
-          <TextField size="small" label={FACTS_WORDS.sourceTitle} value={draft.sourceTitle ?? ''} onChange={(e) => setDraft({ ...draft, sourceTitle: e.target.value })} inputProps={{ maxLength: 160, 'data-fact-input': 'title' }} />
+          <TextField size="small" label={FACTS_WORDS.number} value={draft.display ?? ''} onChange={(e) => setDraft({ ...draft, display: e.target.value })} slotProps={{
+            htmlInput: { maxLength: 80, 'data-fact-input': 'display' }
+          }} />
+          <TextField size="small" label={FACTS_WORDS.sourceUrl} value={draft.sourceUrl ?? ''} onChange={(e) => setDraft({ ...draft, sourceUrl: e.target.value })} slotProps={{
+            htmlInput: { maxLength: 500, 'data-fact-input': 'url' }
+          }} />
+          <TextField size="small" label={FACTS_WORDS.sourceTitle} value={draft.sourceTitle ?? ''} onChange={(e) => setDraft({ ...draft, sourceTitle: e.target.value })} slotProps={{
+            htmlInput: { maxLength: 160, 'data-fact-input': 'title' }
+          }} />
           {error && <Alert severity="warning">{error}</Alert>}
           <Box sx={{ display: 'flex', gap: 1 }}>
             <Button size="small" variant="contained" onClick={save} disabled={busy} data-fact-save="">{FACTS_WORDS.save}</Button>
@@ -87,7 +95,7 @@ function FactRow({ row, shareId, canEdit, onSaved }) {
         </Box>
       )}
     </Box>
-  )
+  );
 }
 
 /**
@@ -125,25 +133,40 @@ export default function FactsPanel({ open, onClose, shareId, canEdit = false, ve
 
   return (
     <Drawer anchor="right" open={open} onClose={onClose} variant="persistent"
-      PaperProps={{ sx: { width: { xs: '100%', sm: 380 }, p: 2, pt: 1.5 }, 'data-facts-panel': '', role: 'complementary', 'aria-labelledby': 'facts-panel-heading' }}>
+      slotProps={{
+        paper: { sx: { width: { xs: '100%', sm: 380 }, p: 2, pt: 1.5 }, 'data-facts-panel': '', role: 'complementary', 'aria-labelledby': 'facts-panel-heading' }
+      }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Typography id="facts-panel-heading" variant="subtitle1" component="h2" sx={{ fontWeight: 700, flex: 1 }}>{FACTS_WORDS.heading}</Typography>
         <IconButton onClick={onClose} aria-label={FACTS_WORDS.close} size="small"><CloseIcon fontSize="small" /></IconButton>
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{FACTS_WORDS.note}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>{FACTS_WORDS.note}</Typography>
       {error && <Alert severity="warning" sx={{ mb: 1 }}>{error}</Alert>}
-      {rows && <Typography variant="caption" color="text.secondary" data-facts-count="">{rows.length ? countLine(rows) : FACTS_WORDS.empty}</Typography>}
+      {rows && <Typography variant="caption" data-facts-count="" sx={{
+        color: "text.secondary"
+      }}>{rows.length ? countLine(rows) : FACTS_WORDS.empty}</Typography>}
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, overflowY: 'auto', flex: 1 }}>
         {(rows || []).map((row) => <FactRow key={row.id} row={row} shareId={shareId} canEdit={canEdit} onSaved={reload} />)}
       </Box>
       {canEdit && rows?.length > 0 && (
         <Box sx={{ pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
           <Button variant="outlined" size="small" onClick={askRelayout} disabled={relayout === 'busy'} data-facts-relayout="">{FACTS_WORDS.relayout}</Button>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>
+          <Typography
+            variant="caption"
+            component="p"
+            sx={{
+              color: "text.secondary",
+              mt: 0.75
+            }}>
             {({ done: FACTS_WORDS.relayoutDone, failed: FACTS_WORDS.relayoutFailed, busy: FACTS_WORDS.relayoutNote })[relayout] || relayout || FACTS_WORDS.relayoutNote}
           </Typography>
         </Box>
       )}
     </Drawer>
-  )
+  );
 }

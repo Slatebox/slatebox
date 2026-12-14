@@ -36,18 +36,26 @@ export default function MyLearning({ grid }) {
           <Box key={c.itemId} component={Link} to={`/library/${c.slug}/play`} data-learning-enrollment={c.slug}
             sx={{ display: 'grid', gap: 0.75, p: 2, border: 1, borderColor: 'divider', borderRadius: 2, color: 'text.primary', textDecoration: 'none',
               '&:hover': { borderColor: 'primary.main' }, '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main' } }}>
-            <Typography fontWeight={700} noWrap>{c.title}</Typography>
+            <Typography noWrap sx={{
+              fontWeight: 700
+            }}>{c.title}</Typography>
             <LinearProgress variant="determinate" value={c.percent} aria-label={`${c.percent}% done`} sx={{ height: 6, borderRadius: 3 }} />
-            <Typography variant="caption" color="text.secondary">{c.complete ? 'Finished · review your answers' : [`${c.done} of ${c.required} steps done`, c.place?.text, 'Continue'].filter(Boolean).join(' · ')}</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{c.complete ? 'Finished · review your answers' : [`${c.done} of ${c.required} steps done`, c.place?.text, 'Continue'].filter(Boolean).join(' · ')}</Typography>
           </Box>
         ))}
         {courses.map((c) => (
           <Box key={c.projectId} component={Link} to={`/projects/${c.projectId}?tab=course`} data-learning-card={c.projectId}
             sx={{ display: 'grid', gap: 0.75, p: 2, border: 1, borderColor: 'divider', borderRadius: 2, color: 'text.primary', textDecoration: 'none',
               '&:hover': { borderColor: 'primary.main' }, '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main' } }}>
-            <Typography fontWeight={700} noWrap>{c.title}</Typography>
+            <Typography noWrap sx={{
+              fontWeight: 700
+            }}>{c.title}</Typography>
             <LinearProgress variant="determinate" value={c.percent} aria-label={`${c.percent}% done`} sx={{ height: 6, borderRadius: 3 }} />
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {[c.complete ? 'Finished' : `${c.done} of ${c.required} steps done`, c.minutesText].filter(Boolean).join(' · ')}
             </Typography>
           </Box>
@@ -58,7 +66,9 @@ export default function MyLearning({ grid }) {
           {[...byCourse.values()].map((cert) => (
             <Box component="li" key={cert.certificateId} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <Box aria-hidden="true" sx={{ width: 14, height: 14, borderRadius: '50%', bgcolor: cert.badge?.color || 'primary.main', flex: 'none' }} />
-              <Typography fontWeight={600}>{cert.badge?.name || cert.course.title}</Typography>
+              <Typography sx={{
+                fontWeight: 600
+              }}>{cert.badge?.name || cert.course.title}</Typography>
               <Typography variant="body2" color={cert.expired ? 'warning.main' : 'text.secondary'}>
                 {cert.expired ? `Lapsed ${day(cert.expiresAt)}: take the course again to renew it` : cert.expiresAt ? `Lapses ${day(cert.expiresAt)}` : `Earned ${day(cert.issuedAt)}`}
               </Typography>
@@ -68,5 +78,5 @@ export default function MyLearning({ grid }) {
         </Box>
       )}
     </Box>
-  )
+  );
 }

@@ -175,34 +175,42 @@ export default function TeammateNudge() {
   const copy = teammateCopy(why, agentMade)
   const words = result?.state === 'copied' ? TEAMMATE_COPY.copied : result?.state === 'sent' ? TEAMMATE_COPY.sent
     : result?.state === 'manual' ? TEAMMATE_COPY.selectToCopy : result?.state === 'failed' ? TEAMMATE_COPY.failed : copy.body
-  return <CornerDockItem order={DOCK_ORDER.teammate} growth="teammate" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
-  <Paper elevation={4} role="region" aria-label={copy.title} data-teammate-nudge={result?.state || ''} data-teammate-why={why || ''}
-    sx={{ width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
-    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-      <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{copy.title}</Typography>
-      <IconButton size="small" aria-label="Close" onClick={dismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
-    </Box>
-    <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }} role={result ? 'status' : undefined}>{words}</Typography>
-    {result?.state === 'manual' && result.url && <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-      <Box component="input" ref={field} aria-label="Edit link" readOnly value={result.url} onFocus={e => e.target.select()}
-        sx={{ flex: 1, minWidth: 0, color: 'text.primary', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', fontSize: 13, p: .75 }} />
-      <Button size="small" variant="contained" sx={{ textTransform: 'none' }} data-teammate-nudge-copy-again=""
-        onClick={() => copyNow(result.url).then(() => field.current?.select())}>Copy</Button>
-    </Box>}
-    <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
-      {!result && <>
-        <Button size="small" variant="contained" disabled={busy} data-teammate-nudge-copy="" sx={{ textTransform: 'none' }}
-          onClick={() => press(false)}>{TEAMMATE_COPY.copy}</Button>
-        {canSendLink() && <Button size="small" variant="outlined" disabled={busy} data-teammate-nudge-send="" sx={{ textTransform: 'none' }}
-          onClick={() => press(true)}>{SEND_LABEL}</Button>}
-        <Button size="small" disabled={busy} data-teammate-nudge-later="" sx={{ textTransform: 'none' }} onClick={dismiss}>{TEAMMATE_COPY.later}</Button>
-      </>}
-      {result && <>
-        <Button size="small" data-teammate-nudge-settings="" sx={{ textTransform: 'none' }}
-          onClick={() => { dismiss(); openShare(true) }}>{TEAMMATE_COPY.settings}</Button>
-        <Button size="small" sx={{ textTransform: 'none' }} onClick={dismiss}>Done</Button>
-      </>}
-    </Box>
-  </Paper>
-  </CornerDockItem>
+  return (
+    <CornerDockItem order={DOCK_ORDER.teammate} growth="teammate" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+    <Paper elevation={4} role="region" aria-label={copy.title} data-teammate-nudge={result?.state || ''} data-teammate-why={why || ''}
+      sx={{ width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
+      <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+        <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{copy.title}</Typography>
+        <IconButton size="small" aria-label="Close" onClick={dismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>
+      </Box>
+      <Typography
+        variant="body2"
+        role={result ? 'status' : undefined}
+        sx={{
+          color: "text.secondary",
+          mt: .5
+        }}>{words}</Typography>
+      {result?.state === 'manual' && result.url && <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+        <Box component="input" ref={field} aria-label="Edit link" readOnly value={result.url} onFocus={e => e.target.select()}
+          sx={{ flex: 1, minWidth: 0, color: 'text.primary', bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', fontSize: 13, p: .75 }} />
+        <Button size="small" variant="contained" sx={{ textTransform: 'none' }} data-teammate-nudge-copy-again=""
+          onClick={() => copyNow(result.url).then(() => field.current?.select())}>Copy</Button>
+      </Box>}
+      <Box sx={{ display: 'flex', gap: 1, mt: 1.5, flexWrap: 'wrap' }}>
+        {!result && <>
+          <Button size="small" variant="contained" disabled={busy} data-teammate-nudge-copy="" sx={{ textTransform: 'none' }}
+            onClick={() => press(false)}>{TEAMMATE_COPY.copy}</Button>
+          {canSendLink() && <Button size="small" variant="outlined" disabled={busy} data-teammate-nudge-send="" sx={{ textTransform: 'none' }}
+            onClick={() => press(true)}>{SEND_LABEL}</Button>}
+          <Button size="small" disabled={busy} data-teammate-nudge-later="" sx={{ textTransform: 'none' }} onClick={dismiss}>{TEAMMATE_COPY.later}</Button>
+        </>}
+        {result && <>
+          <Button size="small" data-teammate-nudge-settings="" sx={{ textTransform: 'none' }}
+            onClick={() => { dismiss(); openShare(true) }}>{TEAMMATE_COPY.settings}</Button>
+          <Button size="small" sx={{ textTransform: 'none' }} onClick={dismiss}>Done</Button>
+        </>}
+      </Box>
+    </Paper>
+    </CornerDockItem>
+  );
 }

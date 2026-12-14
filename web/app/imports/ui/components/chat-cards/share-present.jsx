@@ -39,16 +39,20 @@ function RolePicker({ value, onChange, disabled }) {
 function RoomCode({ code, link }) {
   const qr = useMemo(() => (link ? qrSvg(link) : null), [link])
   if (!code && !qr) return null
-  return <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }} data-chat-card-room-code="">
-    {qr && <Box component="svg" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="QR code to join from a phone"
-      sx={{ width: 112, height: 112, background: '#fff', borderRadius: 1, border: '1px solid', borderColor: 'divider', shapeRendering: 'crispEdges', flex: 'none' }}>
-      <path d={qr.path} fill="#000" />
-    </Box>}
-    {code && <Box>
-      <Typography variant="caption" color="text.secondary">Or type the code</Typography>
-      <Typography sx={{ fontSize: 26, fontWeight: 700, letterSpacing: 2, fontFamily: 'monospace' }}>{code}</Typography>
-    </Box>}
-  </Box>
+  return (
+    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }} data-chat-card-room-code="">
+      {qr && <Box component="svg" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="QR code to join from a phone"
+        sx={{ width: 112, height: 112, background: '#fff', borderRadius: 1, border: '1px solid', borderColor: 'divider', shapeRendering: 'crispEdges', flex: 'none' }}>
+        <path d={qr.path} fill="#000" />
+      </Box>}
+      {code && <Box>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>Or type the code</Typography>
+        <Typography sx={{ fontSize: 26, fontWeight: 700, letterSpacing: 2, fontFamily: 'monospace' }}>{code}</Typography>
+      </Box>}
+    </Box>
+  );
 }
 
 // The quality bar's coaching on a presentation (presentation-quality.mjs): each idea a question with Keep and Discard.
@@ -71,33 +75,45 @@ function Coaching({ items, busy, onPress }) {
 export function ChatActionCardView({ card, values, setValues, busy, onPress, slots = {} }) {
   const kind = card.kind
   const set = (patch) => setValues({ ...values, ...patch })
-  return <Paper variant="outlined" sx={CARD_SX} data-chat-card={kind} data-chat-card-intent={card.intent} data-chat-card-done={card.done ? '' : undefined}>
-    <Typography variant="subtitle2" component="h3">{card.title}</Typography>
-    {card.words && <Typography variant="body2" color={card.confirming ? 'text.primary' : 'text.secondary'} sx={{ wordBreak: 'break-word' }}>{card.words}</Typography>}
-    {!card.done && !card.confirming && kind === 'share' && card.fields?.email !== undefined && <TextField size="small" label="Email" value={values.email ?? ''}
-      onChange={(e) => set({ email: e.target.value })} disabled={busy} inputProps={{ 'data-chat-card-email': '' }} />}
-    {!card.done && !card.confirming && kind === 'share' && card.fields?.role && !card.data?.link && <RolePicker value={values.role} onChange={(role) => set({ role })} disabled={busy} />}
-    {!card.done && !card.confirming && kind === 'share' && card.data?.protect && <>
-      <TextField size="small" type="password" label="Password (8 or more characters)" value={values.password ?? ''} onChange={(e) => set({ password: e.target.value })} disabled={busy}
-        slotProps={{ htmlInput: secretInputAttrs('link guard') }} />
-      <TextField size="small" type="date" label="Stops working on" InputLabelProps={{ shrink: true }} value={values.expiresAt ?? ''} onChange={(e) => set({ expiresAt: e.target.value })} disabled={busy} />
-    </>}
-    {kind === 'present' && card.data?.steps?.length > 0 && <Box component="ol" sx={{ m: 0, pl: 2.5, typography: 'body2' }} aria-label="Steps" data-chat-card-steps="">
-      {card.data.steps.map((caption, i) => <li key={i}>{caption}</li>)}
-    </Box>}
-    {kind === 'present' && card.data?.coaching?.length > 0 && <Coaching items={card.data.coaching} busy={busy} onPress={onPress} />}
-    {kind === 'room' && !card.done && <RoomCode code={card.data?.code} link={card.data?.link} />}
-    {kind === 'roomAsk' && card.fields && !card.data?.askId && !card.done && <>
-      <TextField size="small" label="Question" value={values.question ?? ''} onChange={(e) => set({ question: e.target.value })} disabled={busy} inputProps={{ 'data-chat-card-question': '' }} />
-      <ToggleButtonGroup size="small" exclusive value={values.kind} disabled={busy} aria-label="Kind of question" onChange={(_e, next) => next && set({ kind: next })}>
-        {Object.entries(ROOM_ASK_KINDS).map(([id, label]) => <ToggleButton key={id} value={id}>{label}</ToggleButton>)}
-      </ToggleButtonGroup>
-      {values.kind === 'poll' && <Typography variant="caption" color="text.secondary">Choices: {(values.options || []).join(', ')}</Typography>}
-    </>}
-    {kind === 'place' && !card.done && (slots.place || <Typography variant="body2" color="text.secondary">Connect Gamma or Google on Integrations to make one from here.</Typography>)}
-    {card.error && <Typography variant="body2" color="error" role="alert">{card.error}</Typography>}
-    <Buttons card={card} busy={busy} onPress={onPress} />
-  </Paper>
+  return (
+    <Paper variant="outlined" sx={CARD_SX} data-chat-card={kind} data-chat-card-intent={card.intent} data-chat-card-done={card.done ? '' : undefined}>
+      <Typography variant="subtitle2" component="h3">{card.title}</Typography>
+      {card.words && <Typography variant="body2" color={card.confirming ? 'text.primary' : 'text.secondary'} sx={{ wordBreak: 'break-word' }}>{card.words}</Typography>}
+      {!card.done && !card.confirming && kind === 'share' && card.fields?.email !== undefined && <TextField size="small" label="Email" value={values.email ?? ''}
+        onChange={(e) => set({ email: e.target.value })} disabled={busy} slotProps={{
+        htmlInput: { 'data-chat-card-email': '' }
+      }} />}
+      {!card.done && !card.confirming && kind === 'share' && card.fields?.role && !card.data?.link && <RolePicker value={values.role} onChange={(role) => set({ role })} disabled={busy} />}
+      {!card.done && !card.confirming && kind === 'share' && card.data?.protect && <>
+        <TextField size="small" type="password" label="Password (8 or more characters)" value={values.password ?? ''} onChange={(e) => set({ password: e.target.value })} disabled={busy}
+          slotProps={{ htmlInput: secretInputAttrs('link guard') }} />
+        <TextField size="small" type="date" label="Stops working on" value={values.expiresAt ?? ''} onChange={(e) => set({ expiresAt: e.target.value })} disabled={busy} slotProps={{
+          inputLabel: { shrink: true }
+        }} />
+      </>}
+      {kind === 'present' && card.data?.steps?.length > 0 && <Box component="ol" sx={{ m: 0, pl: 2.5, typography: 'body2' }} aria-label="Steps" data-chat-card-steps="">
+        {card.data.steps.map((caption, i) => <li key={i}>{caption}</li>)}
+      </Box>}
+      {kind === 'present' && card.data?.coaching?.length > 0 && <Coaching items={card.data.coaching} busy={busy} onPress={onPress} />}
+      {kind === 'room' && !card.done && <RoomCode code={card.data?.code} link={card.data?.link} />}
+      {kind === 'roomAsk' && card.fields && !card.data?.askId && !card.done && <>
+        <TextField size="small" label="Question" value={values.question ?? ''} onChange={(e) => set({ question: e.target.value })} disabled={busy} slotProps={{
+          htmlInput: { 'data-chat-card-question': '' }
+        }} />
+        <ToggleButtonGroup size="small" exclusive value={values.kind} disabled={busy} aria-label="Kind of question" onChange={(_e, next) => next && set({ kind: next })}>
+          {Object.entries(ROOM_ASK_KINDS).map(([id, label]) => <ToggleButton key={id} value={id}>{label}</ToggleButton>)}
+        </ToggleButtonGroup>
+        {values.kind === 'poll' && <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>Choices: {(values.options || []).join(', ')}</Typography>}
+      </>}
+      {kind === 'place' && !card.done && (slots.place || <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Connect Gamma or Google on Integrations to make one from here.</Typography>)}
+      {card.error && <Typography variant="body2" color="error" role="alert">{card.error}</Typography>}
+      <Buttons card={card} busy={busy} onPress={onPress} />
+    </Paper>
+  );
 }
 
 /**

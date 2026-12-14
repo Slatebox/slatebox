@@ -34,13 +34,15 @@ export default function ChoiceGroup({ label, value, onChange, options, columns, 
             <Radio
               value={String(o.value)}
               disabled={off}
-              inputProps={{ 'aria-describedby': o.describedBy || undefined, 'aria-label': o.ariaLabel || undefined }}
               sx={{ position: 'absolute', opacity: 0, width: 1, height: 1, p: 0, m: 0, pointerEvents: 'none' }}
+              slotProps={{
+                input: { 'aria-describedby': o.describedBy || undefined, 'aria-label': o.ariaLabel || undefined }
+              }}
             />
             {o.render}
           </Box>
-        )
+        );
       })}
     </RadioGroup>
-  )
+  );
 }

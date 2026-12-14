@@ -23,7 +23,7 @@ async function accessTo(shareId, userId) {
   if (!privateSlate(slate)) return null
   // Who may see the room and who may move in it: the slate's own rule (common/slate-access.js), so a
   // read-only archive (last term's class) takes no moves and a project's editors move as on the canvas.
-  if (!await canReadSlate(userId, slate)) return null
+  if (!(await canReadSlate(userId, slate))) return null
   const owner = slate.userId === userId
   const sameTeam = Boolean(slate.orgId && user.orgId === slate.orgId)
   return { room, slate, owner, sameTeam, edit: await canEditSlate(userId, slate) }

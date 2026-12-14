@@ -11,7 +11,7 @@ import { useTheme } from '@mui/material/styles'
 import { useNavigate, useParams } from '../router'
 import Container from '@mui/material/Container'
 import CircularProgress from '@mui/material/CircularProgress'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import CONSTANTS from '../../api/common/constants'
 import promisify from '../../api/client/promisify'
 import { logoutQuietly } from '../../api/client/signOut'
@@ -104,13 +104,14 @@ export default function LoginLink() {
         </Typography>
         <Grid
           container
-          alignItems="center"
-          justifyContent="center"
           className={classes.form}
-        >
+          sx={{
+            alignItems: "center",
+            justifyContent: "center"
+          }}>
           <CircularProgress color="secondary" />
         </Grid>
       </div>
     </Container>
-  )
+  );
 }

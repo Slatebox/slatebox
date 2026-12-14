@@ -67,7 +67,7 @@ Meteor.publish('joinedSlates.rows', async function (revision) {
     }, { fields: { _id: 1 } })
     // Older installations used a separate document ID for the same kind of link.
     // Use the canvas resolver so the dashboard sees exactly what that URL permits.
-    const access = grant && await getSlatesForUser({ shareId: accessKey }, user)
+    const access = grant && (await getSlatesForUser({ shareId: accessKey }, user))
     if (stopped || versions.get(id) !== version) return
     const board = access?.slateBase
     if (board?._id === id && board.userId !== user._id && access.accessLevel) {

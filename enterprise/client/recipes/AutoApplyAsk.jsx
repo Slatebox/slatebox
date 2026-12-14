@@ -60,7 +60,9 @@ export default function AutoApplyAsk({ slate, canEdit }) {
       <DialogTitle id="auto-apply-title">{words.title}</DialogTitle>
       <DialogContent sx={{ display: 'grid', gap: 1 }}>
         <Typography variant="body2">{words.body}</Typography>
-        <Typography variant="caption" color="text.secondary">{words.after}</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{words.after}</Typography>
         {note && <Typography role="alert" color="error" variant="body2">{note}</Typography>}
       </DialogContent>
       <DialogActions>
@@ -68,5 +70,5 @@ export default function AutoApplyAsk({ slate, canEdit }) {
         <Button variant="contained" disableElevation autoFocus onClick={() => answer(true)} disabled={busy} data-recipe-auto-yes="">Yes</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

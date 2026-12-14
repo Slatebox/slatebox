@@ -53,10 +53,12 @@ function Badge({ result = null }) {
       <Icon fontSize="small" aria-hidden sx={{ mt: '2px', color: tones[badge.tone] || 'text.secondary' }} />
       <Box>
         <Typography variant="body2" sx={{ fontWeight: 650 }}>{badge.text}</Typography>
-        {badge.detail && <Typography variant="body2" color="text.secondary">{badge.detail}</Typography>}
+        {badge.detail && <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{badge.detail}</Typography>}
       </Box>
     </Box>
-  )
+  );
 }
 
 export default function ActivityLog({ team }) {
@@ -147,7 +149,9 @@ export default function ActivityLog({ team }) {
       <Box sx={(theme) => ({ ...card(theme), display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', justifyContent: 'space-between' })}>
         <Box sx={{ display: 'grid', gap: 0.5 }}>
           <Badge result={chain} />
-          {chain && <Typography variant="body2" color="text.secondary">{keptFor({ cloud, keptDays: chain.keptDays })}</Typography>}
+          {chain && <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{keptFor({ cloud, keptDays: chain.keptDays })}</Typography>}
         </Box>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button variant="outlined" startIcon={<FileDownloadOutlined />} disabled={Boolean(exporting) || Boolean(gate)} onClick={() => exportAs('csv')} data-audit-export="csv">
@@ -217,15 +221,23 @@ export default function ActivityLog({ team }) {
           </tbody>
         </Box>
         {!loading && !rows.length && !error && (
-          <Typography variant="body2" color="text.secondary" sx={{ p: 2.5 }} data-audit-empty="">
+          <Typography
+            variant="body2"
+            data-audit-empty=""
+            sx={{
+              color: "text.secondary",
+              p: 2.5
+            }}>
             {filtered || filters.slate ? 'Nothing matches these filters.' : 'Nothing has happened here yet. What people do on these slates shows up here.'}
           </Typography>
         )}
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
         {next !== null && <Button variant="outlined" disabled={loading} onClick={() => load(next)}>Show older</Button>}
-        {loading && <Typography variant="body2" color="text.secondary">Loading…</Typography>}
+        {loading && <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>Loading…</Typography>}
       </Box>
     </Box>
-  )
+  );
 }

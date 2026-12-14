@@ -71,7 +71,9 @@ export default function ClassJoin() {
       {link.kind === 'card' && busy && <Typography role="status">Signing you in…</Typography>}
       {!found && link.kind !== 'card' && (
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <TextField label="Class code" value={code} onChange={(e) => setCode(e.target.value)} size="small" inputProps={{ autoCapitalize: 'characters' }} />
+          <TextField label="Class code" value={code} onChange={(e) => setCode(e.target.value)} size="small" slotProps={{
+            htmlInput: { autoCapitalize: 'characters' }
+          }} />
           <Button variant="contained" onClick={() => look(code)} disabled={!code.trim()}>Next</Button>
         </Box>
       )}
@@ -80,12 +82,14 @@ export default function ClassJoin() {
         <>
           <Typography sx={{ mb: 1 }}>Pick your name.</Typography>
           {found.names.map((n) => <Button key={n.studentId} variant="outlined" fullWidth sx={{ mb: 1, justifyContent: 'flex-start' }} disabled={busy} onClick={() => pick(n.studentId)}>{n.name}</Button>)}
-          {found.names.length === 0 && <Typography color="text.secondary">Everyone has joined. If your name is missing, ask your teacher.</Typography>}
+          {found.names.length === 0 && <Typography sx={{
+            color: "text.secondary"
+          }}>Everyone has joined. If your name is missing, ask your teacher.</Typography>}
         </>
       )}
       {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
     </Box>
-  )
+  );
 }
 
 /** The end of a Clever or ClassLink sign-in: the one-time ticket, for this tab (or this launch). */

@@ -144,7 +144,13 @@ export default function MicrosoftImport({ onImport, busy = false }) {
     onImport('microsoft.importFile', { link: link.trim() })
   }
   const approve = status.adminConsentUrl && (
-    <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
+    <Typography
+      variant="caption"
+      component="p"
+      sx={{
+        color: "text.secondary",
+        mt: 1
+      }}>
       Microsoft 365 admin? <Link href={status.adminConsentUrl} target="_blank" rel="noopener noreferrer" data-microsoft-admin-consent="">Approve Slatebox for your organization</Link> once, so people can connect without asking.
     </Typography>
   )
@@ -154,7 +160,12 @@ export default function MicrosoftImport({ onImport, busy = false }) {
       <Typography variant="subtitle2" component="h3">Import from SharePoint or OneDrive</Typography>
       {!status.connected ? (
         <>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 1
+            }}>
             {status.status === 'needs_sign_in'
               ? 'Microsoft needs you to connect again.'
               : 'Connect your work Microsoft account once, then pick a Visio, draw.io or other diagram file. Microsoft asks to let Slatebox read files you can open; Slatebox reads only the files you pick here. Anyone who can see the slate sees what is drawn, even without access to the file.'}
@@ -172,7 +183,9 @@ export default function MicrosoftImport({ onImport, busy = false }) {
             </ToggleButtonGroup>
             {where !== 'recent' && (
               <>
-                <TextField size="small" label={where === 'sites' ? 'Find a site' : 'Find a file'} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') search() }} sx={{ minWidth: 200, flex: 1 }} inputProps={{ 'data-microsoft-query': '', maxLength: 120 }} />
+                <TextField size="small" label={where === 'sites' ? 'Find a site' : 'Find a file'} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') search() }} sx={{ minWidth: 200, flex: 1 }} slotProps={{
+                  htmlInput: { 'data-microsoft-query': '', maxLength: 120 }
+                }} />
                 <Button size="small" onClick={search} disabled={!query.trim()}>Search</Button>
               </>
             )}
@@ -182,14 +195,26 @@ export default function MicrosoftImport({ onImport, busy = false }) {
               <Button size="small" onClick={() => back(-1)}>Start</Button>
               {trail.map((step, i) => (
                 <React.Fragment key={`${i}:${step.label}`}>
-                  <Typography variant="caption" color="text.secondary">›</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>›</Typography>
                   <Button size="small" onClick={() => back(i)} disabled={i === trail.length - 1}>{step.label}</Button>
                 </React.Fragment>
               ))}
             </Box>
           )}
-          {entries === null && (where === 'recent' || trail.length) ? <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Looking…</Typography> : null}
-          {entries?.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>Nothing here.</Typography>}
+          {entries === null && (where === 'recent' || trail.length) ? <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mt: 1
+            }}>Looking…</Typography> : null}
+          {entries?.length === 0 && <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mt: 1
+            }}>Nothing here.</Typography>}
           {entries?.length > 0 && (
             <List dense sx={{ maxHeight: 220, overflow: 'auto', border: '1px solid', borderColor: 'divider', borderRadius: 1, mt: 1 }} data-microsoft-entries="">
               {entries.map((entry) => {
@@ -204,17 +229,24 @@ export default function MicrosoftImport({ onImport, busy = false }) {
             </List>
           )}
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', flexWrap: 'wrap', mt: 1 }}>
-            <TextField size="small" label="Or paste a SharePoint or OneDrive link" value={link} onChange={(e) => setLink(e.target.value)} sx={{ minWidth: 240, flex: 1 }} inputProps={{ 'data-microsoft-link': '', maxLength: 2000 }} />
+            <TextField size="small" label="Or paste a SharePoint or OneDrive link" value={link} onChange={(e) => setLink(e.target.value)} sx={{ minWidth: 240, flex: 1 }} slotProps={{
+              htmlInput: { 'data-microsoft-link': '', maxLength: 2000 }
+            }} />
             <Button variant="contained" data-microsoft-import-go="" disabled={busy || !link.trim()} onClick={importLink}>Import</Button>
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{status.account ? `Connected as ${status.account}${status.organization ? ` (${status.organization})` : ''}.` : 'Connected.'}</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                flex: 1
+              }}>{status.account ? `Connected as ${status.account}${status.organization ? ` (${status.organization})` : ''}.` : 'Connected.'}</Typography>
             <Button size="small" color="inherit" data-microsoft-disconnect="" disabled={busy} onClick={disconnect}>Disconnect</Button>
           </Box>
         </>
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 1 }}>{note}</Typography>}
     </Box>
-  )
+  );
 }
 MicrosoftImport.propTypes = { onImport: PropTypes.func.isRequired, busy: PropTypes.bool }

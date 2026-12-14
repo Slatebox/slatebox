@@ -130,7 +130,9 @@ export default function FreeBudget() {
         <TextField select label="Pro needed" size="small" value={proMode} onChange={e => setProMode(e.target.value)} sx={{ minWidth: 260 }}>
           {SWITCHES.map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
         </TextField>
-        {proMode === 'date' && <TextField label="Pro needed from (UTC)" type="date" size="small" value={proDate} onChange={e => setProDate(e.target.value)} InputLabelProps={{ shrink: true }} />}
+        {proMode === 'date' && <TextField label="Pro needed from (UTC)" type="date" size="small" value={proDate} onChange={e => setProDate(e.target.value)} slotProps={{
+          inputLabel: { shrink: true }
+        }} />}
         <Button variant="outlined" onClick={saveProSwitch}>Save</Button>
       </Box>
       <Typography>Pro credits are sized to {usd(data.creditCostMicros)} of provider cost a person a month; full use costs {usd(data.fullUseMicros)}.</Typography>
@@ -171,5 +173,5 @@ export default function FreeBudget() {
         </Box>
       )}
     </Box>
-  )
+  );
 }

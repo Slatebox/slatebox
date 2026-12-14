@@ -33,9 +33,13 @@ export default function ConnectedRecipes({ vendor, limit = 0 }) {
           <Box key={g.integration} sx={{ display: 'grid', gap: 0.75 }}>
             {!one && (
               <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
-                <Typography component="h3" fontWeight={700} data-recipe-vendor={g.integration}><VendorName vendor={g.integration}>{INTEGRATION_WORDS[g.integration]}</VendorName></Typography>
+                <Typography component="h3" data-recipe-vendor={g.integration} sx={{
+                  fontWeight: 700
+                }}><VendorName vendor={g.integration}>{INTEGRATION_WORDS[g.integration]}</VendorName></Typography>
                 {g.integration && (
-                  <Typography variant="caption" color="text.secondary" data-recipe-vendor-state={g.recipes.some((r) => r.connected) ? 'connected' : 'not-connected'}>
+                  <Typography variant="caption" data-recipe-vendor-state={g.recipes.some((r) => r.connected) ? 'connected' : 'not-connected'} sx={{
+                    color: "text.secondary"
+                  }}>
                     {g.recipes.some((r) => r.connected) ? 'Connected' : 'Connects when you set one up'}
                   </Typography>
                 )}
@@ -49,8 +53,8 @@ export default function ConnectedRecipes({ vendor, limit = 0 }) {
             ))}
             {more > 0 && <Button component={Link} to={hrefFor({ tab: 'recipes' })} size="small" sx={{ justifySelf: 'start' }}>{more} more on the Recipes tab</Button>}
           </Box>
-        )
+        );
       })}
     </Box>
-  )
+  );
 }

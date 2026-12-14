@@ -213,7 +213,9 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
             <Stack spacing={2} data-import-plan="">
               <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>{plan.plan.title}</Typography>
               {plan.plan.summary && <Typography variant="body2">{plan.plan.summary}</Typography>}
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 The agent's plan: {plan.plan.notes} {plan.plan.notes === 1 ? 'note' : 'notes'}, {plan.plan.lines} {plan.plan.lines === 1 ? 'line' : 'lines'}{plan.plan.frames ? `, ${plan.plan.frames} ${plan.plan.frames === 1 ? 'frame' : 'frames'}` : ''}. Nothing is drawn until you build it.
               </Typography>
               <Box component="ul" aria-label="What it will draw" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, listStyle: 'none', p: 0, m: 0 }}>
@@ -221,12 +223,18 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                 {plan.plan.outline.length > 16 && <Box component="li"><Chip size="small" variant="outlined" label={`+${plan.plan.notes - 16} more`} /></Box>}
               </Box>
               {plan.plan.questions.map((question, i) => (
-                <TextField key={question} label={question} size="small" value={answers[i] || ''} onChange={(e) => setAnswers({ ...answers, [i]: e.target.value })} inputProps={{ maxLength: 300, 'data-import-answer': '' }} />
+                <TextField key={question} label={question} size="small" value={answers[i] || ''} onChange={(e) => setAnswers({ ...answers, [i]: e.target.value })} slotProps={{
+                  htmlInput: { maxLength: 300, 'data-import-answer': '' }
+                }} />
               ))}
-              <TextField label="Anything to change?" size="small" value={wish} onChange={(e) => setWish(e.target.value)} inputProps={{ maxLength: 500 }}
-                helperText={said() ? `The agent changes the plan as you say, then draws it. ${agentCost()}` : 'Build it as planned: no further agent request.'} />
+              <TextField label="Anything to change?" size="small" value={wish} onChange={(e) => setWish(e.target.value)} helperText={said() ? `The agent changes the plan as you say, then draws it. ${agentCost()}` : 'Build it as planned: no further agent request.'}
+                slotProps={{
+                  htmlInput: { maxLength: 500 }
+                }} />
               {!here && review && (
-                <TextField label="Review note" required multiline minRows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} helperText="What you checked, and why this diagram is right." inputProps={{ maxLength: 4000 }} />
+                <TextField label="Review note" required multiline minRows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} helperText="What you checked, and why this diagram is right." slotProps={{
+                  htmlInput: { maxLength: 4000 }
+                }} />
               )}
               {error && <Alert severity="error">{error}</Alert>}
             </Stack>
@@ -245,7 +253,9 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                   Drop a whiteboard photo, a napkin sketch, a screenshot of a diagram, a PDF or a Word document. The agent reads it and draws it as notes and lines you can edit.
                 </Typography>
               )}
-              {!picture && <Typography variant="body2" color="text.secondary">
+              {!picture && <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Bring a diagram in as notes, lines and frames you can edit, where its shapes were drawn: {IMPORT_TOOLS.join(', ')}. Pictures come in too, as photo notes. A whiteboard photo, a sketch, a screenshot, a PDF or a Word document is read by the agent.
               </Typography>}
               {!picture && <Box component="ul" aria-label="Diagram tools it reads" data-import-tools="" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, listStyle: 'none', p: 0, m: 0 }}>
@@ -271,8 +281,12 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
               {byAgent && (
                 <Stack spacing={1} data-import-agent="">
                   <Alert severity="info">The agent reads this {asText || /\.(pdf|docx)$/i.test(file.name) ? 'document' : 'picture'} and draws what it shows. {agentCost()}</Alert>
-                  <FormControlLabel control={<Switch checked={planFirst} onChange={(e) => setPlanFirst(e.target.checked)} inputProps={{ 'data-import-plan-first': '' }} />} label="Plan first: see what it will draw, and answer its questions" />
-                  <TextField label="What to draw (optional)" size="small" value={wish} onChange={(e) => setWish(e.target.value)} inputProps={{ maxLength: 500 }} helperText="For example: only the payment steps, or one frame per team." />
+                  <FormControlLabel control={<Switch checked={planFirst} onChange={(e) => setPlanFirst(e.target.checked)} slotProps={{
+                    input: { 'data-import-plan-first': '' }
+                  }} />} label="Plan first: see what it will draw, and answer its questions" />
+                  <TextField label="What to draw (optional)" size="small" value={wish} onChange={(e) => setWish(e.target.value)} helperText="For example: only the payment steps, or one frame per team." slotProps={{
+                    htmlInput: { maxLength: 500 }
+                  }} />
                 </Stack>
               )}
               {!picture && <TextField
@@ -282,10 +296,18 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                 maxRows={8}
                 value={pasted}
                 onChange={(e) => { setPasted(e.target.value); setFile(null); setError('') }}
-                inputProps={{ 'data-import-paste': '' }}
                 helperText="Mermaid, Graphviz, PlantUML, draw.io XML, or an outline (one item per line)."
+                slotProps={{
+                  htmlInput: { 'data-import-paste': '' }
+                }}
               />}
-              {!picture && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+              {!picture && <Typography
+                variant="caption"
+                component="p"
+                sx={{
+                  color: "text.secondary",
+                  m: 0
+                }}>
                 From Lucidchart, export as Visio (.vsdx) to keep where shapes are, or as CSV. Whimsical and FigJam have no diagram export: paste their text as an outline, or drop a screenshot for the agent to read.
               </Typography>}
               {canAddHere && shareId && (
@@ -295,10 +317,14 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                 </RadioGroup>
               )}
               {!here && (
-                <FormControlLabel control={<Checkbox checked={review} onChange={(e) => setReview(e.target.checked)} inputProps={{ 'data-import-review': '' }} />} label="Mark as reviewed after the import" />
+                <FormControlLabel control={<Checkbox checked={review} onChange={(e) => setReview(e.target.checked)} slotProps={{
+                  input: { 'data-import-review': '' }
+                }} />} label="Mark as reviewed after the import" />
               )}
               {!here && review && (
-                <TextField label="Review note" required multiline minRows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} helperText="What you checked, and why this diagram is right." inputProps={{ maxLength: 4000 }} />
+                <TextField label="Review note" required multiline minRows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} helperText="What you checked, and why this diagram is right." slotProps={{
+                  htmlInput: { maxLength: 4000 }
+                }} />
               )}
               {error && <Alert severity="error">{error}</Alert>}
               {!picture && <EnterpriseSlot name="diagramimport.sources" busy={busy} shareId={shareId} source={source} onImport={(method, input) => run(method, input)} />}
@@ -311,5 +337,5 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
         </>
       )}
     </Dialog>
-  )
+  );
 }

@@ -90,7 +90,13 @@ function FactChip({ fact, onKeep, onSkip, saving = false }) {
   return (
     <Box component="li" sx={chip} data-interview-fact={fact.id}>
       <Box sx={{ flex: '1 1 160px', minWidth: 0 }}>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.3 }}>{KIND_LABELS[fact.kind] || fact.kind}</Typography>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            display: 'block',
+            lineHeight: 1.3
+          }}>{KIND_LABELS[fact.kind] || fact.kind}</Typography>
         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{fact.text}</Typography>
       </Box>
       <Button size="small" color="secondary" onClick={() => onKeep(fact)} disabled={saving} aria-label={`Keep: ${label}`} data-interview-keep="">Keep</Button>
@@ -98,7 +104,7 @@ function FactChip({ fact, onKeep, onSkip, saving = false }) {
       <Button size="small" onClick={() => onSkip(fact)} aria-label={`Skip: ${label}`}>Skip</Button>
       {fact.error && <Alert severity="warning" role="alert" sx={{ flexBasis: '100%' }}>{fact.error}</Alert>}
     </Box>
-  )
+  );
 }
 
 /**

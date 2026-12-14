@@ -16,11 +16,16 @@ export default function PairCode({ url }) {
       </Box>
       <Box sx={{ minWidth: 200, flex: 1 }}>
         <Typography>{"Scan with your phone's camera, then tap Open in Slatebox."}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 1
+          }}>
           {'Or type this address in the app: '}
           <Box component="span" sx={{ fontFamily: MONO }} data-phones-pair-url="">{url}</Box>
         </Typography>
       </Box>
     </Box>
-  )
+  );
 }

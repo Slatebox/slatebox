@@ -248,7 +248,12 @@ export function Level({ settings, level, title = null, holder, editable, onChang
                   </Box>
                 )}
               </Box>
-              {c.lastError && <Typography variant="body2" color="warning.main" sx={{ mt: SPACE.hair }}>{c.lastError}</Typography>}
+              {c.lastError && <Typography
+                variant="body2"
+                sx={{
+                  color: "warning.main",
+                  mt: SPACE.hair
+                }}>{c.lastError}</Typography>}
               {checks[c.name] && <Typography variant="body2" role="status" sx={{ mt: SPACE.hair }} color={checks[c.name].ok ? 'success.main' : 'text.secondary'}>{checks[c.name].message}</Typography>}
             </Box>
           ))}
@@ -295,7 +300,7 @@ export function Level({ settings, level, title = null, holder, editable, onChang
         onClose={() => setDialog(null)}
         onSaved={async (connection) => { await update({ connections: [connection] }); setDialog(null) }} />
     </AccountSection>
-  )
+  );
 }
 
 export default function AISettings() {

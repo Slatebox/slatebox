@@ -40,12 +40,21 @@ export default function Prompts() {
   }
   useEffect(() => { load() }, [])
   if (error) return <Alert severity="warning">{error}</Alert>
-  if (!data) return <Typography color="text.secondary">Reading prompts…</Typography>
+  if (!data) return (
+    <Typography sx={{
+      color: "text.secondary"
+    }}>Reading prompts…</Typography>
+  );
   const kinds = [...new Set(data.surfaces.flatMap((s) => s.prompts.map((p) => p.kind)))]
 
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" mb={2}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         The text each part of Slatebox sends its model. A prompt nobody changed uses the text Slatebox ships with (built in). Edit one as a draft, test it with a sample, and publish it once its checks pass; every server uses it within seconds, and you can return to an earlier version or the built-in text at any time.
       </Typography>
       <TextField select size="small" label="Show" value={kind} onChange={(e) => setKind(e.target.value)} sx={{ minWidth: 220, mb: 2 }}>
@@ -75,8 +84,14 @@ export default function Prompts() {
                     <TableRow key={p.id} hover data-testid={`prompt-${p.id}`} sx={{ cursor: 'pointer' }} onClick={() => setOpen(p.id)}>
                       <TableCell>
                         <Typography variant="body2">{p.title}</Typography>
-                        <Typography component="span" sx={mono} color="text.secondary">{p.id}</Typography>
-                        {p.problem && <Typography variant="caption" color="error" display="block">{p.problem}</Typography>}
+                        <Typography
+                          component="span"
+                          sx={[{
+                            color: "text.secondary"
+                          }, ...(Array.isArray(mono) ? mono : [mono])]}>{p.id}</Typography>
+                        {p.problem && <Typography variant="caption" color="error" sx={{
+                          display: "block"
+                        }}>{p.problem}</Typography>}
                       </TableCell>
                       <TableCell><Typography variant="body2">{KIND_LABELS[p.kind] || p.kind}</Typography></TableCell>
                       <TableCell>
@@ -88,15 +103,20 @@ export default function Prompts() {
                     </TableRow>
                   ))}
                 </React.Fragment>
-              )
+              );
             })}
           </TableBody>
         </Table>
       </TableContainer>
-      <Typography variant="body2" color="text.secondary" mt={2}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 2
+        }}>
         The texts built into the canvas engine (how it describes its own operations) stay with the engine and are not listed here.
       </Typography>
       {open && <PromptEditor id={open} titles={titles} onClose={() => { setOpen(null); load() }} onChanged={load} />}
     </Box>
-  )
+  );
 }

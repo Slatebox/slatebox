@@ -20,7 +20,9 @@ export function CourseTabList({ value, onChange, look }) {
         selectionFollowsFocus
         aria-label="Course"
         data-course-tabs=""
-        TabIndicatorProps={{ sx: { height: 3, borderRadius: 3, background: `linear-gradient(90deg, ${look.hero.stops.join(', ')})` } }}
+        slotProps={{
+          indicator: { sx: { height: 3, borderRadius: 3, background: `linear-gradient(90deg, ${look.hero.stops.join(', ')})` } }
+        }}
       >
         {COURSE_TABS.map((tab) => {
           const { tabId, panelId } = tabA11y(tab.key)
@@ -42,7 +44,7 @@ export function CourseTabList({ value, onChange, look }) {
         })}
       </Tabs>
     </Box>
-  )
+  );
 }
 
 /** One tab's panel: always in the page (aria-controls points at it), shown when its tab is open. */

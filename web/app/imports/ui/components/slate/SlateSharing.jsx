@@ -611,20 +611,28 @@ export default function SlateSharing({ slate }) {
           <Box id={classroomId} data-testid="share-classroom" sx={{ mt: classroomOpen ? 3 : 1, display: 'grid', gap: 1, justifyItems: 'start' }}>
             <Typography variant="subtitle1" component="h3">{CLASSROOM_WORDS.heading}</Typography>
             {classroomUrl ? <>
-              <Typography variant="body2" color="text.secondary">{CLASSROOM_WORDS.lede}</Typography>
-              {permission === CONSTANTS.slateAccessPermissions.edit.id && <Typography variant="body2" color="warning.main">{CLASSROOM_WORDS.editWarning}</Typography>}
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{CLASSROOM_WORDS.lede}</Typography>
+              {permission === CONSTANTS.slateAccessPermissions.edit.id && <Typography variant="body2" sx={{
+                color: "warning.main"
+              }}>{CLASSROOM_WORDS.editWarning}</Typography>}
               <Button variant="outlined" component="a" href={classroomUrl} target="_blank" rel="noopener noreferrer" data-share-classroom="">
                 {CLASSROOM_WORDS.button}
               </Button>
               {/* Google Classroom connected: post it as an assignment (shows only where Classroom is set up, for a teacher) */}
               <ClassroomPostButton active={Boolean(openShareDialog)} kind="slate" shareId={slate?.shareId} title={slate?.options?.name || ''} />
-            </> : <Typography variant="body2" color="text.secondary" data-share-classroom-needs-link="">{CLASSROOM_WORDS.needsLink}</Typography>}
+            </> : <Typography variant="body2" data-share-classroom-needs-link="" sx={{
+              color: "text.secondary"
+            }}>{CLASSROOM_WORDS.needsLink}</Typography>}
           </Box>
         )}
         {showLibrary && (
           <Box data-testid="share-library" sx={{ mt: 3, display: 'grid', gap: 1 }}>
             <Typography variant="subtitle1" component="h3">Library</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {libraryKind === 'infographic'
                 ? 'Share this infographic with everyone who uses Slatebox. After a review, people can open a copy, with its facts and sources, and make it their own.'
                 : 'Share this slate with everyone who uses Slatebox. After a review, people can open a copy and make it their own.'}
@@ -646,5 +654,5 @@ export default function SlateSharing({ slate }) {
         </Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

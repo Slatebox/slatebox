@@ -157,15 +157,28 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
     <Box sx={{ display: 'grid', gap: 2.5, maxWidth: 880, pb: { xs: 10, sm: 0 } }} data-install-wizard={recipeKey}>
       {recipe && (
         <Box>
-          <Typography component="p" variant="h5" fontWeight={700}>{recipe.label}</Typography>
-          {recipe.summary && <Typography color="text.secondary">{recipe.summary}</Typography>}
+          <Typography component="p" variant="h5" sx={{
+            fontWeight: 700
+          }}>{recipe.label}</Typography>
+          {recipe.summary && <Typography sx={{
+            color: "text.secondary"
+          }}>{recipe.summary}</Typography>}
         </Box>
       )}
       {plan.length > 0 && <Stepper plan={plan} current={current} onOpen={view && !view.on ? (id) => setAsked(['preview', 'turnOn', 'account'].includes(id) ? null : id) : null} />}
       {note && <Typography role={note.tone === 'error' ? 'alert' : 'status'} color={note.tone === 'error' ? 'error' : 'text.primary'} data-install-return={note.tone}>{note.text}</Typography>}
       {restarted && <Typography role="status" data-install-restarted="">{RESTARTED}</Typography>}
       <Box component="section" aria-labelledby="install-step-heading" sx={{ display: 'grid', gap: 2 }}>
-        <Typography id="install-step-heading" component="h2" variant="h6" fontWeight={700} tabIndex={-1} ref={heading} sx={{ outline: 'none' }}>
+        <Typography
+          id="install-step-heading"
+          component="h2"
+          variant="h6"
+          tabIndex={-1}
+          ref={heading}
+          sx={{
+            fontWeight: 700,
+            outline: 'none'
+          }}>
           {current ? stepHeading(current, recipe) : recipe?.label || 'Set up a recipe'}
         </Typography>
         {!signedIn && (Account ? <Account returnTo={wizardPath(recipeKey, { project: params.get('project'), words: params.get('words') })} recipeKey={recipeKey} /> : null)}
@@ -189,5 +202,5 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
         {signedIn && view && !view.on && <Box><Button onClick={cancel} disabled={Boolean(busy)} data-install-cancel="">{CANCEL_LABEL}</Button></Box>}
       </Box>
     </Box>
-  )
+  );
 }

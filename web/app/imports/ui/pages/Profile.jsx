@@ -373,7 +373,9 @@ export default function Profile() {
                     {adminLinks.map((section) => (
                       <li key={section.id}>
                         <Link component={RouterLink} to={section.to} underline="hover" sx={{ fontWeight: 650 }} data-profile-admin-link={section.id}>{section.title}</Link>
-                        <Typography variant="body2" color="text.secondary" component="span">{` — ${section.detail}`}</Typography>
+                        <Typography variant="body2" component="span" sx={{
+                          color: "text.secondary"
+                        }}>{` — ${section.detail}`}</Typography>
                       </li>
                     ))}
                   </Box>
@@ -496,5 +498,5 @@ export default function Profile() {
         </>
       )}
     </AppPage>
-  )
+  );
 }

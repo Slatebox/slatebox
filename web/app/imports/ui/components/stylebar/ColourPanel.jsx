@@ -53,7 +53,7 @@ export function CustomColour({ colour, opacity = 1, onUse, onCancel }) {
         <button type="button" className="sb-primary" onClick={() => onUse(hex, Math.round(value.a * 100) / 100)}>Use color</button>
       </div>
     </div>
-  )
+  );
 }
 
 /**

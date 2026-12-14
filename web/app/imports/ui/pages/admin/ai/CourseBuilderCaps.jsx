@@ -61,8 +61,10 @@ export default function CourseBuilderCaps() {
 
   const field = (f) => (
     <TextField size="small" fullWidth={!f.part} value={form[f.key] ?? ''} label={f.part ? undefined : f.label} helperText={f.part ? undefined : f.help}
-      inputProps={{ inputMode: f.dollars ? 'decimal' : 'numeric', 'aria-label': f.label, 'data-course-cap-field': f.key }}
-      onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+      onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+      slotProps={{
+        htmlInput: { inputMode: f.dollars ? 'decimal' : 'numeric', 'aria-label': f.label, 'data-course-cap-field': f.key }
+      }} />
   )
   const parts = COURSE_CAP_PARTS.filter(({ part }) => PUBLIC_COURSE_TIERS.some((tier) => shown(courseCapCell(tier, part))))
   const today = data.today
@@ -98,7 +100,11 @@ export default function CourseBuilderCaps() {
                 <TableCell component="th" scope="row">{COURSE_CAP_TIER_LABELS[tier]}</TableCell>
                 {parts.map(({ part }) => {
                   const cell = courseCapCell(tier, part)
-                  return <TableCell key={part}>{shown(cell) ? field(cell) : <Typography variant="body2" color="text.secondary">{tier === 'ownKey' && part === 'BuildMicros' ? 'None: their key pays' : 'No limit'}</Typography>}</TableCell>
+                  return (
+                    <TableCell key={part}>{shown(cell) ? field(cell) : <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>{tier === 'ownKey' && part === 'BuildMicros' ? 'None: their key pays' : 'No limit'}</Typography>}</TableCell>
+                  );
                 })}
               </TableRow>
             ))}
@@ -114,5 +120,5 @@ export default function CourseBuilderCaps() {
       </Box>
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
-  )
+  );
 }

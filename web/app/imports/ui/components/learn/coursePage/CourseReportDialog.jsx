@@ -56,7 +56,9 @@ export default function CourseReportDialog({ open, title, onClose, onSend, initi
             </RadioGroup>
             <TextField
               label="Note (optional)" value={note} onChange={(event) => setNote(event.target.value.slice(0, REPORT_NOTE_MAX))}
-              multiline minRows={2} fullWidth sx={{ mt: 1.5 }} helperText={noteCount(note)} inputProps={{ maxLength: REPORT_NOTE_MAX }}
+              multiline minRows={2} fullWidth sx={{ mt: 1.5 }} helperText={noteCount(note)} slotProps={{
+              htmlInput: { maxLength: REPORT_NOTE_MAX }
+            }}
             />
             {problem && <Alert severity="error" sx={{ mt: 1.5 }} role="status">{problem}</Alert>}
           </>
@@ -69,5 +71,5 @@ export default function CourseReportDialog({ open, title, onClose, onSend, initi
         </>}
       </DialogActions>
     </Dialog>
-  )
+  );
 }

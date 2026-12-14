@@ -31,7 +31,9 @@ export function RecipeFace({ item, height = 168 }) {
   const Icon = TRIGGER_ICONS[item?.preview?.trigger] || AutorenewIcon
   return (
     <Box role="img" aria-label={previewLabel(item)} data-recipe-face="" sx={{ height, display: 'grid', alignContent: 'center', gap: 1, px: 2.5, bgcolor: 'action.hover' }}>
-      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><Icon fontSize="small" aria-hidden /><Typography variant="body2" fontWeight={650} data-recipe-repeat="">{recipeTrigger(item)}</Typography></Box>
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><Icon fontSize="small" aria-hidden /><Typography variant="body2" data-recipe-repeat="" sx={{
+        fontWeight: 650
+      }}>{recipeTrigger(item)}</Typography></Box>
       <Typography variant="body2">{recipeFace(item)}</Typography>
       {Boolean(item?.preview?.integrations?.length) && (
         <Box sx={{ display: 'flex', gap: 0.75 }} data-recipe-vendors="">
@@ -39,7 +41,7 @@ export function RecipeFace({ item, height = 168 }) {
         </Box>
       )}
     </Box>
-  )
+  );
 }
 
 /**
@@ -63,8 +65,16 @@ export default function LibraryCard({ item, onAddToProject = null }) {
             {deck && <Chip size="small" color="secondary" variant="outlined" icon={<SlideshowIcon aria-hidden />} label={deck.label} aria-label={deck.ariaLabel} data-library-has-presentation="" />}
           </Stack>
           <Typography variant="h6" component="h3" sx={{ fontSize: '1.05rem', lineHeight: 1.3 }}>{item.title}</Typography>
-          <Typography variant="body2" color="text.secondary">{item.summary}</Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 'auto', pt: 0.5 }}>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{item.summary}</Typography>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              mt: 'auto',
+              pt: 0.5
+            }}>
             {authorLine(item)}
             {from && <><br />{from.text} {from.title}</>}
             {uses && <><br />{uses}</>}
@@ -82,5 +92,5 @@ export default function LibraryCard({ item, onAddToProject = null }) {
         </CardActions>
       )}
     </Card>
-  )
+  );
 }

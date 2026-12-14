@@ -44,10 +44,15 @@ function Section({ title, detail = null, children, id }) {
   return (
     <Box component="section" sx={cardSx} data-installs-card={id}>
       <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>{title}</Typography>
-      {detail && <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{detail}</Typography>}
+      {detail && <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1.5
+        }}>{detail}</Typography>}
       <Box sx={{ overflowX: 'auto' }}>{children}</Box>
     </Box>
-  )
+  );
 }
 
 function Stat({ value = null, label, note = null }) {
@@ -55,9 +60,11 @@ function Stat({ value = null, label, note = null }) {
     <Box>
       <Typography sx={{ fontSize: 26, fontWeight: 750, fontVariantNumeric: 'tabular-nums' }}>{num(value)}</Typography>
       <Typography variant="body2">{label}</Typography>
-      {note && <Typography variant="caption" color="text.secondary">{note}</Typography>}
+      {note && <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{note}</Typography>}
     </Box>
-  )
+  );
 }
 
 // One package's downloads a day: thin bars on one axis, a tooltip on each day, the numbers also in words.
@@ -70,8 +77,12 @@ function DailyBars({ daily, name }) {
   return (
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5 }}>
-        <Typography variant="caption" color="text.secondary">Downloads a day, last {daily.length} days (peak {num(top)})</Typography>
-        <Typography variant="caption" color="text.secondary">{num(total)} in all</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>Downloads a day, last {daily.length} days (peak {num(top)})</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{num(total)} in all</Typography>
       </Box>
       <Box component="svg" viewBox={`0 0 ${width} ${H}`} preserveAspectRatio="none" sx={{ width: '100%', height: H, display: 'block', color: 'primary.main' }}
         role="img" aria-label={`${name}: ${num(total)} downloads over ${daily.length} days, at most ${num(top)} in a day`} data-installs-chart={name}>
@@ -90,11 +101,15 @@ function DailyBars({ daily, name }) {
         })}
       </Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-        <Typography variant="caption" color="text.secondary">{daily[0] ? dayLabel(daily[0].day) : ''}</Typography>
-        <Typography variant="caption" color="text.secondary">{daily.length ? dayLabel(daily[daily.length - 1].day) : ''}</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{daily[0] ? dayLabel(daily[0].day) : ''}</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{daily.length ? dayLabel(daily[daily.length - 1].day) : ''}</Typography>
       </Box>
     </Box>
-  )
+  );
 }
 
 const PACKAGE_WORDS = {
@@ -193,7 +208,9 @@ function InstallCount() {
       detail={`Installs that did not turn it off (--no-telemetry, SLATEBOX_TELEMETRY=0, DO_NOT_TRACK=1, or Admin › Registration on their server) say when an install starts, finishes or is upgraded, and a running server says so once a week. A random id per install, never a name, email or IP address; each ping is deleted after ${data?.retentionDays || 180} days.`}>
       {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={120} />}
-      {data && data.on === false && <Typography variant="body2" color="text.secondary">The install count is kept on Slatebox Cloud only.</Typography>}
+      {data && data.on === false && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>The install count is kept on Slatebox Cloud only.</Typography>}
       {data && data.on && (
         <Box data-installs-pings="">
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(6, 1fr)' }, gap: 2, mb: 2 }}>
@@ -214,7 +231,7 @@ function InstallCount() {
         </Box>
       )}
     </Section>
-  )
+  );
 }
 
 // The installs whose owners chose to register at the end of npx slatebox install (opt-in only).
@@ -249,7 +266,9 @@ function Registrations() {
       detail={`People who chose to register at the end of npx slatebox install. Nobody else sends an email or name. Each one can remove theirs (slatebox register --off, Admin › Registration on their server, or the link in any email). A registration with no contact for ${data?.retentionDays ? Math.round(data.retentionDays / 365) : 2} years is deleted. Counts and the list are confirmed addresses only: an address not confirmed within a week is deleted.`}>
       {error && <Alert severity="error" sx={{ mb: 1.5 }}>{error}</Alert>}
       {!error && !data && <Skeleton variant="rounded" height={120} />}
-      {data && data.on === false && <Typography variant="body2" color="text.secondary">Registrations are kept on Slatebox Cloud only.</Typography>}
+      {data && data.on === false && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>Registrations are kept on Slatebox Cloud only.</Typography>}
       {data && data.on && (
         <Box data-installs-registrations="">
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }}>
@@ -258,7 +277,13 @@ function Registrations() {
             <Stat value={data.last30} label="New, last 30 days" />
             <Stat value={data.withCompany} label="Gave a company" />
           </Box>
-          {data.unconfirmed > 0 && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>{`${num(data.unconfirmed)} more waiting for their owner to confirm the email.`}</Typography>}
+          {data.unconfirmed > 0 && <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: 'block',
+              mb: 1.5
+            }}>{`${num(data.unconfirmed)} more waiting for their owner to confirm the email.`}</Typography>}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2, mb: 2 }}>
             <Tally title="Installed with" rows={data.byMethod} labels={METHOD_LABELS} />
             <Tally title="Size" rows={data.byTeamSize} labels={SIZE_LABELS} />
@@ -284,11 +309,13 @@ function Registrations() {
               ))}
             </tbody>
           </Box>
-          {data.total > data.shown && <Typography variant="caption" color="text.secondary">{`Showing the newest ${num(data.shown)} of ${num(data.total)}.`}</Typography>}
+          {data.total > data.shown && <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{`Showing the newest ${num(data.shown)} of ${num(data.total)}.`}</Typography>}
         </Box>
       )}
     </Section>
-  )
+  );
 }
 
 export default function Installs() {
@@ -322,7 +349,9 @@ export default function Installs() {
       </Box>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 2, flexWrap: 'wrap' }}>
         <Button size="small" startIcon={<Refresh />} onClick={load} disabled={busy}>Reload</Button>
-        {data?.fetchedAt && <Typography variant="body2" color="text.secondary">Counted {when(data.fetchedAt)}. Counts refresh at most every 6 hours.</Typography>}
+        {data?.fetchedAt && <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>Counted {when(data.fetchedAt)}. Counts refresh at most every 6 hours.</Typography>}
       </Box>
       <Box sx={{ mb: 2 }}><InstallCount /></Box>
       <Box sx={{ mb: 2 }}><Registrations /></Box>
@@ -335,14 +364,18 @@ export default function Installs() {
           <Releases github={data.github} weekAgoDay={data.weekAgoDay} />
           {data.npm.map((p) => <NpmPackage key={p.package} p={p} />)}
           <Section id="ghcr" title="Container image pulls (ghcr.io)">
-            <Typography variant="body2" color="text.secondary" data-installs-ghcr="">Not available. {data.ghcr.reason}</Typography>
+            <Typography variant="body2" data-installs-ghcr="" sx={{
+              color: "text.secondary"
+            }}>Not available. {data.ghcr.reason}</Typography>
           </Section>
           <History rows={data.history} />
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             A download is not an install: package mirrors, caches and CI runs count too, and one server can read a manifest more than once. Read the trend, not the exact number.
           </Typography>
         </Box>
       )}
     </AppPage>
-  )
+  );
 }

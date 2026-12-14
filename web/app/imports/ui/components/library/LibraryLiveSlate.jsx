@@ -139,11 +139,22 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       {/* while it draws: the Slatebox mark in the middle of the box, its words for a screen reader */}
       {state === 'drawing' && <PlayLoading label={loadingLabel} fixed={false} size={fill ? 96 : 72} />}
       {(state === 'failed' || state === 'empty') && (
-        <Typography variant="caption" color="text.secondary" role="status"
-          sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', px: 2, textAlign: 'center', pointerEvents: 'none' }}>
+        <Typography
+          variant="caption"
+          role="status"
+          sx={{
+            color: "text.secondary",
+            position: 'absolute',
+            inset: 0,
+            display: 'grid',
+            placeItems: 'center',
+            px: 2,
+            textAlign: 'center',
+            pointerEvents: 'none'
+          }}>
           {state === 'failed' ? LIVE_SLATE_WORDS.failed : LIVE_SLATE_WORDS.empty}
         </Typography>
       )}
     </Box>
-  )
+  );
 }

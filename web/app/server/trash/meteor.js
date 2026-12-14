@@ -96,7 +96,7 @@ function sweepSoon() {
   if (sweeping) return sweeping
   sweeping = (async () => {
     // a few batches an hour at most; the rest waits for the next hour
-    for (let batch = 0; batch < 10 && await trash.sweep(50) === 50; batch += 1);
+    for (let batch = 0; batch < 10 && (await trash.sweep(50)) === 50; batch += 1);
   })()
     .catch((error) => console.log('[trash] sweep failed; it runs again within the hour', { name: error?.name })) // eslint-disable-line no-console
     .finally(() => { sweeping = null })

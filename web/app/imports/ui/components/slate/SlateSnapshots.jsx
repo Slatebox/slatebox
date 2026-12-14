@@ -9,7 +9,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import ImageList from '@mui/material/ImageList'
 import ImageListItemBar from '@mui/material/ImageListItemBar'
 import ImageListItem from '@mui/material/ImageListItem'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
@@ -166,10 +166,12 @@ export default function SlateSnapshots({
       onClose={closeSlateSnapshots}
       aria-labelledby="slate-snapshot-dialog"
       open={open}
-      PaperProps={{
-        sx: {
-          opacity: '0.93',
-        },
+      slotProps={{
+        paper: {
+          sx: {
+            opacity: '0.93',
+          },
+        }
       }}
     >
       <DialogContent sx={{ minHeight: '300px', overflow: 'hidden' }}>
@@ -200,7 +202,11 @@ export default function SlateSnapshots({
         {tab === 'recent' && manage && (
         <Container component="main" sx={{ margin: '5px' }}>
           {!isLoading && snapshots.length === 0 ? (
-            <Box p={2} m={2}>
+            <Box
+              sx={{
+                p: 2,
+                m: 2
+              }}>
               No recent versions yet
             </Box>
           ) : (
@@ -247,9 +253,10 @@ export default function SlateSnapshots({
           )}
           <Grid
             container
-            justifyContent="space-between"
-            sx={{ marginTop: '20px' }}
-          >
+            sx={{
+              justifyContent: "space-between",
+              marginTop: '20px'
+            }}>
             <Grid>
               {!isLoading && snapPage > 0 && (
                 <Button
@@ -283,5 +290,5 @@ export default function SlateSnapshots({
         )}
       </DialogContent>
     </Dialog>
-  )
+  );
 }

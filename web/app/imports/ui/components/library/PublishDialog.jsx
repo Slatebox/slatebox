@@ -84,27 +84,65 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
       <DialogTitle id="publish-library-title">{existing?.status === 'published' ? `Send an update of this ${what}` : `Publish this ${what} to the library`}</DialogTitle>
       <DialogContent>
         <Box component="form" onSubmit={(event) => { event.preventDefault(); submit() }} sx={{ display: 'grid', gap: 2, pt: 1 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             An administrator reviews everything before it is public. People can then open a copy of your {what} and change it as their own.
           </Typography>
           {previewSlate && <LibraryPreview content={{ kind: kind === 'infographic' ? 'infographic' : 'slate', slate: previewSlate }} title={fields.title} height={phone ? 140 : 180} />}
           {fields.basedOn && <Typography variant="body2" data-testid="publish-based-on">Based on {fields.basedOn}</Typography>}
-          <TextField label="Title" value={fields.title} onChange={set('title')} required inputProps={{ maxLength: 80 }} fullWidth autoFocus />
-          <TextField label="One line about it" value={fields.summary} onChange={set('summary')} required inputProps={{ maxLength: 160 }}
-            helperText="What it is and what it holds, in one line." fullWidth />
-          <TextField label="Description (optional)" value={fields.description} onChange={set('description')} multiline minRows={2}
-            inputProps={{ maxLength: 2000 }} InputLabelProps={{ shrink: true }} fullWidth />
+          <TextField label="Title" value={fields.title} onChange={set('title')} required fullWidth autoFocus slotProps={{
+            htmlInput: { maxLength: 80 }
+          }} />
+          <TextField label="One line about it" value={fields.summary} onChange={set('summary')} required helperText="What it is and what it holds, in one line."
+            fullWidth slotProps={{
+            htmlInput: { maxLength: 160 }
+          }} />
+          <TextField
+            label="Description (optional)"
+            value={fields.description}
+            onChange={set('description')}
+            multiline
+            minRows={2}
+            fullWidth
+            slotProps={{
+              htmlInput: { maxLength: 2000 },
+              inputLabel: { shrink: true }
+            }} />
           {offersPresentation(kind) && deckChoice && (
             <FormControlLabel
-              control={<Checkbox checked={fields.withPresentation === true} onChange={(event) => setFields((now) => ({ ...now, withPresentation: event.target.checked }))} inputProps={{ 'data-publish-with-presentation': '' }} />}
+              control={<Checkbox checked={fields.withPresentation === true} onChange={(event) => setFields((now) => ({ ...now, withPresentation: event.target.checked }))} slotProps={{
+                input: { 'data-publish-with-presentation': '' }
+              }} />}
               label={deckChoice.label}
             />
           )}
-          <TextField label="Note for the reviewer (optional)" value={fields.note} onChange={set('note')} multiline minRows={2}
-            inputProps={{ maxLength: 2000 }} InputLabelProps={{ shrink: true }} fullWidth />
-          {askName && <TextField label={CREDIT_QUESTION} value={credit} onChange={(event) => setCredit(event.target.value)} required fullWidth
-            error={Boolean(creditProblem)} helperText={creditProblem || CREDIT_HELP} inputProps={{ maxLength: 80, 'data-credit-name': '' }} InputLabelProps={{ shrink: true }} />}
-          <Typography variant="caption" color="text.secondary">{publishLineFor(kind)}</Typography>
+          <TextField
+            label="Note for the reviewer (optional)"
+            value={fields.note}
+            onChange={set('note')}
+            multiline
+            minRows={2}
+            fullWidth
+            slotProps={{
+              htmlInput: { maxLength: 2000 },
+              inputLabel: { shrink: true }
+            }} />
+          {askName && <TextField
+            label={CREDIT_QUESTION}
+            value={credit}
+            onChange={(event) => setCredit(event.target.value)}
+            required
+            fullWidth
+            error={Boolean(creditProblem)}
+            helperText={creditProblem || CREDIT_HELP}
+            slotProps={{
+              htmlInput: { maxLength: 80, 'data-credit-name': '' },
+              inputLabel: { shrink: true }
+            }} />}
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{publishLineFor(kind)}</Typography>
           {problem && <Alert severity="error" role="alert">{problem}</Alert>}
         </Box>
       </DialogContent>
@@ -115,5 +153,5 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
         </Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

@@ -88,9 +88,9 @@ const store = {
   owner: async (orgId) => seenBy(orgId)(await users().findOne(ownerSelector(orgId), { projection: USER_FIELDS })),
   // the team's own connections, and on a self-hosted server the bundled Keycloak's (server/sso)
   connections: async (orgId) => [
-    ...await ssoConnections().find({ orgId }, { projection: { enabled: 1, domains: 1 } }).toArray(),
+    ...(await ssoConnections().find({ orgId }, { projection: { enabled: 1, domains: 1 } }).toArray()),
     // loaded when asked, so this module's place in the server's start-up order stays as it was
-    ...await (await import('../sso')).serverConnectionsFor(orgId),
+    ...(await (await import('../sso')).serverConnectionsFor(orgId)),
   ],
   userById: async (orgId, id) => seenBy(orgId)(await users().findOne({ $and: [{ _id: id }, inTeam(orgId)] }, { projection: USER_FIELDS })),
   userByEmail: (email) => Accounts.findUserByEmail(email, { fields: USER_FIELDS }),

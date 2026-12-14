@@ -102,7 +102,12 @@ export function LtiPick() {
   return (
     <Box {...page} data-lti-pick="">
       <Typography variant="h5" sx={{ mb: 0.5 }}>Add from Slatebox</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         {data.course ? `To ${data.course} in ${data.lms}.` : `To ${data.lms}.`} Students open it from the course.
       </Typography>
       <TextField size="small" fullWidth label="Find by name" value={q} onChange={(e) => search(e.target.value)} sx={{ mb: 1 }} />
@@ -129,7 +134,7 @@ export function LtiPick() {
       </Box>
       {problem && <Alert severity="warning" sx={{ mt: 2 }}>{problem}</Alert>}
     </Box>
-  )
+  );
 }
 
 /** /lti/class/:classId : a teacher's LMS class and its class list. */
@@ -162,7 +167,12 @@ export function LtiClass() {
   return (
     <Box {...page} data-lti-class={data.classId}>
       <Typography variant="h5">{data.title}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         {data.lms ? `From ${data.lms}. ` : ''}{data.members ? `${data.members} ${data.members === 1 ? 'person' : 'people'} in the class list here.` : 'No class list here yet.'}
         {data.syncedAt ? ` Brought in ${new Date(data.syncedAt).toLocaleString()}.` : ''}
       </Typography>
@@ -183,5 +193,5 @@ export function LtiClass() {
       )}
       <Box sx={{ mt: 3 }}><Button href="/">Open my slates</Button></Box>
     </Box>
-  )
+  );
 }

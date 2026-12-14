@@ -67,8 +67,16 @@ export default function AddFromLibraryDialog({ open, projectId, folderId = null,
           {KIND_FILTERS.map(([value, label]) => <ToggleButton key={value} value={value}>{label}</ToggleButton>)}
         </ToggleButtonGroup>
         {error && <Alert severity="warning">{error}</Alert>}
-        {items === null && <Typography color="text.secondary" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><CircularProgress size={16} /> Looking in the library…</Typography>}
-        {items?.length === 0 && <Typography color="text.secondary">Nothing in the library fits that. Try other words.</Typography>}
+        {items === null && <Typography
+          sx={{
+            color: "text.secondary",
+            display: 'flex',
+            gap: 1,
+            alignItems: 'center'
+          }}><CircularProgress size={16} /> Looking in the library…</Typography>}
+        {items?.length === 0 && <Typography sx={{
+          color: "text.secondary"
+        }}>Nothing in the library fits that. Try other words.</Typography>}
         {Boolean(items?.length) && (
           <List dense disablePadding sx={{ maxHeight: 420, overflow: 'auto' }}>
             {items.map((item) => (
@@ -85,5 +93,5 @@ export default function AddFromLibraryDialog({ open, projectId, folderId = null,
         <Button onClick={onClose} disabled={Boolean(busy)}>Close</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

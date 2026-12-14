@@ -111,7 +111,7 @@ const centralNow = async () => centralOn({ hardOff: hardOff(), row: await System
 // Where a self-hosted server relays to: Slatebox Cloud, or (for a test install) another https address.
 const centralOrigin = () => {
   const given = Meteor.settings.selfHosted?.feedback?.centralOrigin
-  return typeof given === 'string' && /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?\/?$/.test(given) ? given : CENTRAL_ORIGIN
+  return typeof given === 'string' && /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?\/?$/.test(given) ? given : CENTRAL_ORIGIN;
 }
 const origin = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
 const mailAvailable = () => Boolean(process.env.MAIL_URL || Meteor.settings.packages?.email?.service)
@@ -169,14 +169,14 @@ for (const route of intakeRoutes({
 })) app[route.method.toLowerCase()](route.path, route.handler)
 
 const asMeteor = (fn) =>
-  async function wrapped(...args) {
+  (async function wrapped(...args) {
     try {
       return await fn.apply(this, args)
     } catch (error) {
       if (error instanceof FeedbackError) throw new Meteor.Error(error.code, error.message)
       throw error
     }
-  }
+  })
 const admin = async (userId) => {
   if (!userId || (await isInstanceAdmin(userId)) !== true) throw new Meteor.Error('denied', 'Only an administrator of this server can see this.')
 }

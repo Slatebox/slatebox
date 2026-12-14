@@ -35,7 +35,7 @@ import LibraryBooksIcon from '@mui/icons-material/LibraryBooks'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
 import CastForEducationOutlinedIcon from '@mui/icons-material/CastForEducationOutlined'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 
 import SettingsIcon from '@mui/icons-material/Settings'
 import GroupIcon from '@mui/icons-material/Group'

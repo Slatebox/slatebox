@@ -127,7 +127,7 @@ async function forLaunch(launch, platform) {
     userId = await withTrustedFields({ ...(platform.orgId && { orgId: platform.orgId }) }, () => Accounts.insertUserDoc({ profile }, doc))
   } catch (error) {
     // two launches of the same new person at once: the other one made the account
-    const raced = isDuplicate(error) && await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } })
+    const raced = isDuplicate(error) && (await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } }))
     if (raced) return raced._id
     throw error
   }

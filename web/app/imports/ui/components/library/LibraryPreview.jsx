@@ -35,10 +35,18 @@ export default function LibraryPreview({ itemId = null, version = null, content 
     <Box ref={box} aria-hidden="true" inert="" data-testid="library-preview" sx={{ position: 'relative', height }}>
       {shown && <LibraryStill itemId={`${itemId || 'preview'}${version ? `@${version}` : ''}`} content={shown} title={title} height={height} eager />}
       {!shown && (
-        <Typography variant="caption" color="text.secondary" sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            position: 'absolute',
+            inset: 0,
+            display: 'grid',
+            placeItems: 'center'
+          }}>
           {failed ? 'No preview' : ''}
         </Typography>
       )}
     </Box>
-  )
+  );
 }

@@ -98,17 +98,27 @@ export default function SuggestIntegration({ open, integration, onClose, onSent 
           </Box>
         ) : (
           <Box component="form" id="suggest-integration-form" onSubmit={send} sx={{ display: 'grid', gap: 2, pt: 0.5 }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {suggestIntro(integration)}
             </Typography>
-            <TextField label="Name" value={form.title} onChange={set('title')} required inputProps={{ maxLength: INTEGRATION_LIMITS.name, 'data-suggest-title': '' }}
-              helperText="What people see on its card. No web addresses." />
-            <TextField label="One line about what it does" value={form.summary} onChange={set('summary')} required multiline inputProps={{ maxLength: LIBRARY_LIMITS.summary, 'data-suggest-summary': '' }}
-              helperText="For example: Finds flights and adds the best ones as notes." />
-            <TextField select label="Category" value={form.category} onChange={set('category')} required SelectProps={{ inputProps: { 'data-suggest-category': '' } }}>
+            <TextField label="Name" value={form.title} onChange={set('title')} required helperText="What people see on its card. No web addresses."
+              slotProps={{
+                htmlInput: { maxLength: INTEGRATION_LIMITS.name, 'data-suggest-title': '' }
+              }} />
+            <TextField label="One line about what it does" value={form.summary} onChange={set('summary')} required multiline helperText="For example: Finds flights and adds the best ones as notes."
+              slotProps={{
+                htmlInput: { maxLength: LIBRARY_LIMITS.summary, 'data-suggest-summary': '' }
+              }} />
+            <TextField select label="Category" value={form.category} onChange={set('category')} required slotProps={{
+              select: { inputProps: { 'data-suggest-category': '' } }
+            }}>
               {INTEGRATION_CATEGORIES.map((id) => <MenuItem key={id} value={id}>{INTEGRATION_CATEGORY_LABELS[id]}</MenuItem>)}
             </TextField>
-            <TextField label="Homepage or docs (optional)" value={form.homepage} onChange={set('homepage')} placeholder="https://" inputProps={{ maxLength: INTEGRATION_LIMITS.homepage, inputMode: 'url', 'data-suggest-homepage': '' }} />
+            <TextField label="Homepage or docs (optional)" value={form.homepage} onChange={set('homepage')} placeholder="https://" slotProps={{
+              htmlInput: { maxLength: INTEGRATION_LIMITS.homepage, inputMode: 'url', 'data-suggest-homepage': '' }
+            }} />
             <Box>
               <Typography component="div" variant="body2" sx={{ fontWeight: 650, mb: 0.5 }} id="suggest-auth-label">How people sign in</Typography>
               <RadioGroup value={form.auth} onChange={set('auth')} aria-labelledby="suggest-auth-label">
@@ -116,7 +126,9 @@ export default function SuggestIntegration({ open, integration, onClose, onSent 
               </RadioGroup>
             </Box>
             <FormControlLabel sx={{ alignItems: 'flex-start', m: 0 }} data-suggest-consent=""
-              control={<Checkbox checked={form.consent} onChange={set('consent')} sx={{ pt: 0.25 }} inputProps={{ 'aria-describedby': 'suggest-consent-line' }} />}
+              control={<Checkbox checked={form.consent} onChange={set('consent')} sx={{ pt: 0.25 }} slotProps={{
+                input: { 'aria-describedby': 'suggest-consent-line' }
+              }} />}
               label={<Typography variant="body2" id="suggest-consent-line">{INTEGRATION_CONSENT_LINE}</Typography>} />
             {error && <Typography role="alert" color="error" variant="body2" data-suggest-error="">{error}</Typography>}
           </Box>
@@ -131,5 +143,5 @@ export default function SuggestIntegration({ open, integration, onClose, onSent 
         )}
       </DialogActions>
     </Dialog>
-  )
+  );
 }

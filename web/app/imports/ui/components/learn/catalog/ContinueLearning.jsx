@@ -19,13 +19,15 @@ function ContinueCard({ entry }) {
         <Box aria-hidden="true" sx={{ width: 64, flexShrink: 0, background: paletteGradient(p, 160) }} />
         <Box sx={{ p: 1.5, flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
           <Typography variant="subtitle2" component="h3" sx={{ lineHeight: 1.3 }} noWrap>{entry.course.title}</Typography>
-          {entry.place?.text && <Typography variant="caption" color="text.secondary" noWrap data-course-continue-place="">{entry.place.text}</Typography>}
+          {entry.place?.text && <Typography variant="caption" noWrap data-course-continue-place="" sx={{
+            color: "text.secondary"
+          }}>{entry.place.text}</Typography>}
           <Typography variant="caption" color={due ? 'primary' : 'text.secondary'} sx={{ fontWeight: due ? 700 : 400 }} data-course-continue-line="">{continueLine(entry)}</Typography>
           {!entry.finished && <LinearProgress variant="determinate" value={entry.percent} aria-label={`${entry.percent}% done`} sx={{ mt: 0.5, borderRadius: 2 }} />}
         </Box>
       </CardActionArea>
     </Card>
-  )
+  );
 }
 
 /** Continue learning: your courses, a recall that is due first. Shown only to someone with a course to come back to. */

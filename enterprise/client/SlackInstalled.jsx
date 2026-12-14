@@ -111,9 +111,11 @@ export default function SlackInstalled() {
           <Button variant={view.kind === 'done' ? 'outlined' : 'contained'} component={Link} to="/integrations">{WORDS.openIntegrations}</Button>
         </Box>
       )}
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         {WORDS.helpLead} <a href="https://slatebox.com/integrations/slack/" target="_blank" rel="noopener noreferrer">{WORDS.helpLink}</a>
       </Typography>
     </Box>
-  )
+  );
 }

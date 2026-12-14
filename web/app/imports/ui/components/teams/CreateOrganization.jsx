@@ -9,7 +9,7 @@ import Stepper from '@mui/material/Stepper'
 import Step from '@mui/material/Step'
 import StepLabel from '@mui/material/StepLabel'
 import Button from '@mui/material/Button'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import TextField from '@mui/material/TextField'
 import Snackbar from '@mui/material/Snackbar'
 import { Alert } from '@mui/material'
@@ -75,10 +75,10 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
     const release = another ? holdTeamReload() : () => {}
     try {
       // create the team and attach it to this person
-      const orgId = (!another && Meteor.user()?.orgId) || await Meteor.callAsync(
+      const orgId = (!another && Meteor.user()?.orgId) || (await Meteor.callAsync(
         CONSTANTS.methods.organizations.create,
         { name: teamName, createdByUserId: Meteor.userId() }
-      )
+      ))
 
       // explicitly update the user with the orgId
       await Meteor.callAsync(CONSTANTS.methods.users.update, {
@@ -181,7 +181,11 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
       case 1: {
         return (
           <>
-            <Box p={1} m={2}>
+            <Box
+              sx={{
+                p: 1,
+                m: 2
+              }}>
               <Typography variant="body1">
                 Next, add some {isEd ? 'classroom' : 'team'}{' '}
                 {isEd ? 'students' : 'members'} to join you at{' '}
@@ -194,11 +198,13 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
                   : <> Invite as many people as you like. Each member can create unlimited slates.</>}
               </Typography>
             </Box>
-            <Box m={2}>
+            <Box sx={{
+              m: 2
+            }}>
               <InviteTeamMembers />
             </Box>
           </>
-        )
+        );
       }
       case 2:
       case 3: {
@@ -206,9 +212,10 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
           <Grid
             container
             spacing={4}
-            alignItems="center"
-            justifyContent="flex-start"
-          >
+            sx={{
+              alignItems: "center",
+              justifyContent: "flex-start"
+            }}>
             {step === 2 ? (
               <Grid size={12}>
                 Hooray, {isEd ? 'classroom' : 'team'}{' '}
@@ -224,7 +231,9 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
             {currentInvites.map((i) => (
               <>
                 <Grid size={1}>
-                  <Box pl={5}>
+                  <Box sx={{
+                    pl: 5
+                  }}>
                     <Avatar className={styles.orange} alt={i.firstName}>
                       {i.firstName.substring(0, 1).toUpperCase()}
                     </Avatar>
@@ -236,7 +245,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
               </>
             ))}
           </Grid>
-        )
+        );
       }
       default:
         return 'Unknown step'
@@ -275,10 +284,11 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
               {activeStep === steps.length ? (
                 <Grid
                   container
-                  alignItems="center"
-                  justifyContent="center"
                   spacing={10}
-                >
+                  sx={{
+                    alignItems: "center",
+                    justifyContent: "center"
+                  }}>
                   <Grid>{inviteLater ? 'Making your team…' : 'Sending invites…'}</Grid>
                   <Grid>
                     <CircularProgress color="secondary" />
@@ -306,5 +316,5 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
         <RequestPrivateBeta />
       )}
     </>
-  )
+  );
 }

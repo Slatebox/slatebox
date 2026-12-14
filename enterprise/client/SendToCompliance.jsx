@@ -97,7 +97,9 @@ export default function SendToCompliance({ attestationId }) {
       {open && (
         <Box sx={{ display: 'grid', gap: 1 }}>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <TextField select size="small" label="Compliance tool" value={destination} onChange={(e) => setDestination(e.target.value)} sx={{ minWidth: 180 }} inputProps={{ 'data-send-evidence-tool': '' }}>
+            <TextField select size="small" label="Compliance tool" value={destination} onChange={(e) => setDestination(e.target.value)} sx={{ minWidth: 180 }} slotProps={{
+              htmlInput: { 'data-send-evidence-tool': '' }
+            }}>
               {connected.map((d) => <MenuItem key={d.id} value={d.id}><VendorName vendor={d.id} size={22} mark={14}>{d.name}</VendorName></MenuItem>)}
             </TextField>
             {tool && tool.formats.length > 1 && (
@@ -112,11 +114,16 @@ export default function SendToCompliance({ attestationId }) {
               getOptionLabel={(o) => (typeof o === 'string' ? o : o.label)} isOptionEqualToValue={(o, v) => o.id === v.id}
               onChange={(_e, value) => setChoice(value && typeof value === 'object' ? value : null)}
               onInputChange={(_e, value) => setTyped(value || '')}
-              renderInput={(params) => <TextField {...params} label={targetLabel} helperText={tool.target.hint} inputProps={{ ...params.inputProps, spellCheck: false }} />}
+              renderInput={(params) => <TextField {...params} label={targetLabel} helperText={tool.target.hint} slotProps={{
+                ...params.slotProps,
+                htmlInput: { ...params.slotProps.htmlInput, spellCheck: false }
+              }} />}
               data-send-evidence-target="" />
           ) : (
             <TextField size="small" label={targetLabel} value={typed} onChange={(e) => setTyped(e.target.value)} helperText={tool.target.hint}
-              inputProps={{ spellCheck: false, 'data-send-evidence-target': '' }} />
+              slotProps={{
+                htmlInput: { spellCheck: false, 'data-send-evidence-target': '' }
+              }} />
           ))}
           <Box sx={{ display: 'flex', gap: 1 }}>
             <Button variant="contained" size="small" data-send-evidence-send="" disabled={busy || !tool || !target.trim()} onClick={send}>{busy ? 'Sending…' : 'Send'}</Button>
@@ -135,5 +142,5 @@ export default function SendToCompliance({ attestationId }) {
         </Box>
       )}
     </Box>
-  )
+  );
 }

@@ -1,5 +1,5 @@
 import React from 'react'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import ToggleButton from '@mui/material/ToggleButton'
 import { useAtomValue } from 'jotai'
@@ -30,11 +30,12 @@ export default function SlateEffects({ onChange }) {
   return (
     <Grid
       container
-      alignItems="center"
-      justifyContent="center"
       spacing={2}
       style={{ height: '180px' }}
-    >
+      sx={{
+        alignItems: "center",
+        justifyContent: "center"
+      }}>
       <ToggleButtonGroup
         value={selectedFilter}
         exclusive
@@ -49,5 +50,5 @@ export default function SlateEffects({ onChange }) {
         ))}
       </ToggleButtonGroup>
     </Grid>
-  )
+  );
 }

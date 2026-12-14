@@ -115,12 +115,18 @@ function ActionTable({ shareId, list, reload }) {
         <tbody>
           {actions.map((a) => (
             <tr key={a.actionId} data-action-id={a.actionId}>
-              <td><Checkbox size="small" checked={picked.includes(a.actionId)} onChange={() => toggle(a.actionId)} inputProps={{ 'aria-label': a.text }} /></td>
+              <td><Checkbox size="small" checked={picked.includes(a.actionId)} onChange={() => toggle(a.actionId)} slotProps={{
+                input: { 'aria-label': a.text }
+              }} /></td>
               <td>
                 {a.text}
-                {a.pushed && <Typography variant="caption" color="text.secondary" component="div">{W.sentTo(a.pushed.system)}</Typography>}
+                {a.pushed && <Typography variant="caption" component="div" sx={{
+                  color: "text.secondary"
+                }}>{W.sentTo(a.pushed.system)}</Typography>}
               </td>
-              <td>{a.ownerName || a.owner || <Typography component="span" variant="body2" color="text.secondary">{W.noOwner}</Typography>}</td>
+              <td>{a.ownerName || a.owner || <Typography component="span" variant="body2" sx={{
+                color: "text.secondary"
+              }}>{W.noOwner}</Typography>}</td>
               <td>{a.due || ''}</td>
               <td>
                 {a.onBoard ? (
@@ -128,9 +134,13 @@ function ActionTable({ shareId, list, reload }) {
                     {!a.status && <MenuItem value="" disabled>{a.lane}</MenuItem>}
                     {Object.entries(W.statuses).map(([key, label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
                   </Select>
-                ) : <Typography component="span" variant="body2" color="text.secondary">{W.noCard}</Typography>}
+                ) : <Typography component="span" variant="body2" sx={{
+                  color: "text.secondary"
+                }}>{W.noCard}</Typography>}
               </td>
-              <td><Typography component="span" variant="body2" color="text.secondary">{W.saidAt(day(a.meetingAt), a.said)}</Typography></td>
+              <td><Typography component="span" variant="body2" sx={{
+                color: "text.secondary"
+              }}>{W.saidAt(day(a.meetingAt), a.said)}</Typography></td>
             </tr>
           ))}
         </tbody>
@@ -146,14 +156,21 @@ function ActionTable({ shareId, list, reload }) {
           <Button variant="contained" size="small" onClick={send} disabled={busy} data-live-push="">
             {busy ? W.sending : `${W.send(picked.length)}${mine.length === 1 ? ` · ${mine[0].name}` : ''}`}
           </Button>
-          <Typography variant="caption" color="text.secondary" sx={{ flexBasis: '100%' }}>{W.sendHint} {W.pickUpTo(PUSH_LIMITS.perPush)}</Typography>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              flexBasis: '100%'
+            }}>{W.sendHint} {W.pickUpTo(PUSH_LIMITS.perPush)}</Typography>
         </Box>
       ) : (
-        <Typography variant="body2" color="text.secondary">{others.length ? W.othersTracker(others.map((t) => t.name).join(', ')) : W.noTracker}</Typography>
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{others.length ? W.othersTracker(others.map((t) => t.name).join(', ')) : W.noTracker}</Typography>
       )}
       {note && <Typography variant="body2" role="status">{note}</Typography>}
     </Box>
-  )
+  );
 }
 
 function History({ shareId }) {
@@ -176,21 +193,31 @@ function History({ shareId }) {
       {query.trim() && data.matches && (
         data.matches.length
           ? <Box component="ul" sx={{ m: 0, pl: 2.5 }} data-live-matches="">{data.matches.map((m, i) => <li key={i}><Typography variant="body2"><b>{m.text}</b>: {m.cite}</Typography></li>)}</Box>
-          : <Typography variant="body2" color="text.secondary">{W.noMatch}</Typography>
+          : <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>{W.noMatch}</Typography>
       )}
-      {!data.meetings.length && <Typography variant="body2" color="text.secondary">{W.noHistory}</Typography>}
+      {!data.meetings.length && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{W.noHistory}</Typography>}
       {data.meetings.map((m) => (
         <Box key={m.sessionId}>
           <Typography variant="subtitle2">{day(m.startedAt)} {W.startedBy(m.startedBy)}</Typography>
-          {m.summary && <Typography variant="body2" color="text.secondary">{m.summary}</Typography>}
+          {m.summary && <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>{m.summary}</Typography>}
           {[[W.decisions, m.decisions], [W.actions, m.actions], [W.questions, m.questions]].filter(([, items]) => items.length).map(([label, items]) => (
             <Box key={label} sx={{ mt: 0.5 }}>
-              <Typography variant="caption" color="text.secondary">{label}</Typography>
-              <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{items.map((item, i) => <li key={i}><Typography variant="body2">{item.text} <Typography component="span" variant="caption" color="text.secondary">{item.at}</Typography></Typography></li>)}</Box>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>{label}</Typography>
+              <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{items.map((item, i) => <li key={i}><Typography variant="body2">{item.text} <Typography component="span" variant="caption" sx={{
+                color: "text.secondary"
+              }}>{item.at}</Typography></Typography></li>)}</Box>
             </Box>
           ))}
         </Box>
       ))}
     </Box>
-  )
+  );
 }

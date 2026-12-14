@@ -166,7 +166,9 @@ function ReviewDialog({ integration, onClose, onDone, onUpgrade }) {
   const toolRow = (tool) => (
     <FormControlLabel key={tool.name} data-review-tool={tool.name}
       control={<Checkbox checked={Boolean(allowed[tool.name])} onChange={(e) => setAllowed({ ...allowed, [tool.name]: e.target.checked })} />}
-      label={<span><b>{tool.title || tool.name}</b>{tool.changed ? ' (changed)' : tool.added ? ' (new)' : ''}{tool.destructive ? ' · deletes, closes or merges: each one still waits for your approval' : ''}<br /><Typography component="span" variant="caption" color="text.secondary">{tool.description || '(no description)'}</Typography></span>} />
+      label={<span><b>{tool.title || tool.name}</b>{tool.changed ? ' (changed)' : tool.added ? ' (new)' : ''}{tool.destructive ? ' · deletes, closes or merges: each one still waits for your approval' : ''}<br /><Typography component="span" variant="caption" sx={{
+        color: "text.secondary"
+      }}>{tool.description || '(no description)'}</Typography></span>} />
   )
   const save = async () => {
     setSaving(true)
@@ -206,7 +208,9 @@ function ReviewDialog({ integration, onClose, onDone, onUpgrade }) {
                 <Button size="small" variant="outlined" sx={{ mt: 0.5 }} data-review-upgrade-go="" onClick={() => onUpgrade(integration)}>Let {integration.name} make changes too (you approve each one)</Button>
               </Box>
             )}
-            <Typography variant="caption" color="text.secondary">Saving resumes {integration.name} on every slate it is on. A tool you turned off on one slate stays off there.</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Saving resumes {integration.name} on every slate it is on. A tool you turned off on one slate stays off there.</Typography>
           </Box>
         )}
         {error && (
@@ -221,7 +225,7 @@ function ReviewDialog({ integration, onClose, onDone, onUpgrade }) {
         <Button variant="contained" data-review-save="" disabled={!review || review.needsSignIn || saving || !(review.tools || []).some((tool) => allowed[tool.name])} onClick={save}>Save</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 /** An agent's controls in its side sheet (On slates): every control the page always had for it. */
@@ -248,7 +252,12 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
     <Box data-integration-row={integration.name} data-integration-status={integration.status}>
       <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <Box sx={{ flex: 1, minWidth: 220 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              overflowWrap: 'anywhere'
+            }}>
             {integration.kind === 'google' ? 'Google' : integration.kind === 'slack' ? `Slack${integration.workspace ? ` · ${integration.workspace}` : ''}` : integration.galleryId ? 'Agent from the gallery' : 'Agent (MCP address)'} · {integration.host} · Personal
           </Typography>
           <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.75 }}>
@@ -257,12 +266,21 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
             {integration.signedIn && <Chip size="small" variant="outlined" label={integration.auth?.kind === 'key' ? 'Signed in with your key' : 'Signed in as you'} />}
           </Box>
           {integration.statusNote && <Typography variant="body2" sx={{ mt: 0.75 }} data-integration-status-note="">{integration.statusNote}</Typography>}
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }} data-integration-tools="">
+          <Typography
+            variant="caption"
+            component="div"
+            data-integration-tools=""
+            sx={{
+              color: "text.secondary",
+              mt: 0.75
+            }}>
             {toolSummary(integration)}
             {offer?.kind === 'address' ? ' · Makes no changes at this address' : ''}
             {integration.kind === 'google' && integration.scopes?.length ? ` · Google access: ${integration.scopes.join(', ')}` : ''}
           </Typography>
-          <Typography variant="caption" color="text.secondary" component="div" data-integration-slates={integration.slateCount}>
+          <Typography variant="caption" component="div" data-integration-slates={integration.slateCount} sx={{
+            color: "text.secondary"
+          }}>
             {integration.slateCount ? (
               <>On {integration.slateCount} {integration.slateCount === 1 ? 'slate' : 'slates'}: {integration.slates.map((slate, i) => (
                 <React.Fragment key={slate.slateId}>{i ? ', ' : ''}<Link to={`/canvas/${slate.shareId}`}>{slate.name}</Link></React.Fragment>
@@ -272,15 +290,21 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
           </Typography>
         </Box>
         <TextField select size="small" label="Joins slates" value={integration.rule} onChange={(e) => setRule(e.target.value)} sx={{ minWidth: 210 }}
-          inputProps={{ 'data-integration-rule': integration.name }}>
+          slotProps={{
+            htmlInput: { 'data-integration-rule': integration.name }
+          }}>
           {Object.entries(RULE_WORDS).map(([value, label]) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
         </TextField>
       </Box>
       {integration.kind === 'mcp' && writes.length > 0 && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.75, flexWrap: 'wrap' }} data-integration-acting={integration.name}>
-          <FormControlLabel sx={{ m: 0 }} control={<Switch size="small" checked={Boolean(integration.actWithoutAsking)} onChange={(e) => setActing(e.target.checked)} inputProps={{ 'data-integration-acting-switch': '' }} />}
+          <FormControlLabel sx={{ m: 0 }} control={<Switch size="small" checked={Boolean(integration.actWithoutAsking)} onChange={(e) => setActing(e.target.checked)} slotProps={{
+            input: { 'data-integration-acting-switch': '' }
+          }} />}
             label={<Typography variant="body2">Act without asking</Typography>} />
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {integration.actWithoutAsking
               ? 'Its changes outside Slatebox are made at once on its slates (a slate can turn this off). Deleting, closing or merging still waits for you.'
               : 'Each change outside Slatebox waits on a card you approve on the slate.'}
@@ -288,7 +312,14 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
         </Box>
       )}
       {integration.rule === 'my_slates' && (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }} data-integration-rule-note="">
+        <Typography
+          variant="caption"
+          component="div"
+          data-integration-rule-note=""
+          sx={{
+            color: "text.secondary",
+            mt: 0.75
+          }}>
           It shows on those slates to everyone who can open them. Slates anyone with the link can view get it only when you invite it.
         </Typography>
       )}
@@ -320,7 +351,7 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
         </Box>
       )}
     </Box>
-  )
+  );
 }
 
 // The last tab this person picked, kept in this browser (one key per person; storage may be off).
@@ -589,11 +620,19 @@ export default function IntegrationsPage() {
   const more = moreTiles(model.tiles, tab, { q: tab === 'connected' ? asked.q : '' })
   const connectedCount = model.counts.connected
   const searchBox = (
-    <TextField size="small" type="search" placeholder="Search integrations" value={asked.q} onChange={(e) => setSearch(e.target.value)}
+    <TextField
+      size="small"
+      type="search"
+      placeholder="Search integrations"
+      value={asked.q}
+      onChange={(e) => setSearch(e.target.value)}
       onKeyDown={(e) => { if (e.key === 'Escape' && asked.q) { e.preventDefault(); e.stopPropagation(); setSearch('') } }}
-      inputRef={search} sx={{ maxWidth: { sm: 420 } }}
-      inputProps={{ 'aria-label': 'Search integrations', 'data-integrations-search': '', maxLength: 80, 'aria-keyshortcuts': '/' }}
-      InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }} />
+      inputRef={search}
+      sx={{ maxWidth: { sm: 420 } }}
+      slotProps={{
+        input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> },
+        htmlInput: { 'aria-label': 'Search integrations', 'data-integrations-search': '', maxLength: 80, 'aria-keyshortcuts': '/' }
+      }} />
   )
   const searchNone = asked.q
     ? <>Nothing called &ldquo;{asked.q}&rdquo; yet. Paste its MCP address under <Button size="small" onClick={() => connect({ custom: true })} data-integrations-search-custom="" sx={{ p: 0, minWidth: 0, verticalAlign: 'baseline', textTransform: 'none', fontSize: 'inherit' }}>Connect an agent › Custom</Button>.</>
@@ -646,7 +685,9 @@ export default function IntegrationsPage() {
             <Box component="section" aria-labelledby="integrations-more" sx={{ display: 'grid', gap: 1.5, mt: 1 }} data-integrations-more="connected">
               <Typography id="integrations-more" variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: 18 }}>More to connect</Typography>
               {searchBox}
-              {!more.length && <Typography variant="body2" color="text.secondary" data-integrations-search-none="">{searchNone}</Typography>}
+              {!more.length && <Typography variant="body2" data-integrations-search-none="" sx={{
+                color: "text.secondary"
+              }}>{searchNone}</Typography>}
               {groupsOf(more, 'h3')}
             </Box>
           </>
@@ -654,7 +695,9 @@ export default function IntegrationsPage() {
         {!waiting && tab === 'agents' && (
           <>
             {!shown.length && (
-              <Box sx={card}><Typography variant="body2" color="text.secondary">No agents connected yet. Connect one below, or paste any MCP server&apos;s address under Connect an agent › Custom.</Typography></Box>
+              <Box sx={card}><Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>No agents connected yet. Connect one below, or paste any MCP server&apos;s address under Connect an agent › Custom.</Typography></Box>
             )}
             <TileGrid phone={phone} data-integrations-connected-list="">
               {shown.map(tileOf)}
@@ -683,23 +726,31 @@ export default function IntegrationsPage() {
               </Box>
             )}
             <ConnectedRecipes />
-            <Typography variant="caption" color="text.secondary">Running recipes live in their project.</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Running recipes live in their project.</Typography>
           </>
         )}
         {!waiting && tab === 'compliance' && (
           <>
             <Typography variant="body2">Send signed-off versions to the tools your auditors use.</Typography>
             {shown.length ? <TileGrid phone={phone}>{shown.map(tileOf)}</TileGrid> : (
-              <Box sx={card}><Typography variant="body2" color="text.secondary">Send signed-off versions to Vanta, Drata, Sprinto and the rest. Connect the tools your auditors use.</Typography></Box>
+              <Box sx={card}><Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>Send signed-off versions to Vanta, Drata, Sprinto and the rest. Connect the tools your auditors use.</Typography></Box>
             )}
           </>
         )}
         {!waiting && tab === 'browse' && (
           <>
             {searchBox}
-            {!shown.length && <Typography variant="body2" color="text.secondary" data-integrations-search-none="">{searchNone}</Typography>}
+            {!shown.length && <Typography variant="body2" data-integrations-search-none="" sx={{
+              color: "text.secondary"
+            }}>{searchNone}</Typography>}
             {groupsOf(shown)}
-            <Typography variant="caption" color="text.secondary">Zapier, Make and other automation apps connect under Profile › Developer › Connected apps.</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Zapier, Make and other automation apps connect under Profile › Developer › Connected apps.</Typography>
           </>
         )}
       </Box>
@@ -735,8 +786,12 @@ export default function IntegrationsPage() {
             {agentPart && !agentPart.row && agentPart.state === 'available' && (
               <SheetSection title="On slates" data-integration-sheet-agent-connect="">
                 <Typography variant="body2">{agentPart.card.lands}</Typography>
-                {agentPart.card.try && <Typography variant="body2" color="text.secondary">Try: &ldquo;{agentPart.card.try}&rdquo;</Typography>}
-                <Typography variant="caption" color="text.secondary">{signInLine(agentPart.card, sheetTile.name)}</Typography>
+                {agentPart.card.try && <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Try: &ldquo;{agentPart.card.try}&rdquo;</Typography>}
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>{signInLine(agentPart.card, sheetTile.name)}</Typography>
                 <Box><Button variant="contained" size="small" data-integration-connect-agent="" onClick={() => connectCard(agentPart.card)}>Connect to slates</Button></Box>
               </SheetSection>
             )}
@@ -761,8 +816,12 @@ export default function IntegrationsPage() {
                 </Box>
               </SheetSection>
             )}
-            {['gmail', 'googlecalendar', 'googledocs', 'googlesheets', 'googlechat'].includes(sheetTile.id) && <Typography variant="caption" color="text.secondary">Uses your Google account.</Typography>}
-            {!selfHost && sheetTile.cost && <Typography variant="caption" color="text.secondary" data-integration-sheet-cost="">{sheetTile.cost}</Typography>}
+            {['gmail', 'googlecalendar', 'googledocs', 'googlesheets', 'googlechat'].includes(sheetTile.id) && <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Uses your Google account.</Typography>}
+            {!selfHost && sheetTile.cost && <Typography variant="caption" data-integration-sheet-cost="" sx={{
+              color: "text.secondary"
+            }}>{sheetTile.cost}</Typography>}
           </SheetContext.Provider>
         )}
       </IntegrationSheet>
@@ -772,5 +831,5 @@ export default function IntegrationsPage() {
       {suggesting && <SuggestIntegration open integration={suggesting} onClose={() => setSuggesting(null)} />}
       {reviewing && <ReviewDialog integration={reviewing} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); refreshAll() }} onUpgrade={startUpgrade} />}
     </Box>
-  )
+  );
 }

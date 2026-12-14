@@ -41,11 +41,13 @@ export default function TryEndOffer({ offer }) {
   const openPro = () => open({ action: 'pro', from: 'live', surface: 'live' })
   return (
     <Box sx={{ display: 'grid', gap: 0.75, justifyItems: 'start' }} data-live-try-end="">
-      {offer.price && <Typography variant="body2" color="text.secondary">{offer.price}</Typography>}
+      {offer.price && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{offer.price}</Typography>}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
         <OfferAction action={offer.action} variant="contained" openPro={openPro} />
         <OfferAction action={offer.more} variant="outlined" openPro={openPro} />
       </Box>
     </Box>
-  )
+  );
 }

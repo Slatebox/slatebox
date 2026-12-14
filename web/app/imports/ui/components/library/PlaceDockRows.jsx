@@ -24,5 +24,5 @@ export default function PlaceDockRows({ items = [], dark = false, onDone }) {
         </ButtonBase>
       )}
     </span>
-  ))
+  ));
 }

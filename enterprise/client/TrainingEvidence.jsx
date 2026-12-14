@@ -97,33 +97,51 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
 
   return (
     <Box component="section" aria-labelledby="training-evidence" data-training-evidence="" sx={{ display: 'grid', gap: 1.25, mt: 1 }}>
-      <Typography id="training-evidence" component="h4" fontWeight={650}>{W.title}</Typography>
-      <Typography variant="body2" color="text.secondary">{W.intro}</Typography>
+      <Typography id="training-evidence" component="h4" sx={{
+        fontWeight: 650
+      }}>{W.title}</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{W.intro}</Typography>
       {message && <Alert severity="warning">{message}</Alert>}
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField select size="small" label={W.course} value={projectId} onChange={(e) => setProjectId(e.target.value)} sx={{ minWidth: 220 }}>
           {courses.map((c) => <MenuItem key={c.projectId} value={c.projectId}>{c.title}</MenuItem>)}
         </TextField>
-        <TextField size="small" type="date" label={W.from} value={from} onChange={(e) => setFrom(e.target.value)} InputLabelProps={{ shrink: true }} />
-        <TextField size="small" type="date" label={W.to} value={to} onChange={(e) => setTo(e.target.value)} InputLabelProps={{ shrink: true }} />
+        <TextField size="small" type="date" label={W.from} value={from} onChange={(e) => setFrom(e.target.value)} slotProps={{
+          inputLabel: { shrink: true }
+        }} />
+        <TextField size="small" type="date" label={W.to} value={to} onChange={(e) => setTo(e.target.value)} slotProps={{
+          inputLabel: { shrink: true }
+        }} />
         <Button variant="outlined" size="small" disabled={busy || !projectId} onClick={makeTraining} data-training-evidence-make="">{W.make}</Button>
       </Box>
       {exercises.length > 0 && (
         <Box sx={{ display: 'grid', gap: 1 }} data-training-evidence-aar="">
-          <Typography variant="body2" fontWeight={600}>{W.aar}</Typography>
+          <Typography variant="body2" sx={{
+            fontWeight: 600
+          }}>{W.aar}</Typography>
           <TextField select size="small" label={W.step} value={exercise} onChange={(e) => setExercise(e.target.value)} sx={{ maxWidth: 420 }}>
             {exercises.map((x) => <MenuItem key={`${x.projectId}/${x.stepId}`} value={`${x.projectId}/${x.stepId}`}>{x.title}</MenuItem>)}
           </TextField>
           <TextField size="small" multiline minRows={2} label={W.findings} value={findings} onChange={(e) => setFindings(e.target.value)} />
           <TextField size="small" multiline minRows={2} label={W.actions} value={actions} onChange={(e) => setActions(e.target.value)} />
-          <TextField size="small" multiline minRows={2} label={W.summary} value={summary} onChange={(e) => setSummary(e.target.value)} inputProps={{ maxLength: 2000 }} />
+          <TextField size="small" multiline minRows={2} label={W.summary} value={summary} onChange={(e) => setSummary(e.target.value)} slotProps={{
+            htmlInput: { maxLength: 2000 }
+          }} />
           <Box><Button variant="outlined" size="small" disabled={busy || !exercise} onClick={signOff} data-training-evidence-sign="">{W.sign}</Button></Box>
         </Box>
       )}
-      {reports.length === 0 ? <Typography variant="body2" color="text.secondary">{W.none}</Typography> : reports.map((r) => (
+      {reports.length === 0 ? <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{W.none}</Typography> : reports.map((r) => (
         <Box key={r.reportId} data-training-evidence-report={r.reportId} sx={(theme) => ({ display: 'grid', gap: 0.5, p: 1.25, border: `1px solid ${theme.palette.divider}`, borderRadius: 1.5 })}>
-          <Typography variant="body2" fontWeight={600}>{r.kind === 'exercise' ? 'After-action report' : 'Training evidence'}: {r.title}</Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="body2" sx={{
+            fontWeight: 600
+          }}>{r.kind === 'exercise' ? 'After-action report' : 'Training evidence'}: {r.title}</Typography>
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {r.kind === 'exercise'
               ? `${r.summary.participants} took part, ${r.summary.credited} credited, ${r.summary.findings} findings, ${r.summary.actionItems} action items`
               : `${when(r.summary.from)} to ${when(r.summary.to)}: ${r.summary.completed} completed, ${r.summary.notCompleted} not yet`}
@@ -138,5 +156,5 @@ export default function TrainingEvidence({ orgId, courses = [] }) {
         </Box>
       ))}
     </Box>
-  )
+  );
 }

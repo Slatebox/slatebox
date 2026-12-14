@@ -29,25 +29,43 @@ export default function PromptDiff({ before, after, beforeLabel, afterLabel, sug
     <Box data-testid="prompt-diff">
       {flags.length > 0 && (
         <Alert severity="warning" sx={{ mb: 1 }}>
-          <Typography variant="body2" fontWeight={600}>An agent suggested this. Read these added sentences twice:</Typography>
+          <Typography variant="body2" sx={{
+            fontWeight: 600
+          }}>An agent suggested this. Read these added sentences twice:</Typography>
           {flags.map((flag, i) => <Typography key={i} variant="body2">“{flag.text}” ({flag.why.join(', ')})</Typography>)}
         </Alert>
       )}
-      {!changed && <Typography variant="body2" color="text.secondary">The two texts are the same.</Typography>}
+      {!changed && <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>The two texts are the same.</Typography>}
       <Box sx={{ display: 'grid', gridTemplateColumns: '2.5em 1fr 2.5em 1fr', columnGap: 1, rowGap: 0.5, alignItems: 'start' }}>
         <span />
-        <Typography variant="caption" color="text.secondary">{beforeLabel}</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{beforeLabel}</Typography>
         <span />
-        <Typography variant="caption" color="text.secondary">{afterLabel}</Typography>
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>{afterLabel}</Typography>
         {rows.map((row, i) => (
           <React.Fragment key={i}>
-            <Typography variant="caption" color="text.disabled" sx={{ textAlign: 'right' }}>{row.leftNo ?? ''}</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.disabled",
+                textAlign: 'right'
+              }}>{row.leftNo ?? ''}</Typography>
             <Side parts={row.left} />
-            <Typography variant="caption" color="text.disabled" sx={{ textAlign: 'right' }}>{row.rightNo ?? ''}</Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.disabled",
+                textAlign: 'right'
+              }}>{row.rightNo ?? ''}</Typography>
             <Side parts={row.right} />
           </React.Fragment>
         ))}
       </Box>
     </Box>
-  )
+  );
 }

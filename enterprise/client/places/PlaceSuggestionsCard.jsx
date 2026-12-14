@@ -27,11 +27,13 @@ function Line({ s, action }) {
     <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 40, flexWrap: 'wrap' }} data-place-suggestion={s.key} data-place-suggestion-state={s.state}>
       <Box sx={{ flex: '1 1 160px', ...rowText }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.where}</Typography>
-        <Typography variant="caption" color="text.secondary" component="div">{s.toolTitle}</Typography>
+        <Typography variant="caption" component="div" sx={{
+          color: "text.secondary"
+        }}>{s.toolTitle}</Typography>
       </Box>
       {action}
     </Box>
-  )
+  );
 }
 
 export default function PlaceSuggestionsCard({ server, busy = false, settings = false, note = '', onKeep, onNotNow, onRemove, onKeepAgain }) {
@@ -60,23 +62,39 @@ export default function PlaceSuggestionsCard({ server, busy = false, settings = 
         <>
           <Box>
             <Typography variant="body2" component="h3" sx={{ fontWeight: 700, m: 0, fontSize: 14 }}>{words.title}</Typography>
-            {words.about && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{words.about}</Typography>}
+            {words.about && <Typography
+              variant="caption"
+              component="p"
+              sx={{
+                color: "text.secondary",
+                m: 0
+              }}>{words.about}</Typography>}
           </Box>
           <Box component="ul" sx={listSx}>
             {pending.map((s) => (
               <Box component="li" key={s.key} sx={{ minHeight: 40 }} data-place-suggestion={s.key} data-place-suggestion-state="pending">
                 <FormControlLabel sx={{ m: 0, alignItems: 'flex-start', width: '100%' }}
-                  control={<Checkbox size="small" checked={ticked.has(s.key)} onChange={() => toggle(s.key)} disabled={busy} sx={{ p: 0.75 }} inputProps={{ 'data-place-suggestion-tick': s.key }} />}
+                  control={<Checkbox size="small" checked={ticked.has(s.key)} onChange={() => toggle(s.key)} disabled={busy} sx={{ p: 0.75 }} slotProps={{
+                    input: { 'data-place-suggestion-tick': s.key }
+                  }} />}
                   label={(
                     <Box sx={{ pt: 0.5, ...rowText }}>
                       <Typography variant="body2" sx={{ fontWeight: 600 }}>{s.where}</Typography>
-                      <Typography variant="caption" color="text.secondary" component="div">{s.toolTitle}</Typography>
+                      <Typography variant="caption" component="div" sx={{
+                        color: "text.secondary"
+                      }}>{s.toolTitle}</Typography>
                     </Box>
                   )} />
               </Box>
             ))}
           </Box>
-          {words.how && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{words.how}</Typography>}
+          {words.how && <Typography
+            variant="caption"
+            component="p"
+            sx={{
+              color: "text.secondary",
+              m: 0
+            }}>{words.how}</Typography>}
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             <Button size="small" variant="contained" disabled={busy || !chosen.length} data-place-suggestions-keep="" onClick={() => onKeep?.(chosen)} sx={{ minHeight: 36 }}>
               {keepLabel(chosen.length, pending.length)}
@@ -107,5 +125,5 @@ export default function PlaceSuggestionsCard({ server, busy = false, settings = 
       )}
       {note && <Typography role="status" variant="body2" data-place-suggestions-note="">{note}</Typography>}
     </Box>
-  )
+  );
 }

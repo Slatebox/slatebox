@@ -44,7 +44,18 @@ export default function ChatSaveTo({ shareId, to, format = null }) {
     return () => { live = false }
   }, [shareId, asked])
 
-  if (!state) return <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', gap: 1, alignItems: 'center' }} data-chat-card="saveTo" data-state="loading"><CircularProgress size={14} /> Looking at Save to…</Typography>
+  if (!state) return (
+    <Typography
+      variant="body2"
+      data-chat-card="saveTo"
+      data-state="loading"
+      sx={{
+        color: "text.secondary",
+        display: 'flex',
+        gap: 1,
+        alignItems: 'center'
+      }}><CircularProgress size={14} /> Looking at Save to…</Typography>
+  );
 
   if (state.kind === 'connect' || state.kind === 'unset') {
     return (

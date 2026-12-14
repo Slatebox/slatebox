@@ -44,7 +44,12 @@ export default function ImportPackageDialog({ open, onClose, onDone }) {
     <Dialog open={open} onClose={() => { reset(); onClose() }} aria-labelledby="import-package-title" fullWidth maxWidth="sm">
       <DialogTitle id="import-package-title">Upload a library package</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 2
+          }}>
           A .slatebox.json file from any Slatebox server&apos;s Download package. It becomes your own copy here, with its author and license kept on it.
         </Typography>
         <input type="file" accept=".json,application/json" onChange={pick} aria-label="Choose a library package" data-import-package-file="" />
@@ -60,5 +65,5 @@ export default function ImportPackageDialog({ open, onClose, onDone }) {
         <Button variant="contained" disabled={!read || busy} onClick={bringIn} data-import-package-go="">{busy ? 'Bringing it in…' : 'Bring it in and copy'}</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }

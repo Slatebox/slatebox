@@ -51,10 +51,16 @@ export default function FileImportCard({ attachment = null, call, shareId = null
         <>
           <input ref={picker} type="file" hidden accept={IMPORT_ACCEPT.join(',')} data-file-import-input="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
           <Button size="small" variant="contained" disabled={busy} data-file-import-choose="" onClick={() => picker.current?.click()}>Choose a file</Button>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>draw.io, Visio, Lucidchart, PowerPoint, Excalidraw, Mermaid, a whiteboard photo or a PDF, up to 5 MB. It comes in as notes to keep or discard.</Typography>
+          <Typography
+            variant="caption"
+            component="p"
+            sx={{
+              color: "text.secondary",
+              mt: 0.5
+            }}>draw.io, Visio, Lucidchart, PowerPoint, Excalidraw, Mermaid, a whiteboard photo or a PDF, up to 5 MB. It comes in as notes to keep or discard.</Typography>
         </>
       )}
       {note && <Typography role="status" variant="body2" data-file-import-note="">{note}</Typography>}
     </Box>
-  )
+  );
 }

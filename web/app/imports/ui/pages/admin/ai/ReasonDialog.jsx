@@ -38,7 +38,9 @@ export function ReasonDialog({ open, title, body, action, onClose, onConfirm, op
       <DialogTitle id="reason-dialog-title">{title}</DialogTitle>
       <DialogContent>
         {body}
-        <TextField label={optional ? 'Why (optional, kept in the change history)' : 'Why (kept in the change history)'} value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 500 }} autoFocus sx={{ mt: 2 }} />
+        <TextField label={optional ? 'Why (optional, kept in the change history)' : 'Why (kept in the change history)'} value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} autoFocus sx={{ mt: 2 }} slotProps={{
+          htmlInput: { maxLength: 500 }
+        }} />
         {error && <Alert severity="warning" sx={{ mt: 2 }}>{error}</Alert>}
       </DialogContent>
       <DialogActions>
@@ -46,7 +48,7 @@ export function ReasonDialog({ open, title, body, action, onClose, onConfirm, op
         <Button variant="contained" color={danger ? 'error' : 'primary'} disabled={busy || (!optional && !reason.trim())} onClick={run}>{action}</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 export default ReasonDialog

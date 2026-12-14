@@ -53,14 +53,19 @@ export function AppPageHeader({ title, subtitle = null, eyebrow = null, actions 
           sx={{ fontWeight: 750, fontSize: { xs: 26, sm: 32 }, lineHeight: 1.15, letterSpacing: '-.01em', overflowWrap: 'anywhere' }}>
           {title}
         </Typography>
-        {subtitle && <Typography component="div" color="text.secondary" sx={{ mt: 0.5 }}>{subtitle}</Typography>}
+        {subtitle && <Typography
+          component="div"
+          sx={{
+            color: "text.secondary",
+            mt: 0.5
+          }}>{subtitle}</Typography>}
         {children}
       </Box>
       {actions && (
         <Box data-app-page-actions="" sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>{actions}</Box>
       )}
     </Box>
-  )
+  );
 }
 
 export default function AppPage({ title = null, subtitle = null, eyebrow = null, actions = null, titleId, header, maxWidth, fill = false, children = null, sx = NO_SX, ...props }) {

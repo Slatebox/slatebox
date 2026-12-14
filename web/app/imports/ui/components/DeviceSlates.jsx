@@ -28,7 +28,12 @@ export default function DeviceSlates() {
   return (
     <Box data-device-slates sx={{ maxWidth: 640, mx: 'auto', my: 3, px: 2 }}>
       <Typography variant="h6" component="h2">On this device</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>
         {slates.length
           ? `${lead} These slates open from this device; your changes are saved when you are back online.`
           : `${lead} Slates you open while online are kept here, so they open without a connection.`}
@@ -44,5 +49,5 @@ export default function DeviceSlates() {
         </List>
       )}
     </Box>
-  )
+  );
 }

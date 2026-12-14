@@ -205,7 +205,12 @@ export default function Login() {
         </Box>
         </>}
         <Box sx={{ pt: 4, textAlign: 'center' }}>
-          <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.6 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              lineHeight: 1.6
+            }}>
             By signing in or creating an account, you agree to the{' '}
             <Link href="https://slatebox.com/terms/" target="_blank" rel="noopener" sx={{ color: 'text.primary' }}>Terms of Service</Link>
             {' '}and{' '}
@@ -214,5 +219,5 @@ export default function Login() {
         </Box>
       </Container>
     </Box>
-  )
+  );
 }

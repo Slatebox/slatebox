@@ -2,7 +2,7 @@ import React from 'react'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import EastIcon from '@mui/icons-material/East'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import { BarButton, Pop, useRoving } from './parts'
 import { undoWordsHere } from '../../../api/common/undo-redo-keys.mjs'
 

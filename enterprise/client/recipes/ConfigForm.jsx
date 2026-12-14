@@ -117,9 +117,15 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
   )
   return (
     <Box sx={{ display: 'grid', gap: 1 }} data-recipe-infra-providers="">
-      <Typography variant="body2" fontWeight={650}>{field.label}</Typography>
-      {field.help && <Typography variant="caption" color="text.secondary">{field.help}</Typography>}
-      {options === null && <Typography variant="caption" color="text.secondary">Loading the clouds…</Typography>}
+      <Typography variant="body2" sx={{
+        fontWeight: 650
+      }}>{field.label}</Typography>
+      {field.help && <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{field.help}</Typography>}
+      {options === null && <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>Loading the clouds…</Typography>}
       {(options || []).map((o) => {
         const row = rowOf(o.value)
         const open = o.available !== false && !o.connected
@@ -132,15 +138,21 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
               {open && o.via === 'mcp' && <Button size="small" variant="contained" href={o.connectUrl} data-infra-connect={o.value}>Connect</Button>}
               {o.connected && ['key', 'role'].includes(o.via) && <Button size="small" disabled={busy === o.value} onClick={() => forget(o)}>{o.via === 'role' ? 'Forget the role' : 'Forget the key'}</Button>}
             </Box>
-            {o.summary && <Typography variant="caption" color="text.secondary">{o.summary}</Typography>}
-            {o.available === false && <Typography variant="caption" color="text.secondary" data-infra-setup={o.value}>{o.setupNote}</Typography>}
+            {o.summary && <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{o.summary}</Typography>}
+            {o.available === false && <Typography variant="caption" data-infra-setup={o.value} sx={{
+              color: "text.secondary"
+            }}>{o.setupNote}</Typography>}
             {open && o.via === 'key' && (
               <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'start' }}>
                 {keyFields(o)}
                 <Button variant="contained" disabled={busy === o.value || !filled(o)} onClick={() => connectKey(o)} data-infra-connect={o.value}>Connect</Button>
               </Box>
             )}
-            {open && o.via === 'key' && o.keyHint && <Typography variant="caption" color="text.secondary">{o.keyHint}</Typography>}
+            {open && o.via === 'key' && o.keyHint && <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{o.keyHint}</Typography>}
             {open && o.via === 'role' && (
               <Box sx={{ display: 'grid', gap: 1 }}>
                 <Box><Button size="small" variant="contained" disabled={busy === o.value} onClick={() => startAws(o)} data-infra-connect={o.value}>{`Connect ${o.label}`}</Button></Box>
@@ -168,16 +180,23 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
             {open && (o.keyLinks || []).map((l) => <Typography key={l.href} variant="caption"><a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a></Typography>)}
             {row && o.regions?.length > 0 && (
               <Autocomplete multiple size="small" options={o.regions} value={row.regions || []} onChange={(e, next) => setRegions(o.value, next)}
-                renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs(`${o.value} regions`) }} label="Regions" helperText={o.value === 'aws' ? 'us-east-1 when none is picked.' : 'All of them when none is picked.'} />} />
+                renderInput={(params) => <TextField {...params} label="Regions" helperText={o.value === 'aws' ? 'us-east-1 when none is picked.' : 'All of them when none is picked.'} slotProps={{
+                  ...params.slotProps,
+                  htmlInput: { ...params.slotProps.htmlInput, ...plainInputAttrs(`${o.value} regions`) }
+                }} />} />
             )}
-            {o.never && open && <Typography variant="caption" color="text.secondary">{o.never}</Typography>}
-            {said[o.value] && <Typography variant="caption" color="text.secondary">{said[o.value]}</Typography>}
+            {o.never && open && <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{o.never}</Typography>}
+            {said[o.value] && <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{said[o.value]}</Typography>}
           </Box>
-        )
+        );
       })}
       <Typography variant="caption" color={error ? 'error' : 'text.secondary'}>{error || 'Read-only: Slatebox lists and describes what runs there and never changes anything.'}</Typography>
     </Box>
-  )
+  );
 }
 
 // Which slates of the project are kept as which files: a slate picker and a file name per row.
@@ -189,14 +208,19 @@ function SlateMapsField({ field, recipeId, projectId, value, onChange, error }) 
   const setRow = (k, next) => onChange(rows.map((r, i) => (i === k ? Object.fromEntries(Object.entries({ ...r, ...next }).filter(([, v]) => v !== '' && v !== null && v !== undefined)) : r)))
   return (
     <Box sx={{ display: 'grid', gap: 1 }} data-recipe-slate-maps="">
-      <Typography variant="body2" fontWeight={650}>{field.label}{field.required ? ' *' : ''}</Typography>
+      <Typography variant="body2" sx={{
+        fontWeight: 650
+      }}>{field.label}{field.required ? ' *' : ''}</Typography>
       {rows.map((row, k) => (
         <Box key={row.shareId || k} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr) auto', gap: 1, alignItems: 'start' }}>
           <Autocomplete options={(options || []).filter((o) => o.value === row.shareId || !taken.has(o.value))} loading={options === null}
             value={row.shareId ? byValue.get(row.shareId) || { value: row.shareId, label: row.shareId } : null}
             getOptionLabel={(o) => o.label || o.value} isOptionEqualToValue={(a, b) => a.value === b.value}
             onChange={(e, next) => setRow(k, { shareId: next?.value ?? '' })}
-            renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs('recipe slate') }} label="Slate" size="small" />} />
+            renderInput={(params) => <TextField {...params} label="Slate" size="small" slotProps={{
+              ...params.slotProps,
+              htmlInput: { ...params.slotProps.htmlInput, ...plainInputAttrs('recipe slate') }
+            }} />} />
           <TextField label="File" size="small" value={row.file || ''} placeholder="Named after the slate"
             onChange={(e) => setRow(k, { file: e.target.value.trim() })} slotProps={{ htmlInput: { spellCheck: false, maxLength: 300 } }} />
           <IconButton aria-label="Remove this slate" onClick={() => onChange(rows.filter((_, i) => i !== k))}><CloseIcon /></IconButton>
@@ -210,7 +234,7 @@ function SlateMapsField({ field, recipeId, projectId, value, onChange, error }) 
         </Typography>
       )}
     </Box>
-  )
+  );
 }
 
 function PickerField({ field, recipeId, projectId = null, value, onChange, error, githubReady = true }) {
@@ -224,9 +248,12 @@ function PickerField({ field, recipeId, projectId = null, value, onChange, error
     <Autocomplete multiple={field.multiple} options={options || []} loading={options === null} value={field.multiple ? picked : picked[0] || null}
       getOptionLabel={(o) => o.label || o.value} isOptionEqualToValue={(a, b) => a.value === b.value} getOptionDisabled={(o) => Boolean(o.unreadable)}
       onChange={(e, next) => onChange(field.multiple ? next.map((o) => o.value) : next?.value ?? null)}
-      renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs(`recipe ${field.key}`) }} label={field.label} required={field.required} error={Boolean(error) || picked.some((o) => o.unreadable)}
-        helperText={error || hint || field.help || (options?.length === 0 ? emptyPickerHint(field.kind, { githubReady }) : '')} data-picker-unreadable={unreadable ? '' : undefined} />} />
-  )
+      renderInput={(params) => <TextField {...params} label={field.label} required={field.required} error={Boolean(error) || picked.some((o) => o.unreadable)} helperText={error || hint || field.help || (options?.length === 0 ? emptyPickerHint(field.kind, { githubReady }) : '')}
+        data-picker-unreadable={unreadable ? '' : undefined} slotProps={{
+        ...params.slotProps,
+        htmlInput: { ...params.slotProps.htmlInput, ...plainInputAttrs(`recipe ${field.key}`) }
+      }} />} />
+  );
 }
 
 function FilesField({ field, value, onChange, error }) {
@@ -244,14 +271,16 @@ function FilesField({ field, value, onChange, error }) {
   }
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>
-      <Typography variant="body2" fontWeight={650}>{field.label}{field.required ? ' *' : ''}</Typography>
+      <Typography variant="body2" sx={{
+        fontWeight: 650
+      }}>{field.label}{field.required ? ' *' : ''}</Typography>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         {files.map((f) => <Chip key={f.id} label={f.name || f.id} onDelete={() => onChange(files.filter((x) => x.id !== f.id))} />)}
         <Button variant="outlined" size="small" onClick={choose}>{files.length ? 'Choose more' : 'Choose from Google Drive'}</Button>
       </Box>
       {(error || note || field.help) && <Typography variant="caption" color={error || note ? 'error' : 'text.secondary'}>{error || note || field.help}</Typography>}
     </Box>
-  )
+  );
 }
 
 export function CronField({ field, value, onChange, error }) {
@@ -283,7 +312,11 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
   // is never shown: it became Sync to GitHub (RepoSyncSettings.jsx), migrated to instance.repoSync
   const fields = configFields(schema).filter((f) => !hidden.includes(f.key)).filter((f) => !RETIRED_SETTINGS.includes(f.key))
   const set = (key, v) => onChange({ ...value, [key]: v })
-  if (!fields.length) return <Typography color="text.secondary">This recipe has no settings.</Typography>
+  if (!fields.length) return (
+    <Typography sx={{
+      color: "text.secondary"
+    }}>This recipe has no settings.</Typography>
+  );
   return (
     <Box sx={{ display: 'grid', gap: 2 }} data-recipe-config="">
       {fields.map((f) => {
@@ -314,21 +347,27 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
           const group = v && typeof v === 'object' ? v : {}
           return (
             <Box key={f.key} sx={{ display: 'grid' }} data-recipe-switches={f.key}>
-              <Typography variant="body2" fontWeight={650}>{f.label}</Typography>
+              <Typography variant="body2" sx={{
+                fontWeight: 650
+              }}>{f.label}</Typography>
               {f.switches.map((s) => (
                 <FormControlLabel key={s.key} control={<Switch checked={switchOn(group[s.key], s.default)} onChange={(e) => set(f.key, { ...group, [s.key]: e.target.checked })} />} label={s.label} />
               ))}
-              {f.help && <Typography variant="caption" color="text.secondary" component="div">{f.help}</Typography>}
+              {f.help && <Typography variant="caption" component="div" sx={{
+                color: "text.secondary"
+              }}>{f.help}</Typography>}
             </Box>
-          )
+          );
         }
         if (f.kind === 'boolean') {
           return (
             <Box key={f.key}>
               <FormControlLabel control={<Switch checked={switchOn(v, f.default)} onChange={(e) => set(f.key, e.target.checked)} />} label={f.label} />
-              {f.help && <Typography variant="caption" color="text.secondary" component="div">{f.help}</Typography>}
+              {f.help && <Typography variant="caption" component="div" sx={{
+                color: "text.secondary"
+              }}>{f.help}</Typography>}
             </Box>
-          )
+          );
         }
         if (f.kind === 'select' || f.kind === 'multiselect') {
           return (
@@ -342,9 +381,12 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
         if (f.kind === 'list' || f.kind === 'paths') {
           return (
             <Autocomplete key={f.key} multiple freeSolo options={[]} value={Array.isArray(v) ? v : []} onChange={(e, next) => set(f.key, next.map(String))}
-              renderInput={(params) => <TextField {...params} inputProps={{ ...params.inputProps, ...plainInputAttrs(`recipe ${f.key}`) }} label={f.label} required={f.required} error={Boolean(error)}
-                helperText={error || f.help || 'Type one and press Enter.'} />} />
-          )
+              renderInput={(params) => <TextField {...params} label={f.label} required={f.required} error={Boolean(error)} helperText={error || f.help || 'Type one and press Enter.'}
+                slotProps={{
+                  ...params.slotProps,
+                  htmlInput: { ...params.slotProps.htmlInput, ...plainInputAttrs(`recipe ${f.key}`) }
+                }} />} />
+          );
         }
         if (f.kind === 'number') {
           return (
@@ -360,5 +402,5 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
         )
       })}
     </Box>
-  )
+  );
 }

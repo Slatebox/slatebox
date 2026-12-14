@@ -31,7 +31,9 @@ function Copyable({ label, value, testId }) {
   }
   return (
     <Box sx={{ display: 'grid', gap: 0.5, minWidth: 0 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{label}</Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <Box component="code" data-testid={testId}
           sx={{ fontFamily: MONO, fontSize: 13, px: 1, py: 0.75, borderRadius: '8px', bgcolor: 'action.hover', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -40,7 +42,7 @@ function Copyable({ label, value, testId }) {
         <Button size="small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
       </Box>
     </Box>
-  )
+  );
 }
 
 function Row({ children }) {
@@ -79,7 +81,11 @@ export default function ScimCard({ noun = 'team' }) {
 
   if (loadError) return <Alert severity="error">{loadError}</Alert>
   const view = scimCardState(settings)
-  if (view.state === 'loading') return <Typography variant="body2" color="text.secondary">Loading SCIM…</Typography>
+  if (view.state === 'loading') return (
+    <Typography variant="body2" sx={{
+      color: "text.secondary"
+    }}>Loading SCIM…</Typography>
+  );
 
   return (
     <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }} data-testid="scim-card">
@@ -96,17 +102,26 @@ export default function ScimCard({ noun = 'team' }) {
           connection.
         </Alert>
       )}
-      {view.domainsLine && <Typography variant="body2" color="text.secondary" data-testid="scim-domains">{view.domainsLine}</Typography>}
+      {view.domainsLine && <Typography variant="body2" data-testid="scim-domains" sx={{
+        color: "text.secondary"
+      }}>{view.domainsLine}</Typography>}
       <Copyable label="SCIM base URL (also called the tenant URL)" value={settings.baseUrl} testId="scim-base-url" />
 
       <Box>
         <Typography variant="subtitle2" component="h4" sx={{ fontWeight: 700 }}>Tokens</Typography>
-        {view.tokens.length === 0 && <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No token yet.</Typography>}
+        {view.tokens.length === 0 && <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            py: 1
+          }}>No token yet.</Typography>}
         {view.tokens.map((token) => (
           <Row key={token.tokenId}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="body2" sx={{ fontWeight: 650 }}>{token.name}</Typography>
-              <Typography variant="body2" color="text.secondary"><Box component="span" sx={{ fontFamily: MONO }}>{token.shown}</Box> · {token.detail}</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}><Box component="span" sx={{ fontFamily: MONO }}>{token.shown}</Box> · {token.detail}</Typography>
             </Box>
             <Button size="small" color="error" disabled={busy} data-testid="scim-revoke"
               onClick={() => run('teamScim.revokeToken', { tokenId: token.tokenId }, () => setMade((m) => (m?.tokenId === token.tokenId ? null : m)))}>
@@ -128,7 +143,9 @@ export default function ScimCard({ noun = 'team' }) {
                 Create token
               </Button>
             </Box>
-            {view.limitLine && <Typography variant="body2" color="text.secondary">{view.limitLine}</Typography>}
+            {view.limitLine && <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{view.limitLine}</Typography>}
           </Box>
         )}
       </Box>
@@ -137,24 +154,45 @@ export default function ScimCard({ noun = 'team' }) {
         <Box>
           <Typography variant="subtitle2" component="h4" sx={{ fontWeight: 700 }}>Groups and roles</Typography>
           {settings.groups.length === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                py: 1
+              }}>
               Groups appear here once your identity provider sends them. Then choose which group makes people admins.
             </Typography>
           ) : settings.groups.map((group) => (
             <Row key={group.groupId}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 650 }}>{group.displayName}</Typography>
-                <Typography variant="body2" color="text.secondary">{group.members} {group.members === 1 ? 'person' : 'people'}</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>{group.members} {group.members === 1 ? 'person' : 'people'}</Typography>
               </Box>
-              <TextField select size="small" label="Role" value={group.role || ''} disabled={busy} sx={{ minWidth: 170 }}
-                SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }}
-                inputProps={{ 'data-testid': `scim-role-${group.groupId}` }}
-                onChange={(event) => run('teamScim.mapGroup', { groupId: group.groupId, role: event.target.value || null })}>
+              <TextField
+                select
+                size="small"
+                label="Role"
+                value={group.role || ''}
+                disabled={busy}
+                sx={{ minWidth: 170 }}
+                onChange={(event) => run('teamScim.mapGroup', { groupId: group.groupId, role: event.target.value || null })}
+                slotProps={{
+                  htmlInput: { 'data-testid': `scim-role-${group.groupId}` },
+                  select: { displayEmpty: true },
+                  inputLabel: { shrink: true }
+                }}>
                 {ROLE_CHOICES.map((choice) => <MenuItem key={choice.value} value={choice.value}>{choice.label}</MenuItem>)}
               </TextField>
             </Row>
           ))}
-          <Typography variant="body2" color="text.secondary" sx={{ pt: 0.5 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              pt: 0.5
+            }}>
             Someone in an admin group is an admin; admin wins over member. The {noun} owner never changes.
           </Typography>
         </Box>
@@ -170,8 +208,10 @@ export default function ScimCard({ noun = 'team' }) {
           </Typography>
           {settings.recipients.length > 0 && (
             <TextField select size="small" label="Their slates go to" value={settings.recipient?.userId || ''} disabled={busy}
-              sx={{ maxWidth: 420 }} inputProps={{ 'data-testid': 'scim-recipient' }}
-              onChange={(event) => run('teamScim.setRecipient', { recipientId: event.target.value })}>
+              sx={{ maxWidth: 420 }} onChange={(event) => run('teamScim.setRecipient', { recipientId: event.target.value })}
+              slotProps={{
+                htmlInput: { 'data-testid': 'scim-recipient' }
+              }}>
               {settings.recipients.map((person) => (
                 <MenuItem key={person.userId} value={person.userId}>
                   {person.name}{person.owner ? ' (owner)' : ''}{person.email && person.email !== person.name ? ` · ${person.email}` : ''}
@@ -183,5 +223,5 @@ export default function ScimCard({ noun = 'team' }) {
       )}
       {error && <Alert severity="error">{error}</Alert>}
     </Box>
-  )
+  );
 }

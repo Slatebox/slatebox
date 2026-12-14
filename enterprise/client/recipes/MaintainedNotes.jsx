@@ -58,7 +58,9 @@ export default function MaintainedNotes({ slate }) {
       {open && (
         <Paper ref={panelRef} id="maintained-notes-panel" role="region" aria-labelledby="maintained-notes-title" elevation={3}
           sx={{ position: 'absolute', bottom: 40, left: 0, width: 'min(360px, calc(100vw - 32px))', maxHeight: 'min(70vh, 520px)', overflowY: 'auto', p: 1.5, display: 'grid', gap: 1.25 }}>
-          <Typography id="maintained-notes-title" component="h2" variant="subtitle2" fontWeight={700}>Recipes keeping this slate up to date</Typography>
+          <Typography id="maintained-notes-title" component="h2" variant="subtitle2" sx={{
+            fontWeight: 700
+          }}>Recipes keeping this slate up to date</Typography>
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1.25 }}>
             {rows.map((r) => (
               <Box component="li" key={r.instanceId} data-maintained-recipe={r.instanceId}
@@ -67,9 +69,13 @@ export default function MaintainedNotes({ slate }) {
                   <VendorLogo vendor={r.integration} size={32} mark={18} radius="8px" decorative
                     fallback={<Box component="span" aria-hidden sx={{ width: 32, height: 32, borderRadius: '8px', display: 'grid', placeItems: 'center', bgcolor: 'action.hover' }}><AutorenewIcon fontSize="small" /></Box>} />
                 </Box>
-                <Typography component="h3" variant="body2" fontWeight={700}>{r.title}</Typography>
+                <Typography component="h3" variant="body2" sx={{
+                  fontWeight: 700
+                }}>{r.title}</Typography>
                 <Typography variant="body2">{r.does}</Typography>
-                <Typography variant="caption" color="text.secondary">{r.meta}</Typography>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>{r.meta}</Typography>
                 {r.pullRequest && <Box sx={{ gridColumn: 2 }}><PullRequestCall call={r.pullRequest} id={r.instanceId} /></Box>}
                 <Box sx={{ gridColumn: 2, display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
                   <Button size="small" variant="outlined" onClick={() => showNotes(r.noteIds)} aria-label={`Show the notes ${r.title} keeps`}>Show notes</Button>
@@ -77,8 +83,12 @@ export default function MaintainedNotes({ slate }) {
                 </Box>
                 {r.children.map((c) => (
                   <Box key={c.instanceId} data-maintained-sync={c.instanceId} sx={{ gridColumn: 2, mt: 0.75, pl: 1.25, borderLeft: 2, borderColor: 'divider', display: 'grid', rowGap: 0.25 }}>
-                    <Typography variant="body2" fontWeight={600}>{c.line}</Typography>
-                    <Typography variant="caption" color="text.secondary">{c.meta}</Typography>
+                    <Typography variant="body2" sx={{
+                      fontWeight: 600
+                    }}>{c.line}</Typography>
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>{c.meta}</Typography>
                     {c.pullRequest && <PullRequestCall call={c.pullRequest} id={c.instanceId} />}
                     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.25 }}>
                       <Button size="small" variant="outlined" onClick={() => showNotes(c.noteIds)} aria-label={`Show the notes ${r.title}'s ${c.title} keeps`}>Show notes</Button>
@@ -89,9 +99,16 @@ export default function MaintainedNotes({ slate }) {
               </Box>
             ))}
           </Box>
-          <Typography variant="caption" color="text.secondary" sx={{ borderTop: 1, borderColor: 'divider', pt: 1 }}>{PANEL_HINT} {EDITING_STOPS}</Typography>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              borderTop: 1,
+              borderColor: 'divider',
+              pt: 1
+            }}>{PANEL_HINT} {EDITING_STOPS}</Typography>
         </Paper>
       )}
     </Box>
-  )
+  );
 }

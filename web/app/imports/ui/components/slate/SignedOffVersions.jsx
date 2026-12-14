@@ -60,8 +60,17 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
   const list = result?.attestations || []
   return (
     <Box sx={{ p: { xs: 1, sm: 2 } }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} justifyContent="space-between" sx={{ mb: 2 }}>
-        <Typography variant="body2" color="text.secondary">
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1}
+        sx={{
+          alignItems: { sm: 'center' },
+          justifyContent: "space-between",
+          mb: 2
+        }}>
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {result.current.reviewed
             ? 'The slate as saved now is signed off.'
             : list.length ? 'The slate changed since its last sign-off.' : 'No version of this slate is signed off yet.'}
@@ -81,10 +90,21 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
       <Stack spacing={1.5}>
         {list.map((item) => (
           <Box key={item.attestationId} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2 }} data-testid="signed-off-version">
-            <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              sx={{
+                alignItems: "center",
+                flexWrap: "wrap"
+              }}>
               <VerifiedOutlined color="success" fontSize="small" />
-              <Typography fontWeight={650}>{item.reviewer.name}</Typography>
-              <Typography color="text.secondary" variant="body2">{when(item.reviewedAt)}</Typography>
+              <Typography sx={{
+                fontWeight: 650
+              }}>{item.reviewer.name}</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{when(item.reviewedAt)}</Typography>
               <Chip size="small" label={`Revision ${item.revision}`} />
               {item.selfReview && (
                 <Tooltip title={selfReviewTooltip(item)}>
@@ -94,7 +114,12 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
             </Stack>
             <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>{item.note}</Typography>
             {item.changedBy?.length > 0 && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mt: 0.5
+                }}>
                 Changed since the last sign-off by {item.changedBy.map((p) => (p.agent ? `${p.name}'s agent` : p.name)).join(', ')}.
               </Typography>
             )}
@@ -106,13 +131,26 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
                 ))}
               </Box>
             )}
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: "center",
+                mt: 1
+              }}>
               <Typography variant="caption" sx={{ fontFamily: 'ui-monospace, monospace', overflowWrap: 'anywhere' }}>SHA-256 {item.contentHash}</Typography>
               <Tooltip title={copied === item.contentHash ? 'Copied' : 'Copy the hash'}>
                 <Button size="small" aria-label="Copy the hash" onClick={() => copy(item.contentHash)} sx={{ minWidth: 0 }}><ContentCopy fontSize="inherit" /></Button>
               </Tooltip>
             </Stack>
-            <Stack direction="row" spacing={1} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              sx={{
+                flexWrap: "wrap",
+                mt: 1
+              }}>
               <Button size="small" variant="outlined" href={item.verifyUrl} target="_blank" rel="noopener">Check page</Button>
               {item.downloads && (
                 <>
@@ -132,5 +170,5 @@ export default function SignedOffVersions({ shareId, open, canRestore, onRestore
         ))}
       </Stack>
     </Box>
-  )
+  );
 }

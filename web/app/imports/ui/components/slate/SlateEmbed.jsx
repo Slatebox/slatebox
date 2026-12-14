@@ -1,10 +1,10 @@
 import React, { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtom } from 'jotai'
-import Grid from '@mui/material/Grid2'
+import Grid from '@mui/material/Grid'
 import TextField from '@mui/material/TextField'
 import Switch from '@mui/material/Switch'
-import Typography from '@mui/material/Typography/Typography'
+import Typography from '@mui/material/Typography'
 import { Tooltip } from '@mui/material'
 import IconButton from '@mui/material/IconButton'
 import FileCopyIcon from '@mui/icons-material/FileCopy'
@@ -65,7 +65,13 @@ export default function SlateEmbed({ slate, getOrientation }) {
   }
 
   return (
-    <Grid container alignItems="center" justifyContent="center" spacing={4}>
+    <Grid
+      container
+      spacing={4}
+      sx={{
+        alignItems: "center",
+        justifyContent: "center"
+      }}>
       <Grid size={12}>
         Publish a presentation of this slate to show a read-only snapshot on your site.
         Unpublishing the presentation removes it from the embed.
@@ -132,5 +138,5 @@ export default function SlateEmbed({ slate, getOrientation }) {
         />
       </Grid>
     </Grid>
-  )
+  );
 }

@@ -66,23 +66,30 @@ export default function LibrarySlateView() {
   const chip = formatChip(item)
   return (
     <Portal>
-    <Box sx={{ position: 'fixed', inset: 0, zIndex: (theme) => theme.zIndex.modal, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }} data-library-slate-view={item?.id || ''}>
-      <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }}>
-        <Button component={RouterLink} to={itemPagePath(slug)} startIcon={<ArrowBackIcon />} size="small" data-library-slate-back="">{LIVE_SLATE_WORDS.back}</Button>
-        <Typography component="h1" variant="subtitle1" sx={{ fontWeight: 700, flex: '1 1 auto', minWidth: 0 }} noWrap>{item?.title || ''}</Typography>
-        {chip && <Typography variant="caption" color="text.secondary">{chip}</Typography>}
-        <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' } }}>{LIVE_SLATE_WORDS.readOnly}</Typography>
-        {item && <Button variant="contained" size="small" startIcon={<ContentCopyIcon />} onClick={openCopy} {...warmCanvasProps} disabled={busy} data-library-use="">{busy ? 'Opening…' : 'Open a copy'}</Button>}
+      <Box sx={{ position: 'fixed', inset: 0, zIndex: (theme) => theme.zIndex.modal, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }} data-library-slate-view={item?.id || ''}>
+        <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }}>
+          <Button component={RouterLink} to={itemPagePath(slug)} startIcon={<ArrowBackIcon />} size="small" data-library-slate-back="">{LIVE_SLATE_WORDS.back}</Button>
+          <Typography component="h1" variant="subtitle1" sx={{ fontWeight: 700, flex: '1 1 auto', minWidth: 0 }} noWrap>{item?.title || ''}</Typography>
+          {chip && <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>{chip}</Typography>}
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: { xs: 'none', md: 'block' }
+            }}>{LIVE_SLATE_WORDS.readOnly}</Typography>
+          {item && <Button variant="contained" size="small" startIcon={<ContentCopyIcon />} onClick={openCopy} {...warmCanvasProps} disabled={busy} data-library-use="">{busy ? 'Opening…' : 'Open a copy'}</Button>}
+        </Box>
+        {error && <Alert severity="warning" sx={{ m: 2 }}>{error}</Alert>}
+        <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
+          {content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} loadingLabel={loadingLabel(item)} fill />}
+          {/* the item is read first: the Slatebox mark from the first paint, then the live slate's own while it draws */}
+          {!answer && !error && <PlayLoading label="Loading slate" fixed={false} />}
+          {/* "Made with Slatebox · Make your own" (made-with.mjs): a published item is open to everyone */}
+          {content && <MadeWithSlatebox surface="library" />}
+        </Box>
       </Box>
-      {error && <Alert severity="warning" sx={{ m: 2 }}>{error}</Alert>}
-      <Box sx={{ position: 'relative', flex: 1, minHeight: 0 }}>
-        {content && <LibraryLiveSlate itemId={item.id} content={content} title={item.title} loadingLabel={loadingLabel(item)} fill />}
-        {/* the item is read first: the Slatebox mark from the first paint, then the live slate's own while it draws */}
-        {!answer && !error && <PlayLoading label="Loading slate" fixed={false} />}
-        {/* "Made with Slatebox · Make your own" (made-with.mjs): a published item is open to everyone */}
-        {content && <MadeWithSlatebox surface="library" />}
-      </Box>
-    </Box>
     </Portal>
-  )
+  );
 }

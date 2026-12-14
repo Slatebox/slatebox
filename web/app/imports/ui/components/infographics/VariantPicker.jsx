@@ -47,7 +47,13 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
             <Box component="figcaption" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
               <Box>
                 <Typography variant="subtitle2" component="span">{variantTitle(variant, index)}</Typography>
-                {variant.why && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{variant.why}</Typography>}
+                {variant.why && <Typography
+                  variant="caption"
+                  component="p"
+                  sx={{
+                    color: "text.secondary",
+                    m: 0
+                  }}>{variant.why}</Typography>}
               </Box>
               <Button variant="contained" size="small" disabled={busy || !clear} onClick={() => onPick?.(index)} aria-label={`Use ${letterOf(index)}`} data-use-look={letterOf(index)}>
                 Use this one
@@ -56,7 +62,9 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
           </Box>
         ))}
       </Box>
-      {!clear && <Typography variant="body2" color="warning.main">Choose Use it for each number with no source first, or edit the content.</Typography>}
+      {!clear && <Typography variant="body2" sx={{
+        color: "warning.main"
+      }}>Choose Use it for each number with no source first, or edit the content.</Typography>}
       {shown.length > 0 && onMoreLike && (
         <Box component="form" onSubmit={(e) => { e.preventDefault(); ask() }} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Typography variant="body2" component="span">More like</Typography>
@@ -64,10 +72,12 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
             {shown.map((_, index) => <ToggleButton key={index} value={index}>{letterOf(index)}</ToggleButton>)}
           </ToggleButtonGroup>
           <Typography variant="body2" component="span">but</Typography>
-          <TextField size="small" value={words} onChange={(e) => setWords(e.target.value)} placeholder="warmer" inputProps={{ maxLength: MORE_LIKE_MAX, 'aria-label': 'What to change' }} sx={{ flex: '1 1 200px' }} />
+          <TextField size="small" value={words} onChange={(e) => setWords(e.target.value)} placeholder="warmer" sx={{ flex: '1 1 200px' }} slotProps={{
+            htmlInput: { maxLength: MORE_LIKE_MAX, 'aria-label': 'What to change' }
+          }} />
           <Button type="submit" variant="outlined" size="small" disabled={busy || !words.trim()}>Try again</Button>
         </Box>
       )}
     </Box>
-  )
+  );
 }

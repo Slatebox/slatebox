@@ -15,13 +15,20 @@ export default function FactSheetCard({ content, onApprove = null, busy = false 
   return (
     <Box component="section" aria-labelledby="ig-facts-heading" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2 }}>
       <Typography id="ig-facts-heading" variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>{words.heading}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{words.note}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 1
+        }}>{words.note}</Typography>
       <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1 }}>
         {rows.map((row) => (
           <Box component="li" key={row.id} data-fact={row.id} sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, flexWrap: 'wrap' }}>
             <Typography component="span" sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', minWidth: 64 }}>{row.display}</Typography>
             <Typography component="span" variant="body2" sx={{ flex: '1 1 200px' }}>{row.text}</Typography>
-            <Typography component="span" variant="caption" color="text.secondary">
+            <Typography component="span" variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {row.href ? <Link href={row.href} target="_blank" rel="noopener noreferrer">{row.source}</Link> : row.source}
             </Typography>
             {row.flagged && <Chip size="small" color="warning" label="No source" />}
@@ -33,5 +40,5 @@ export default function FactSheetCard({ content, onApprove = null, busy = false 
         ))}
       </Box>
     </Box>
-  )
+  );
 }

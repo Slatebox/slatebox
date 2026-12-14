@@ -63,12 +63,19 @@ function ServiceRow({ service, onChanged }) {
       <Typography variant="body2" sx={{ mt: 1 }}>
         Client id: <Box component="span" sx={mono}>{service.clientId}</Box>
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>
         Client secret: {service.hasSecret ? <Box component="span" sx={mono}>{service.secretFingerprint}</Box> : 'none yet.'}
       </Typography>
       <TextField size="small" fullWidth multiline minRows={2} sx={{ mt: 1.5 }} label="Redirect addresses (one per line, https)" value={redirects} onChange={(e) => setRedirects(e.target.value)}
-        inputProps={{ spellCheck: false, 'data-oauth-integration-redirects': service.integration }}
-        helperText={`Paste the redirect address ${service.name} gives you for this app.`} />
+        helperText={`Paste the redirect address ${service.name} gives you for this app.`}
+        slotProps={{
+          htmlInput: { spellCheck: false, 'data-oauth-integration-redirects': service.integration }
+        }} />
       {secret && (
         <Alert severity="info" sx={{ mt: 1 }} data-oauth-integration-secret={service.integration}
           action={<Button size="small" color="inherit" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>}>
@@ -81,12 +88,18 @@ function ServiceRow({ service, onChanged }) {
         <Button variant="contained" size="small" disabled={busy} onClick={saveRedirects}>Save redirects</Button>
         <Button size="small" disabled={busy} onClick={makeSecret}>{service.hasSecret ? 'Replace secret' : 'Make secret'}</Button>
       </Box>
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+      <Typography
+        variant="caption"
+        component="div"
+        sx={{
+          color: "text.secondary",
+          mt: 1
+        }}>
         Its sign-in may: {service.scopes.join(', ')}.
         {service.updatedAt ? ` Changed ${new Date(service.updatedAt).toLocaleString()}.` : ''}
       </Typography>
     </Box>
-  )
+  );
 }
 
 export default function SignInApps() {
@@ -106,11 +119,16 @@ export default function SignInApps() {
   if (!data.integrations.length) return <Alert severity="info">No automation services sign in to this server. They sign in to Slatebox Cloud.</Alert>
   return (
     <Box data-oauth-integrations="">
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         Automation services sign in to Slatebox as people do: each person connects their own account and can disconnect it under Profile › Developer › Connected apps.
         A service may only do what its sign-in lists: read and add to slates, comment, ask the Slatebox agent, and follow recipe runs. It never deletes, shares or changes settings.
       </Typography>
       {data.integrations.map((service) => <ServiceRow key={service.integration} service={service} onChanged={load} />)}
     </Box>
-  )
+  );
 }

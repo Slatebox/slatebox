@@ -34,10 +34,23 @@ export function LogoTile({ logo, size = 34, mark = 20, radius = '10px', decorati
         bgcolor: bg, boxShadow: ring,
         ...t.applyStyles('dark', { boxShadow: logo.tileHex || dark ? 'inset 0 0 0 1px rgba(255,255,255,0.18)' : 'none' }),
       })}>
-      <Box component="img" src={logo.src} alt={decorative ? '' : `${logo.title} logo`} width={mark} height={mark} loading="lazy" decoding="async" draggable={false}
-        sx={{ display: 'block', width: mark, height: mark, objectFit: 'contain' }} />
+      <Box
+        component="img"
+        src={logo.src}
+        alt={decorative ? '' : `${logo.title} logo`}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        sx={{
+          width: mark,
+          height: mark,
+          display: 'block',
+          width: mark,
+          height: mark,
+          objectFit: 'contain'
+        }} />
     </Box>
-  )
+  );
 }
 
 /** The vendor's mark tile. decorative: its name is written beside it, so screen readers skip the tile. */

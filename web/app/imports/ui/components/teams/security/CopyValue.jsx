@@ -15,9 +15,11 @@ export default function CopyValue({ label, value }) {
   }
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '180px minmax(0, 1fr) auto' }, gap: { xs: 0.25, sm: 1 }, alignItems: 'center', minWidth: 0 }}>
-      <Typography variant="body2" color="text.secondary">{label}</Typography>
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>{label}</Typography>
       <Typography variant="body2" component="code" sx={{ fontFamily: '"IBM Plex Mono", ui-monospace, monospace', fontSize: 13, overflowWrap: 'anywhere', userSelect: 'all' }}>{value}</Typography>
       <Button size="small" onClick={copy} aria-label={`Copy ${label}`} sx={{ justifySelf: 'start' }}>{copied ? 'Copied' : 'Copy'}</Button>
     </Box>
-  )
+  );
 }

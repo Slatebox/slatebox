@@ -69,7 +69,11 @@ function BodyEditor({ value, onChange, undeclared }) {
 
 function Variables({ code, body, wrap, onWrap }) {
   const names = Object.keys(code)
-  if (!names.length) return <Typography variant="body2" color="text.secondary">This prompt takes no values.</Typography>
+  if (!names.length) return (
+    <Typography variant="body2" sx={{
+      color: "text.secondary"
+    }}>This prompt takes no values.</Typography>
+  );
   return (
     <Table size="small" aria-label="Values this prompt is given">
       <TableHead>
@@ -88,18 +92,20 @@ function Variables({ code, body, wrap, onWrap }) {
               <TableCell>{used ? 'Yes' : 'No'}</TableCell>
               <TableCell>
                 {decl.untrusted ? (
-                  <TextField select size="small" variant="standard" value={wrap[name] || decl.wrap || 'none'} onChange={(e) => onWrap(name, e.target.value)} inputProps={{ 'aria-label': `How ${name} is put in` }}>
+                  <TextField select size="small" variant="standard" value={wrap[name] || decl.wrap || 'none'} onChange={(e) => onWrap(name, e.target.value)} slotProps={{
+                    htmlInput: { 'aria-label': `How ${name} is put in` }
+                  }}>
                     <MenuItem value="none">As it is</MenuItem>
                     <MenuItem value="data">As data</MenuItem>
                   </TextField>
                 ) : 'As it is'}
               </TableCell>
             </TableRow>
-          )
+          );
         })}
       </TableBody>
     </Table>
-  )
+  );
 }
 
 function Lint({ lint, error }) {
@@ -109,15 +115,19 @@ function Lint({ lint, error }) {
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
       {lint?.blocking?.length > 0 && <Alert severity="error" sx={{ mb: 1 }}>{lint.blocking.map((t) => <div key={t}>{t}</div>)}</Alert>}
       {lint?.warnings?.length > 0 && <Alert severity="info" sx={{ mb: 1 }}>{lint.warnings.map((t) => <div key={t}>{t}</div>)}</Alert>}
-      {lint && !lint.blocking?.length && !error && <Typography variant="caption" color="success.main">No lint problems.</Typography>}
+      {lint && !lint.blocking?.length && !error && <Typography variant="caption" sx={{
+        color: "success.main"
+      }}>No lint problems.</Typography>}
     </Box>
-  )
+  );
 }
 
 function EvalResults({ evalRun }) {
   if (!evalRun?.cases) return null
   return (
-    <Box mt={1} data-testid="prompt-eval">
+    <Box data-testid="prompt-eval" sx={{
+      mt: 1
+    }}>
       <Typography variant="subtitle2">Checks: {evalRun.passed} passed, {evalRun.failed} failed{evalRun.skipped ? `, ${evalRun.skipped} samples do not use this prompt` : ''}</Typography>
       {evalRun.cases.map((c, i) => (
         <Typography key={i} variant="body2" color={c.passed ? 'success.main' : 'error'}>
@@ -125,7 +135,7 @@ function EvalResults({ evalRun }) {
         </Typography>
       ))}
     </Box>
-  )
+  );
 }
 
 // Publish a draft, or serve a version that was live before again (rollback): both run the lint and
@@ -156,10 +166,16 @@ function PublishDialog({ prompt, row, rollback = false, onClose, onDone }) {
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth aria-labelledby="prompt-publish-title">
       <DialogTitle id="prompt-publish-title">{rollback ? `Serve version ${row.version} of ${prompt.title} again` : `Publish version ${row.version} of ${prompt.title}`}</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" mb={1}>What changes against the text served now ({sourceText(prompt.live).toLowerCase()}):</Typography>
+        <Typography variant="body2" sx={{
+          mb: 1
+        }}>What changes against the text served now ({sourceText(prompt.live).toLowerCase()}):</Typography>
         <PromptDiff before={prompt.live.body} after={row.body} beforeLabel={`Now: ${sourceText(prompt.live)}`} afterLabel={`Version ${row.version}`} suggestion={suggestion} />
-        <Typography variant="body2" mt={2}>{rollback ? 'Serving it again' : 'Publishing'} first runs the lint, then {prompt.evalCases.length} checks with this part's samples on its binding's model (charged to you).</Typography>
-        <TextField label="Why (kept in the change history)" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 500 }} sx={{ mt: 2 }} />
+        <Typography variant="body2" sx={{
+          mt: 2
+        }}>{rollback ? 'Serving it again' : 'Publishing'} first runs the lint, then {prompt.evalCases.length} checks with this part's samples on its binding's model (charged to you).</Typography>
+        <TextField label="Why (kept in the change history)" value={reason} onChange={(e) => setReason(e.target.value)} fullWidth multiline minRows={2} sx={{ mt: 2 }} slotProps={{
+          htmlInput: { maxLength: 500 }
+        }} />
         {error && <Alert severity="warning" sx={{ mt: 2 }}>{error}</Alert>}
         <EvalResults evalRun={evalRun} />
         {evalRun?.failed > 0 && (
@@ -171,7 +187,7 @@ function PublishDialog({ prompt, row, rollback = false, onClose, onDone }) {
         <Button variant="contained" disabled={busy || !reason.trim()} onClick={go}>{busy ? 'Running checks…' : rollback ? (anyway ? 'Serve it anyway' : 'Run checks and serve it again') : anyway ? 'Publish anyway' : 'Run checks and publish'}</Button>
       </DialogActions>
     </Dialog>
-  )
+  );
 }
 
 export default function PromptEditor({ id, titles, onClose, onChanged }) {
@@ -246,7 +262,9 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
     <Dialog open onClose={onClose} maxWidth="lg" fullWidth aria-labelledby="prompt-editor-title" data-testid="prompt-editor">
       <DialogTitle id="prompt-editor-title">
         {prompt.title}
-        <Typography component="div" variant="body2" color="text.secondary">
+        <Typography component="div" variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {prompt.surfaceTitle} · {KIND_LABELS[prompt.kind] || prompt.kind} · <Box component="span" sx={mono}>{prompt.id}</Box> · Served now: {sourceText(prompt.live)}
         </Typography>
       </DialogTitle>
@@ -264,13 +282,19 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
             <BodyEditor value={body} onChange={setBody} undeclared={undeclared} />
             <Lint lint={lint} error={renderError} />
             <Box>
-              <Typography variant="subtitle2" mb={0.5}>Values this prompt is given</Typography>
+              <Typography variant="subtitle2" sx={{
+                mb: 0.5
+              }}>Values this prompt is given</Typography>
               <Box sx={{ overflowX: 'auto' }}>
                 <Variables code={prompt.code.variables} body={body} wrap={wrap} onWrap={(name, value) => setWrap((w) => ({ ...w, [name]: value }))} />
               </Box>
             </Box>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <TextField size="small" label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} inputProps={{ maxLength: 200 }} sx={{ flex: 1 }} />
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
+              <TextField size="small" label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} sx={{ flex: 1 }} slotProps={{
+                htmlInput: { maxLength: 200 }
+              }} />
               <Button onClick={() => { setBody(prompt.live.body); setWrap(wrapOf(prompt.live.variables)); setBasedOn(prompt.live.version) }} disabled={!changed}>Undo my changes</Button>
               <Button variant="contained" onClick={save} disabled={!body.trim()}>Save draft</Button>
             </Stack>
@@ -299,14 +323,21 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
                   <TableRow key={v.version} data-testid={`prompt-version-${v.version}`}>
                     <TableCell>
                       Version {v.version}
-                      {v.note && <Typography variant="caption" display="block" color="text.secondary">{v.note}</Typography>}
+                      {v.note && <Typography
+                        variant="caption"
+                        sx={{
+                          display: "block",
+                          color: "text.secondary"
+                        }}>{v.note}</Typography>}
                     </TableCell>
                     <TableCell>
                       <Chip size="small" label={statusText(v, prompt.labels)} color={live ? 'primary' : v.origin === 'ai-proposal' && v.status === 'draft' ? 'warning' : 'default'} variant={live ? 'filled' : 'outlined'} />
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2">{v.origin === 'ai-proposal' ? 'Suggested by an agent' : 'An administrator'}</Typography>
-                      <Typography variant="caption" color="text.secondary">{when(v.createdAt)}</Typography>
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>{when(v.createdAt)}</Typography>
                     </TableCell>
                     <TableCell>{v.evalRun ? `${v.evalRun.passed} passed, ${v.evalRun.failed} failed${v.evalRun.overridden ? ' (published anyway)' : ''}` : '—'}</TableCell>
                     <TableCell align="right">
@@ -315,7 +346,7 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
                       {!live && v.status !== 'draft' && <Button size="small" onClick={() => setServing(v)}>Serve this again…</Button>}
                     </TableCell>
                   </TableRow>
-                )
+                );
               })}
               <TableRow data-testid="prompt-version-0">
                 <TableCell>Version 0</TableCell>
@@ -366,5 +397,5 @@ export default function PromptEditor({ id, titles, onClose, onChanged }) {
         }}
       />
     </Dialog>
-  )
+  );
 }

@@ -46,11 +46,15 @@ export default function MyLibrary() {
       {/* a .slatebox.json from any Slatebox server's Download package: brought in as your own copy */}
       <ImportPackageDialog open={importing} onClose={() => setImporting(false)} onDone={(made) => { setImporting(false); navigate(copyPath(made)) }} />
       {problem && <Alert severity="error" sx={{ mb: SPACE.text }}>{problem}</Alert>}
-      {answer === null && <Typography color="text.secondary">Loading…</Typography>}
+      {answer === null && <Typography sx={{
+        color: "text.secondary"
+      }}>Loading…</Typography>}
       {answer && groups.length === 0 && (
         <Box sx={{ display: 'grid', gap: SPACE.text, justifyItems: 'start' }} data-testid="mine-empty">
           <Typography>Nothing here yet.</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Publish a slate from Share, or a presentation from its settings. Build a smart component of your own from Ask Slatebox › Add to this slate.
           </Typography>
           <Button variant="outlined" component={RouterLink} to="/library">Browse the library</Button>
@@ -64,7 +68,7 @@ export default function MyLibrary() {
         ))}
       </Box>
     </AppPage>
-  )
+  );
 }
 
 function MineRow({ item, onChanged }) {
@@ -117,7 +121,9 @@ function MineRow({ item, onChanged }) {
           <Typography variant="subtitle1" sx={{ fontWeight: 650, overflowWrap: 'anywhere' }}>{shown.title}</Typography>
           <Chip size="small" label={status.label} color={status.tone === 'default' ? 'default' : status.tone} data-testid="mine-status" />
         </Box>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {KindTitle(item.kind)}{shown.category ? ` · ${categoryLabel(shown.category)}` : ''}
           {item.provenance?.branchedFrom ? ` · branched from ${item.provenance.branchedFrom.title}` : ''}
           {item.provenance?.forkedFrom ? ` · copy of ${item.provenance.forkedFrom.title}` : ''}
@@ -147,7 +153,9 @@ function MineRow({ item, onChanged }) {
             <DialogContent>
               <Typography variant="body2" sx={{ mb: 1.5 }}>It is sent from your connection as it is now{integration?.host ? `, at ${integration.host}` : ''}. Slatebox checks the server again before anyone sees it.</Typography>
               <FormControlLabel sx={{ alignItems: 'flex-start', m: 0 }}
-                control={<Checkbox checked={agreed} onChange={(event) => setAgreed(event.target.checked)} sx={{ pt: 0.25 }} inputProps={{ 'aria-describedby': `mine-consent-line-${item.id}`, 'data-testid': 'mine-consent-check' }} />}
+                control={<Checkbox checked={agreed} onChange={(event) => setAgreed(event.target.checked)} sx={{ pt: 0.25 }} slotProps={{
+                  input: { 'aria-describedby': `mine-consent-line-${item.id}`, 'data-testid': 'mine-consent-check' }
+                }} />}
                 label={<Typography variant="body2" id={`mine-consent-line-${item.id}`}>{INTEGRATION_CONSENT_LINE}</Typography>} />
             </DialogContent>
             <DialogActions>
@@ -169,7 +177,9 @@ function MineRow({ item, onChanged }) {
             {can.reply && (
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-end' }}>
                 <TextField size="small" fullWidth multiline maxRows={4} placeholder="Write to the reviewer…" value={reply} onChange={(event) => setReply(event.target.value)}
-                  inputProps={{ 'aria-label': 'Write to the reviewer', maxLength: 2000 }} />
+                  slotProps={{
+                    htmlInput: { 'aria-label': 'Write to the reviewer', maxLength: 2000 }
+                  }} />
                 <Button disabled={!reply.trim() || busy} onClick={() => act(async () => { await libraryApi.comment({ itemId: item.id, message: reply.trim() }); setReply('') })}>Send</Button>
               </Box>
             )}
@@ -177,5 +187,5 @@ function MineRow({ item, onChanged }) {
         </Collapse>
       </Box>
     </Box>
-  )
+  );
 }

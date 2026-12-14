@@ -36,13 +36,21 @@ export default function ConnectedServersCard() {
   return (
     <Box component="section" aria-labelledby="team-connected-servers" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2 }} data-testid="connected-servers">
       <Typography id="team-connected-servers" sx={{ fontWeight: 700, mb: 0.5 }}>{HUB_WORDS.title}</Typography>
-      <Typography color="text.secondary" sx={{ mb: 1.5 }}>{HUB_WORDS.intro}</Typography>
+      <Typography
+        sx={{
+          color: "text.secondary",
+          mb: 1.5
+        }}>{HUB_WORDS.intro}</Typography>
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
       {!servers.length && <Typography>{HUB_WORDS.none}</Typography>}
       {servers.map((server) => (
         <Box key={server.id} sx={{ py: 1.25, borderTop: '1px solid', borderColor: 'divider' }} data-connect-server={server.id} data-connect-status={server.status}>
-          <Typography sx={{ fontWeight: 600 }}>{server.label} <Typography component="span" color="text.secondary">{server.origin} ({server.originVerified ? CONNECT_WORDS.consentAddressConfirmed : CONNECT_WORDS.consentAddressUnconfirmed})</Typography></Typography>
-          <Typography color="text.secondary" variant="body2">
+          <Typography sx={{ fontWeight: 600 }}>{server.label} <Typography component="span" sx={{
+            color: "text.secondary"
+          }}>{server.origin} ({server.originVerified ? CONNECT_WORDS.consentAddressConfirmed : CONNECT_WORDS.consentAddressUnconfirmed})</Typography></Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {`Key ${server.fingerprint} · version ${server.version || '–'} · last seen ${when(server.lastSeenAt)} · ${server.usage?.people ?? 0} people this month · ${server.usage?.requests ?? 0} agent requests, ${server.usage?.minutes ?? 0} listening minutes`}
           </Typography>
           {Object.keys(server.grants || {}).length > 0 && (
@@ -55,8 +63,18 @@ export default function ConnectedServersCard() {
           </Box>
         </Box>
       ))}
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{HUB_WORDS.removeNote}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{`What passes through Slatebox Cloud: ${CONNECT_DATA_FLOWS.map((f) => f.flow.toLowerCase()).join(', ')}.`}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 1.5
+        }}>{HUB_WORDS.removeNote}</Typography>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>{`What passes through Slatebox Cloud: ${CONNECT_DATA_FLOWS.map((f) => f.flow.toLowerCase()).join(', ')}.`}</Typography>
     </Box>
-  )
+  );
 }

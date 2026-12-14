@@ -71,9 +71,13 @@ export default function StaffMetering() {
       </Typography>
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
         <TextField size="small" label="Staff email domains" value={domains} helperText="Exact domains, such as slatebox.com. No subdomains."
-          inputProps={{ 'data-staff-field': 'staffDomains' }} onChange={(e) => setDomains(e.target.value)} />
+          onChange={(e) => setDomains(e.target.value)} slotProps={{
+          htmlInput: { 'data-staff-field': 'staffDomains' }
+        }} />
         <TextField size="small" label="Monthly cap for all staff (dollars)" value={cap} helperText="Staff agent requests stop here until the 1st."
-          inputProps={{ inputMode: 'decimal', 'data-staff-field': 'staffMonthlyCapMicros' }} onChange={(e) => setCap(e.target.value)} />
+          onChange={(e) => setCap(e.target.value)} slotProps={{
+          htmlInput: { inputMode: 'decimal', 'data-staff-field': 'staffMonthlyCapMicros' }
+        }} />
       </Box>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
         <Button variant="contained" disableElevation disabled={busy} onClick={() => save(false)}>Save</Button>
@@ -81,5 +85,5 @@ export default function StaffMetering() {
       </Box>
       {note && <Alert severity={note.severity}>{note.text}</Alert>}
     </Box>
-  )
+  );
 }

@@ -85,7 +85,9 @@ export function TeamsMenuSection({ open, onDone }) {
       <MenuItem key={`team:${team.orgId}`} role="menuitemradio" aria-checked={team.current} data-team-switch={team.orgId}
         disabled={Boolean(busy)} onClick={team.current ? onDone : act(`switch:${team.orgId}`, () => switchTeam(team.orgId))}>
         <ListItemIcon>{team.current ? <Check fontSize="small" /> : <Groups fontSize="small" />}</ListItemIcon>
-        <ListItemText primary={team.name} secondary={team.owner ? 'Owner' : null} primaryTypographyProps={{ noWrap: true }} />
+        <ListItemText primary={team.name} secondary={team.owner ? 'Owner' : null} slotProps={{
+          primary: { noWrap: true }
+        }} />
       </MenuItem>
     )),
     ...model.invitations.map((invitation) => (
@@ -105,7 +107,7 @@ export function TeamsMenuSection({ open, onDone }) {
         <ListItemIcon><GroupAdd fontSize="small" /></ListItemIcon><ListItemText>New team</ListItemText>
       </MenuItem>
     ) : null,
-  ].filter(Boolean)
+  ].filter(Boolean);
 }
 
 /** The current team's name in the header; with two or more teams, a menu to switch between them. */
@@ -117,25 +119,29 @@ export function HeaderTeamSwitcher({ name, sx }) {
   const label = model.currentName || name
   if (!label) return null
   if (model.teams.length < 2) return <Typography noWrap sx={sx}>{label}</Typography>
-  return <>
-    <ButtonBase onClick={(event) => setAnchorEl(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(anchorEl)}
-      aria-label={`Team: ${label}. Switch team`} data-team-switcher=""
-      sx={{ ...sx, display: 'inline-flex', alignItems: 'center', gap: .5, borderRadius: 1, pr: .5, font: 'inherit', textAlign: 'left' }}>
-      <Typography noWrap component="span">{label}</Typography>
-      <ExpandMore fontSize="small" aria-hidden="true" />
-    </ButtonBase>
-    <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)} MenuListProps={{ 'aria-label': 'Your teams' }}>
-      {model.teams.map((team) => (
-        <MenuItem key={team.orgId} role="menuitemradio" aria-checked={team.current} data-team-switch={team.orgId}
-          onClick={team.current ? () => setAnchorEl(null) : async () => {
-            setError('')
-            try { await switchTeam(team.orgId) } catch (err) { setError(err?.reason || err?.message || 'That did not work. Try again.') }
-          }}>
-          <ListItemIcon>{team.current ? <Check fontSize="small" /> : <Groups fontSize="small" />}</ListItemIcon>
-          <ListItemText primary={team.name} secondary={team.owner ? 'Owner' : null} />
-        </MenuItem>
-      ))}
-      {error && <Typography role="alert" variant="caption" component="p" sx={{ color: 'error.main', px: 2, py: .5, maxWidth: 280 }}>{error}</Typography>}
-    </Menu>
-  </>
+  return (
+    <>
+      <ButtonBase onClick={(event) => setAnchorEl(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(anchorEl)}
+        aria-label={`Team: ${label}. Switch team`} data-team-switcher=""
+        sx={{ ...sx, display: 'inline-flex', alignItems: 'center', gap: .5, borderRadius: 1, pr: .5, font: 'inherit', textAlign: 'left' }}>
+        <Typography noWrap component="span">{label}</Typography>
+        <ExpandMore fontSize="small" aria-hidden="true" />
+      </ButtonBase>
+      <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)} slotProps={{
+        list: { 'aria-label': 'Your teams' }
+      }}>
+        {model.teams.map((team) => (
+          <MenuItem key={team.orgId} role="menuitemradio" aria-checked={team.current} data-team-switch={team.orgId}
+            onClick={team.current ? () => setAnchorEl(null) : async () => {
+              setError('')
+              try { await switchTeam(team.orgId) } catch (err) { setError(err?.reason || err?.message || 'That did not work. Try again.') }
+            }}>
+            <ListItemIcon>{team.current ? <Check fontSize="small" /> : <Groups fontSize="small" />}</ListItemIcon>
+            <ListItemText primary={team.name} secondary={team.owner ? 'Owner' : null} />
+          </MenuItem>
+        ))}
+        {error && <Typography role="alert" variant="caption" component="p" sx={{ color: 'error.main', px: 2, py: .5, maxWidth: 280 }}>{error}</Typography>}
+      </Menu>
+    </>
+  );
 }

@@ -100,12 +100,16 @@ export default function ArchitectureViewerBar({ shareId }) {
           onClick={() => tell('make', shareId)} data-arch-try="">{words.try}</Button>
       )}
       {!note && !signedOut && backToAsk && view.join === 'open' && view.team && (
-        <Typography variant="body2" color="text.secondary" role="status" data-arch-join-confirm="">You are signed in. Send your request to {view.team.name}?</Typography>
+        <Typography variant="body2" role="status" data-arch-join-confirm="" sx={{
+          color: "text.secondary"
+        }}>You are signed in. Send your request to {view.team.name}?</Typography>
       )}
       {!signedOut && (note || JOIN_WORDS[view.join]) && (
-        <Typography variant="body2" color="text.secondary" role="status" data-arch-join-state={view.join}>{note || JOIN_WORDS[view.join]}</Typography>
+        <Typography variant="body2" role="status" data-arch-join-state={view.join} sx={{
+          color: "text.secondary"
+        }}>{note || JOIN_WORDS[view.join]}</Typography>
       )}
       <IconButton size="small" aria-label="Close" onClick={() => setClosed(true)}><CloseIcon fontSize="small" /></IconButton>
     </Box>
-  )
+  );
 }

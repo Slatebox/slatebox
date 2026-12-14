@@ -78,7 +78,9 @@ function SlackManifest() {
   }
   return (
     <Box sx={{ mt: 1.5 }} data-integration-app-manifest="">
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Create the Slack app from this manifest (Slack › Your apps › Create New App › From a manifest), install it to your workspace,
         then enter its client id, client secret and signing secret above.
       </Typography>
@@ -91,7 +93,7 @@ function SlackManifest() {
       )}
       {problem && <Alert severity="warning" sx={{ mt: 1 }}>{problem}</Alert>}
     </Box>
-  )
+  );
 }
 
 // At a glance: which secret is saved and which is missing (green or amber), never the value.
@@ -180,13 +182,24 @@ function AppRow({ app, secretsAvailable, onChanged }) {
         {app.console && <Link href={app.console.url} target="_blank" rel="noopener noreferrer" variant="body2">{app.console.label}</Link>}
       </Box>
       {app.redirectUrl && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-integration-app-redirect={app.provider}>
+        <Typography
+          variant="body2"
+          data-integration-app-redirect={app.provider}
+          sx={{
+            color: "text.secondary",
+            mt: 1
+          }}>
           Its own redirect URL, to give {app.name}: <Box component="code" sx={mono}>{app.redirectUrl}</Box>
           {app.source === 'none' ? `. Until it is set up, ${app.name} sign-in and rosters stay off and no ${app.name} button shows.` : '.'}
         </Typography>
       )}
       {!app.editable ? (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 1
+          }}>
           {app.provider === 'google'
             ? 'Google\'s apps are set in the settings file: connectors.oauthApps.google for Gmail, Calendar, Docs, Sheets and Chat, and googleDocs.web for Google Drive.'
             : 'This app is set in the settings file.'}
@@ -197,22 +210,48 @@ function AppRow({ app, secretsAvailable, onChanged }) {
       {app.editable && (
         <Box sx={{ mt: 1.5, display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
           <TextField size="small" label="Client id" value={clientId} onChange={(e) => setClientId(e.target.value)}
-            inputProps={{ spellCheck: false, autoComplete: 'off', 'data-integration-app-client-id': app.provider }}
-            helperText={clientIdHint(app)} />
-          <TextField size="small" type="password" label="Client secret" placeholder={app.hasSecret && !app.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={secret} onChange={(e) => { setSecret(e.target.value); setReplacing(false) }}
+            helperText={clientIdHint(app)}
+            slotProps={{
+              htmlInput: { spellCheck: false, autoComplete: 'off', 'data-integration-app-client-id': app.provider }
+            }} />
+          <TextField
+            size="small"
+            type="password"
+            label="Client secret"
+            placeholder={app.hasSecret && !app.secretUnreadable ? SAVED_PLACEHOLDER : ''}
+            value={secret}
+            onChange={(e) => { setSecret(e.target.value); setReplacing(false) }}
             disabled={!secretsAvailable}
-            inputProps={{ ...secretInputAttrs(`${app.provider} client secret`), 'data-integration-app-secret': app.provider }}
-            helperText={secretsAvailable ? secretText : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store client secrets.'} />
+            helperText={secretsAvailable ? secretText : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store client secrets.'}
+            slotProps={{
+              htmlInput: { ...secretInputAttrs(`${app.provider} client secret`), 'data-integration-app-secret': app.provider },
+              inputLabel: { shrink: true }
+            }} />
           {app.signing && (
-            <TextField size="small" type="password" label={signingName(app.provider)} placeholder={app.signing.hasSecret && !app.signing.secretUnreadable ? SAVED_PLACEHOLDER : ''} InputLabelProps={{ shrink: true }} value={signing} onChange={(e) => setSigning(e.target.value)}
+            <TextField
+              size="small"
+              type="password"
+              label={signingName(app.provider)}
+              placeholder={app.signing.hasSecret && !app.signing.secretUnreadable ? SAVED_PLACEHOLDER : ''}
+              value={signing}
+              onChange={(e) => setSigning(e.target.value)}
               disabled={!secretsAvailable}
-              inputProps={{ ...secretInputAttrs(`${app.provider} signing secret`), 'data-integration-app-signing-secret': app.provider }}
-              helperText={secretsAvailable ? signingTextOf(app.signing, app.provider) : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store secrets.'} />
+              helperText={secretsAvailable ? signingTextOf(app.signing, app.provider) : 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store secrets.'}
+              slotProps={{
+                htmlInput: { ...secretInputAttrs(`${app.provider} signing secret`), 'data-integration-app-signing-secret': app.provider },
+                inputLabel: { shrink: true }
+              }} />
           )}
         </Box>
       )}
       {app.provider === 'slack' && app.editable && <SlackManifest />}
-      {app.updatedAt && <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>Changed here {new Date(app.updatedAt).toLocaleString()}</Typography>}
+      {app.updatedAt && <Typography
+        variant="caption"
+        component="div"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>Changed here {new Date(app.updatedAt).toLocaleString()}</Typography>}
       {replacing && (
         <Alert severity="warning" sx={{ mt: 1 }} data-integration-app-new-id={app.provider}
           action={(
@@ -236,7 +275,7 @@ function AppRow({ app, secretsAvailable, onChanged }) {
         body={`The client id and secret entered here are forgotten. ${app.settingsClientId ? 'The app in the settings file is used again.' : `${app.name} is then not set up on this server, and people cannot sign in to it.`}`}
         action="Clear" onClose={() => setClearing(false)} onConfirm={clear} />
     </Box>
-  )
+  );
 }
 
 export default function IntegrationApps() {
@@ -269,7 +308,12 @@ export default function IntegrationApps() {
   return (
     <Box data-integration-apps="">
       <GithubAppCard />
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         These tools have no automatic sign-up, so people sign in to them through one app you register with each vendor.
         Register the app in the vendor&apos;s console, give it the redirect URL below, then paste its client id and client secret here.
         The secret is stored encrypted and never shown again; what you enter here is used right away and wins over the settings file.
@@ -284,7 +328,7 @@ export default function IntegrationApps() {
       {data.apps.map((app) => <AppRow key={app.provider} app={app} secretsAvailable={data.secretsAvailable} onChanged={load} />)}
       <LtiPlatforms />
     </Box>
-  )
+  );
 }
 
 // Google Classroom on the same Google app (server/classroom): whether it is on here, how to turn it on,
@@ -302,12 +346,17 @@ function ClassroomSetup() {
         Google Classroom
         {on !== null && <Chip size="small" variant={on ? 'filled' : 'outlined'} color={on ? 'primary' : 'default'} label={on ? 'On' : 'Off'} data-integration-app-classroom-state={on ? 'on' : 'off'} />}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mt: 0.5
+        }}>
         Teachers bring classes in, post slates and Learn courses as assignments, and (with classroom.gradePassback) send scores back as draft grades.
         It uses the Google Drive app above (googleDocs.web) and is turned on with classroom.enabled in the settings file. In the Google Cloud console,
         turn on the Google Classroom API and add these scopes to the OAuth consent screen: {ALL_CLASSROOM_SCOPES.map((scope) => scope.replace('https://www.googleapis.com/auth/', '')).join(', ')}.
         Google treats them as sensitive: until it verifies the app, only test users you list there can connect.
       </Typography>
     </Box>
-  )
+  );
 }

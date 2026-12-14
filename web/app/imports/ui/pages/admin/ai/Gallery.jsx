@@ -50,15 +50,21 @@ function CardEditor({ card, onSaved }) {
       {FIELDS.map(([key, label]) => (
         <TextField key={key} size="small" label={label} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
       ))}
-      <Typography variant="caption" color="text.secondary">Address (fixed: people consented to it): {card.url}</Typography>
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>Address (fixed: people consented to it): {card.url}</Typography>
       <TextField label="Agent plan (JSON)" multiline minRows={6} maxRows={20} value={recipe} onChange={(e) => setRecipe(e.target.value)}
-        inputProps={{ spellCheck: false, style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12 }, 'data-gallery-recipe': card.id }}
-        helperText="intents: [{ key, keywords (patterns), steps: [{ tool, args, extract?, each? }], output? }]. A step calls only tools the inviter allowed, and only lookups." />
-      <Typography variant="caption" color="text.secondary">{card.promptId ? <>The planner&apos;s hint for this card is the prompt {card.promptId}, in Prompts.</> : 'This card has no planner hint yet: its agent is planned from its tools\' own descriptions.'}</Typography>
+        helperText="intents: [{ key, keywords (patterns), steps: [{ tool, args, extract?, each? }], output? }]. A step calls only tools the inviter allowed, and only lookups."
+        slotProps={{
+          htmlInput: { spellCheck: false, style: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12 }, 'data-gallery-recipe': card.id }
+        }} />
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>{card.promptId ? <>The planner&apos;s hint for this card is the prompt {card.promptId}, in Prompts.</> : 'This card has no planner hint yet: its agent is planned from its tools\' own descriptions.'}</Typography>
       {problem && <Alert severity="warning">{problem}</Alert>}
       <Box><Button variant="contained" size="small" disabled={busy} onClick={() => save()}>Save card</Button></Box>
     </Box>
-  )
+  );
 }
 
 export default function Gallery() {
@@ -98,7 +104,12 @@ export default function Gallery() {
   if (!data) return <Typography variant="body2">Reading the gallery…</Typography>
   return (
     <Box data-ai-gallery="">
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         The agents people can invite onto a slate, in the order the invite dialog shows them. Slatebox draws diagrams itself, so the gallery lists agents that bring in what it cannot: code, issues, papers, docs, facts and the web. Community cards are custom servers people suggested and an administrator approved in Library review.
       </Typography>
       {data.configuration?.cloudLibrary && (
@@ -118,7 +129,9 @@ export default function Gallery() {
       {data.cards.map((card, index) => (
         <Box key={card.id} data-gallery-admin-card={card.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5, mb: 1.5, opacity: card.enabled ? 1 : 0.7 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-            <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}>⬡ {card.name} <Typography component="span" variant="caption" color="text.secondary">· {card.job}</Typography></Typography>
+            <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}>⬡ {card.name} <Typography component="span" variant="caption" sx={{
+              color: "text.secondary"
+            }}>· {card.job}</Typography></Typography>
             {card.edited && <Chip size="small" label="Edited" />}
             {card.origin === 'community' && <Chip size="small" color="primary" variant="outlined" label={card.from === 'cloud' ? 'Community · Slatebox Cloud' : 'Community'} data-gallery-admin-community="" />}
             <Chip size="small" variant="outlined" label={`${card.recipe?.intents?.length || 0} known asks`} />
@@ -137,7 +150,9 @@ export default function Gallery() {
           {data.native.map((card) => (
             <Box key={card.id} data-gallery-admin-card={card.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 1.5, mb: 1.5, opacity: card.enabled ? 1 : 0.7 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}>⬡ {card.name} <Typography component="span" variant="caption" color="text.secondary">· {card.job}</Typography></Typography>
+                <Typography variant="subtitle2" sx={{ flex: '1 1 160px' }}>⬡ {card.name} <Typography component="span" variant="caption" sx={{
+                  color: "text.secondary"
+                }}>· {card.job}</Typography></Typography>
                 {card.edited && <Chip size="small" label="Edited" />}
                 <FormControlLabel control={<Switch size="small" checked={card.enabled} disabled={busy} onChange={(e) => run(() => Meteor.callAsync('ai.agents.gallery.save', { id: card.id, changes: { enabled: e.target.checked } }))} />} label={card.enabled ? 'On' : 'Off'} />
                 <Button size="small" onClick={() => setOpen(open === card.id ? null : card.id)}>{open === card.id ? 'Close' : 'Edit'}</Button>
@@ -145,7 +160,14 @@ export default function Gallery() {
               <Typography variant="body2" sx={{ mt: 0.5 }}>{card.lands}</Typography>
               {card.id === 'googledrive' && data.configuration?.google && (
                 // Yes or no only: whether this server has what Google needs (never a value).
-                <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }} data-gallery-google-config="">
+                <Typography
+                  variant="caption"
+                  component="div"
+                  data-gallery-google-config=""
+                  sx={{
+                    color: "text.secondary",
+                    mt: 0.5
+                  }}>
                   Configuration: OAuth client {data.configuration.google.client ? 'set' : 'missing'} · Picker key {data.configuration.google.pickerKey ? 'set' : 'missing'} · App id {data.configuration.google.appId ? 'set' : 'missing'} · Key-encryption key {data.configuration.google.vaultKey ? 'set' : 'missing'}
                 </Typography>
               )}
@@ -157,9 +179,11 @@ export default function Gallery() {
       {data.retired?.length > 0 && (
         <Box sx={{ mt: 3 }}>
           <Typography variant="overline">No longer listed</Typography>
-          {data.retired.map((card) => <Typography key={card.id} variant="body2" color="text.secondary">{card.name}: {card.why}</Typography>)}
+          {data.retired.map((card) => <Typography key={card.id} variant="body2" sx={{
+            color: "text.secondary"
+          }}>{card.name}: {card.why}</Typography>)}
         </Box>
       )}
     </Box>
-  )
+  );
 }

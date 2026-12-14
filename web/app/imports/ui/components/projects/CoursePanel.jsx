@@ -21,7 +21,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked'
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlined'
 import learnApi, { learnPath, rememberLearning } from '../../../api/client/learn'
 import projectsApi from '../../../api/client/projects'
 import { STEP_KIND_WORDS, STEP_KINDS, COURSE_LEVELS } from '../../../api/common/learn/course-model.mjs'
@@ -40,10 +40,12 @@ function Ring({ percent }) {
       <CircularProgress variant="determinate" value={100} size={64} thickness={4} sx={{ color: 'action.hover', position: 'absolute' }} />
       <CircularProgress variant="determinate" value={percent} size={64} thickness={4} />
       <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Typography variant="body2" fontWeight={700}>{percent}%</Typography>
+        <Typography variant="body2" sx={{
+          fontWeight: 700
+        }}>{percent}%</Typography>
       </Box>
     </Box>
-  )
+  );
 }
 
 export default function CoursePanel({ drive, linkKey = null, onChanged }) {
@@ -146,8 +148,12 @@ export default function CoursePanel({ drive, linkKey = null, onChanged }) {
       <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
         <Ring percent={progress?.percent ?? 0} />
         <Box sx={{ flex: '1 1 280px', minWidth: 0 }}>
-          <Typography id="course-title" component="h2" variant="h5" fontWeight={750}>{course.title}</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography id="course-title" component="h2" variant="h5" sx={{
+            fontWeight: 750
+          }}>{course.title}</Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {[LEVEL_WORDS[course.level], course.minutesText, `${progress?.done ?? 0} of ${progress?.required ?? course.path.length} steps done`,
               course.canEdit ? (course.version ? `Version ${course.version}${course.changedSincePublished ? ', changed since' : ''}` : 'Not published yet') : null].filter(Boolean).join(' · ')}
           </Typography>
@@ -176,7 +182,9 @@ export default function CoursePanel({ drive, linkKey = null, onChanged }) {
       )}
 
       <Box component="ol" aria-label="Course path" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 0.5 }}>
-        {course.path.length === 0 && <Typography color="text.secondary">No steps yet.{course.canEdit ? ' Ask the agent for an outline, or add the project’s slates as steps.' : ''}</Typography>}
+        {course.path.length === 0 && <Typography sx={{
+          color: "text.secondary"
+        }}>No steps yet.{course.canEdit ? ' Ask the agent for an outline, or add the project’s slates as steps.' : ''}</Typography>}
         {course.path.map((step, i) => {
           const state = states.get(step.stepId)
           return (
@@ -185,10 +193,16 @@ export default function CoursePanel({ drive, linkKey = null, onChanged }) {
               <Box component={step.shareId ? 'button' : 'div'} type={step.shareId ? 'button' : undefined} onClick={step.shareId ? () => open(step) : undefined}
                 sx={{ flex: 1, minWidth: 0, textAlign: 'left', border: 1, borderColor: 'divider', borderRadius: 1.5, bgcolor: 'background.paper', p: 1.25, font: 'inherit', color: 'text.primary',
                   cursor: step.shareId ? 'pointer' : 'default', '&:hover': step.shareId ? { borderColor: 'primary.main' } : {}, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main' } }}>
-                <Typography variant="caption" color="text.secondary">{step.n}. {STEP_KIND_WORDS[step.kind]}{step.parentStepId ? ' · drill-in' : ''}{step.required ? '' : ' · optional'}</Typography>
-                <Typography fontWeight={600} noWrap>{step.title}</Typography>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>{step.n}. {STEP_KIND_WORDS[step.kind]}{step.parentStepId ? ' · drill-in' : ''}{step.required ? '' : ' · optional'}</Typography>
+                <Typography noWrap sx={{
+                  fontWeight: 600
+                }}>{step.title}</Typography>
                 {step.kind === 'check' && (
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     {state?.best ? `Best ${state.best.score} of ${state.best.max}${state.best.via === 'agent' ? ' (agent practice)' : ''} · ` : ''}Pass mark {step.passMark}%
                   </Typography>
                 )}
@@ -205,7 +219,7 @@ export default function CoursePanel({ drive, linkKey = null, onChanged }) {
                 </Box>
               )}
             </Box>
-          )
+          );
         })}
       </Box>
 
@@ -239,7 +253,9 @@ export default function CoursePanel({ drive, linkKey = null, onChanged }) {
       )}
       {editing && (
         <Box component="form" onSubmit={addStep} aria-label="Add a step" data-course-add="" sx={{ display: 'grid', gap: 1.5, p: 2, border: 1, borderColor: 'divider', borderRadius: 2 }}>
-          <Typography fontWeight={650}>Add a step</Typography>
+          <Typography sx={{
+            fontWeight: 650
+          }}>Add a step</Typography>
           {slates === null ? <CircularProgress size={20} aria-label="Finding the project’s slates" /> : (
             <TextField select label="Slate" value={draft.shareId} onChange={(e) => setDraft({ ...draft, shareId: e.target.value })} required>
               {slates.length === 0 && <MenuItem value="" disabled>This project has no slates yet</MenuItem>}
@@ -269,5 +285,5 @@ export default function CoursePanel({ drive, linkKey = null, onChanged }) {
       {course.canEdit && !linkKey && <CourseBuilder projectId={drive._id} course={course} onKept={() => { load().then((a) => setAnswer(a), () => {}); onChanged?.() }} />}
       {course.canPublish && <CourseLearners projectId={drive._id} />}
     </Box>
-  )
+  );
 }

@@ -42,7 +42,9 @@ export default function ProjectViewBar({ view, onView, phone, showTreeToggle, on
         </Tooltip>
       )}
       <Tooltip title="Include the slates in subfolders">
-        <FormControlLabel sx={{ mr: 0.5 }} control={<Checkbox size="small" checked={view.nested} onChange={(e) => onView({ ...view, nested: e.target.checked })} inputProps={{ 'aria-label': 'Include subfolders' }} />} label="Subfolders" />
+        <FormControlLabel sx={{ mr: 0.5 }} control={<Checkbox size="small" checked={view.nested} onChange={(e) => onView({ ...view, nested: e.target.checked })} slotProps={{
+          input: { 'aria-label': 'Include subfolders' }
+        }} />} label="Subfolders" />
       </Tooltip>
       <Select size="small" value={view.sort} inputProps={{ id: 'project-sort', 'aria-label': 'Sort slates by' }}
         renderValue={(v) => `Sort: ${PROJECT_SORTS.find((s) => s.id === v)?.label || 'Updated'}`}
@@ -76,5 +78,5 @@ export default function ProjectViewBar({ view, onView, phone, showTreeToggle, on
         </Box>
       )}
     </Box>
-  )
+  );
 }

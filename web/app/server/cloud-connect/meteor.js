@@ -62,7 +62,7 @@ function pairingNow() {
 }
 
 const guard = (fn) =>
-  async function wrapped(...args) {
+  (async function wrapped(...args) {
     if (!on()) throw new Meteor.Error('not_found', 'Slatebox Cloud Connect is not on for this server.')
     try {
       return await fn.call(this, ...args)
@@ -72,7 +72,7 @@ const guard = (fn) =>
       console.error('[cloud-connect]', error?.code || error?.name || 'error')
       throw new Meteor.Error('failed', 'Something went wrong on this server. Try again.')
     }
-  }
+  })
 
 const METHODS = {
   'cloudConnect.status': guard(async function status() {

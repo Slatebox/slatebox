@@ -330,32 +330,40 @@ export function AskTheRoomDialog({ shareId, open, onClose }) {
       onClose(true)
     } catch (err) { setError(reason(err)) } finally { setBusy(false) }
   }
-  return <Dialog open={open} onClose={() => onClose(false)} aria-labelledby="ask-room-title" fullWidth maxWidth="xs">
-    <DialogTitle id="ask-room-title">Ask the room</DialogTitle>
-    <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
-      <TextField select label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-        <MenuItem value="poll">Poll</MenuItem>
-        <MenuItem value="rating">Rating 1 to 5</MenuItem>
-        <MenuItem value="pulse">Pace check</MenuItem>
-      </TextField>
-      <TextField select label="Step" value={stepIndex} onChange={(e) => setStep(Number(e.target.value))}
-        helperText={steps ? 'The step of your presentation it goes on' : 'No presentation yet: it goes beside the slate\'s notes'}>
-        {Array.from({ length: Math.max(1, steps) }, (_, i) => <MenuItem key={i} value={i}>Step {i + 1}</MenuItem>)}
-      </TextField>
-      <TextField label={kind === 'pulse' ? 'Question (optional)' : 'Question'} value={question} onChange={(e) => setQuestion(e.target.value)} inputProps={{ maxLength: 200 }} />
-      {kind === 'poll' && <>
-        <TextField label="Options, one per line" multiline minRows={3} value={options} onChange={(e) => setOptions(e.target.value)} helperText="2 to 10 options" />
-        <FormControlLabel control={<Switch checked={multi} onChange={(e) => setMulti(e.target.checked)} />} label="People may pick more than one" />
-      </>}
-      {kind === 'rating' && <>
-        <TextField label="What 1 means (optional)" value={low} onChange={(e) => setLow(e.target.value)} inputProps={{ maxLength: 40 }} />
-        <TextField label="What 5 means (optional)" value={high} onChange={(e) => setHigh(e.target.value)} inputProps={{ maxLength: 40 }} />
-      </>}
-      {error && <Typography role="alert" variant="body2" sx={{ color: 'error.main' }}>{error}</Typography>}
-    </DialogContent>
-    <DialogActions>
-      <Button onClick={() => onClose(false)}>Cancel</Button>
-      <Button variant="contained" disabled={busy} onClick={save}>Add to the step</Button>
-    </DialogActions>
-  </Dialog>
+  return (
+    <Dialog open={open} onClose={() => onClose(false)} aria-labelledby="ask-room-title" fullWidth maxWidth="xs">
+      <DialogTitle id="ask-room-title">Ask the room</DialogTitle>
+      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
+        <TextField select label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <MenuItem value="poll">Poll</MenuItem>
+          <MenuItem value="rating">Rating 1 to 5</MenuItem>
+          <MenuItem value="pulse">Pace check</MenuItem>
+        </TextField>
+        <TextField select label="Step" value={stepIndex} onChange={(e) => setStep(Number(e.target.value))}
+          helperText={steps ? 'The step of your presentation it goes on' : 'No presentation yet: it goes beside the slate\'s notes'}>
+          {Array.from({ length: Math.max(1, steps) }, (_, i) => <MenuItem key={i} value={i}>Step {i + 1}</MenuItem>)}
+        </TextField>
+        <TextField label={kind === 'pulse' ? 'Question (optional)' : 'Question'} value={question} onChange={(e) => setQuestion(e.target.value)} slotProps={{
+          htmlInput: { maxLength: 200 }
+        }} />
+        {kind === 'poll' && <>
+          <TextField label="Options, one per line" multiline minRows={3} value={options} onChange={(e) => setOptions(e.target.value)} helperText="2 to 10 options" />
+          <FormControlLabel control={<Switch checked={multi} onChange={(e) => setMulti(e.target.checked)} />} label="People may pick more than one" />
+        </>}
+        {kind === 'rating' && <>
+          <TextField label="What 1 means (optional)" value={low} onChange={(e) => setLow(e.target.value)} slotProps={{
+            htmlInput: { maxLength: 40 }
+          }} />
+          <TextField label="What 5 means (optional)" value={high} onChange={(e) => setHigh(e.target.value)} slotProps={{
+            htmlInput: { maxLength: 40 }
+          }} />
+        </>}
+        {error && <Typography role="alert" variant="body2" sx={{ color: 'error.main' }}>{error}</Typography>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => onClose(false)}>Cancel</Button>
+        <Button variant="contained" disabled={busy} onClick={save}>Add to the step</Button>
+      </DialogActions>
+    </Dialog>
+  );
 }

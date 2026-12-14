@@ -171,7 +171,9 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
           <Seal warn={view.status.warn} />
           <div>
             <Typography component="b" sx={{ fontWeight: 700, display: 'block' }}>{view.status.title}</Typography>
-            {view.status.when && <Typography variant="body2" color="text.secondary">{view.status.when}</Typography>}
+            {view.status.when && <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>{view.status.when}</Typography>}
           </div>
         </Box>
 
@@ -187,7 +189,12 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
           <Box sx={theme => ({ ...rowSx(theme), border: `1.5px solid ${theme.palette.primary.main}`, borderRadius: '12px', px: 1.75, my: 1, '&:last-of-type': {} })} data-pay-pinned={pinned.key}>
             <div>
               <Typography component="b" sx={{ fontWeight: 700, display: 'block', fontSize: 14 }}>{pinned.title}</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{pinned.sub}</Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  fontSize: 13
+                }}>{pinned.sub}</Typography>
             </div>
             {pinnedButton}
           </Box>
@@ -199,7 +206,12 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
               <Box sx={theme => ({ ...rowSx(theme), borderBottom: 0 })}>
                 <div>
                   <Typography component="b" sx={{ fontWeight: 700, display: 'block', fontSize: 14 }}>{row.title}</Typography>
-                  {row.sub && <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{row.sub}</Typography>}
+                  {row.sub && <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      fontSize: 13
+                    }}>{row.sub}</Typography>}
                 </div>
                 {row.button && (
                   <Button
@@ -265,5 +277,5 @@ export default function ManagePane({ state, summary = null, pay, dispatch, onOpe
         </SheetFooter>
       )}
     </>
-  )
+  );
 }

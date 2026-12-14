@@ -362,7 +362,7 @@ Meteor.methods({
       leftOut: async (ids) => {
         const viewers = await Meteor.users.rawCollection().find({ _id: { $in: ids } }, { projection: { emails: 1, isAnonymous: 1, isDisabled: 1, 'classroom.student': 1, 'firstTouch.probe': 1 } }).toArray()
         return new Set(viewers.filter((user) => user.firstTouch?.probe === true || isStaff(user, staffDomains)
-          || (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || '')))).map((user) => user._id))
+          || (user.emails || []).some((entry) => /\.invalid$/i.test(String(entry?.address || '')))).map((user) => user._id));
       },
     }).catch((error) => { console.warn(`growth: live readout not read (${error.message})`); return null })
     // what "Made with Slatebox · Make your own" brings, by the surface it was pressed on (made-with/readout.mjs), with
