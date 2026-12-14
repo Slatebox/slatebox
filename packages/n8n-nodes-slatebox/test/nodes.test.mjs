@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { dist, httpError, makeContext, rl } from './context.mjs';
@@ -644,4 +645,26 @@ test('Package: no runtime dependencies, every listed file is built, nodes usable
 	}
 	assert.equal(new Slatebox().description.usableAsTool, true);
 	assert.deepEqual(new SlateboxTrigger().description.inputs, []);
+});
+
+// The Dependabot alerts on this folder's lock (zod, css-what, glob, minimatch, qs, stream-json, uuid)
+// are all in the build tooling (@n8n/node-cli) or the n8n-workflow peer that npm installs here for
+// types. None of it ships: the tarball is dist/ only, and dist loads nothing but its own files and
+// n8n-workflow, which the user's n8n provides. README, "Dependency alerts".
+test('Package: dist loads only its own files and n8n-workflow, so no tooling dependency ships', () => {
+	const distDir = fileURLToPath(new URL('../dist', import.meta.url));
+	const files = readdirSync(distDir, { recursive: true }).filter((f) => /\.js$/.test(f));
+	assert.ok(files.length >= 4, 'the build wrote dist');
+	const loaded = new Set();
+	for (const file of files) {
+		const src = readFileSync(join(distDir, file), 'utf8');
+		for (const m of src.matchAll(
+			/\brequire\(\s*["']([^"']+)["']\s*\)|\bimport\(\s*["']([^"']+)["']/g,
+		)) {
+			loaded.add(m[1] ?? m[2]);
+		}
+	}
+	const outside = [...loaded].filter((spec) => !spec.startsWith('.') && spec !== 'n8n-workflow');
+	assert.deepEqual(outside, [], 'dist must not load packages the published tarball does not carry');
+	assert.ok(loaded.has('n8n-workflow'));
 });

@@ -169,6 +169,7 @@
     ]
   },
   "overrides": {
+    "css-what": "^8.1.0",
     "rimraf": "^6.1.5",
     "xml-crypto": "^6.4.0",
     "react-markdown-editor-lite": {
