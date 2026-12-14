@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.39.0] - 2026-12-14
+
 ### Highlights
 
 The start page is quicker to answer. Parts that only matter later, such as the feedback form, the agent pass-through
@@ -36,6 +38,17 @@ so in plain words.
 Rollouts are lighter on the database again. The one-time upload-key check now skips two large collections that never
 hold uploads, works in small paced batches and logs its progress. Looking up a slate by its address uses an index, and
 servers no longer count a whole collection when they start.
+
+### Changed
+
+- **new:** /new TBT 269 -> 168 ms (start's first slice out of the bundle script's task; 23 KB br less eager) ([1edc1a03](https://github.com/Slatebox/slatebox/commit/1edc1a0349a8ee078edb7a2e3a7d1f538ad0888c))
+
+### Fixed
+
+- **uploads:** the file-keys backfill leaves collaboration and aiContent alone, and paces itself ([980b9a6b](https://github.com/Slatebox/slatebox/commit/980b9a6bb10e91f4842b668656abc72fe28ac5e0))
+- **db:** index slates by url name, and no whole-collection counts at start ([c341dc88](https://github.com/Slatebox/slatebox/commit/c341dc88011d95490a3b935920c417d0f7778e8a))
+- **course-builder:** Overview guesses fixed on the Overview, plain provider errors, section titles in suggestions ([3bc3ee90](https://github.com/Slatebox/slatebox/commit/3bc3ee90a57b6f389ad353929408e5abf556a293))
+- **courses:** readable board under the guest's one-row ask at 390 (answer card and counters 12+ px) ([9124fb1d](https://github.com/Slatebox/slatebox/commit/9124fb1d7136988112adf63d6009535a12e65240))
 
 ## [2.38.0] - 2026-12-14
 
@@ -3980,7 +3993,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.38.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.39.0...HEAD
+[2.39.0]: https://github.com/Slatebox/slatebox/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/Slatebox/slatebox/compare/v2.37.0...v2.38.0
 [2.37.0]: https://github.com/Slatebox/slatebox/compare/v2.36.0...v2.37.0
 [2.36.0]: https://github.com/Slatebox/slatebox/compare/v2.35.0...v2.36.0
