@@ -51,7 +51,7 @@ Slatebox is a whiteboard MCP server: add `https://app.slatebox.com/mcp` to any M
 - **MCP server for diagrams:** flowcharts, mind maps, Gantt plans and class, state, ER, C4 and architecture diagrams from Mermaid (`import_mermaid`); draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz and PlantUML files brought in (`import_diagram`); any slate read back as Mermaid (`export_mermaid`). [MCP servers for diagrams compared](https://slatebox.com/compare/mcp-server-for-diagrams/)
 - **Whiteboard API for AI agents:** the MCP server, an HTTP API with an OpenAPI 3.1 document, and a command line, all running one typed client. [Whiteboard APIs for agents compared](https://slatebox.com/compare/whiteboard-api-for-agents/)
 - **Let an agent draw on a shared whiteboard:** the agent's edits land on the live slate as suggestions a person keeps or discards. [MCP whiteboard](https://slatebox.com/how-to/mcp-whiteboard/)
-- **Claude MCP whiteboard:** a custom connector in Claude, or `claude mcp add` in Claude Code. [A whiteboard for Claude](https://slatebox.com/how-to/whiteboard-for-claude/)
+- **Claude MCP whiteboard:** a custom connector in Claude, or `claude mcp add` in Claude Code. The [Slatebox plugin](https://claude.ai/customize/plugins/id/60024c4a-0427-4e68-850c-b95535c21a3e%40anthropic-plugin-directory?via=directory) adds skills on top of the connector at `https://app.slatebox.com/mcp/apps`. [A whiteboard for Claude](https://slatebox.com/how-to/whiteboard-for-claude/)
 - **ChatGPT app for whiteboards:** in developer mode, create an app with the server URL and OAuth. [A whiteboard for ChatGPT](https://slatebox.com/how-to/whiteboard-for-chatgpt/)
 - **Meeting notes into a diagram:** paste the notes to your agent and it draws a mind map or flowchart on a slate. [How](https://slatebox.com/how-to/meeting-notes-to-diagram/)
 
@@ -83,6 +83,7 @@ Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connecto
 | --- | --- |
 | **Claude Code** | `claude mcp add --transport http slatebox https://app.slatebox.com/mcp` |
 | **Claude** (desktop and web) | Settings › Connectors › Add custom connector, enter `https://app.slatebox.com/mcp`, then Connect. |
+| **Claude plugin** | The [Slatebox plugin](https://claude.ai/customize/plugins/id/60024c4a-0427-4e68-850c-b95535c21a3e%40anthropic-plugin-directory?via=directory) is in Claude's plugin directory, for Claude Code, Cowork and the Claude apps. It adds skills and commands for mind maps, flowcharts, plans and presentations, and holds no server: its skills are written for the tools on `https://app.slatebox.com/mcp/apps`. The Slatebox connector is still in review: add it first as a custom connector with that address (Settings, then Connectors, Add custom connector), or in Claude Code run `claude mcp add --transport http slatebox https://app.slatebox.com/mcp/apps`, then sign in. |
 | **Codex** | `codex mcp add slatebox --url https://app.slatebox.com/mcp`, then `codex mcp login slatebox` |
 | **ChatGPT** | In settings, turn on developer mode for apps and connectors, then create an app named Slatebox with `https://app.slatebox.com/mcp` and OAuth authentication. |
 | **Cursor** | In `.cursor/mcp.json` (or `~/.cursor/mcp.json`): `{ "mcpServers": { "slatebox": { "url": "https://app.slatebox.com/mcp" } } }` |

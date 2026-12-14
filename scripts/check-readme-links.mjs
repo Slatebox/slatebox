@@ -25,6 +25,15 @@ export const throttled = (status) => status === 429
 export function verdict(status) {
   return answers(status) ? 'ok' : throttled(status) ? 'unchecked' : 'fail'
 }
+// claude.ai answers every script with 403 (a bot wall in front of the page; a browser gets the page), so its 403 says
+// nothing about the link, like a 429: not checked, a warning. Any other answer from it (404 above all) still fails.
+// The README links the Slatebox plugin's page in Claude's plugin directory (2026-12-14).
+const BOT_WALLED = /^https:\/\/claude\.ai\//
+export const botWalled = (link, status) => status === 403 && BOT_WALLED.test(link)
+/** verdict() for one link: a bot-walled host's 403 is 'unchecked'. */
+export function verdictFor(link, status) {
+  return botWalled(link, status) ? 'unchecked' : verdict(status)
+}
 // A host without a dot (http://inference:8080) is a name on someone's own network, not a link.
 const PLACEHOLDER = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]|[a-z0-9-]+)(?:[:/]|$)|^https?:\/\/[^/]*\.example(?:\.com)?(?:[:/]|$)|[<>{}]/
 
@@ -88,12 +97,13 @@ async function checkFile(file) {
     let last
     for (let i = 1; i <= attempts; i++) {
       last = await status(link)
-      if (answers(last)) break
+      if (answers(last) || botWalled(link, last)) break
       if (i < attempts) await new Promise((resolve) => setTimeout(resolve, waitMs))
     }
-    const said = verdict(last)
-    console.log(`${said === 'ok' ? 'ok  ' : said === 'unchecked' ? 'WARN' : 'FAIL'} ${last} ${link}${said === 'unchecked' ? ' (throttled on every attempt: not checked)' : ''}`)
-    if (said === 'unchecked') console.log(`::warning::${file}: ${link} answered 429 on every attempt; not checked`)
+    const said = verdictFor(link, last)
+    const why = botWalled(link, last) ? 'the host refuses scripts' : 'throttled on every attempt'
+    console.log(`${said === 'ok' ? 'ok  ' : said === 'unchecked' ? 'WARN' : 'FAIL'} ${last} ${link}${said === 'unchecked' ? ` (${why}: not checked)` : ''}`)
+    if (said === 'unchecked') console.log(`::warning::${file}: ${link} answered ${last} (${why}); not checked`)
     if (said === 'fail') failed.push(link)
   }
   if (failed.length) {
