@@ -5,7 +5,7 @@ import { Mongo } from 'meteor/mongo'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Messages, Slates } from '../../imports/api/common/models'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
-import { createJoinNotices, ensureJoinNoticeIndexes } from './join-notice.mjs'
+import { createJoinNotices } from './join-notice.mjs'
 
 const joinNoticeRows = new Mongo.Collection('slateJoinNotices').rawCollection()
 export const joinNotices = createJoinNotices({
@@ -28,7 +28,4 @@ export const joinNotices = createJoinNotices({
     ...(url && { action: { type: CONSTANTS.messageActionTypes.link, url, toolTip: 'Open the slate' } }),
   }),
 })
-Meteor.startup(() => {
-  ensureJoinNoticeIndexes(joinNoticeRows)
-    .catch((error) => console.warn(`join notices: indexes not made (${error.message})`))
-})
+// its indexes (TTL, by slate) are declared in server/indexes/sweeps.mjs (made once per build, never per server start)

@@ -19,7 +19,7 @@ import { oauth } from '../oauth/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
 import { sanitizeClientName } from '../presence/agentPresence.mjs'
 import { agentUsage, lastClientOf } from '../agent-reach/usage-meteor'
-import { createShareOffers, ensureShareOfferIndexes } from './share-offers.mjs'
+import { createShareOffers } from './share-offers.mjs'
 import { growthStep } from '../growth/meteor'
 
 // The agent's team offer, once per slate per account (share-offers.mjs), kept on every install; the growth funnel's
@@ -30,9 +30,7 @@ const shareOffers = createShareOffers({
   rows: shareOfferRows,
   onOffered: ({ userId, canShare }) => growthStep(userId, 'agent-slate-share-offered', canShare === false ? 'share' : 'invite'),
 })
-Meteor.startup(() => {
-  ensureShareOfferIndexes(shareOfferRows).catch((error) => console.warn(`mcp: share offer index not made (${error.message})`))
-})
+// its TTL index is declared in server/indexes/sweeps.mjs (made once per build, never per server start)
 
 const load = createRequire(
   typeof __meteor_bootstrap__ === 'undefined'

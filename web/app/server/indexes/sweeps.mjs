@@ -1,5 +1,7 @@
 // The collections the hourly and daily sweeps read (trash, upload removal, team import purge, feedback keep-until),
 // moved from their Meteor.startup blocks. The sweeps themselves run on one server at a time (server/singleton.js).
+import { OFFER_TTL_DAYS } from '../mcp/share-offers.mjs'
+import { JOIN_NOTICE_TTL_DAYS } from '../presence/join-notice.mjs'
 /** The collections that name stored files today (a slate, a snapshot, a deck, a library item, a suggestion, a logo). */
 export const FILE_KEY_COLLECTIONS = Object.freeze(['slates', 'slateSnapshots', 'slateTrash', 'slatePresentations', 'libraryItems', 'libraryVersions', 'learnCoursePacks', 'agentSuggestions', 'organizations', 'organizationSettings', 'users'])
 
@@ -38,4 +40,9 @@ export default [
   // poster is kept here and a saved note names it for good (media/meteor.js), and created is a number, which a
   // TTL index never expires anyway. Moved from bootstrap/all.js (made only while the collection was empty).
   ['cachedImages', { url: 1, created: 1 }],
+  // the agent's once-per-slate team offer (server/mcp/share-offers.mjs): rows go OFFER_TTL_DAYS after they were written
+  ['agentShareOffers', { at: 1 }, { expireAfterSeconds: OFFER_TTL_DAYS * 86400 }],
+  // "X joined your slate" (server/presence/join-notice.mjs): rows go after JOIN_NOTICE_TTL_DAYS; a slate's, by slate
+  ['slateJoinNotices', { at: 1 }, { expireAfterSeconds: JOIN_NOTICE_TTL_DAYS * 86400 }],
+  ['slateJoinNotices', { slateId: 1 }],
 ]

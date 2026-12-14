@@ -43,7 +43,3 @@ export function createShareOffers({ rows, onOffered = () => {}, now = () => Date
   }
   return { offer }
 }
-
-export async function ensureShareOfferIndexes(rows) {
-  await rows.createIndex({ at: 1 }, { expireAfterSeconds: OFFER_TTL_DAYS * 86400 })
-}

@@ -12,13 +12,14 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { OFFER_SAY_INVITE, OFFER_SAY_SHARE, PERSON_SAY, forPerson, memoryShareOffers, offeredShareIds } from '../web/app/server/actions/agent-surface.mjs'
 import { createMcpHandler } from '../web/app/server/mcp/endpoint.mjs'
-import { createShareOffers } from '../web/app/server/mcp/share-offers.mjs'
+import { OFFER_TTL_DAYS, createShareOffers } from '../web/app/server/mcp/share-offers.mjs'
+import { ALL_INDEXES as declared } from '../web/app/server/indexes/all.mjs'
 import { DEFAULT_SCOPES } from '../web/app/server/oauth/core.mjs'
 import { tokenPermissions } from '../web/app/imports/api/common/token-permissions.mjs'
 import { AGENT_SLATE_STEPS, SIDE_STEPS, STEPS, agentSlateKind } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
 import { createAgentSlates } from '../web/app/server/growth/adoption-core.mjs'
-import { JOIN_NOTICES_PER_SLATE, cleanName, createJoinNotices, joinNoticeText } from '../web/app/server/presence/join-notice.mjs'
+import { JOIN_NOTICES_PER_SLATE, JOIN_NOTICE_TTL_DAYS, cleanName, createJoinNotices, joinNoticeText } from '../web/app/server/presence/join-notice.mjs'
 import { agentMadeAway, agentMadeAwayKey, teammateReason, teammateWaitMs, TEAMMATE_SETTLE_MS } from '../web/app/imports/api/common/teammate-nudge.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -150,7 +151,9 @@ test('the offer store: one row per account and slate, a duplicate is not new, th
   assert.match(glue, /new Mongo\.Collection\('agentShareOffers'\)\.rawCollection\(\)/)
   assert.match(glue, /onOffered: \(\{ userId, canShare \}\) => growthStep\(userId, 'agent-slate-share-offered', canShare === false \? 'share' : 'invite'\)/)
   assert.match(glue, /lastClientOf,\n\s*shareOffers,/)
-  assert.match(glue, /ensureShareOfferIndexes\(shareOfferRows\)/)
+  // its TTL index is declared (made once per build), never a createIndex at every server start (index-sites.test.mjs)
+  assert.doesNotMatch(glue, /createIndex|ensureShareOfferIndexes/)
+  assert.ok(declared.some(([c, key, opts]) => c === 'agentShareOffers' && key.at === 1 && opts?.expireAfterSeconds === OFFER_TTL_DAYS * 86400))
 })
 
 // ---------------------------------------------------------------- (2) the OAuth default offers slates:share
@@ -277,7 +280,10 @@ test('the glue: every room arrival is offered to the join notice; the line goes 
   assert.match(glue, /action: \{ type: CONSTANTS\.messageActionTypes\.link, url, toolTip: 'Open the slate' \}/)
   assert.match(glue, /'profile\.firstName': 1, 'profile\.lastName': 1/)
   assert.doesNotMatch(glue, /emails/)
-  assert.match(glue, /ensureJoinNoticeIndexes\(joinNoticeRows\)/)
+  // its indexes are declared (made once per build), never createIndex at every server start (index-sites.test.mjs)
+  assert.doesNotMatch(glue, /createIndex|ensureJoinNoticeIndexes/)
+  assert.ok(declared.some(([c, key, opts]) => c === 'slateJoinNotices' && key.at === 1 && opts?.expireAfterSeconds === JOIN_NOTICE_TTL_DAYS * 86400))
+  assert.ok(declared.some(([c, key]) => c === 'slateJoinNotices' && key.slateId === 1))
 })
 
 // ---------------------------------------------------------------- (5) the funnel

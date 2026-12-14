@@ -68,8 +68,3 @@ export function createJoinNotices({ notices, slateOf, nameOf, notify, now = () =
     arrive: (input) => arrive(input).catch((error) => { log.warn?.(`join notice not sent (${error?.message})`); return false }),
   }
 }
-
-export async function ensureJoinNoticeIndexes(notices) {
-  await notices.createIndex({ at: 1 }, { expireAfterSeconds: JOIN_NOTICE_TTL_DAYS * 86400 })
-  await notices.createIndex({ slateId: 1 })
-}
