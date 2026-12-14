@@ -12,7 +12,14 @@ export const SLATE_URL_NAME_INDEX = Object.freeze({ key: Object.freeze({ 'option
 // made by one server per build, never rebuilt (ensure.mjs).
 export const SLATE_OPTIONS_ID_INDEX = Object.freeze({ key: Object.freeze({ 'options.id': 1 }), name: 'slates_options_id' })
 
+// An unlisted slate's links, found by the slate: every unlisted slate page the server paints (startup.js, for
+// first-load/canvas-shell.mjs; canvas phone LCP 2026-12-14) asks slateAccess { slateId, type: 'unlisted', userId: null },
+// as canReadSlate does (common/slate-access.js). The launch indexes cover slateAccess only by userId and owningUserId,
+// so each of those reads scanned every access row. The slate alone is enough: a slate has a handful of access rows.
+export const SLATE_ACCESS_SLATE_INDEX = Object.freeze({ key: Object.freeze({ slateId: 1 }), name: 'slate_access_slate' })
+
 export default [
   ['slates', SLATE_URL_NAME_INDEX.key, { name: SLATE_URL_NAME_INDEX.name, sparse: true }],
   ['slates', SLATE_OPTIONS_ID_INDEX.key, { name: SLATE_OPTIONS_ID_INDEX.name }],
+  ['slateAccess', SLATE_ACCESS_SLATE_INDEX.key, { name: SLATE_ACCESS_SLATE_INDEX.name }],
 ]

@@ -8,6 +8,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
+import { toSpec } from '../web/app/server/indexes/ensure.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -126,4 +128,17 @@ test('the check is not vacuous: it reads the files that make indexes', () => {
   const files = sources(FOLDERS)
   assert.ok(files.includes('web/app/server/startup.js'))
   assert.ok(files.includes('web/app/server/indexes/all.mjs'))
+})
+
+test('an unlisted slate page reads slateAccess by an index on slateId (declared, made once per build)', () => {
+  // the server page of /canvas/<id> (startup.js, canvas phone LCP) and canReadSlate (common/slate-access.js)
+  for (const file of ['web/app/server/startup.js', 'web/app/server/common/slate-access.js']) {
+    const text = readFileSync(join(root, file), 'utf8')
+    assert.match(text, /SlateAccess\.find\(\{ slateId: [\w.]+, type: 'unlisted', userId: null \}/, `${file} still looks unlisted links up by slate`)
+  }
+  const specs = ALL_INDEXES.map(toSpec).filter((spec) => spec.collection === 'slateAccess' && Object.keys(spec.key)[0] === 'slateId')
+  assert.equal(specs.length, 1, 'one declared slateAccess index leads with slateId')
+  assert.deepEqual(specs[0].key, { slateId: 1 })
+  assert.equal(specs[0].name, 'slate_access_slate')
+  assert.equal(specs[0].options.unique, undefined, 'never unique: a slate has several access rows')
 })
