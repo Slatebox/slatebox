@@ -2379,6 +2379,7 @@ export default function Canvas() {
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
           : <React.Suspense fallback={null}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
               canEdit={!viewOnly && !commentOnly}
+              isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               about={<>
                 {/* the start conversation this slate began with, kept above Ask Slatebox once its plan is built */}
                 {nativeBoard?.options?.startTalk?.state === 'built' && <React.Suspense fallback={null}><StartTalkHistory shareId={id} /></React.Suspense>}

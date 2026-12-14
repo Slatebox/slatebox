@@ -118,7 +118,7 @@ function useDrawnEmpty(liveNodes) {
   return empty
 }
 
-export default function NativeCanvasConversation({shareId,board,onClose,onKeep,onKeeping=null,onPreview,readNodes,readSelection=null,about=null,library=null,canEdit=false}) {
+export default function NativeCanvasConversation({shareId,board,onClose,onKeep,onKeeping=null,onPreview,readNodes,readSelection=null,about=null,library=null,canEdit=false,isOwner=false}) {
   // The library view, when it is open in place of the conversation (Back returns to the chat).
   const [view,setView]=useState(null)
   const [text,setText]=useState(''), [draft,setDraft]=useState(null), [error,setError]=useState('')
@@ -424,7 +424,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // "remove DeepWiki" or "take X off this slate" naming no agent here: said in plain words (with the agents that are
       // here), never an empty drawing preview. A note that says X is the drawing's to remove.
-      const absent=made ? null : notOnSlateReply(message,{vendors,canEdit,agentsHere:agentsOnSlateForReply(agents,rosterStore.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts({nodes:(()=>{try {return JSON.parse(readNodes())} catch {return null}})()})})
+      const absent=made ? null : notOnSlateReply(message,{vendors,canEdit,agentsHere:agentsOnSlateForReply(agents,rosterStore.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts({nodes:(()=>{try {return JSON.parse(readNodes())} catch {return null}})()}),isOwner})
       if(absent) {
         remember({id,message,reply:absent.say})
         return replyAnswer(absent.say)

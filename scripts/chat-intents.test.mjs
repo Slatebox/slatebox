@@ -171,6 +171,22 @@ test('"isn\'t on this slate" lists the agents the corner shows, a visiting MCP a
     assert.deepEqual(reply, { say: 'Claude is working on this slate through its own connection, so there is nothing to remove here. To stop its changes, ask the slate\'s owner to pause agents.' })
     assert.doesNotMatch(reply.say, /Pause all agents/)
   }
+  // r13-1214: the slate's own owner is never told to ask the slate's owner. On a phone in view mode the owner may not
+  // edit there (canEdit false), so they are told to tap Edit, then Pause all agents
+  const owner = notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [], canEdit: false, isOwner: true })
+  assert.deepEqual(owner, { say: 'Claude is working on this slate through its own connection, so there is nothing to remove here. To stop its changes, tap Edit, then Pause all agents in the agents menu.' })
+  assert.doesNotMatch(owner.say, /owner/i)
+  // the owner who may edit gets the same words as any editor
+  assert.deepEqual(notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [], canEdit: true, isOwner: true }), {
+    say: 'Claude is working on this slate through its own connection, so there is nothing to remove here. Pause all agents in the agents menu to stop its changes.',
+  })
+  // an invited agent this person may not remove: someone else hears who can; the owner never hears "only ... the slate's
+  // owner can remove it" (the Remove card answers the owner)
+  const invitedHere = [{ name: 'Walk Ideas', removable: false }]
+  assert.deepEqual(notOnSlateReply('remove Walk Ideas from this slate', { vendors, agentsHere: invitedHere, noteTexts: [] }), {
+    say: 'Walk Ideas is on this slate, but only the person who invited it or the slate\'s owner can remove it.',
+  })
+  assert.equal(notOnSlateReply('remove Walk Ideas from this slate', { vendors, agentsHere: invitedHere, noteTexts: [], isOwner: true }), null)
   // nothing on the roster and nothing invited: as before
   assert.deepEqual(agentsOnSlateForReply(null, null), [])
   assert.deepEqual(notOnSlateReply('remove GitHub', { vendors, agentsHere: agentsOnSlateForReply([], []), noteTexts: [] }), { say: 'GitHub isn\'t on this slate. No agents are on it.' })
@@ -181,9 +197,12 @@ test('Ask Slatebox reads the corner\'s roster for the reply: CornerPresence writ
   const chat = readFileSync(new URL('NativeCanvasConversation.jsx', app), 'utf8')
   assert.match(chat, /notOnSlateReply\(message,\{vendors,canEdit,agentsHere:agentsOnSlateForReply\(agents,rosterStore\.get\(rosterOnSlateAtom\)\),/)
   // the edit right comes from the canvas (the corner's own rule for Pause: not view-only, not comment-only)
-  assert.match(chat, /export default function NativeCanvasConversation\(\{[^)]*canEdit=false\}\)/)
+  assert.match(chat, /export default function NativeCanvasConversation\(\{[^)]*canEdit=false,isOwner=false\}\)/)
+  // the owner flag reaches the reply (r13-1214: never "ask the slate's owner" to the owner)
+  assert.match(chat, /notOnSlateReply\(message,\{[^\n]*,isOwner\}\)/)
   const canvas = readFileSync(new URL('../pages/Canvas.jsx', app), 'utf8')
   assert.match(canvas, /<NativeCanvasConversation key=\{id\} shareId=\{id\} board=\{nativeBoard\} library=\{libraryRequest\}\n\s*canEdit=\{!viewOnly && !commentOnly\}/)
+  assert.match(canvas, /canEdit=\{!viewOnly && !commentOnly\}\n\s*isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}/)
   assert.match(canvas, /<CornerPresence [^\n]*canEdit=\{!viewOnly && !commentOnly\}/)
   // the file still compiles: a name it already declares (its own store()) broke the Meteor build once, unseen by text pins
   const parser = createRequire(new URL('../web/app/package.json', import.meta.url))('@babel/parser')
