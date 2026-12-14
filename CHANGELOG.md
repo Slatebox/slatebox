@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+SVG exports and icon cleanup use a newer selector parser (css-what 8.1). The old one could be made to recurse until it
+crashed on a deeply nested selector; the new one turns that input away. The n8n node gains a check that its built files
+load with only n8n's own dependencies, and its README explains the security alerts that stay open until n8n updates the
+versions it pins.
+
 ## [2.43.0] - 2026-12-14
 
 ### Highlights
