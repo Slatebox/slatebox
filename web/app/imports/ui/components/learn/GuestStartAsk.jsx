@@ -12,7 +12,10 @@
 //
 // On a phone (under 600 wide, as the player plays the phone column) it is one row: the title, Sign in, Sign up, and a
 // close that continues as a guest (r8 TEST walk C 2026-12-14: at 390 the full card was 260 px tall, and the stop framed
-// under it drew the board about 150x190 px with words about 4 px). A wide screen keeps the card as it was.
+// under it drew the board about 150x190 px with words about 4 px). A wide screen keeps the card as it was, unless the
+// window is short (under GUEST_ASK_SLIM_BELOW tall: a 1280 x 720 laptop, fun P2-7 2026-12-14): the 223 px card left the
+// board 290 px of height there, so it is one slim strip (the title and the three choices; the course bar's guest line
+// says what the ask means, and a screen reader hears it), and the board keeps its 420 px.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
@@ -31,24 +34,37 @@ export const GUEST_ASK_ROOM = 16
 /** The gap between the card and the course bar or check strip above it (px). */
 export const GUEST_ASK_GAP = 8
 
+/** Under this window height a wide screen's ask is one slim strip (the full card is about 223 px tall). */
+export const GUEST_ASK_SLIM_BELOW = 860
+
 /** Whether the window plays the phone column (course-phone-play.mjs playsPhone), kept as it turns or resizes. */
 export function usePhoneWindow() {
-  const read = () => (typeof window === 'undefined' ? false : playsPhone(window.innerWidth))
-  const [phone, setPhone] = useState(read)
+  return useWindowFact(() => playsPhone(window.innerWidth))
+}
+
+/** Whether a wide window is short enough for the slim strip (GUEST_ASK_SLIM_BELOW), kept as it resizes. */
+export function useShortWindow() {
+  return useWindowFact(() => window.innerHeight < GUEST_ASK_SLIM_BELOW)
+}
+
+function useWindowFact(fact) {
+  const read = () => (typeof window === 'undefined' ? false : fact())
+  const [value, setValue] = useState(read)
   useEffect(() => {
     if (typeof window === 'undefined') return undefined
-    const on = () => setPhone(read())
+    const on = () => setValue(read())
     on()
     window.addEventListener('resize', on)
     return () => window.removeEventListener('resize', on)
   }, [])
-  return phone
+  return value
 }
 
 export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest, onBottom = null, top = 0, bg = '#15110e', ink = '#f5efe6', accent = '#e0a458' }) {
   const first = useRef(null)
   const card = useRef(null)
   const compact = usePhoneWindow()
+  const slim = useShortWindow() && !compact
   useEffect(() => { first.current?.focus?.() }, [compact])
   // where the card ends, from the window's top, as it shows, wraps or the window turns (0 once it goes): the camera
   // frames the stop below it, so the card never stands over the board
@@ -61,7 +77,7 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
     watch?.observe(el)
     window.addEventListener('resize', measure)
     return () => { watch?.disconnect(); window.removeEventListener('resize', measure); onBottom(0) }
-  }, [onBottom, top, compact])
+  }, [onBottom, top, compact, slim])
   // the player's Back and Next (and the gate's words over them) stay clear below the card
   const clear = useClearOfLearnChrome(true)
   const bottom = clear ?? GUEST_ASK_ROOM
@@ -89,6 +105,30 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
           sx={{ width: 44, height: 44, flexShrink: 0, color: ink, '&:focus-visible': { outline: `3px solid ${accent}` } }}>
           <CloseIcon aria-hidden="true" />
         </IconButton>
+      </Box>
+    )
+  }
+  if (slim) {
+    // a short wide window: one strip under the bar and strip, the title and the three labeled choices in a row
+    const strip = { ...button, minHeight: 44, py: 0.5, whiteSpace: 'nowrap' }
+    return (
+      <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" data-slim="" ref={card} onKeyDown={onKey}
+        sx={{
+          position: 'fixed', zIndex: 7, top: Math.max(0, top) + GUEST_ASK_GAP, bottom: 'auto', left: 12, right: 12, mx: 'auto', maxWidth: 880, boxSizing: 'border-box',
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2, rowGap: 1, py: 1.25, px: 2, borderRadius: 3, border: `1.5px solid ${accent}`, bgcolor: bg, color: ink,
+          boxShadow: '0 12px 32px rgba(0,0,0,0.35)',
+        }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: '1 1 260px', minWidth: 0 }}>
+          <WorkspacePremiumOutlinedIcon aria-hidden="true" sx={{ fontSize: 26, color: accent, flexShrink: 0 }} />
+          <Typography id="course-guest-ask-title" component="h2" sx={{ fontSize: 18, fontWeight: 700, lineHeight: 1.25 }}>{GUEST_ASK_WORDS.title}</Typography>
+        </Box>
+        {/* (what the ask means, for a screen reader: on screen the course bar's guest line says it) */}
+        <Box id="course-guest-ask-body" component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{`${GUEST_ASK_WORDS.body} ${GUEST_ASK_WORDS.guest}`}</Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Button ref={first} href={signInTo} variant="contained" disableElevation data-course-guest-signin="" sx={{ ...strip, bgcolor: accent, color: bg, '&:hover': { bgcolor: accent }, '&:focus-visible': { outline: `3px solid ${ink}`, outlineOffset: 2 } }}>{GUEST_ASK_WORDS.signIn}</Button>
+          <Button href={createTo} variant="outlined" data-course-guest-create="" sx={{ ...strip, color: ink, borderColor: accent, '&:hover': { borderColor: accent } }}>{GUEST_ASK_WORDS.create}</Button>
+          <Button onClick={onGuest} variant="outlined" endIcon={<ArrowForwardRoundedIcon aria-hidden="true" />} data-course-guest-continue="" sx={{ ...strip, color: ink, borderColor: `${ink}66`, '&:hover': { borderColor: ink, bgcolor: 'rgba(255,255,255,0.06)' } }}>{GUEST_ASK_WORDS.continue}</Button>
+        </Box>
       </Box>
     )
   }

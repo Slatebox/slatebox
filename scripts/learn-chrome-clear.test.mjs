@@ -72,7 +72,7 @@ const { createRoot } = await import('app:react-dom/client')
 const { act } = await import('app:react')
 const { default: CertificateToast } = await import(new URL('../web/app/imports/ui/components/learn/CertificateToast.jsx', import.meta.url).href)
 const { default: CourseUpdatedNote } = await import(new URL('../web/app/imports/ui/components/learn/CourseUpdatedNote.jsx', import.meta.url).href)
-const { default: GuestStartAsk } = await import(new URL('../web/app/imports/ui/components/learn/GuestStartAsk.jsx', import.meta.url).href)
+const { default: GuestStartAsk, GUEST_ASK_SLIM_BELOW } = await import(new URL('../web/app/imports/ui/components/learn/GuestStartAsk.jsx', import.meta.url).href)
 
 /** The component rendered in jsdom over the chrome (its boxes as measured), settled: the markup and MUI's styles. */
 async function rendered(width, height, boxes, element) {
@@ -189,12 +189,14 @@ const { quickFinish } = await import(new URL('../web/app/imports/api/common/lear
 const { default: Box } = await import('app:@mui/material/Box')
 const playerSource = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
 // the course bar and the docked check strip at the first badge check, as the walks measured them
-const BARS = { 390: { bar: 64, top: 140 }, 1440: { bar: 56, top: 116 } }
+const BARS = { 390: { bar: 64, top: 140 }, 1280: { bar: 56, top: 116 }, 1440: { bar: 56, top: 116 } }
 // the presenter keeps a stop above its own controls (presentationCamera.mjs stepTarget: bottom 70 + the host's inset)
 const FRAME_FOOT = 70
 
-for (const [width, height] of SIZES) {
-  test(`${width}: the guest's ask is a band under the bar and the stop is framed below it, with room for the board`, async () => {
+// fun P2-7 (2026-12-14): a laptop's 1280 x 720 as well as 1440 x 900. At 720 tall the full card (223 px) left the board
+// 290 px; under GUEST_ASK_SLIM_BELOW the ask is one slim strip, and the board keeps its 420 px.
+for (const [width, height] of [...SIZES, [1280, 720]]) {
+  test(`${width}x${height}: the guest's ask is a band under the bar and the stop is framed below it, with room for the board`, async () => {
     const boxes = await chromeBoxes(width, height)
     const { bar, top } = BARS[width]
     const got = await measured(width, height, await rendered(width, height, boxes, React.createElement(GuestStartAsk, {
@@ -210,8 +212,44 @@ for (const [width, height] of SIZES) {
     const need = width < 600 ? 260 : 420
     assert.ok(room >= need, `the board keeps ${room}px of height under the card (at least ${need}): ${JSON.stringify(got.ask)}`)
     assert.equal(meet(got.ask, got.controls), false, 'and Back and Next stay clear')
+    if (width >= 600 && height < GUEST_ASK_SLIM_BELOW) {
+      // the slim strip: one row, its three labeled choices a finger's 44 px
+      assert.ok(got.ask.h <= 80, `one slim strip: ${JSON.stringify(got.ask)}`)
+      assert.equal(got.askButtons.length, 3)
+      for (const b of got.askButtons) assert.ok(b.w >= 44 && b.h >= 44, `a finger's 44px: ${JSON.stringify(b)}`)
+    }
   })
 }
+
+test('a short wide window: the ask is the slim strip (title, Sign in, Create account, Continue as guest), its meaning for a screen reader', async () => {
+  const { GUEST_ASK_WORDS } = await import(new URL('../web/app/imports/api/common/learn/course-start.mjs', import.meta.url).href)
+  const boxes = await chromeBoxes(1280, 720)
+  let guest = 0
+  Object.defineProperty(win, 'innerWidth', { value: 1280, configurable: true })
+  Object.defineProperty(win, 'innerHeight', { value: 720, configurable: true })
+  chromeAt = boxes
+  win.document.body.innerHTML = `${CHROME_HTML}<div id="root"></div>`
+  const app = createRoot(win.document.getElementById('root'))
+  await act(async () => { app.render(React.createElement(GuestStartAsk, { title: 'x', signInTo: '/login?course=x&step=s', createTo: '/signup?course=x&step=s', onGuest: () => { guest++ }, top: 116 })) })
+  const ask = win.document.querySelector('[data-course-guest-ask]')
+  assert.ok(ask.hasAttribute('data-slim'))
+  assert.ok(!ask.hasAttribute('data-compact'))
+  assert.equal(ask.querySelector('#course-guest-ask-title').textContent, GUEST_ASK_WORDS.title)
+  assert.equal(ask.querySelector('#course-guest-ask-body').textContent, `${GUEST_ASK_WORDS.body} ${GUEST_ASK_WORDS.guest}`)
+  assert.equal(ask.querySelector('[data-course-guest-create]').textContent, GUEST_ASK_WORDS.create)
+  assert.equal(win.document.activeElement, ask.querySelector('[data-course-guest-signin]'), 'focus starts on Sign in')
+  await act(async () => { ask.querySelector('[data-course-guest-continue]').dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+  await act(async () => { ask.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  assert.equal(guest, 2, 'Continue as guest and Escape both go on as a guest')
+  await act(async () => { app.unmount() })
+  // a tall wide window keeps the card
+  Object.defineProperty(win, 'innerHeight', { value: 900, configurable: true })
+  win.document.body.innerHTML = `${CHROME_HTML}<div id="root"></div>`
+  const tall = createRoot(win.document.getElementById('root'))
+  await act(async () => { tall.render(React.createElement(GuestStartAsk, { title: 'x', signInTo: '/a', createTo: '/b', onGuest: () => {}, top: 116 })) })
+  assert.ok(!win.document.querySelector('[data-course-guest-ask]').hasAttribute('data-slim'))
+  await act(async () => { tall.unmount() })
+})
 
 test('askRoom: the room the ask takes over its stop, from its bottom edge and the bar', () => {
   assert.equal(askRoom(0, 56), 0)
