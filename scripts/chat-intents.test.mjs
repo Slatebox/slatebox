@@ -192,6 +192,27 @@ test('"isn\'t on this slate" lists the agents the corner shows, a visiting MCP a
   assert.deepEqual(notOnSlateReply('remove GitHub', { vendors, agentsHere: agentsOnSlateForReply([], []), noteTexts: [] }), { say: 'GitHub isn\'t on this slate. No agents are on it.' })
 })
 
+// r14-1214: the corner's roster names an MCP visitor "<name>'s agent · Claude" (agentLabel). "remove Claude" names it
+// by its product name as well as by the whole roster name; before, it matched neither and fell through to the drawing.
+test('"remove Claude" names a roster agent called "<name>\'s agent · Claude", by product name or full name', () => {
+  const label = "Tim's agent · Claude"
+  const visiting = agentsOnSlateForReply([], [{ agentId: 'mcp-claude', label, invited: false }])
+  const said = `${label} is working on this slate through its own connection, so there is nothing to remove here. Pause all agents in the agents menu to stop its changes.`
+  for (const text of ['remove Claude', 'remove Claude from this slate', 'take Claude off this slate', 'remove the Claude agent', `remove ${label}`]) {
+    assert.deepEqual(notOnSlateReply(text, { vendors, agentsHere: visiting, noteTexts: [], canEdit: true }), { say: said }, text)
+  }
+  // another product is still not on this slate, and the reply lists the roster name
+  assert.deepEqual(notOnSlateReply('remove Cursor from this slate', { vendors, agentsHere: visiting, noteTexts: [] }), { say: `Cursor isn't on this slate. Agents on it: ${label}.` })
+  // an invited agent this person may take off, named the same way: the Remove card for its own connection
+  const onSlate = [{ name: "Ada's agent · Claude", connectionId: 'conn-claude' }]
+  assert.equal(resolveSlateAgent('Claude', onSlate), onSlate[0])
+  assert.equal(resolveSlateAgent("Ada's agent · Claude", onSlate), onSlate[0])
+  assert.equal(resolveSlateAgent('Ada', onSlate), null)
+  const card = matchChatIntent('remove Claude', { vendors, onSlate, noteTexts: [] })
+  assert.equal(card?.args?.connectionId, 'conn-claude')
+  assert.equal(card?.args?.from, 'slate')
+})
+
 test('Ask Slatebox reads the corner\'s roster for the reply: CornerPresence writes it, the conversation reads it when a message is sent', () => {
   const app = new URL('../web/app/imports/ui/components/', import.meta.url)
   const chat = readFileSync(new URL('NativeCanvasConversation.jsx', app), 'utf8')

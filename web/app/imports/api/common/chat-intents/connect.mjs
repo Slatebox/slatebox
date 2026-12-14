@@ -52,6 +52,13 @@ const INVITE = [
 const BARE_ADD = /^add\s+(.+)$/i
 const TYPED_AS_NAME = /[A-Z0-9]/
 
+// An agent's card for resolveVendor: its whole name, and for a roster name "Ada's agent · Claude" (agentLabel) the
+// product name after the dot too, so "remove Claude" names it (r14-1214: it fell through to the drawing).
+const agentCard = (id, name) => {
+  const product = String(name).split(' · ').slice(1).join(' · ').trim()
+  return { id, name, ...(product && { say: [product] }) }
+}
+
 /**
  * The agent on this slate a phrase names, or null: ctx.onSlate is Ask Slatebox's list of invited agents here
  * ({ name, connectionId, integrationId?, galleryId? }), gallery and custom MCP servers alike. The whole phrase must
@@ -60,7 +67,7 @@ const TYPED_AS_NAME = /[A-Z0-9]/
 export function resolveSlateAgent(phrase, onSlate = []) {
   const agents = (Array.isArray(onSlate) ? onSlate : []).filter((a) => a && typeof a.name === 'string' && typeof a.connectionId === 'string' && foldName(a.name).length >= 2)
   if (!agents.length) return null
-  const cards = agents.map((agent, i) => ({ id: `onslate${i}`, name: agent.name }))
+  const cards = agents.map((agent, i) => agentCard(`onslate${i}`, agent.name))
   const card = resolveVendor(phrase, cards)
   return card ? agents[Number(card.id.slice(7))] : null
 }
@@ -143,7 +150,7 @@ export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts
   const name = quoted(phrase)
   if (foldName(name).length < 2 || name.split(/\s+/).length > 5) return null
   const here = (Array.isArray(agentsHere) ? agentsHere : []).filter((a) => a && typeof a.name === 'string' && a.name.trim())
-  const named = resolveVendor(name, here.map((a, i) => ({ id: `here${i}`, name: a.name })))
+  const named = resolveVendor(name, here.map((a, i) => agentCard(`here${i}`, a.name)))
   if (named) {
     const agent = here[Number(named.id.slice(4))]
     // a visiting agent (an MCP client working here on its own connection, on the corner's roster): nothing to take off
