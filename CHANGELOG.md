@@ -20,6 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+Opening /canvas without a slate no longer shows a blank page. The server now sends you straight to the start page, and
+any link details you came with are kept. A visit inside the app does the same.
+
+Making new slates and saving pictures to the cloud is lighter on the database. The check that looks up a slate by its
+own id now uses an index instead of reading every slate.
+
+The course builder gives tidier advice. It no longer asks for a knowledge check on the course's opening, it names each
+change only once, and each item in a build check names its screen in plain words.
+
 ## [2.39.0] - 2026-12-14
 
 ### Highlights
