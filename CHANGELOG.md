@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Courses open in under a second. The first stop of every library course and quick run is drawn on the server, so you
+can start reading right away while the rest of the course loads behind it, and the boards you have not reached yet
+load only when you get to them.
+
+Building a course is stricter and kinder. A course whose question cannot be moved after the screen that teaches its
+answer is not published, publicly or by link, and the builder says what to fix while your draft stays saved. Checking
+a course you published before works again, and the check that a lesson really teaches an answer now reads spelled-out
+numbers, fractions and units without mistaking part of a longer number for the answer.
+
+Smaller fixes: signed-in members see their account menu on the start page, asking the agent to remove someone lists
+visiting agents too, your own icon packs come first and new packs save, a sign-up from Try free on a shared slate is
+credited to that slate, and the course progress bar reads only its stop count to screen readers. The changelog now has
+Highlights for every earlier minor release.
+
 ## [2.35.0] - 2026-12-14
 
 ### Highlights
