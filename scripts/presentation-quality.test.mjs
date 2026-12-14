@@ -18,7 +18,7 @@ import { composeDeck, deckQuality, deckRecord } from '../web/app/imports/ui/comp
 import { pushInDeckRecord } from '../web/app/imports/ui/components/presentations/presentationPushIns.mjs'
 import { WORKSHOP_DECK_ASK, WORKSHOP_STYLE, boardDress, boardStyleOf, normalizePresentationPlan, planQuality, targetsKey, workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { STYLES } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
-import { litOnScreen, stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { PHONE_READ, litOnScreen, phoneReading, readingFrame, repeatsStep, stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { emphasis } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { cameraFor } from 'slateboxjs'
@@ -493,7 +493,7 @@ function cutOnPhone(step, boxes, { fit = true } = {}) {
   })
 }
 
-test('every catalog deck step reads on a 390 by 844 phone: a written phone frame is kept, nothing it cuts is lit, and a step without one never cuts its notes', () => {
+test('every catalog deck step reads on a 390 by 844 phone: a written phone frame is read upright, nothing it cuts is lit, and a step without one never cuts its notes', () => {
   let written = 0
   for (const entry of CATALOG_DECKS) {
     const content = catalogDeckContent(entry, applyPlanToJSON)
@@ -502,8 +502,8 @@ test('every catalog deck step reads on a 390 by 844 phone: a written phone frame
     content.deck.deck.steps.forEach((step, at) => {
       if (step.phone && step.phone.box) {
         written += 1
-        // the deck's own phone frame (a title or an overview stays big) ...
-        assert.deepEqual(stepForScreen(step, PHONE, { boxes }).box, step.phone.box, `${entry.slug} step ${at} keeps its phone frame`)
+        // the deck's own phone frame, read upright (readingFrame: its title 280 to 374 wide) ...
+        assert.deepEqual(stepForScreen(step, PHONE, { boxes }).box, readingFrame(step, step.phone.box, PHONE, boxes, step.phone.fill ?? 0.94), `${entry.slug} step ${at} reads its phone frame`)
         // ... and a note it leaves part of off the screen is a dimmed neighbor, never lit
         const lit = new Set(litOnScreen(step, PHONE, boxes).lit.map(String))
         assert.deepEqual(cutOnPhone(step, boxes).filter((id) => lit.has(id)), [], `${entry.slug} step ${at} lights no cut note`)
@@ -563,4 +563,88 @@ test('a written phone frame is kept on a phone and the notes it cuts are not lit
   // ... and one whose box already holds its notes is kept as it is
   const held = { ...plain, box: step.box }
   assert.equal(stepForScreen(held, PHONE, { boxes }), held)
+})
+
+// The deck player on a phone held upright (fun audit 2026-12-14 P1-3): a builtin deck opened at 390 by 844 showed its
+// cover as a speck of the whole board (the title 6 to 7 pixel words), and step 2 cut the title on both sides.
+const BAR = 56
+function landed(step, boxes) {
+  const target = stepTarget(stepForScreen(step, PHONE, { boxes }), { inset: BAR })
+  return cameraFor(target.bbox, PHONE, target)
+}
+
+test('the phone fitter: every catalog deck\'s cover and steps 1 to 3 put the step\'s title 280 to 374 pixels wide at 390 by 844', () => {
+  for (const entry of CATALOG_DECKS) {
+    const content = catalogDeckContent(entry, applyPlanToJSON)
+    const slate = JSON.parse(content.deck.slateJSON)
+    const { boxes } = slateNoteBoxes(slate.nodes)
+    content.deck.deck.steps.slice(0, 4).forEach((step, at) => {
+      const reading = phoneReading(step, step.phone?.box || step.box, boxes)
+      assert.ok(reading?.title, `${entry.slug} step ${at} has a title to read`)
+      const wide = reading.title.box.width * landed(step, boxes).scale
+      assert.ok(wide >= PHONE_READ.titleMin - 1 && wide <= PHONE_READ.titleMax + 1, `${entry.slug} step ${at}: ${reading.title.id} is ${Math.round(wide)}px wide`)
+    })
+  }
+  // Zero trust, explained: the deck the audit opened. The cover frames its title, step 1 the castle's "Trusted", step 2
+  // the NIST quote: each inside the screen, never the 764px cut title.
+  const zt = CATALOG_DECKS.find((entry) => entry.slug === 'zero-trust-explained')
+  const content = catalogDeckContent(zt, applyPlanToJSON)
+  const { boxes } = slateNoteBoxes(JSON.parse(content.deck.slateJSON).nodes)
+  const ids = content.deck.deck.steps.slice(0, 3).map((step) => phoneReading(step, step.phone.box, boxes).title.id)
+  assert.deepEqual(ids, ['t-title', 'wall-trusted', 'q-text'])
+})
+
+test('the phone fitter: fitted by width, zoomed in for words under 12px only as far as the title allows, cut from the title down', () => {
+  const nodes = (list) => list.map(([id, x, y, width, height, fontSize, text]) => ({ options: { id, xPos: x, yPos: y, width, height, fontSize, text } }))
+  // a heading over two small cards: the width fit leaves the cards' words at 5px, so the frame zooms in on the heading
+  const { boxes } = slateNoteBoxes(nodes([
+    ['head', 0, 0, 1000, 120, 90, 'Two ways to start'], ['a', 0, 200, 480, 300, 24, 'Card one words'], ['b', 520, 200, 480, 300, 24, 'Card two words'],
+  ]))
+  const step = { box: { x: 0, y: 0, width: 1000, height: 500 }, nodeIds: ['head', 'a', 'b'] }
+  const frame = readingFrame(step, step.box, PHONE, boxes)
+  const scale = (390 * 0.94) / frame.width
+  assert.ok(1000 * scale <= PHONE_READ.titleMax + 0.5, 'the title never wider than 374')
+  assert.ok(1000 * scale >= PHONE_READ.titleMin - 0.5)
+  assert.ok(Math.abs(frame.x + frame.width / 2 - 500) < 0.5, 'centered on the title, so it stays whole on the 390px screen')
+  assert.ok(frame.y <= 0 && frame.y + frame.height >= 120, 'the title whole top to bottom')
+  assert.ok(24 * scale > (390 * 0.94) / 1000 * 24, 'the cards\' words read larger than a plain width fit')
+  // a frame of small figures only (no title: a number is never one): zoomed until they are 12px, from the frame's top
+  const small = slateNoteBoxes(nodes([['p', 0, 0, 2000, 3000, 20, '2024 · 2025 · 2026']])).boxes
+  const tall = readingFrame({ nodeIds: ['p'] }, { x: 0, y: 0, width: 2000, height: 3000 }, PHONE, small)
+  assert.ok(Math.abs((390 * 0.94) / tall.width * 20 - PHONE_READ.bodyMin) < 0.01, 'the smallest words at 12px')
+  assert.equal(tall.y, 0, 'a frame taller than the room starts at its top')
+  // nothing to read (no words measured, as an export or learn mode passes): the frame as it is
+  const bare = new Map([['x', { x: 0, y: 0, width: 10, height: 10 }]])
+  const as = { x: 0, y: 0, width: 100, height: 100 }
+  assert.equal(readingFrame({ nodeIds: ['x'] }, as, PHONE, bare), as)
+  // a wide screen is never refitted
+  assert.equal(stepForScreen(step, { w: 1440, h: 900 }, { boxes }), step)
+})
+
+test('no repeated frames: no two steps in a row of any built-in deck show the same, wide or on a phone; a held frame always shows something new', () => {
+  const decks = [
+    ...CATALOG_DECKS.map((entry) => { const c = catalogDeckContent(entry, applyPlanToJSON); return { slug: entry.slug, steps: c.deck.deck.steps, slate: JSON.parse(c.deck.slateJSON) } }),
+  ]
+  const key = (b) => [b.x, b.y, b.width, b.height].map((v) => Math.round(v)).join(',')
+  let held = 0
+  for (const deck of decks) {
+    const { boxes } = slateNoteBoxes(deck.slate.nodes)
+    deck.steps.forEach((step, at) => {
+      if (!at) return
+      const before = deck.steps[at - 1]
+      for (const screen of [{ w: 1440, h: 900 }, PHONE]) assert.equal(repeatsStep(before, step, screen, boxes), false, `${deck.slug} step ${at} repeats step ${at - 1} at ${screen.w}`)
+      // the same wide frame twice is only ever a hold that lights, hides or reveals something new
+      if (key(before.box) === key(step.box)) {
+        held += 1
+        assert.equal(step.move, 'hold', `${deck.slug} step ${at}`)
+        assert.notEqual(JSON.stringify([step.lit, step.hide, step.own]), JSON.stringify([before.lit, before.hide, before.own]), `${deck.slug} step ${at}`)
+      }
+    })
+  }
+  assert.ok(held > 0, 'the catalog has held frames (reveals)')
+  // a step shown twice is a repeat on any screen; a held frame with a reveal is not
+  const one = { box: { x: 0, y: 0, width: 100, height: 100 }, lit: ['a'], narrative: 'One' }
+  assert.equal(repeatsStep(one, { ...one }, PHONE), true)
+  assert.equal(repeatsStep(one, { ...one, lit: ['a', 'b'], move: 'hold' }, PHONE), false)
+  assert.equal(repeatsStep(one, { ...one, box: { x: 10, y: 0, width: 100, height: 100 } }, { w: 1440, h: 900 }), false)
 })
