@@ -216,6 +216,9 @@ export default defineAction({
     required: ['ok', 'mode', 'shareId', 'kind', 'notes', 'lines', 'message'],
   },
   failure: { code: 'mermaid_import_failed', message: 'The diagram could not be drawn. Retry with the same key.' },
+  // destructiveHint stays true (agent surface audit 2026-12-14, C6, checked): drawing new or beside only adds, but sync
+  // reads a diagram back onto its slate and deletes the notes and lines the diagram dropped (deleted, disconnected), and
+  // one tool carries one set of hints. scripts/agent-parity.test.mjs ties the hint to the sync input.
   tool: { name: 'import_mermaid', core: true, title: 'Draw a mind map, flowchart, plan or other Mermaid diagram', description: 'Draw an editable flowchart, mind map, Gantt plan, class, state, ER, C4 or architecture diagram on a shared slate from Mermaid text (flowchart/graph, mindmap, gantt, classDiagram, stateDiagram, erDiagram, C4Context and the rest, architecture-beta), on a new slate or beside what an existing slate holds. A kanban becomes a team board and a quadrantChart an impact × effort board, with cards people drag. Sequence, pie and journey are not drawn. Returns the slate link, where the team edits it live and can present it; show_slate shows it in the conversation. The result names the link that opens it in Slatebox.', annotations: { destructiveHint: true } },
   handler(principal, input, ctx) {
     if (input.shareId !== undefined && input.projectId !== undefined)
