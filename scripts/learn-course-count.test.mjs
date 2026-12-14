@@ -14,7 +14,7 @@ import { compileCourse, forClient } from '../web/app/imports/api/common/learn/co
 import { QUICK_LIMITS, quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
 import { openingFirst } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { groupedCount } from '../web/app/imports/api/common/learn/course-finish.mjs'
-import { courseBarModel, placeLabel, stopPlace } from '../web/app/imports/api/common/learn/course-bar.mjs'
+import { courseBarModel, placeLabel, stopPlace, trackLabel } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { whereWords } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 
@@ -54,6 +54,11 @@ test('every library quick run: the counter and the bar name the same stop of the
       assert.ok(barStop, `${slug} ${index}: bar line ${bar.line}`)
       assert.deepEqual(stopOf(wide), barStop, `${slug} ${index}: counter "${wide}" vs bar "${bar.line}"`)
       assert.deepEqual(stopOf(bar.place), barStop, `${slug} ${index}: the bar's own label "${bar.place}"`)
+      // the track's aria label names the same stop count, never the segments' (r5 walk: "k of 15 reached" by "Stop k of 10")
+      const track = trackLabel(bar)
+      assert.deepEqual(stopOf(track.replace(/^Course steps: /, '')), barStop, `${slug} ${index}: track "${track}"`)
+      assert.doesNotMatch(track, /reached/, `${slug} ${index}: track "${track}"`)
+      if (groupedCount(steps) !== steps.length) assert.doesNotMatch(track, new RegExp(`\\b${steps.length}\\b`), `${slug} ${index}: track "${track}"`)
       assert.deepEqual(stopOf(bar.segments[index].label), barStop, `${slug} ${index}: segment label`)
       assert.equal(barStop[1], groupedCount(steps), `${slug}: the count is the stops a learner counts`)
       // a check's question is named the same on both

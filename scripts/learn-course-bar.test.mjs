@@ -253,7 +253,8 @@ test('drawn: fixed at the top, the mono-caps breadcrumb with the era and stop in
   assert.match(html, /data-bar-progress="">36% of the badge</)
   assert.match(html, /<button[^>]*aria-label="Leave the course \(your place is kept\)"[^>]*data-bar-close=""/)
   const n = tour.steps.length
-  assert.match(html, new RegExp(`<nav[^>]*aria-label="Course steps: Stop ${i + 1} of ${n}, ${i + 1} of ${n} reached"[^>]*data-bar-track=""`))
+  // the place in stops only, never a count of the segments (r5 walk: "4 of 15 reached" beside "Stop 4 of 10")
+  assert.match(html, new RegExp(`<nav[^>]*aria-label="Course steps: Stop ${i + 1} of ${n}"[^>]*data-bar-track=""`))
   const source = read('imports/ui/components/learn/CourseBar.jsx')
   assert.match(source, /position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'appBar'/, 'app chrome: under dialogs and menus (MUI modal 1300), so a sign-in dialog covers the bar')
   assert.match(source, /letterSpacing: '0\.16em', textTransform: 'uppercase'/)

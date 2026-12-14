@@ -12,7 +12,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
-import { barArrow, barFaces } from '../../../api/common/learn/course-bar.mjs'
+import { barArrow, barFaces, trackLabel } from '../../../api/common/learn/course-bar.mjs'
 import { paletteVars } from '../../../api/common/learn/course-script.mjs'
 
 const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
@@ -36,7 +36,6 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
   }, [onHeight])
 
   const { crumb, segments } = bar
-  const reached = segments.filter((s) => s.reachable || s.state === 'current').length
   // one tab stop for the whole track (bar.tabStop): the arrow keys move along the reachable segments, so Tab crosses
   // the bar in one press on the way to the stop's own controls
   const track = useRef(null)
@@ -50,7 +49,6 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
     event.preventDefault()
     el.focus()
   }
-  const todo = segments.some((s) => s.state === 'todo')
   return (
     <Box ref={self} component="header" data-course-bar="" data-era={bar.era} role="banner" aria-label={`${crumb.course}: course`}
       sx={{
@@ -80,7 +78,7 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
           <CloseIcon />
         </IconButton>
       </Box>
-      <Box component="nav" ref={track} onKeyDown={onTrackKey} aria-label={`Course steps: ${bar.place}, ${reached} of ${segments.length} reached${todo && bar.left ? `, ${bar.left} still to do for the badge` : ''}`} data-bar-track=""
+      <Box component="nav" ref={track} onKeyDown={onTrackKey} aria-label={trackLabel(bar)} data-bar-track=""
         data-bar-left={bar.left ?? undefined}
         sx={{ display: 'flex', gap: { xs: '2px', md: '3px' }, alignItems: 'center', minHeight: 8 }}>
         {segments.map((s) => {
