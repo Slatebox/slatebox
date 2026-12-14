@@ -200,6 +200,8 @@ export const numbersIn = (value) => [...String(value ?? '').matchAll(NUMBER)].ma
  */
 export const NUMBER_UNITS = Object.freeze(['km', 'cm', 'mm', 'm', 'kg', 'mg', 'lb', 'lbs', 'oz', 'ft', 'mi', 'mph', 'kph', 'kmh', 'h', 'hr', 'hrs', 'min', 'mins', 'sec', 'secs', 'ms', 'gb', 'mb', 'kb', 'tb', 'ghz', 'mhz', 'hz', 'kw', 'kwh', 'mw', 'gw', 'x', 'st', 'nd', 'rd', 'th', 'k', 'b', 'bn'])
 const UNIT_AFTER = `(?:${[...NUMBER_UNITS].sort((a, b) => b.length - a.length).join('|')})?`
+/** A capital letter after a number that may mean thousand, million or billion ("$2B"). */
+const BIG_LETTERS = Object.freeze({ K: 1e3, M: 1e6, B: 1e9 })
 /**
  * The numbers written in a string, each with the word it is part of when letters are glued to it that are not a unit
  * ("Pad 39A" → { n: '39', word: '39A' }; "363ft" and "2.5" → no word). → [{ n, word? }]
@@ -209,16 +211,34 @@ export function numberWordsIn(value) {
   return [...str.matchAll(NUMBER)].map((m) => {
     const n = m[0].replace(/,(?=\d{3}\b)/g, '')
     const glued = (/^[A-Za-z]+/.exec(str.slice(m.index + m[0].length)) || [''])[0]
+    // one capital letter is a name too ("Pad 39B", "LC-39B"), even when its small letter is a unit: "2.5h" is hours,
+    // "39B" is a pad. A capital K, M or B may still mean thousand, million or billion ("$2B"): those ways count as well
+    if (/^[A-Z]$/.test(glued)) return { n, word: `${n}${glued}`, ...(BIG_LETTERS[glued] && { scale: BIG_LETTERS[glued] }) }
     return glued && !NUMBER_UNITS.includes(glued.toLowerCase()) ? { n, word: `${n}${glued}` } : { n }
   })
 }
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const SPELLED = `(?:${[...NUMBER_WORDS, ...Object.values(TENS), 'thousand', 'million', 'billion'].join('|')})`
+/**
+ * What may not follow a number for it to count as written: the rest of a longer number. "three hundred" is not taught
+ * by "three hundred sixty-three", "two" or "2" not by "two and a half" or "2 1/2" (2026-12-13 review: the spelled-out
+ * hundreds and fractions would otherwise have taught 300 wherever a page said 363).
+ */
+const notLonger = (t) => [
+  '(?![\\s-]+and[\\s-]+(?:a|one|three)[\\s-]+(?:half|quarters?)\\b)',
+  /\d$/.test(t) && '(?!\\s*(?:\\d+\\/\\d|[½¼¾]))',
+  /[a-z]$/.test(t) && /\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)$/.test(t) && `(?![\\s-]+${SPELLED}\\b)`,
+  /(?:hundred|thousand)$/.test(t) && `(?!\\s+and\\s+${SPELLED}\\b)`,
+].filter(Boolean).join('')
 /** Whether `seen` (teachText) holds `token` as a whole word or number (a number with a unit written right after it too). */
 const holds = (seen, token) => {
   const t = teachText(token)
   if (!t) return true
   const unit = /\d$/.test(t) ? UNIT_AFTER : ''
-  return new RegExp(`(?<![\\w])${escape(t).replace(/,/g, ',?')}${unit}(?![\\w]|[.,]\\d)`).test(seen) || (/^\d{4,}$/.test(t) && new RegExp(`(?<![\\w])${Number(t).toLocaleString('en-US')}${unit}(?![\\w]|[.,]\\d)`).test(seen))
+  const end = `(?![\\w]|[.,]\\d)${notLonger(t)}`
+  // and never the bottom of a fraction ("1/2" teaches no 2)
+  const start = /^\d/.test(t) ? '(?<![\\w]|\\d\\/)' : '(?<![\\w])'
+  return new RegExp(`${start}${escape(t).replace(/,/g, ',?')}${unit}${end}`).test(seen) || (/^\d{4,}$/.test(t) && new RegExp(`${start}${Number(t).toLocaleString('en-US')}${unit}${end}`).test(seen))
 }
 /** Whether `seen` (teachText) holds an answer token in any of its ways (exported for the gate's own tests). */
 export const tokenTaught = (seen, token) => list(token?.any).some((way) => holds(teachText(seen), way)) || (token?.near !== undefined && taughtNear(teachText(seen), token.near))
@@ -234,8 +254,8 @@ export function answerTokens(q) {
   const prompt = teachText(q?.prompt)
   // a number glued to letters that are not a unit is a name ("Pad 39A"): that word is what must be taught, never 39 alone
   const fromWords = (label, value) => {
-    for (const { n, word } of numberWordsIn(value)) {
-      if (word) { if (!holds(prompt, word.toLowerCase())) out.push({ label: `${label}: ${word}`, any: [word.toLowerCase(), `${n}-${word.slice(n.length).toLowerCase()}`] }) }
+    for (const { n, word, scale } of numberWordsIn(value)) {
+      if (word) { if (!holds(prompt, word.toLowerCase())) out.push({ label: `${label}: ${word}`, any: [word.toLowerCase(), `${n}-${word.slice(n.length).toLowerCase()}`, ...(scale ? numberVariants(Math.round(Number(n) * scale)) : [])] }) }
       else if (!holds(prompt, n)) out.push({ label: `${label}: ${n}`, any: numberVariants(n) })
     }
   }
