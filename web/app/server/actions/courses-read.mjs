@@ -6,7 +6,7 @@
 //   courses.shelves   Staff picks, Trending, New, Quick hits and one shelf per topic; for a signed-in person or a guest,
 //                     their own Continue learning (with recalls due) and Badges earned
 //   courses.page      one course, with its sections, sources, canonical address and (when indexable) Course JSON-LD
-//   courses.export    the indexable courses only, for the site's sitemap, /llms/courses.txt and topic pages
+//   courses.export    the indexable courses only, for the site's sitemap, slatebox.com/llms/courses.txt and topic pages
 // The rules: imports/api/common/learn/public-catalog.mjs; the reads: server/learn/public-catalog.mjs.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
@@ -135,7 +135,7 @@ export const coursesExport = defineAction({
   id: 'courses.export',
   title: 'Indexable courses',
   description:
-    'The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for /llms/courses.txt. What the site\'s sitemap, llms list and topic pages are built from. Open to anyone.',
+    'The public courses search engines and agents may list (indexable: reviewed by Slatebox, or passing the automatic rule), oldest first, 200 a page: each with its canonical address, its quick run (quickRunUrl, or null), minutes, topic, tags, author, share picture and its line for slatebox.com/llms/courses.txt. What the site\'s sitemap, llms list and topic pages are built from. Open to anyone.',
   toolset: 'learning',
   kind: 'read',
   scope: 'slates:read',
