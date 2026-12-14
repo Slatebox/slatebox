@@ -61,8 +61,10 @@ test('the shell is for a library item\'s player only', () => {
 test('the shell opens on the stop the player opens on: the quick run\'s warm-up, the course\'s, ?step=, never a recall', () => {
   // the player (CourseSlatePlayer) picks it so: the tour it plays, then askedStart, else the first stop
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
-  assert.match(player, /quickTour\(state\.slates\.tour, state\.script\)/)
-  assert.match(player, /openingFirst\(quickStops \|\| state\.slates\.tour, \{ from: quickStops \? state\.slates\.tour : null \}\)/)
+  // (the tour with every badge check question held: course-play.mjs heldQuestions, the shell's too)
+  assert.match(player, /const held = useMemo\(\(\) => heldQuestions\(state\.slates\.tour\), \[state\.slates\.tour\]\)/)
+  assert.match(player, /quickTour\(held, state\.script\)/)
+  assert.match(player, /openingFirst\(quickStops \|\| held, \{ from: quickStops \? held : null \}\)/)
   assert.match(player, /const at = askedStart\(tour, asked\)/)
   const played = (quick) => openingFirst(quick ? quickTour(TOUR, SCRIPT) : TOUR, { from: quick ? TOUR : null })
   const quick = courseShellStart({ tour: TOUR, script: SCRIPT, search: '?run=quick' })

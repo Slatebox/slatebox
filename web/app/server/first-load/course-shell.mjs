@@ -32,7 +32,7 @@
 import { SHELL_BOARD, drawnSlate, esc, linesHtml, noteHtml } from './canvas-shell-board.mjs'
 import { quickTour, asksQuick, QUICK_WORDS } from '../../imports/api/common/learn/course-quick.mjs'
 import { openingFirst, QUICK_MINUTES } from '../../imports/api/common/learn/course-opening.mjs'
-import { askedStart, courseSignupPath, eraPalette } from '../../imports/api/common/learn/course-play.mjs'
+import { askedStart, courseSignupPath, eraPalette, heldQuestions } from '../../imports/api/common/learn/course-play.mjs'
 import { courseBarModel } from '../../imports/api/common/learn/course-bar.mjs'
 import { GUEST_BAR_WORDS } from '../../imports/api/common/learn/course-start.mjs'
 import { isGraded } from '../../imports/api/common/learn/component-taking.mjs'
@@ -100,8 +100,10 @@ const param = (search, name) => { try { return new URLSearchParams(String(search
 export function courseShellStart({ tour, script, search = '' }) {
   if (!Array.isArray(tour?.steps) || !tour.steps.length) return null
   if (param(search, 'recall')) return null
-  const quickStops = asksQuick(search) ? quickTour(tour, script) : null
-  const played = openingFirst(quickStops || tour, { from: quickStops ? tour : null })
+  // (every badge check question held, as the player plays it: course-play.mjs heldQuestions)
+  const held = heldQuestions(tour)
+  const quickStops = asksQuick(search) ? quickTour(held, script) : null
+  const played = openingFirst(quickStops || held, { from: quickStops ? held : null })
   if (!played?.steps?.length) return null
   const at = askedStart(played, param(search, 'step'))
   const index = at ? Math.max(0, played.steps.findIndex((s) => s.id === at)) : 0
