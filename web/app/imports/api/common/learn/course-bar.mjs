@@ -126,6 +126,16 @@ export function stopPlace(steps = [], index = 0, grouped = false) {
   return { index: count ? Math.max(0, Math.min(count - 1, Math.floor(Number(index) || 0))) : 0, count, part: 0, parts: 1 }
 }
 
+/**
+ * The track's aria label: the place in stops, as the bar's line counts them, and what is still to do for the badge.
+ * Never a count of the bar's segments: the quick run groups a badge check's questions into one stop, so "4 of 15
+ * reached" beside "Stop 4 of 10" named two counts (r5 walk).
+ */
+export function trackLabel(bar) {
+  const todo = (bar?.segments || []).some((s) => s.state === 'todo')
+  return `Course steps: ${bar?.place || ''}${todo && bar?.left ? `, ${bar.left} still to do for the badge` : ''}`
+}
+
 /** A place in words, no time: "Stop 6 of 10", "Stop 6 of 10, question 2 of 3" (aria labels). */
 export function placeLabel(place) {
   if (!place?.count) return ''
