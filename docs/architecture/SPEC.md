@@ -55,7 +55,7 @@ The application that people interact with inside their web browser. 9 components
 
 Serves the main application, handles its backend methods, and provides its API. 11 components.
 
-- **Enterprise integrations**: Core server capabilities, compliance evidence connectors, live data synchronization, and enterprise integrations. Folders: `enterprise/infra-agent`, `enterprise/live`, `enterprise/server/agent-policy` and `enterprise/server/canva` and 14 more.
+- **Enterprise integrations**: Core server capabilities, compliance evidence connectors, live data synchronization, and enterprise integrations. Folders: `enterprise/infra-agent`, `enterprise/live`, `enterprise/server/agent-policy` and `enterprise/server/canva` and 15 more.
 - **Recipes and automation**: Workflows and webhooks to synchronize external platforms like GitHub and Slack directly with workspaces. Folders: `enterprise/recipes` and `enterprise/server/recipes`.
 - **Agents and usage**: Orchestrates model providers, prompt bindings, custom agents, and assistant-driven board automation. Folders: `web/app/server/agent-reach`, `web/app/server/agents`, `web/app/server/ai-control/prompts` and `web/app/server/methods/ai`.
 - **Learning and classrooms**: LMS features including educational classrooms, course curriculums, assignment trackers, and certification badges. Folders: `web/app/imports/api/common/learn/library-courses`, `web/app/server/attestations`, `web/app/server/classroom` and `web/app/server/learn` and 1 more.
@@ -96,6 +96,7 @@ Utilities that users can install and execute directly from their command line. 5
 - Real time sync manager → Database store: reads and writes (MongoDB)
 - Database setup tool → Database store: sets up (MongoDB)
 - Agent connection server → Application server: calls the API (HTTPS)
+- Agent connection server → Application server: uses (import)
 - Request router → Application server: routes requests to (HTTPS)
 - System administrators → Terminal tools: installs and upgrades (shell)
 - External agents → Agent connection server: calls tools (MCP)

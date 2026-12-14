@@ -18,7 +18,7 @@ flowchart LR
     ga_adelgofhxxmc["Learning compliance<br>Schedules and reminders for rules"]
     ga_ceoubhrqa6kz("Connect hub<br>Broker integration grants and installs")
     ga_jmocdulk6bsu["Shared integration code<br>Shared configurations and policies"]
-    ga_khcwtfhdvj23["+10 more folders"]
+    ga_khcwtfhdvj23["+11 more folders"]
     ga_lncsbz4zdvuz["Cloud infrastructure integrations<br>Connect and collect cloud infrastructure"]
     ga_phvz2l5ri5py["Live integration<br>Live connection synchronization with Zoom"]
     ga_pspgcmanortf("Enterprise live<br>Handle live ledgers and components")
@@ -45,7 +45,7 @@ As of Slatebox/slatebox @ 408fe48.
 
 Enterprise integrations: Core server capabilities, compliance evidence connectors, live data synchronization, and enterprise integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-10 smaller folders are shown together as one box.
+11 smaller folders are shown together as one box.
 
 Not drawn: more imports between these folders.
 
