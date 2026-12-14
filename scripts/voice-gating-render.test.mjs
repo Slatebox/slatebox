@@ -65,6 +65,8 @@ async function mount() {
 const MEMBER = { _id: 'member', isAnonymous: false, profile: { firstName: 'Mo' } }
 const GUEST = { _id: 'guest', isAnonymous: true, profile: {} }
 const ON = { _id: 'status', aiEnabled: true, surfaces: { 'voice.chat': { enabled: true, message: null } } }
+// Booleans, never the element: a failing assert that prints a jsdom element walks the whole window and hangs.
+const shows = (host, selector) => host.querySelector(selector) !== null
 const asksVoice = () => world.asked.filter(([name]) => name === 'voice.status')
 
 function given({ user, surfaces = ON, status = { available: true } }) {
@@ -74,7 +76,7 @@ function given({ user, surfaces = ON, status = { available: true } }) {
 test('a member where voice is on and set up gets the mic, asked for this conversation\'s part', { timeout: 10_000 }, async () => {
   given({ user: MEMBER })
   const { host, done } = await mount()
-  assert.ok(host.querySelector('[data-composer-voice]'), 'the voice slot is in the message box')
+  assert.equal(shows(host, '[data-composer-voice]'), true, 'the voice slot is in the message box')
   const mic = host.querySelector('[data-voice-start]')
   assert.ok(mic, 'the mic button renders')
   assert.match(mic.getAttribute('aria-label'), /\S/)
@@ -85,18 +87,18 @@ test('a member where voice is on and set up gets the mic, asked for this convers
 test('a guest gets no mic, and voice.status is never asked', { timeout: 10_000 }, async () => {
   given({ user: GUEST })
   const { host, done } = await mount()
-  assert.equal(host.querySelector('[data-composer-voice]'), null)
-  assert.equal(host.querySelector('[data-voice-start]'), null)
+  assert.equal(shows(host, '[data-composer-voice]'), false, '[data-composer-voice] is shown')
+  assert.equal(shows(host, '[data-voice-start]'), false, '[data-voice-start] is shown')
   assert.deepEqual(asksVoice(), [])
   // the box itself is there: a guest still types
-  assert.ok(host.querySelector('textarea'))
+  assert.equal(shows(host, 'textarea'), true, 'the message box is there')
   await done()
 })
 
 test('signed out: no mic, never asked', { timeout: 10_000 }, async () => {
   given({ user: null })
   const { host, done } = await mount()
-  assert.equal(host.querySelector('[data-voice-start]'), null)
+  assert.equal(shows(host, '[data-voice-start]'), false, '[data-voice-start] is shown')
   assert.deepEqual(asksVoice(), [])
   await done()
 })
@@ -108,8 +110,8 @@ test('a member where an administrator turned voice off (or the agent off) gets n
   ]) {
     given({ user: MEMBER, surfaces })
     const { host, done } = await mount()
-    assert.equal(host.querySelector('[data-composer-voice]'), null, JSON.stringify(surfaces))
-    assert.equal(host.querySelector('[data-voice-start]'), null)
+    assert.equal(shows(host, '[data-composer-voice]'), false, JSON.stringify(surfaces))
+    assert.equal(shows(host, '[data-voice-start]'), false, '[data-voice-start] is shown')
     assert.deepEqual(asksVoice(), [])
     await done()
   }
@@ -119,7 +121,7 @@ test('a member where voice is on but the server has nothing to talk with gets no
   given({ user: MEMBER, status: { available: false, code: 'unavailable', message: 'Voice is not set up on this server yet.' } })
   const { host, done } = await mount()
   assert.equal(asksVoice().length, 1)
-  assert.equal(host.querySelector('[data-composer-voice]'), null)
-  assert.equal(host.querySelector('[data-voice-start]'), null)
+  assert.equal(shows(host, '[data-composer-voice]'), false, '[data-composer-voice] is shown')
+  assert.equal(shows(host, '[data-voice-start]'), false, '[data-voice-start] is shown')
   await done()
 })
