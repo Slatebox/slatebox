@@ -283,6 +283,23 @@ test('the matcher reads numbers as people write them: inside a name, in words, a
   assert.ok(!taught('a 5g network', single('5')), 'a name like 5G is not a unit')
   // an answer written with a unit glued to it is the number
   assert.deepEqual(single('363ft').map((t) => t.label), ['the answer: 363'])
+  // part of a longer number never teaches the shorter one (review 2026-12-13: the spelled-out hundreds and the
+  // fractions taught 300 wherever a page said 363, and 2 wherever it said 2 1/2)
+  assert.ok(!taught('the saturn v stood three hundred sixty-three feet tall', single('300')), '363 does not teach 300')
+  assert.ok(!taught('three hundred and sixty-three feet', single('300')))
+  assert.ok(!taught('about two thousand five hundred people came', single('2000')))
+  assert.ok(!taught('they walked for two and a half hours', single('2')), 'two and a half does not teach 2')
+  assert.ok(!taught('they walked for 2 1/2 hours', single('2')))
+  assert.ok(!taught('they walked for 2½ hours', single('2')))
+  assert.ok(!taught('twenty-one people came', single('20')))
+  assert.ok(taught('three hundred and sixty-three feet', single('363')))
+  assert.ok(taught('three hundred feet', single('300')))
+  // one capital letter glued to a number is a name even when its small letter is a unit ("39B" is a pad, "2.5h" hours)
+  const padB = single('Pad 39B', 'Where did Apollo 10 launch from?')
+  assert.deepEqual(padB.map((t) => t.label), ['the answer: 39B'])
+  assert.ok(!taught('launch complex 39 at kennedy', padB), '39 alone does not teach the name 39B')
+  assert.ok(taught('apollo 10 left from pad 39b', padB))
+  assert.ok(taught('it cost 2 billion dollars', single('$2B', 'What did it cost?')), 'a capital B may still mean billion')
   // light stemming, for a question that names nothing taught: its answer's words in another form still count
   assert.equal(teachStem('launched'), 'launch')
   assert.equal(teachStem('launching'), 'launch')
