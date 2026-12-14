@@ -60,12 +60,24 @@ function useWindowFact(fact) {
   return value
 }
 
+const GUEST_CHOICES = ['signin', 'create', 'continue']
+
 export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest, onBottom = null, top = 0, bg = '#15110e', ink = '#f5efe6', accent = '#e0a458' }) {
   const first = useRef(null)
   const card = useRef(null)
   const compact = usePhoneWindow()
   const slim = useShortWindow() && !compact
-  useEffect(() => { first.current?.focus?.() }, [compact, slim])
+  // Focus starts on Sign in. When the layout changes (card, slim strip, phone row) the choice that had focus gets it
+  // back in the new layout, so a keyboard user resizing the window stays where they were.
+  const choice = useRef(null)
+  const onFocusIn = (event) => {
+    const key = GUEST_CHOICES.find((k) => event.target?.closest?.(`[data-course-guest-${k}]`))
+    if (key) choice.current = key
+  }
+  useEffect(() => {
+    const again = choice.current && card.current?.querySelector?.(`[data-course-guest-${choice.current}]`)
+    ;(again || first.current)?.focus?.()
+  }, [compact, slim])
   // where the card ends, from the window's top, as it shows, wraps or the window turns (0 once it goes): the camera
   // frames the stop below it, so the card never stands over the board
   useLayoutEffect(() => {
@@ -90,7 +102,7 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
     // a phone: one row under the bar and strip, its buttons a finger's 44 px, the board framed below it
     const small = { textTransform: 'none', fontWeight: 700, fontSize: 14, minHeight: 44, minWidth: 0, px: 1.25, flexShrink: 0, whiteSpace: 'nowrap' }
     return (
-      <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" data-compact="" ref={card} onKeyDown={onKey}
+      <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" data-compact="" ref={card} onKeyDown={onKey} onFocus={onFocusIn}
         sx={{
           position: 'fixed', zIndex: 7, top: Math.max(0, top) + GUEST_ASK_GAP, bottom: 'auto', left: 12, right: 12, boxSizing: 'border-box',
           display: 'flex', alignItems: 'center', gap: 0.75, py: 0.5, pl: 1.25, pr: 0.5, borderRadius: 3, border: `1.5px solid ${accent}`, bgcolor: bg, color: ink,
@@ -112,7 +124,7 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
     // a short wide window: one strip under the bar and strip, the title and the three labeled choices in a row
     const strip = { ...button, minHeight: 44, py: 0.5, whiteSpace: 'nowrap' }
     return (
-      <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" data-slim="" ref={card} onKeyDown={onKey}
+      <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" data-slim="" ref={card} onKeyDown={onKey} onFocus={onFocusIn}
         sx={{
           position: 'fixed', zIndex: 7, top: Math.max(0, top) + GUEST_ASK_GAP, bottom: 'auto', left: 12, right: 12, mx: 'auto', maxWidth: 880, boxSizing: 'border-box',
           display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 2, rowGap: 1, py: 1.25, px: 2, borderRadius: 3, border: `1.5px solid ${accent}`, bgcolor: bg, color: ink,
@@ -133,7 +145,7 @@ export default function GuestStartAsk({ title = '', signInTo, createTo, onGuest,
     )
   }
   return (
-    <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" ref={card} onKeyDown={onKey}
+    <Box role="dialog" aria-labelledby="course-guest-ask-title" aria-describedby="course-guest-ask-body" data-course-guest-ask="" ref={card} onKeyDown={onKey} onFocus={onFocusIn}
       sx={{
         // a band under the bar, centered: the stop is framed below it, so it covers no board at any width
         position: 'fixed', zIndex: 7, top: Math.max(0, top) + GUEST_ASK_GAP, bottom: 'auto', left: 12, right: 12, mx: 'auto', maxWidth: { sm: 640, md: 880 },

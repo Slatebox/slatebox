@@ -255,6 +255,21 @@ test('a short wide window: the ask is the slim strip (title, Sign in, Create acc
   const turned = win.document.querySelector('[data-course-guest-ask]')
   assert.ok(turned.hasAttribute('data-slim'))
   assert.equal(win.document.activeElement, turned.querySelector('[data-course-guest-signin]'), 'focus follows into the strip')
+  // walk B r12-1214: a keyboard user on Create account or Continue as guest keeps that same choice across the change,
+  // both ways (it used to land back on Sign in)
+  for (const key of ['create', 'continue']) {
+    await act(async () => { win.document.querySelector(`[data-course-guest-${key}]`).focus() })
+    Object.defineProperty(win, 'innerHeight', { value: 900, configurable: true })
+    await act(async () => { win.dispatchEvent(new win.Event('resize')) })
+    const card = win.document.querySelector('[data-course-guest-ask]')
+    assert.ok(!card.hasAttribute('data-slim'))
+    assert.equal(win.document.activeElement, card.querySelector(`[data-course-guest-${key}]`), `${key} keeps focus into the card`)
+    Object.defineProperty(win, 'innerHeight', { value: 720, configurable: true })
+    await act(async () => { win.dispatchEvent(new win.Event('resize')) })
+    const strip = win.document.querySelector('[data-course-guest-ask]')
+    assert.ok(strip.hasAttribute('data-slim'))
+    assert.equal(win.document.activeElement, strip.querySelector(`[data-course-guest-${key}]`), `${key} keeps focus into the strip`)
+  }
   await act(async () => { tall.unmount() })
 })
 
