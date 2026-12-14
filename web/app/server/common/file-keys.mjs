@@ -41,6 +41,8 @@ export const NOT_REFERENCES = new Set([
   // Delivery channels, not places a picture is kept (2026-12-14: the backfill read all 818k + 150k of them on PROD).
   // collaboration holds a slate's live edits; a canvas reads only those dated after its own last save
   // (publications.js, collaboration: dated $gt asOfDate), so an edit that is saved lives on in the slate, which is read.
+  // Nothing writes it any more either (permissions.js: no Collaboration.allow, no server insert; live edits go through
+  // the relay): the newest PROD row is dated 2025-01-20.
   // aiContent holds an agent request's streamed rows; the canvas that asked applies them to the slate and saves it
   // (AIContentListener), and nothing shows a row again after its request. A picture either names is kept by the
   // slate (or its snapshots, read too) once saved, and the 7-day grace (GRACE_MS) outlasts any unsaved edit.
