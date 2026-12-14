@@ -1,5 +1,8 @@
 // The collections the hourly and daily sweeps read (trash, upload removal, team import purge, feedback keep-until),
 // moved from their Meteor.startup blocks. The sweeps themselves run on one server at a time (server/singleton.js).
+/** How long a slate's snapshots are kept: 3 rolling days. */
+export const SNAPSHOT_TTL_SECONDS = 3 * 24 * 60 * 60
+
 export default [
   // trash: a person's trash newest first, a drive's, what is due, by share id and by url name (trash.lookup)
   ['slateTrash', { userId: 1, trashedAt: -1 }],
@@ -20,4 +23,13 @@ export default [
   ['feedback', { textHash: 1, createdAt: -1 }],
   ['feedback', { addressHash: 1, createdAt: -1 }],
   ['feedbackShots', { deleteAfter: 1 }, { expireAfterSeconds: 0 }],
+  // snapshots: a person's snapshots of a slate by time (slates.getSnapshots), and 3 rolling days of them for every
+  // slate (created is a Date: methods/slates.js). Moved from bootstrap/all.js, which made them only while the
+  // collection was empty, so a database that already held a snapshot never got the TTL and kept every one.
+  ['slateSnapshots', { slateId: 1, userId: 1, created: 1 }],
+  ['slateSnapshots', { created: 1 }, { expireAfterSeconds: SNAPSHOT_TTL_SECONDS }],
+  // cached images by address (/sbimages/, a course poster). No TTL: on a server without a file store a video's
+  // poster is kept here and a saved note names it for good (media/meteor.js), and created is a number, which a
+  // TTL index never expires anyway. Moved from bootstrap/all.js (made only while the collection was empty).
+  ['cachedImages', { url: 1, created: 1 }],
 ]

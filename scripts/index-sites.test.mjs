@@ -54,7 +54,7 @@ const BASELINE = {
   'web/app/server/ai-control/store.mjs': 7,
   'web/app/server/attestations/store.mjs': 3,
   'web/app/server/audit/store.mjs': 9,
-  'web/app/server/bootstrap/all.js': 6,
+  'web/app/server/bootstrap/all.js': 2,
   'web/app/server/classroom/meteor.js': 2,
   'web/app/server/credentials/store.mjs': 2,
   'web/app/server/education/meteor.js': 8,

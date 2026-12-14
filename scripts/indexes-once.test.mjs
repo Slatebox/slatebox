@@ -180,6 +180,18 @@ test('the recipes\' indexes are their own group under their own lease: well form
   assert.ok(lines.some((line) => line.startsWith('[indexes] recipe-indexes ensured 28')))
 })
 
+test('slateSnapshots keeps 3 rolling days (TTL 259200 s) and its compound index, declared, not made only on an empty collection', () => {
+  const specs = ALL_INDEXES.map(toSpec)
+  const ttl = specs.filter((spec) => spec.collection === 'slateSnapshots' && spec.options.expireAfterSeconds !== undefined)
+  assert.deepEqual(ttl.map((spec) => [spec.key, spec.options.expireAfterSeconds]), [[{ created: 1 }, 259200]])
+  assert.ok(specs.some((spec) => spec.collection === 'slateSnapshots' && JSON.stringify(spec.key) === JSON.stringify({ slateId: 1, userId: 1, created: 1 })))
+  // cachedImages: declared by address, and no TTL (a poster a saved note names lives there on a server with no file store)
+  const cached = specs.filter((spec) => spec.collection === 'cachedImages')
+  assert.deepEqual(cached.map((spec) => [spec.key, spec.options.expireAfterSeconds]), [[{ url: 1, created: 1 }, undefined]])
+  const bootstrap = read('web/app/server/bootstrap/all.js')
+  assert.doesNotMatch(bootstrap, /SlateSnapshots|CachedImages/)
+})
+
 test('the declared specs are well formed, uniquely named, and hash stably', () => {
   const specs = ALL_INDEXES.map(toSpec)
   const names = specs.map((spec) => `${spec.collection}.${spec.name}`)
