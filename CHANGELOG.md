@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.38.0] - 2026-12-14
+
 ### Highlights
 
 Starting is a conversation. A sentence typed on the start page, such as "Explain how k12.io works, read their site",
@@ -43,6 +45,31 @@ search engines not to index them, and an unknown address answers 404.
 
 Rollouts are lighter on the database. Start-up clean-up jobs run once per release instead of on every server, and the
 hourly check for unused uploads uses an index instead of reading every slate.
+
+### Changed
+
+- **indexes:** Learn's and the recipes' indexes are declared and made once per build, not by every server at every start ([1c35dd04](https://github.com/Slatebox/slatebox/commit/1c35dd0480020fb69df89bbda60e517824a07d96))
+- **connectors:** the hourly credential sweep reads 500 credentials at a time, not the whole collection ([bfd5e3db](https://github.com/Slatebox/slatebox/commit/bfd5e3dbb2823d1ed6de7608df6254879cd58412))
+- **startup:** the four start-up migrations run once per build on one server, and a finished one is never read again ([6d015e48](https://github.com/Slatebox/slatebox/commit/6d015e4813648eda0ac1e19c94b3a35bae547e0f))
+- **upload-removal:** the reference check is one indexed query per collection, once per sweep, by fileKeys ([cc98e6c7](https://github.com/Slatebox/slatebox/commit/cc98e6c7a66ba858cf6038fa35dcbefa4ed37df6))
+
+### Fixed
+
+- **slatebox:** install the signed 2.37.0 image ([5324adee](https://github.com/Slatebox/slatebox/commit/5324adee2999055a99ef3011a5f6dae40531baaf))
+- **indexes:** slateSnapshots' 3-day TTL and compound index are declared, so a database that held a snapshot still gets them ([c50c7808](https://github.com/Slatebox/slatebox/commit/c50c780809e10991264f613582fba6ebfb9aeb7a))
+- **startup:** a failed start-up migration runs again at the next build, not on every server of the rollout ([324b9485](https://github.com/Slatebox/slatebox/commit/324b9485a14a639c0f62ee3d5ff5cf7f81e7e81a))
+- **mcp:** the exec description keeps slates, shapes and presentations whole and names trash and exports ([f58389c5](https://github.com/Slatebox/slatebox/commit/f58389c59ddf9c7e9653681870c5edf253c35ffa))
+- **seo:** noindex on app pages that are not content, 404 for addresses no route serves ([25e1c3cc](https://github.com/Slatebox/slatebox/commit/25e1c3cc0679ccef8fbf57e9cf341b6801b07119))
+- **agents:** measured token figures, README counts from the manifest, installer version drift ([c84871f6](https://github.com/Slatebox/slatebox/commit/c84871f666ebc4ee9b2577e014c7992c6d32a7f1))
+- **seo:** noindex the sign-in steps, invite and access-key links the route table left listed ([33d19e94](https://github.com/Slatebox/slatebox/commit/33d19e9405f1054be197541e63331699bb08f45c))
+- **present:** a phone held upright reads every deck step; a cover lights its title group ([2e91daf1](https://github.com/Slatebox/slatebox/commit/2e91daf166aad9fe8bd8b9655195bb3d78ada9d0))
+- **present:** deck controls and swipe on a phone; one growth chip from step 3 ([32418f49](https://github.com/Slatebox/slatebox/commit/32418f497bedb1e151de8c4f18d76af3e892b179))
+- **library:** /library/<slug>/play names its item for a share preview ([c54f3c83](https://github.com/Slatebox/slatebox/commit/c54f3c830af055b167efcd12dc1ce7f709aed2bb))
+- **present:** Next always reaches a deck's last step, even when the steps left repeat the one on screen ([c6d4e98d](https://github.com/Slatebox/slatebox/commit/c6d4e98dbfc40c57bf6b272802f859b9a9ba7f22))
+- **start:** a sentence with commas is talked through; on a phone the jobs come right under their words ([0ad6dcc4](https://github.com/Slatebox/slatebox/commit/0ad6dcc4e6fa3f98f9dfcb7d2668285f1d89a383))
+- **start:** column names and numerals still make a list ("To do, Doing, Done", "In review", "Phase I") ([c359d777](https://github.com/Slatebox/slatebox/commit/c359d777718e5441a1106af2c8577d1a60ec02bb))
+- **courses:** a still hand-off on full courses, and a readable stop under the guest's ask on a phone ([25724af7](https://github.com/Slatebox/slatebox/commit/25724af721c763380f42a83b7adbc8e44887f143))
+- **train:** the route table names /team/branding as the redirect it is; the Meteor stub exposes the driver Collection ([3591e9ff](https://github.com/Slatebox/slatebox/commit/3591e9ffe05295ed636b9210e6e21fd4c2027205))
 
 ## [2.37.0] - 2026-12-14
 
@@ -3936,7 +3963,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.37.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.38.0...HEAD
+[2.38.0]: https://github.com/Slatebox/slatebox/compare/v2.37.0...v2.38.0
 [2.37.0]: https://github.com/Slatebox/slatebox/compare/v2.36.0...v2.37.0
 [2.36.0]: https://github.com/Slatebox/slatebox/compare/v2.35.0...v2.36.0
 [2.35.0]: https://github.com/Slatebox/slatebox/compare/v2.34.0...v2.35.0
