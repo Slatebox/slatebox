@@ -265,7 +265,9 @@ test("the course bar, a check's strip, courses left part way and a followed deck
   }
   assert.ok(own("imports/ui/components/learn/useLearnMode.js"), "the canvas reads learn mode")
   assert.ok(own("imports/api/client/learn.js") && own("imports/ui/components/projects/courseModel.mjs"), "learn mode reads the course from the server")
-  assert.ok(own("imports/api/common/learn/minutes-text.mjs"), "library cards say a course's length")
+  // (library cards say a course's length with the small minutes-text, never the course model: the gallery's words load
+  // with the library since r9 /new TBT, so this is read from them)
+  assert.ok(reachable(join(app, "imports/ui/components/library/gallery/galleryCopy.mjs")).files.has(join(app, "imports/api/common/learn/minutes-text.mjs")), "library cards say a course's length")
   const canvas = readFileSync(join(app, "imports/ui/pages/Canvas.jsx"), "utf8")
   assert.match(canvas, /const LearnBar = React\.lazy\(\(\) => import\('\.\.\/components\/learn\/LearnBar'\)\)/)
   assert.match(canvas, /const CheckBar = React\.lazy\(\(\) => import\('\.\.\/components\/learn\/CheckBar'\)\)/)
@@ -297,4 +299,25 @@ test("check-client-bundle finds the packed engine's .mjs boards and rules among 
   assert.doesNotMatch(said, /No slateboxjs\/boards module/);
   assert.doesNotMatch(said, /No slateboxjs\/workshops\/rules module/);
   assert.doesNotMatch(said, /In the eager bundle, so every public page downloads it/);
+});
+
+// /new TBT (r9, 2026-12-14): the main bundle's evaluation was /new's longest task. What draws nothing at first, or only
+// when asked, left the first load: Send feedback (until it is opened), the growth beacon and the funnel's rules, the
+// self-host Move to Cloud parts, the gallery's words (the routes need only /infographics' path), the builder's words
+// (main.jsx needs only #build's reading) and the agent pass-through. The landing the beacon reports is still read in
+// the first load, before the router can change the address.
+test("the first load carries no feedback form, growth funnel, self-host move, gallery or builder words, nor the agent pass-through", () => {
+  for (const path of ["imports/ui/components/feedback/FeedbackDialog.jsx", "imports/ui/components/feedback/capture.mjs", "imports/ui/components/GrowthBeacon.jsx",
+    "imports/api/common/growth.mjs", "imports/ui/components/selfhost/MoveToCloudButton.jsx", "imports/ui/components/selfhost/ReasonsSheetHost.jsx",
+    "imports/ui/components/selfhost/MovedBanner.jsx", "imports/ui/components/selfhost/useSelfhostStatus.js", "imports/ui/components/library/gallery/galleryCopy.mjs",
+    "imports/ui/components/library/build/buildTurns.mjs", "imports/ui/pages/AIPassthrough.jsx", "imports/ui/components/ai/Unicorn.jsx"]) {
+    assert.ok(existsSync(join(app, path)), path + " exists");
+    assert.ok(!shell.files.has(join(app, path)), path + " is in the first load");
+  }
+  // what stayed: the landing (read before the router moves), whether growth runs, /infographics' path, #build's reading
+  for (const path of ["imports/api/client/landing.mjs", "imports/api/common/growth-on.mjs", "imports/ui/components/library/gallery/infographics-path.mjs",
+    "imports/ui/components/library/build/build-hash.mjs"]) assert.ok(shell.files.has(join(app, path)), path + " is in the first load");
+  const main = readFileSync(join(app, "client/main.jsx"), "utf8");
+  assert.match(main, /^import '\.\.\/imports\/api\/client\/landing\.mjs'$/m, "the landing is read in the first load");
+  assert.match(readFileSync(join(app, "imports/ui/components/GrowthBeacon.jsx"), "utf8"), /const initial = LANDING/);
 });

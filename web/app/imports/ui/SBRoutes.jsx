@@ -5,17 +5,15 @@ import React, { Suspense, lazy, useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
 import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from './router'
-import { infographicsPath } from './components/library/gallery/galleryCopy.mjs'
+import { infographicsPath } from './components/library/gallery/infographics-path.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { businessLoginPath, businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
-import AIPassthrough from './pages/AIPassthrough'
 import NotFound from './pages/NotFound'
 import { adminRouteState, installStatsOn, selfHostedServer } from '../api/common/server-admin.mjs'
-import { growthOn } from '../api/common/growth.mjs'
+import { growthOn } from '../api/common/growth-on.mjs'
 import useServerAdmin from './common/useServerAdmin'
 import CONSTANTS from '../api/common/constants'
-import CSSUnicorn from './components/ai/Unicorn'
 import { enterpriseState } from '../api/common/edition.mjs'
 import { installConnectOn } from '../api/common/connect-protocol.mjs'
 import { signedOutTarget } from '../api/client/signOut'
@@ -28,6 +26,9 @@ import { slicedImport } from '../api/client/sliced-import-meteor'
 // chunks are fetched at start (client/canvas-prefetch.js), beside the slate's own data. The pages a shared link or a
 // search brings people to (the library, an item's page, the course catalog) run their chunk in slices, not as one long
 // task (api/client/sliced-import.mjs).
+// The agent pass-through (/ai/...) and its waiting unicorn: only that route uses them, so they load with it
+const AIPassthrough = lazy(() => import('./pages/AIPassthrough'))
+const CSSUnicorn = lazy(() => import('./components/ai/Unicorn'))
 const MySlates = lazy(() => import('./pages/MySlates'))
 // The canvas runs in slices too (canvas cold load, 2026-12-13): fetched at start where a slate opens, it then ran in one
 // 0.65 s task of a phone's main thread (4x) when the page asked for it; its modules now run a few at a time.

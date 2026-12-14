@@ -928,7 +928,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       {/* a guest's sign-in ask, just before their first badge check (course-start.mjs checkAsk): a card beside the stop,
           under the course bar and the check strip, above Back and Next (never over them) */}
       {guestAsk && mounted && (
-        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} top={barHeight + (strip ? stripHeight : 0)} onBottom={setAskBottom} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
+        <GuestStartAsk title={state.item.title} signInTo={courseSignInPath(slug, stop?.id)} createTo={courseSignupPath(slug, stop?.id)} onGuest={onGuest} top={barHeight + (strip ? stripHeight - STRIP_TUCK : 0)} onBottom={setAskBottom} bg={palette.bg} ink={palette.ink} accent={palette.accent} />
       )}
       {/* the Slatebox mark on the course's own ground until the first stop is drawn (under the course bar: Close works) */}
       {/* (none of it while the server's first stop is up: that stays the page until the stop below has landed) */}

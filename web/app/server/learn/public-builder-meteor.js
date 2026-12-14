@@ -20,7 +20,7 @@ import { callerAddress } from '../metering/meteor'
 import { publicCourseCaps } from './public-caps-meteor'
 import { serverOrigin } from './slate-source.mjs'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
-import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, researchUsageOf, searchPlanOf } from './public-builder.mjs'
+import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, providerFailureWords, researchUsageOf, searchPlanOf } from './public-builder.mjs'
 import { coursePublisher } from './meteor'
 import { createResourceReader } from './resource-reader.mjs'
 import { hostedSourcePage } from './resource-course.mjs'
@@ -51,7 +51,11 @@ async function search({ system, user, maxUses }, principal) {
   const answer = await plainChat({
     connection, system, user, fetchImpl: guardedFetch(chosen.rules), maxTokens: RESEARCH_MAX_TOKENS, timeoutMs: 240_000,
     search: plan.search, maxUses, reasoningEffort,
-  }).catch((error) => { throw problem(502, 'agent_unavailable', `The research did not finish: ${String(error?.message || 'the model did not answer').slice(0, 160)}`) })
+  }).catch((error) => {
+    // the provider's own answer stays in the log (plainChat took its key out); the person reads plain words
+    console.warn(`[course-research] model call failed: ${String(error?.message || error).slice(0, 200)}`) // eslint-disable-line no-console
+    throw problem(502, 'agent_unavailable', providerFailureWords(error))
+  })
   const usage = researchUsageOf(answer) // its tokens and its web searches
   const reasoningTokens = answer?.usage?.output_tokens_details?.reasoning_tokens ?? answer?.usage?.completion_tokens_details?.reasoning_tokens ?? null
   // one line per research call: a reply cut off at the token limit (incomplete) or with no text is visible in the logs

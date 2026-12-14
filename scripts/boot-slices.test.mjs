@@ -52,6 +52,25 @@ test('the first slice runs at once, inside the script that loads the app; nothin
   assert.equal(SLICE_MS, 8)
 })
 
+// r9 /new TBT (2026-12-14): the bundle's own script (Meteor's packages and the module table) was already /new's longest
+// task, and the start's first slice ran inside it too (its budget and one module more: about 30 ms of a phone's 290).
+// The app's start pauses first: nothing of it runs in the script's task; it all still runs, in order.
+test('the app\'s start pauses before its first slice: nothing runs in the bundle script\'s own task', async () => {
+  const h = harness([2, 2, 2])
+  const ran = []
+  const done = runInSlices([0, 1, 2].map((i) => () => { h.step(i)(); ran.push(i) }), () => { ran.push('main'); return 'exports' }, { now: h.now, pause: h.pause, budget: 8, pauseFirst: true })
+  assert.deepEqual(ran, [], 'nothing in the caller\'s task')
+  assert.equal(await done, 'exports')
+  assert.deepEqual(ran, [0, 1, 2, 'main'])
+  assert.deepEqual(h.slices, [[], [0, 1, 2], []], 'a pause, then the slices as before (the app in a task of its own)')
+  // a page nobody sees yet still starts at once
+  const hidden = []
+  runInSlices([() => hidden.push(1)], () => hidden.push('main'), { now: h.now, pause: h.pause, hidden: () => true, pauseFirst: true })
+  assert.deepEqual(hidden, [1, 'main'])
+  // the app's entry asks for it
+  assert.match(read('client/boot.js'), /ids: BOOT_WARM, pauseFirst: true \}/)
+})
+
 test('a page nobody sees yet, or a browser with no way to pause, starts at once', async () => {
   for (const options of [{ pause: null }, { pause: async () => { throw new Error('no pause for a hidden page') }, hidden: () => true }]) {
     const h = harness([20, 20, 20])

@@ -45,7 +45,6 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import CookieNotice from './components/CookieNotice'
 import ChatWootConfig from './components/ChatWootConfig'
 import HelpMenu from './components/HelpMenu'
-import FeedbackDialog from './components/feedback/FeedbackDialog'
 import ConnectAgentSheet from './components/ConnectAgentSheet'
 import { CONNECT_AGENT_WORDS } from '../api/common/connect-agent-sheet.mjs'
 import FeedbackButton from './components/feedback/FeedbackButton'
@@ -75,6 +74,7 @@ import {
   isSnapshotOpen,
   connectAgentOpen,
   outstandingAIRequests,
+  feedbackOpenAtom,
 } from './jotai/atoms'
 
 import { Organizations, SlateAccess } from '../api/common/models'
@@ -84,9 +84,6 @@ import MessagesMenu from './components/MessagesMenu'
 import getUserDisplayName from '../api/common/getUserName'
 import { rememberSignedIn } from './common/accountCopy.mjs'
 import { enterpriseState } from '../api/common/edition.mjs'
-import MoveToCloudButton from './components/selfhost/MoveToCloudButton'
-import ReasonsSheetHost from './components/selfhost/ReasonsSheetHost'
-import MovedBanner from './components/selfhost/MovedBanner'
 import { HeaderTeamSwitcher } from './components/teams/TeamSwitcher'
 import { educationActive } from '../api/education/entitlement.mjs'
 import { classesNavShown } from '../api/education/classroom-scope.mjs'
@@ -106,6 +103,24 @@ const ProjectsNav = (props) => <Suspense fallback={null}><ProjectsNavChunk {...p
 // its menu, and the Slatebox Pro row's pay sheet with it, load then; a visitor reading the library or a course never
 // downloads them. While it loads, a space the avatar's size keeps the header still.
 const AccountMenuChunk = lazy(() => import('./components/AccountMenu'))
+// Send feedback: loaded the first time someone opens it (Help and support, Ask Slatebox: feedbackOpenAtom), then kept
+// mounted so it closes as a dialog does. Its form, its screenshot capture and its words were in every page's first load
+// (r9 /new TBT, 2026-12-14).
+const FeedbackDialogChunk = lazy(() => import('./components/feedback/FeedbackDialog'))
+function FeedbackDialog() {
+  const opened = useAtomValue(feedbackOpenAtom)
+  const [wanted, setWanted] = useState(false)
+  useEffect(() => { if (opened) setWanted(true) }, [opened])
+  return wanted || opened ? <Suspense fallback={null}><FeedbackDialogChunk /></Suspense> : null
+}
+// A self-hosted server's Move to Cloud button, its reasons sheet and its moved banner: each draws nothing on Slatebox
+// Cloud, so they load after the page instead of with it.
+const MoveToCloudButtonChunk = lazy(() => import('./components/selfhost/MoveToCloudButton'))
+const ReasonsSheetHostChunk = lazy(() => import('./components/selfhost/ReasonsSheetHost'))
+const MovedBannerChunk = lazy(() => import('./components/selfhost/MovedBanner'))
+const MoveToCloudButton = () => <Suspense fallback={null}><MoveToCloudButtonChunk /></Suspense>
+const ReasonsSheetHost = () => <Suspense fallback={null}><ReasonsSheetHostChunk /></Suspense>
+const MovedBanner = () => <Suspense fallback={null}><MovedBannerChunk /></Suspense>
 const AccountMenu = ({ user, ...props }) => (user
   ? <Suspense fallback={<Box component="span" aria-hidden="true" sx={{ width: 40, height: 40, flex: 'none' }} />}><AccountMenuChunk {...props} /></Suspense>
   : null)

@@ -9,6 +9,8 @@
 // reach neither a stylesheet nor the shell itself (their order on the page stays as it was).
 // 2026-12-13: the account menu, the pay sheet's host and the registration sheet left the first load (they load for a
 // session, or when opened), and with them their entries here.
+// 2026-12-14 (r9 /new TBT): Send feedback (when opened), the growth beacon, the self-host Move to Cloud parts, the
+// gallery's words and the agent pass-through left the first load too.
 // eslint-disable-next-line import/prefer-default-export
 export const BOOT_WARM = Object.freeze([
   '/node_modules/react-dom/client.js',
@@ -65,7 +67,6 @@ export const BOOT_WARM = Object.freeze([
   '/node_modules/@mui/material/Popover/Popover.js',
   '/node_modules/@mui/material/MenuItem/MenuItem.js',
   '/imports/ui/jotai/atoms.js',
-  '/imports/ui/components/feedback/FeedbackDialog.jsx',
   '/node_modules/@mui/material/Checkbox/Checkbox.js',
   '/node_modules/@mui/material/internal/SwitchBase.js',
   '/node_modules/@mui/material/Chip/index.js',
@@ -81,15 +82,11 @@ export const BOOT_WARM = Object.freeze([
   '/imports/ui/common/confirm/index.js',
   '/imports/ui/common/confirm/Confirm.jsx',
   '/imports/api/client/signOut.js',
-  '/imports/api/common/growth.mjs',
   '/imports/ui/social/SocialSignIn.jsx',
   '/imports/ui/components/teams/TeamSwitcher.jsx',
-  '/imports/ui/components/library/gallery/galleryCopy.mjs',
   '/imports/api/common/connect-protocol.mjs',
   '/imports/ui/common/VideoHelpGuides.jsx',
   '/imports/ui/components/MessagesMenu.jsx',
-  '/imports/api/common/selfhost-reasons.mjs',
-  '/imports/ui/components/selfhost/MoveToCloudButton.jsx',
   '/imports/ui/pages/GetStarted.jsx',
   '/imports/ui/common/AccountLayout.jsx',
   '/node_modules/@mui/material/Tabs/index.js',

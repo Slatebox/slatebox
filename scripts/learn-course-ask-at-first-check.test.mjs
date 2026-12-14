@@ -119,7 +119,7 @@ test('the page: no ask before enrolling; the player draws the ask beside the che
   assert.doesNotMatch(ask, /aria-modal="true"/, 'not modal: the stop and its Back and Next stay live beside it')
   assert.doesNotMatch(ask, /inset: 0/, 'no full-screen layer over the course')
   assert.match(ask, /const clear = useClearOfLearnChrome\(true\)/)
-  assert.match(player, /onGuest=\{onGuest\} top=\{barHeight \+ \(strip \? stripHeight : 0\)\}/)
+  assert.match(player, /onGuest=\{onGuest\} top=\{barHeight \+ \(strip \? stripHeight - STRIP_TUCK : 0\)\}/)
   assert.match(ask, /if \(event\.key === 'Escape'\) \{ event\.stopPropagation\(\); onGuest\?\.\(\) \}/)
   assert.match(ask, /<Button ref=\{first\} href=\{signInTo\}/)
 })

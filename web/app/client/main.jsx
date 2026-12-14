@@ -32,14 +32,16 @@ import { rememberProjectForNew } from '../imports/api/client/pendingProject.mjs'
 import CONSTANTS from '../imports/api/common/constants'
 import GuestStartGate from '../imports/ui/components/GuestStartGate'
 import PhoneViewGate from '../imports/ui/components/PhoneViewGate'
-import { readBuildHash } from '../imports/ui/components/library/build/buildTurns.mjs'
+import { readBuildHash } from '../imports/ui/components/library/build/build-hash.mjs'
 import PhoneAppBanner from '../imports/ui/components/PhoneAppBanner'
 // Slatebox on this device: opens offline in a normal tab, no install needed (docs/offline.md).
 import { registerOffline } from '../imports/api/client/offlineDevice'
 import { SsoDone, SsoGate } from '../imports/ui/sso/sso'
 import { LtiClass, LtiDone, LtiPick } from '../imports/ui/lti/lti'
-// Slatebox Cloud's first-party growth funnel; nothing on a self-hosted server
-import GrowthBeacon from '../imports/ui/components/GrowthBeacon'
+// Slatebox Cloud's first-party growth funnel; nothing on a self-hosted server. It draws nothing, so it loads after the
+// page (its funnel rules, about 90 KB, were in every page's first load: r9 /new TBT, 2026-12-14); where the visit
+// started is read in the first load (landing.mjs), before the router can change the address.
+import '../imports/api/client/landing.mjs'
 // Continue with Google / GitHub / Microsoft: its login hooks load with the page, before a redirect's login ends
 import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
@@ -56,6 +58,8 @@ import './canvas-prefetch'
 // A slate made from a brief or a source (/new#…, /new/<kind>): it reaches the engine and the Mermaid planner, so it
 // loads with its route (prefetched at start on /new, client/canvas-prefetch.js), never on the library or a course.
 const NewCreativeSlate = lazy(() => import('../imports/ui/pages/NewCreativeSlate'))
+// The growth beacon (above: it loads after the page)
+const GrowthBeacon = lazy(() => import('../imports/ui/components/GrowthBeacon'))
 // The start page's question (/new for a first-time visitor): the server sends its words and jobs in the page itself
 // (server/first-load/new-shell.mjs), so it reads at once while this loads (prefetched at start on /new).
 const FirstSlate = lazy(() => import('../imports/ui/pages/FirstSlate'))
@@ -221,7 +225,7 @@ function AppWrapper() {
         <SsoGate />
         {/* On a phone: viewing only, and the app is where slates are made (once, until dismissed). */}
         <PhoneAppBanner />
-        <GrowthBeacon />
+        <Suspense fallback={null}><GrowthBeacon /></Suspense>
         <SocialSignInReturn />
         <HomeStart>
         <Suspense fallback={null}>

@@ -240,18 +240,8 @@ export function forkErrorText(error) {
   return error?.reason || error?.message || 'That didn’t work. Try again in a moment.'
 }
 
-/**
- * /infographics → the library filtered to infographic slates (an infographic is a slate: the infographic format, which
- * library.list filters by), keeping a topic or sort from the address and a search of the person's own (?q=okr finds
- * only infographic slates about OKRs). No kind: they are slates.
- */
-export function infographicsPath(search = '') {
-  const params = new URLSearchParams(search)
-  params.delete('kind')
-  if (params.get('q') === 'infographic') params.delete('q')
-  params.set('format', 'infographic')
-  return `/library?${params.toString()}`
-}
+// /infographics (infographics-path.mjs: on its own, so the app's routes need not load the gallery's words)
+export { infographicsPath } from './infographics-path.mjs'
 
 /** The chip that says the list is narrowed to infographic slates (format=infographic), and takes it away. */
 export const FORMAT_CHIP = Object.freeze({ infographic: 'Infographic slates' })

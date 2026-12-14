@@ -39,6 +39,12 @@ export const calloutWidth = (words) => Math.min(PHONE.width - 2 * PHONE.pad, Mat
  */
 const phoneStyle = (style) => ({ ...style, fontSize: Math.min(22, style.fontSize), laneFontSize: Math.min(22, Math.max(20, style.laneFontSize || 20)), captionFontSize: 18 })
 /**
+ * A board of columns' counters on a phone (not a flow's, whose captions are its reveal's words): 20, as its names. At 18
+ * a check framed under the guest's one-row ask at 390 drew them at 10.4 px (r9 TEST walk E1, 2026-12-14).
+ */
+export const PHONE_COUNTER = 20
+const columnStyle = (style) => ({ ...phoneStyle(style), captionFontSize: PHONE_COUNTER })
+/**
  * How many columns a board of columns draws to a row on a phone: two for two (a ranking: tray and order side by side)
  * or four, three for three (a true or false check: its answer chip and both columns in one row) or more, or
  * two when a column's name holds a word too long to wrap in a third of the row (a check's answer "CISA, at
@@ -123,14 +129,15 @@ export function phoneBoard(model, style) {
     return { layout, style: small, ...(stations && { stations }), footprint: fp }
   }
   // a card to write in (a reflection: one column) is the board's whole width, roomy enough to write in
+  const columns = columnStyle(style)
   if (model.lanes.length === 1) {
     const layout = { laneWidth: W, writeCardHeight: PHONE.write }
-    return { layout, style: small, footprint: boardFootprint(model, small, layout) }
+    return { layout, style: columns, footprint: boardFootprint(model, columns, layout) }
   }
   const perRow = perRowOf(model)
   const layout = { lanesPerRow: perRow, laneWidth: perRow === 1 ? W : Math.floor((W - 12 * perRow) / perRow) }
-  const fp = boardFootprint(model, small, layout)
-  return { layout, style: small, footprint: fp }
+  const fp = boardFootprint(model, columns, layout)
+  return { layout, style: columns, footprint: fp }
 }
 
 /**
