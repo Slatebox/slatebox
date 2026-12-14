@@ -117,7 +117,8 @@ const onANote = (name, noteTexts) => {
  * A request to take an agent off this slate that names none here, answered in plain words instead of a drawing
  * (growth-1213 walk: a bare "remove DeepWiki" after it had gone drew an empty preview). → { say } or null (the message
  * goes on). Read in Ask Slatebox after matchChatIntent found no card.
- *   agentsHere  every agent invited to this slate (askableAgentsAtom: { name, removable }), listed in the reply
+ *   agentsHere  every agent on this slate (agentsOnSlateForReply: the invited ones { name, removable } and visiting MCP
+ *               agents { name, visiting }), listed in the reply
  *   vendors     the gallery's cards: a vendor's name is an agent's name
  *   noteTexts   the slate's note texts, or null when unknown: a bare "remove X" whose X is written on a note is the
  *               note's (the drawing removes it), so it is never answered here
@@ -141,6 +142,8 @@ export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts
   const named = resolveVendor(name, here.map((a, i) => ({ id: `here${i}`, name: a.name })))
   if (named) {
     const agent = here[Number(named.id.slice(4))]
+    // a visiting agent (an MCP client working here on its own connection, on the corner's roster): nothing to take off
+    if (agent.visiting) return { say: `${agent.name} is working on this slate through its own connection, so there is nothing to remove here. Pause all agents in the agents menu to stop its changes.` }
     // here, and this person may remove it: the Remove card (the disconnect row) answers, not these words
     if (agent.removable) return null
     return { say: `${agent.name} is on this slate, but only the person who invited it or the slate's owner can remove it.` }
@@ -162,6 +165,26 @@ export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts
   const shown = vendor?.name || name
   const names = [...new Set(here.map((a) => a.name.trim()))]
   return { say: `${shown} isn't on this slate.${names.length ? ` Agents on it: ${nameList(names)}.` : ' No agents are on it.'}` }
+}
+
+/**
+ * Every agent on this slate for notOnSlateReply: the invited ones (askableAgentsAtom) and the ones on the corner's
+ * roster that were not invited, such as an MCP client visiting with its own connection (useRosterAgents: { agentId,
+ * label }), marked visiting. r4 walk: "X isn't on this slate. No agents are on it." while the corner said "Agents, 1 on
+ * this slate".
+ */
+export function agentsOnSlateForReply(askable = [], roster = []) {
+  const invited = (Array.isArray(askable) ? askable : []).filter((a) => a && typeof a.name === 'string' && a.name.trim())
+  const ids = new Set(invited.map((a) => a.agentId).filter(Boolean))
+  const names = new Set(invited.map((a) => foldName(a.name)))
+  const visiting = []
+  for (const agent of Array.isArray(roster) ? roster : []) {
+    const name = String(agent?.label ?? agent?.name ?? '').trim()
+    if (!name || agent.invited || (agent.agentId && ids.has(agent.agentId)) || names.has(foldName(name))) continue
+    names.add(foldName(name))
+    visiting.push({ name, removable: false, visiting: true })
+  }
+  return [...invited, ...visiting]
 }
 
 /** The note texts of a slate (its JSON, or the live engine's v2 slate) for notOnSlateReply. */

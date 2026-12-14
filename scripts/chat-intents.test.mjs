@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 import { CONNECT_ONLY_CARDS } from '../enterprise/common/connect-targets.mjs'
-import { INTENT_ROWS, ROUTED_ROWS, cleanRequest, matchChatIntent, needsVendors, notOnSlateReply, resolveSlateAgent, resolveVendor, slateAgentsForIntents, slateNoteTexts, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
+import { INTENT_ROWS, ROUTED_ROWS, agentsOnSlateForReply, cleanRequest, matchChatIntent, needsVendors, notOnSlateReply, resolveSlateAgent, resolveVendor, slateAgentsForIntents, slateNoteTexts, vendorNames } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { routeChatIntent } from '../web/app/imports/api/common/chat-intents/route.mjs'
 import { CONNECT_ROWS } from '../web/app/imports/api/common/chat-intents/connect.mjs'
 
@@ -141,6 +141,42 @@ test('"remove <agent> from this slate", "take <agent> off this slate" and a bare
   assert.equal(matchChatIntent('disconnect DeepWiki', here).args.from, 'account')
 })
 
+// r4 walk: "GitHub isn't on this slate. No agents are on it." while the corner said "Agents, 1 on this slate" (a visiting
+// MCP agent, on the roster but never invited). The reply lists every agent the corner shows.
+test('"isn\'t on this slate" lists the agents the corner shows, a visiting MCP agent included', () => {
+  const roster = [{ agentId: 'mcp-claude', label: 'Claude', invited: false }]
+  const onSlate = agentsOnSlateForReply([], roster)
+  assert.deepEqual(onSlate, [{ name: 'Claude', removable: false, visiting: true }])
+  assert.deepEqual(notOnSlateReply('remove GitHub', { vendors, agentsHere: onSlate, noteTexts: [] }), { say: 'GitHub isn\'t on this slate. Agents on it: Claude.' })
+  // invited agents and visitors together, each once: an invited agent is on the roster too (its extra), by id or name
+  const both = agentsOnSlateForReply(askable, [
+    { agentId: 'a-w', label: 'Walk Ideas', invited: true },
+    { agentId: 'a-d-run', label: 'DeepWiki', invited: false },
+    { agentId: 'mcp-claude', label: 'Claude' },
+    { agentId: 'mcp-cursor', label: 'Cursor' },
+    { agentId: 'mcp-cursor-2', label: 'cursor' },
+    { agentId: 'blank', label: '  ' },
+  ])
+  assert.deepEqual(both.map((a) => a.name), ['Walk Ideas', 'DeepWiki', 'Their Bot', 'Claude', 'Cursor'])
+  assert.deepEqual(notOnSlateReply('take GitHub off this slate', { vendors, agentsHere: both, noteTexts: [] }), { say: 'GitHub isn\'t on this slate. Agents on it: Walk Ideas, DeepWiki, Their Bot, Claude and Cursor.' })
+  // naming the visitor: it is here, working on its own connection; never "isn't on this slate"
+  assert.deepEqual(notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [] }), {
+    say: 'Claude is working on this slate through its own connection, so there is nothing to remove here. Pause all agents in the agents menu to stop its changes.',
+  })
+  // nothing on the roster and nothing invited: as before
+  assert.deepEqual(agentsOnSlateForReply(null, null), [])
+  assert.deepEqual(notOnSlateReply('remove GitHub', { vendors, agentsHere: agentsOnSlateForReply([], []), noteTexts: [] }), { say: 'GitHub isn\'t on this slate. No agents are on it.' })
+})
+
+test('Ask Slatebox reads the corner\'s roster for the reply: CornerPresence writes it, the conversation reads it when a message is sent', () => {
+  const app = new URL('../web/app/imports/ui/components/', import.meta.url)
+  const chat = readFileSync(new URL('NativeCanvasConversation.jsx', app), 'utf8')
+  assert.match(chat, /notOnSlateReply\(message,\{vendors,agentsHere:agentsOnSlateForReply\(agents,store\.get\(rosterOnSlateAtom\)\),/)
+  const corner = readFileSync(new URL('presence/CornerPresence.jsx', app), 'utf8')
+  assert.match(corner, /setRosterOnSlate\(JSON\.parse\(rosterKey\)/)
+  assert.match(corner, /const rosterKey = JSON\.stringify\(roster\.map/)
+})
+
 // growth-1213 walks: a bare "remove X" or "take X off" naming no agent here drew an empty preview. Ask Slatebox now says
 // so in words, with the agents that are here; a note that says X stays the drawing's to remove.
 test('"remove X" / "take X off" naming no agent here: a plain reply listing the agents that are, never a card or a drawing', () => {
@@ -189,7 +225,7 @@ test('"remove X" / "take X off" naming no agent here: a plain reply listing the 
 test('Ask Slatebox answers the not-here reply after the intent cards, before the library and the drawing preview', () => {
   const src = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
   const intentAt = src.indexOf('matchChatIntent(message,{vendors,onSlate:slateAgentsForIntents(agents),agentsHere:agents,')
-  const absentAt = src.indexOf('notOnSlateReply(message,{vendors,agentsHere:agents,noteTexts:slateNoteTexts(')
+  const absentAt = src.indexOf('notOnSlateReply(message,{vendors,agentsHere:agentsOnSlateForReply(agents,store.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts(')
   const libraryAt = src.indexOf('const lib=await libraryModule()')
   const previewAt = src.indexOf("Meteor.callAsync(via+'.preview'")
   assert.ok(intentAt > 0 && absentAt > intentAt && libraryAt > absentAt && previewAt > libraryAt, `${intentAt} ${absentAt} ${libraryAt} ${previewAt}`)

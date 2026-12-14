@@ -16,10 +16,10 @@ import {DRAFT_WAIT_GAVE_WAY,DRAFT_WAIT_TRIES,PREVIEW_WAIT_STEPS,draftWaitWords,k
 import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
-import {useAtom,useAtomValue,useSetAtom} from 'jotai'
+import {useAtom,useAtomValue,useSetAtom,useStore} from 'jotai'
 import {agentStarterRun,askableAgentsAtom,chatAskAtom,feedbackOpenAtom,huddleEnabled,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
 import {agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
-import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom,revealSuggestion} from './AgentPresenceListener'
+import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom,revealSuggestion,rosterOnSlateAtom} from './AgentPresenceListener'
 import SuggestionChoice from './SuggestionChoice'
 import {placedActionId} from '../../api/common/suggestion-view.mjs'
 import {enterpriseState} from '../../api/common/edition.mjs'
@@ -33,7 +33,7 @@ import {infographicsHere} from '../../api/common/infographics/flag.mjs'
 import {DOC_QUESTIONS,GOAL_ANSWER_MAX,goalMessage,infographicStartChipHere,makeRequest,startGoal} from '../../api/common/start-goals.mjs'
 import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
-import {guestIntentRefusal,intentReply,matchChatIntent,needsVendors,notOnSlateReply,slateAgentsForIntents,slateNoteTexts,storedIntent} from '../../api/common/chat-intents/index.mjs'
+import {agentsOnSlateForReply,guestIntentRefusal,intentReply,matchChatIntent,needsVendors,notOnSlateReply,slateAgentsForIntents,slateNoteTexts,storedIntent} from '../../api/common/chat-intents/index.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import {routeImport} from '../../api/common/chat-intents/route.mjs'
 import {matchAgentConnect} from '../../api/common/chat-intents/agent-connect.mjs'
@@ -155,6 +155,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // Invited agents on this slate (enterprise; none where it is locked): "@GitHub …" asks one here,
   // and only here (its chip shows what it did and opens this conversation, never a box of its own).
   const agents=useAtomValue(askableAgentsAtom)
+  // Every agent the corner shows on this slate, a visiting MCP agent too: the "isn't on this slate" reply lists them all.
+  // Read when a message is sent (the roster changes every second while an agent works; this never re-renders on it).
+  const store=useStore()
   const openChip=useSetAtom(openAgentAtom)
   // Edit on a feedback card: the Send feedback dialog, with the draft (components/feedback/FeedbackDialog.jsx).
   const openFeedback=useSetAtom(feedbackOpenAtom)
@@ -421,7 +424,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // "remove DeepWiki" or "take X off this slate" naming no agent here: said in plain words (with the agents that are
       // here), never an empty drawing preview. A note that says X is the drawing's to remove.
-      const absent=made ? null : notOnSlateReply(message,{vendors,agentsHere:agents,noteTexts:slateNoteTexts({nodes:(()=>{try {return JSON.parse(readNodes())} catch {return null}})()})})
+      const absent=made ? null : notOnSlateReply(message,{vendors,agentsHere:agentsOnSlateForReply(agents,store.get(rosterOnSlateAtom)),noteTexts:slateNoteTexts({nodes:(()=>{try {return JSON.parse(readNodes())} catch {return null}})()})})
       if(absent) {
         remember({id,message,reply:absent.say})
         return replyAnswer(absent.say)

@@ -9,6 +9,9 @@ export const agentControlsAtom = atom(false)
 // Agents that stay on the roster while they are on the slate, working or not: invited agents
 // (enterprise/ fills it; empty where enterprise code is locked). Each is one chip, like every agent.
 export const rosterExtrasAtom = atom([])
+// The agents on the corner's roster ({ agentId, label, invited }), as CornerPresence shows them: Ask Slatebox reads it
+// when a message is sent, so "X isn't on this slate" lists a visiting MCP agent too (chat-intents agentsOnSlateForReply).
+export const rosterOnSlateAtom = atom([])
 // Open one agent's details (its agentId), e.g. right after it was invited: from its row in the corner's
 // agents menu when that is open, else from the agent trigger on the corner's pill (CornerPresence).
 export const openAgentAtom = atom(null)

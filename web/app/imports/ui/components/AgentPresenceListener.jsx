@@ -33,8 +33,8 @@ import { suggestionView } from '../../api/common/suggestion-view.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
 import { agentDetailsClosed } from './presence/agentDetailsFocus.mjs'
-import { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, rosterExtrasAtom } from './agentPresenceAtoms.mjs'
-export { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterExtrasAtom }
+import { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, rosterExtrasAtom, rosterOnSlateAtom } from './agentPresenceAtoms.mjs'
+export { agentColor, agentControlsAtom, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterExtrasAtom, rosterOnSlateAtom }
 
 // The records of this slate, newest per agent, as the engine would show them now. Re-read every
 // second while any is shown, so a silent or ended run leaves on time: the server's time, carried

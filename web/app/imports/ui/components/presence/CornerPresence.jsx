@@ -18,7 +18,7 @@ import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { agentOrigin } from 'slateboxjs'
 import { collaborationUsers, huddleSpeaking, openChatWithAtom } from '../../jotai/atoms'
-import { AgentDetails, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, togglePaused, useRosterAgents } from '../AgentPresenceListener'
+import { AgentDetails, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterOnSlateAtom, togglePaused, useRosterAgents } from '../AgentPresenceListener'
 import AgentTasksPanel, { agentTasksOpenAtom, useAgentTasks } from '../AgentTasksPanel'
 import { agentChanges, cornerModel, cornerPlace } from '../../../api/common/corner-model.mjs'
 import { pillColors, triggerSx } from './marks'
@@ -69,6 +69,13 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
   const others = useAtomValue(collaborationUsers)
   const speaking = useAtomValue(huddleSpeaking)
   const { agents: roster, controls } = useRosterAgents(shareId)
+  // Ask Slatebox reads who is on the roster when a message is sent ("X isn't on this slate. Agents on it: …")
+  const setRosterOnSlate = useSetAtom(rosterOnSlateAtom)
+  const rosterKey = JSON.stringify(roster.map((agent) => [agent.agentId ?? agent.key, agent.label || 'Agent', Boolean(agent.invited)]))
+  useEffect(() => {
+    setRosterOnSlate(JSON.parse(rosterKey).map(([agentId, label, invited]) => ({ agentId, label, invited })))
+    return () => setRosterOnSlate([])
+  }, [rosterKey, setRosterOnSlate])
   const canTasks = Boolean(canEdit && signedIn && !presenceOnly)
   const { tasks, waiting, active } = useAgentTasks(shareId, canTasks)
   const canInvite = useAtomValue(inviteAvailableAtom)
