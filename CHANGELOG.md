@@ -20,6 +20,23 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+The start page is quicker to answer. Parts that only matter later, such as the feedback form, the agent pass-through
+and the gallery copy helper, now load when they are needed, and the first piece of start-up work no longer holds up the
+page script. In lab runs the time the page spends blocked on a phone dropped from about 270 ms to about 175 ms.
+
+Courses read better on a phone. With the guest sign-up ask showing, "Your answer" and the count chips stay at 12 px or
+larger, and the board above them stays readable.
+
+The course builder gives clearer advice. When an Overview guess needs fixing, the fix is made on the Overview,
+suggestions name sections by their titles instead of internal ids, and when the model provider fails, the message says
+so in plain words.
+
+Rollouts are lighter on the database again. The one-time upload-key check now skips two large collections that never
+hold uploads, works in small paced batches and logs its progress. Looking up a slate by its address uses an index, and
+servers no longer count a whole collection when they start.
+
 ## [2.38.0] - 2026-12-14
 
 ### Highlights
