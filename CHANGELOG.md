@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+A shared slate opens faster on a phone. The server's own page now shows the "Slates open in view mode here." notice right
+away, and an unlisted slate's page shows its name while the app loads (never its notes). The camera frames the slate
+before it is drawn, and a library item's page replaces the server's page in place, so nothing jumps. A new database index
+keeps the unlisted page's link check quick.
+
 SVG exports and icon cleanup use a newer selector parser (css-what 8.1). The old one could be made to recurse until it
 crashed on a deeply nested selector; the new one turns that input away. The n8n node gains a check that its built files
 load with only n8n's own dependencies, and its README explains the security alerts that stay open until n8n updates the
