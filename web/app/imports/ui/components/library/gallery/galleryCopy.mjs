@@ -143,6 +143,16 @@ export function licenseLine(item) {
   return `Free to use, change and share under CC BY 4.0, crediting ${who}.`
 }
 
+/** en-GB's short month names, as Intl writes them ('Sept', not 'Sep'). */
+export const SHORT_MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'])
+
+/**
+ * "23 Nov 2026" in UTC: what toLocaleDateString('en-GB', { day, month: 'short', year, timeZone: 'UTC' }) writes, without
+ * Intl. The page's first Intl date format set up the browser's locale and time zone data inside the item page's first
+ * render: about 60 ms of a phone's main thread (4x), the largest part of that task (boot TBT, 2026-12-14).
+ */
+export const dayMonthYear = (date) => `${date.getUTCDate()} ${SHORT_MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`
+
 /**
  * "Version 2 · published 23 Nov 2026": the stored publishedVersion, the same number the review panel said
  * when it was approved, the thread's "approved and published it (version 2)" and a branch's provenance.
@@ -150,9 +160,10 @@ export function licenseLine(item) {
 export function versionLine(item, _version) {
   const n = item?.publishedVersion ?? null
   const date = item?.publishedAt ? new Date(item.publishedAt) : null
-  const when = date && !Number.isNaN(date.valueOf()) ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : null
+  const when = date && !Number.isNaN(date.valueOf()) ? dayMonthYear(date) : null
   return [n ? `Version ${n}` : null, when ? `published ${when}` : null].filter(Boolean).join(' · ')
 }
+
 
 /** What a card's picture shows in words, for a screen reader and while it draws. */
 export function previewLabel(item) {
