@@ -1,5 +1,8 @@
 // The collections the hourly and daily sweeps read (trash, upload removal, team import purge, feedback keep-until),
 // moved from their Meteor.startup blocks. The sweeps themselves run on one server at a time (server/singleton.js).
+/** The collections that name stored files today (a slate, a snapshot, a deck, a library item, a suggestion, a logo). */
+export const FILE_KEY_COLLECTIONS = Object.freeze(['slates', 'slateSnapshots', 'slateTrash', 'slatePresentations', 'libraryItems', 'libraryVersions', 'learnCoursePacks', 'agentSuggestions', 'organizations', 'organizationSettings', 'users'])
+
 /** How long a slate's snapshots are kept: 3 rolling days. */
 export const SNAPSHOT_TTL_SECONDS = 3 * 24 * 60 * 60
 
@@ -12,6 +15,9 @@ export default [
   ['slateTrash', { 'slate.options.url_name': 1 }, { sparse: true }],
   // uploads waiting to be removed, by when they are due
   ['uploadRemovals', { dueAt: 1 }],
+  // the upload-removal check (common/file-keys.mjs): the keys each document names, multikey. These are the collections
+  // that hold pictures today; any other collection the check reads gets the same index the first time it is read.
+  ...FILE_KEY_COLLECTIONS.map((name) => [name, { fileKeys: 1 }]),
   // team import and transfer (server/team-export)
   ['teamImportMap', { importId: 1, section: 1 }],
   ['teamImports', { state: 1, updatedAt: 1 }],

@@ -52,15 +52,15 @@ export function callsOutsideTheLease(source) {
 test('startup.js runs every migration only as a step of the one leased run, never beside the start on every server', () => {
   const startup = read('web/app/server/startup.js')
   const names = migrationNames(startup)
-  assert.deepEqual(names.sort(), ['migrateCommunitySlates', 'migrateInfographicSlates', 'normalizeSlateCreated', 'wearStyledDecks'])
+  assert.deepEqual(names.sort(), ['backfillFileKeys', 'migrateCommunitySlates', 'migrateInfographicSlates', 'normalizeSlateCreated', 'wearStyledDecks'])
   for (const name of names) assert.match(startup, new RegExp(`\\b${name}\\(`), `${name} is still run`)
   assert.deepEqual(callsOutsideTheLease(startup), [])
   // the finished-once migrations have their done flags; the one that looks every build has none
   const steps = startup.slice(startup.indexOf('const migrationSteps = ['), startup.indexOf("name: 'startup-migrations'"))
-  for (const flag of ['LIBRARY_MIGRATION', 'SLATE_CREATED_001', 'INFOGRAPHIC_NATIVE']) assert.match(steps, new RegExp(`flag: ${flag},`))
+  for (const flag of ['LIBRARY_MIGRATION', 'SLATE_CREATED_001', 'INFOGRAPHIC_NATIVE', 'FILE_KEYS_001']) assert.match(steps, new RegExp(`flag: ${flag},`))
   assert.doesNotMatch(steps.slice(steps.indexOf("id: 'slate-style-001'"), steps.indexOf("id: 'slate-created-001'")), /flag:/)
   // a failed slate or version leaves the migration unflagged
-  assert.equal((steps.match(/finished: \(report\) => !report\.failed\.length/g) || []).length, 2)
+  assert.equal((steps.match(/finished: \(report\) => !report\.failed\.length/g) || []).length, 3)
   assert.match(startup, /done: \(flag\) => SystemSettings\.findOneAsync\(\{ _id: flag \}, \{ fields: \{ _id: 1 \} \}\)/)
   assert.doesNotMatch(startup, /runLibraryMigration/)
 })
@@ -74,7 +74,7 @@ test('the check catches a migration moved back beside the start', () => {
   assert.deepEqual(callsOutsideTheLease(moved).map(([name]) => name), ['normalizeSlateCreated'])
   // and the steps run outside a seedOnce lease count as outside too
   const unleased = startup.replace("name: 'startup-migrations'", "name: 'something-else'")
-  assert.equal(callsOutsideTheLease(unleased).length, 4)
+  assert.equal(callsOutsideTheLease(unleased).length, 5)
 })
 
 // ---- runStartupMigrations ----------------------------------------------------------------------------------------

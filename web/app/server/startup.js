@@ -35,6 +35,8 @@ import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { SLATE_CREATED_001, normalizeSlateCreated } from './migrations/slate-created-001.mjs'
 import { INFOGRAPHIC_NATIVE, migrateInfographicSlates } from './migrations/infographic-native.mjs'
 import { LIBRARY_MIGRATION, reportCounts, runStartupMigrations } from './startup-migrations.mjs'
+import { FILE_KEYS_001, backfillFileKeys } from './migrations/file-keys-001.mjs'
+import { fileKeyReferences } from './upload-removal'
 import { contentHash as libraryContentHash } from './library/snapshot.mjs'
 import { ensureDeclaredIndexes } from './indexes/meteor'
 import { isStopping } from './shutdown.mjs'
@@ -746,6 +748,14 @@ Meteor.startup(async () => {
       id: 'infographic-native',
       flag: INFOGRAPHIC_NATIVE,
       run: () => migrateInfographicSlates({ slates: Slates.rawCollection(), items: LibraryItems.rawCollection(), versions: LibraryVersions.rawCollection(), contentHashOf: libraryContentHash, saveCore: slateSaveCore, origin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }),
+      finished: (report) => !report.failed.length,
+    },
+    // file-keys-001: every document that may name a stored file gets fileKeys, so the upload-removal check is one
+    // indexed query per collection; until it is done the removal sweep waits. Done when no collection failed.
+    {
+      id: 'file-keys-001',
+      flag: FILE_KEYS_001,
+      run: () => backfillFileKeys({ references: fileKeyReferences }),
       finished: (report) => !report.failed.length,
     },
   ]
