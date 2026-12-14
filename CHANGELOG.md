@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Library pages paint their words sooner. The server's text for a library item, the library list and the courses page now
+opens the page, so a phone shows it in the first frame instead of one frame after the loading line.
+
+Pages no longer log "Permissions policy violation: unload" in Chrome. The real-time connection's library asked for an
+unload listener, which Chrome refuses; the page now runs that cleanup on pagehide instead, so a page can still be kept in
+the browser's back/forward cache.
+
 ## [2.44.1] - 2026-12-14
 
 ### Fixed
