@@ -71,6 +71,18 @@ export function checkAsk({ account = 'none', chose = false, stop = null, path = 
 }
 
 /**
+ * The room the guest's ask takes over the stop (px, under the course bar), for the player's topFor: the presenter frames
+ * a stop from the bar's bottom + this + 12 (livePresenter.mjs adjust), so with `askBottom` (the card's bottom edge, from
+ * the window's top) the stop starts 12px under the card and the card covers no board (r7 walk 2026-12-13: at the right
+ * of a wide screen it covered the board's right edge). 0 with no card. Pure.
+ */
+export function askRoom(askBottom, barHeight = 0) {
+  const bottom = Number(askBottom)
+  if (!Number.isFinite(bottom) || bottom <= 0) return 0
+  return Math.max(0, Math.ceil(bottom - (Number(barHeight) || 0)))
+}
+
+/**
  * Sign in, back into this course (login-return.mjs loginDestination takes ?course=&step=): the guest's progress comes
  * with them (learn.claimGuest).
  */

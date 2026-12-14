@@ -151,7 +151,9 @@ for (const [width, height] of SIZES) {
     assert.equal(meet(got.ask, got.next), false, `the ask covers Next: ${JSON.stringify([got.ask, got.next])}`)
     assert.equal(meet(got.ask, got.controls), false, `the ask covers the controls: ${JSON.stringify([got.ask, got.controls])}`)
     assert.ok(got.ask.y >= top && got.ask.b <= height && got.ask.x >= 0 && got.ask.r <= width, `on screen, under the bar: ${JSON.stringify(got.ask)}`)
-    assert.ok(width < 600 || got.ask.w <= width / 2, `beside the stop on a wide screen, not across it: ${JSON.stringify(got.ask)}`)
+    // a short band over the stop, which the camera frames below it (the tests further down: askRoom); on a wide screen
+    // it was a card at the right that stood over the board's edge (r7 walk 2026-12-13)
+    assert.ok(width < 600 || got.ask.h <= height / 3, `a short band on a wide screen: ${JSON.stringify(got.ask)}`)
     assert.equal(got.askButtons.length, 3, 'Sign in, Create account, Continue as guest')
     for (const b of got.askButtons) {
       assert.ok(b.h >= 44, `a finger's 44px: ${JSON.stringify(b)}`)
@@ -173,3 +175,102 @@ test('the course player shows the updated note through CourseUpdatedNote, and th
   assert.equal(clearOfLearnChrome(fake([el(780, 824), el(700, 770, true)]), { innerHeight: 844 }), 72)
   assert.equal(clearOfLearnChrome(fake([]), { innerHeight: 844 }), null)
 })
+
+// ---- the guest's ask and the quick run's finish line never cover the board (r6/r7 TEST walks, 2026-12-13) -------------
+// Walk A: at the first badge check the guest's sign-up card stood over the board's right edge until dismissed (it sat at
+// the right of a wide screen and across the foot of a phone, and the stop was framed under it). It is a band under the
+// course bar and check strip now, and the camera frames the stop below its bottom edge (course-start.mjs askRoom, the
+// player's topFor, livePresenter's adjust: bar + room + 12). Walk B3: at 390 the quick run's "You finished the quick run"
+// card (zIndex 6) covered the "Made with Slatebox" chip (zIndex 5) at the same top; the chip folds into the card now.
+const { askRoom } = await import(new URL('../web/app/imports/api/common/learn/course-start.mjs', import.meta.url).href)
+const { default: MadeWithSlatebox } = await import(new URL('../web/app/imports/ui/components/MadeWithSlatebox.jsx', import.meta.url).href)
+const { default: QuickFinish } = await import(new URL('../web/app/imports/ui/components/learn/QuickFinish.jsx', import.meta.url).href)
+const { quickFinish } = await import(new URL('../web/app/imports/api/common/learn/course-finish.mjs', import.meta.url).href)
+const { default: Box } = await import('app:@mui/material/Box')
+const playerSource = readFileSync(new URL('../web/app/imports/ui/components/learn/CourseSlatePlayer.jsx', import.meta.url), 'utf8')
+// the course bar and the docked check strip at the first badge check, as the walks measured them
+const BARS = { 390: { bar: 64, top: 140 }, 1440: { bar: 56, top: 116 } }
+// the presenter keeps a stop above its own controls (presentationCamera.mjs stepTarget: bottom 70 + the host's inset)
+const FRAME_FOOT = 70
+
+for (const [width, height] of SIZES) {
+  test(`${width}: the guest's ask is a band under the bar and the stop is framed below it, with room for the board`, async () => {
+    const boxes = await chromeBoxes(width, height)
+    const { bar, top } = BARS[width]
+    const got = await measured(width, height, await rendered(width, height, boxes, React.createElement(GuestStartAsk, {
+      title: 'Git for teams', signInTo: '/login?course=x', createTo: '/signup?course=x', onGuest: () => {}, onBottom: () => {}, top })))
+    assert.ok(got.ask, JSON.stringify(got))
+    assert.ok(got.ask.y >= top && got.ask.y <= top + 16, `just under the bar and the strip: ${JSON.stringify(got.ask)}`)
+    assert.ok(got.ask.x >= 0 && got.ask.r <= width, `on screen: ${JSON.stringify(got.ask)}`)
+    // where the presenter frames the stop with the ask's room (livePresenter adjust: bar + topFor + 12)
+    const frameTop = bar + askRoom(got.ask.b, bar) + 12
+    assert.ok(frameTop >= got.ask.b + 12, `the stop starts under the card: frame ${frameTop}, card ${JSON.stringify(got.ask)}`)
+    // and the board still has room to be drawn whole between the card and Back and Next
+    const room = height - FRAME_FOOT - frameTop
+    const need = width < 600 ? 260 : 420
+    assert.ok(room >= need, `the board keeps ${room}px of height under the card (at least ${need}): ${JSON.stringify(got.ask)}`)
+    assert.equal(meet(got.ask, got.controls), false, 'and Back and Next stay clear')
+  })
+}
+
+test('askRoom: the room the ask takes over its stop, from its bottom edge and the bar', () => {
+  assert.equal(askRoom(0, 56), 0)
+  assert.equal(askRoom(null, 56), 0)
+  assert.equal(askRoom(300.2, 56), 245)
+  assert.equal(askRoom(40, 56), 0)
+})
+
+test('the player frames the ask\'s stop below the card, refits as it shows, wraps or goes, and the presenter adds the room', () => {
+  assert.match(playerSource, /onGuest=\{onGuest\} top=\{barHeight \+ \(strip \? stripHeight : 0\)\} onBottom=\{setAskBottom\}/)
+  assert.match(playerSource, /const ask = askRoomRef\.current\n\s*const asking = ask && step\?\.id === ask\.stepId \? ask\.room : 0\n\s*if \(asking > stripRoom \+ quickRoom\) return asking\n\s*return stripRoom \+ quickRoom/)
+  assert.match(playerSource, /const room = guestAsk && mounted \? askRoom\(askBottom, barHeight\) : 0/)
+  assert.match(playerSource, /askRoomRef\.current = room \? \{ stepId: stop\?\.id, room \} : null\n\s*if \(Math\.abs\(room - was\) > 4\) presenter\.current\?\.resize\?\.\(\)/)
+  const presenter = readFileSync(new URL('../web/app/imports/ui/components/presentations/livePresenter.mjs', import.meta.url), 'utf8')
+  assert.match(presenter, /top: Math\.max\(target\.top \?\? 0, top \? top \+ extra \+ 12 : 0\)/, 'bar + topFor + 12, as askRoom counts')
+  const ask = readFileSync(new URL('../web/app/imports/ui/components/learn/GuestStartAsk.jsx', import.meta.url), 'utf8')
+  assert.match(ask, /onBottom\(Math\.ceil\(el\.getBoundingClientRect\(\)\.bottom\)\)/)
+  assert.match(ask, /onBottom\(0\) \}/, 'and 0 once it goes, so the stop moves back up')
+})
+
+// the finish line as the player draws it (CourseSlatePlayer's data-course-quick-done box: its own sx), with the chip in it
+const QUICK_BOX = /<Box ref=\{quickDoneRef\} role="status" data-course-quick-done="" sx=\{\{ position: 'absolute', top: barHeight \+ 12, \.\.\.CENTERED_NOTE, zIndex: 6, ([^\n]*) \}\}>\n\s*<QuickFinish [^\n]*\/>\n[\s\S]*?<Box data-course-quick-made-with="" sx=\{\{ ([^\n]*) \}\}>\n\s*<MadeWithSlatebox surface="course" placement="inline" show=\{madeWithShown\} \/>\n\s*<\/Box>\n\s*<\/Box>/
+for (const [width, height] of SIZES) {
+  test(`${width}: on the quick run's finale the Made with Slatebox chip is inside the finish line, whole and on top`, async () => {
+    const found = QUICK_BOX.exec(playerSource)
+    assert.ok(found, 'the chip is drawn inside the finish line box')
+    // the corner chip waits while the finish line shows
+    assert.match(playerSource, /<MadeWithSlatebox surface="course" show=\{madeWithShown && !quickDone && !guestAsk\} zIndex=\{5\}/)
+    globalThis.__paySheetTest = { settings: { public: {} }, call: async () => ({ enabled: true }), userId: () => null, user: () => null, subscribe: () => ({ ready: () => true, stop() {} }), watch: () => () => {} }
+    const palette = { bg: '#15110e', bg2: '#241c16', ink: '#f5efe6', accent: '#e0a458', muted: '#bfb3a3' }
+    const finish = quickFinish({ slug: 'ai-literacy-at-work', title: 'Agent literacy at work', origin: 'https://app.slatebox.com', guest: true, fullHref: '/library/ai-literacy-at-work/play' })
+    // the box's sx as the player writes it, with its CENTERED_NOTE and the bar's height (64)
+    const card = { position: 'absolute', top: 64 + 12, left: 12, right: 12, mx: 'auto', width: 'fit-content', zIndex: 6, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1.5, maxWidth: 'min(720px, calc(100% - 24px))', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }
+    assert.match(found[1], /display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 1\.5, maxWidth: 'min\(720px, calc\(100% - 24px\)\)'/, 'the box the test draws is the player\'s')
+    const fold = { display: 'flex', flexBasis: '100%', justifyContent: 'center', '&:empty': { display: 'none' }, '& > [data-made-with-chip]': { mt: 0, alignSelf: 'center' } }
+    assert.equal(found[2], "display: 'flex', flexBasis: '100%', justifyContent: 'center', '&:empty': { display: 'none' }, '& > [data-made-with-chip]': { mt: 0, alignSelf: 'center' }")
+    const element = React.createElement('div', { style: { position: 'fixed', inset: 0 } },
+      React.createElement(Box, { 'data-course-quick-done': '', sx: card },
+        React.createElement(QuickFinish, { finish, palette, shareSaid: '', onShare: () => {} }),
+        React.createElement(Box, { 'data-course-quick-made-with': '', sx: fold }, React.createElement(MadeWithSlatebox, { surface: 'course', placement: 'inline', show: true }))))
+    const { styles, body } = await rendered(width, height, {}, element)
+    const page = await browser.newPage({ viewport: { width, height } })
+    await page.setContent(`<!doctype html><html><head><style>${styles}</style></head><body style="margin:0;font-family:Roboto,Helvetica,Arial,sans-serif">${body}</body></html>`)
+    await page.waitForTimeout(100)
+    const out = await page.evaluate(() => {
+      const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height } }
+      const chip = document.querySelector('[data-made-with="course"]')
+      const cardEl = document.querySelector('[data-course-quick-done]')
+      if (!chip || !cardEl) return { chip: null }
+      const c = box(chip)
+      const hits = [[c.x + 4, c.y + c.h / 2], [c.x + c.w / 2, c.y + c.h / 2], [c.r - 4, c.y + c.h / 2]].map(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[data-made-with="course"]')))
+      return { chip: c, card: box(cardEl), hits, full: box(document.querySelector('[data-course-quick-full]')) }
+    })
+    await page.close()
+    assert.ok(out.chip, 'the chip is drawn')
+    assert.ok(out.chip.w > 100 && out.chip.h >= 24, `a whole chip: ${JSON.stringify(out.chip)}`)
+    assert.ok(out.chip.x >= out.card.x && out.chip.r <= out.card.r && out.chip.y >= out.card.y && out.chip.b <= out.card.b, `inside the card: ${JSON.stringify(out)}`)
+    assert.ok(out.card.x >= 0 && out.card.r <= width, `the card on screen: ${JSON.stringify(out.card)}`)
+    assert.deepEqual(out.hits, [true, true, true], 'a press anywhere on the chip reaches it')
+    assert.ok(out.chip.y >= out.full.b, 'under the card\'s own actions, never over them')
+  })
+}
