@@ -134,19 +134,34 @@ export function dismissJoinerCard(shareId, { storage = globalThis.localStorage, 
 
 // ---- the sign-up after a keep or a Start ------------------------------------------------------------------------
 /** What the browser keeps after a keep or a Start pressed: { moment, offer, at }. */
-export const pendingJoiner = (moment, offer, at = 0) => JSON.stringify({ moment: joinerMomentOf(moment) || 'edit', offer: joinerOffer(offer) || 'start', at })
+// moment: edit or live (the card's), or header (the shared slate header's Try free: a Start, never a keep)
+const pendingMomentOf = (moment, offer) => (moment === 'header' ? (offer === 'start' ? 'header' : null) : joinerMomentOf(moment))
+export const pendingJoiner = (moment, offer, at = 0) => JSON.stringify({ moment: pendingMomentOf(moment, joinerOffer(offer) || 'start') || 'edit', offer: joinerOffer(offer) || 'start', at })
 
 /** A kept pending value read back, while fresh (JOINER_SIGNUP_DAYS): { moment, offer, at }, else null. */
 export function readPendingJoiner(value, now = 0) {
   try {
     const parsed = typeof value === 'string' ? JSON.parse(value) : null
     if (!parsed || typeof parsed !== 'object') return null
-    const moment = joinerMomentOf(parsed.moment)
     const offer = joinerOffer(parsed.offer)
+    const moment = pendingMomentOf(parsed.moment, offer)
     const at = Number(parsed.at)
     if (!moment || !offer || !Number.isFinite(at) || at <= 0 || at > now || now - at > JOINER_SIGNUP_DAYS * DAY) return null
     return { moment, offer, at }
   } catch {
     return null
+  }
+}
+
+/**
+ * The shared slate header's Try free pressed (CanvasToolbar): kept like the card's Start, so a sign-up within
+ * JOINER_SIGNUP_DAYS is counted as joiner-signup 'header-start' (ViewerCopySignup reads it). r5 walk: the header's
+ * sign-ups were counted only when the browser had no earlier source. Private mode: not counted.
+ */
+export function rememberHeaderStart({ storage = globalThis.localStorage, now = Date.now() } = {}) {
+  try {
+    storage?.setItem(JOINER_PENDING_KEY, pendingJoiner('header', 'start', now))
+  } catch {
+    /* private mode: not counted */
   }
 }
