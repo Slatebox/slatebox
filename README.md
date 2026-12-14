@@ -88,7 +88,7 @@ Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connecto
 | **Cursor** | In `.cursor/mcp.json` (or `~/.cursor/mcp.json`): `{ "mcpServers": { "slatebox": { "url": "https://app.slatebox.com/mcp" } } }` |
 | **VS Code** | In `.vscode/mcp.json`: `{ "servers": { "slatebox": { "type": "http", "url": "https://app.slatebox.com/mcp" } } }` |
 
-The server is exec-first: `exec` runs a short JavaScript or TypeScript script against a typed client generated from one action contract, `describe` lists its methods, and a few core typed tools sit beside them. That keeps the tool list to about 2k tokens instead of about 103k for every action as its own typed tool. The command line and the HTTP API run the same client. Agent edits land as suggestions a person keeps or discards, and scripts that delete, rewrite more than 10 notes or widen sharing wait for confirmation.
+The server is exec-first: `exec` runs a short JavaScript or TypeScript script against a typed client generated from one action contract, `describe` lists its methods, and a few core typed tools sit beside them. That keeps the tool list to about 9,000 tokens instead of about 116,000 for every action as its own typed tool. The command line and the HTTP API run the same client. Agent edits land as suggestions a person keeps or discards, and scripts that delete, rewrite more than 10 notes or widen sharing wait for confirmation.
 
 To run the MCP server on your own machine instead, create a token in **Profile → Developer access** and start it with npx:
 

@@ -607,6 +607,32 @@ test('slatebox-mcp version drift: a warning when the package changed since its t
   assert.ok(!manifest.files.includes('scripts'))
 })
 
+// Agent surface audit 2026-12-14 (C5): npm's slatebox@0.7.3 pins slatebox-mcp 0.23.2 and main's 0.7.3 pins 0.23.3, so
+// the installer drifted too. version-drift.mjs reports packages/slatebox against its own slatebox@* tag.
+test('version drift covers the installer: a moved slatebox-mcp pin under the same slatebox version warns', async () => {
+  const { PACKAGES, driftReport, driftReports } = await import('../packages/slatebox-mcp/scripts/version-drift.mjs')
+  assert.deepEqual(PACKAGES.map((pkg) => pkg.dir), ['packages/slatebox-mcp', 'packages/slatebox'])
+  const installer = PACKAGES.find((pkg) => pkg.name === 'slatebox')
+  const calls = []
+  const git = (args) => {
+    calls.push(args)
+    if (args[0] === 'describe') return args[4].startsWith('slatebox@') ? 'slatebox@0.7.3\n' : 'slatebox-mcp@0.23.3\n'
+    if (args[0] === 'diff') return args[2].startsWith('slatebox@') ? 'packages/slatebox/package.json\n' : ''
+    throw new Error(`unexpected git ${args.join(' ')}`)
+  }
+  const report = driftReport({ git, version: '0.7.3', pkg: installer })
+  assert.equal(report.status, 'drift')
+  assert.equal(report.tag, 'slatebox@0.7.3')
+  assert.deepEqual(report.files, ['packages/slatebox/package.json'])
+  assert.match(report.message, /^warning: slatebox changed in 1 file since slatebox@0\.7\.3 and still says 0\.7\.3\..*ship --release slatebox:patch\.$/)
+  const installerCalls = calls.filter((args) => args.includes('packages/slatebox') || args[4] === 'slatebox@[0-9]*')
+  assert.deepEqual(installerCalls[0], ['describe', '--tags', '--abbrev=0', '--match', 'slatebox@[0-9]*', 'HEAD'])
+  assert.deepEqual(installerCalls[1], ['diff', '--name-only', 'slatebox@0.7.3', 'HEAD', '--', 'packages/slatebox', ':(exclude)packages/slatebox/test', ':(exclude)packages/slatebox/CHANGELOG.md'])
+  // one report per package, each with its own version; the release commit (version moved) is not a drift
+  const reports = driftReports({ git, versionOf: (pkg) => (pkg.name === 'slatebox' ? '0.7.4' : '0.23.3') })
+  assert.deepEqual(reports.map((r) => [r.package, r.status]), [['slatebox-mcp', 'ok'], ['slatebox', 'ok']])
+})
+
 // r2w3-1213: the repository README's Compare list carries the comparison pages agents and directory summaries cite,
 // the Claude Whiteboards one included; each link text names no other whiteboard vendor (Miro stays in the opening only).
 test('the README Compare list links the comparison pages, Claude Whiteboards alternatives included', () => {

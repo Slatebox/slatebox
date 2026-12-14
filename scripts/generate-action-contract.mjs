@@ -19,6 +19,8 @@ import { buildContract } from '../web/app/server/actions/contract.mjs'
 import { renderClientFiles } from '../web/app/server/actions/client-render.mjs'
 import { SLATE_VIEWER_HTML } from '../web/app/server/mcp/slate-viewer-html.mjs'
 import { COURSE_VIEWER_HTML } from '../web/app/server/mcp/course-viewer-html.mjs'
+import { README, renderReadme, repoFacts } from '../packages/slatebox-mcp/scripts/readme-counts.mjs'
+import { readFileSync } from 'node:fs'
 
 const registry = createAppRegistry()
 const app = new URL('../web/app/server/actions/generated/', import.meta.url)
@@ -35,4 +37,6 @@ for (const [name, text] of Object.entries(files)) {
 }
 await write(pkg, 'slate-viewer.html', SLATE_VIEWER_HTML)
 await write(pkg, 'course-viewer.html', COURSE_VIEWER_HTML)
+// The package README's tool, prompt and /mcp/apps counts, from the files just written.
+await writeFile(README, renderReadme(readFileSync(README, 'utf8'), await repoFacts()))
 console.log('Wrote openapi.json, contract.json and', Object.keys(files).join(', '), 'to', app.pathname, 'and', pkg.pathname)
