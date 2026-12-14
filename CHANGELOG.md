@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.40.0] - 2026-12-14
+
 ### Highlights
 
 Opening /canvas without a slate no longer shows a blank page. The server now sends you straight to the start page, and
@@ -30,6 +32,10 @@ own id now uses an index instead of reading every slate.
 
 The course builder gives tidier advice. It no longer asks for a knowledge check on the course's opening, it names each
 change only once, and each item in a build check names its screen in plain words.
+
+### Fixed
+
+- bare /canvas goes to /new (never blank), slates options.id index, builder nits ([b782669e](https://github.com/Slatebox/slatebox/commit/b782669ee4f91227fb2cbc21b97ce01298f95253))
 
 ## [2.39.0] - 2026-12-14
 
@@ -4004,7 +4010,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.39.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.40.0...HEAD
+[2.40.0]: https://github.com/Slatebox/slatebox/compare/v2.39.0...v2.40.0
 [2.39.0]: https://github.com/Slatebox/slatebox/compare/v2.38.0...v2.39.0
 [2.38.0]: https://github.com/Slatebox/slatebox/compare/v2.37.0...v2.38.0
 [2.37.0]: https://github.com/Slatebox/slatebox/compare/v2.36.0...v2.37.0
