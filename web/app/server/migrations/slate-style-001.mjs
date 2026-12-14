@@ -21,7 +21,8 @@ import { BAKED_DECK_VERSION } from '../../imports/ui/components/presentations/pr
 export const SLATE_STYLE_001 = 'migration:slate-style-001'
 export const MIGRATION_ACTOR = Object.freeze({ kind: 'system', userId: null })
 
-/** The decks this migration wears onto their slates (a style, a direction, and no worn deck yet). */
+/** The decks this migration wears onto their slates (a style, a direction, and no worn deck yet). Read by the
+ * styled_decks_unworn index (server/indexes/startup.mjs). */
 export const STYLED_DECKS = Object.freeze({
   'style.id': { $exists: true },
   'direction.steps.0': { $exists: true },
