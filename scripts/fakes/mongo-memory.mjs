@@ -5,8 +5,9 @@
 //   updateOne / updateMany (upsert)  findOneAndUpdate (sort, returnDocument)  deleteOne / deleteMany
 //   countDocuments  createIndex (records the unique ones and enforces them)
 // Queries: equality (null also matches missing), dotted paths, arrays contain, $eq $ne $gt $gte
-// $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor.
-// Updates: $set $unset $inc $push ($each, $slice) $addToSet ($each) $pull $setOnInsert.
+// $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor, and $expr with
+// comparisons of field paths ('$a.b'), literals, '$$NOW' and $toLong (a lease checked at write time).
+// Updates: $set $unset $inc $max $min $push ($each, $slice) $addToSet ($each) $pull $setOnInsert.
 
 const clone = (value) => (value === undefined ? undefined : structuredClone(value))
 
@@ -74,8 +75,31 @@ function matchValue(actual, expected) {
   return equal(actual, expected)
 }
 
+// An aggregation expression, the subset $expr uses here.
+function evaluate(doc, expression) {
+  if (typeof expression === 'string' && expression === '$$NOW') return new Date()
+  if (typeof expression === 'string' && expression.startsWith('$')) return get(doc, expression.slice(1))
+  if (Array.isArray(expression) || !isOperator(expression)) return expression
+  const [[op, arg]] = Object.entries(expression)
+  const args = Array.isArray(arg) ? arg.map((a) => evaluate(doc, a)) : [evaluate(doc, arg)]
+  const [a, b] = args.map(comparable)
+  switch (op) {
+    case '$toLong': return a === undefined || a === null ? null : Number(a)
+    case '$gt': return a !== undefined && a !== null && a > b
+    case '$gte': return a !== undefined && a !== null && a >= b
+    case '$lt': return a === undefined || a === null || a < b
+    case '$lte': return a === undefined || a === null || a <= b
+    case '$eq': return equal(args[0], args[1])
+    case '$ne': return !equal(args[0], args[1])
+    case '$and': return args.every(Boolean)
+    case '$or': return args.some(Boolean)
+    default: throw new Error(`mongo-memory: ${op} in $expr is not supported`)
+  }
+}
+
 export function matches(doc, query = {}) {
   return Object.entries(query).every(([key, expected]) => {
+    if (key === '$expr') return Boolean(evaluate(doc, expected))
     if (key === '$or') return expected.some((q) => matches(doc, q))
     if (key === '$and') return expected.every((q) => matches(doc, q))
     if (key === '$nor') return !expected.some((q) => matches(doc, q))
@@ -91,6 +115,8 @@ function applyUpdate(doc, update, inserting) {
         case '$setOnInsert': if (inserting) set(doc, path, clone(value)); break
         case '$unset': unset(doc, path); break
         case '$inc': set(doc, path, (get(doc, path) || 0) + value); break
+        case '$max': { const have = get(doc, path); if (have === undefined || have === null || comparable(value) > comparable(have)) set(doc, path, clone(value)); break }
+        case '$min': { const have = get(doc, path); if (have === undefined || have === null || comparable(value) < comparable(have)) set(doc, path, clone(value)); break }
         case '$push': {
           const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
           const items = value && typeof value === 'object' && '$each' in value ? value.$each : [value]
