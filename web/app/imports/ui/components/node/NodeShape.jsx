@@ -37,6 +37,7 @@ import CONSTANTS from '../../../api/common/constants'
 import defaultShapes from './defaultShapes'
 
 import { IconPacks } from '../../../api/common/models'
+import { ownPacksFirst } from '../../../api/common/icon-packs-order.mjs'
 
 import {
   globalMessage,
@@ -138,7 +139,8 @@ export default function NodeShape({
 
   const iconPacks = useTracker(() => {
     Meteor.subscribe(CONSTANTS.publications.iconPacks)
-    return IconPacks.find().fetch()
+    // their own packs first, then everyone else's, each by name
+    return ownPacksFirst(IconPacks.find({}, { sort: { name: 1 } }).fetch(), Meteor.userId())
   })
 
   const handleIconPackClose = () => {

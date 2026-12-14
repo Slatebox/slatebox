@@ -79,7 +79,10 @@ method[CONSTANTS.methods.iconPacks.get] = async (opts) => {
 
 // A person makes a pack (private, or for their team) or adds icons to a pack they made.
 method[CONSTANTS.methods.iconPacks.update] = async (iconPack) => {
-  check(iconPack, Match.ObjectIncluding({ _id: Match.Maybe(String), icons: [Object], name: Match.Maybe(String), visibility: Match.Maybe(String) }))
+  // A new pack comes with _id null (NodeShape's Create): inside an object Match.Maybe only lets a key be left out, so
+  // null is said outright (r3 walk B5: Create answered 400 Match failed).
+  const orNull = (pattern) => Match.Optional(Match.OneOf(null, pattern))
+  check(iconPack, Match.ObjectIncluding({ _id: orNull(String), icons: [Object], name: orNull(String), visibility: orNull(String) }))
   const user = await Meteor.userAsync()
   if (user) {
     if (JSON.stringify(iconPack.icons).length > 5 * 1024 * 1024) throw new Meteor.Error('too-large', 'That icon pack is too large.')

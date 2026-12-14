@@ -15,6 +15,12 @@ test('check and Match follow Meteor\'s rules', () => {
   assert.equal(Match.test(['a', 1], [String]), false)
   assert.equal(Match.test(2.5, Match.Integer), false)
   assert.equal(Match.test('x', Match.Where((v) => v === 'x')), true)
+  // inside an object, Maybe/Optional only let the key be left out: null is tested against the inner pattern, as Meteor's
+  // check does (r3 walk B5: the stub let { _id: null } pass where Meteor answered 400 Match failed)
+  assert.equal(Match.test({ _id: null }, { _id: Match.Maybe(String) }), false)
+  assert.equal(Match.test({}, { _id: Match.Maybe(String) }), true)
+  assert.equal(Match.test({ _id: null }, { _id: Match.Optional(Match.OneOf(null, String)) }), true)
+  assert.equal(Match.test(null, Match.Maybe(String)), true)
 })
 
 test('a collection reads and writes as Meteor\'s does, over one in-memory database', async () => {
