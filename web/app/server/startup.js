@@ -15,7 +15,7 @@ import { libraryInfographicsHere } from '../imports/api/common/infographics/flag
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
-import { homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
+import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle } from './first-load/canvas-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
 import { courseShellHead, courseShellHtml, courseShellSlug } from './first-load/course-shell.mjs'
@@ -542,6 +542,8 @@ Meteor.startup(async () => {
   // app.slatebox.com/ for a browser with no session: a 302 to /new, so the first visit never waits on / (new-shell.mjs
   // homeRedirect); a known browser (the KNOWN_COOKIE flag the shell sets) keeps / and My slates.
   app.use(homeRedirectHandler())
+  // bare /canvas (no slate named): a 302 to /new, never a blank page (new-shell.mjs bareCanvasRedirect)
+  app.use(bareCanvasRedirectHandler())
 
   // Use WebApp to handle the requests through Express
   WebApp.connectHandlers.use(app)

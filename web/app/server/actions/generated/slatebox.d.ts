@@ -1605,7 +1605,10 @@ declare namespace slatebox.courses.build {
       label: string;
       pass: boolean;
       severity: "error" | "warn";
+      /** For the fixes: may name screens by their step ids. Tell the person said instead. */
       detail?: string;
+      /** The detail as the person reads it: each screen named by its own words, never an id. */
+      said?: string;
       /** What to change, in plain words. */
       fixHint?: string;
       [key: string]: unknown;

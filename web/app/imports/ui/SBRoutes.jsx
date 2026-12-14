@@ -224,6 +224,9 @@ function ProfileRoute() {
 // A link from one slate to another (Make a copy, a notification) opens the other slate afresh.
 function CanvasForSlate() {
   const { id } = useParams()
+  const { search } = useLocation()
+  // bare /canvas names no slate: the start page, as the server's 302 does (new-shell.mjs bareCanvasRedirect)
+  if (!id) return <Navigate replace to={'/new' + search} />
   return <Canvas key={id} />
 }
 

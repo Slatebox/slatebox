@@ -17,6 +17,9 @@ import { openingFirst, warmUpStop } from './course-opening.mjs'
 import { isAssessment } from './assessment.mjs'
 import { delightFor, delightKindOf } from '../delight.mjs'
 
+/** The eras that frame a course (its opening and closing), never one of its sections. */
+export const FRAME_ERAS = Object.freeze(['opening', 'closing'])
+
 export const COURSE_LENGTHS = Object.freeze([10, 15, 30])
 /** The least a course of each length holds. */
 export const LENGTH_MINIMUMS = Object.freeze({
@@ -876,7 +879,10 @@ export function courseQuality(input = {}) {
   const length = COURSE_LENGTHS.includes(minutes) ? minutes : null
   item('length', 'The course is 10, 15 or 30 minutes', length !== null, { fixHint: 'Pick 10, 15 or 30 minutes.' })
   const mins = LENGTH_MINIMUMS[length ?? 10]
-  const sectionsWithExhibits = eras.filter((era) => steps.some((step) => step.era === era.id && step.kind === 'exhibit'))
+  // the course's frame is no section: the opening era carries the course's own title (course-compile.mjs names the
+  // course by it) and has no knowledge check of its own, so an exhibit in the overview never counted it as a section
+  // missing one ("Missing or short in: <the course's title>", r10 TEST walk 2026-12-14; public-catalog.mjs isFrame)
+  const sectionsWithExhibits = eras.filter((era) => !FRAME_ERAS.includes(era.id) && steps.some((step) => step.era === era.id && step.kind === 'exhibit'))
   item('steps', `At least ${mins.steps} steps`, steps.length >= mins.steps, { detail: `${plural(steps.length, 'step')}.`, fixHint: `Add ${Math.max(0, mins.steps - steps.length)} more steps: exhibits, papers, videos or questions.` })
   item('exhibits', `At least ${mins.exhibits} exhibits`, ofKind('exhibit').length >= mins.exhibits, { detail: `${plural(ofKind('exhibit').length, 'exhibit')}.`, fixHint: `Add ${Math.max(0, mins.exhibits - ofKind('exhibit').length)} more exhibits, each with a source.` })
   item('sections', `At least ${mins.sections} sections`, sectionsWithExhibits.length >= mins.sections, { detail: `${plural(sectionsWithExhibits.length, 'section')} with an exhibit.`, fixHint: 'Split the course into more sections, each with at least one exhibit.' })

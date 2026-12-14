@@ -195,6 +195,34 @@ export function homeRedirectHandler() {
 }
 
 /**
+ * Bare /canvas (no slate named; r10 walk, 2026-12-14): the canvas route had nothing to open, so a fresh guest waited
+ * 4.6 s on a blank page (TEST v2.39.0, PROD v2.38.0) with only the cookie notice painted. There is no slate to show, so
+ * the server sends the browser to /new, the start page (its question painted from the HTML), with the same query, as
+ * a 302 before Meteor serves anything: no app script decides it. GET and HEAD only; /canvas/<id> is never touched.
+ * The app does the same on a client-side visit (SBRoutes.jsx CanvasForSlate). → '/new…' | null
+ */
+export function bareCanvasRedirect({ method = 'GET', pathname = '', search = '' } = {}) {
+  if (method !== 'GET' && method !== 'HEAD') return null
+  if (String(pathname).replace(/\/+$/, '') !== '/canvas') return null
+  const query = String(search || '').replace(/^\?/, '')
+  return '/new' + (query ? '?' + query : '')
+}
+
+/** The middleware: a 302 to bareCanvasRedirect's address, never cached; else next(). */
+export function bareCanvasRedirectHandler() {
+  return (req, res, next) => {
+    const url = String(req.originalUrl || req.url || '')
+    const at = url.indexOf('?')
+    const to = bareCanvasRedirect({ method: req.method, pathname: String(req.path ?? url.split('?')[0]), search: at < 0 ? '' : url.slice(at) })
+    if (!to) return next()
+    res.statusCode = 302
+    res.setHeader('Location', to)
+    res.setHeader('Cache-Control', 'no-store')
+    return res.end()
+  }
+}
+
+/**
  * The script that shows the shell, ES5, run as the page is parsed (before any app script). home: on /, where it also
  * stays hidden for a member who signed out here or any Meteor login token (a namespaced one too), and, once shown,
  * marks the page with where the app goes next (HOME_START_ATTR: /new with the arrival tags).

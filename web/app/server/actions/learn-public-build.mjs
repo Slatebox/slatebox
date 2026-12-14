@@ -500,7 +500,9 @@ const checkItem = {
   type: 'object',
   properties: {
     id: { type: 'string' }, label: { type: 'string' }, pass: { type: 'boolean' }, severity: { type: 'string', enum: ['error', 'warn'] },
-    detail: { type: 'string' }, fixHint: { type: 'string', description: 'What to change, in plain words.' },
+    detail: { type: 'string', description: 'For the fixes: may name screens by their step ids. Tell the person said instead.' },
+    said: { type: 'string', description: 'The detail as the person reads it: each screen named by its own words, never an id.' },
+    fixHint: { type: 'string', description: 'What to change, in plain words.' },
   },
   required: ['id', 'label', 'pass', 'severity'],
 }

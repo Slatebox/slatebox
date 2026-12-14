@@ -2720,6 +2720,19 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
   return { meetsBar: bar.meetsBar, usable: bar.usable, summary, ...(taughtNote && { taughtFirst: taughtNote }), ...(weakest.length && { weakest }), suggestions, ask, say }
 }
 
+/** What teachFirst changed, kept on the draft: the earlier changes and the new ones, each once (the last 20). Pure. */
+export function mergeTaught(...lists) {
+  const seen = new Set()
+  const out = []
+  for (const t of lists.flatMap(list)) {
+    const key = JSON.stringify([t?.sectionId, t?.stepId, t?.exhibit, t?.question, t?.line ?? null, Boolean(t?.moved), Boolean(t?.named)])
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(t)
+  }
+  return out.slice(-20)
+}
+
 /**
  * What teachFirst changed, said to the person (teach before you test: the builder fixes the order itself and says
  * so): "So no question asks about something before the course teaches it, I made 2 changes: in "Section", "Exhibit"
@@ -2728,9 +2741,12 @@ export function coachingOf({ rubric = null, quality = null, sections = [], tried
  */
 export function taughtFirstNote(taught, sections = []) {
   const titleOf = new Map(list(sections).map((s) => [s.sectionId, s.title]))
-  const shown = list(taught).filter((t) => titleOf.has(t.sectionId) && (t.line || t.moved))
+  const lineOf = (t) => (t.moved ? `in "${titleOf.get(t.sectionId)}", a question now comes after "${t.exhibit}", which teaches it` : `in "${titleOf.get(t.sectionId)}", "${t.exhibit}" now says "${quoteWords(t.line, 120)}"`)
+  // each change said once: one new line that teaches two questions, or a change an improve round kept again, reads the
+  // same twice (r10 TEST walk 2026-12-14: 'in "Finding food", "Finding flowers by memory…" now says …' x2)
+  const shown = [...new Set(list(taught).filter((t) => titleOf.has(t.sectionId) && (t.line || t.moved)).map(lineOf))]
   if (!shown.length) return null
-  const each = shown.slice(0, 3).map((t) => (t.moved ? `in "${titleOf.get(t.sectionId)}", a question now comes after "${t.exhibit}", which teaches it` : `in "${titleOf.get(t.sectionId)}", "${t.exhibit}" now says "${quoteWords(t.line, 120)}"`))
+  const each = shown.slice(0, 3)
   const more = shown.length > 3 ? `, and ${shown.length - 3} more` : ''
   return `So no question asks about something before the course teaches it, I made ${shown.length === 1 ? 'one change' : `${shown.length} changes`}: ${each.join('; ')}${more}.`
 }
@@ -3700,7 +3716,7 @@ export function createPublicCourseBuilder({
       tried = pick.out
     }
     if (!ids.size || !tried) return null
-    const saved = await save(best, { sections: tried.sections, script: tried.script, path: tried.path, taughtFirst: [...list(best.taughtFirst), ...tried.taught], rubric: null, working: 'improve' })
+    const saved = await save(best, { sections: tried.sections, script: tried.script, path: tried.path, taughtFirst: mergeTaught(best.taughtFirst, tried.taught), rubric: null, working: 'improve' })
     return { draft: await reviewing(principal, person, saved), revised: [...ids] }
   }
 
@@ -3743,7 +3759,7 @@ export function createPublicCourseBuilder({
       taughtNow = fixed.taught
     }
     const final = scriptFrom(sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
-    const set = { sections, script: final.script, path: final.path, ...(taughtNow.length && { taughtFirst: [...list(draft.taughtFirst), ...taughtNow].slice(-20) }) }
+    const set = { sections, script: final.script, path: final.path, ...(taughtNow.length && { taughtFirst: mergeTaught(draft.taughtFirst, taughtNow) }) }
     if (stale && draft.rubric) set.rubric = { ...draft.rubric, stale: true }
     return save(draft, set)
   }

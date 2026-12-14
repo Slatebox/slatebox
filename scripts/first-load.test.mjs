@@ -9,12 +9,13 @@ import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/fi
 import { HOME_CHUNKS, HOME_START_ATTR, SLATE_CHUNKS, afterFirstSlate, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
 import { JOBS, STORAGE_KEY, asksStepTwo, cardAnswer, validWith } from '../web/app/imports/api/common/first-slate.mjs'
 import { START_SAVE_KEY, creationRoute, linkedWords, startOrder } from '../web/app/imports/api/common/first-slate-route.mjs'
-import { FROM_HOME_COOKIE, KNOWN_COOKIE, NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_ORDER, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, homeRedirect, homeRedirectHandler, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell, shellJobHref } from '../web/app/server/first-load/new-shell.mjs'
+import { FROM_HOME_COOKIE, KNOWN_COOKIE, NEW_SHELL_FONT, NEW_SHELL_LAYOUT, NEW_SHELL_ORDER, NEW_SHELL_PHONE_TAP, NEW_SHELL_WORDS, bareCanvasRedirect, bareCanvasRedirectHandler, homeRedirect, homeRedirectHandler, newShellHead, newShellHtml, newShellScript, servesHomeShell, servesNewShell, shellJobHref } from '../web/app/server/first-load/new-shell.mjs'
 import { SIGNED_OUT_KEY, noAccountTarget } from '../web/app/imports/api/common/sign-out.mjs'
 import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn } from '../web/app/imports/api/client/page-drawn.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
 import { PAINT_BUDGET, PAINT_PATHS, firstPaintOf, paintBudget, paintUrls } from './public-paint-budget.mjs'
 import { BOOT_PATHS } from './boot-tbt-budget.mjs'
+import { PAINT_BY_MS, bareCanvasReasons } from './bare-canvas-paint.mjs'
 import { linkedFontsCss } from './fonts-css-hash.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
@@ -428,6 +429,61 @@ test('the redirect is a 302 nobody caches, marking itself for /new; everything e
   const startup = read('server/startup.js')
   const at = startup.indexOf('app.use(homeRedirectHandler())')
   assert.ok(at > 0 && at < startup.indexOf('WebApp.connectHandlers.use(app)'))
+})
+
+// ---------- bare /canvas: a 302 to /new, never a blank page (r10 walk, 2026-12-14) ----------
+
+test('bare /canvas names no slate: the server sends it to /new with its query; a slate\'s address is left alone', () => {
+  for (const pathname of ['/canvas', '/canvas/', '/canvas//']) {
+    assert.equal(bareCanvasRedirect({ pathname }), '/new', pathname)
+    assert.equal(bareCanvasRedirect({ method: 'HEAD', pathname }), '/new', pathname)
+  }
+  assert.equal(bareCanvasRedirect({ pathname: '/canvas', search: '?ref=slatebox.com&utm_source=x' }), '/new?ref=slatebox.com&utm_source=x')
+  assert.equal(bareCanvasRedirect({ pathname: '/canvas', search: '?' }), '/new')
+  for (const c of [{ pathname: '/canvas/abc123' }, { pathname: '/canvas/new' }, { pathname: '/canvas/abc/n1/embed' }, { pathname: '/canvases' }, { pathname: '/' }, { pathname: '/new' }, { method: 'POST', pathname: '/canvas' }])
+    assert.equal(bareCanvasRedirect(c), null, JSON.stringify(c))
+  // only a path and a query reach the Location header: never another origin
+  assert.ok(bareCanvasRedirect({ pathname: '/canvas', search: '?next=//evil.example' }).startsWith('/new?'))
+})
+
+test('the bare /canvas redirect is a 302 nobody caches, wired before Meteor serves the page; the app does the same on its own', () => {
+  const run = (req) => {
+    const headers = {}
+    let next = false
+    const res = { statusCode: 200, setHeader: (k, v) => { headers[k] = v }, end: () => {} }
+    bareCanvasRedirectHandler()(req, res, () => { next = true })
+    return { next, status: res.statusCode, headers }
+  }
+  assert.deepEqual(run({ method: 'GET', path: '/canvas', originalUrl: '/canvas?ref=x', headers: {} }), { next: false, status: 302, headers: { Location: '/new?ref=x', 'Cache-Control': 'no-store' } })
+  assert.equal(run({ method: 'GET', path: '/canvas/', originalUrl: '/canvas/', headers: {} }).headers.Location, '/new')
+  // a member too: bare /canvas has nothing to open for anyone
+  assert.equal(run({ method: 'GET', path: '/canvas', originalUrl: '/canvas', headers: { cookie: `${KNOWN_COOKIE}=1` } }).status, 302)
+  for (const req of [
+    { method: 'GET', path: '/canvas/abc123', originalUrl: '/canvas/abc123', headers: {} },
+    { method: 'POST', path: '/canvas', originalUrl: '/canvas', headers: {} },
+  ]) assert.deepEqual(run(req), { next: true, status: 200, headers: {} }, JSON.stringify(req))
+  const startup = read('server/startup.js')
+  const at = startup.indexOf('app.use(bareCanvasRedirectHandler())')
+  assert.ok(at > 0 && at < startup.indexOf('WebApp.connectHandlers.use(app)'))
+  // a client-side visit (the offline worker's kept page, a link inside the app): the route sends it on to /new too
+  const routes = read('imports/ui/SBRoutes.jsx')
+  const route = routes.slice(routes.indexOf('function CanvasForSlate()'), routes.indexOf('return <Canvas key={id} />'))
+  assert.ok(route.includes("if (!id) return <Navigate replace to={'/new' + search} />"), route)
+})
+
+test('the browser check of bare /canvas fails the walk\'s blank page and passes /new\'s painted question', () => {
+  // the r10 walk (TEST v2.39.0): stayed on /canvas, the cookie line its only paint at 4.57 s, then empty
+  const blank = { path: '/canvas', lcpMs: 4570, lcpText: 'Cookies keep you signed in. Got it', samples: [{ at: 1500, text: '' }, { at: 3000, text: '' }, { at: 6000, text: '' }] }
+  const said = bareCanvasReasons(blank)
+  assert.ok(said.some((r) => /still on bare \/canvas/.test(r)), said.join('; '))
+  assert.ok(said.some((r) => /no words of the page painted/.test(r)))
+  assert.ok(said.some((r) => /blank at 6000 ms/.test(r)))
+  assert.ok(bareCanvasReasons({ path: '/canvas', lcpMs: null, lcpText: '', samples: [] }).length >= 2)
+  // sent on to /new: the question painted from the HTML at 0.9 s and still there
+  const ok = { path: '/new', lcpMs: 920, lcpText: NEW_SHELL_WORDS.title, samples: [1500, 3000, 6000].map((at) => ({ at, text: NEW_SHELL_WORDS.title })) }
+  assert.deepEqual(bareCanvasReasons(ok), [])
+  assert.deepEqual(bareCanvasReasons({ ...ok, lcpMs: PAINT_BY_MS + 1 }), [`its words painted at ${PAINT_BY_MS + 1} ms (budget ${PAINT_BY_MS} ms)`])
+  assert.deepEqual(bareCanvasReasons({ ...ok, samples: [...ok.samples, { at: 9000, text: ' ' }] }), ['blank at 9000 ms'])
 })
 
 /** The shell's script on a page with a cookie jar: what it flags, whether it sends the browser back to /. */

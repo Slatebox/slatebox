@@ -54,6 +54,28 @@ test('a slate found by its link reads two indexes, never every slate: both sides
   assert.equal(urlName.options.unique, undefined, 'never unique: a restored slate may meet its old url name (trash/core.mjs)')
 })
 
+// A slate read by its own id (options.id): any filter on slates naming 'options.id' as a field to match (not a
+// projection), found in the sources.
+const OPTIONS_ID_FILTER = /(?:Slates\.(?:findOneAsync|findOne|find|updateAsync|update|removeAsync)\(\s*\{\s*'options\.id':|\{\s*'options\.id':\s*shareId\s*\})/g
+
+test('a slate read by its options.id reads an index, never every slate (110 ms COLLSCANs on TEST, r10 rollout)', () => {
+  const sites = []
+  for (const file of sources(['web/app/server', 'enterprise'])) {
+    const hits = read(file).match(OPTIONS_ID_FILTER)
+    if (hits) sites.push(...hits.map(() => file))
+  }
+  // the reads the log showed: a new id checked against every slate, and a slate's cloud picture saved and read back
+  for (const file of ['web/app/server/methods/slates.js', 'web/app/server/methods/cloudLinks.js']) assert.ok(sites.includes(file), `${file} still reads a slate by options.id`)
+  const byId = leadsWith('slates', 'options.id')
+  assert.ok(byId, 'slates { options.id } is declared (server/indexes/slates.mjs)')
+  assert.deepEqual(byId.key, { 'options.id': 1 }, 'the id alone: an equality read')
+  assert.equal(byId.options.unique, undefined, 'never unique: made once per build over the data as it is, never a failed build over an old duplicate')
+  assert.equal(byId.options.sparse, undefined, 'every slate has an id: a plain index')
+  assert.equal(byId.name, 'slates_options_id')
+  // one declaration, in the declared files only (index-sites.test.mjs keeps createIndex calls out of everywhere else)
+  assert.equal(declared.filter((spec) => spec.collection === 'slates' && Object.keys(spec.key)[0] === 'options.id').length, 1)
+})
+
 // A count with no filter reads every row of the collection: at start it runs on every server.
 const COUNT_ALL = /\.find\(\s*(\{\s*\})?\s*\)\s*\.count(Async)?\(|\.countDocuments\(\s*(\{\s*\})?\s*\)/
 const START_FILES = ['web/app/server/main.js', 'web/app/server/startup.js', ...sources(['web/app/server/bootstrap'])]
@@ -77,4 +99,7 @@ test('the pattern is not vacuous', () => {
   for (const line of ['await Collaboration.find().countAsync()', 'X.find({}).count()', 'c.countDocuments({})', 'c.countDocuments()']) assert.match(line, COUNT_ALL, line)
   for (const line of ["Claims.find({ _id: 'admin' }).countAsync()", 'c.countDocuments({ a: 1 })', 'c.estimatedDocumentCount()']) assert.doesNotMatch(line, COUNT_ALL, line)
   assert.equal("findSlate({ $or: [{ shareId: key }, { 'options.url_name': key }] })".match(LINK_LOOKUP).length, 1)
+  assert.equal("await Slates.findOneAsync({ 'options.id': slateId }, { fields: { shareId: 1 } })".match(OPTIONS_ID_FILTER).length, 1)
+  assert.equal("const query = asId ? { 'options.id': shareId } : { shareId }".match(OPTIONS_ID_FILTER).length, 1)
+  assert.equal("Slates.findOneAsync({ shareId }, { fields: { 'options.id': 1 } })".match(OPTIONS_ID_FILTER), null, 'a projection is not a read by it')
 })

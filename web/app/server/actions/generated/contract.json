@@ -64297,7 +64297,12 @@
                   ]
                 },
                 "detail": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "For the fixes: may name screens by their step ids. Tell the person said instead."
+                },
+                "said": {
+                  "type": "string",
+                  "description": "The detail as the person reads it: each screen named by its own words, never an id."
                 },
                 "fixHint": {
                   "type": "string",

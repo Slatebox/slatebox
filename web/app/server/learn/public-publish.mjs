@@ -443,10 +443,13 @@ export function createPublicCoursePublisher(deps) {
         await prepare(principal, input.draftId, { review: false })
       } catch (error) {
         if (error?.code !== 'quality_failed') throw error
+        // the course as drafted, to name each screen by its words (the draft's script: prepare stopped before an entry)
+        const drafted = await drafts.findOne({ _id: input.draftId }).catch(() => null)
+        const script = drafted?.userId === principal?.userId ? (drafted?.entry?.script || drafted?.script || null) : null
         for (const problem of (error.details?.problems || []).slice(0, 20)) {
-          add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
+          add(`format_${problem.code || 'problem'}`, personLabel(problem.message, script), false, { detail: problem.message, fixHint: problemHint(problem) })
         }
-        return { draftId: input.draftId, ready: false, items: checklist, choices: null }
+        return { draftId: input.draftId, ready: false, items: checklist.map((item) => personItem(item, script)), choices: null }
       }
     }
     const draft = await ownDraft(principal, input.draftId)
@@ -479,7 +482,7 @@ export function createPublicCoursePublisher(deps) {
       else checklist.push(item)
     }
     const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
-    for (const problem of strict.slice(0, 10)) add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
+    for (const problem of strict.slice(0, 10)) add(`format_${problem.code || 'problem'}`, personLabel(problem.message, entry.script), false, { detail: problem.message, fixHint: problemHint(problem) })
     // ready: it can be published now (link only at least); meetsBar: it can be listed in the catalog straight away. Under
     // the bar, publishing with visibility public sends it to review for the catalog (never a refusal); a course that
     // asks before it teaches is not ready (publish refuses it)
@@ -491,7 +494,7 @@ export function createPublicCoursePublisher(deps) {
     const ready = bar.usable
     return {
       draftId: draft._id, ready, meetsBar: bar.meetsBar, ...(!bar.meetsBar && bar.usable && { listing: { state: 'in_review_on_publish', words: 'You can publish it now and share it by link with your team. It is under the bar for the public catalog, so asking for the catalog sends it to review.', below: bar.below.map((item) => item.label) } }),
-      items: checklist, choices: choices.ok ? { authorName: choices.authorName, topic: choices.topic, tags: choices.tags, visibility: choices.visibility } : null,
+      items: checklist.map((item) => personItem(item, entry.script)), choices: choices.ok ? { authorName: choices.authorName, topic: choices.topic, tags: choices.tags, visibility: choices.visibility } : null,
     }
   }
 
@@ -623,6 +626,21 @@ function teachingOf(entry, slug) {
 export function teachRefusal(item, script = null) {
   const detail = script ? detailForPerson(item.detail || '', script) : (item.detail || '')
   return `Not published yet: this course asks something before it teaches it. ${item.fixHint || ''} ${detail} Your draft is saved. Make the builder's suggested change, or revise the section it names, then publish again.`.replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * A check item as the person reads it too (check_course_build; r10 TEST walk 2026-12-14: its details said "No hint:
+ * s3r1-3, s3r1-5." and 'overviewc1-1'): said is the detail with each screen named by its own words, as the builder's
+ * checklist says it (public-builder.mjs detailForPerson); detail keeps the step ids the fixes find the steps by.
+ */
+export function personItem(item, script) {
+  return item?.detail ? { ...item, said: detailForPerson(item.detail, script) } : item
+}
+
+/** A course-format problem's message as an item's label: each screen named by its words, never by its step id. */
+export function personLabel(message, script) {
+  const said = detailForPerson(String(message || ''), script).replace(/^[\s:;,.-]+/, '')
+  return said ? said.charAt(0).toUpperCase() + said.slice(1) : String(message || '')
 }
 
 const catalogNote = (notes) => `Asked for the public catalog while under the quality bar. ${notes.slice(0, 4).join(' ')}`.slice(0, 600)
