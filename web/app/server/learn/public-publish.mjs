@@ -33,7 +33,8 @@
 // and its badge issues (the credential says the author issued it and the server attests the record, never that the
 // catalog endorses it: certificates.mjs ISSUED_ON). Asked for the catalog (visibility public), it waits in the review
 // queue as 'catalog_review' with the bar's notes; the author is told it is in review, never refused. Everything else
-// the gate checks (the format, sources and cites, policy, the knowledge checks, a copy of their own course) refuses.
+// the gate checks (the format, sources and cites, policy, the knowledge checks, teach before you test, a copy of their
+// own course) refuses.
 //
 // The draft (courseDrafts) as the builder leaves it:
 //   { _id, userId, entry: { title, summary, description, course: { title, summary, level, minutes, completion, badge,
@@ -282,14 +283,17 @@ export function createPublicCoursePublisher(deps) {
     if (!draft.rubric || draft.rubric.stale) quality.items = [...quality.items, { id: 'rubric_current', label: 'The quality review has seen the latest changes', pass: false, severity: 'error', detail: 'The quality review could not run on the latest changes, so a reviewer looks before the catalog lists it.' }]
     const credits = creditsItem(draft, choices.authorName, guest ? null : user?.verified)
     if (credits) quality.items = [...quality.items, credits]
-    // teach before you test, on the slates a learner plays: the catalog's bar, never a refusal (a course that does not
-    // compile is refused just below, as before)
+    // teach before you test, on the slates a learner plays (owner 2026-12-13: a course never asks what that run has not
+    // taught): a refusal, link only or public, with the words the author sees and the way forward; the draft stays
+    // saved (a course that does not compile is refused just below, as before)
     const taught = teachingOf(entry, existing?.slug)
     if (taught) quality.items = [...quality.items, taught]
     const bar = qualityBar(quality, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
     if (!bar.usable || strict.length) {
-      const words = [...bar.blocking.map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
-      throw fail(422, 'quality_failed', `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`, { items: failingItems(quality), problems: strict })
+      const untaught = bar.blocking.find((item) => item.id === 'teach-before-test')
+      const words = [...bar.blocking.filter((item) => item !== untaught).map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
+      const said = untaught ? `${teachRefusal(untaught)}${words.length ? ` Also: ${words.slice(0, 5).join('; ')}.` : ''}` : `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`
+      throw fail(422, 'quality_failed', said, { items: failingItems(quality), problems: strict })
     }
 
     // the course pack (the version record, its answers kept apart, at most 240 KB) and the course compiled to slates:
@@ -430,8 +434,8 @@ export function createPublicCoursePublisher(deps) {
    * fixHint? }], choices: { authorName, topic, tags, visibility } | null }
    */
   async function check(principal, input = {}) {
-    const items = []
-    const add = (id, label, pass, { severity = 'error', detail, fixHint } = {}) => items.push({ id, label, pass: Boolean(pass), severity, ...(detail && { detail }), ...(!pass && fixHint && { fixHint }) })
+    const checklist = []
+    const add = (id, label, pass, { severity = 'error', detail, fixHint } = {}) => checklist.push({ id, label, pass: Boolean(pass), severity, ...(detail && { detail }), ...(!pass && fixHint && { fixHint }) })
     if (prepare) {
       try {
         await prepare(principal, input.draftId, { review: false })
@@ -440,7 +444,7 @@ export function createPublicCoursePublisher(deps) {
         for (const problem of (error.details?.problems || []).slice(0, 20)) {
           add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
         }
-        return { draftId: input.draftId, ready: false, items, choices: null }
+        return { draftId: input.draftId, ready: false, items: checklist, choices: null }
       }
     }
     const draft = await ownDraft(principal, input.draftId)
@@ -468,21 +472,22 @@ export function createPublicCoursePublisher(deps) {
     for (const item of quality.items) {
       // publish checks stale sources again itself: here that item says so instead of failing the course
       if (item.id === 'verified' && !item.pass) add('verified', item.label, true, { severity: 'warn', detail: `${item.detail || ''} Publish checks them again first.`.trim() })
-      else items.push(item)
+      else checklist.push(item)
     }
     const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
     for (const problem of strict.slice(0, 10)) add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
     // ready: it can be published now (link only at least); meetsBar: it can be listed in the catalog straight away. Under
-    // the bar, publishing with visibility public sends it to review for the catalog (never a refusal)
+    // the bar, publishing with visibility public sends it to review for the catalog (never a refusal); a course that
+    // asks before it teaches is not ready (publish refuses it)
     const credits = choices.ok ? creditsItem(draft, choices.authorName, guest ? null : user?.verified) : null
-    if (credits) items.push(credits)
+    if (credits) checklist.push(credits)
     const taught = teachingOf(entry, existing?.slug)
-    if (taught) items.push(taught)
-    const bar = qualityBar({ items }, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
+    if (taught) checklist.push(taught)
+    const bar = qualityBar({ items: checklist }, { alsoListing: [...inferredSensitive(draft, verdict), ...(credits ? [CREDITS_ITEM] : [])] })
     const ready = bar.usable
     return {
       draftId: draft._id, ready, meetsBar: bar.meetsBar, ...(!bar.meetsBar && bar.usable && { listing: { state: 'in_review_on_publish', words: 'You can publish it now and share it by link with your team. It is under the bar for the public catalog, so asking for the catalog sends it to review.', below: bar.below.map((item) => item.label) } }),
-      items, choices: choices.ok ? { authorName: choices.authorName, topic: choices.topic, tags: choices.tags, visibility: choices.visibility } : null,
+      items: checklist, choices: choices.ok ? { authorName: choices.authorName, topic: choices.topic, tags: choices.tags, visibility: choices.visibility } : null,
     }
   }
 
@@ -593,8 +598,8 @@ export function catalogNotes(bar, rubric = null) {
   return [...items, ...(low.length ? [`Lowest in the quality review: ${low.join(', ')}.`] : []), ...findings].slice(0, 12)
 }
 /**
- * The teach-before-test item (course-quality.mjs teachItem) on the slates the entry compiles to: a listing item, so a
- * course that asks before it teaches still publishes link only and waits for review before the catalog lists it.
+ * The teach-before-test item (course-quality.mjs teachItem) on the slates the entry compiles to: outside the catalog's
+ * bar, so a course that asks before it teaches is not published at all until it is fixed (teachRefusal).
  * null when the entry does not compile (publish refuses that on its own).
  */
 function teachingOf(entry, slug) {
@@ -603,6 +608,14 @@ function teachingOf(entry, slug) {
   } catch {
     return null
   }
+}
+
+/**
+ * Why a course that asks before it teaches is not published, and what to do (the item's own fixHint and detail): the
+ * draft is kept, the builder's suggested change or a revise of the section it names fixes it, then publish again.
+ */
+export function teachRefusal(item) {
+  return `Not published yet: this course asks something before it teaches it. ${item.fixHint || ''} ${item.detail || ''} Your draft is saved. Make the builder's suggested change, or revise the section it names, then publish again.`.replace(/\s+/g, ' ').trim()
 }
 
 const catalogNote = (notes) => `Asked for the public catalog while under the quality bar. ${notes.slice(0, 4).join(' ')}`.slice(0, 600)

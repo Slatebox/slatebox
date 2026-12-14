@@ -131,13 +131,51 @@ const monthVariants = (at) => {
   const days = Array.from({ length: 31 }, (_, d) => `${MONTH_NAMES[m]} ${d + 1}, ${y}`)
   return [`${MONTH_NAMES[m]} ${y}`, `${MONTH_NAMES[m].slice(0, 3)} ${y}`, `${y}-${String(m + 1).padStart(2, '0')}`, ...days]
 }
-/** The ways a page may write a number: as given, with thousands commas, as a word (to twenty, and the tens). */
+/**
+ * A whole number in words, as people write it: "twenty-one", "three hundred sixty-three" (and "three hundred and
+ * sixty-three", "twenty one"), up to 999,999. → [ways] ([] past that or for a fraction)
+ */
+export function numberWords(n) {
+  const value = Number(n)
+  if (!Number.isInteger(value) || value < 0 || value > 999999) return []
+  const below100 = (v) => {
+    if (v <= 20) return [NUMBER_WORDS[v]]
+    const tens = v < 30 ? 'twenty' : TENS[v - (v % 10)]
+    return v % 10 ? [`${tens}-${NUMBER_WORDS[v % 10]}`, `${tens} ${NUMBER_WORDS[v % 10]}`] : [tens]
+  }
+  const below1000 = (v) => {
+    if (v < 100) return below100(v)
+    const head = `${NUMBER_WORDS[Math.floor(v / 100)]} hundred`
+    const rest = v % 100
+    return rest ? below100(rest).flatMap((r) => [`${head} ${r}`, `${head} and ${r}`]) : [head]
+  }
+  if (value < 1000) return below1000(value)
+  const thousands = below1000(Math.floor(value / 1000)).map((t) => `${t} thousand`)
+  const rest = value % 1000
+  return rest ? thousands.flatMap((t) => below1000(rest).flatMap((r) => [`${t} ${r}`, ...(rest < 100 ? [`${t} and ${r}`] : [])])) : thousands
+}
+/** A half, a quarter or three quarters as people write them after a whole number: "and a half", "½", " 1/2". */
+const FRACTIONS = Object.freeze({ 0.5: { words: ['and a half', 'and one half'], marks: ['½', ' 1/2'] }, 0.25: { words: ['and a quarter', 'and one quarter'], marks: ['¼', ' 1/4'] }, 0.75: { words: ['and three quarters', 'and three-quarters'], marks: ['¾', ' 3/4'] } })
+/** A lone fraction as people write it (never the bare word "half": "the second half" teaches no number). */
+const LONE_FRACTIONS = Object.freeze({ 0.5: ['one half', '½', '1/2'], 0.25: ['one quarter', '¼', '1/4'], 0.75: ['three quarters', 'three-quarters', '¾', '3/4'] })
+/** The ways a page may write a number: as given, with thousands commas, in words (and a half), and as people round it. */
 export function numberVariants(n) {
   const value = Number(n)
   if (!Number.isFinite(value)) return [String(n)]
   const out = new Set([String(n), String(value), value.toLocaleString('en-US', { maximumFractionDigits: 6 })])
-  if (Number.isInteger(value) && value >= 0 && value <= 20) out.add(NUMBER_WORDS[value])
+  for (const way of numberWords(value)) out.add(way)
   if (TENS[value]) out.add(TENS[value])
+  // "two and a half hours" for 2.5, "1 1/2" or "1½" for 1.5, "one half" for 0.5 (2026-12-13 TEST walk C: the builder's
+  // own key fact said "two and a half hours" and the gate still asked for 2.5)
+  const whole = Math.trunc(value)
+  const part = Math.round(Math.abs(value - whole) * 100) / 100
+  if (value > 0 && FRACTIONS[part]) {
+    if (whole === 0) LONE_FRACTIONS[part].forEach((way) => out.add(way))
+    else {
+      for (const head of [String(whole), ...numberWords(whole)]) for (const tail of FRACTIONS[part].words) { out.add(`${head} ${tail}`); out.add(`${head}-${tail.replace(/ /g, '-')}`) }
+      for (const mark of FRACTIONS[part].marks) out.add(`${whole}${mark}`)
+    }
+  }
   // a big number as people write it: "175 billion", "1.2 billion", "124 million", "124M"
   const big = (unit, word, letter) => {
     if (Math.abs(value) < unit) return
@@ -156,13 +194,34 @@ export function numberVariants(n) {
 const NUMBER = /(?<![\w.,])\d[\d,]*(?:\.\d+)?/g
 /** The numbers written in a string ("12 July 2024" → ['12', '2024']). */
 export const numbersIn = (value) => [...String(value ?? '').matchAll(NUMBER)].map((m) => m[0].replace(/,(?=\d{3}\b)/g, ''))
+/**
+ * The units a page may write right after a number ("363ft", "2.5h", "40min", "16th"): the number still counts as
+ * written. Never a plain letter that makes a name ("39A" is a launch pad, not 39) and never "s" ("1960s" is a decade).
+ */
+export const NUMBER_UNITS = Object.freeze(['km', 'cm', 'mm', 'm', 'kg', 'mg', 'lb', 'lbs', 'oz', 'ft', 'mi', 'mph', 'kph', 'kmh', 'h', 'hr', 'hrs', 'min', 'mins', 'sec', 'secs', 'ms', 'gb', 'mb', 'kb', 'tb', 'ghz', 'mhz', 'hz', 'kw', 'kwh', 'mw', 'gw', 'x', 'st', 'nd', 'rd', 'th', 'k', 'b', 'bn'])
+const UNIT_AFTER = `(?:${[...NUMBER_UNITS].sort((a, b) => b.length - a.length).join('|')})?`
+/**
+ * The numbers written in a string, each with the word it is part of when letters are glued to it that are not a unit
+ * ("Pad 39A" → { n: '39', word: '39A' }; "363ft" and "2.5" → no word). → [{ n, word? }]
+ */
+export function numberWordsIn(value) {
+  const str = String(value ?? '')
+  return [...str.matchAll(NUMBER)].map((m) => {
+    const n = m[0].replace(/,(?=\d{3}\b)/g, '')
+    const glued = (/^[A-Za-z]+/.exec(str.slice(m.index + m[0].length)) || [''])[0]
+    return glued && !NUMBER_UNITS.includes(glued.toLowerCase()) ? { n, word: `${n}${glued}` } : { n }
+  })
+}
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** Whether `seen` (teachText) holds `token` as a whole word or number. */
+/** Whether `seen` (teachText) holds `token` as a whole word or number (a number with a unit written right after it too). */
 const holds = (seen, token) => {
   const t = teachText(token)
   if (!t) return true
-  return new RegExp(`(?<![\\w])${escape(t).replace(/,/g, ',?')}(?![\\w]|[.,]\\d)`).test(seen) || (/^\d{4,}$/.test(t) && new RegExp(`(?<![\\w])${Number(t).toLocaleString('en-US')}(?![\\w]|[.,]\\d)`).test(seen))
+  const unit = /\d$/.test(t) ? UNIT_AFTER : ''
+  return new RegExp(`(?<![\\w])${escape(t).replace(/,/g, ',?')}${unit}(?![\\w]|[.,]\\d)`).test(seen) || (/^\d{4,}$/.test(t) && new RegExp(`(?<![\\w])${Number(t).toLocaleString('en-US')}${unit}(?![\\w]|[.,]\\d)`).test(seen))
 }
+/** Whether `seen` (teachText) holds an answer token in any of its ways (exported for the gate's own tests). */
+export const tokenTaught = (seen, token) => list(token?.any).some((way) => holds(teachText(seen), way)) || (token?.near !== undefined && taughtNear(teachText(seen), token.near))
 
 /**
  * The dates and numbers a graded question's answer is, each with the ways it may be written. A number the prompt
@@ -173,8 +232,12 @@ export function answerTokens(q) {
   // worked out from what was taught (27 x 27, ln 65, a deadline one month on): its facts are what it needs
   if (q?.derive === true) return out
   const prompt = teachText(q?.prompt)
+  // a number glued to letters that are not a unit is a name ("Pad 39A"): that word is what must be taught, never 39 alone
   const fromWords = (label, value) => {
-    for (const n of numbersIn(value)) if (!holds(prompt, n)) out.push({ label: `${label}: ${n}`, any: numberVariants(n) })
+    for (const { n, word } of numberWordsIn(value)) {
+      if (word) { if (!holds(prompt, word.toLowerCase())) out.push({ label: `${label}: ${word}`, any: [word.toLowerCase(), `${n}-${word.slice(n.length).toLowerCase()}`] }) }
+      else if (!holds(prompt, n)) out.push({ label: `${label}: ${n}`, any: numberVariants(n) })
+    }
   }
   switch (q?.type) {
     case 'place':
@@ -214,6 +277,23 @@ function taughtNear(seen, answer) {
 const TEACH_STOP = new Set('the a an of to and or in on for is are be it its that this with by as at from can was were has have had what which who when how many much did does do each these those there their they them'.split(' '))
 /** The content words of a text (lower case, three letters or more, no common words), each once. */
 export const teachWords = (value) => [...new Set(String(value || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter((w) => w.length > 2 && !TEACH_STOP.has(w)))]
+/**
+ * A word cut to its stem, lightly ("launched", "launches", "launching" → "launch"; "rockets" → "rocket"; "stories" →
+ * "story"): so a question's answer counts as shown when the page says it in another form of the same word. Numbers,
+ * and words of four letters or fewer, stay as they are.
+ */
+export function teachStem(word) {
+  const w = String(word || '')
+  if (w.length <= 4 || /\d/.test(w)) return w
+  if (w.endsWith('ies') && w.length > 5) return `${w.slice(0, -3)}y`
+  if (w.endsWith('ing') && w.length > 6) return w.slice(0, -3).replace(/(.)\1$/, '$1')
+  if (w.endsWith('ed') && w.length > 5) return w.slice(0, -2).replace(/(.)\1$/, '$1')
+  if (/(?:ches|shes|sses|xes|zes)$/.test(w)) return w.slice(0, -2)
+  if (w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && !w.endsWith('is')) return w.slice(0, -1)
+  return w
+}
+/** The stems of a text's content words (teachWords, then teachStem), each once. */
+export const teachStems = (value) => [...new Set(teachWords(value).map(teachStem))]
 /** What a question's answer is, in words: the right choice(s), a true statement, the moments, items, cards or pieces. */
 export function answerWords(q) {
   switch (q?.type) {
@@ -392,11 +472,11 @@ export function teachBeforeTest(compiled, { script, path = [] } = {}) {
       // TAUGHT_AS_WORDS content words: "the Act" is on every slate, so it proves nothing): most of its answer's words
       // were shown before it
       if (!ids.some((id) => facts.has(id)) && !own.some((phrase) => teachWords(phrase).length >= TAUGHT_AS_WORDS)) {
-        const target = teachWords(answerWords(q))
-        const shown = new Set(teachWords(before))
+        const target = teachStems(answerWords(q))
+        const shown = new Set(teachStems(before))
         if (target.length && target.filter((w) => shown.has(w)).length / target.length < ANSWER_SHOWN) missing.push({ kind: 'unnamed', text: `its answer ("${answerWords(q).slice(0, 80)}")` })
       }
-      for (const token of answerTokens(q)) if (!token.any.some((way) => holds(before, way)) && !(token.near !== undefined && taughtNear(before, token.near))) missing.push({ kind: 'token', text: token.label })
+      for (const token of answerTokens(q)) if (!tokenTaught(before, token)) missing.push({ kind: 'token', text: token.label })
       if (missing.length) problems.push({ stop: i + 1, stopId: stop.id, stepId: step.id, question: index, prompt: text(q.prompt), missing, ...(guess && { guess: step.kind }) })
     }
   }

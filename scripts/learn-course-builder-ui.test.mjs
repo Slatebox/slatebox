@@ -617,3 +617,22 @@ test('the preview note never lies over the player\'s Back and Next or a stop\'s 
   assert.match(note, /pointerEvents: 'none'/, 'the note never takes a tap')
   assert.match(note, /\[PHONE_NOTE\]: \{ display: 'none' \}/, 'below sm the short stage goes without it (it lay over Back and Next, then over each title)')
 })
+
+// Owner rule (2026-12-13): a course never asks what that run has not taught. The page's Publish button waits for it
+// like any item that refuses a publish (the builder's checklist says usable: false), the item shows its fix, and a
+// refusal from the server is shown in its own words (what to teach first, and that the draft is saved).
+test('a course that asks before it teaches: Publish waits, the item shows its fix, and the refusal is said in the server\'s words', async () => {
+  const { qualityBar } = await import(new URL('../web/app/imports/api/common/learn/course-quality.mjs', import.meta.url).href)
+  const { teachRefusal } = await import(new URL('../web/app/server/learn/public-publish.mjs', import.meta.url).href)
+  const untaught = { id: 'teach-before-test', label: 'Every question and guess comes after the stops that teach what it asks', pass: false, severity: 'error', detail: '1 of 9 questions and guesses ask what was not taught before them: stop 5 (overviewc3-1, a guess), "How tall was the Saturn V rocket?": the answer: 363 not taught before it.', fixHint: 'A course may only ask what an earlier stop taught.', fix: { action: 'revise', sectionId: 'overview', message: 'Teach it first.' } }
+  const items = [untaught, { id: 'rubric', label: 'Quality review', pass: true, severity: 'error' }]
+  const bar = qualityBar({ items })
+  const view = ui.checklistView({ ok: false, usable: bar.usable, meetsBar: bar.meetsBar, items }, { canGenerate: true })
+  assert.equal(view.ok, false, 'Publish waits: it is not shared link only either')
+  assert.equal(view.usable, false)
+  const item = view.items.find((i) => i.id === 'teach-before-test')
+  assert.deepEqual([item.hint, item.fix?.action], ['A course may only ask what an earlier stop taught.', 'revise'], 'the fix is right there')
+  const said = ui.refusalWords({ error: 'quality_failed', reason: teachRefusal(untaught) }).text
+  assert.match(said, /^Not published yet: this course asks something before it teaches it\. A course may only ask what an earlier stop taught\./)
+  assert.match(said, /Your draft is saved\. Make the builder's suggested change, or revise the section it names, then publish again\.$/)
+})

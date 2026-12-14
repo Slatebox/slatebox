@@ -1034,12 +1034,13 @@ export const failingItems = (result) => (result?.items || []).filter((entry) => 
  * publishes for its author: link only, playable and shareable with their team, badges and all; it lists in the public
  * catalog once it meets the bar or a reviewer lists it. Every other error item (the format, sources and cites, links,
  * contrast, the knowledge checks a badge rests on, the disclaimer and reputable sources of a sensitive topic, a copy of
- * the author's own course, the size) keeps a course from publishing at all.
+ * the author's own course, the size) keeps a course from publishing at all. Teach before you test is one of those
+ * (owner 2026-12-13: a course never asks what that run has not taught): a course that asks first is not published, link
+ * only or public, until it is fixed; its draft stays saved and the builder offers the fix.
  */
 export const LISTING_ITEMS = Object.freeze([
   'rubric', 'rubric_current', 'length', 'steps', 'exhibits', 'sections', 'engagement', 'finale', 'time',
-  'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful', 'teach-before-test',
-  'opening-beat',
+  'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit', 'interaction-useful', 'opening-beat',
 ])
 /** Whether a checklist item is part of the catalog's bar (LISTING_ITEMS, and every canvas.* journey item). */
 export const isListingItem = (id) => LISTING_ITEMS.includes(id) || String(id || '').startsWith('canvas.')
