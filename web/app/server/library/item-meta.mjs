@@ -104,6 +104,19 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, siteSlugs = null,
 
 const NOINDEX = '<meta name="robots" content="noindex">'
 
+/**
+ * The head of an item's player (/library/<slug>/play: a deck, an infographic, a slate played as a presentation): the
+ * item page's own title, words and share picture (libraryItemHead), so the link people copy from the address bar while
+ * it plays previews as the item. Its canonical is the item page's, and it carries no JSON-LD of its own: the item page
+ * is the one to index. A course's player has its own head (first-load/course-shell.mjs); anything not published or a
+ * course here says nothing about itself.
+ */
+export function libraryPlayHead(item, { appOrigin, siteOrigin = null, siteSlugs = null } = {}) {
+  if (!item || item.status !== 'published' || item.kind === 'course') return NOINDEX
+  return libraryItemHead(item, { appOrigin, siteOrigin, siteSlugs })
+    .split('\n').filter((line) => !line.startsWith('<script type="application/ld+json">')).join('\n')
+}
+
 const LICENSE_URLS = Object.freeze({
   'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/',
   'CC-BY-SA-4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',

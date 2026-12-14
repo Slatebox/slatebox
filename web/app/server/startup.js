@@ -9,7 +9,7 @@ import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
 import { DOC_TITLE as COURSES_DOC_TITLE } from '../imports/ui/components/learn/catalog/catalogCopy.mjs'
-import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitle, librarySlugOf, withPageTitle } from './library/item-meta.mjs'
+import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitle, libraryPlayHead, librarySlugOf, withPageTitle } from './library/item-meta.mjs'
 import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
 import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { publicCatalog } from './learn/public-catalog-meteor'
@@ -302,7 +302,8 @@ onPageLoad(async (sink) => {
 
   // A library course's player (/library/<slug>/play): its first stop in the HTML, framed where the player's camera will
   // frame it, so the largest paint is the server's (server/first-load/course-shell.mjs). Hidden once the course slate has
-  // drawn that stop (CourseSlatePlayer marks the page drawn). Any other item's player is as it was.
+  // drawn that stop (CourseSlatePlayer marks the page drawn). Any other item's player (a deck, an infographic) names
+  // its item for a share preview: the link people copy from the address bar while it plays (item-meta.mjs libraryPlayHead).
   const playSlug = courseShellSlug(pathname)
   if (playSlug) {
     appendDefaults(sink)
@@ -313,6 +314,21 @@ onPageLoad(async (sink) => {
       sink.appendToBody(courseShellHtml({ ...view, slug: playSlug }))
       // the player's own title (CoursePlayer sets the same once enrolled)
       if (sink.request) pageTitles.set(sink.request, `${view.title} · Slatebox Learn`)
+      return
+    }
+    try {
+      const item = await LibraryItems.findOneAsync({ slug: playSlug, status: 'published' },
+        { fields: { slug: 1, status: 1, kind: 1, format: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1, publishedVersion: 1, listing: 1 } })
+      if (item && item.kind !== 'course') {
+        const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
+        const siteOrigin = Meteor.settings.public.env === 'selfhost' ? null : (Meteor.settings.public.marketingOrigin || 'https://slatebox.com')
+        const siteSlugs = siteOrigin ? await siteGallery.slugs().catch(() => null) : null
+        sink.appendToHead(libraryPlayHead(item, { appOrigin, siteOrigin, siteSlugs }))
+        const title = libraryItemTitle(item)
+        if (title && sink.request) pageTitles.set(sink.request, title)
+      }
+    } catch {
+      // the player still plays; its head stays the app's own
     }
     return
   }

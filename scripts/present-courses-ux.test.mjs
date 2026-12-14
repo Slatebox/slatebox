@@ -13,6 +13,7 @@ import { componentStarter, componentQuality } from '../web/app/imports/api/commo
 import { asksForChange, changeRetryRequest, wordsOnlyChange } from '../web/app/imports/api/common/agent-starters.mjs'
 import { sectionTitleFrom } from '../web/app/imports/api/common/learn/section-title.mjs'
 import * as builder from '../web/app/server/learn/public-builder.mjs'
+import { viewAfter } from '../web/app/imports/ui/components/presentations/presentationSteps.mjs'
 
 const app = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const NOW = new Date('2026-12-06T12:00:00Z')
@@ -32,7 +33,11 @@ test('Next on a deck\'s last step stays there: no wrap-around to the start (Rest
   const src = app('imports/ui/components/presentations/BasePresent.jsx')
   const nav = src.slice(src.indexOf('const handleNavigate = (direction) =>'), src.indexOf('const goToView = (targetView) =>'))
   assert.doesNotMatch(nav, /handleRestart\(\)/, 'stepping never restarts the deck')
-  assert.match(nav, /\} else if \(direction === 'next'\) \{\s*\/\/[^\n]*\n\s*return\s*\}/)
+  // the step it moves to is presentationSteps.mjs viewAfter's: none past the last step (Next there does nothing)
+  assert.match(nav, /const targetView = viewAfter\(curPresentation\.currentView, direction, curPresentation\.viewpoints, \{ live: isLive, same: sameStep \}\)\n\s+if \(targetView === null\) return/)
+  const deck = [{ nodeIds: ['a'] }, { nodeIds: ['b'] }, { nodeIds: ['c'] }]
+  assert.equal(viewAfter(2, 'next', deck), null, 'no wrap-around from the last step')
+  assert.equal(viewAfter(2, 'next', deck, { live: true }), null)
   // the explicit Restart control is still there on the last step
   assert.match(src, /aria-label="Restart"\s*\n\s*onClick=\{handleRestart\}/)
 })

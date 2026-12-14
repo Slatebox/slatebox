@@ -132,8 +132,18 @@ export function readableFloor(options, background) {
 }
 
 /** Boxes and labels of slate notes ({ options } each, as saved or as the engine holds them). */
+// Each note's words and type size, by id, for the boxes slateNoteBoxes made (noteWords): what a phone's reading fit
+// (presentationCamera.mjs stepForScreen) reads a step's title and its smallest words from. Kept off the boxes
+// themselves, so a box stays { x, y, width, height }.
+const WORDS = new WeakMap()
+
+/** The words and type size of each note slateNoteBoxes measured into `boxes` (id -> { text, font }), or null. */
+export const noteWords = (boxes) => (boxes && WORDS.get(boxes)) || null
+
 export function slateNoteBoxes(nodes, { background = null } = {}) {
   const boxes = new Map()
+  const words = new Map()
+  WORDS.set(boxes, words)
   const labels = new Set()
   // Each note's readable floor (readableFloor) on the slate's background, when it is given: dimming never goes under it.
   const floors = new Map()
@@ -142,6 +152,8 @@ export function slateNoteBoxes(nodes, { background = null } = {}) {
     if (o.id == null) return
     const id = String(o.id)
     boxes.set(id, { x: Number(o.xPos ?? o.x), y: Number(o.yPos ?? o.y), width: Number(o.width), height: Number(o.height) })
+    const text = String(o.text ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+    if (text && Number(o.fontSize) > 0) words.set(id, { text, font: Number(o.fontSize) })
     if (isLabelNote(o)) labels.add(id)
     if (background) {
       const floor = readableFloor(o, background)

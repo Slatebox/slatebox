@@ -14,6 +14,7 @@ import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
 import Tooltip from '@mui/material/Tooltip'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 
 import BasePresent from './presentations/BasePresent'
@@ -22,6 +23,8 @@ import CONSTANTS from '../../api/common/constants'
 import { currentPresentation, isMobileOrTouchDevice } from '../jotai/atoms'
 import { playerCanPlay, publishedLook } from './presentations/libraryPlay.mjs'
 import { publishedBoardStyle } from './presentations/presentationPlan.mjs'
+import { stepOf } from './presentations/presentationSteps.mjs'
+import { PHONE_QUERY, phoneAskShown } from './presentations/presenterBar.mjs'
 import { PlayLoading } from './SlateLoading'
 import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
 
@@ -48,6 +51,10 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   const [stageFailed, setStageFailed] = useState(false)
   useCanvasTheme(() => (published && !published.styled ? document.getElementById(surfaceId) : null), () => published?.background, [published, surfaceId])
   const [, baseUrl] = useState(Meteor.settings.public.baseUrl)
+  // On a phone the deck's asks (Made with Slatebox, Copy this, Create your own) are one chip, from step 3 or at the end
+  // (presenterBar.mjs phoneAskShown): the first steps have the screen to themselves.
+  const phone = useMediaQuery(PHONE_QUERY)
+  const askShown = !phone || phoneAskShown(stepOf(curPresentation.currentView, curPresentation.viewpoints, { live: Boolean(published?.styled) }))
 
   const mobileOrTouch =
     /(android|bb\d+|meego).+mobile|avantgo|bada\/|blackberry|blazer|compal|elaine|fennec|hiptop|iemobile|ipad|iphone|ipod|iris|kindle|lge |maemo|midp|mmp|mobile.+firefox|netfront|opera m(ob|in)i|palm( os)?|phone|p(ixi|re)\/|plucker|pocket|psp|series40|symbian|treo|up\.browser|up\.link|vodafone|wap|windows (ce|phone)|xda|xiino/i.test(
@@ -301,8 +308,9 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         && ending({ replay: () => refMethods.current?.handleRestart?.() })}
       {!(drawn && published) && !stageFailed && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
-      <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published)}
-        placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} tone="dark" zIndex={11} copyTo={copyTo} />
+      <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && askShown}
+        placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} at={phone && !curPresentation.isEmbedded ? { right: 8, bottom: 84 } : null}
+        tone="dark" zIndex={11} copyTo={copyTo} one={phone} />
       <BasePresent
         ref={refMethods}
         containerRef={containerRef}

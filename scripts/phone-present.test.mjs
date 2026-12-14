@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
-import { PHONE_BAR, phoneBarSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
+import { PHONE_BAR, PHONE_TAP, phoneBarSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
 import { cutByScreen, fitFrame } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
 import { isPhoneScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { litWithGround } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
@@ -133,7 +133,14 @@ test('the bar\'s phone rules: below 600px, spread last on BasePresent\'s bar, wh
   assert.equal(rules['& .MuiIconButton-root'].padding, '4px')
   assert.equal(phoneBarSx(null)[PHONE_BAR].borderRadius, undefined, 'a plain bar keeps its own corners')
   const base = app('imports/ui/components/presentations/BasePresent.jsx')
-  assert.match(base, /\.\.\.phoneBarSx\(chrome\),\n\s+\}\}\n\s+>/, 'the phone rules come last in the bar\'s sx')
+  assert.match(base, /\.\.\.phoneBarSx\(chrome, \{ roomy \}\),\n\s+\}\}\n\s+>/, 'the phone rules come last in the bar\'s sx')
+  assert.match(base, /const roomy = !renderCustomControls\n/, 'the published player\'s own bar (no presenter tools) is the roomy one')
+  // the published player's bar: Play and the icons 48px each way on a phone, no hidden target needed
+  const roomy = phoneBarSx(null, { roomy: true })[PHONE_BAR]
+  assert.equal(roomy['& .MuiIconButton-root'].width, '48px')
+  assert.equal(roomy['& .MuiIconButton-root'].height, '48px')
+  assert.equal(roomy['& .sb-presentation-play'].width, '48px')
+  assert.equal(phoneBarSx(null, { roomy: true })[PHONE_TAP], undefined, 'no 44px stand-in: the buttons are big enough')
   assert.match(base, /className="sb-presentation-play"/)
   assert.match(base, /<Box className="sb-presentation-nav" sx=\{\{ display: 'flex', gap: 1 \}\}>/)
   assert.match(base, /<Tooltip title="Presentation steps">\n\s+<Box\n\s+className="sb-presentation-steps"/)
