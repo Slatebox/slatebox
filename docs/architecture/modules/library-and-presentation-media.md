@@ -17,10 +17,11 @@ flowchart LR
     ga_hduaxg3xdsfs["Resource cards<br>UI components for resource display"]
     ga_zbpxkvn23ssx["Chat intents<br>Intents for interactive chat actions"]
   end
+  ga_hduaxg3xdsfs -->|"uses"| ga_excco7z4jfvw
   ga_hduaxg3xdsfs -->|"uses"| ga_zbpxkvn23ssx
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 408fe48.
 
 Library and presentation media: Manages templates, media packages, slide decks, infographics, and content imports or exports. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

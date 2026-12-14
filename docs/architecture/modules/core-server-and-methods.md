@@ -13,41 +13,40 @@ Meteor server boot routines, core business logic methods, and primary server act
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_3zxk6vts7r4q["Shapes<br>Shape library and search services"]
-    ga_65yqnd6r36cv["Server<br>Base server functions and billing routes"]
-    ga_ask36gfqnjf3["Feedback<br>User feedback intake and relaying"]
-    ga_djsavcbrnuw3["+32 more folders"]
-    ga_johgkfms55ny["Start<br>Startup processes for core server components"]
-    ga_kr3h3fjijlqt["Education<br>Educational domain verifications and mailing"]
-    ga_la6mwzx64jqz["Walkthroughs<br>Processing walkthroughs and audio…"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared core utilities and helper functions"]
-    ga_n52f2xmds7j4["Admin<br>Admin dashboards and subscription management"]
-    ga_pqy6vqx2q5ps("Self-host setup<br>Setup routines for self-hosted instances")
-    ga_yciwpmsgod5l[/"Methods<br>Business logic and integration methods"/]
-    ga_yzzmkkfehe3i["Actions<br>Server actions and API endpoint handlers"]
+    ga_2tthyuyv5v5w("SEO<br>Indexing, library crawls and marketing…")
+    ga_3zxk6vts7r4q["Shapes<br>Shape library, generation, icons and search"]
+    ga_65yqnd6r36cv["Core server logic<br>Auth, billing, admin hooks and routes"]
+    ga_djsavcbrnuw3["+35 more folders"]
+    ga_ftfk23lupnrw("First load<br>Canvas shell and after-paint bundle")
+    ga_hd7f5svoyckn["Growth<br>Adoption, funnels, signups and growth events"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared utilities, prompts and signing…"]
+    ga_ohcxs42cvpdi("Indexes<br>Ensures indexes and sweeps on startup")
+    ga_pqy6vqx2q5ps("Self-host setup<br>Self-hosting guards, core and state")
+    ga_xezkghfutgyk["Teams<br>Memberships and slate team collaboration"]
+    ga_yciwpmsgod5l[/"Business logic methods<br>Core business logic method handlers"/]
+    ga_yzzmkkfehe3i["Primary server actions<br>Server actions, API routes and exports"]
   end
-  ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
   ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
   ga_djsavcbrnuw3 -->|"uses"| ga_mukiwp2qtj4t
-  ga_n52f2xmds7j4 -->|"reads and writes"| ga_65yqnd6r36cv
   ga_yciwpmsgod5l <-->|"uses / calls"| ga_djsavcbrnuw3
   ga_yciwpmsgod5l -->|"uses"| ga_mukiwp2qtj4t
+  ga_yciwpmsgod5l -->|"reads and writes"| ga_xezkghfutgyk
   ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
   ga_yzzmkkfehe3i -->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i -->|"calls / reads and writes"| ga_yciwpmsgod5l
 
-  ga_3zxk6vts7r4q ~~~ ga_ask36gfqnjf3
-  ga_johgkfms55ny ~~~ ga_kr3h3fjijlqt
-  ga_la6mwzx64jqz ~~~ ga_pqy6vqx2q5ps
+  ga_2tthyuyv5v5w ~~~ ga_3zxk6vts7r4q
+  ga_ftfk23lupnrw ~~~ ga_hd7f5svoyckn
+  ga_ohcxs42cvpdi ~~~ ga_pqy6vqx2q5ps
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 408fe48.
 
 Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-32 smaller folders are shown together as one box.
+35 smaller folders are shown together as one box.
 
 Not drawn: more imports between these folders.
 

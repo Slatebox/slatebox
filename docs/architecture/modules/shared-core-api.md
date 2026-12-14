@@ -14,21 +14,22 @@ Common data structures for element styling, visual templates, canvas slates, and
 flowchart LR
   subgraph ga_wirjqxm3yp4d["Shared core API"]
     ga_3b3c352hunsm["+5 more folders"]
-    ga_3fwwhmsioep6["Shared code<br>Common data and agent services"]
-    ga_7h4fjqhj3iar["Presentation interface<br>Presentation components and infographic…"]
-    ga_aqk2cblek6h7("Library slates<br>Slate templates for planning and meetings")
-    ga_dhbastihobjn["Vendor icons<br>Service and vendor icon management assets"]
-    ga_eni2ufey5367[/"Architecture<br>Architecture elements and branding…"/]
-    ga_jkze4jqa2tpw("Rooms<br>Interactive space layouts and activities")
-    ga_p3tuoeendql6("Diagram export<br>Export utilities for multiple diagram…")
-    ga_w56pne4ogvvz("Markdown<br>Board and outline Markdown generation")
-    ga_ydbwukr2ig6h["Billing<br>Payment routing and top-up operations"]
-    ga_z2f4hzr6m5x5["Security<br>Security configuration models and access…"]
-    ga_zh52536vlupn("Library decks<br>Templates and frameworks for presentation…")
+    ga_3fwwhmsioep6["Shared core data<br>Shared agent and agent collections"]
+    ga_7h4fjqhj3iar["Presentation view layers<br>Presentation art composition and export"]
+    ga_aqk2cblek6h7("Library slates<br>Canvas slate templates for meetings")
+    ga_dhbastihobjn["Vendor icons<br>Vendor icons legends and services"]
+    ga_eni2ufey5367[/"Architecture<br>Architecture element styling and evidence"/]
+    ga_jkze4jqa2tpw("Rooms<br>Room activity layout and limits")
+    ga_p3tuoeendql6("Diagram export<br>Export diagrams to drawing formats")
+    ga_w56pne4ogvvz("Markdown<br>Board and outline markdown rendering")
+    ga_ydbwukr2ig6h["Billing<br>Payment routes and top-ups"]
+    ga_z2f4hzr6m5x5["Security<br>Security model sources and views"]
+    ga_zh52536vlupn("Library decks<br>Library deck templates and kits")
   end
   ga_3fwwhmsioep6 -->|"uses"| ga_3b3c352hunsm
   ga_3fwwhmsioep6 -->|"uses"| ga_dhbastihobjn
   ga_3fwwhmsioep6 -->|"calls"| ga_eni2ufey5367
+  ga_7h4fjqhj3iar -->|"reads and writes"| ga_3fwwhmsioep6
   ga_7h4fjqhj3iar -->|"uses"| ga_jkze4jqa2tpw
   ga_aqk2cblek6h7 -->|"calls"| ga_eni2ufey5367
   ga_jkze4jqa2tpw -->|"reads and writes"| ga_3fwwhmsioep6
@@ -37,7 +38,7 @@ flowchart LR
   ga_zh52536vlupn -->|"calls"| ga_eni2ufey5367
 ```
 
-As of Slatebox/slatebox @ df0c936.
+As of Slatebox/slatebox @ 408fe48.
 
 Shared core API: Common data structures for element styling, visual templates, canvas slates, and presentation view layers. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
