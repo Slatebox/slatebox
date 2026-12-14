@@ -13,8 +13,20 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-14
+
+### Highlights
+
 - New installs get Slatebox 2.37.0 (`ghcr.io/slatebox/slatebox@sha256:7159fa23…`, built and signed by GitHub from the
   v2.37.0 tag), in place of 2.31.0. Its settings and commands are the same.
+
+### Changed
+
+- Runs slatebox-mcp [0.23.3](https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp%400.23.3) (was 0.23.2).
+
+### Fixed
+
+- **slatebox:** install the signed 2.37.0 image ([5324adee](https://github.com/Slatebox/slatebox/commit/5324adee2999055a99ef3011a5f6dae40531baaf))
 
 ## [0.7.3] - 2026-12-13
 
@@ -461,7 +473,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.4...HEAD
+[0.7.4]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.3...slatebox%400.7.4
 [0.7.3]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.2...slatebox%400.7.3
 [0.7.2]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.1...slatebox%400.7.2
 [0.7.1]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.0...slatebox%400.7.1
