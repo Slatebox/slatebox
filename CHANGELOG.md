@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.37.0] - 2026-12-14
+
+### Highlights
+
 Courses respond sooner. The first stop is drawn before anything else, the boards behind it load in small pieces so
 the page stays responsive while you read, and course pages skip tools a course never uses. Moving from the first
 screen into the full player no longer shifts the words or the card, and the first screen has a Close button that
@@ -33,6 +37,23 @@ link, and the guest sign-up ask sits in a band under the bar instead of over the
 Building a course is clearer. The builder's advice always teaches before it asks, a refusal names the screen by its
 title, the publish area shows why a course is waiting and what to do next, quotes end at whole words, and a
 disclaimer is suggested only when the topic needs one. Signed-in members also find My slates in the account menu.
+
+### Changed
+
+- **course:** the course player's first stop in tasks of a few dozen ms; the course slate read ahead, in pieces ([0a2c1900](https://github.com/Slatebox/slatebox/commit/0a2c1900247f42b6a9a50163990b24397f83a333))
+
+### Fixed
+
+- **course:** a move whose boards are still drawing is the current one at once ([0f282a10](https://github.com/Slatebox/slatebox/commit/0f282a102cebffd9bc4f808f295782423e910437))
+- **courses:** builder advice puts a guess right after its lesson, never before ([00832467](https://github.com/Slatebox/slatebox/commit/00832467a47cd0cbdc8840c73dfe685089c8e663))
+- **courses:** the guest's ask and the quick-run finish line cover nothing ([17450f62](https://github.com/Slatebox/slatebox/commit/17450f62750a58bf37c0e55736bb266ed61ac44a))
+- **courses:** the builder passes on a finding that reports a guess before its lesson ([62cf57cf](https://github.com/Slatebox/slatebox/commit/62cf57cf1d339a701cf1180561c903b2e806122d))
+- **course-shell:** a still hand-off to the player, and the player's Close ([a640f671](https://github.com/Slatebox/slatebox/commit/a640f671c8ebc63dda96223a847fd4622a46f100))
+- **course-player:** every badge check question holds Next until it is answered ([613ae959](https://github.com/Slatebox/slatebox/commit/613ae959ac18880cb7e038a7f648e065c919ac2b))
+- **course-player:** the address names the stop as the move to it starts ([b0b3a6e8](https://github.com/Slatebox/slatebox/commit/b0b3a6e804e453cf9e0cf1fab5b4a3757582e886))
+- **account-menu:** My slates for a member, wherever they land ([dddd0b31](https://github.com/Slatebox/slatebox/commit/dddd0b31af7d39ac181d7bfcb660da4dd2e7855c))
+- **course-builder:** plain refusals, a reason where Publish would be, whole-word quotes, disclaimers only where the topic needs one ([36fc27b4](https://github.com/Slatebox/slatebox/commit/36fc27b4e1730c0bb4959c8f385a92c87c081f6a))
+- **course-player:** name the stop as Next is pressed, before its boards are drawn ([967de1d4](https://github.com/Slatebox/slatebox/commit/967de1d47c774828bbc9dde835ef203bce48ae45))
 
 ## [2.36.0] - 2026-12-14
 
@@ -3891,7 +3912,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.36.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.37.0...HEAD
+[2.37.0]: https://github.com/Slatebox/slatebox/compare/v2.36.0...v2.37.0
 [2.36.0]: https://github.com/Slatebox/slatebox/compare/v2.35.0...v2.36.0
 [2.35.0]: https://github.com/Slatebox/slatebox/compare/v2.34.0...v2.35.0
 [2.34.0]: https://github.com/Slatebox/slatebox/compare/v2.33.0...v2.34.0
