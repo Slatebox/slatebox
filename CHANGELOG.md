@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.44.0] - 2026-12-14
+
+### Highlights
+
 A shared slate opens faster on a phone. The server's own page now shows the "Slates open in view mode here." notice right
 away, and an unlisted slate's page shows its name while the app loads (never its notes). The camera frames the slate
 before it is drawn, and a library item's page replaces the server's page in place, so nothing jumps. A new database index
@@ -29,6 +33,18 @@ SVG exports and icon cleanup use a newer selector parser (css-what 8.1). The old
 crashed on a deeply nested selector; the new one turns that input away. The n8n node gains a check that its built files
 load with only n8n's own dependencies, and its README explains the security alerts that stay open until n8n updates the
 versions it pins.
+
+### Changed
+
+- **indexes:** slateAccess { slateId } for the unlisted slate page's link lookup ([c31b1dad](https://github.com/Slatebox/slatebox/commit/c31b1dad922167e2307cfa76a8997f9118b06749))
+
+### Fixed
+
+- **deps:** css-what 8.1 in web/app (Dependabot #201-#203); n8n alerts documented ([e79a733a](https://github.com/Slatebox/slatebox/commit/e79a733a89ed344f33b7b22b14b4911f8ad82829))
+- **canvas:** a slate's link on a phone keeps the server's paint as its LCP ([3179ff0e](https://github.com/Slatebox/slatebox/commit/3179ff0e90b42ff5e2d10221ec35d15e52e222e4))
+- **library:** an item's page comes in place over the server's page (CLS 0.02 on a phone) ([8a1cf694](https://github.com/Slatebox/slatebox/commit/8a1cf6941f9c3fda02bec3d7d94d5c01e593c92e))
+- **budget:** a slate's page is held to the canvas's own TBT budget (600 ms) ([34ecd9ff](https://github.com/Slatebox/slatebox/commit/34ecd9ff7069d429895dc5e17037f52dd0d3754c))
+- **library:** a deck's or course's page sets the server page's title while it loads too ([6bcfbe29](https://github.com/Slatebox/slatebox/commit/6bcfbe29df5cb8a48fd10622af49edbce14f182b))
 
 ## [2.43.0] - 2026-12-14
 
@@ -4107,7 +4123,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.43.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.44.0...HEAD
+[2.44.0]: https://github.com/Slatebox/slatebox/compare/v2.43.0...v2.44.0
 [2.43.0]: https://github.com/Slatebox/slatebox/compare/v2.42.0...v2.43.0
 [2.42.0]: https://github.com/Slatebox/slatebox/compare/v2.41.1...v2.42.0
 [2.41.1]: https://github.com/Slatebox/slatebox/compare/v2.41.0...v2.41.1
