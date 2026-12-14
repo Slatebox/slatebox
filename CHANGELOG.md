@@ -20,11 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-- **Slates your agent made are easy to share.** After an agent makes or edits a slate, it offers once to invite your
-  team (or points you to Share). On the slate, "Made by <agent> for you" stays until you share it or put it away, with
-  a big Copy edit link button and a small cheer when the link is copied. When someone joins, you see "<name> joined your
-  slate" in your notifications. New agent connections offer "Invite people to slates I own" on the consent page,
-  ticked, and you can untick it; each new link still waits for your yes.
+Slates your agent made are easy to share. After an agent makes or changes a slate, it offers once to invite your team,
+or points you to Share. On the slate, "Made by <agent> for you" stays until you share it or put it away, with a big Copy
+edit link button and a small cheer when the link is copied. When someone joins, you see "<name> joined your slate" in
+your notifications. New agent connections ask for "Invite people to slates I own" on the consent page. The box is
+ticked and you can untick it, and each new invite link still waits for your yes.
+
+When you open your own slate on a phone in view mode, Ask Slatebox no longer tells you to ask the slate's owner to pause
+an agent. It tells you to tap Edit, then Pause all agents. Visits from crawlers no longer count as views of a Living
+architecture slate.
 
 ## [2.41.1] - 2026-12-14
 
