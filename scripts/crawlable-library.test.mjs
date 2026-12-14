@@ -156,14 +156,15 @@ test('the page is what a person reads while the app loads: over the splash, gone
   assert.ok(body.includes('<noscript><style>#sb-boot{display:none}#sb-ssr{position:static;overflow:visible}</style></noscript>'))
   // the title is drawn at least as large as the course hero's (heroTitleLook: 32px on a phone, up to 58px)
   assert.match(body, /#sb-ssr h1\{font-size:clamp\(32px,6vw,58px\);font-weight:800/)
-  // it follows #react-target and the splash in the body (Meteor writes the dynamic body after the static one)
+  // it opens the body, before #react-target and the splash (library item LCP 2026-12-14: server/first-load/page-lead.mjs),
+  // so the first frame painted is its words, never the splash alone
   const main = read('web/app/client/main.html')
   assert.ok(main.indexOf('<div id="react-target"></div>') < main.indexOf('<div id="sb-boot"'))
   assert.match(main, /#sb-boot \{ position: fixed; inset: 0; z-index: 1;/)
-  // the server appends it to the body (after the static body), never into #react-target (React would meet foreign nodes),
-  // with the dark-mode line after it (never inside the <main>: its words are escaped text only)
+  // the server puts it at the start of the body, never into #react-target (React would meet foreign nodes), with the
+  // dark-mode line after it (never inside the <main>: its words are escaped text only)
   const startup = read('web/app/server/startup.js')
-  assert.match(startup, /sink\.appendToBody\(main \+ SSR_SCRIPT\)/)
+  assert.match(startup, /if \(main\) leadBody\(sink, main \+ SSR_SCRIPT\)/)
   assert.doesNotMatch(startup, /renderIntoElementById/)
   assert.match(SSR_SCRIPT, /^<script>\(function\(\)\{try\{var el=document\.getElementById\("sb-ssr"\);/)
   assert.match(SSR_SCRIPT, /localStorage\.getItem\("mui-mode"\)==="dark"/)

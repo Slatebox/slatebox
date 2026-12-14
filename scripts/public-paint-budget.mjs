@@ -21,6 +21,10 @@
 // large paint. The question's script is now run here for the addresses a first visit arrives with (SHOWN_FOR), on the
 // page as served, and the page fails when one of them keeps the question hidden.
 //
+// 2026-12-14 (library item LCP): /library/rag-vs-fine-tuning read 0.93 s or 1.60 s run to run. The splash's line painted in
+// one frame and the page's words in the next; Lighthouse puts a text LCP that misses the first paint's frame on a slower
+// path. The library's pages and /courses must now open the body (server/first-load/page-lead.mjs).
+//
 // 2026-12-14 (canvas phone LCP): a slate's link on a phone read LCP 11.2 s (PROD, 60-note unlisted slate): the app's
 // "Slates open in view mode here." box, drawn after the whole app, was larger than anything the shell had painted. A
 // slate's shell (#sb-canvas) must carry that box (hidden until its script finds a phone), and SLATEBOX_PAINT_SLATE (a
@@ -120,7 +124,11 @@ export function firstPaintOf(html) {
   const head = text.slice(0, Math.max(0, text.indexOf('</head>')))
   const titleFacePreloaded = Boolean(titleFace) && [...head.matchAll(/<link\b[^>]*>/gi)].some(({ 0: tag }) =>
     (attr(tag, 'rel') || '').toLowerCase() === 'preload' && (attr(tag, 'as') || '').toLowerCase() === 'font' && attr(tag, 'href') === titleFace && hasAttr(tag, 'crossorigin'))
-  return { page: id, lcpInHtml, coversSplash, blocking, titleFace, titleFacePreloaded, htmlBeforeLcp: before }
+  // the library's pages and /courses (#sb-ssr) open the body: nothing of the static body (the boot splash and its inline
+  // script, which waits for the stylesheets) goes before them, so no frame paints the splash alone first
+  const bodyAt = text.search(/<body[\s>]/i)
+  const leadsBody = bodyAt >= 0 && mainAt > bodyAt && !/id="sb-boot"|<script\b/i.test(text.slice(bodyAt, mainAt))
+  return { page: id, lcpInHtml, coversSplash, leadsBody, blocking, titleFace, titleFacePreloaded, htmlBeforeLcp: before }
 }
 
 // The addresses a fresh visitor reaches /new or /start with that open the plain start page (creationRoute 'first'), so
@@ -171,6 +179,7 @@ export function paintBudget(html, sizes = {}, { path = '' } = {}) {
   if (paint.page === 'sb-canvas' && !/<div class="sb-canvas-notice" hidden>(<p>[^<]+<\/p>)+<\/div>/.test(paint.htmlBeforeLcp)) {
     problems.push('the slate\'s shell has no phone view-mode box (#sb-canvas .sb-canvas-notice), so on a phone the app\'s box, drawn after the whole app, can be the largest paint')
   }
+  if (paint.page === 'sb-ssr' && !paint.leadsBody) problems.push('the page\'s words come after the boot splash or a script in the body, so a frame can paint the splash alone and the words a frame later, which Lighthouse counts on its slow LCP path (server/first-load/page-lead.mjs)')
   if (!paint.coversSplash) problems.push('the page\'s words sit under the boot splash, or go before the app has drawn the page')
   if (paint.blocking.length > PAINT_BUDGET.blockingRequests) problems.push(`${paint.blocking.length} requests block the first paint (budget ${PAINT_BUDGET.blockingRequests}): ${paint.blocking.join(', ')}`)
   if (htmlBytesBr > PAINT_BUDGET.htmlBytesBr) problems.push(`${htmlBytesBr} B (brotli) of HTML before the page's words end (budget ${PAINT_BUDGET.htmlBytesBr})`)
