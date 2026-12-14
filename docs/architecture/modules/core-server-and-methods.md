@@ -13,18 +13,18 @@ Meteor server boot routines, core business logic methods, and primary server act
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2tthyuyv5v5w("SEO<br>Indexing, library crawls and marketing…")
-    ga_3zxk6vts7r4q["Shapes<br>Shape library, generation, icons and search"]
-    ga_65yqnd6r36cv["Core server logic<br>Auth, billing, admin hooks and routes"]
+    ga_2tthyuyv5v5w("SEO<br>Crawling, redirects, noindex, gallery SEO")
+    ga_3zxk6vts7r4q["Shapes<br>Shape search, library, generation service"]
+    ga_65yqnd6r36cv["Core server routines<br>API tokens, billing, hooks, routing"]
     ga_djsavcbrnuw3["+35 more folders"]
-    ga_ftfk23lupnrw("First load<br>Canvas shell and after-paint bundle")
-    ga_hd7f5svoyckn["Growth<br>Adoption, funnels, signups and growth events"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared utilities, prompts and signing…"]
-    ga_ohcxs42cvpdi("Indexes<br>Ensures indexes and sweeps on startup")
-    ga_pqy6vqx2q5ps("Self-host setup<br>Self-hosting guards, core and state")
-    ga_xezkghfutgyk["Teams<br>Memberships and slate team collaboration"]
-    ga_yciwpmsgod5l[/"Business logic methods<br>Core business logic method handlers"/]
-    ga_yzzmkkfehe3i["Primary server actions<br>Server actions, API routes and exports"]
+    ga_e7i5en7penlr["Presence<br>Agent presence, join notices, publication"]
+    ga_ftfk23lupnrw("First load<br>Initial bundle, canvas, course shells")
+    ga_hd7f5svoyckn["Growth<br>Growth funnels, adoption, signup tracking"]
+    ga_mukiwp2qtj4t["Shared code<br>Accounts, signing, CDN, sanitizing helpers"]
+    ga_ohcxs42cvpdi("Database indexes<br>Database index definitions and setup")
+    ga_xezkghfutgyk["Teams<br>Team memberships, creation, live slates"]
+    ga_yciwpmsgod5l[/"Core business methods<br>Business, canvas, auth method…"/]
+    ga_yzzmkkfehe3i["Primary server actions<br>Account, agent, agent server actions"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
   ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
@@ -38,8 +38,8 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"calls / reads and writes"| ga_yciwpmsgod5l
 
   ga_2tthyuyv5v5w ~~~ ga_3zxk6vts7r4q
-  ga_ftfk23lupnrw ~~~ ga_hd7f5svoyckn
-  ga_ohcxs42cvpdi ~~~ ga_pqy6vqx2q5ps
+  ga_e7i5en7penlr ~~~ ga_ftfk23lupnrw
+  ga_hd7f5svoyckn ~~~ ga_ohcxs42cvpdi
 ```
 
 As of Slatebox/slatebox @ 408fe48.
