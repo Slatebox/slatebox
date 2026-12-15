@@ -49,7 +49,7 @@ test('first start: one command, one port, healthy when a slate can be opened', a
   assert.match(log, /Secrets: +created for this new installation/)
 
   // MongoDB runs with room for a file per collection and index: its soft open-files limit is raised
-  // from Docker's default 1024 to 64000, or to the hard limit when that is lower (slatebox-init).
+  // from the 1024 many hosts start a container with to 64000, or to the hard limit when that is lower (slatebox-init).
   const limits = await ok(['exec', box.id, 'sh', '-c',
     'for p in /proc/[0-9]*; do if tr "\\0" " " < $p/cmdline 2>/dev/null | grep -q "^mongod "; then grep "Max open files" $p/limits; ulimit -Hn; fi; done'])
   const [, soft, hard] = /Max open files\s+(\S+)\s+(\S+)/.exec(limits) || []

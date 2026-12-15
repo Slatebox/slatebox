@@ -23,9 +23,9 @@ services:
   mongo:
     image: mongo:8.0.17
     restart: unless-stopped
-    # MongoDB keeps a file open for every collection and index (about 900 here). Docker's default
-    # soft limit is 1024, so mongod ran out, aborted and restarted within a minute. 64000 is
-    # MongoDB's recommended open-files and processes limit (its production notes).
+    # MongoDB keeps a file open for every collection and index (about 900 here). Many Docker hosts
+    # start a container with only 1024 open files, so mongod ran out, aborted and restarted within
+    # a minute. 64000 is MongoDB's recommended open-files and processes limit (its production notes).
     ulimits:
       nofile:
         soft: 64000
