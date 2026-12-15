@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+Library pages hold still while they load on a phone. The words that arrive with the page are drawn once and stay
+put: they no longer jump when the typeface arrives. On an item page, the picture keeps its size once
+it is drawn, and long example phrases wrap inside the page instead of pushing it wider.
+
 ## [2.47.0] - 2026-12-15
 
 ### Highlights
