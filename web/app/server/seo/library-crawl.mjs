@@ -254,11 +254,16 @@ export const OUTLINE_FIELDS = Object.freeze({
 // app's shell or a loading skeleton never replaces words already on screen. Its title is set as large as the app's own
 // (heroTitleLook's top size, never narrower), so the app drawing the same title is no new largest paint. With scripts
 // off the splash steps aside and it reads as an ordinary page.
+/** The lead's size (the item's summary): a fifth larger than the app's own 16 px line of it (see SSR_STYLE). */
+export const SSR_LEAD_PX = 20
 export const SSR_STYLE = '<style>#sb-ssr{position:fixed;inset:0;z-index:2;overflow:auto;box-sizing:border-box;padding:32px 24px 64px;background:#f8f7ef;font:16px/1.55 Manrope,system-ui,sans-serif;color:#1d2b24}'
   + '#sb-ssr.sb-dark{background:#17251f;color:#e7efe7}#sb-ssr .sb-ssr-col{max-width:46rem;margin:0 auto}'
   + '#sb-ssr h1{font-size:clamp(32px,6vw,58px);font-weight:800;line-height:1.02;letter-spacing:-.025em;margin:.2em 0 .45em}'
   + '#sb-ssr .sb-ssr-kind{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:#53685b}#sb-ssr.sb-dark .sb-ssr-kind{color:#bdcdbd}'
-  + '#sb-ssr .sb-ssr-lead{font-size:18px}#sb-ssr a{color:inherit}'
+  // the lead is the item's summary, which the app's page sets again in a 16 px line (LibraryItem.jsx, body1): set at
+  // SSR_LEAD_PX it stays the larger paint of the same words, in any face (PROD /library/reorg-sandbox, 2026-12-14: at
+  // 18 px in the fallback face the app's two Manrope lines, 15732 px², came out larger and became the LCP at 1.3 s)
+  + `#sb-ssr .sb-ssr-lead{font-size:${SSR_LEAD_PX}px}#sb-ssr a{color:inherit}`
   + '#sb-ssr a.sb-ssr-open{display:inline-block;margin:12px 0;padding:10px 18px;border-radius:8px;background:#223e32;color:#fff;text-decoration:none}'
   + '#sb-ssr a.sb-ssr-more{display:inline-block;margin:12px 0 12px 8px;padding:8px 16px;border-radius:8px;border:2px solid #223e32;text-decoration:none}'
   + '#sb-ssr.sb-dark a.sb-ssr-more{border-color:#bdcdbd}'
