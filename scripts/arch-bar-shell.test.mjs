@@ -1,0 +1,184 @@
+// A Living architecture slate's viewer bar, painted by the server and kept by the app (app-drawn LCP, 2026-12-14).
+// PROD /canvas/4a3f28d306 read Lighthouse mobile LCP 9.5-11 s: the app's bar ("Architecture of Slatebox/slatebox, kept
+// live by Slatebox", 9381 px²) painted after the whole app, larger than the shell's name (8811 px²). The server now
+// paints the signed-out bar from the HTML (server/first-load/arch-bar-shell.mjs) and the app keeps it on screen instead
+// of drawing its own (imports/api/client/arch-bar-hand-off.mjs), so the words are painted once, in the first frame.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { ARCH_BAR_ID, ARCH_BAR_RECIPE, archBarShellHtml } from '../web/app/server/first-load/arch-bar-shell.mjs'
+import { ARCH_BAR_ID as CLIENT_BAR_ID, dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../web/app/imports/api/client/arch-bar-hand-off.mjs'
+import { plainShellTitle, canvasShellTitle, CANVAS_SHELL_WORDS } from '../web/app/server/first-load/canvas-shell.mjs'
+import { viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
+import { recipeInstallPath } from '../web/app/imports/api/common/login-return.mjs'
+import { SERVER_PAGES, SERVER_PARTS } from './boot-tbt-budget.mjs'
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+test('the server paints the bar a visitor who is not signed in sees: the same words and links as the app', () => {
+  const html = archBarShellHtml({ shareId: '4a3f28d306', repo: 'Slatebox/slatebox' })
+  const words = viewerBarWords({ repo: 'Slatebox/slatebox', signedOut: true })
+  assert.equal(ARCH_BAR_ID, CLIENT_BAR_ID)
+  assert.match(html, new RegExp(`<div id="${ARCH_BAR_ID}" role="region" aria-label="About this architecture" data-arch-viewer-bar="" data-share="4a3f28d306" hidden>`))
+  assert.ok(html.includes(`<p>${words.lead}</p>`), 'the lead')
+  assert.ok(html.includes(`<a href="${recipeInstallPath(ARCH_BAR_RECIPE)}" data-arch-make="">${words.make}</a>`), 'make one')
+  assert.ok(html.includes(`<a href="/signup" data-arch-try="">${words.try}</a>`), 'try')
+  assert.match(html, /<button type="button" aria-label="Close" data-arch-close="">/)
+  // never a team's name nor a join offer (the server does not know who is reading)
+  assert.doesNotMatch(html, /join/i)
+  // the repository is escaped; no slate id, no bar
+  assert.ok(archBarShellHtml({ shareId: 'a1', repo: 'x/<b>' }).includes('Architecture of x/&lt;b&gt;, kept live by Slatebox'))
+  assert.equal(archBarShellHtml({ shareId: 'bad id', repo: 'a/b' }), '')
+  assert.equal(archBarShellHtml({}), '')
+})
+
+test('the server\'s bar sits where the app draws it, in the app\'s sizes (ArchitectureViewerBar.jsx, muiThemes.js)', () => {
+  const html = archBarShellHtml({ shareId: 'a1', repo: 'a/b' })
+  const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
+  const theme = read('web/app/imports/ui/common/muiThemes.js')
+  assert.match(bar, /position: 'fixed', left: '50%', transform: 'translateX\(-50%\)', bottom: \{ xs: 72, sm: 16 \}, zIndex: 5,/)
+  assert.match(bar, /maxWidth: 'calc\(100vw - 24px\)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1,/)
+  assert.match(bar, /px: 1\.5, py: 0\.75, borderRadius: 3,/)
+  assert.match(bar, /<Typography variant="body2" sx=\{\{ fontWeight: 600 \}\}>\{words\.lead\}<\/Typography>/)
+  assert.match(theme, /shape: \{ borderRadius: 10 \}/)
+  assert.match(theme, /fontSize: 14,/)
+  assert.match(html, /#sb-arch-bar\{position:fixed;left:50%;transform:translateX\(-50%\);bottom:72px;z-index:5;max-width:calc\(100vw - 24px\);/)
+  assert.match(html, /display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 12px;border-radius:30px;/)
+  assert.match(html, /@media \(min-width:600px\)\{#sb-arch-bar\{bottom:16px\}\}/)
+  // body2: 14 px, line-height 1.43, semibold; in Manrope (the shell's own face of it)
+  assert.match(html, /font:14px\/1\.43 sb-canvas-title,Manrope,system-ui,sans-serif/)
+  assert.match(html, /#sb-arch-bar p\{margin:0;font-weight:600\}/)
+  // hidden until its script runs; never hidden by the shell's hand-off (it is outside #sb-canvas)
+  assert.match(html, /#sb-arch-bar\[hidden\]\{display:none\}/)
+  assert.doesNotMatch(html, /sb-drawn/)
+})
+
+function runScript(html, { token = null, dark = false, search = '', framed = false } = {}) {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1]
+  const classes = new Set()
+  const bar = { hidden: true, classList: { add: (c) => classes.add(c) } }
+  const document = { getElementById: (id) => (id === ARCH_BAR_ID ? bar : null) }
+  const localStorage = { getItem: (key) => (key === 'Meteor.loginToken' ? token : key === 'mui-mode' && dark ? 'dark' : null) }
+  const top = {}
+  const window = { top: framed ? top : null, self: null }
+  if (!framed) window.top = window
+  window.self = window
+  // eslint-disable-next-line no-new-func
+  new Function('document', 'window', 'location', 'localStorage', script)(document, window, { search }, localStorage)
+  return { shown: bar.hidden === false, dark: classes.has('sb-dark') }
+}
+
+test('its script shows it before the first paint to a visitor the app shows these words, and to nobody else', () => {
+  const html = archBarShellHtml({ shareId: 'a1', repo: 'a/b' })
+  assert.deepEqual(runScript(html), { shown: true, dark: false })
+  assert.deepEqual(runScript(html, { dark: true }), { shown: true, dark: true })
+  // someone signed in (the team's people, or someone who may ask to join): the app draws their bar
+  assert.equal(runScript(html, { token: 'tok' }).shown, false)
+  // an embed, in a frame or by its flag
+  assert.equal(runScript(html, { framed: true }).shown, false)
+  assert.equal(runScript(html, { search: '?isEmbedded=true' }).shown, false)
+  assert.equal(runScript(html, { search: '?ref=github-arch' }).shown, true)
+})
+
+function fakeBar({ share = 'a1', hidden = false } = {}) {
+  const attrs = new Map([['data-share', share]])
+  const listeners = {}
+  const control = (name) => ({
+    getAttribute: (key) => (key === 'href' ? ({ make: '/recipes/install/github-architecture', try: '/signup' })[name] : null),
+    addEventListener: (type, fn) => { listeners[name] = fn },
+    removeEventListener: (type, fn) => { if (listeners[name] === fn) delete listeners[name] },
+  })
+  const controls = { '[data-arch-make]': control('make'), '[data-arch-try]': control('try'), '[data-arch-close]': control('close') }
+  const bar = {
+    hidden,
+    removed: false,
+    getAttribute: (key) => attrs.get(key) ?? null,
+    setAttribute: (key, value) => attrs.set(key, value),
+    hasAttribute: (key) => attrs.has(key),
+    querySelector: (selector) => controls[selector] ?? null,
+    remove() { this.removed = true; doc.bar = null },
+    listeners,
+    controls,
+  }
+  const doc = { bar, getElementById: (id) => (id === CLIENT_BAR_ID ? doc.bar : null) }
+  return { bar, doc }
+}
+
+test('the app takes the server\'s bar for its own slate, shown; never a hidden one or another slate\'s', () => {
+  const { bar, doc } = fakeBar()
+  assert.equal(takeServerArchBar('a1', doc), bar)
+  assert.ok(bar.hasAttribute('data-adopted'))
+  assert.equal(takeServerArchBar('a2', fakeBar().doc), null, 'another slate')
+  assert.equal(takeServerArchBar('a1', fakeBar({ hidden: true }).doc), null, 'hidden (signed in, an embed)')
+  assert.equal(takeServerArchBar('a1', { getElementById: () => null }), null)
+  assert.equal(takeServerArchBar('', doc), null)
+  // leaving the first address drops one the app never took, and leaves the one it did
+  assert.equal(dropServerArchBar(doc, { unlessTaken: true }), false)
+  assert.equal(bar.removed, false)
+  const other = fakeBar()
+  assert.equal(dropServerArchBar(other.doc, { unlessTaken: true }), true)
+  assert.equal(other.bar.removed, true)
+})
+
+test('the server\'s bar holds while the answer says the same words: not answered yet, or a visitor not signed in', () => {
+  assert.equal(serverBarHolds(undefined), true, 'not answered yet')
+  assert.equal(serverBarHolds({ repo: 'a/b', team: null, join: null, member: false }, { signedOut: true }), true)
+  assert.equal(serverBarHolds({ repo: 'a/b', team: { id: 't', name: 'T' }, join: 'open', member: false }, { signedOut: false }), false, 'signed in: the app draws the join offer')
+  assert.equal(serverBarHolds({ repo: 'a/b', team: null, join: null, member: true }, { signedOut: false }), false, 'the team\'s own people: no bar')
+  assert.equal(serverBarHolds(null, { signedOut: true }), false, 'the slate does not open this way (any more)')
+})
+
+test('its controls go through the app: Make and Try by the router (counted), Close takes it away', () => {
+  const { bar } = fakeBar()
+  const went = []
+  const told = []
+  let closed = 0
+  const unwire = wireServerArchBar(bar, { go: (to) => went.push(to), tell: (step) => told.push(step), close: () => { closed += 1 } })
+  const click = (name, extra = {}) => {
+    let prevented = false
+    bar.listeners[name]({ button: 0, defaultPrevented: false, currentTarget: bar.controls[`[data-arch-${name}]`], preventDefault: () => { prevented = true }, ...extra })
+    return prevented
+  }
+  assert.equal(click('make'), true)
+  assert.equal(click('try'), true)
+  assert.deepEqual(went, ['/recipes/install/github-architecture', '/signup'])
+  assert.deepEqual(told, ['make', 'make'])
+  // a new tab is the browser's own
+  assert.equal(click('make', { metaKey: true }), false)
+  assert.equal(went.length, 2)
+  bar.listeners.close({})
+  assert.equal(closed, 1)
+  unwire()
+  assert.deepEqual(Object.keys(bar.listeners), [])
+})
+
+test('wiring: the slate\'s page carries the bar; the app keeps it and draws none of its own while it holds', () => {
+  const startup = read('web/app/server/startup.js')
+  // one read for the robots meta and the bar
+  assert.match(startup, /const archView = \(pathType === 'canvas' \|\| \(pathType === 'present' && !presentation\)\) && \/\^\[A-Za-z0-9_-\]\{1,80\}\$\/\.test\(slateId\)\n\s+\? await architectureViewOf\(slateId\)/)
+  assert.match(startup, /if \(archView && !archView\.indexable && \(\(pathType === 'canvas' && !shared\) \|\| pathType === 'present'\)\) \{\n\s+sink\.appendToHead\('<meta name="robots" content="noindex">'\)/)
+  // every architecture slate gets the shell (its name, the plain one for an unnamed slate) and the bar after it
+  assert.match(startup, /\|\| \(archView && plainShellTitle\(archView\.name\)\)\)/)
+  assert.match(startup, /sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board, settings: Meteor\.settings \}\) \+ \(archView \? archBarShellHtml\(\{ shareId: slateId, repo: archView\.repo \}\) : ''\)\)/)
+  assert.match(startup, /async function architectureViewOf\(shareId\) \{[\s\S]*?projectAccess\.slatePublicView\(slate\)[\s\S]*?return found \? \{ repo: found\.repo, indexable: Boolean\(found\.indexable\), name: slate\.options\?\.name \?\? '' \} : null/)
+  const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
+  assert.match(bar, /const \[server, setServer\] = useState\(\(\) => takeServerArchBar\(shareId\)\)/)
+  assert.match(bar, /if \(serverHolds \|\| !view \|\| closed \|\| view\.member\) return null/)
+  assert.match(bar, /const serverHolds = Boolean\(server\) && serverBarHolds\(accountKnown \? view : undefined, \{ signedOut \}\)/)
+  assert.match(bar, /const \[view, setView\] = useState\(undefined\)/)
+  const main = read('web/app/client/main.jsx')
+  assert.match(main, /function ServerPageHandOff\(\) \{[\s\S]*?useEffect\(\(\) => \{ if \(pathname !== first\.current\) dropServerArchBar\(document, \{ unlessTaken: true \}\) \}, \[pathname\]\)/)
+  // the runtime budget counts the bar as the server's paint (boot-tbt-budget.mjs)
+  assert.deepEqual([...SERVER_PARTS], ['sb-arch-bar'])
+  assert.ok(!SERVER_PAGES.includes('sb-arch-bar'))
+})
+
+test('an architecture slate\'s shell title: its own name, or the plain one', () => {
+  assert.equal(plainShellTitle('  How it  ships — slatebox '), 'How it ships — slatebox')
+  assert.equal(plainShellTitle('Untitled slate'), CANVAS_SHELL_WORDS.kind)
+  assert.equal(plainShellTitle(''), CANVAS_SHELL_WORDS.kind)
+  assert.equal(plainShellTitle(null), CANVAS_SHELL_WORDS.kind)
+  // the unlisted slate's rule is unchanged
+  assert.equal(canvasShellTitle({ options: { isUnlisted: true, name: 'Plan' } }, { openLink: true }), 'Plan')
+  assert.equal(canvasShellTitle({ options: { isUnlisted: true, name: 'Plan' } }, { openLink: false }), null)
+})

@@ -63,7 +63,7 @@ test('the shell names a public slate, escaped, over five empty note outlines, an
 })
 
 // The startup's shell: a public slate's name and first view; else an unlisted slate's name only (linkOnlyShellTitle).
-const SHELL_WIRING = /const shellTitle = pathType === 'canvas' && canvasShellId\(pathname\) === slateId\s*&& \(canvasShellTitle\(shared\) \|\| await linkOnlyShellTitle\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] unlisted', error\?\.message\); return null \}\)\)\s*if \(shellTitle\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = shared \? await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\) : null\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board, settings: Meteor\.settings \}\)\)/
+const SHELL_WIRING = /const shellTitle = pathType === 'canvas' && canvasShellId\(pathname\) === slateId\s*&& \(canvasShellTitle\(shared\) \|\| await linkOnlyShellTitle\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] unlisted', error\?\.message\); return null \}\)\s*\|\| \(archView && plainShellTitle\(archView\.name\)\)\)\s*if \(shellTitle\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = shared \? await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\) : null\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board, settings: Meteor\.settings \}\) \+ \(archView \? archBarShellHtml\(\{ shareId: slateId, repo: archView\.repo \}\) : ''\)\)/
 
 test('a public slate has one, under its name or a plain one; an unlisted one its name only; a private slate keeps the boot splash', () => {
   const slate = (options) => ({ options: { id: 's1', name: 'Launch plan', ...options } })
@@ -78,7 +78,7 @@ test('a public slate has one, under its name or a plain one; an unlisted one its
   assert.equal(canvasShellTitle(null), null)
   // the server appends it on the slate's own canvas address, from the public slate's read, else the unlisted one's
   const startup = read('server/startup.js')
-  assert.match(startup, /import \{ canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle \} from '\.\/first-load\/canvas-shell\.mjs'/)
+  assert.match(startup, /import \{ canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle \} from '\.\/first-load\/canvas-shell\.mjs'/)
   assert.match(startup, SHELL_WIRING)
   // sharedText is the public-slate query's: isPublic, never private, never unlisted
   assert.match(startup, /\{ shareId: slateId, 'options\.isPublic': true, 'options\.isPrivate': \{ \$ne: true \}, 'options\.isUnlisted': \{ \$ne: true \} \}/)

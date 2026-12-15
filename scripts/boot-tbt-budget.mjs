@@ -50,7 +50,12 @@ export const BOOT_PATHS = Object.freeze(['/', '/new', '/new?probe=1', '/courses'
 
 /** The server's own page in the HTML: the library's and /courses' (#sb-ssr), /new's question, a slate's shell. */
 export const SERVER_PAGES = Object.freeze(['sb-ssr', 'sb-new', 'sb-canvas'])
-const SERVER_SELECTOR = SERVER_PAGES.map((id) => `#${id}`).join(',')
+/**
+ * The server's paints outside its page that the app keeps on screen as its own: a Living architecture slate's viewer
+ * bar (server/first-load/arch-bar-shell.mjs, 2026-12-14), which stays after the shell has gone.
+ */
+export const SERVER_PARTS = Object.freeze(['sb-arch-bar'])
+const SERVER_SELECTOR = [...SERVER_PAGES, ...SERVER_PARTS].map((id) => `#${id}`).join(',')
 
 /** How a slate's page is arrived at: as a link opens it, and from a Google search result (its click id, srsltid). */
 export const CANVAS_TAGS = Object.freeze(['', '?srsltid=x'])

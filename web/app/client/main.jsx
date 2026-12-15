@@ -46,6 +46,7 @@ import '../imports/api/client/landing.mjs'
 import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
 import { handOffAfter, markPageDrawn } from '../imports/api/client/page-drawn.mjs'
+import { dropServerArchBar } from '../imports/api/client/arch-bar-hand-off.mjs'
 import { homeStart } from '../imports/api/client/first-load.mjs'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
@@ -135,12 +136,14 @@ function CreationEntry({ alias = false }) {
 
 // The server's own page (/library, an item's page, /courses: server/seo/library-crawl.mjs) stays on screen until the
 // app has drawn that page (each marks it, page-drawn.mjs). This is the safety net: leaving the first address hands
-// off at once, and nothing keeps it longer than 12 s.
+// off at once, and nothing keeps it longer than 12 s. Leaving the first address before the canvas took over a Living
+// architecture slate's bar (server/first-load/arch-bar-shell.mjs) takes that bar away too.
 function ServerPageHandOff() {
   const { pathname } = useLocation()
   const first = useRef(pathname)
   useEffect(() => handOffAfter(window), [])
   useEffect(() => { if (pathname !== first.current) markPageDrawn() }, [pathname])
+  useEffect(() => { if (pathname !== first.current) dropServerArchBar(document, { unlessTaken: true }) }, [pathname])
   return null
 }
 

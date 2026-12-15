@@ -1,0 +1,72 @@
+// The architecture viewer bar in the served HTML of a Living architecture slate's page (app-drawn LCP, 2026-12-14).
+// A slate the recipe opens to anyone with its link shows "Architecture of <repo>, kept live by Slatebox" in a bar at the
+// foot (ArchitectureViewerBar.jsx). The app drew it once the whole app, the canvas chunk and architecturePublic.view had
+// arrived, and on a phone its words were larger than anything the canvas shell had painted (the shell's name is a 24 px
+// line over a board framed small): Lighthouse mobile read LCP 9.5-11 s on PROD /canvas/4a3f28d306, the bar's paragraph
+// (9381 px²) over the shell's name (8811 px²).
+//
+// Now the server paints the same bar, in the same place, with the words a visitor who is not signed in sees
+// (viewerBarWords with signedOut), from the first frame. It sits outside the shell (#sb-canvas goes once the app has
+// drawn the slate), so it stays on screen, and the app takes it over instead of drawing its own
+// (imports/api/client/arch-bar-hand-off.mjs): its words are painted once, from the HTML, and nothing the app paints
+// later is a new, larger paint. Someone signed in (a login token in this browser) may be in the team or may ask to
+// join, so the bar stays hidden for them and the app draws theirs as before. Hidden in a frame or an embed too.
+//
+// MIT, runs without Meteor; server/startup.js appends it after the canvas shell.
+import { viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
+import { recipeInstallPath } from '../../imports/api/common/login-return.mjs'
+
+export const ARCH_BAR_ID = 'sb-arch-bar'
+/** The recipe "Make one for your repo (free)" installs (the app's bar links the same). */
+export const ARCH_BAR_RECIPE = 'github-architecture'
+
+const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+
+// The app's bar as MUI draws it (ArchitectureViewerBar.jsx sx, muiThemes.js): a paper box 12 px from the window's
+// sides, 72 px from the foot on a phone (over the canvas's bottom bar) and 16 px on a wider window; its words body2
+// (14 px, line-height 1.43, semibold); small contained and outlined buttons (13 px, weight 650, rounded 24) and a
+// small close button; 44 px targets on a touch phone (muiThemes.js PHONE_TAP).
+const ID = `#${ARCH_BAR_ID}`
+const STYLE = '<style>'
+  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:72px;z-index:5;max-width:calc(100vw - 24px);box-sizing:border-box;`
+  + 'display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 12px;border-radius:30px;background:#fffef8;color:#213d32;'
+  + 'border:1px solid #d3d7c9;box-shadow:0 3px 3px -2px rgba(0,0,0,.2),0 3px 4px 0 rgba(0,0,0,.14),0 1px 8px 0 rgba(0,0,0,.12);'
+  + 'font:14px/1.43 sb-canvas-title,Manrope,system-ui,sans-serif;text-align:left}'
+  + `@media (min-width:600px){${ID}{bottom:16px}}`
+  + `${ID}[hidden]{display:none}`
+  + `${ID} p{margin:0;font-weight:600}`
+  + `${ID} a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:24px;font-size:13px;font-weight:650;line-height:1.75;text-decoration:none}`
+  + `${ID} a[data-arch-make]{padding:4px 10px;background:#254b3b;color:#fff}`
+  + `${ID} a[data-arch-try]{padding:3px 9px;border:1px solid rgba(37,75,59,.5);color:#254b3b}`
+  + `${ID} button{display:inline-flex;align-items:center;justify-content:center;padding:5px;margin:0;border:0;border-radius:50%;background:none;color:rgba(0,0,0,.54);cursor:pointer}`
+  + `${ID} svg{width:20px;height:20px;fill:currentColor}`
+  + `@media (pointer: coarse) and (max-width:599.95px){${ID} a{min-height:44px}${ID} button{min-width:44px;min-height:44px}}`
+  + `${ID}.sb-dark{background:#23362d;color:#f5f3e9;border-color:#475e50}`
+  + `${ID}.sb-dark a[data-arch-make]{background:#f2ce8b;color:#17251f}`
+  + `${ID}.sb-dark a[data-arch-try]{border-color:rgba(242,206,139,.5);color:#f2ce8b}`
+  + `${ID}.sb-dark button{color:#fff}`
+  + '</style>'
+
+// Shown before the first paint for whom the app shows these words: top-level, not an embed, nobody signed in in this
+// browser (Meteor's login token). Dark mode as the app keeps it (the shell reads the same key).
+const SCRIPT = `<script>(function(){try{var b=document.getElementById("${ARCH_BAR_ID}");if(!b)return;`
+  + 'if(window.self!==window.top||/[?&]isEmbedded=true(&|$)/.test(location.search)||localStorage.getItem("Meteor.loginToken"))return;'
+  + 'if(localStorage.getItem("mui-mode")==="dark")b.classList.add("sb-dark");b.hidden=false}catch(e){}})()</script>'
+
+// MUI's Close icon (@mui/icons-material/Close)
+const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>'
+
+/**
+ * The bar for a slate the recipe opens to anyone with its link (`repo`: owner/name, what architecturePublic.view
+ * answers); '' without a slate id. Hidden in the HTML; its script shows it to a visitor the app would show these words.
+ */
+export function archBarShellHtml({ shareId, repo } = {}) {
+  if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(shareId)) return ''
+  const words = viewerBarWords({ repo: typeof repo === 'string' ? repo : null, signedOut: true })
+  const make = recipeInstallPath(ARCH_BAR_RECIPE)
+  return `${STYLE}<div id="${ARCH_BAR_ID}" role="region" aria-label="About this architecture" data-arch-viewer-bar="" data-share="${esc(shareId)}" hidden>`
+    + `<p>${esc(words.lead)}</p>`
+    + `<a href="${esc(make)}" data-arch-make="">${esc(words.make)}</a>`
+    + `<a href="/signup" data-arch-try="">${esc(words.try)}</a>`
+    + `<button type="button" aria-label="Close" data-arch-close="">${CLOSE}</button></div>${SCRIPT}`
+}

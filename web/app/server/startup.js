@@ -16,7 +16,8 @@ import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
-import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle } from './first-load/canvas-shell.mjs'
+import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle } from './first-load/canvas-shell.mjs'
+import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
 import { isGuarded } from './link-protection/guard.mjs'
 import { courseShellHead, courseShellHtml, courseShellSlug } from './first-load/course-shell.mjs'
@@ -443,10 +444,13 @@ onPageLoad(async (sink) => {
     if (discovery) sink.appendToHead(discovery)
     // A Living architecture slate anyone with its link opens (a public repository's): search engines are
     // asked not to list it unless its owner allowed it (the recipe's publicIndex setting).
-    // Its /present/<id> page too, unless a published deck plays there.
-    if (((pathType === 'canvas' && !shared) || (pathType === 'present' && !presentation)) && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)) {
-      const robots = await architectureRobots(slateId).catch(() => '')
-      if (robots) sink.appendToHead(robots)
+    // Its /present/<id> page too, unless a published deck plays there. On /canvas/<id> the shell (below) carries its
+    // viewer bar too, public slate or not (app-drawn LCP, 2026-12-14).
+    const archView = (pathType === 'canvas' || (pathType === 'present' && !presentation)) && /^[A-Za-z0-9_-]{1,80}$/.test(slateId)
+      ? await architectureViewOf(slateId).catch(() => null)
+      : null
+    if (archView && !archView.indexable && ((pathType === 'canvas' && !shared) || pathType === 'present')) {
+      sink.appendToHead('<meta name="robots" content="noindex">')
     }
     if (!presentation) {
       appendDefaults(sink)
@@ -458,12 +462,16 @@ onPageLoad(async (sink) => {
     // A public slate nobody named ('Untitled slate') has it too, under a plain title (canvasShellTitle).
     // An unlisted slate anyone with its link opens has its name only (canvas phone LCP, 2026-12-14): no notes, and its
     // share card stays the plain one (linkOnlyShellTitle); what search engines are told of it is unchanged (above).
+    // A Living architecture slate its recipe opens to anyone with the link has its name too, whatever its own sharing
+    // (anyone with the link reads it in the app's header), and the viewer bar its visitors see, painted from the HTML:
+    // drawn by the app, that bar was the largest paint, 9.5-11 s on a phone (server/first-load/arch-bar-shell.mjs).
     const shellTitle = pathType === 'canvas' && canvasShellId(pathname) === slateId
-      && (canvasShellTitle(shared) || await linkOnlyShellTitle(slateId).catch((error) => { console.error('[canvas-shell] unlisted', error?.message); return null }))
+      && (canvasShellTitle(shared) || await linkOnlyShellTitle(slateId).catch((error) => { console.error('[canvas-shell] unlisted', error?.message); return null })
+        || (archView && plainShellTitle(archView.name)))
     if (shellTitle) {
       sink.appendToHead(canvasShellHead())
       const board = shared ? await shellBoardOf(slateId).catch((error) => { console.error('[canvas-shell] first view', error?.message); return null }) : null
-      sink.appendToBody(canvasShellHtml(shellTitle, { board, settings: Meteor.settings }))
+      sink.appendToBody(canvasShellHtml(shellTitle, { board, settings: Meteor.settings }) + (archView ? archBarShellHtml({ shareId: slateId, repo: archView.repo }) : ''))
     }
   } else {
     appendDefaults(sink)
@@ -534,13 +542,13 @@ async function linkOnlyShellTitle(shareId) {
   return canvasShellTitle(slate, { openLink: !links.some(isGuarded) })
 }
 
-// '<meta name="robots" content="noindex">' for a slate its Living architecture opens to anyone with the
-// link and its owner did not let search engines list; '' for every other slate.
-async function architectureRobots(shareId) {
-  const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, projectId: 1 } })
-  if (!slate?.projectId) return ''
+// A slate its Living architecture opens to anyone with the link: { repo, indexable (its owner let search engines list
+// it), name }; null for every other slate.
+async function architectureViewOf(shareId) {
+  const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, projectId: 1, 'options.name': 1 } })
+  if (!slate?.projectId) return null
   const found = await projectAccess.slatePublicView(slate)
-  return found && !found.indexable ? '<meta name="robots" content="noindex">' : ''
+  return found ? { repo: found.repo, indexable: Boolean(found.indexable), name: slate.options?.name ?? '' } : null
 }
 
 // The event loop's heartbeat and the database watch /readyz reads (readiness.mjs). An outage past 20 s is logged as
