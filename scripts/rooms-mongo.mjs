@@ -37,6 +37,43 @@ export function findDriver() {
   return null
 }
 
+/**
+ * Stop a throwaway mongod and remove its dbpath, without ever failing the caller's teardown. A plain
+ * kill('SIGTERM') then rmSync raced mongod's own shutdown writes (journal, diagnostic.data): rmSync threw
+ * ENOTEMPTY in an after hook, node:test then skipped the hooks after it (the HTTP server and feeds stayed
+ * open) and the file hung until the suite's timeout. So: SIGTERM, wait for the process to exit (SIGKILL
+ * after `graceMs`, then wait again, bounded), then remove the directory with a bounded number of tries;
+ * if it still cannot be removed, warn and leave it in the temp dir.
+ */
+export async function stopMongod(child, dir, { graceMs = 10_000, killWaitMs = 5_000, tries = 10, retryMs = 100, rm = rmSync, warn = console.warn } = {}) {
+  if (child) {
+    const exited = () => child.exitCode !== null || child.signalCode !== null
+    const exit = (ms) => exited() ? Promise.resolve(true) : new Promise((resolve) => {
+      const timer = setTimeout(() => { child.off('exit', done); resolve(false) }, ms)
+      function done() { clearTimeout(timer); resolve(true) }
+      child.once('exit', done)
+    })
+    if (!exited()) child.kill('SIGTERM')
+    if (!await exit(graceMs)) {
+      child.kill('SIGKILL')
+      if (!await exit(killWaitMs)) warn(`[test mongo] mongod ${child.pid} did not exit after SIGKILL`)
+    }
+  }
+  if (!dir) return
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rm(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= tries) {
+        warn(`[test mongo] left ${dir} behind after ${tries} tries: ${error.code || error.message}`)
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, retryMs * attempt))
+    }
+  }
+}
+
 const freePort = () => new Promise((ok, fail) => {
   const server = createServer()
   server.listen(0, '127.0.0.1', () => {
@@ -81,9 +118,8 @@ export async function openDatabase(prefix = 'slatebox_rooms_') {
     db,
     async close() {
       await db.dropDatabase().catch(() => {})
-      await client.close()
-      if (child) child.kill('SIGTERM')
-      if (dir) rmSync(dir, { recursive: true, force: true })
+      await client.close().catch(() => {})
+      await stopMongod(child, dir)
     },
   }
 }
