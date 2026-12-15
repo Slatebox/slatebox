@@ -30,9 +30,10 @@ every other picture brought it in from the side; the canvas now routes off the n
 still open: when the canvas grows a note to fit its words on load, the server's picture still draws that
 note's lines from its stored size.
 
-The canvas also loads about 9 KB less code before it paints: a selected note's resize and rotate handles,
-and the part of live collaboration that joins a room, now load when they are first needed. Lines that route
-around many notes work out their path several times faster, with the same routes as before.
+Lines that route around many notes now work out their path several times faster, with the same routes as
+before, so a slate's page is busy for less time while it opens. For sites that embed the slateboxjs canvas, a
+selected note's resize and rotate handles and the part of live collaboration that joins a room now load when
+they are first needed, so that canvas's first load is about 9 KB smaller.
 
 ### Changed
 
