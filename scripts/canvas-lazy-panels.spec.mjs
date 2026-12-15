@@ -30,8 +30,19 @@ const { defaultBrowserType, ...iPhone } = devices['iPhone 15'] // eslint-disable
 // Layout shift (not after input) and when the slate's notes were first drawn, from the first byte on.
 const watch = () => {
   window.__shift = 0
+  window.__shifted = []
   try {
-    new PerformanceObserver((list) => { for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shift += e.value }).observe({ type: 'layout-shift', buffered: true })
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.hadRecentInput) continue
+        window.__shift += e.value
+        // what moved, for the failure message: element, its data attributes, and where it went
+        for (const { node, previousRect: a, currentRect: b } of e.sources || []) {
+          const what = node ? `${node.nodeName}${[...(node.attributes || [])].filter((at) => at.name.startsWith('data-') || at.name === 'class').map((at) => `[${at.name}=${String(at.value).slice(0, 40)}]`).join('')}` : '?'
+          window.__shifted.push(`${e.value.toFixed(4)} ${what} ${Math.round(a.x)},${Math.round(a.y)} ${Math.round(a.width)}x${Math.round(a.height)} -> ${Math.round(b.x)},${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}`)
+        }
+      }
+    }).observe({ type: 'layout-shift', buffered: true })
   } catch { /* no layout-shift entries in this browser */ }
 }
 const stored = (page, shareId) => page.evaluate(async (s) => (await window.Package.meteor.Meteor.callAsync('slates.open', { shareId: s }).catch(() => null))?.slateBase?.nodes?.length ?? 0, shareId)
@@ -41,6 +52,8 @@ test('comments and presence load after the canvas, and still show at once; deep 
   const context = await browser.newContext(WIDE)
   const page = await context.newPage()
   let shareId = null
+  let wide = null
+  let phone = null
   try {
     await page.goto(P(ORIGIN + '/login'))
     await page.waitForFunction(() => window.Accounts && window.Meteor.status().connected, null, { timeout: 60000 })
@@ -71,11 +84,13 @@ test('comments and presence load after the canvas, and still show at once; deep 
     }, { s: shareId, note, thread })
     expect(posted, 'both comments posted').toBe('ok')
     const storageState = await context.storageState()
+    // The member's own contexts stay open to the end: closing one deletes its disposable account (spec-cleanup.mjs).
+    wide = await browser.newContext({ ...WIDE, storageState })
+    phone = await browser.newContext({ ...iPhone, storageState })
 
     // The slate opens: who's here, Ask Slatebox's button and the badge with the notes, and no layout shift.
     {
-      const ctx = await browser.newContext({ ...WIDE, storageState })
-      const p = await ctx.newPage()
+      const p = await wide.newPage()
       await p.addInitScript(watch)
       await p.goto(P(`${ORIGIN}/canvas/${shareId}`))
       await drawn(p, 2)
@@ -83,50 +98,47 @@ test('comments and presence load after the canvas, and still show at once; deep 
       await expect(p.locator('[data-corner-presence]')).toBeVisible({ timeout: 1500 })
       const presenceMs = Date.now() - shown
       await expect(p.getByRole('button', { name: /Ask Slatebox/ }).first()).toBeVisible({ timeout: 1500 })
-      await expect(p.locator(`[data-node-id="${note}"] .comment-badge, g.comment-badge`).first()).toBeAttached({ timeout: 5000 })
+      await expect.soft(p.locator('g.comment-badge').first(), 'the note\'s comment badge').toBeAttached({ timeout: 5000 })
       await p.waitForTimeout(3000)
-      const shift = await p.evaluate(() => window.__shift)
+      const { shift, shifted } = await p.evaluate(() => ({ shift: window.__shift, shifted: window.__shifted }))
       if (SHOTS) await p.screenshot({ path: `${SHOTS}/canvas-lazy-open.png` })
       expect(presenceMs, 'the presence pill shows with the notes').toBeLessThan(1500)
-      expect(shift, 'layout shift on the canvas').toBeLessThanOrEqual(0.005)
+      expect.soft(shift, `layout shift on the canvas: ${shifted.join(' | ')}`).toBeLessThanOrEqual(0.005)
       // nothing on the page asked for a thread: the drawer is not open
       await expect(p.getByText('Thread check')).toHaveCount(0)
-      await ctx.close()
+      await p.close()
     }
 
     // A comment note's address opens its thread, on a wide window and on a phone.
-    for (const [label, options] of [['wide', WIDE], ['phone', iPhone]]) {
-      const ctx = await browser.newContext({ ...options, storageState })
+    for (const [label, ctx] of [['wide', wide], ['phone', phone]]) {
       const p = await ctx.newPage()
       await p.goto(P(`${ORIGIN}/canvas/${shareId}?note=${thread}`))
       await drawn(p, 2)
       await expect(p.getByText('Thread check'), `${label}: the thread is open`).toBeVisible({ timeout: 15000 })
       await expect(p.getByText('Badge check'), `${label}: only that note's thread`).toHaveCount(0)
       if (SHOTS) await p.screenshot({ path: `${SHOTS}/canvas-lazy-thread-${label}.png` })
-      await ctx.close()
+      await p.close()
     }
 
     // A plain note's address selects it and opens no thread.
     {
-      const ctx = await browser.newContext({ ...WIDE, storageState })
-      const p = await ctx.newPage()
+      const p = await wide.newPage()
       await p.goto(P(`${ORIGIN}/canvas/${shareId}?note=${note}`))
       await drawn(p, 2)
       await p.waitForTimeout(3000)
       await expect(p.getByText('Badge check')).toHaveCount(0)
-      await ctx.close()
+      await p.close()
     }
 
     // An address that asks for Ask Slatebox opens it, and drops the ask.
     {
-      const ctx = await browser.newContext({ ...WIDE, storageState })
-      const p = await ctx.newPage()
+      const p = await wide.newPage()
       await p.goto(P(`${ORIGIN}/canvas/${shareId}?invites=pending`))
       await drawn(p, 2)
       await expect(p.locator('aside[aria-label="Ask Slatebox"]')).toBeVisible({ timeout: 15000 })
       await expect.poll(() => new URL(p.url()).searchParams.get('invites')).toBeNull()
       if (SHOTS) await p.screenshot({ path: `${SHOTS}/canvas-lazy-ask.png` })
-      await ctx.close()
+      await p.close()
     }
   } finally {
     await page.evaluate(async (s) => {
@@ -136,6 +148,7 @@ test('comments and presence load after the canvas, and still show at once; deep 
         if (id) await M.callAsync('slates.remove', { slateIds: [id] })
       } catch { /* the member goes next (spec-cleanup.mjs), with its slates */ }
     }, shareId).catch(() => {})
+    for (const ctx of [wide, phone]) await ctx?.close().catch(() => {})
     await context.close()
   }
 })

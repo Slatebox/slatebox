@@ -5,6 +5,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation } from './router'
+import { opensCanvasPage } from './common/canvas-frame.mjs'
 import { ThemeProvider } from '@mui/material/styles'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import CssBaseline from '@mui/material/CssBaseline'
@@ -130,7 +131,7 @@ const shrunkDrawerWidth = '50px !important'
 export default function Main() {
   const userName = React.useRef('')
   const drawerWidth = React.useRef(0)
-  const isOnCanvas = useAtomValue(onCanvas) // useSelector((state) => state.onCanvas)
+  const canvasMounted = useAtomValue(onCanvas)
   const slate = useAtomValue(currentSlate)
   const embeddedSlate = useAtomValue(isSlateEmbedded)
   const [slateName, setSlateName] = useAtom(currentSlateName)
@@ -158,6 +159,8 @@ export default function Main() {
   // const [chatIsOpen, setChatOpen] = useAtom(isChatOpen)
 
   const location = useLocation()
+  // The canvas's frame from the first paint on a slate's address, before its page's chunk has mounted (canvas-frame.mjs).
+  const isOnCanvas = canvasMounted || opensCanvasPage(location.pathname)
   const isOnPresentPage = location.pathname.includes('/present/')
 
   const mdmq = useMediaQuery(sbTheme.breakpoints.up('md'))
