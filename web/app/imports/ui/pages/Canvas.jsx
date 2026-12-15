@@ -2586,7 +2586,7 @@ export default function Canvas() {
           + Invite agent, Pause all agents) and a badge when tasks wait. A phone viewing only sees who's here. */}
       {slate.current && (
         <LaterPart load={loadPresence} part="CornerPresence" slate={slate.current} localCollaborator={collaborator.current} canEdit={!viewOnly && !commentOnly}
-          phoneView={phoneView} embed={Boolean(asEmbed)} chatOpen={Boolean(sheetOpen)} />
+          phoneView={phoneView} embed={Boolean(asEmbed)} chatOpen={Boolean(sheetOpen)} undoRedo={Boolean(showTools)} />
       )}
       {/* The bottom-left corner's one stack above Undo/Redo and who's here: Listen to a call, its bar and
           Action items, the recipes' chips and the guest save card render into it in a fixed order, never

@@ -285,6 +285,13 @@ export default function QuickNodeActions({
           '& .MuiSpeedDial-actions': {
             paddingBottom: '24px',
           },
+          // Closed, the actions take no room: their rows (the boards row's pictures arrive later) grew the dial upward
+          // while nothing showed, a layout shift on every slate an editor opened (canvas lazy panels, 2026-12-15).
+          '& .MuiSpeedDial-actionsClosed': {
+            height: 0,
+            paddingBottom: 0,
+            overflow: 'hidden',
+          },
         })}
         slotProps={{
           fab: {

@@ -148,3 +148,18 @@ test('comment badges: on the engine node behind each of the page\'s notes, with 
   assert.deepEqual(commentCounts(comments).n1, { resolved: 1, unresolved: 1 })
   assert.match(read('imports/ui/pages/Canvas.jsx'), /badgeNotes\(slate\.current\.nodes\.allNodes, Comments\.find\(\{\}\)\.fetch\(\)\)/)
 })
+
+test('nothing in the canvas\'s corners moves as later parts arrive: the pill waits for Undo and Redo, the closed dial takes no room', () => {
+  const pill = read('imports/ui/components/presence/CornerPresence.jsx')
+  // hidden (not moved) until Undo and Redo have written where they end, or 3 s
+  assert.match(pill, /function useUndoRedoPlaced\(undoRedo\)/)
+  assert.match(pill, /getPropertyValue\('--sb-undo-redo-end'\)/)
+  assert.match(pill, /visibility: placed \? undefined : 'hidden'/)
+  assert.match(pill, /const later = setTimeout\(\(\) => setPlaced\(true\), 3000\)/)
+  // the canvas says when Undo and Redo will show: the same condition that mounts them
+  const canvas = read('imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /\{showTools && slate\.current && <React\.Suspense fallback=\{null\}><UndoRedoControls /)
+  assert.match(canvas, /part="CornerPresence"[^\n]*\n[^\n]*undoRedo=\{Boolean\(showTools\)\} \/>/)
+  // the + dial's closed actions (the boards row's pictures come later) never grow it upward
+  assert.match(read('imports/ui/components/node/QuickNodeActions.jsx'), /'& \.MuiSpeedDial-actionsClosed': \{\n\s+height: 0,\n\s+paddingBottom: 0,\n\s+overflow: 'hidden',/)
+})
