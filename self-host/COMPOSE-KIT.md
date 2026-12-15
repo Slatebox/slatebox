@@ -25,7 +25,7 @@ Replace the two image references with your local build tags. Sign in to your reg
 
 To run multiple instances, use a distinct COMPOSE_PROJECT_NAME, SLATEBOX_STATE directory, APP_PORT and COLLAB_PORT for each one. Keep the project name and state path the same for later commands. `./run stop` stops the containers. `./run up -d` starts them again. `./run down` recreates containers on the next start and preserves the Mongo data volume. Removing the volume deletes the instance data.
 
-MongoDB keeps a file open for every collection and index, about 900 for a Slatebox database. Docker's default limit is 1,024 open files, so `compose.yaml` gives the mongo service 64,000 open files and 64,000 processes, as MongoDB's production notes recommend. Without it, mongod stops with "Too many open files" and restarts every minute or so. If you run your own MongoDB, give it the same limits.
+MongoDB keeps a file open for every collection and index, about 900 for a Slatebox database. Many Docker hosts start a container with only 1,024 open files, so `compose.yaml` gives the mongo service 64,000 open files and 64,000 processes, as MongoDB's production notes recommend. Without it, mongod stops with "Too many open files" and restarts every minute or so. If you run your own MongoDB, give it the same limits.
 
 ## Use your enterprise hostnames
 
