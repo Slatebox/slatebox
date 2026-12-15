@@ -159,8 +159,10 @@ export default function Main() {
   // const [chatIsOpen, setChatOpen] = useAtom(isChatOpen)
 
   const location = useLocation()
-  // The canvas's frame from the first paint on a slate's address, before its page's chunk has mounted (canvas-frame.mjs).
-  const isOnCanvas = canvasMounted || opensCanvasPage(location.pathname)
+  const isOnCanvas = canvasMounted
+  // The frame (no main drawer, no page padding) is the canvas's from the first paint on a slate's address, before the
+  // canvas page's chunk has mounted (canvas-frame.mjs); its toolbar still waits for the page.
+  const frameOnCanvas = canvasMounted || opensCanvasPage(location.pathname)
   const isOnPresentPage = location.pathname.includes('/present/')
 
   const mdmq = useMediaQuery(sbTheme.breakpoints.up('md'))
@@ -507,7 +509,7 @@ export default function Main() {
               duration: theme.transitions.duration.leavingScreen,
             }),
           ...(isMainDrawerOpen && mdmq &&
-            !isOnCanvas && {
+            !frameOnCanvas && {
               marginLeft: drawerWidth.current,
               width: `calc(100% - ${drawerWidth.current}px)`,
               transition: (theme) =>
@@ -544,22 +546,22 @@ export default function Main() {
       {/* Self-hosted, for its administrator: the Do more sheet and the move panel, on every page (the canvas included), opened by the header or a hint */}
       {signedIn && <ReasonsSheetHost />}
       {isOnCanvas && canvasNav}
-      {Meteor.user() && !embeddedSlate && !isOnCanvas && (
+      {Meteor.user() && !embeddedSlate && !frameOnCanvas && (
         <SwipeableDrawer
           variant={mdmq ? "permanent" : "temporary"}
           anchor="left"
           sx={{
             width:
-              !mdmq ? 0 : isMainDrawerOpen && !isOnCanvas
+              !mdmq ? 0 : isMainDrawerOpen && !frameOnCanvas
                 ? `${drawerWidth.current}px`
                 : shrunkDrawerWidth,
-            marginTop: isOnCanvas ? shrunkDrawerWidth : '0px',
+            marginTop: frameOnCanvas ? shrunkDrawerWidth : '0px',
             flexShrink: 0,
             '& .MuiDrawer-paper': {
               bgcolor: 'shell.surface',
               color: 'shell.ink',
               width:
-                (!mdmq || isMainDrawerOpen) && !isOnCanvas
+                (!mdmq || isMainDrawerOpen) && !frameOnCanvas
                   ? `${drawerWidth.current}px`
                   : shrunkDrawerWidth,
               boxSizing: 'border-box',
@@ -570,7 +572,7 @@ export default function Main() {
                   easing: theme.transitions.easing.sharp,
                   duration: theme.transitions.duration.enteringScreen,
                 }),
-              ...(isMainDrawerOpen && !isOnCanvas
+              ...(isMainDrawerOpen && !frameOnCanvas
                 ? {}
                 : {
                     transition: (theme) =>
@@ -582,7 +584,7 @@ export default function Main() {
                   }),
             },
           }}
-          open={(mdmq ? isMainDrawerOpen : mobileNavOpen) && !isOnCanvas}
+          open={(mdmq ? isMainDrawerOpen : mobileNavOpen) && !frameOnCanvas}
           onOpen={handleDrawerOpen}
           onClose={handleDrawerClose}
         >
@@ -640,7 +642,7 @@ export default function Main() {
         {/* Connect your agent (MCP): from the slate menu and the canvas menu (connectAgentOpen) */}
         {!embeddedSlate && <ConnectAgentSheet />}
         {/* After a move to Slatebox Cloud, when the administrator switched it on */}
-        {!embeddedSlate && !isOnCanvas && <MovedBanner />}
+        {!embeddedSlate && !frameOnCanvas && <MovedBanner />}
         {!slate?.options?.isEmbedded && !embeddedSlate && (
           // The cookie notice: a small card in the corner, and on a phone one slim line along the
           // foot that the canvas pages leave room for (main.css --sb-cookie-strip), so it never
