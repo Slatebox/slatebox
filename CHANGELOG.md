@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.47.0] - 2026-12-15
+
 ### Highlights
 
 Shared Living architecture slates and more library items show their words on a phone right away. When you open an
@@ -27,6 +29,15 @@ architecture slate by its link and are not signed in, the bar with the slate's n
 itself, and the app takes it over without drawing it twice. A library item's opening summary is set a little larger, so
 it stays the first thing you read while the rest of the page loads. Pictures inside notes no longer hold up that first
 paint either.
+
+### Changed
+
+- **canvas:** a Living architecture slate's viewer bar paints from the HTML, so it is never a late LCP ([07065255](https://github.com/Slatebox/slatebox/commit/07065255bd5dcb182f9b48269cfbfc4a6fa07ecd))
+- **library:** an item page's lead is set a fifth larger than the app's line of it ([8e894b74](https://github.com/Slatebox/slatebox/commit/8e894b74db74d204b73f3d2fbb8d7c054f3295cd))
+
+### Fixed
+
+- **slatebox:** install the signed 2.46.0 image ([d5b831d3](https://github.com/Slatebox/slatebox/commit/d5b831d3965c86ea1f300ba7a575e5252d8eac66))
 
 ## [2.46.0] - 2026-12-15
 
@@ -4179,7 +4190,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.46.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.47.0...HEAD
+[2.47.0]: https://github.com/Slatebox/slatebox/compare/v2.46.0...v2.47.0
 [2.46.0]: https://github.com/Slatebox/slatebox/compare/v2.45.0...v2.46.0
 [2.45.0]: https://github.com/Slatebox/slatebox/compare/v2.44.1...v2.45.0
 [2.44.1]: https://github.com/Slatebox/slatebox/compare/v2.44.0...v2.44.1
