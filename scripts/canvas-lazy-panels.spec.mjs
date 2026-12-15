@@ -1,17 +1,18 @@
 // The canvas's later parts in a real browser (canvas lazy panels, 2026-12-15): the comments drawer and the presence
 // corner left the canvas page's chunk (web/app/imports/ui/common/later-parts.mjs), and nothing a person sees may change.
 //
-// One disposable guest makes a slate with a note and a comment note, and comments on both. Then, each in a fresh
+// One disposable member (an @slatebox.invalid address: guests may not comment) makes a slate with a note and a comment note, and comments on both. Then, each in a fresh
 // context with the guest's storage:
 //   - the slate opens: the presence pill (who's here) and Ask Slatebox's button are there as soon as the notes are,
 //     the note's comment badge shows, and the page's layout shift stays at or under 0.005;
 //   - /canvas/<id>?note=<comment note> opens that note's thread (the drawer shows its comment) on a wide window and
 //     on a phone, before the drawer's chunk was fetched any other way;
 //   - /canvas/<id>?invites=pending opens Ask Slatebox, and the address drops the ask.
-// The slate, then the guest, are deleted at the end.
+// The slate, then the member, are deleted at the end.
 //
 //   cd scripts && SLATEBOX_ORIGIN=http://localhost:3000 npx playwright test -c playwright.config.mjs canvas-lazy-panels.spec.mjs
 // SLATEBOX_CHROMIUM names a Chromium executable. SLATEBOX_SHOTS=<dir> saves pictures.
+import { randomBytes } from 'node:crypto'
 import { devices, expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 
@@ -41,6 +42,11 @@ test('comments and presence load after the canvas, and still show at once; deep 
   const page = await context.newPage()
   let shareId = null
   try {
+    await page.goto(P(ORIGIN + '/login'))
+    await page.waitForFunction(() => window.Accounts && window.Meteor.status().connected, null, { timeout: 60000 })
+    await page.evaluate((credentials) => new Promise((resolve, reject) => window.Accounts.createUser(credentials, (error) => (error ? reject(error) : resolve()))),
+      { email: 'lazy-panels-' + randomBytes(8).toString('hex') + '@slatebox.invalid', password: randomBytes(20).toString('hex'), profile: { firstName: 'Lazy', lastName: 'Proof' } })
+    await page.waitForFunction(() => Boolean(window.Meteor.userId()))
     await page.goto(P(ORIGIN + '/new?empty=1'))
     await page.waitForURL(/\/canvas\/[A-Za-z0-9_-]+$/, { timeout: 90000 })
     await page.waitForFunction(() => window.slate?.v2?.addNode && window.Package?.meteor?.Meteor?.userId(), null, { timeout: 90000 })
@@ -53,11 +59,17 @@ test('comments and presence load after the canvas, and still show at once; deep 
     })
     for (let i = 0; i < 60 && (await stored(page, shareId)) < 2; i++) await page.waitForTimeout(500)
     expect(await stored(page, shareId), 'both notes saved').toBeGreaterThanOrEqual(2)
-    await page.evaluate(async ({ s, note, thread }) => {
+    const posted = await page.evaluate(async ({ s, note, thread }) => {
       const M = window.Package.meteor.Meteor
-      await M.callAsync('comments.add', { shareId: s, noteId: note, text: 'Badge check' })
-      await M.callAsync('comments.add', { shareId: s, noteId: thread, text: 'Thread check' })
+      try {
+        await M.callAsync('comments.add', { shareId: s, noteId: note, text: 'Badge check' })
+        await M.callAsync('comments.add', { shareId: s, noteId: thread, text: 'Thread check' })
+        return 'ok'
+      } catch (error) {
+        return `${error?.error ?? ''} ${error?.reason ?? error?.message ?? String(error)}`
+      }
     }, { s: shareId, note, thread })
+    expect(posted, 'both comments posted').toBe('ok')
     const storageState = await context.storageState()
 
     // The slate opens: who's here, Ask Slatebox's button and the badge with the notes, and no layout shift.
@@ -122,7 +134,7 @@ test('comments and presence load after the canvas, and still show at once; deep 
       try {
         const id = s && (await M.callAsync('slates.open', { shareId: s }))?.slateBase?._id
         if (id) await M.callAsync('slates.remove', { slateIds: [id] })
-      } catch { /* the guest goes next, with its slates */ }
+      } catch { /* the member goes next (spec-cleanup.mjs), with its slates */ }
     }, shareId).catch(() => {})
     await context.close()
   }
