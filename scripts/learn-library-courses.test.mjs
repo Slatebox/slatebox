@@ -254,7 +254,7 @@ test('the library item page: a course has a page of its own; Start course opens 
   // step-by-step preview (CoursePreview) gave way to the course page's Overview, Path and About tabs
   // (scripts/learn-course-page.test.mjs). Copying stays library.fork and still opens the new project.
   const page = readFileSync(new URL('../web/app/imports/ui/pages/LibraryItem.jsx', import.meta.url), 'utf8')
-  assert.match(page, /if \(item\?\.kind === 'course'\) \{\s*return \(\s*<AppPage>\s*<CoursePage /)
+  assert.match(page, /if \(item\?\.kind === 'course'\) \{\s*return \(\s*<AppPage>\s*<Box data-library-page=[^\n]*>\s*<CoursePage /)
   assert.match(page, /onCopy=\{\(\) => use\(null\)\}/)
   assert.match(page, /made\.projectId \? `\/projects\/\$\{made\.projectId\}`/)
   const hero = readFileSync(new URL('../web/app/imports/ui/components/learn/coursePage/CourseHero.jsx', import.meta.url), 'utf8')

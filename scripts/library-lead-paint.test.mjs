@@ -59,17 +59,13 @@ test('the server\'s page paints once: its own optional face, preloaded from the 
 // fitted picture grew 260 -> 280 px on a phone, and "Say it like this" stretched the one-column grid past the window.
 test('an item page keeps its boxes on a phone once drawn: the picture\'s height and the column\'s width', () => {
   const still = read('web/app/imports/ui/components/library/gallery/LibraryStill.jsx')
-  // drawn: FIT_PHONE_HEIGHT on a phone; waiting: the same, for a fitted picture
-  assert.match(still, /shape \? \{ height: \{ xs: FIT_PHONE_HEIGHT, sm: 'auto' \}/)
-  assert.match(still, /: \{ height: fitShape \? phoneHeight\(height, FIT_PHONE_HEIGHT\) : height \}/)
+  // a fitted picture's box is one box, drawn or not: FIT_PHONE_HEIGHT on a phone (the 2026-12-15 fix keeps every width
+  // the same once drawn: public-pages-hold-still.test.mjs)
+  assert.match(still, /const fittedBox = \{ height: \{ xs: FIT_PHONE_HEIGHT, sm: 'auto' \}/)
+  assert.match(still, /\.\.\.\(fitShape \? fittedBox : \{ height \}\)/)
   assert.match(still, /export const FIT_PHONE_HEIGHT = 280\n/)
-  assert.match(still, /export const phoneHeight = \(height, xs\) => \(height && typeof height === 'object' \? \{ \.\.\.height, xs \} : \{ xs, sm: height \}\)/)
-  // (a .jsx file: its helper is read out of the source and run as it is written there)
-  const phoneHeight = new Function(`return ${/export const phoneHeight = (\(height, xs\) => [^\n]+)/.exec(still)[1]}`)()
-  assert.deepEqual(phoneHeight({ xs: 260, sm: 380, md: 480 }, 280), { xs: 280, sm: 380, md: 480 })
-  assert.deepEqual(phoneHeight(180, 280), { xs: 280, sm: 180 })
   const page = read('web/app/imports/ui/pages/LibraryItem.jsx')
-  assert.match(page, /<LibraryStill [^>]*height=\{\{ xs: 260, sm: 380, md: 480 \}\} eager fitShape \/>/)
+  assert.match(page, /<LibraryStill [^>]* eager fitShape \/>/)
   // one column never grows past the window for a late, wide child (1fr is minmax(auto, 1fr))
   assert.match(page, /gridTemplateColumns: \{ xs: 'minmax\(0, 1fr\)', md: 'minmax\(0, 3fr\) minmax\(280px, 2fr\)' \}/)
   // and a long phrase wraps in its chip rather than widening the page
