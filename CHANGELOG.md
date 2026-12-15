@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.48.0] - 2026-12-15
+
 ### Highlights
 
 Slates with shaped notes and artwork answer sooner after they open. Lines now find a note's edge from
@@ -31,6 +33,14 @@ desktop hold still while they load. A library card you open from inside the app 
 For self-hosters: the app's database user now has the one extra permission that live updates ask for, so the
 "not authorized ... getDefaultRWConcern" lines stop. The fix applies on your next start, and your data is kept.
 If you use your own MongoDB through `MONGO_URL`, the self-host README says which permission to add.
+
+### Fixed
+
+- **slatebox:** install the signed 2.47.1 image ([c5ca8c54](https://github.com/Slatebox/slatebox/commit/c5ca8c5479a2552e578680009f414cd8d2d1ebea))
+- **architecture:** the viewer bar sits above the canvas's corner row, so it never covers Made with Slatebox ([6a700c53](https://github.com/Slatebox/slatebox/commit/6a700c535874081aeb9ba01aeae5ab8007d368cc))
+- **library:** course, /courses, /library and item pages hold still once drawn ([8f26df0d](https://github.com/Slatebox/slatebox/commit/8f26df0d79de874158957c66859b56c5e19e8373))
+- **library:** hold an item page hidden only under the server's page ([d9226f79](https://github.com/Slatebox/slatebox/commit/d9226f790a48536711ab2689f35a4637dd1143c5))
+- **self-host:** grant the app's Mongo user getDefaultRWConcern for change streams ([e0559f02](https://github.com/Slatebox/slatebox/commit/e0559f0291e9e253e808ca78f0b058b407d3dac8))
 
 ## [2.47.1] - 2026-12-15
 
@@ -4214,7 +4224,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.47.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.48.0...HEAD
+[2.48.0]: https://github.com/Slatebox/slatebox/compare/v2.47.1...v2.48.0
 [2.47.1]: https://github.com/Slatebox/slatebox/compare/v2.47.0...v2.47.1
 [2.47.0]: https://github.com/Slatebox/slatebox/compare/v2.46.0...v2.47.0
 [2.46.0]: https://github.com/Slatebox/slatebox/compare/v2.45.0...v2.46.0
