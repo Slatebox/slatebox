@@ -11,13 +11,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { createAuditStore, ensureAuditIndexes, GAP_AFTER_MS } from '../web/app/server/audit/store.mjs'
-import { mongoSkip } from './rooms-mongo.mjs'
+import { mongoSkip, stopMongod } from './rooms-mongo.mjs'
 
 function findMongod() {
   if (process.env.SLATEBOX_TEST_MONGOD) return process.env.SLATEBOX_TEST_MONGOD
@@ -72,7 +72,7 @@ async function server(t) {
   const { MongoClient } = createRequire(import.meta.url)(driver)
   const client = new MongoClient(`mongodb://127.0.0.1:${port}`, { serverSelectionTimeoutMS: 20000 })
   await client.connect()
-  shared = { client, stop: async () => { await client.close(); child?.kill('SIGTERM'); if (dir) rmSync(dir, { recursive: true, force: true }) } }
+  shared = { client, stop: async () => { await client.close().catch(() => {}); await stopMongod(child, dir) } }
   return shared
 }
 test.after(async () => { if (shared) await shared.stop() })

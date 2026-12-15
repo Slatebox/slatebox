@@ -5,11 +5,11 @@
 // driver is scripts/rooms-mongo.mjs's (the same as audit-store and team-memberships-mongo).
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { findDriver, findMongod, mongoSkip } from './rooms-mongo.mjs'
+import { findDriver, findMongod, mongoSkip, stopMongod } from './rooms-mongo.mjs'
 
 const freePort = () => new Promise((ok, fail) => {
   const server = createServer()
@@ -47,10 +47,7 @@ export async function openReplicaSet(envPort) {
     child.once('exit', code => fail(new Error(`the test mongod exited (${code}) before it served`)))
   })
   exited.catch(() => {})
-  const stop = () => {
-    child.kill('SIGTERM')
-    rmSync(dir, { recursive: true, force: true })
-  }
+  const stop = () => stopMongod(child, dir)
   try {
     const url = `mongodb://127.0.0.1:${port}/?directConnection=true`
     const client = new MongoClient(url, { serverSelectionTimeoutMS: 20000 })
@@ -65,11 +62,11 @@ export async function openReplicaSet(envPort) {
       client,
       async close() {
         await client.close().catch(() => {})
-        stop()
+        await stop()
       },
     }
   } catch (error) {
-    stop()
+    await stop()
     throw error
   }
 }

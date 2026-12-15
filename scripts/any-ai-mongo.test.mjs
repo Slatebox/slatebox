@@ -10,7 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +23,7 @@ import { BUILTIN_PROVIDERS } from '../web/app/server/ai-control/providers.mjs'
 import { createConnectionStore } from '../web/app/server/methods/ai/connection-store.mjs'
 import { createAISettings } from '../web/app/server/methods/ai/ai-settings-core.mjs'
 import { loadMasterKey, seal, last4 } from '../web/app/server/metering/vault.mjs'
-import { mongoSkip } from './rooms-mongo.mjs'
+import { mongoSkip, stopMongod } from './rooms-mongo.mjs'
 
 function findMongod() {
   if (process.env.SLATEBOX_TEST_MONGOD) return process.env.SLATEBOX_TEST_MONGOD
@@ -70,7 +70,7 @@ async function database(t) {
     port = await freePort()
     const dir = mkdtempSync(join(tmpdir(), 'slatebox-anyai-mongo-'))
     const child = spawn(mongod, ['--dbpath', dir, '--port', String(port), '--bind_ip', '127.0.0.1', '--quiet'], { stdio: 'ignore' })
-    t.after(() => { child.kill('SIGTERM'); rmSync(dir, { recursive: true, force: true }) })
+    t.after(() => stopMongod(child, dir))
   }
   const { MongoClient } = createRequire(import.meta.url)(driver)
   const client = new MongoClient(`mongodb://127.0.0.1:${port}`, { serverSelectionTimeoutMS: 20000 })
