@@ -20,12 +20,28 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.46.0] - 2026-12-15
+
+### Highlights
+
 Library items and shared slates are ready to use sooner on a phone. A library item's live slate now draws in short
 slices, stays hidden until it is framed, and stops loading the moment you close it. A shared slate opening cold draws in
 smaller pieces, and lines that wait for their end handles redraw a few at a time, each once, instead of all at once.
 
 The version line on a library item ("published 23 Nov 2026") no longer sets up the browser's date formatting, which was
 most of that page's first render on a phone.
+
+### Changed
+
+- **library:** an item's live slate draws in slices, hidden until it is framed ([91ecbcdc](https://github.com/Slatebox/slatebox/commit/91ecbcdc2737e66a9e08dc1d00e006165f0f915b))
+- **library:** the version line writes its date without Intl ([2540784b](https://github.com/Slatebox/slatebox/commit/2540784bf1e6f9019569a33559a78a1fb0f874d0))
+- **canvas:** a load piece draws one line, and a slice runs 15 ms ([529db108](https://github.com/Slatebox/slatebox/commit/529db10865f11b0da20e2f44d34320b6d488dec0))
+
+### Fixed
+
+- **slatebox:** install the signed 2.45.0 image ([06bc589d](https://github.com/Slatebox/slatebox/commit/06bc589ddbe845912822d410d27ca2eb9bde2557))
+- **library:** a live slate closed while it draws in slices loads no more pieces ([77614772](https://github.com/Slatebox/slatebox/commit/776147729b27a8205f3a2e8696232c9648ff1d81))
+- **canvas:** the cold-load fit reads a note's place with notePos (test:projects red since af932d2fc) ([bf40e8ab](https://github.com/Slatebox/slatebox/commit/bf40e8ab948c99aab22420ef1d3098d2f6905bb7))
 
 ## [2.45.0] - 2026-12-14
 
@@ -4155,7 +4171,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.45.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.46.0...HEAD
+[2.46.0]: https://github.com/Slatebox/slatebox/compare/v2.45.0...v2.46.0
 [2.45.0]: https://github.com/Slatebox/slatebox/compare/v2.44.1...v2.45.0
 [2.44.1]: https://github.com/Slatebox/slatebox/compare/v2.44.0...v2.44.1
 [2.44.0]: https://github.com/Slatebox/slatebox/compare/v2.43.0...v2.44.0
