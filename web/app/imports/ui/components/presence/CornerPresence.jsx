@@ -59,7 +59,29 @@ function useShortRoom(off) {
   return short
 }
 
-export default function CornerPresence({ slate, localCollaborator = null, canEdit = false, phoneView = false, chatOpen = false, embed = false }) {
+/**
+ * Whether the pill may show yet. Where Undo and Redo show (`undoRedo`), the pill starts right of where they end
+ * (--sb-undo-redo-end); they load on their own (a dynamic import), so a pill drawn first sat at the corner and then
+ * moved right when they arrived (a layout shift, canvas lazy panels 2026-12-15). It stays hidden until they have
+ * placed themselves (or 3 s, should they never come); hidden, its arrival moves nothing.
+ */
+function useUndoRedoPlaced(undoRedo) {
+  const read = () => typeof document === 'undefined' || Boolean(document.documentElement.style.getPropertyValue('--sb-undo-redo-end'))
+  const [placed, setPlaced] = useState(() => !undoRedo || read())
+  useLayoutEffect(() => {
+    if (placed || !undoRedo) return undefined
+    const check = () => { if (read()) setPlaced(true) }
+    check()
+    const watch = new MutationObserver(check)
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+    const later = setTimeout(() => setPlaced(true), 3000)
+    return () => { watch.disconnect(); clearTimeout(later) }
+  }, [placed, undoRedo])
+  return placed || !undoRedo
+}
+
+export default function CornerPresence({ slate, localCollaborator = null, canEdit = false, phoneView = false, chatOpen = false, embed = false, undoRedo = false }) {
+  const placed = useUndoRedoPlaced(undoRedo)
   const shareId = slate?.shareId
   const theme = useTheme()
   const colors = pillColors(theme)
@@ -157,7 +179,7 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
     <>
       <Box ref={setPill} role="group" aria-label="On this slate" data-corner-presence="" data-canvas-chrome="" data-presence-only={presenceOnly ? '' : undefined}
         sx={{
-          position: 'fixed', zIndex: 1200, ...place, display: hiddenNow ? 'none' : 'inline-flex', alignItems: 'center',
+          position: 'fixed', zIndex: 1200, ...place, display: hiddenNow ? 'none' : 'inline-flex', alignItems: 'center', visibility: placed ? undefined : 'hidden',
           boxSizing: 'border-box', height: 38, px: '4px', borderRadius: '19px', maxWidth: 'calc(100vw - max(var(--sb-undo-redo-end, 8px), var(--sb-made-with-end, 0px)) - 24px)',
           bgcolor: colors.surface, color: colors.ink, border: `1px solid ${colors.border}`, boxShadow: colors.shadow,
         }}>

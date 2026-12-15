@@ -84,7 +84,7 @@ test('comments and presence load after the canvas, and still show at once; deep 
     }, { s: shareId, note, thread })
     expect(posted, 'both comments posted').toBe('ok')
     const storageState = await context.storageState()
-    // The member's own contexts stay open to the end: closing one deletes its disposable account (spec-cleanup.mjs).
+    // The member's own contexts and pages stay open to the end: closing one deletes its disposable account (spec-cleanup.mjs).
     wide = await browser.newContext({ ...WIDE, storageState })
     phone = await browser.newContext({ ...iPhone, storageState })
 
@@ -106,7 +106,6 @@ test('comments and presence load after the canvas, and still show at once; deep 
       expect.soft(shift, `layout shift on the canvas: ${shifted.join(' | ')}`).toBeLessThanOrEqual(0.005)
       // nothing on the page asked for a thread: the drawer is not open
       await expect(p.getByText('Thread check')).toHaveCount(0)
-      await p.close()
     }
 
     // A comment note's address opens its thread, on a wide window and on a phone.
@@ -117,7 +116,6 @@ test('comments and presence load after the canvas, and still show at once; deep 
       await expect(p.getByText('Thread check'), `${label}: the thread is open`).toBeVisible({ timeout: 15000 })
       await expect(p.getByText('Badge check'), `${label}: only that note's thread`).toHaveCount(0)
       if (SHOTS) await p.screenshot({ path: `${SHOTS}/canvas-lazy-thread-${label}.png` })
-      await p.close()
     }
 
     // A plain note's address selects it and opens no thread.
@@ -127,7 +125,6 @@ test('comments and presence load after the canvas, and still show at once; deep 
       await drawn(p, 2)
       await p.waitForTimeout(3000)
       await expect(p.getByText('Badge check')).toHaveCount(0)
-      await p.close()
     }
 
     // An address that asks for Ask Slatebox opens it, and drops the ask.
@@ -138,7 +135,6 @@ test('comments and presence load after the canvas, and still show at once; deep 
       await expect(p.locator('aside[aria-label="Ask Slatebox"]')).toBeVisible({ timeout: 15000 })
       await expect.poll(() => new URL(p.url()).searchParams.get('invites')).toBeNull()
       if (SHOTS) await p.screenshot({ path: `${SHOTS}/canvas-lazy-ask.png` })
-      await p.close()
     }
   } finally {
     await page.evaluate(async (s) => {
