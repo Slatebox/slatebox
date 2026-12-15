@@ -129,11 +129,13 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   await page.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
   await canvasReady(page)
   await dismiss(page)
+  // The canvas settles (fonts loaded, notes fitted once more) and the page saves after a quiet spell.
+  await page.waitForTimeout(6000)
   const live = await canvasSizes(page)
   const grown = Object.keys(fixtureSizes).filter((id) => live[id][1] > fixtureSizes[id][1])
   expect(grown.length, 'the canvas grows the short notes').toBeGreaterThan(0)
   await expect.poll(() => storedSizes(shareId), { timeout: 30000 }).toEqual(live)
-  await page.waitForTimeout(4000)
+  await page.waitForTimeout(3000)
   expect(owned.saves, `one save for the load: ${owned.sent.join(' | ')}`).toBe(1)
   await shot(page, 'canvas')
 
@@ -145,6 +147,7 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   const was = Math.max(worstEnd(before, onCanvas), worstEnd(onCanvas, before))
   const now = Math.max(worstEnd(after, onCanvas), worstEnd(onCanvas, after))
   console.log('server first view vs canvas, worst line end:', JSON.stringify({ before: +was.toFixed(3), after: +now.toFixed(3), grown: grown.length }))
+  if (now > 1) console.log('server lines:', JSON.stringify(after), '\ncanvas lines:', JSON.stringify(onCanvas), '\nsizes:', JSON.stringify(live))
   expect(was, 'the fixture holds the case: the stored sizes put the server\'s line ends off the canvas\'s').toBeGreaterThan(1)
   expect(now).toBeLessThanOrEqual(1)
 
@@ -152,7 +155,7 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   const again = countSaves(page)
   await page.reload()
   await canvasReady(page)
-  await page.waitForTimeout(5000)
+  await page.waitForTimeout(8000)
   expect(again.saves, `no save when the stored sizes are the canvas's: ${again.sent.join(' | ')}`).toBe(0)
   expect(storedSizes(shareId)).toEqual(live)
 

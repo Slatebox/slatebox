@@ -25,7 +25,7 @@ import { dailyCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { rememberSaveBase } from '../../api/client/saveSlateLite'
-import { createSettledWriter, maySettle } from '../../api/common/settled-sizes.mjs'
+import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
 import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import { recalledLearning } from '../../api/client/learn'
@@ -717,8 +717,7 @@ export default function Canvas() {
       slate: () => slate.current,
       canWrite: () => !offline && maySettle({ access: accessLevel.current, engine: slate.current?.v2, embed: Boolean(asEmbed || slateBase.options?.isEmbedded) }),
       // Notes drawn before their web font loaded are fitted again once it has (the engine tells them too): one save.
-      ready: () => Promise.race([document.fonts?.ready, new Promise((resolve) => { setTimeout(resolve, 3000) })])
-        .then(() => new Promise((resolve) => { setTimeout(resolve, 100) })),
+      ready: () => fontsSettled(),
       // The page's own save, not the person's edit: no save nudge, no Keep offer, nothing sent to the room.
       save: async () => {
         await saveSlateLite({ projectKey: projectKeyRef.current, routeKey: id, type: null, slate: slate.current,

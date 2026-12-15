@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { SETTLE_QUIET_MS, SETTLE_RETRIES, createSettledWriter, maySettle, settleIntoBase } from '../web/app/imports/api/common/settled-sizes.mjs'
+import { SETTLE_QUIET_MS, SETTLE_RETRIES, createSettledWriter, fontsSettled, maySettle, settleIntoBase } from '../web/app/imports/api/common/settled-sizes.mjs'
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -202,6 +202,27 @@ test('how often, with fonts: notes fitted again once their web font loads join t
   assert.equal(t.pending(), 0)
 })
 
+test('fontsSettled: waits for every face still loading and the frames after; never past its cap', async () => {
+  const order = []
+  let finish
+  const fonts = { status: 'loading', ready: new Promise((resolve) => { finish = resolve }) }
+  const frame = (fn) => setImmediate(() => { order.push('frame'); fn() })
+  const done = fontsSettled({ doc: { fonts }, frame, pauseMs: 1 }).then(() => order.push('settled'))
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual(order, ['frame'], 'still loading: it waits')
+  fonts.status = 'loaded'
+  finish()
+  await done
+  assert.deepEqual(order, ['frame', 'frame', 'frame', 'settled'])
+  // a face that never finishes: the cap
+  const stuck = { status: 'loading', ready: new Promise(() => {}) }
+  const started = Date.now()
+  await fontsSettled({ doc: { fonts: stuck }, frame: (fn) => setImmediate(fn), capMs: 30 })
+  assert.ok(Date.now() - started < 1000)
+  // no fonts at all (a test page, an old browser): at once
+  await fontsSettled({ doc: {} })
+})
+
 test('settleIntoBase: the base is pointed at what the server holds only where it holds the grown size', () => {
   const base = saveBaseOf({ nodes: [{ options: { id: 'x', width: 90, height: 74 } }, { options: { id: 'y', width: 90, height: 40 } }, { options: { id: 'z', width: 90, height: 74 } }] })
   const live = (id) => ({ x: { width: 90, height: 74 }, y: { width: 90, height: 74 }, z: { width: 90, height: 74 } })[id] ?? null
@@ -221,7 +242,7 @@ test('the canvas wires it: the engine tells the writer, the save is the page\'s 
   assert.match(canvas, /canWrite: \(\) => !offline && maySettle\(\{ access: accessLevel\.current, engine: slate\.current\?\.v2, embed: Boolean\(asEmbed \|\| slateBase\.options\?\.isEmbedded\) \}\)/)
   const save = canvas.slice(canvas.indexOf('const settled = createSettledWriter('), canvas.indexOf('settledWriter.current = settled'))
   assert.match(save, /saveSlateLite\(\{ projectKey: projectKeyRef\.current, routeKey: id, type: null, slate: slate\.current,/)
-  assert.match(save, /ready: \(\) => Promise\.race\(\[document\.fonts\?\.ready,/)
+  assert.match(save, /ready: \(\) => fontsSettled\(\),/)
   assert.doesNotMatch(save, /hasLocalEdit|keepProof|broadcast|collab\.|\.send\(|markGuestEdit|markJoinerEdit|markOwnChange/)
   assert.match(canvas, /settledWriter\.current\?\.dispose\(\)\n\s+settledWriter\.current = null\n\s+\/\/ always nullify and destroy collab/)
 })
