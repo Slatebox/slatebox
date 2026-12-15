@@ -258,6 +258,48 @@ test('the live slate draws in slices, giving the page the thread back, and frame
   }
 })
 
+// Review (2026-12-14): the box closed between two slices (the reader moved on while it drew) stops the load there: no
+// piece lands on the destroyed slate, and nothing is reported as a failed draw.
+test('the live slate closed while it draws in slices loads no more pieces and reports nothing', async () => {
+  const calls = []
+  let t = 0
+  const realNow = Object.getOwnPropertyDescriptor(win.performance, 'now') || null
+  Object.defineProperty(win.performance, 'now', { value: () => t, configurable: true, writable: true })
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  win.scheduler = { yield: () => held }
+  const errors = []
+  const realError = console.error
+  console.error = (...args) => { errors.push(args.join(' ')) }
+  globalThis.__playLoad = {
+    slate: () => ({
+      loadJSON: async () => { t += 20; calls.push(destroyed ? 'load after destroy' : 'load') },
+      settleLoad: () => calls.push('settle'),
+      enablePanZoom() {}, loadAllFonts: async () => {}, fitToContent() {}, destroy() { destroyed = true }, nodes: { allNodes: [] },
+    }),
+  }
+  let destroyed = false
+  const nodes = Array.from({ length: 12 }, (_, i) => ({ options: { id: `n${i}`, text: `Note ${i}` }, relationships: { associations: [] } }))
+  const content = { kind: 'slate', slate: { options: { name: 'T', containerStyle: {} }, nodes } }
+  try {
+    const { host, done } = await mount(React.createElement(LibraryLiveSlate, { itemId: 'item-closed', content, title: 'T' }))
+    for (let i = 0; i < 200 && !calls.includes('load'); i += 1) await flush()
+    assert.ok(calls.includes('load'), 'the first piece loaded')
+    await done()
+    release()
+    for (let i = 0; i < 20; i += 1) await flush()
+    assert.ok(destroyed, 'the slate was destroyed on close')
+    assert.ok(!calls.includes('load after destroy'), `no piece after the close: ${calls.join(' | ')}`)
+    assert.ok(!calls.includes('settle'), 'not settled after the close')
+    assert.deepEqual(errors.filter((e) => /could not be drawn/.test(e)), [], 'no failed draw reported')
+  } finally {
+    console.error = realError
+    delete win.scheduler
+    if (realNow) Object.defineProperty(win.performance, 'now', realNow)
+    else delete win.performance.now
+  }
+})
+
 test('one library.get per item: /play and the presentation player share it; a failed read is not kept; it is read again after a while', async () => {
   let clock = 0
   const calls = []
