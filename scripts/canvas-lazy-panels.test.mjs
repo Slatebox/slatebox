@@ -9,6 +9,7 @@ import { IDLE_TIMEOUT_MS, loadOnce, whenIdle } from '../web/app/imports/ui/commo
 import { threadOfNote } from '../web/app/imports/ui/common/note-focus.mjs'
 import { SLATE_CHUNKS } from '../web/app/imports/api/client/first-load.mjs'
 import { badgeNotes, commentCounts } from '../web/app/imports/api/common/comment-badges.mjs'
+import { opensCanvasPage } from '../web/app/imports/ui/common/canvas-frame.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 
@@ -109,8 +110,13 @@ test('the hand-off: the drawn slate renders the canvas page once; the facilitati
 
 test('the app\'s frame takes the canvas\'s shape before the canvas page is first painted (no whole-page layout shift)', () => {
   const canvas = read('imports/ui/pages/Canvas.jsx')
-  // Main.jsx drops the page padding and shows the canvas's toolbar on onCanvas: set in a layout effect, before paint.
-  assert.match(read('imports/ui/Main.jsx'), /const isOnCanvas = useAtomValue\(onCanvas\)/)
+  // Main.jsx drops the page padding and the main drawer and shows the canvas's toolbar on a slate's address from the first
+  // paint (before the canvas page's chunk mounts), and on onCanvas, set in a layout effect, before the page's first paint.
+  const main = read('imports/ui/Main.jsx')
+  assert.match(main, /const canvasMounted = useAtomValue\(onCanvas\)/)
+  assert.match(main, /const isOnCanvas = canvasMounted \|\| opensCanvasPage\(location\.pathname\)/)
+  for (const path of ['/canvas/abc123', '/canvas/abc123/n1', '/canvas/abc123/n1/embed']) assert.ok(opensCanvasPage(path), path)
+  for (const path of ['/canvas', '/canvas/', '/canvas/new', '/canvas/new/', '/new', '/library/x', '/', '', null]) assert.ok(!opensCanvasPage(path), String(path))
   assert.match(canvas, /React\.useLayoutEffect\(\(\) => \{\n\s+if \(asEmbed\) setEmbeddedSlate\(true\)\n\s+setOnCanvas\(true\)\n\s+return \(\) => setOnCanvas\(false\)\n\s+\}, \[\]\)/)
   assert.equal(canvas.match(/setOnCanvas\(true\)/g).length, 1, 'set once, in the layout effect')
 })
