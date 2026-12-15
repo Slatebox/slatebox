@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+Slates with shaped notes and artwork answer sooner after they open. Lines now find a note's edge from
+points worked out once, not by measuring the shape again for every note, so the first seconds on a phone are
+less busy. On a phone, the bar on a shared architecture slate now sits above the "Made with Slatebox" chip
+instead of covering it. Course pages, the search on /courses, the library tabs and the reorg sandbox on a
+desktop hold still while they load. A library card you open from inside the app shows its page straight away.
+
+For self-hosters: the app's database user now has the one extra permission that live updates ask for, so the
+"not authorized ... getDefaultRWConcern" lines stop. The fix applies on your next start, and your data is kept.
+If you use your own MongoDB through `MONGO_URL`, the self-host README says which permission to add.
+
 ## [2.47.1] - 2026-12-15
 
 ### Highlights
