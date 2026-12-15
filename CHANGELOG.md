@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+Lines now meet notes at the same place on the canvas, in Present and in the server's picture of a slate. A
+note whose words ran a fraction past its edge used to send the canvas's line around to the note's top while
+every other picture brought it in from the side; the canvas now routes off the note's own box. One case is
+still open: when the canvas grows a note to fit its words on load, the server's picture still draws that
+note's lines from its stored size.
+
+The canvas also loads about 9 KB less code before it paints: a selected note's resize and rotate handles,
+and the part of live collaboration that joins a room, now load when they are first needed. Lines that route
+around many notes work out their path several times faster, with the same routes as before.
+
 ## [2.49.0] - 2026-12-15
 
 ### Highlights
