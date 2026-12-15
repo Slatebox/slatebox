@@ -126,13 +126,35 @@ export function largestPaintReasons(entries, { serverPage = false, served = fals
  * CANVAS_BUDGET, TBT 600 ms); its layout shift and largest paint are held as every page's.
  */
 export const CANVAS_PAGE_BUDGET = Object.freeze({ ...BOOT_BUDGET, tbtMs: 600 })
-export const budgetFor = (path) => (/^\/canvas\//.test(String(path)) ? CANVAS_PAGE_BUDGET : BOOT_BUDGET)
 
-/** Over the budget? → the reasons, [] when within. */
-export function overBudget({ tbtMs, cls }, budget = BOOT_BUDGET) {
+// 2026-12-15 (/library LCP): the library's index read Lighthouse mobile LCP 5.4 s on TEST and PROD: its largest paint
+// was the app's own lead (the line under its title, five 16 px lines on a phone), drawn once the whole app and the first
+// list were in. The server's page carries that lead now, set larger (seo/library-crawl.mjs libraryIndexMainHtml), so
+// the largest paint stays the server's. Its budget is its own, measured with this script (4x CPU) on the Mac:
+//   before: TEST through a proxy, the app's lead the largest paint at 1616/1836/2364 ms (Lighthouse mobile x5 med 15.2 s
+//           through the proxy; 5.4 s on TEST itself); a local production build (recipes off there, so the lead is
+//           shorter and a list line was the largest): server's words at 68-104 ms, TBT 108-142 ms
+//   after:  TEST through the proxy with the lead, the server's lead at 120/152/172 ms, TBT 123-127 ms (Lighthouse
+//           mobile x5 med 1.24 s, CLS 0); the local build likewise (see the 2026-12-15 HANDOFF)
+// lcpMs 600: over three times the slowest server paint seen, a third of the fastest app paint (1616 ms), so a run where
+// the app's lead paints last fails on time as well as on whose paint it was. TBT stays at every page's 300 ms: the ship
+// gate measures from roscoe, where a library item's TBT reads about twice the Mac's (241-388 ms on PROD, r18-r20).
+export const LIBRARY_INDEX_BUDGET = Object.freeze({ ...BOOT_BUDGET, lcpMs: 600 })
+
+/** The budget a page is held to: a slate's page, the library's index, or every other public page's. */
+export function budgetFor(path) {
+  const at = String(path)
+  if (/^\/canvas\//.test(at)) return CANVAS_PAGE_BUDGET
+  if (/^\/library(\?|$)/.test(at)) return LIBRARY_INDEX_BUDGET
+  return BOOT_BUDGET
+}
+
+/** Over the budget? → the reasons, [] when within. A budget with lcpMs holds the largest paint's time too. */
+export function overBudget({ tbtMs, cls, lcpMs = null }, budget = BOOT_BUDGET) {
   const reasons = []
   if (tbtMs > budget.tbtMs) reasons.push(`TBT ${tbtMs} ms > ${budget.tbtMs} ms`)
   if (cls > budget.cls) reasons.push(`CLS ${cls} > ${budget.cls}`)
+  if (Number.isFinite(budget.lcpMs) && !(Number.isFinite(lcpMs) && lcpMs <= budget.lcpMs)) reasons.push(!Number.isFinite(lcpMs) ? `no LCP measured (budget ${budget.lcpMs} ms)` : `LCP ${lcpMs} ms > ${budget.lcpMs} ms`)
   return reasons
 }
 
@@ -190,7 +212,8 @@ async function main(argv) {
     for (const path of paths) {
       const runs = []
       for (let i = 0; i < 3; i += 1) runs.push(await measure(browser, origin + path))
-      const counted = { tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)) }
+      const lcps = runs.map((r) => r.lcpMs).filter(Number.isFinite)
+      const counted = { tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)), lcpMs: lcps.length === runs.length ? middle(lcps) : null }
       const reasons = overBudget(counted, budgetFor(path))
       const paint = [...new Set(runs.flatMap((r) => r.paint))]
       if (paint.length) reasons.push(...paint)

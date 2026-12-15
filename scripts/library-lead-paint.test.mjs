@@ -71,3 +71,46 @@ test('an item page keeps its boxes on a phone once drawn: the picture\'s height 
   // and a long phrase wraps in its chip rather than widening the page
   assert.match(page, /label=\{`“\$\{move\.text\}”`\} sx=\{\{ maxWidth: '100%', height: 'auto'[^}]*'& \.MuiChip-label': \{ whiteSpace: 'normal'/)
 })
+
+// The library's index (/library LCP, 2026-12-15): Lighthouse mobile LCP 5.4 s on TEST and PROD. Its largest paint was the
+// app's lead under the title (five 16 px lines on a phone), drawn once the whole app and the first list were in, while
+// the server's page said other, shorter words. The server's page carries the same lead now, at SSR_LEAD_PX.
+test('the library index\'s server page leads with the app\'s own line, set a fifth larger', async () => {
+  const { libraryLead } = await import('../web/app/imports/ui/components/library/gallery/galleryCopy.mjs')
+  const { libraryIndexMainHtml } = await import('../web/app/server/seo/library-crawl.mjs')
+  const entries = [{ type: 'Slate', url: 'https://app.slatebox.com/library/a', title: 'A', summary: 'An a' }]
+  for (const recipes of [false, true]) {
+    const html = libraryIndexMainHtml(entries, { appOrigin: 'https://app.slatebox.com', recipes })
+    const lead = /<p class="sb-ssr-lead">([^<]*)<\/p>/.exec(html)?.[1]
+    assert.equal(lead, libraryLead({ recipes }))
+    assert.equal(lead.includes('recipes that keep your slates up to date'), recipes)
+    // the lead comes before the lists, right under the title
+    assert.ok(html.indexOf('<p class="sb-ssr-lead">') < html.indexOf('<section>'), html.slice(0, 400))
+    assert.ok(html.indexOf('</h1>') < html.indexOf('<p class="sb-ssr-lead">'))
+  }
+  // the app sets the same words under its title, as body1 (16 px), with the recipes phrase where recipes run
+  const page = read('web/app/imports/ui/pages/Library.jsx')
+  assert.match(page, /\{libraryLead\(\{ recipes: Boolean\(stats && Number\.isInteger\(stats\.recipes\)\) \}\)\}/)
+  assert.match(read('web/app/imports/ui/common/AppPage.jsx'), /\{subtitle && <Typography component="div" color="text\.secondary" sx=\{\{ mt: 0\.5 \}\}>\{subtitle\}<\/Typography>\}/)
+  assert.ok(SSR_LEAD_PX >= APP_SUMMARY_PX * 1.2)
+  // and the server says the phrase only where recipes run here (library.stats counts them only then)
+  assert.match(read('web/app/server/startup.js'), /libraryIndexMainHtml\(entries, \{ appOrigin: [^}]*, recipes: Boolean\(libraryRecipes\(\)\) \}\)/)
+})
+
+test('the boot budget holds /library to its own budget, the largest paint\'s time included', async () => {
+  const { BOOT_PATHS, BOOT_BUDGET, LIBRARY_INDEX_BUDGET, budgetFor, overBudget } = await import('./boot-tbt-budget.mjs')
+  assert.ok(BOOT_PATHS.includes('/library'))
+  assert.equal(budgetFor('/library'), LIBRARY_INDEX_BUDGET)
+  assert.equal(budgetFor('/library?kind=course'), LIBRARY_INDEX_BUDGET)
+  assert.equal(budgetFor('/library/passkeys-explained'), BOOT_BUDGET)
+  assert.equal(budgetFor('/new'), BOOT_BUDGET)
+  // tighter than every page's TBT, and a paint time well under the 5.4 s the app's lead took
+  assert.ok(LIBRARY_INDEX_BUDGET.tbtMs <= BOOT_BUDGET.tbtMs)
+  assert.ok(LIBRARY_INDEX_BUDGET.lcpMs > 0 && LIBRARY_INDEX_BUDGET.lcpMs <= 1000, `${LIBRARY_INDEX_BUDGET.lcpMs}`)
+  const fine = { tbtMs: LIBRARY_INDEX_BUDGET.tbtMs, cls: 0, lcpMs: LIBRARY_INDEX_BUDGET.lcpMs }
+  assert.deepEqual(overBudget(fine, LIBRARY_INDEX_BUDGET), [])
+  assert.deepEqual(overBudget({ ...fine, lcpMs: 2900 }, LIBRARY_INDEX_BUDGET), [`LCP 2900 ms > ${LIBRARY_INDEX_BUDGET.lcpMs} ms`])
+  assert.deepEqual(overBudget({ ...fine, lcpMs: null }, LIBRARY_INDEX_BUDGET), [`no LCP measured (budget ${LIBRARY_INDEX_BUDGET.lcpMs} ms)`])
+  // every other page: no paint-time budget, as before
+  assert.deepEqual(overBudget({ tbtMs: 10, cls: 0, lcpMs: 9000 }), [])
+})

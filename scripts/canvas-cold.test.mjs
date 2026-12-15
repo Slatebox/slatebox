@@ -1017,7 +1017,9 @@ test('the browser budget measures a slate\'s page and a tagged arrival when one 
   assert.equal(CANVAS_PAGE_BUDGET.tbtMs, CANVAS_BUDGET.tbtMs)
   assert.equal(CANVAS_PAGE_BUDGET.cls, BOOT_BUDGET.cls)
   assert.equal(budgetFor('/canvas/abc?srsltid=x'), CANVAS_PAGE_BUDGET)
-  assert.equal(budgetFor('/library'), BOOT_BUDGET)
+  assert.equal(budgetFor('/library/passkeys-explained'), BOOT_BUDGET)
+  // the library's index has its own (library-lead-paint.test.mjs): every page's TBT and CLS, and a paint time
+  assert.deepEqual(budgetFor('/library'), { ...BOOT_BUDGET, lcpMs: 600 })
   assert.match(readFileSync(join(app, '../../scripts/boot-tbt-budget.mjs'), 'utf8'), /const reasons = overBudget\(counted, budgetFor\(path\)\)/)
   // the ship's static gate: SLATEBOX_PAINT_SLATE adds the slate's pages on the first URL's origin
   assert.deepEqual(paintUrls(['https://t.example/new', 'https://t.example/courses'], { SLATEBOX_PAINT_SLATE: 'abc' }),

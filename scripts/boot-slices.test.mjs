@@ -253,7 +253,9 @@ test('the browser budget adds up as Lighthouse does: time past 50 ms per long ta
   assert.equal(middle([]), 0)
   const cli = readFileSync(join(repo, 'scripts/boot-tbt-budget.mjs'), 'utf8')
   assert.match(cli, /for \(let i = 0; i < 3; i \+= 1\) runs\.push\(await measure\(browser, origin \+ path\)\)/)
-  assert.match(cli, /const counted = \{ tbtMs: middle\(runs\.map\(\(r\) => r\.tbtMs\)\), cls: middle\(runs\.map\(\(r\) => r\.cls\)\) \}/)
+  assert.match(cli, /const counted = \{ tbtMs: middle\(runs\.map\(\(r\) => r\.tbtMs\)\), cls: middle\(runs\.map\(\(r\) => r\.cls\)\), lcpMs: /)
+  // the largest paint's time counts only when every run measured one (a budget with lcpMs fails a run without)
+  assert.match(cli, /lcpMs: lcps\.length === runs\.length \? middle\(lcps\) : null \}/)
 })
 
 test('the browser budget fails a page served with its words whose largest paint ends up the app\'s (/new LCP, 2026-12-13)', () => {

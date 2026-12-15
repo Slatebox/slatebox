@@ -26,7 +26,7 @@ import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { INFOGRAPHICS_HIDDEN, infographicsHere, infographicsHiddenHere } from '../../api/common/infographics/flag.mjs'
-import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
+import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, libraryLead, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 import { QuickRunCards, useFeaturedQuickRuns } from '../components/learn/QuickRuns'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
@@ -132,7 +132,7 @@ export default function Library() {
       title="Library"
       subtitle={<>
         <Box component="span" sx={{ display: 'block', maxWidth: 720 }}>
-          Smart components, slates (infographic slates too) and presentations anyone can use{stats && Number.isInteger(stats.recipes) ? ', and recipes that keep your slates up to date' : ''}. Open a copy to make it yours, or add a component to one of your slates. Everything here is free.
+          {libraryLead({ recipes: Boolean(stats && Number.isInteger(stats.recipes)) })}
         </Box>
         {/* its line is always there, so the counts arriving never move what is below them */}
         <Typography variant="body2" color="text.primary" sx={{ mt: 1, minHeight: '1.43em' }} data-library-count-line aria-hidden={stats ? undefined : true}>{stats ? countLine(stats) : '\u00a0'}</Typography>

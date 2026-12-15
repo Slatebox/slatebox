@@ -101,6 +101,14 @@ export function recipeTrigger(item) {
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
 
+/**
+ * The line under the library's title (Library.jsx), and the lead of the server's page of it (seo/library-crawl.mjs
+ * libraryIndexMainHtml), so both say the same words. `recipes`: recipes run on this server (library.stats has a recipes
+ * count).
+ */
+export const libraryLead = ({ recipes = false } = {}) => 'Smart components, slates (infographic slates too) and presentations anyone can use'
+  + `${recipes ? ', and recipes that keep your slates up to date' : ''}. Open a copy to make it yours, or add a component to one of your slates. Everything here is free.`
+
 /** "19 smart components, 2 slates, 1 presentation, 3 infographics": what the library holds (library.stats; infographics only where they are on). */
 export function countLine(stats) {
   if (!stats) return ''

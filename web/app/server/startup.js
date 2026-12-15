@@ -13,6 +13,7 @@ import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitl
 import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
 import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { publicCatalog } from './learn/public-catalog-meteor'
+import { libraryRecipes } from './library/recipe-hooks.mjs'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
@@ -299,7 +300,7 @@ onPageLoad(async (sink) => {
   if (pathname === '/library') {
     appendDefaults(sink)
     const entries = await libraryCrawlEntries().catch(() => null)
-    if (entries) leadBody(sink, libraryIndexMainHtml(entries, { appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '') }) + SSR_SCRIPT)
+    if (entries) leadBody(sink, libraryIndexMainHtml(entries, { appOrigin: Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, ''), recipes: Boolean(libraryRecipes()) }) + SSR_SCRIPT)
     return
   }
 

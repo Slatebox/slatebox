@@ -24,7 +24,7 @@ import { LISTED_KINDS, isIndexedItem, plainText, servedVersion } from '../../imp
 import { courseAuthor, isIndexable, isOpenCourse } from '../../imports/api/common/learn/public-catalog.mjs'
 import { PAGE_LINE as COURSES_LINE, PAGE_TITLE as COURSES_TITLE } from '../../imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { QUICK_WORDS, offersQuick, quickRunPath } from '../../imports/api/common/learn/course-quick.mjs'
-import { actionLabel, playPath } from '../../imports/ui/components/library/gallery/galleryCopy.mjs'
+import { actionLabel, libraryLead, playPath } from '../../imports/ui/components/library/gallery/galleryCopy.mjs'
 
 export const CRAWL_PATHS = Object.freeze({ robots: '/robots.txt', sitemap: '/sitemap.xml', index: '/library/index.json' })
 export const OUTLINE_LIMITS = Object.freeze({ entries: 80, text: 200, groups: 24, llms: 100, page: 300 })
@@ -322,8 +322,13 @@ export function itemMainHtml(item, { appOrigin, outline = null, quickFirst = fal
   return `${SSR_STYLE}<main id="sb-ssr"><div class="sb-ssr-col">${parts.filter(Boolean).join('')}</div></main>`
 }
 
-/** The <main> of /library: the crawlable items as links, by kind. */
-export function libraryIndexMainHtml(entries, { appOrigin }) {
+/**
+ * The <main> of /library: the crawlable items as links, by kind. Its lead is the line the app sets under its title
+ * (galleryCopy.mjs libraryLead; `recipes`: recipes run here, as library.stats says), at SSR_LEAD_PX. Without it the
+ * app's line, five 16 px lines on a phone drawn once the list is in, was the largest paint: Lighthouse mobile LCP 5.4 s
+ * on TEST and PROD (2026-12-15). Set a fifth larger, the server's lead stays the larger paint of the same words.
+ */
+export function libraryIndexMainHtml(entries, { appOrigin, recipes = false }) {
   const app = clean(appOrigin)
   const shown = (entries || []).slice(0, OUTLINE_LIMITS.page)
   const byType = new Map()
@@ -334,6 +339,7 @@ export function libraryIndexMainHtml(entries, { appOrigin }) {
   const sections = [...byType].map(([type, list]) => `<section><h2>${esc(type)}</h2><ul>${list.map((entry) =>
     `<li><a href="${esc(entry.url)}">${esc(entry.title)}</a>${entry.summary ? ` · ${esc(entry.summary)}` : ''}</li>`).join('')}</ul></section>`)
   return `${SSR_STYLE}<main id="sb-ssr"><div class="sb-ssr-col"><p class="sb-ssr-kind">Slatebox library</p><h1>The Slatebox library</h1>`
+    + `<p class="sb-ssr-lead">${esc(libraryLead({ recipes }))}</p>`
     + '<p>Free slates, smart components, presentations, infographics and courses. Copy any slate, component, presentation or infographic and make it yours.</p>'
     + sections.join('')
     + `<p><a href="${esc(app)}${CRAWL_PATHS.index}">Every item as JSON</a></p></div></main>`
