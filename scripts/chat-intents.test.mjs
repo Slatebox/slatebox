@@ -176,6 +176,13 @@ test('"isn\'t on this slate" lists the agents the corner shows, a visiting MCP a
   const owner = notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [], canEdit: false, isOwner: true })
   assert.deepEqual(owner, { say: 'Claude is working on this slate through its own connection, so there is nothing to remove here. To stop its changes, tap Edit, then Pause all agents in the agents menu.' })
   assert.doesNotMatch(owner.say, /owner/i)
+  // r1215: an editor (the sharing lets them edit) on a phone in view mode is not the owner either: tap Edit, never "ask
+  // the slate's owner"
+  const editor = notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [], canEdit: false, mayEdit: true })
+  assert.deepEqual(editor, owner)
+  assert.doesNotMatch(editor.say, /owner/i)
+  // a viewer or commenter (mayEdit false) still hears the owner's name
+  assert.match(notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [], canEdit: false, mayEdit: false }).say, /ask the slate's owner/)
   // the owner who may edit gets the same words as any editor
   assert.deepEqual(notOnSlateReply('remove Claude from this slate', { vendors, agentsHere: onSlate, noteTexts: [], canEdit: true, isOwner: true }), {
     say: 'Claude is working on this slate through its own connection, so there is nothing to remove here. Pause all agents in the agents menu to stop its changes.',
@@ -218,14 +225,16 @@ test('Ask Slatebox reads the corner\'s roster for the reply: CornerPresence writ
   const chat = readFileSync(new URL('NativeCanvasConversation.jsx', app), 'utf8')
   assert.match(chat, /notOnSlateReply\(message,\{vendors,canEdit,agentsHere:agentsOnSlateForReply\(agents,rosterStore\.get\(rosterOnSlateAtom\)\),/)
   // the edit right comes from the canvas (the corner's own rule for Pause: not view-only, not comment-only)
-  assert.match(chat, /export default function NativeCanvasConversation\(\{[^)]*canEdit=false,isOwner=false\}\)/)
+  assert.match(chat, /export default function NativeCanvasConversation\(\{[^)]*canEdit=false,isOwner=false,mayEdit=false\}\)/)
   // the owner flag reaches the reply (r13-1214: never "ask the slate's owner" to the owner)
-  assert.match(chat, /notOnSlateReply\(message,\{[^\n]*,isOwner\}\)/)
+  assert.match(chat, /notOnSlateReply\(message,\{[^\n]*,isOwner,mayEdit\}\)/)
   const canvas = readFileSync(new URL('../pages/Canvas.jsx', app), 'utf8')
   assert.match(canvas, /<NativeCanvasConversation key=\{id\} shareId=\{id\} board=\{nativeBoard\} library=\{libraryRequest\}\n\s*canEdit=\{!viewOnly && !commentOnly\}/)
   assert.match(canvas, /canEdit=\{!viewOnly && !commentOnly\}\n\s*isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}/)
   // the canvas mounts it from the presence chunk (common/later-parts.mjs, 2026-12-15), with the same props
   assert.match(canvas, /<LaterPart load=\{loadPresence\} part="CornerPresence" [^\n]*canEdit=\{!viewOnly && !commentOnly\}/)
+  // r1215: the editor flag is the sharing's edit grant, which a phone's view mode does not change
+  assert.match(canvas, /isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}\n\s*mayEdit=\{Boolean\(accessLevel\.current\.isEditable\)\}/)
   // the file still compiles: a name it already declares (its own store()) broke the Meteor build once, unseen by text pins
   const parser = createRequire(new URL('../web/app/package.json', import.meta.url))('@babel/parser')
   for (const file of ['NativeCanvasConversation.jsx', 'presence/CornerPresence.jsx']) {

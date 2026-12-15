@@ -137,7 +137,7 @@ const onANote = (name, noteTexts) => {
  * this slate" / "off this slate" ("take the notes off this slate" stays the drawing's). A bare "remove X", "drop X" or
  * "take X off" is read only when the notes are known, and never when a note on the slate says X.
  */
-export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts = null, canEdit = false, isOwner = false } = {}) {
+export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts = null, canEdit = false, isOwner = false, mayEdit = false } = {}) {
   const clean = cleanRequest(text)
   if (!clean) return null
   const found = DISCONNECT.exec(clean) || REMOVE.exec(clean)
@@ -154,12 +154,12 @@ export function notOnSlateReply(text, { vendors = [], agentsHere = [], noteTexts
   if (named) {
     const agent = here[Number(named.id.slice(4))]
     // a visiting agent (an MCP client working here on its own connection, on the corner's roster): nothing to take off
-    // (Pause all agents is for someone who may edit; the owner who may not edit here, on a phone in view mode, is told to
-    // tap Edit first; anyone else is pointed to the slate's owner, small-edges review nit. Never "ask the slate's owner"
-    // to the owner: r13-1214.)
+    // (Pause all agents is for someone who may edit; the owner, or an editor the sharing lets edit (mayEdit), who may not
+    // edit here, on a phone in view mode, is told to tap Edit first; anyone else is pointed to the slate's owner,
+    // small-edges review nit. Never "ask the slate's owner" to the owner or to an editor: r13-1214, r1215.)
     if (agent.visiting) {
       const stop = canEdit ? 'Pause all agents in the agents menu to stop its changes.'
-        : isOwner ? 'To stop its changes, tap Edit, then Pause all agents in the agents menu.'
+        : isOwner || mayEdit ? 'To stop its changes, tap Edit, then Pause all agents in the agents menu.'
           : "To stop its changes, ask the slate's owner to pause agents."
       return { say: `${agent.name} is working on this slate through its own connection, so there is nothing to remove here. ${stop}` }
     }
