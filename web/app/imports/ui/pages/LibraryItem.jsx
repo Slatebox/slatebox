@@ -46,7 +46,7 @@ import { automatedBrowser } from '../../api/common/growth.mjs'
 import { readTeamRequest, teamCanvasPath } from '../../api/common/team-start.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
-import { markPageDrawn, serverItemTitle } from '../../api/client/page-drawn.mjs'
+import { hasServerPage, markPageDrawn, pageDrawn, serverItemTitle } from '../../api/client/page-drawn.mjs'
 import { warmCanvas, warmCanvasProps } from '../../api/client/canvas-warm'
 import {
   authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
@@ -133,7 +133,9 @@ export default function LibraryItem() {
   const [movesFor, setMovesFor] = useState(null)
   const ready = Boolean(answer && (answer.item.kind === 'course' ? courseShown === answer.item.id : !answer.version?.content?.workshop || answer.item.kind !== 'component' || movesFor === answer.item.id))
   const settled = Boolean(ready || error || checking)
-  const holding = Boolean(answer) && !settled
+  // Held only under the server's page (a first visit): once the app has drawn a page, hiding the next one would show
+  // a blank page for up to the caps after a click inside the app (review of fix/remaining-cls-1214).
+  const holding = Boolean(answer) && !settled && hasServerPage() && !pageDrawn()
   useEffect(() => { if (settled) markPageDrawn() }, [settled])
 
   const item = answer?.item

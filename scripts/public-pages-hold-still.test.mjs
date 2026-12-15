@@ -59,7 +59,8 @@ test('an item page is laid out hidden until it is ready, and the server\'s page 
   // ready: a course once its page shows in its faces, a component with a board once its phrases are in, anything else at once
   assert.match(item, /const ready = Boolean\(answer && \(answer\.item\.kind === 'course' \? courseShown === answer\.item\.id : !answer\.version\?\.content\?\.workshop \|\| answer\.item\.kind !== 'component' \|\| movesFor === answer\.item\.id\)\)/)
   assert.match(item, /const settled = Boolean\(ready \|\| error \|\| checking\)/)
-  assert.match(item, /const holding = Boolean\(answer\) && !settled/)
+  // held only while the server's page covers it: inside the app (a page already drawn) the next item shows at once
+  assert.match(item, /const holding = Boolean\(answer\) && !settled && hasServerPage\(\) && !pageDrawn\(\)\n/)
   assert.match(item, /useEffect\(\(\) => \{ if \(settled\) markPageDrawn\(\) \}, \[settled\]\)/)
   assert.match(item, /<CoursePage key=\{item\.id\} [^\n]*onShown=\{\(\) => setCourseShown\(item\.id\)\} \/>/)
   // both pages (a course's, and every other item's) sit in one box, hidden while holding: everything under the app's
