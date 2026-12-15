@@ -1,6 +1,6 @@
 // The Compose kit's MongoDB keeps a file open for every collection and index: about 900 for the
-// app's database. Docker's default soft open-files limit is 1024 (containerd 2, Docker Engine 25
-// and later), so mongod ran out within a minute, logged "Too many open files", aborted and was
+// app's database. Many Docker hosts start a container with a soft open-files limit of 1024 (it comes
+// from the host's container runtime, not from Docker itself), so mongod ran out within a minute, logged "Too many open files", aborted and was
 // restarted, over and over. The mongo service sets MongoDB's recommended limits (production notes:
 // 64000 open files and 64000 processes), as the one-container image does for its own mongod.
 import assert from 'node:assert/strict'
@@ -51,4 +51,12 @@ test('the one-container image raises mongod to the same 64000 open files', () =>
 
 test('the Compose kit guide says why the limit is raised', () => {
   assert.match(read('self-host/COMPOSE-KIT.md'), /64,000 open files/)
+})
+
+// 1024 is what many hosts hand a container, not a Docker default (COMPOSE-KIT.md was corrected
+// 2026-12; compose.yaml's comment kept the old claim). Neither file may call it Docker's default.
+test('the Compose kit does not call 1024 open files Docker\'s default', () => {
+  for (const path of ['self-host/compose.yaml', 'self-host/COMPOSE-KIT.md']) {
+    assert.doesNotMatch(read(path), /Docker'?s default/i, `${path} calls the 1024 limit Docker's default`)
+  }
 })
