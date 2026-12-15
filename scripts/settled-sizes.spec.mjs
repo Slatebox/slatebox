@@ -39,15 +39,20 @@ const shot = (page, name) => (SHOTS ? page.screenshot({ path: join(SHOTS, `${nam
 
 /** The sizes stored for the slate's notes: id → [width, height]. */
 function storedSizes(shareId) {
-  const out = mongo(`print(JSON.stringify((db.slates.findOne({ shareId: '${shareId}' }, { projection: { nodes: 1 } })?.nodes || []).map(n => [n.options.id, n.options.width, n.options.height])))`)
+  const out = mongo(`print(JSON.stringify((db.slates.findOne({ shareId: '${shareId}' }, { nodes: 1 })?.nodes || []).map(n => [n.options.id, n.options.width, n.options.height])))`)
   return Object.fromEntries(JSON.parse(out).map(([id, w, h]) => [id, [w, h]]))
 }
 
 /** Every save the page sends (the slates.update method over its DDP socket). */
 function countSaves(page) {
-  const counter = { saves: 0 }
+  const counter = { saves: 0, sent: [] }
   page.on('websocket', (socket) => socket.on('framesent', (frame) => {
-    if (String(frame.payload ?? '').includes('slates.update')) counter.saves += 1
+    const text = String(frame.payload ?? '')
+    if (!text.includes('slates.update')) return
+    counter.saves += 1
+    // What each save changed (its patch), to name an unexpected one.
+    const patch = text.match(/\\?"patch\\?":(.{0,600})/)?.[1] ?? text.slice(0, 300)
+    counter.sent.push(patch)
   }))
   return counter
 }
@@ -91,8 +96,10 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   const shareId = new URL(page.url()).pathname.split('/').pop()
   await page.waitForFunction(() => Boolean(window.slate?.v2) && Boolean(window.Meteor?.userId()), null, { timeout: 90000 })
   await expect.poll(() => mongo(`print(db.slates.countDocuments({ shareId: '${shareId}' }))`), { timeout: 60000 }).toBe('1')
-  // Leave the page before the slate is changed under it (its own save would write its empty board back).
+  // Leave the page before the slate is changed under it (its own saves would write its empty board back), and let
+  // whatever it had under way land first.
   await page.goto('about:blank')
+  await page.waitForTimeout(4000)
 
   // The fixture as stored: notes too short for their words, the slate public.
   expect(mongo(`print(db.slates.updateOne({ shareId: '${shareId}' }, { $set: { nodes: ${JSON.stringify(FIXTURE.nodes)}, 'options.isPublic': true, 'options.isPrivate': false, 'options.isUnlisted': false } }).matchedCount)`)).toBe('1')
@@ -127,7 +134,7 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   expect(grown.length, 'the canvas grows the short notes').toBeGreaterThan(0)
   await expect.poll(() => storedSizes(shareId), { timeout: 30000 }).toEqual(live)
   await page.waitForTimeout(4000)
-  expect(owned.saves, 'one save for the load').toBe(1)
+  expect(owned.saves, `one save for the load: ${owned.sent.join(' | ')}`).toBe(1)
   await shot(page, 'canvas')
 
   // The server's first view now meets the canvas: every line end within 1 px, both ways. Before, it did not.
@@ -146,7 +153,7 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   await page.reload()
   await canvasReady(page)
   await page.waitForTimeout(5000)
-  expect(again.saves, 'no save when the stored sizes are the canvas\'s').toBe(0)
+  expect(again.saves, `no save when the stored sizes are the canvas's: ${again.sent.join(' | ')}`).toBe(0)
   expect(storedSizes(shareId)).toEqual(live)
 
   // A note added here, too short for its words, is stored at the size the canvas draws it.

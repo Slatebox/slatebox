@@ -180,6 +180,28 @@ test('a save under way: a later batch waits for it and is its own save; dispose 
   assert.equal(saves, 2)
 })
 
+test('how often, with fonts: notes fitted again once their web font loads join the same save', async () => {
+  const { slate, exported } = page()
+  const t = clock()
+  let fontsLoaded
+  const patches = []
+  const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, setTimer: t.setTimer, clearTimer: t.clearTimer,
+    ready: () => new Promise((resolve) => { fontsLoaded = resolve }),
+    save: async () => { patches.push(savePatch(slate.saveBase, exported)) } })
+  writer.onNotesSettled([told[0]])
+  const waiting = t.advance(SETTLE_QUIET_MS)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(patches.length, 0, 'the save waits for the fonts')
+  // the face arrives: the engine fits note c again and tells it while the save waits
+  writer.onNotesSettled([told[1]])
+  fontsLoaded()
+  await waiting
+  await t.advance(SETTLE_QUIET_MS * 5)
+  assert.equal(patches.length, 1)
+  assert.deepEqual(patches[0].changed.map((c) => c.id), ['a', 'c'])
+  assert.equal(t.pending(), 0)
+})
+
 test('settleIntoBase: the base is pointed at what the server holds only where it holds the grown size', () => {
   const base = saveBaseOf({ nodes: [{ options: { id: 'x', width: 90, height: 74 } }, { options: { id: 'y', width: 90, height: 40 } }, { options: { id: 'z', width: 90, height: 74 } }] })
   const live = (id) => ({ x: { width: 90, height: 74 }, y: { width: 90, height: 74 }, z: { width: 90, height: 74 } })[id] ?? null
@@ -199,6 +221,7 @@ test('the canvas wires it: the engine tells the writer, the save is the page\'s 
   assert.match(canvas, /canWrite: \(\) => !offline && maySettle\(\{ access: accessLevel\.current, engine: slate\.current\?\.v2, embed: Boolean\(asEmbed \|\| slateBase\.options\?\.isEmbedded\) \}\)/)
   const save = canvas.slice(canvas.indexOf('const settled = createSettledWriter('), canvas.indexOf('settledWriter.current = settled'))
   assert.match(save, /saveSlateLite\(\{ projectKey: projectKeyRef\.current, routeKey: id, type: null, slate: slate\.current,/)
+  assert.match(save, /ready: \(\) => Promise\.race\(\[document\.fonts\?\.ready,/)
   assert.doesNotMatch(save, /hasLocalEdit|keepProof|broadcast|collab\.|\.send\(|markGuestEdit|markJoinerEdit|markOwnChange/)
   assert.match(canvas, /settledWriter\.current\?\.dispose\(\)\n\s+settledWriter\.current = null\n\s+\/\/ always nullify and destroy collab/)
 })
