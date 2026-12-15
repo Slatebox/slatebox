@@ -29,12 +29,22 @@ export function itemContent(itemId) {
 /** Remember content already read (the item page's), so a card for the same item does not fetch it again. */
 export const rememberContent = (itemId, content) => { if (itemId && content) contents.set(itemId, Promise.resolve(content)) }
 
+/** `height` (a number or { xs, sm, … }) with its phone (xs) height set to `xs`. */
+export const phoneHeight = (height, xs) => (height && typeof height === 'object' ? { ...height, xs } : { xs, sm: height })
+
 /** The slate the renderer draws for an item's content. */
 export function stillSlate(content, title) {
   if (!content) return null
   if (content.kind === 'component') return content.workshop ? componentSlate(content.workshop, title) : null
   return content.slate ?? null
 }
+
+/**
+ * A fitted picture's height on a phone (xs), the same before and after it is drawn (library item CLS, 2026-12-14): it
+ * waited at the page's 260 px and took 280 once drawn, moving everything under it 20 px down after the app had drawn
+ * the page (Lighthouse mobile CLS 0.019 on /library/reorg-sandbox). Wider windows take the drawn shape (aspect-ratio).
+ */
+export const FIT_PHONE_HEIGHT = 280
 
 export default function LibraryStill({ itemId, content, title, label, height = 180, eager = false, fitShape = false }) {
   const host = useRef(null)
@@ -80,7 +90,7 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
       aria-label={label}
       data-library-still={itemId}
       data-state={state}
-      sx={{ position: 'relative', ...(shape ? { height: { xs: 280, sm: 'auto' }, aspectRatio: { sm: `1 / ${shape.toFixed(3)}` } } : { height }), borderRadius: 1.5, overflow: 'hidden', bgcolor: 'background.default', border: 1, borderColor: 'divider' }}
+      sx={{ position: 'relative', ...(shape ? { height: { xs: FIT_PHONE_HEIGHT, sm: 'auto' }, aspectRatio: { sm: `1 / ${shape.toFixed(3)}` } } : { height: fitShape ? phoneHeight(height, FIT_PHONE_HEIGHT) : height }), borderRadius: 1.5, overflow: 'hidden', bgcolor: 'background.default', border: 1, borderColor: 'divider' }}
     >
       <Box ref={host} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', '& svg': { display: 'block' } }} />
       {state !== 'drawn' && (

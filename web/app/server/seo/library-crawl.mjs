@@ -256,7 +256,23 @@ export const OUTLINE_FIELDS = Object.freeze({
 // off the splash steps aside and it reads as an ordinary page.
 /** The lead's size (the item's summary): a fifth larger than the app's own 16 px line of it (see SSR_STYLE). */
 export const SSR_LEAD_PX = 20
-export const SSR_STYLE = '<style>#sb-ssr{position:fixed;inset:0;z-index:2;overflow:auto;box-sizing:border-box;padding:32px 24px 64px;background:#f8f7ef;font:16px/1.55 Manrope,system-ui,sans-serif;color:#1d2b24}'
+// Its words never wrap again once painted (library lead CLS, 2026-12-14). They were set in Manrope from fonts.css
+// (font-display: swap), so they painted first in the fallback face and wrapped again when Manrope came: at the 20 px
+// lead, Lighthouse mobile read CLS 0.025 on /library/roadmap-bets (layout shift cause "Web font loaded", the column
+// under the lead moving down a line), and a 360 px phone read 0.024 on dora-four-keys at the old 18 px too. Now the page
+// is set in a face of its own over the same file (SSR_FONT, the one /new's question and a slate's shell use), asked
+// for from the <head> (ssrHead) and font-display: optional: Chrome holds the first paint a moment for a preloaded
+// optional face, so the words paint once, in Manrope when it is in time and in the fallback face when it is not, and
+// never swap afterwards. The fallback is system-ui, never the app's Manrope family: that one is font-display: swap,
+// so falling back to it would swap later all the same. It costs no bytes: the app asks for the same file (fonts.css)
+// anyway, only later.
+export const SSR_FONT = '/fonts/manrope/manrope-latin-wght-normal.woff2'
+export const SSR_FACE = 'sb-ssr-text'
+const SSR_LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
+/** For the <head> of every page with #sb-ssr: its face, asked for at once (a font preload must be crossorigin). */
+export const ssrHead = () => `<link rel="preload" href="${SSR_FONT}" as="font" type="font/woff2" crossorigin>`
+export const SSR_STYLE = `<style>#sb-ssr{position:fixed;inset:0;z-index:2;overflow:auto;box-sizing:border-box;padding:32px 24px 64px;background:#f8f7ef;font:16px/1.55 ${SSR_FACE},system-ui,sans-serif;color:#1d2b24}`
+  + `@font-face{font-family:${SSR_FACE};font-style:normal;font-weight:200 800;font-display:optional;src:url(${SSR_FONT}) format("woff2");unicode-range:${SSR_LATIN}}`
   + '#sb-ssr.sb-dark{background:#17251f;color:#e7efe7}#sb-ssr .sb-ssr-col{max-width:46rem;margin:0 auto}'
   + '#sb-ssr h1{font-size:clamp(32px,6vw,58px);font-weight:800;line-height:1.02;letter-spacing:-.025em;margin:.2em 0 .45em}'
   + '#sb-ssr .sb-ssr-kind{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:#53685b}#sb-ssr.sb-dark .sb-ssr-kind{color:#bdcdbd}'

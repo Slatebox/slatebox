@@ -14,7 +14,7 @@ import { publicSources } from '../imports/api/common/infographics/public-sources
 import { libraryInfographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
-import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from './seo/library-crawl.mjs'
+import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle } from './first-load/canvas-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
@@ -253,7 +253,9 @@ WebAppInternals.registerBoilerplateDataCallback('slatebox/page-title', (request,
 // first frame painted is its words (first-load/page-lead.mjs says why). server-render only appends to the body.
 const pageLeads = new WeakMap()
 WebAppInternals.registerBoilerplateDataCallback('slatebox/page-lead', (request, data) => withPageLead(data, pageLeads.get(request)))
+// Its face is asked for from the head with it, so its words paint once (seo/library-crawl.mjs SSR_FONT).
 const leadBody = (sink, html) => {
+  sink.appendToHead(ssrHead())
   if (sink.request) pageLeads.set(sink.request, html)
   else sink.appendToBody(html)
 }

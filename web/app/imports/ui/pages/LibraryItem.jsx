@@ -262,7 +262,10 @@ export default function LibraryItem() {
       title={item ? item.title : (arrivalTitle || <Skeleton width="40%" />)}
       eyebrow={<Button component={RouterLink} to={backTo.to} startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1 }}>{backTo.label}</Button>}
     >
-      <Box sx={{ display: 'grid', gap: { xs: 2, md: 4 }, rowGap: { md: 2 }, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 3fr) minmax(280px, 2fr)' }, alignItems: 'start' }}>
+      {/* one column on a phone is minmax(0, 1fr), never 1fr (library item CLS, 2026-12-14): "Say it like this" arrives
+          after the page is drawn, and its widest chip stretched a 1fr column past the window (348 -> 382 px on a 412 px
+          phone), so every line above it wrapped again and moved (Lighthouse mobile, /library/reorg-sandbox) */}
+      <Box sx={{ display: 'grid', gap: { xs: 2, md: 4 }, rowGap: { md: 2 }, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 3fr) minmax(280px, 2fr)' }, alignItems: 'start' }}>
         <Box sx={{ gridColumn: { md: 1 }, gridRow: { md: 1 } }}>
           {isDeck && oneColumn && <Box sx={{ mb: 1.5 }}>{deckActions('top')}</Box>}
           {item && item.kind === 'recipe' && (
@@ -406,7 +409,7 @@ export default function LibraryItem() {
             <Stack component="ul" spacing={0.75} sx={{ listStyle: 'none', p: 0, m: 0 }}>
               {moves.map(move => (
                 <Box component="li" key={move.text} sx={{ display: 'flex', gap: 1, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                  <Chip size="small" variant="outlined" label={`“${move.text}”`} />
+                  <Chip size="small" variant="outlined" label={`“${move.text}”`} sx={{ maxWidth: '100%', height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal', py: 0.25 } }} />
                   {move.words && <Typography variant="caption" color="text.secondary">{move.words}</Typography>}
                 </Box>
               ))}
