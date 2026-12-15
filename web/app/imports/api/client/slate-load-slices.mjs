@@ -12,6 +12,8 @@
 //
 // MIT, no Meteor, no React (scripts/canvas-cold.test.mjs).
 
+import { notePos } from 'slateboxjs/operations'
+
 /**
  * Notes made per piece, notes whose lines are drawn per piece, and how long a slice runs before the page gets the
  * thread back (ms). Pieces run back to back until a slice has run its time, so a small piece costs nothing; a note with
@@ -86,7 +88,7 @@ export function mirrorLoadedOptions(facade, engine) {
  * Where the engine's fit will put the camera once every note is in (slateboxjs PanZoom.fit: every note in view, 50 around,
  * never past 100%, centered), worked out from the stored notes before any is made: the box of the world the canvas shows,
  * `{ x, y, width, height }` in slate units, or null (no notes, or no size to fit to). A note's place and size are read as
- * the engine reads them (x before the v1 xPos, compat.ts; width || 100, height || 60, Node.ts).
+ * the engine reads them (notePos: x before the v1 xPos; width || 100, height || 60, Node.ts).
  * @param {object[]} nodes the stored notes ({ options })
  * @param {{ w: number, h: number }} viewport the canvas's size in pixels
  */
@@ -101,8 +103,7 @@ export function fitViewOf(nodes, viewport, padding = 50) {
   for (const node of Array.isArray(nodes) ? nodes : []) {
     const o = node?.options
     if (!o) continue
-    const x = Number(o.x ?? o.xPos ?? 0) || 0
-    const y = Number(o.y ?? o.yPos ?? 0) || 0
+    const { x, y } = notePos(o, 0)
     minX = Math.min(minX, x)
     minY = Math.min(minY, y)
     maxX = Math.max(maxX, x + (Number(o.width) > 0 ? Number(o.width) : 100))
