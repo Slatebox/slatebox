@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.51.0] - 2026-12-15
+
 ### Highlights
 
 The case 2.50.0 left open is closed: when the canvas grows a note to fit its words as a slate opens, an
@@ -39,6 +41,25 @@ slate's owner, and says so only where Edit is there to tap.
 The slateboxjs engine's size checks pass again and are now a blocking step in its CI, with no limit raised.
 Most of that came from the engine's built files no longer carrying indentation; the code the app actually
 ships after minifying is about the same size as before, so this release does not make the app smaller.
+
+### Changed
+
+- **canvas:** comments drawer and presence corner load after the canvas ([b8066415](https://github.com/Slatebox/slatebox/commit/b806641536bcb2148dce139c397efc755c1a440c))
+- **canvas:** one render at the hand-off, and no page shift at mount ([d686cb4d](https://github.com/Slatebox/slatebox/commit/d686cb4df1aac2b940c5b101aeac58fa5bd289c0))
+- **canvas:** the frame follows the address, the toolbar still waits for the page ([d5258710](https://github.com/Slatebox/slatebox/commit/d525871021a129e02757bf5ec4dfef6639443695))
+
+### Fixed
+
+- **slatebox:** install the signed 2.50.0 image ([91ae009d](https://github.com/Slatebox/slatebox/commit/91ae009dde4d0bbe88507cf18cf3b91c97656862))
+- **canvas:** comment badges show on commented notes again ([ce0158f4](https://github.com/Slatebox/slatebox/commit/ce0158f487a329edaa480152de0bde93a48f9b20))
+- **canvas:** a signed-in slate opens in the canvas's frame from the first paint ([98f3aded](https://github.com/Slatebox/slatebox/commit/98f3adede60e85db58ea13ffa8868f4497e43185))
+- **canvas:** the corner pill and the + dial no longer shift as later parts arrive ([70da458a](https://github.com/Slatebox/slatebox/commit/70da458aee783eb64564099a0c1b97195e3c3f09))
+- **canvas:** a later part that failed to load asks again while on the page ([3ab36919](https://github.com/Slatebox/slatebox/commit/3ab369196293913ae81ed39389cb66eea8260fdb))
+- **ask:** an editor on a phone in view mode is told to tap Edit, not to ask the slate's owner ([02d946b8](https://github.com/Slatebox/slatebox/commit/02d946b8d422403360fc77e5231530335cdb3fe0))
+- **ask:** "tap Edit" only where the phone offers Edit ([2d1b3b16](https://github.com/Slatebox/slatebox/commit/2d1b3b16e6f8d4ad9e3ae267cf04963f90d26155))
+- **canvas:** notes the canvas grows to fit their words are stored at that size ([b2113122](https://github.com/Slatebox/slatebox/commit/b2113122cd2655fbe4763eb47bc2b335e8d1f104))
+- **canvas:** the settled note sizes wait for the page's fonts, so a load saves once ([84525d5f](https://github.com/Slatebox/slatebox/commit/84525d5fb522bf9d0b034fc0d369ead6dce737ad))
+- **canvas:** the settled sizes are saved once the canvas has settled its fonts ([f4facbc7](https://github.com/Slatebox/slatebox/commit/f4facbc7bfc2b21291584f8f572c7033b2fe3c8e))
 
 ## [2.50.0] - 2026-12-15
 
@@ -4288,7 +4309,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.50.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.51.0...HEAD
+[2.51.0]: https://github.com/Slatebox/slatebox/compare/v2.50.0...v2.51.0
 [2.50.0]: https://github.com/Slatebox/slatebox/compare/v2.49.0...v2.50.0
 [2.49.0]: https://github.com/Slatebox/slatebox/compare/v2.48.0...v2.49.0
 [2.48.0]: https://github.com/Slatebox/slatebox/compare/v2.47.1...v2.48.0
