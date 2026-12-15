@@ -233,8 +233,10 @@ test('Ask Slatebox reads the corner\'s roster for the reply: CornerPresence writ
   assert.match(canvas, /canEdit=\{!viewOnly && !commentOnly\}\n\s*isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}/)
   // the canvas mounts it from the presence chunk (common/later-parts.mjs, 2026-12-15), with the same props
   assert.match(canvas, /<LaterPart load=\{loadPresence\} part="CornerPresence" [^\n]*canEdit=\{!viewOnly && !commentOnly\}/)
-  // r1215: the editor flag is the sharing's edit grant, which a phone's view mode does not change
-  assert.match(canvas, /isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}\n\s*mayEdit=\{Boolean\(accessLevel\.current\.isEditable\)\}/)
+  // r1215: the editor flag is the sharing's edit grant, which a phone's view mode does not change, and only where the
+  // phone offers Edit (phoneCanvasMode): a workshop's edit link before joining on a computer has no Edit, so "tap Edit"
+  // is said only where Edit is there to tap
+  assert.match(canvas, /isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}\n\s*mayEdit=\{Boolean\(accessLevel\.current\.isEditable && phoneMode\.offerEdit\)\}/)
   // the file still compiles: a name it already declares (its own store()) broke the Meteor build once, unseen by text pins
   const parser = createRequire(new URL('../web/app/package.json', import.meta.url))('@babel/parser')
   for (const file of ['NativeCanvasConversation.jsx', 'presence/CornerPresence.jsx']) {
