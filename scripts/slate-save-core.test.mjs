@@ -340,7 +340,25 @@ test("a slate stored without search fields gets each one it lacks on its next sa
 // fix-P05a (review finding 4): the diff ran a key-sorting serialization over every key of every
 // note on each autosave (about 380 ms for 5000 notes of 40 keys when nothing changed). Equal
 // notes are now settled by the native serialization; only notes that differ are compared key by
-// key. The bound is generous (several times the measured cost) so a busy machine does not fail it.
+// key. The test counts that key-sorted work instead of timing it: a wall-clock bound (400 ms)
+// sat near the old cost, so it failed on a busy machine (the post-ship suite runs these files in
+// parallel with others; 2026-12-15 c015189bf) and would still pass a slow fix on a fast one.
+// The key-sorted comparison sorts each object's keys (Array.prototype.sort); nothing else in a
+// diff sorts, so counting sorts counts exactly the notes compared key by key.
+const countSorts = (run) => {
+  const sort = Array.prototype.sort;
+  let sorts = 0;
+  Array.prototype.sort = function (...args) {
+    sorts += 1;
+    return sort.apply(this, args);
+  };
+  try {
+    return { result: run(), sorts };
+  } finally {
+    Array.prototype.sort = sort;
+  }
+};
+
 test("the diff of a large slate settles unchanged notes cheaply and still finds the one change", () => {
   const make = (n) => Array.from({ length: n }, (_, i) => ({
     options: Object.fromEntries([["id", "n" + i], ["text", "Note " + i], ...Array.from({ length: 38 }, (_, k) => ["k" + k, { a: k, b: [1, 2, 3], c: "x".repeat(20) }])]),
@@ -350,14 +368,15 @@ test("the diff of a large slate settles unchanged notes cheaply and still finds 
   const same = make(5000);
   const changed = make(5000);
   changed[7].options.text = "Changed";
-  diffSlate({ nodes: stored }, { nodes: same });
-  const started = performance.now();
-  const none = diffSlate({ nodes: stored }, { nodes: same });
-  const one = diffSlate({ nodes: stored }, { nodes: changed });
-  const took = performance.now() - started;
-  assert.deepEqual(none, { added: [], changed: [], removed: [], properties: [], fields: [] });
-  assert.deepEqual(one.properties, [["n7", "options.text"]]);
-  assert.ok(took < 400, `two diffs of 5000 notes took ${took.toFixed(0)} ms`);
+  // One note compared key by key: the note, its options and relationships, 38 values, one association.
+  const oneNote = countSorts(() => diffSlate({ nodes: [make(8)[7]] }, { nodes: [changed[7]] })).sorts;
+  assert.ok(oneNote > 0, "a changed note is compared key by key");
+  const none = countSorts(() => diffSlate({ nodes: stored }, { nodes: same }));
+  const one = countSorts(() => diffSlate({ nodes: stored }, { nodes: changed }));
+  assert.deepEqual(none.result, { added: [], changed: [], removed: [], properties: [], fields: [] });
+  assert.deepEqual(one.result.properties, [["n7", "options.text"]]);
+  assert.equal(none.sorts, 0, `an unchanged slate of 5000 notes sorted keys ${none.sorts} times`);
+  assert.ok(one.sorts <= oneNote, `one changed note of 5000 sorted keys ${one.sorts} times (one note alone: ${oneNote})`);
 });
 
 test("a note with no id, or sharing an id, that changes is still a change; the same notes in the same order are not", () => {
