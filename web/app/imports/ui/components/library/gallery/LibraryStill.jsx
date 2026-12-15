@@ -29,9 +29,6 @@ export function itemContent(itemId) {
 /** Remember content already read (the item page's), so a card for the same item does not fetch it again. */
 export const rememberContent = (itemId, content) => { if (itemId && content) contents.set(itemId, Promise.resolve(content)) }
 
-/** `height` (a number or { xs, sm, … }) with its phone (xs) height set to `xs`. */
-export const phoneHeight = (height, xs) => (height && typeof height === 'object' ? { ...height, xs } : { xs, sm: height })
-
 /** The slate the renderer draws for an item's content. */
 export function stillSlate(content, title) {
   if (!content) return null
@@ -42,15 +39,21 @@ export function stillSlate(content, title) {
 /**
  * A fitted picture's height on a phone (xs), the same before and after it is drawn (library item CLS, 2026-12-14): it
  * waited at the page's 260 px and took 280 once drawn, moving everything under it 20 px down after the app had drawn
- * the page (Lighthouse mobile CLS 0.019 on /library/reorg-sandbox). Wider windows take the drawn shape (aspect-ratio).
+ * the page (Lighthouse mobile CLS 0.019 on /library/reorg-sandbox).
  */
 export const FIT_PHONE_HEIGHT = 280
+/**
+ * A fitted picture's shape on wider windows (sm and up, height / width), the same before and after it is drawn (library
+ * item CLS, 2026-12-15). It waited at the page's 380/480 px and then took the drawn shape (a third to two thirds of its
+ * width), so on a 1280 px window everything under it moved up 138 px once the picture was drawn (Lighthouse desktop CLS
+ * 0.032 on /library/reorg-sandbox). The shape is known only once drawn, so the box keeps this middle one from the start
+ * and the drawing is fitted into it (centered, a margin on its short side).
+ */
+export const FIT_SHAPE = 0.5
 
 export default function LibraryStill({ itemId, content, title, label, height = 180, eager = false, fitShape = false }) {
   const host = useRef(null)
   const [state, setState] = useState('waiting')
-  // The item page's picture takes the shape of what it shows (a wide plan is wide), between a third and two thirds of its width.
-  const [shape, setShape] = useState(null)
 
   useEffect(() => {
     const el = host.current
@@ -66,7 +69,6 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
         still = await inTurn(() => (gone ? null : drawStill(el, slate, { slice: STILL_SLICE })))
         if (!still) return
         if (gone) { still.destroy(); return }
-        if (fitShape && still.frame?.width) setShape(Math.min(Math.max((still.frame.height + 48) / (still.frame.width + 48), 0.34), 0.66))
         setState('drawn')
       } catch (err) {
         if (!gone) setState('failed')
@@ -84,13 +86,15 @@ export default function LibraryStill({ itemId, content, title, label, height = 1
     return () => { gone = true; observer?.disconnect(); still?.destroy() }
   }, [itemId, content, eager])
 
+  // a fitted picture's box, drawn or not: FIT_PHONE_HEIGHT on a phone, FIT_SHAPE wider
+  const fittedBox = { height: { xs: FIT_PHONE_HEIGHT, sm: 'auto' }, aspectRatio: { sm: `1 / ${FIT_SHAPE}` } }
   return (
     <Box
       role="img"
       aria-label={label}
       data-library-still={itemId}
       data-state={state}
-      sx={{ position: 'relative', ...(shape ? { height: { xs: FIT_PHONE_HEIGHT, sm: 'auto' }, aspectRatio: { sm: `1 / ${shape.toFixed(3)}` } } : { height: fitShape ? phoneHeight(height, FIT_PHONE_HEIGHT) : height }), borderRadius: 1.5, overflow: 'hidden', bgcolor: 'background.default', border: 1, borderColor: 'divider' }}
+      sx={{ position: 'relative', ...(fitShape ? fittedBox : { height }), borderRadius: 1.5, overflow: 'hidden', bgcolor: 'background.default', border: 1, borderColor: 'divider' }}
     >
       <Box ref={host} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', '& svg': { display: 'block' } }} />
       {state !== 'drawn' && (

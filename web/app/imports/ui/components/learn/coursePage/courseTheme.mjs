@@ -105,6 +105,32 @@ export function courseLook({ script = null, eras = null } = {}) {
   })
 }
 
+// The course page shows once its own faces are here (course page CLS, 2026-12-15). They are font-display: swap
+// (public/fonts/fonts.css) and nothing asks for them before the page is drawn, so the page painted first in Georgia and
+// wrapped again when Fraunces came: the hero's title took another line and moved everything under it (Lighthouse mobile
+// CLS 0.008-0.011 on /library/git-for-teams, layout shift cause "Web font loaded", fraunces-latin-800). The page is laid
+// out hidden, its faces are asked for (courseFaceLoads), and it shows when they are here (facesSettled), or after
+// COURSE_FACES_WAIT_MS on a slow link; the server's page stays on screen meanwhile (page-drawn.mjs).
+/** The weights the page sets each face in: display (headings, tabs, era titles), text (reading), mono (kickers, counts). */
+export const COURSE_FACE_WEIGHTS = Object.freeze({ display: Object.freeze([600, 700, 800]), text: Object.freeze([400, 700]), mono: Object.freeze([400, 500]) })
+/** How long the page waits for its faces before it shows in the fallback faces anyway. */
+export const COURSE_FACES_WAIT_MS = 2500
+
+/** The CSS font shorthands (for document.fonts.load) of every face the course page sets its words in. */
+export function courseFaceLoads(look) {
+  return Object.entries(COURSE_FACE_WEIGHTS).flatMap(([role, weights]) => weights.map((weight) => `${weight} 16px ${look.fonts[role]}`))
+}
+
+/**
+ * Resolves once every face in `faces` has loaded (or failed), or after `wait` ms, whichever is first; at once where the
+ * browser has no FontFaceSet. Never rejects.
+ */
+export function facesSettled({ fonts, faces, wait = COURSE_FACES_WAIT_MS, timer = globalThis.setTimeout }) {
+  if (!fonts || typeof fonts.load !== 'function' || !faces?.length) return Promise.resolve('none')
+  const loads = Promise.all(faces.map((face) => Promise.resolve().then(() => fonts.load(face)).catch(() => null))).then(() => 'loaded')
+  return Promise.race([loads, new Promise((resolve) => timer(() => resolve('waited'), wait))])
+}
+
 /** The palette of a band on the page: its era's, else the neutral look (opening and closing). */
 export function bandPalette(look, bandId) {
   return (look.eras.find((era) => era.id === bandId) || look.neutral).palette

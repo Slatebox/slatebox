@@ -6,6 +6,7 @@ import { selfHostedServer } from '../../api/common/server-admin.mjs'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Tabs from '@mui/material/Tabs'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import Tab from '@mui/material/Tab'
 import Chip from '@mui/material/Chip'
 import Stack from '@mui/material/Stack'
@@ -43,6 +44,8 @@ export default function Library() {
   const filters = readGalleryQuery(location.search)
   // Building a component makes a slate: not on a phone (phoneView.mjs).
   const phoneView = usePhoneView()
+  // the kind tabs scroll under md (their scroll buttons from the first paint, see the Tabs below)
+  const tabsScroll = useMediaQuery((theme) => theme.breakpoints.down('md'), { noSsr: true })
   const [query, setQuery] = useState(filters.q)
   const [stats, setStats] = useState(null)
   const [list, setList] = useState({ items: [], total: null, next: undefined })
@@ -147,7 +150,10 @@ export default function Library() {
       {/* three courses to play in about 10 minutes, each opening its quick run at once: All and Courses, not while searching */}
       {showsQuickRuns && <QuickRunCards runs={quickRuns.runs} surface="library" />}
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
-        <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value })} variant="scrollable" allowScrollButtonsMobile aria-label="Kind">
+        {/* Under md the kinds do not fit in one row: its scroll buttons are there from the first paint (scrollButtons
+            true), never added once MUI has measured the row (scrollButtons 'auto' put them in after the page was drawn
+            and moved the tabs 40 px right: Lighthouse mobile CLS 0.0024 on /library, 2026-12-15). */}
+        <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value })} variant="scrollable" scrollButtons={tabsScroll ? true : 'auto'} allowScrollButtonsMobile aria-label="Kind" data-library-kinds="">
           {kindTabsFor(tabsShown(stats)).map(tab => <Tab key={tab.label} value={tab.id ?? 'all'} label={tab.label} />)}
         </Tabs>
       </Box>

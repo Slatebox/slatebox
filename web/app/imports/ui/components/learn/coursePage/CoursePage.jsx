@@ -19,7 +19,7 @@ import CoursePathTrack from './CoursePathTrack'
 import CourseAbout from './CourseAbout'
 import CourseKeepGoing from './CourseKeepGoing'
 import { CourseRecall } from '../ContinueCourses'
-import { courseLook, courseThemeOptions, scriptOf } from './courseTheme.mjs'
+import { courseFaceLoads, courseLook, courseThemeOptions, facesSettled, scriptOf } from './courseTheme.mjs'
 import { courseCounts } from './courseCounts.mjs'
 import useInTurns from '../../../common/useInTurns'
 import {
@@ -53,7 +53,7 @@ function useCourseEnrollment(itemId) {
  * slates stay read-only for learners. Copy this course to edit it is the separate author's action (library.fork).
  * Works on a phone: stacked, and Start course plays there too.
  */
-export default function CoursePage({ item, version, content, onCopy, busy, failure, phone }) {
+export default function CoursePage({ item, version, content, onCopy, busy, failure, phone, onShown }) {
   const location = useLocation()
   const navigate = useNavigate()
   const { signedIn, guest } = useTracker(() => ({ signedIn: Boolean(Meteor.userId()), guest: Boolean(Meteor.user()?.isAnonymous) }), [])
@@ -76,6 +76,16 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
   // settings.public.learn.quickFirst (off unless true): the quick run is the main button for a learner who has not started
   const actions = courseActions({ progress, place, signedIn, guest, phone, quick, quickFirst: quickFirst(Meteor.settings) })
 
+  // shown once its own faces are here (courseTheme.mjs facesSettled): the library page lays it out hidden until onShown
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    let on = true
+    facesSettled({ fonts: typeof document === 'undefined' ? null : document.fonts, faces: courseFaceLoads(look) })
+      .then(() => { if (on) setShown(true) })
+    return () => { on = false }
+  }, [look])
+  useEffect(() => { if (shown) onShown?.() }, [shown])
+
   const [reporting, setReporting] = useState(false)
   // below the first screen: drawn a turn after the hero, the tabs and the open tab (api/client/in-turns.mjs)
   const belowFold = useInTurns(2, item.id, { first: 1, step: 1 }) > 1
@@ -83,7 +93,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
 
   return (
     <ThemeProvider theme={theme}>
-      <Box data-course-page="" sx={{ minWidth: 0 }}>
+      <Box data-course-page="" data-course-faces={shown ? 'shown' : 'waiting'} sx={{ minWidth: 0 }}>
         <Button component={RouterLink} to="/library?kind=course" startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1.5 }}>Library</Button>
         <CourseHero
           item={item}

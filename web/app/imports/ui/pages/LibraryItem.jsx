@@ -52,6 +52,9 @@ import {
   authorLine, forkErrorText, KIND_NAMES, licenseLine, playPath, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
 } from '../components/library/gallery/galleryCopy.mjs'
 
+/** How long a component's page waits for its "Say it like this" phrases before it shows without them. */
+export const MOVES_WAIT_MS = 2000
+
 /** The phrases a component's board answers in chat ("Say it like this"), each checked on the board by the chat's own parser. */
 async function sayItLikeThis(workshop) {
   await Promise.all([import('slateboxjs/workshops/behaviour'), import('slateboxjs/workshops/rules')])
@@ -121,8 +124,16 @@ export default function LibraryItem() {
     return () => { gone = true }
   }, [slug])
 
-  // the server's page of this item (its words in the HTML) gives way once the item or its error is drawn (page-drawn.mjs)
-  const settled = Boolean(answer || error || checking)
+  // The server's page of this item (its words in the HTML) gives way once the item or its error is drawn (page-drawn.mjs),
+  // and the app's page is laid out hidden until then (holding), so nothing on it moves while it is seen (remaining CLS,
+  // 2026-12-15): a course's page waits for its own faces (CoursePage onShown), and a component's for its "Say it like
+  // this" phrases (movesFor), which came after the page was drawn and pushed the rows under them down (Lighthouse desktop,
+  // /library/reorg-sandbox). Each wait is capped (COURSE_FACES_WAIT_MS, MOVES_WAIT_MS).
+  const [courseShown, setCourseShown] = useState(null)
+  const [movesFor, setMovesFor] = useState(null)
+  const ready = Boolean(answer && (answer.item.kind === 'course' ? courseShown === answer.item.id : !answer.version?.content?.workshop || answer.item.kind !== 'component' || movesFor === answer.item.id))
+  const settled = Boolean(ready || error || checking)
+  const holding = Boolean(answer) && !settled
   useEffect(() => { if (settled) markPageDrawn() }, [settled])
 
   const item = answer?.item
@@ -136,8 +147,11 @@ export default function LibraryItem() {
   useEffect(() => {
     if (item?.kind !== 'component' || !content?.workshop) return undefined
     let gone = false
-    sayItLikeThis(content.workshop).then(found => { if (!gone) setMoves(found) }, () => {})
-    return () => { gone = true }
+    const id = item.id
+    const done = () => { if (!gone) setMovesFor(id) }
+    const cap = setTimeout(done, MOVES_WAIT_MS)
+    sayItLikeThis(content.workshop).then(found => { if (!gone) setMoves(found) }, () => {}).finally(done)
+    return () => { gone = true; clearTimeout(cap) }
   }, [item?.id, content])
 
   // "Run it with your team" from slatebox.com (?team=1, team-start.mjs): the copy opens with Share at its team step.
@@ -208,7 +222,8 @@ export default function LibraryItem() {
   if (item?.kind === 'course') {
     return (
       <AppPage>
-        <CoursePage item={item} version={version} content={content} onCopy={() => use(null)} busy={busy} failure={failure} phone={phoneView} />
+        <Box data-library-page={holding ? 'holding' : 'shown'} sx={holding ? { visibility: 'hidden' } : undefined}>
+        <CoursePage key={item.id} item={item} version={version} content={content} onCopy={() => use(null)} busy={busy} failure={failure} phone={phoneView} onShown={() => setCourseShown(item.id)} />
         {/* the course as a portable package any Slatebox server can bring in (its badge is then that server's to issue) */}
         {canDownloadPackage(item) && !phoneView && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 3, flexWrap: 'wrap' }}>
@@ -218,6 +233,7 @@ export default function LibraryItem() {
         )}
         {item.provenance?.upstream && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-library-upstream="">{upstreamLine(item.provenance.upstream)}</Typography>}
         <Box sx={{ display: 'flex', mt: 3 }}><MadeWithSlatebox surface="library" placement="inline" /></Box>
+        </Box>
       </AppPage>
     )
   }
@@ -262,6 +278,7 @@ export default function LibraryItem() {
       title={item ? item.title : (arrivalTitle || <Skeleton width="40%" />)}
       eyebrow={<Button component={RouterLink} to={backTo.to} startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1 }}>{backTo.label}</Button>}
     >
+      <Box data-library-page={holding ? 'holding' : 'shown'} sx={holding ? { visibility: 'hidden' } : undefined}>
       {/* one column on a phone is minmax(0, 1fr), never 1fr (library item CLS, 2026-12-14): "Say it like this" arrives
           after the page is drawn, and its widest chip stretched a 1fr column past the window (348 -> 382 px on a 412 px
           phone), so every line above it wrapped again and moved (Lighthouse mobile, /library/reorg-sandbox) */}
@@ -276,7 +293,7 @@ export default function LibraryItem() {
               </Box>
             </Box>
           )}
-          {item && item.kind !== 'recipe' && !live && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
+          {item && item.kind !== 'recipe' && !live && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} eager fitShape />}
           {/* On a phone an infographic's page is mostly its picture: its action comes first, above it (corpus audit
               2026-12-08: Open a copy sat 1.5 screens down), and a tap on the picture opens the full view to zoom in. */}
           {chip && phoneView && item && (
@@ -429,6 +446,7 @@ export default function LibraryItem() {
           onAdded={(made) => { setAddingToProject(false); navigate(`/canvas/${made.shareId}`) }} />
       )}
       {item?.kind === 'recipe' && useAsked && <Navigate to={recipeInstallPath(item.id)} replace />}
+      </Box>
     </AppPage>
   )
 }

@@ -237,7 +237,7 @@ test('Start course enrolls (the player), never copies; Continue where you left o
 
 test('the item page: a course gets its own page; Start course is a link to the player, Copy is library.fork into a project', () => {
   const item = ui('pages/LibraryItem.jsx')
-  assert.match(item, /if \(item\?\.kind === 'course'\) \{\s*return \(\s*<AppPage>\s*<CoursePage item=\{item\} version=\{version\} content=\{content\} onCopy=\{\(\) => use\(null\)\}/)
+  assert.match(item, /if \(item\?\.kind === 'course'\) \{\s*return \(\s*<AppPage>\s*<Box data-library-page=[^\n]*>\s*<CoursePage key=\{item\.id\} item=\{item\} version=\{version\} content=\{content\} onCopy=\{\(\) => use\(null\)\}/)
   assert.match(item, /made\.projectId \? `\/projects\/\$\{made\.projectId\}`/, 'a copy opens its project, where its author changes it')
   // slatebox.com's ?copy=1 on a course starts it (the player), on a phone too: a course is never copied from a link
   assert.match(item, /if \(item\?\.kind === 'course' && copyAsked\.current\) \{\s*copyAsked\.current = false\s*navigate\(coursePlayerPath\(item\), \{ replace: true \}\)\s*return\s*\}/)
