@@ -114,7 +114,12 @@ test('the app\'s frame takes the canvas\'s shape before the canvas page is first
   // paint (before the canvas page's chunk mounts), and on onCanvas, set in a layout effect, before the page's first paint.
   const main = read('imports/ui/Main.jsx')
   assert.match(main, /const canvasMounted = useAtomValue\(onCanvas\)/)
-  assert.match(main, /const isOnCanvas = canvasMounted \|\| opensCanvasPage\(location\.pathname\)/)
+  assert.match(main, /const frameOnCanvas = canvasMounted \|\| opensCanvasPage\(location\.pathname\)/)
+  // the drawer and the page's margins follow the frame; the canvas's toolbar still waits for the page to mount
+  assert.match(main, /\{Meteor\.user\(\) && !embeddedSlate && !frameOnCanvas && \(/)
+  assert.match(main, /open=\{\(mdmq \? isMainDrawerOpen : mobileNavOpen\) && !frameOnCanvas\}/)
+  assert.match(main, /\{isOnCanvas \? <CanvasToolbar /)
+  assert.match(main, /const isOnCanvas = canvasMounted\n/)
   for (const path of ['/canvas/abc123', '/canvas/abc123/n1', '/canvas/abc123/n1/embed']) assert.ok(opensCanvasPage(path), path)
   for (const path of ['/canvas', '/canvas/', '/canvas/new', '/canvas/new/', '/new', '/library/x', '/', '', null]) assert.ok(!opensCanvasPage(path), String(path))
   assert.match(canvas, /React\.useLayoutEffect\(\(\) => \{\n\s+if \(asEmbed\) setEmbeddedSlate\(true\)\n\s+setOnCanvas\(true\)\n\s+return \(\) => setOnCanvas\(false\)\n\s+\}, \[\]\)/)
