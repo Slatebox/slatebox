@@ -115,6 +115,10 @@ test('while the app is down, the port answers with a waiting page and the health
 
 test('a restart keeps slates and secrets', async () => {
   slate = await seedSlate(box.url, 'Written on the first day')
+  // Opening a slate starts the app's change-stream observers. Each one asks for the cluster's default
+  // read concern; the app's database user must be allowed to (mongo-accounts.mjs), or every observer
+  // logs this refusal and reads without a cut-off.
+  assert.doesNotMatch(await logs(box.id), /not authorized on admin to execute command \{ getDefaultRWConcern/)
   await ok(['restart', box.id])
   await healthy(box.id)
   assert.deepEqual(await secrets(box.id), firstSecrets)

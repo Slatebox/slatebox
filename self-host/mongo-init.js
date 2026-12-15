@@ -17,11 +17,23 @@ for (let attempt = 0; attempt < 90; attempt++) {
 }
 if (!primary) throw new Error('Replica set did not elect a primary')
 
+// Meteor's change-stream observers read the cluster's default read concern
+// (getDefaultRWConcern on admin) before each initial snapshot. Without it every
+// observer logs "not authorized" and snapshots with no causal session and no
+// cut-off. This one cluster action is all the role holds. It is created (or
+// reset) and granted on every run, so instances made before it get it at their
+// next start.
+const changeStreamPrivileges = [{ resource: { cluster: true }, actions: ['getDefaultRWConcern'] }]
+if (!admin.getRole('slateboxChangeStreams')) admin.createRole({
+  role: 'slateboxChangeStreams', privileges: changeStreamPrivileges, roles: [],
+})
+else admin.updateRole('slateboxChangeStreams', { privileges: changeStreamPrivileges, roles: [] })
 const app = db.getSiblingDB('slatebox')
 if (!app.getUser('app')) app.createUser({
   user: 'app', pwd: process.env.APP_PASSWORD,
   roles: [{ role: 'readWrite', db: 'slatebox' }, { role: 'read', db: 'local' }],
 })
+app.grantRolesToUser('app', [{ role: 'slateboxChangeStreams', db: 'admin' }])
 if (!app.getRole('slateboxRelay')) app.createRole({
   role: 'slateboxRelay',
   privileges: [{ resource: { db: 'slatebox', collection: 'organizations' }, actions: ['find', 'update'] }],

@@ -39,7 +39,7 @@ curl --fail https://boards.example.com/readyz
 
 Open `https://boards.example.com/start`. Keep the Compose project name and its `caddy-data` volume across updates. That volume holds certificate private keys and renewal state. A new host with a fresh volume needs to obtain new certificates from the issuer. For an existing reverse proxy, omit `--https` and forward the two origins to the app and relay loopback ports, including WebSocket upgrades.
 
-The init command creates `.state/instance.env` and `.state/settings.json` with private file permissions. Protect these files and your Mongo volume in backups. Running init against an existing directory stops before changing credentials. For an update, change the two image tags in `instance.env`, make a database backup, and run `./run up -d`. The Mongo initialization service also runs on restart and reuses the original database users.
+The init command creates `.state/instance.env` and `.state/settings.json` with private file permissions. Protect these files and your Mongo volume in backups. Running init against an existing directory stops before changing credentials. For an update, change the two image tags in `instance.env`, make a database backup, and run `./run up -d`. The Mongo initialization service also runs on restart and reuses the original database users. It also brings their roles up to date, for example granting the app user the `slateboxChangeStreams` role (one cluster action, `getDefaultRWConcern`, that live updates need) on an instance made before the role existed.
 
 ### Keep a pilot’s boards when you add team hostnames
 
