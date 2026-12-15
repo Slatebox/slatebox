@@ -19,6 +19,10 @@ test('who writes: only a page whose person may edit the slate here and now', () 
   assert.equal(maySettle({ access: { isEditable: false, isReadOnly: false, isCommentOnly: false } }), false)
   assert.equal(maySettle({}), false)
   assert.equal(maySettle({ access: EDITOR, embed: true }), false)
+  // a page that holds edit rights but is made view-only or comment-only on top (a signed-out guest on a workshop, a
+  // workshop that is not editable: Canvas.jsx sets isReadOnly without taking isEditable away)
+  assert.equal(maySettle({ access: { ...EDITOR, isReadOnly: true } }), false)
+  assert.equal(maySettle({ access: { ...EDITOR, isCommentOnly: true } }), false)
   // an editor whose canvas is view-only now (a phone in view mode, a relay that lets this socket only read)
   assert.equal(maySettle({ access: EDITOR, engine: { isReadOnly: () => true } }), false)
   assert.equal(maySettle({ access: EDITOR, engine: { isCommentOnly: () => true } }), false)
@@ -127,10 +131,12 @@ test('not written: a note the page\'s save base does not hold (a teammate\'s new
   let saves = 0
   const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, setTimer: t.setTimer, clearTimer: t.clearTimer, save: async () => { saves++ } })
   // drawn from the room: the teammate's own save stores it
-  slate.v2.nodes.one = (id) => (id === 'theirs' ? { width: 90, height: 74 } : null)
+  let looks = 0
+  slate.v2.nodes.one = (id) => (id === 'theirs' ? (looks++, { options: { width: 90, height: 74 } }) : null)
   writer.onNotesSettled([{ id: 'theirs', width: 90, height: 74, before: { width: 90, height: 20 } }])
   await t.advance(SETTLE_QUIET_MS * (SETTLE_RETRIES + 3))
   assert.equal(saves, 0)
+  assert.equal(looks, 1 + SETTLE_RETRIES, 'looked for once, then once per retry')
   assert.equal(t.pending(), 0, 'dropped after the retries')
 })
 
