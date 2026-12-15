@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.49.0] - 2026-12-15
+
 ### Highlights
 
 The library page shows its opening line as soon as it arrives, so on a phone it paints in about a second
@@ -29,6 +31,14 @@ the same points the canvas draws, because both now work out a note's edge from o
 For self-hosters on the Compose kit: MongoDB now starts with 64,000 open files and processes. Many Docker
 hosts start a container with 1,024 open files, which a Slatebox database outgrows within a minute, so mongod
 kept restarting. Run `./run up -d` to pick up the new limits. Your data is kept.
+
+### Changed
+
+- **library:** the server's /library page leads with the app's own line, so it stays the largest paint ([8209d7ba](https://github.com/Slatebox/slatebox/commit/8209d7bafb0dc88609c3727c667c2959b8d2c0d8))
+
+### Fixed
+
+- **self-host:** the Compose kit's mongod gets 64000 open files, so it stops crash-looping ([c9b08cbc](https://github.com/Slatebox/slatebox/commit/c9b08cbcf9e65da886a9ff94d0f2f0d7ca04ce90))
 
 ## [2.48.0] - 2026-12-15
 
@@ -4234,7 +4244,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.48.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.49.0...HEAD
+[2.49.0]: https://github.com/Slatebox/slatebox/compare/v2.48.0...v2.49.0
 [2.48.0]: https://github.com/Slatebox/slatebox/compare/v2.47.1...v2.48.0
 [2.47.1]: https://github.com/Slatebox/slatebox/compare/v2.47.0...v2.47.1
 [2.47.0]: https://github.com/Slatebox/slatebox/compare/v2.46.0...v2.47.0
