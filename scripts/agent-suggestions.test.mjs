@@ -463,7 +463,8 @@ test("the roster: people, then agents as their own group; an agent with suggesti
   assert.match(listener, /keepers\.set\(shareId, slate\)/);
   const canvas = await readFile(new URL("../web/app/imports/ui/pages/Canvas.jsx", import.meta.url), "utf8");
   // viewOnly and commentOnly are the sharing's read and comment levels, with a phone viewing only (phone-view.test.mjs).
-  assert.match(canvas, /<AgentPresenceListener slate=\{slate\.current\} canEdit=\{!viewOnly && !commentOnly\} \/>/);
+  // mounted from the presence chunk (common/later-parts.mjs, 2026-12-15), with the same props
+  assert.match(canvas, /<LaterPart load=\{loadPresence\} part="AgentPresenceListener" slate=\{slate\.current\} canEdit=\{!viewOnly && !commentOnly\} \/>/);
   assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/);
   assert.match(canvas, /const commentOnly = !phoneView && Boolean\(accessLevel\.current\.isCommentOnly\)/);
 });

@@ -16,6 +16,7 @@ export const CHUNK_IMPORTS = {
   '../imports/ui/pages/MySlates': () => import('../imports/ui/pages/MySlates'),
   '../imports/ui/components/AccountMenu': () => import('../imports/ui/components/AccountMenu'),
   '../imports/ui/components/billing/pay/PaySheetHost': () => import('../imports/ui/components/billing/pay/PaySheetHost'),
+  '../imports/ui/components/presence/CanvasPresence': () => import('../imports/ui/components/presence/CanvasPresence'),
   '../imports/ui/components/NativeCanvasConversation': () => import('../imports/ui/components/NativeCanvasConversation'),
   '../imports/ui/components/workshop/WorkshopConversation': () => import('../imports/ui/components/workshop/WorkshopConversation'),
   '../imports/api/common/board-chat.mjs': () => import('../imports/api/common/board-chat.mjs'),

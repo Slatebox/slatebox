@@ -33,3 +33,14 @@ export function focusNote(v2, noteId, { reduced = false, pulse = null } = {}) {
   Promise.resolve(camera.flyTo({ nodeIds: [noteId], fill: NOTE_FOCUS_FILL }, { arc: reduced ? 'cut' : 'direct', reduced })).then(landed, () => {})
   return true
 }
+
+/**
+ * The comment thread a note's address opens (canvas lazy panels, 2026-12-15): ?note=<id> of a comment note opens its
+ * thread in the comments drawer, at every width, as a tap on it does on a phone. The note (as the page holds it), or
+ * null for any other note. slate: the page's slate (nodes.allNodes, each with options.id and options.isComment).
+ */
+export function threadOfNote(slate, noteId) {
+  if (!noteId) return null
+  const note = (slate?.nodes?.allNodes ?? []).find((node) => node?.options?.id === noteId)
+  return note?.options?.isComment ? note : null
+}
