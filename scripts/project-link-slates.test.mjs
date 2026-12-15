@@ -199,8 +199,8 @@ test('the canvas sends the link\'s key to every door: slates.open, the room toke
   assert.match(canvas, /Meteor\.callAsync\(CONSTANTS\.methods\.slates\.open, withProjectKey\(\{\s*shareId: id,\s*\}\)\)/)
   assert.match(between(canvas, 'CONSTANTS.methods.collaborators.init,', 'catch (error)'), /withProjectKey\(\{/)
   assert.match(canvas, /CONSTANTS\.methods\.collaborators\.refresh, withProjectKey\(\{/)
-  // the two saves of an open slate (an edit, its picture) name the link too
-  assert.equal((canvas.match(/projectKey: projectKeyRef\.current,/g) || []).length, 2)
+  // the three saves of an open slate (an edit, its picture, the sizes of notes grown to fit their words) name the link too
+  assert.equal((canvas.match(/projectKey: projectKeyRef\.current,/g) || []).length, 3)
   const save = source('imports/api/client/saveSlateLite.js')
   assert.match(save, /\.\.\.\(projectKey && \{ projectKey \}\)/)
 })

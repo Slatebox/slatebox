@@ -1,0 +1,300 @@
+{
+ "nodes": [
+  {
+   "options": {
+    "id": "settled_0",
+    "name": "settled_0",
+    "text": "Sunlight reaches the leaf and is caught by chlorophyll",
+    "xPos": 0,
+    "yPos": 0,
+    "width": 140,
+    "height": 36,
+    "shape": "rectangle",
+    "vectorPath": "rectangle",
+    "fontSize": 16,
+    "fontFamily": "Manrope",
+    "fontColor": "#1f2937",
+    "backgroundColor": "#fef3c7",
+    "borderColor": "#92400e",
+    "borderWidth": 1,
+    "textXAlign": "middle",
+    "textYAlign": "middle"
+   },
+   "relationships": {
+    "associations": [
+     {
+      "parentId": "settled_0",
+      "childId": "settled_1",
+      "isStraightLine": false,
+      "lineColor": "#333333",
+      "lineOpacity": 1,
+      "lineEffect": "",
+      "lineWidth": 3,
+      "showChildArrow": true,
+      "id": "settled_0->settled_1",
+      "lineDash": "solid",
+      "lineType": "orthogonal",
+      "lineCurveType": "cubic",
+      "lineCurviness": 0.1,
+      "showParentArrow": false,
+      "sourcePoint": null,
+      "targetPoint": null,
+      "sourceAnchor": null,
+      "targetAnchor": null,
+      "label": ""
+     },
+     {
+      "parentId": "settled_0",
+      "childId": "settled_3",
+      "isStraightLine": false,
+      "lineColor": "#333333",
+      "lineOpacity": 1,
+      "lineEffect": "",
+      "lineWidth": 3,
+      "showChildArrow": true,
+      "id": "settled_0->settled_3",
+      "lineDash": "solid",
+      "lineType": "orthogonal",
+      "lineCurveType": "cubic",
+      "lineCurviness": 0.1,
+      "showParentArrow": false,
+      "sourcePoint": null,
+      "targetPoint": null,
+      "sourceAnchor": null,
+      "targetAnchor": null,
+      "label": ""
+     }
+    ]
+   }
+  },
+  {
+   "options": {
+    "id": "settled_1",
+    "name": "settled_1",
+    "text": "Water is drawn up from the roots through the stem",
+    "xPos": 320,
+    "yPos": 0,
+    "width": 140,
+    "height": 36,
+    "shape": "rectangle",
+    "vectorPath": "rectangle",
+    "fontSize": 16,
+    "fontFamily": "Manrope",
+    "fontColor": "#1f2937",
+    "backgroundColor": "#fef3c7",
+    "borderColor": "#92400e",
+    "borderWidth": 1,
+    "textXAlign": "middle",
+    "textYAlign": "middle"
+   },
+   "relationships": {
+    "associations": [
+     {
+      "parentId": "settled_1",
+      "childId": "settled_2",
+      "isStraightLine": false,
+      "lineColor": "#333333",
+      "lineOpacity": 1,
+      "lineEffect": "",
+      "lineWidth": 3,
+      "showChildArrow": true,
+      "id": "settled_1->settled_2",
+      "lineDash": "solid",
+      "lineType": "orthogonal",
+      "lineCurveType": "cubic",
+      "lineCurviness": 0.1,
+      "showParentArrow": false,
+      "sourcePoint": null,
+      "targetPoint": null,
+      "sourceAnchor": null,
+      "targetAnchor": null,
+      "label": ""
+     },
+     {
+      "parentId": "settled_1",
+      "childId": "settled_4",
+      "isStraightLine": false,
+      "lineColor": "#333333",
+      "lineOpacity": 1,
+      "lineEffect": "",
+      "lineWidth": 3,
+      "showChildArrow": true,
+      "id": "settled_1->settled_4",
+      "lineDash": "solid",
+      "lineType": "orthogonal",
+      "lineCurveType": "cubic",
+      "lineCurviness": 0.1,
+      "showParentArrow": false,
+      "sourcePoint": null,
+      "targetPoint": null,
+      "sourceAnchor": null,
+      "targetAnchor": null,
+      "label": ""
+     }
+    ]
+   }
+  },
+  {
+   "options": {
+    "id": "settled_2",
+    "name": "settled_2",
+    "text": "Carbon dioxide enters through small pores in the leaf",
+    "xPos": 640,
+    "yPos": 0,
+    "width": 140,
+    "height": 36,
+    "shape": "rectangle",
+    "vectorPath": "rectangle",
+    "fontSize": 16,
+    "fontFamily": "Manrope",
+    "fontColor": "#1f2937",
+    "backgroundColor": "#fef3c7",
+    "borderColor": "#92400e",
+    "borderWidth": 1,
+    "textXAlign": "middle",
+    "textYAlign": "middle"
+   },
+   "relationships": {
+    "associations": [
+     {
+      "parentId": "settled_2",
+      "childId": "settled_5",
+      "isStraightLine": false,
+      "lineColor": "#333333",
+      "lineOpacity": 1,
+      "lineEffect": "",
+      "lineWidth": 3,
+      "showChildArrow": true,
+      "id": "settled_2->settled_5",
+      "lineDash": "solid",
+      "lineType": "orthogonal",
+      "lineCurveType": "cubic",
+      "lineCurviness": 0.1,
+      "showParentArrow": false,
+      "sourcePoint": null,
+      "targetPoint": null,
+      "sourceAnchor": null,
+      "targetAnchor": null,
+      "label": ""
+     }
+    ]
+   }
+  },
+  {
+   "options": {
+    "id": "settled_3",
+    "name": "settled_3",
+    "text": "Light energy splits water and releases oxygen",
+    "xPos": 0,
+    "yPos": 300,
+    "width": 140,
+    "height": 36,
+    "shape": "rectangle",
+    "vectorPath": "rectangle",
+    "fontSize": 16,
+    "fontFamily": "Manrope",
+    "fontColor": "#1f2937",
+    "backgroundColor": "#fef3c7",
+    "borderColor": "#92400e",
+    "borderWidth": 1,
+    "textXAlign": "middle",
+    "textYAlign": "middle"
+   },
+   "relationships": {
+    "associations": [
+     {
+      "parentId": "settled_3",
+      "childId": "settled_4",
+      "isStraightLine": false,
+      "lineColor": "#333333",
+      "lineOpacity": 1,
+      "lineEffect": "",
+      "lineWidth": 3,
+      "showChildArrow": true,
+      "id": "settled_3->settled_4",
+      "lineDash": "solid",
+      "lineType": "orthogonal",
+      "lineCurveType": "cubic",
+      "lineCurviness": 0.1,
+      "showParentArrow": false,
+      "sourcePoint": null,
+      "targetPoint": null,
+      "sourceAnchor": null,
+      "targetAnchor": null,
+      "label": ""
+     }
+    ]
+   }
+  },
+  {
+   "options": {
+    "id": "settled_4",
+    "name": "settled_4",
+    "text": "Sugar is built and stored for the plant to grow",
+    "xPos": 320,
+    "yPos": 300,
+    "width": 140,
+    "height": 36,
+    "shape": "rectangle",
+    "vectorPath": "rectangle",
+    "fontSize": 16,
+    "fontFamily": "Manrope",
+    "fontColor": "#1f2937",
+    "backgroundColor": "#fef3c7",
+    "borderColor": "#92400e",
+    "borderWidth": 1,
+    "textXAlign": "middle",
+    "textYAlign": "middle"
+   },
+   "relationships": {
+    "associations": [
+     {
+      "parentId": "settled_4",
+      "childId": "settled_5",
+      "isStraightLine": false,
+      "lineColor": "#333333",
+      "lineOpacity": 1,
+      "lineEffect": "",
+      "lineWidth": 3,
+      "showChildArrow": true,
+      "id": "settled_4->settled_5",
+      "lineDash": "solid",
+      "lineType": "orthogonal",
+      "lineCurveType": "cubic",
+      "lineCurviness": 0.1,
+      "showParentArrow": false,
+      "sourcePoint": null,
+      "targetPoint": null,
+      "sourceAnchor": null,
+      "targetAnchor": null,
+      "label": ""
+     }
+    ]
+   }
+  },
+  {
+   "options": {
+    "id": "settled_5",
+    "name": "settled_5",
+    "text": "Oxygen leaves the leaf and goes back into the air",
+    "xPos": 640,
+    "yPos": 300,
+    "width": 140,
+    "height": 36,
+    "shape": "rectangle",
+    "vectorPath": "rectangle",
+    "fontSize": 16,
+    "fontFamily": "Manrope",
+    "fontColor": "#1f2937",
+    "backgroundColor": "#fef3c7",
+    "borderColor": "#92400e",
+    "borderWidth": 1,
+    "textXAlign": "middle",
+    "textYAlign": "middle"
+   },
+   "relationships": {
+    "associations": []
+   }
+  }
+ ]
+}
