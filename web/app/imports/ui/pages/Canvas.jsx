@@ -73,6 +73,7 @@ import {
 
 // global models
 import { Comments } from '../../api/common/models'
+import { badgeNotes } from '../../api/common/comment-badges.mjs'
 import initAIConversation from '../../api/common/initAIConversation'
 import { sheetBackAfterDrop, watchNoteDrag } from '../../api/common/sheet-drag.mjs'
 import JoinerKeepCard, { markJoinerEdit } from '../components/JoinerKeepCard'
@@ -1289,37 +1290,9 @@ export default function Canvas() {
       Meteor.subscribe(CONSTANTS.publications.comments, {
         slateId: slate.current.options.id,
       })
-      // Count comments per target node (resolved vs unresolved). The old code did
-      // `x += x` (always 0) and rendered the count by OVERWRITING the node's text +
-      // color via the v1 editor/colorPicker API — undefined on v2 nodes, so `.set`
-      // threw and crashed the whole Canvas render whenever a comment existed. Now we
-      // count correctly and render a non-destructive corner badge via the v2
-      // node.setCommentBadge() / node.clearCommentBadge().
-      const counts = {}
-      Comments.find({}).forEach((c) => {
-        if (!counts[c.nodeId]) counts[c.nodeId] = { resolved: 0, unresolved: 0 }
-        if (c.resolved) counts[c.nodeId].resolved += 1
-        else counts[c.nodeId].unresolved += 1
-      })
-      slate.current.nodes.allNodes.forEach((node) => {
-        // Badges go on the commented (target) nodes, not the comment markers.
-        if (
-          node.options.isComment ||
-          typeof node.setCommentBadge !== 'function'
-        ) {
-          return
-        }
-        const c = counts[node.options.id]
-        if (c && c.unresolved > 0) {
-          // Any unresolved → red badge showing the total comment count.
-          node.setCommentBadge(c.unresolved + c.resolved, 'unresolved')
-        } else if (c && c.resolved > 0) {
-          // All resolved → green badge.
-          node.setCommentBadge(c.resolved, 'resolved')
-        } else {
-          node.clearCommentBadge?.()
-        }
-      })
+      // Count comments per target node (resolved vs unresolved) and badge each commented note without touching its text
+      // (comment-badges.mjs: the badge is the engine node's, never the v1 wrapper's).
+      badgeNotes(slate.current.nodes.allNodes, Comments.find({}).fetch())
     }
   })
 

@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { IDLE_TIMEOUT_MS, loadOnce, whenIdle } from '../web/app/imports/ui/common/later-parts.mjs'
 import { threadOfNote } from '../web/app/imports/ui/common/note-focus.mjs'
 import { SLATE_CHUNKS } from '../web/app/imports/api/client/first-load.mjs'
+import { badgeNotes, commentCounts } from '../web/app/imports/api/common/comment-badges.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 
@@ -112,4 +113,32 @@ test('the app\'s frame takes the canvas\'s shape before the canvas page is first
   assert.match(read('imports/ui/Main.jsx'), /const isOnCanvas = useAtomValue\(onCanvas\)/)
   assert.match(canvas, /React\.useLayoutEffect\(\(\) => \{\n\s+if \(asEmbed\) setEmbeddedSlate\(true\)\n\s+setOnCanvas\(true\)\n\s+return \(\) => setOnCanvas\(false\)\n\s+\}, \[\]\)/)
   assert.equal(canvas.match(/setOnCanvas\(true\)/g).length, 1, 'set once, in the layout effect')
+})
+
+test('comment badges: on the engine node behind each of the page\'s notes, with the count; none on comment markers', () => {
+  const engineNode = () => {
+    const node = { badge: null }
+    node.setCommentBadge = (count, kind) => { node.badge = { count, kind } }
+    node.clearCommentBadge = () => { node.badge = null }
+    return node
+  }
+  // the page's notes are v1 wrappers (compat-facade): options and .v2, no badge methods of their own
+  const wrap = (id, extra = {}) => ({ options: { id, ...extra }, v2: engineNode() })
+  const open = wrap('n1')
+  const done = wrap('n2')
+  const quiet = wrap('n3')
+  const marker = wrap('c1', { isComment: true })
+  quiet.v2.badge = { count: 1, kind: 'resolved' }
+  const comments = [{ nodeId: 'n1', resolved: false }, { nodeId: 'n1', resolved: true }, { nodeId: 'n2', resolved: true }, { nodeId: 'c1', resolved: false }]
+  badgeNotes([open, done, quiet, marker], comments)
+  assert.deepEqual(open.v2.badge, { count: 2, kind: 'unresolved' })
+  assert.deepEqual(done.v2.badge, { count: 1, kind: 'resolved' })
+  assert.equal(quiet.v2.badge, null, 'a note whose comments went loses its badge')
+  assert.equal(marker.v2.badge, null, 'a comment marker carries none')
+  // an engine node passed directly works the same
+  const bare = Object.assign(engineNode(), { options: { id: 'n1' } })
+  badgeNotes([bare], comments)
+  assert.deepEqual(bare.badge, { count: 2, kind: 'unresolved' })
+  assert.deepEqual(commentCounts(comments).n1, { resolved: 1, unresolved: 1 })
+  assert.match(read('imports/ui/pages/Canvas.jsx'), /badgeNotes\(slate\.current\.nodes\.allNodes, Comments\.find\(\{\}\)\.fetch\(\)\)/)
 })
