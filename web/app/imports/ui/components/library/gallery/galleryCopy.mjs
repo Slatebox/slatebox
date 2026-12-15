@@ -164,7 +164,6 @@ export function versionLine(item, _version) {
   return [n ? `Version ${n}` : null, when ? `published ${when}` : null].filter(Boolean).join(' · ')
 }
 
-
 /** What a card's picture shows in words, for a screen reader and while it draws. */
 export function previewLabel(item) {
   const p = item?.preview ?? {}
