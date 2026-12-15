@@ -83,7 +83,9 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       // a few notes at a time, the page getting the thread back between slices (slate-load-slices.mjs, as the canvas
       // loads a slate): one loadJSON was a 0.73 s task on a phone (4x) for a 30-note deck, the longest of the item
       // page's start (boot TBT, 2026-12-14). The camera is left alone: show() frames the slate once it is in.
-      const pause = browserPause(doc.defaultView)
+      // a box closed between slices stops its load there: no piece lands on a destroyed slate (each one a failed draw)
+      const turn = browserPause(doc.defaultView)
+      const pause = turn && (() => turn().then(() => { if (!alive) throw new Error('closed') }))
       const now = () => doc.defaultView?.performance?.now?.() ?? Date.now()
       await loadSlateInSlices(slate, notesOnly, { pause, now, budget: LIVE_SLATE_SLICE.ms, fit: false })
       if (!alive) return
@@ -124,6 +126,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       }
       setState('ready')
     })().catch((error) => {
+      if (!alive) return // closed while it drew: nothing failed
       console.error('The library slate could not be drawn:', error) // eslint-disable-line no-console
       if (alive) setState('failed')
     })
