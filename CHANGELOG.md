@@ -24,11 +24,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Highlights
 
-The case 2.50.0 left open is closed: when the canvas grows a note to fit its words as a slate opens, an
-editor's canvas now saves that size once, with no undo step and nothing sent to anyone else, so the server's
-picture of the slate, exports and Present draw the note and its lines the way the canvas does. A viewer or a
-signed-out visitor opening the slate never writes anything. Words drawn before their web font arrived are
-fitted again once it has.
+When the canvas grows a note to fit its words as a slate opens, an editor's canvas now saves that size once,
+with no undo step and nothing sent to anyone else, so the server's picture of the slate, exports and Present
+draw that note at the size the canvas shows. A viewer or a signed-out visitor opening the slate never writes
+anything. Words drawn before their web font arrived are fitted again once it has. One case is still open: a
+line between two notes that overlap can end a few pixels apart on the canvas and in the server's picture.
 
 The comment badge on a commented note was not showing on the canvas. It shows now.
 
