@@ -10,7 +10,8 @@
 //   - who: only a page whose person may edit it here and now (not view-only, not comment-only, not a phone in view
 //     mode, not an embed, not a guest without edit rights). Any other page drops what it is told.
 //   - how often: the notes told within a quiet spell (SETTLE_QUIET_MS) are kept in one save, so a slate's load (drawn
-//     in slices) saves once. A batch with nothing the server lacks saves nothing.
+//     in slices) saves once. The save waits for the page's fonts (ready(): notes drawn before their web font loaded
+//     are fitted again once it has, and join the same save). A batch with nothing the server lacks saves nothing.
 //   - what: the page's save sends what changed since what it knows the server holds (its save base,
 //     slate-save-patch.mjs). A note grown before that base was taken is in the base at its grown size already, so the
 //     base is told the size the note was drawn from (what the server holds) and the save sends the settled size.
@@ -70,16 +71,18 @@ export function settleIntoBase(base, notes, live) {
 
 /**
  * The page's writer. slate(): the page's slate (its engine is slate.v2 ?? slate, its save base slate.saveBase);
- * canWrite(): maySettle for the page now; save(): the page's own save (saveSlateLite, not as the person's edit).
+ * canWrite(): maySettle for the page now; save(): the page's own save (saveSlateLite, not as the person's edit);
+ * ready(): resolves once the page's fonts have loaded (document.fonts.ready, capped).
  * → { onNotesSettled(notes), dispose(), saves() }.
  */
-export function createSettledWriter({ slate, canWrite, save, quietMs = SETTLE_QUIET_MS, retries = SETTLE_RETRIES,
+export function createSettledWriter({ slate, canWrite, save, ready = null, quietMs = SETTLE_QUIET_MS, retries = SETTLE_RETRIES,
   setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const pending = new Map()
   let timer = null
   let saving = null
   let saved = 0
   let disposed = false
+  let flushing = false
 
   const schedule = () => {
     if (timer !== null) clearTimer(timer)
@@ -93,6 +96,22 @@ export function createSettledWriter({ slate, canWrite, save, quietMs = SETTLE_QU
       await saving.catch(() => {})
       if (disposed) return
     }
+    // Notes still to be fitted in their own face join this save (they are told while it waits).
+    if (ready) {
+      flushing = true
+      try {
+        await ready()
+      } catch {
+        // The fonts are the page's to load: a failure there saves what is told.
+      } finally {
+        flushing = false
+      }
+      if (disposed) return
+      if (timer !== null) {
+        clearTimer(timer)
+        timer = null
+      }
+    }
     const current = slate?.()
     if (!current || !canWrite?.()) {
       pending.clear()
@@ -105,11 +124,11 @@ export function createSettledWriter({ slate, canWrite, save, quietMs = SETTLE_QU
       const options = engine?.nodes?.one?.(id)?.options
       return options && Number.isFinite(options.width) && Number.isFinite(options.height) ? options : null
     }
-    const { ready, waiting } = settleIntoBase(current.saveBase, batch, live)
+    const { ready: toSave, waiting } = settleIntoBase(current.saveBase, batch, live)
     const again = batch.filter((note) => waiting.includes(note.id) && note.tries < retries)
     for (const note of again) pending.set(note.id, { ...note, tries: note.tries + 1 })
     if (pending.size) schedule()
-    if (!ready.length) return
+    if (!toSave.length) return
     saved += 1
     saving = Promise.resolve().then(() => save())
     try {
@@ -133,7 +152,7 @@ export function createSettledWriter({ slate, canWrite, save, quietMs = SETTLE_QU
         // The size it was first drawn from is the one the server holds.
         pending.set(note.id, { id: note.id, before: was?.before ?? note.before, tries: was?.tries ?? 0 })
       }
-      if (pending.size) schedule()
+      if (pending.size && !flushing) schedule()
     },
     dispose() {
       disposed = true

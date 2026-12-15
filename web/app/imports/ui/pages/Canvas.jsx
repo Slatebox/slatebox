@@ -716,6 +716,9 @@ export default function Canvas() {
     const settled = createSettledWriter({
       slate: () => slate.current,
       canWrite: () => !offline && maySettle({ access: accessLevel.current, engine: slate.current?.v2, embed: Boolean(asEmbed || slateBase.options?.isEmbedded) }),
+      // Notes drawn before their web font loaded are fitted again once it has (the engine tells them too): one save.
+      ready: () => Promise.race([document.fonts?.ready, new Promise((resolve) => { setTimeout(resolve, 3000) })])
+        .then(() => new Promise((resolve) => { setTimeout(resolve, 100) })),
       // The page's own save, not the person's edit: no save nudge, no Keep offer, nothing sent to the room.
       save: async () => {
         await saveSlateLite({ projectKey: projectKeyRef.current, routeKey: id, type: null, slate: slate.current,
