@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { IDLE_TIMEOUT_MS, loadOnce, whenIdle } from '../web/app/imports/ui/common/later-parts.mjs'
+import { IDLE_TIMEOUT_MS, RETRY_MS, keepLoading, loadOnce, whenIdle } from '../web/app/imports/ui/common/later-parts.mjs'
 import { threadOfNote } from '../web/app/imports/ui/common/note-focus.mjs'
 import { SLATE_CHUNKS } from '../web/app/imports/api/client/first-load.mjs'
 import { badgeNotes, commentCounts } from '../web/app/imports/api/common/comment-badges.mjs'
@@ -57,6 +57,42 @@ test('whenIdle: the browser\'s next idle moment, at most the timeout later; a ti
   assert.deepEqual(timers, [900])
   stop()
   assert.deepEqual(cleared, [3])
+})
+
+test('keepLoading: a part that failed to load asks again while it is on the page, and stops when it leaves', async () => {
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  let calls = 0
+  let online = false
+  const load = loadOnce(() => { calls++; return online ? Promise.resolve({ CornerPresence: 'pill' }) : Promise.reject(new Error('offline')) })
+  const timers = []
+  const clock = { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length }, clearTimeout: (h) => { timers[h - 1].cleared = true } }
+  const got = []
+  keepLoading(load, (mod) => got.push(mod), clock)
+  await flush()
+  assert.equal(calls, 1)
+  assert.deepEqual(got, [])
+  assert.equal(timers.length, 1, 'a failed load is asked again later, not only on a remount (the drawer and the corner never remount)')
+  assert.equal(timers[0].ms, RETRY_MS)
+  timers[0].fn()
+  await flush()
+  assert.equal(calls, 2)
+  assert.equal(timers.length, 2, 'still offline: asked again later')
+  online = true
+  timers[1].fn()
+  await flush()
+  assert.equal(calls, 3)
+  assert.deepEqual(got, [{ CornerPresence: 'pill' }], 'back online: the part shows without a reload')
+  assert.equal(timers.length, 2, 'nothing more once it arrived')
+  // a part that leaves the page stops asking
+  online = false
+  let tries = 0
+  const gone = loadOnce(() => { tries++; return Promise.reject(new Error('offline')) })
+  const stop = keepLoading(gone, () => assert.fail('a part that left never draws'), clock)
+  await flush()
+  stop()
+  assert.equal(timers[2].cleared, true, 'its retry is cancelled')
+  assert.equal(tries, 1)
+  assert.match(read('imports/ui/common/LaterPart.jsx'), /useEffect\(\(\) => \(mod \? undefined : keepLoading\(load, \(arrived\) => setMod\(\(\) => arrived\)\)\), \[mod, load\]\)/)
 })
 
 test('threadOfNote: a comment note\'s address opens its thread; any other note, or none, opens nothing', () => {
