@@ -20,11 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.47.1] - 2026-12-15
+
 ### Highlights
 
 Library pages hold still while they load on a phone. The words that arrive with the page are drawn once and stay
 put: they no longer jump when the typeface arrives. On an item page, the picture keeps its size once
 it is drawn, and long example phrases wrap inside the page instead of pushing it wider.
+
+### Fixed
+
+- **library:** the server's page paints once in its own face, and an item page keeps its boxes once drawn ([576e2ab0](https://github.com/Slatebox/slatebox/commit/576e2ab0a325a3b5dde81f71c6214c276e662abb))
 
 ## [2.47.0] - 2026-12-15
 
@@ -4196,7 +4202,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.47.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.47.1...HEAD
+[2.47.1]: https://github.com/Slatebox/slatebox/compare/v2.47.0...v2.47.1
 [2.47.0]: https://github.com/Slatebox/slatebox/compare/v2.46.0...v2.47.0
 [2.46.0]: https://github.com/Slatebox/slatebox/compare/v2.45.0...v2.46.0
 [2.45.0]: https://github.com/Slatebox/slatebox/compare/v2.44.1...v2.45.0
