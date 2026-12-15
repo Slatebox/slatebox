@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.50.0] - 2026-12-15
+
 ### Highlights
 
 Lines now meet notes at the same place on the canvas, in Present and in the server's picture of a slate. A
@@ -31,6 +33,15 @@ note's lines from its stored size.
 The canvas also loads about 9 KB less code before it paints: a selected note's resize and rotate handles,
 and the part of live collaboration that joins a room, now load when they are first needed. Lines that route
 around many notes work out their path several times faster, with the same routes as before.
+
+### Changed
+
+- **architecture:** the router copy takes the engine's bounded search ([567c2ac3](https://github.com/Slatebox/slatebox/commit/567c2ac337608ef1e23bf13e972c9930e03447a9))
+
+### Fixed
+
+- **slatebox:** install the signed 2.49.0 image ([d68f172c](https://github.com/Slatebox/slatebox/commit/d68f172cf6e8567742881c139a9015a8711ed003))
+- **self-host:** compose.yaml no longer calls 1024 open files Docker's default ([89de1c28](https://github.com/Slatebox/slatebox/commit/89de1c28f0fd425d5e4f7824241d7e8bdf3952d4))
 
 ## [2.49.0] - 2026-12-15
 
@@ -4256,7 +4267,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.49.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.50.0...HEAD
+[2.50.0]: https://github.com/Slatebox/slatebox/compare/v2.49.0...v2.50.0
 [2.49.0]: https://github.com/Slatebox/slatebox/compare/v2.48.0...v2.49.0
 [2.48.0]: https://github.com/Slatebox/slatebox/compare/v2.47.1...v2.48.0
 [2.47.1]: https://github.com/Slatebox/slatebox/compare/v2.47.0...v2.47.1
