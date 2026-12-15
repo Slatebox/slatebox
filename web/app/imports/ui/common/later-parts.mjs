@@ -52,3 +52,28 @@ export function whenIdle(win, run, { timeout = IDLE_TIMEOUT_MS, fallback = 1500 
   const timer = win.setTimeout(() => run(), fallback)
   return () => win.clearTimeout(timer)
 }
+
+/** How long a part that failed to load waits before it asks again (ms). */
+export const RETRY_MS = 5000
+
+/**
+ * Loads a part's chunk for as long as the part is on the page: `arrived(mod)` once it is here; a failure (offline, a
+ * deploy that replaced the chunk) asks again `retryMs` later, so a part already mounted (the presence corner, a drawer
+ * a thread asked for) still shows once the network is back, never only after a reload (review of canvas lazy panels,
+ * 2026-12-15). Returns a stop for the part's unmount.
+ * @param {() => Promise<any>} load a loadOnce load
+ * @param {(mod: any) => void} arrived
+ */
+export function keepLoading(load, arrived, { setTimeout: later = setTimeout, clearTimeout: cancel = clearTimeout, retryMs = RETRY_MS } = {}) {
+  let live = true
+  let timer = null
+  const go = () => {
+    timer = null
+    Promise.resolve().then(load).then((mod) => { if (live) arrived(mod) }, () => { if (live) timer = later(go, retryMs) })
+  }
+  go()
+  return () => {
+    live = false
+    if (timer !== null) cancel(timer)
+  }
+}
