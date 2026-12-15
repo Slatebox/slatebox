@@ -25,6 +25,7 @@ import { dailyCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { rememberSaveBase } from '../../api/client/saveSlateLite'
+import { createSettledWriter, maySettle } from '../../api/common/settled-sizes.mjs'
 import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import { recalledLearning } from '../../api/client/learn'
@@ -696,6 +697,8 @@ export default function Canvas() {
   }
 
   let saveTimeout = null
+  // Notes the canvas grows to fit their words are stored at that size, once, by a page that may edit (settled-sizes.mjs).
+  const settledWriter = React.useRef(null)
   async function loadSlate(slateBase, isNew, isGuest, offline = false) {
     const sBase = slateBase
     const savedPrivacy = !isNew && sBase.options && {
@@ -709,8 +712,21 @@ export default function Canvas() {
     }
 
     let pendingEdit = null
+    settledWriter.current?.dispose()
+    const settled = createSettledWriter({
+      slate: () => slate.current,
+      canWrite: () => !offline && maySettle({ access: accessLevel.current, engine: slate.current?.v2, embed: Boolean(asEmbed || slateBase.options?.isEmbedded) }),
+      // The page's own save, not the person's edit: no save nudge, no Keep offer, nothing sent to the room.
+      save: async () => {
+        await saveSlateLite({ projectKey: projectKeyRef.current, routeKey: id, type: null, slate: slate.current,
+          guestCollaboratorId: collaborator.current?.instanceId })
+        rememberSaved(id, slate.current)
+      },
+    })
+    settledWriter.current = settled
     // attach events and collaboration
     const events = {
+      onNotesSettled: (notes) => settled.onNotesSettled(notes),
       onSlateChanged: async (pkg, collabUsers) => {
         // special handling of ai
         if (pkg.type === 'onNodeAITextChanged') {
@@ -1570,6 +1586,8 @@ export default function Canvas() {
       // Reset outstanding AI requests
       setOutstandingAIRequests(false)
 
+      settledWriter.current?.dispose()
+      settledWriter.current = null
       // always nullify and destroy collab on the currentSlate
       slate.current?.collab?.destroy()
       // full slate teardown on unmount — deregisters from window.__slateboxInstances,

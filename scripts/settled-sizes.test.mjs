@@ -1,0 +1,204 @@
+// Notes the canvas grows to fit their words are stored at the size the canvas draws them (settled-sizes.mjs): who
+// writes the settled sizes back, how often, and what the save sends. The engine side (events.onNotesSettled) is
+// slateboxjs tests/unit/notes-settled.test.ts; the browser proof is scripts/settled-sizes.spec.mjs.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { SETTLE_QUIET_MS, SETTLE_RETRIES, createSettledWriter, maySettle, settleIntoBase } from '../web/app/imports/api/common/settled-sizes.mjs'
+import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+const EDITOR = Object.freeze({ isEditable: true, isReadOnly: false, isCommentOnly: false })
+
+test('who writes: only a page whose person may edit the slate here and now', () => {
+  assert.equal(maySettle({ access: EDITOR, engine: { isReadOnly: () => false, isCommentOnly: () => false } }), true)
+  assert.equal(maySettle({ access: EDITOR }), true)
+  // a view-only viewer, a commenter, a guest without edit rights (nothing granted), an embed
+  assert.equal(maySettle({ access: { isEditable: false, isReadOnly: true, isCommentOnly: false } }), false)
+  assert.equal(maySettle({ access: { isEditable: false, isReadOnly: false, isCommentOnly: true } }), false)
+  assert.equal(maySettle({ access: { isEditable: false, isReadOnly: false, isCommentOnly: false } }), false)
+  assert.equal(maySettle({}), false)
+  assert.equal(maySettle({ access: EDITOR, embed: true }), false)
+  // an editor whose canvas is view-only now (a phone in view mode, a relay that lets this socket only read)
+  assert.equal(maySettle({ access: EDITOR, engine: { isReadOnly: () => true } }), false)
+  assert.equal(maySettle({ access: EDITOR, engine: { isCommentOnly: () => true } }), false)
+})
+
+// A slate as stored (the notes short), and a page that drew it: the canvas grew two notes to fit their words.
+const stored = () => ({
+  options: { name: 'Settled' },
+  nodes: [
+    { options: { id: 'a', text: 'A long line of words', width: 90, height: 40 }, relationships: { associations: [] } },
+    { options: { id: 'b', text: 'Fits', width: 90, height: 60 }, relationships: { associations: [] } },
+    { options: { id: 'c', text: 'Another long line of words', width: 120, height: 30 }, relationships: { associations: [] } },
+  ],
+})
+
+function page({ grownBeforeBase = false } = {}) {
+  const exported = stored()
+  const grow = () => {
+    exported.nodes[0].options.height = 74
+    exported.nodes[2].options.height = 90
+  }
+  if (grownBeforeBase) grow()
+  const slate = {
+    saveBase: saveBaseOf(JSON.parse(JSON.stringify(exported))),
+    v2: { nodes: { one: (id) => exported.nodes.find((n) => n.options.id === id) ?? null } },
+  }
+  if (!grownBeforeBase) grow()
+  return { slate, exported }
+}
+
+function clock() {
+  let now = 0
+  let seq = 0
+  const timers = new Map()
+  return {
+    setTimer: (fn, ms) => { const id = ++seq; timers.set(id, { at: now + ms, fn }); return id },
+    clearTimer: (id) => timers.delete(id),
+    pending: () => timers.size,
+    async advance(ms) {
+      const until = now + ms
+      for (;;) {
+        const due = [...timers.entries()].filter(([, t]) => t.at <= until).sort((x, y) => x[1].at - y[1].at)[0]
+        if (!due) break
+        timers.delete(due[0])
+        now = due[1].at
+        await due[1].fn()
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      now = until
+    },
+  }
+}
+
+const told = [
+  { id: 'a', width: 90, height: 74, before: { width: 90, height: 40 } },
+  { id: 'c', width: 120, height: 90, before: { width: 120, height: 30 } },
+]
+
+for (const grownBeforeBase of [false, true]) {
+  test(`how often: a load's notes, told in slices, are saved once, and the save sends the settled sizes (grown ${grownBeforeBase ? 'before' : 'after'} the page took its save base)`, async () => {
+    const { slate, exported } = page({ grownBeforeBase })
+    const t = clock()
+    const patches = []
+    const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, setTimer: t.setTimer, clearTimer: t.clearTimer,
+      save: async () => { patches.push(savePatch(slate.saveBase, exported)); slate.saveBase = saveBaseOf(JSON.parse(JSON.stringify(exported))) } })
+    // the engine draws a slate in slices: one note told now, the other a moment later
+    writer.onNotesSettled([told[0]])
+    await t.advance(SETTLE_QUIET_MS - 100)
+    writer.onNotesSettled([told[1]])
+    await t.advance(SETTLE_QUIET_MS - 100)
+    assert.equal(patches.length, 0, 'nothing is saved while notes are still being told')
+    await t.advance(200)
+    assert.equal(writer.saves(), 1)
+    assert.equal(patches.length, 1)
+    const patch = patches[0]
+    assert.deepEqual(patch.changed.map(({ id, paths, note }) => [id, paths, note.options.height]), [['a', ['options.height'], 74], ['c', ['options.height'], 90]])
+    assert.deepEqual([patch.added, patch.removed, patch.order, patch.options], [[], [], null, {}])
+    // and nothing more after it: no timer left, no second save
+    await t.advance(SETTLE_QUIET_MS * 5)
+    assert.equal(writer.saves(), 1)
+    assert.equal(t.pending(), 0)
+  })
+}
+
+test('who writes, on the page: a page that may not edit keeps nothing and saves nothing, and one that loses edit rights before the quiet spell ends saves nothing', async () => {
+  const { slate } = page()
+  const t = clock()
+  let saves = 0
+  const viewer = createSettledWriter({ slate: () => slate, canWrite: () => false, setTimer: t.setTimer, clearTimer: t.clearTimer, save: async () => { saves++ } })
+  viewer.onNotesSettled(told)
+  assert.equal(t.pending(), 0, 'a view-only page keeps no timer')
+  await t.advance(SETTLE_QUIET_MS * 5)
+  assert.equal(saves, 0)
+
+  let may = true
+  const losing = createSettledWriter({ slate: () => slate, canWrite: () => may, setTimer: t.setTimer, clearTimer: t.clearTimer, save: async () => { saves++ } })
+  losing.onNotesSettled(told)
+  may = false
+  await t.advance(SETTLE_QUIET_MS * 5)
+  assert.equal(saves, 0)
+})
+
+test('not written: a note the page\'s save base does not hold (a teammate\'s new note) is looked for a few times, then dropped', async () => {
+  const { slate } = page()
+  const t = clock()
+  let saves = 0
+  const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, setTimer: t.setTimer, clearTimer: t.clearTimer, save: async () => { saves++ } })
+  // drawn from the room: the teammate's own save stores it
+  slate.v2.nodes.one = (id) => (id === 'theirs' ? { width: 90, height: 74 } : null)
+  writer.onNotesSettled([{ id: 'theirs', width: 90, height: 74, before: { width: 90, height: 20 } }])
+  await t.advance(SETTLE_QUIET_MS * (SETTLE_RETRIES + 3))
+  assert.equal(saves, 0)
+  assert.equal(t.pending(), 0, 'dropped after the retries')
+})
+
+test('an agent\'s run: its notes join the save base once drawn, and their settled sizes are saved then', async () => {
+  const { slate, exported } = page()
+  const t = clock()
+  const patches = []
+  const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, setTimer: t.setTimer, clearTimer: t.clearTimer,
+    save: async () => { patches.push(savePatch(slate.saveBase, exported)) } })
+  // the run's note, stored by the server at 30 tall, drawn here grown to 74 before the listener folds it into the base
+  exported.nodes.push({ options: { id: 'run', text: 'The agent wrote a long note', width: 90, height: 74 }, relationships: { associations: [] } })
+  slate.saveBase = saveBaseOf(JSON.parse(JSON.stringify(stored())))
+  writer.onNotesSettled([{ id: 'run', width: 90, height: 74, before: { width: 90, height: 30 } }])
+  await t.advance(SETTLE_QUIET_MS)
+  assert.equal(patches.length, 0, 'not in the base yet: looked for again')
+  // SlateOperationListener folds the drawn run into the base (foldIntoBase): at its grown size
+  slate.saveBase.notes.set('run', saveBaseOf({ nodes: [exported.nodes[3]] }).notes.get('run'))
+  slate.saveBase.order.push('run')
+  await t.advance(SETTLE_QUIET_MS)
+  assert.equal(patches.length, 1)
+  assert.deepEqual(patches[0].changed.filter((c) => c.id === 'run').map((c) => [c.paths, c.note.options.height]), [[['options.height'], 74]])
+})
+
+test('a save under way: a later batch waits for it and is its own save; dispose stops what is waiting', async () => {
+  const { slate } = page()
+  const t = clock()
+  let release
+  let saves = 0
+  const writer = createSettledWriter({ slate: () => slate, canWrite: () => true, setTimer: t.setTimer, clearTimer: t.clearTimer,
+    save: () => { saves++; return new Promise((resolve) => { release = resolve }) } })
+  writer.onNotesSettled([told[0]])
+  const first = t.advance(SETTLE_QUIET_MS)
+  await new Promise((resolve) => setImmediate(resolve))
+  writer.onNotesSettled([told[1]])
+  release()
+  await first
+  await t.advance(SETTLE_QUIET_MS)
+  release?.()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(saves, 2)
+
+  const later = createSettledWriter({ slate: () => slate, canWrite: () => true, setTimer: t.setTimer, clearTimer: t.clearTimer, save: async () => { saves++ } })
+  later.onNotesSettled(told)
+  later.dispose()
+  assert.equal(t.pending(), 0)
+  await t.advance(SETTLE_QUIET_MS * 3)
+  assert.equal(saves, 2)
+})
+
+test('settleIntoBase: the base is pointed at what the server holds only where it holds the grown size', () => {
+  const base = saveBaseOf({ nodes: [{ options: { id: 'x', width: 90, height: 74 } }, { options: { id: 'y', width: 90, height: 40 } }, { options: { id: 'z', width: 90, height: 74 } }] })
+  const live = (id) => ({ x: { width: 90, height: 74 }, y: { width: 90, height: 74 }, z: { width: 90, height: 74 } })[id] ?? null
+  const out = settleIntoBase(base, [{ id: 'x', before: { width: 90, height: 40 } }, { id: 'y', before: { width: 90, height: 40 } },
+    { id: 'gone', before: { width: 1, height: 1 } }, { id: 'z', before: { width: 90, height: 74 } }], live)
+  // z: the server holds what the canvas draws (nothing to send)
+  assert.deepEqual(out, { ready: ['x', 'y'], waiting: [] })
+  assert.equal(base.notes.get('z')['options.height'], '74')
+  assert.equal(base.notes.get('x')['options.height'], '40')
+  assert.equal(base.notes.get('x')['options.width'], '90', 'a width the canvas did not change is left alone')
+  assert.equal(base.notes.get('y')['options.height'], '40')
+})
+
+test('the canvas wires it: the engine tells the writer, the save is the page\'s own (not an edit, not sent to the room), torn down with the slate', () => {
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /onNotesSettled: \(notes\) => settled\.onNotesSettled\(notes\)/)
+  assert.match(canvas, /canWrite: \(\) => !offline && maySettle\(\{ access: accessLevel\.current, engine: slate\.current\?\.v2, embed: Boolean\(asEmbed \|\| slateBase\.options\?\.isEmbedded\) \}\)/)
+  const save = canvas.slice(canvas.indexOf('const settled = createSettledWriter('), canvas.indexOf('settledWriter.current = settled'))
+  assert.match(save, /saveSlateLite\(\{ projectKey: projectKeyRef\.current, routeKey: id, type: null, slate: slate\.current,/)
+  assert.doesNotMatch(save, /hasLocalEdit|keepProof|broadcast|collab\.|\.send\(|markGuestEdit|markJoinerEdit|markOwnChange/)
+  assert.match(canvas, /settledWriter\.current\?\.dispose\(\)\n\s+settledWriter\.current = null\n\s+\/\/ always nullify and destroy collab/)
+})
