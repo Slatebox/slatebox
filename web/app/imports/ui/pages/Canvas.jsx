@@ -258,6 +258,20 @@ export function visibleCanvasArea(slate, area) {
 const NOTE_FOCUS_DELAY_MS = 450
 const MAINTAINED_NOTE = Object.freeze({ canMove: false, canDelete: false, canEditText: false, canResize: false, canRotate: false })
 
+// The facilitation bars' box (dot voting and its timer, a private round of ideas), at the top of the canvas: 12 px down,
+// or under a course's strip it would cover (learnStripsClear.mjs). It holds its own element (a callback ref's state) and
+// its top, so the ref set as the slate is drawn renders this box alone: as the canvas page's state it rendered the whole
+// page a second time in the same task as the drawn slate (the hand-off double render, canvas lazy panels 2026-12-15).
+function FacilitationBars({ children }) {
+  const [facilitationBars, setFacilitationBars] = React.useState(null)
+  const facilitationTop = useBarsClearOfLearnStrips(facilitationBars, 12)
+  return (
+    <Box ref={setFacilitationBars} data-facilitation-bars="" sx={{ position: 'absolute', top: facilitationTop, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, zIndex: 5, pointerEvents: 'none', '& > *': { pointerEvents: 'auto' } }}>
+      {children}
+    </Box>
+  )
+}
+
 export default function Canvas() {
   const history = useNavigate()
   const { id, asEmbed } = useParams()
@@ -1462,17 +1476,19 @@ export default function Canvas() {
     const offlineOpen = asEmbed ? null : setTimeout(() => { if (!started && !Meteor.status().connected) prepKept() },
       navigator.onLine === false ? 0 : OPEN_KEPT_AFTER_MS)
 
-    if (asEmbed) {
-      setEmbeddedSlate(true)
-    }
-
-    setOnCanvas(true)
     return () => {
       active = false
       ready.stop()
       clearTimeout(offlineOpen)
-      setOnCanvas(false)
     }
+  }, [])
+  // The app's frame takes the canvas's shape (no page padding, the canvas's toolbar: Main.jsx reads onCanvas) before the
+  // canvas page is first painted: a layout effect, so no frame shows the canvas page in the padded frame and then moves it
+  // (a layout shift of the whole page, 0.036 on a phone, once anything delayed the passive effects past a paint).
+  React.useLayoutEffect(() => {
+    if (asEmbed) setEmbeddedSlate(true)
+    setOnCanvas(true)
+    return () => setOnCanvas(false)
   }, [])
 
   // While the server cannot be reached, what this page holds is kept on this device (offlineCanvas.js).
@@ -1643,8 +1659,6 @@ export default function Canvas() {
   // one question at a time, their chips theirs alone (on a course's check step, or when they cannot edit the slate).
   const learnMode = useLearnMode(asEmbed ? null : id)
   // the facilitation bars go under a course strip they would cover (a phone: the exercise strip under its private round)
-  const [facilitationBars, setFacilitationBars] = React.useState(null)
-  const facilitationTop = useBarsClearOfLearnStrips(facilitationBars, 12)
   // The canvas's engine, for the check's delight effects (a ripple as a chip lands, a glow on a right answer).
   const getCheckEngine = React.useCallback(() => slate.current?.v2 ?? null, [])
   const checkTaking = useComponentTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null,
@@ -2298,10 +2312,10 @@ export default function Canvas() {
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on
                 (everyone on the slate), one under the other: inside the canvas's own area, never over the panels beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (
-              <Box ref={setFacilitationBars} data-facilitation-bars="" sx={{ position: 'absolute', top: facilitationTop, left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, zIndex: 5, pointerEvents: 'none', '& > *': { pointerEvents: 'auto' } }}>
+              <FacilitationBars>
                 <VotingBar shareId={slate.current.shareId ?? id} {...voteSelection(selectionFrame, boards, slate.current)} />
                 <IdeasBar shareId={slate.current.shareId ?? id} />
-              </Box>
+              </FacilitationBars>
             )}
             {/* The bar over the selection, inside the canvas's own area: never under the panel beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && !phoneConnect && (

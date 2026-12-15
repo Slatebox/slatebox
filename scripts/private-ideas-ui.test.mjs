@@ -64,7 +64,9 @@ test('the bar sits with the voting bar at the top of the canvas; the slate menu 
   // At the top of the canvas: 12 px down, or just under a course's exercise strip it would cover (8c190e5d3,
   // held in learn-team-exercise.test.mjs).
   assert.match(canvas, /const facilitationTop = useBarsClearOfLearnStrips\(facilitationBars, 12\)/)
-  assert.match(canvas, /data-facilitation-bars=""[^\n]*position: 'absolute', top: facilitationTop,[^\n]*\n\s*<VotingBar [^\n]*\/>\n\s*<IdeasBar shareId=\{slate\.current\.shareId \?\? id\} \/>/)
+  // (the box is its own component since 2026-12-15, so its ref renders it alone: FacilitationBars in Canvas.jsx)
+  assert.match(canvas, /data-facilitation-bars=""[^\n]*position: 'absolute', top: facilitationTop,[^\n]*\n\s*\{children\}/)
+  assert.match(canvas, /<FacilitationBars>\n\s*<VotingBar [^\n]*\/>\n\s*<IdeasBar shareId=\{slate\.current\.shareId \?\? id\} \/>\n\s*<\/FacilitationBars>/)
   const toolbar = read('components/CanvasToolbar.jsx')
   assert.match(toolbar, /manage && !overlayKind && \{ key: 'ideas', label: 'Private ideas'[^\n]*run: \(\) => openIdeas\(true\)/)
 })

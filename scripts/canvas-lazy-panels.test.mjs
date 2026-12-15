@@ -93,3 +93,23 @@ test('a later part renders the arrived chunk\'s part alone, never the page aroun
   assert.match(part, /useState\(\(\) => load\.loaded\(\)\)/, 'a chunk already here draws in the first render')
   assert.match(part, /setMod\(\(\) => arrived\)/, 'its own state: the arrival renders this part only')
 })
+
+test('the hand-off: the drawn slate renders the canvas page once; the facilitation bars\' ref renders only their box', () => {
+  const canvas = read('imports/ui/pages/Canvas.jsx')
+  const page = canvas.slice(canvas.indexOf('export default function Canvas() {'))
+  // A callback ref's setState runs in the commit of the drawn slate and re-renders its owner at once, in the same task:
+  // the bars' element and top live in their own component, never in the page's state.
+  assert.doesNotMatch(page, /useState\(null\)\s*\n\s*const facilitationTop|ref=\{setFacilitationBars\}/)
+  assert.match(page, /<FacilitationBars>\n\s*<VotingBar /)
+  const bars = canvas.slice(canvas.indexOf('function FacilitationBars({ children })'), canvas.indexOf('export default function Canvas() {'))
+  assert.match(bars, /const \[facilitationBars, setFacilitationBars\] = React\.useState\(null\)/)
+  assert.match(bars, /<Box ref=\{setFacilitationBars\} data-facilitation-bars=""/)
+})
+
+test('the app\'s frame takes the canvas\'s shape before the canvas page is first painted (no whole-page layout shift)', () => {
+  const canvas = read('imports/ui/pages/Canvas.jsx')
+  // Main.jsx drops the page padding and shows the canvas's toolbar on onCanvas: set in a layout effect, before paint.
+  assert.match(read('imports/ui/Main.jsx'), /const isOnCanvas = useAtomValue\(onCanvas\)/)
+  assert.match(canvas, /React\.useLayoutEffect\(\(\) => \{\n\s+if \(asEmbed\) setEmbeddedSlate\(true\)\n\s+setOnCanvas\(true\)\n\s+return \(\) => setOnCanvas\(false\)\n\s+\}, \[\]\)/)
+  assert.equal(canvas.match(/setOnCanvas\(true\)/g).length, 1, 'set once, in the layout effect')
+})
