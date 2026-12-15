@@ -2,7 +2,8 @@
 // "Open in Slatebox ›" on its GitHub page): whose architecture it is, "Make one for your repo (free)"
 // (the recipe's install wizard, which signs a visitor up on its first step) and, for someone signed in outside the team, "Request to join <team>".
 // Someone signed out sees neither the team's name nor a join offer, only "Make one" and "Try Slatebox free"
-// (review 2026-12-06). Small, at the bottom, and it closes. Nothing on any other slate (architecturePublic.view answers null).
+// (review 2026-12-06). Small, at the bottom (over the canvas's corner row: ARCH_BAR_BOTTOM), and it closes. Nothing on
+// any other slate (architecturePublic.view answers null).
 // The server paints the signed-out bar in the page itself (server/first-load/arch-bar-shell.mjs, app-drawn LCP
 // 2026-12-14): this bar takes that one over and draws nothing of its own while it says the right words
 // (imports/api/client/arch-bar-hand-off.mjs), so its words are never a late, larger paint.
@@ -16,7 +17,7 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { Link as RouterLink, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
-import { viewerBarWords } from '../../api/common/architecture-public.mjs'
+import { ARCH_BAR_BOTTOM, viewerBarWords } from '../../api/common/architecture-public.mjs'
 import { readRemembered } from '../../api/common/growth.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../../api/client/arch-bar-hand-off.mjs'
@@ -114,7 +115,7 @@ export default function ArchitectureViewerBar({ shareId }) {
   return (
     <Box role="region" aria-label="About this architecture" data-arch-viewer-bar=""
       sx={{
-        position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: { xs: 72, sm: 16 }, zIndex: 5,
+        position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: ARCH_BAR_BOTTOM, zIndex: 5,
         maxWidth: 'calc(100vw - 24px)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1,
         px: 1.5, py: 0.75, borderRadius: 3, bgcolor: 'background.paper', boxShadow: 3, border: '1px solid', borderColor: 'divider',
       }}>

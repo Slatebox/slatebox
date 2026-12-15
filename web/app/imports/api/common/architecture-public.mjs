@@ -65,6 +65,15 @@ export function architectureSlateUrl(origin, shareId, { repo = null, isPublic = 
 /** The words of the link on a GitHub page. */
 export const OPEN_IN_SLATEBOX = 'Open in Slatebox ›'
 
+// Where the viewer bar sits, from the window's foot, at every width (the server's bar, arch-bar-shell.mjs, and the app's,
+// ArchitectureViewerBar.jsx). The canvas's corner row (Made with Slatebox, the presence pill, the zoom control) sits up to
+// CORNER_ROW_TOP px over the foot on a first visit, when the cookie notice (56 px) is under it: measured on PROD
+// /canvas/4a3f28d306 at 360-412 px wide, the presence pill's top at 106 px. At 72 px on a phone the bar covered "Made
+// with Slatebox" and the pill (r20 walk, 2026-12-15); at 16 px on a 600-1000 px window its three rows reached them too.
+// It is placed from the first paint, so nothing moves later (layout shift 0).
+export const CORNER_ROW_TOP = 106
+export const ARCH_BAR_BOTTOM = CORNER_ROW_TOP + 14
+
 /** The Markdown line a GitHub page shows its slate with. */
 export function openInSlateboxLine(url) {
   if (typeof url !== 'string' || !/^https?:\/\/[^\s()]+$/.test(url)) return ''
