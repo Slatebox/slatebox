@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+The library page shows its opening line as soon as it arrives, so on a phone it paints in about a second
+instead of five. Lines in a slate's SVG export, the presenter and published presentations meet each note at
+the same points the canvas draws, because both now work out a note's edge from one shared set of points.
+
+For self-hosters on the Compose kit: MongoDB now starts with 64,000 open files and processes. Many Docker
+hosts start a container with 1,024 open files, which a Slatebox database outgrows within a minute, so mongod
+kept restarting. Run `./run up -d` to pick up the new limits. Your data is kept.
+
 ## [2.48.0] - 2026-12-15
 
 ### Highlights
