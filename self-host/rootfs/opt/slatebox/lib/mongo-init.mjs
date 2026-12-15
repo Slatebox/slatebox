@@ -2,6 +2,7 @@
 // oplog for live updates) and three accounts with this installation's
 // passwords. Safe to run at every start and after an interrupted first start.
 import { DATABASE, MONGO_PORT, Plain, REPLICA_SET, fail, mongodb, readSecrets, sleep } from './common.mjs'
+import { ensureAccounts } from './mongo-accounts.mjs'
 
 const { MongoClient } = mongodb()
 const secrets = readSecrets()
@@ -83,25 +84,7 @@ async function main() {
     await initiate(admin)
     await waitForPrimary(admin)
 
-    const app = client.db(DATABASE)
-    const hasUser = async name => (await app.command({ usersInfo: name })).users.length > 0
-    if (!await hasUser('app')) {
-      await app.command({
-        createUser: 'app', pwd: secrets.mongoAppPassword,
-        roles: [{ role: 'readWrite', db: DATABASE }, { role: 'read', db: 'local' }],
-      })
-    }
-    // The relay only ever looks up an organisation's key.
-    if (!(await app.command({ rolesInfo: 'slateboxRelay' })).roles.length) {
-      await app.command({
-        createRole: 'slateboxRelay',
-        privileges: [{ resource: { db: DATABASE, collection: 'organizations' }, actions: ['find', 'update'] }],
-        roles: [],
-      })
-    }
-    if (!await hasUser('relay')) {
-      await app.command({ createUser: 'relay', pwd: secrets.mongoRelayPassword, roles: ['slateboxRelay'] })
-    }
+    await ensureAccounts({ admin, app: client.db(DATABASE), database: DATABASE, secrets })
   } finally {
     await client.close().catch(() => {})
   }
