@@ -13,7 +13,7 @@
 // join, so the bar stays hidden for them and the app draws theirs as before. Hidden in a frame or an embed too.
 //
 // MIT, runs without Meteor; server/startup.js appends it after the canvas shell.
-import { viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
+import { ARCH_BAR_BOTTOM, viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
 import { recipeInstallPath } from '../../imports/api/common/login-return.mjs'
 
 export const ARCH_BAR_ID = 'sb-arch-bar'
@@ -23,16 +23,16 @@ export const ARCH_BAR_RECIPE = 'github-architecture'
 const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
 // The app's bar as MUI draws it (ArchitectureViewerBar.jsx sx, muiThemes.js): a paper box 12 px from the window's
-// sides, 72 px from the foot on a phone (over the canvas's bottom bar) and 16 px on a wider window; its words body2
+// sides, ARCH_BAR_BOTTOM px from the foot at every width (over the canvas's corner row: Made with Slatebox, the
+// presence pill, the zoom control, architecture-public.mjs); its words body2
 // (14 px, line-height 1.43, semibold); small contained and outlined buttons (13 px, weight 650, rounded 24) and a
 // small close button; 44 px targets on a touch phone (muiThemes.js PHONE_TAP).
 const ID = `#${ARCH_BAR_ID}`
 const STYLE = '<style>'
-  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:72px;z-index:5;max-width:calc(100vw - 24px);box-sizing:border-box;`
+  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;max-width:calc(100vw - 24px);box-sizing:border-box;`
   + 'display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 12px;border-radius:30px;background:#fffef8;color:#213d32;'
   + 'border:1px solid #d3d7c9;box-shadow:0 3px 3px -2px rgba(0,0,0,.2),0 3px 4px 0 rgba(0,0,0,.14),0 1px 8px 0 rgba(0,0,0,.12);'
   + 'font:14px/1.43 sb-canvas-title,Manrope,system-ui,sans-serif;text-align:left}'
-  + `@media (min-width:600px){${ID}{bottom:16px}}`
   + `${ID}[hidden]{display:none}`
   + `${ID} p{margin:0;font-weight:600}`
   + `${ID} a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:24px;font-size:13px;font-weight:650;line-height:1.75;text-decoration:none}`

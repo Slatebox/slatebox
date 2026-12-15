@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { ARCH_BAR_ID, ARCH_BAR_RECIPE, archBarShellHtml } from '../web/app/server/first-load/arch-bar-shell.mjs'
 import { ARCH_BAR_ID as CLIENT_BAR_ID, dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../web/app/imports/api/client/arch-bar-hand-off.mjs'
 import { plainShellTitle, canvasShellTitle, CANVAS_SHELL_WORDS } from '../web/app/server/first-load/canvas-shell.mjs'
-import { viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
+import { ARCH_BAR_BOTTOM, CORNER_ROW_TOP, viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
 import { recipeInstallPath } from '../web/app/imports/api/common/login-return.mjs'
 import { SERVER_PAGES, SERVER_PARTS } from './boot-tbt-budget.mjs'
 
@@ -36,15 +36,16 @@ test('the server\'s bar sits where the app draws it, in the app\'s sizes (Archit
   const html = archBarShellHtml({ shareId: 'a1', repo: 'a/b' })
   const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
   const theme = read('web/app/imports/ui/common/muiThemes.js')
-  assert.match(bar, /position: 'fixed', left: '50%', transform: 'translateX\(-50%\)', bottom: \{ xs: 72, sm: 16 \}, zIndex: 5,/)
+  assert.match(bar, /position: 'fixed', left: '50%', transform: 'translateX\(-50%\)', bottom: ARCH_BAR_BOTTOM, zIndex: 5,/)
   assert.match(bar, /maxWidth: 'calc\(100vw - 24px\)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1,/)
   assert.match(bar, /px: 1\.5, py: 0\.75, borderRadius: 3,/)
   assert.match(bar, /<Typography variant="body2" sx=\{\{ fontWeight: 600 \}\}>\{words\.lead\}<\/Typography>/)
   assert.match(theme, /shape: \{ borderRadius: 10 \}/)
   assert.match(theme, /fontSize: 14,/)
-  assert.match(html, /#sb-arch-bar\{position:fixed;left:50%;transform:translateX\(-50%\);bottom:72px;z-index:5;max-width:calc\(100vw - 24px\);/)
+  assert.match(html, new RegExp(`#sb-arch-bar\\{position:fixed;left:50%;transform:translateX\\(-50%\\);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;max-width:calc\\(100vw - 24px\\);`))
   assert.match(html, /display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 12px;border-radius:30px;/)
-  assert.match(html, /@media \(min-width:600px\)\{#sb-arch-bar\{bottom:16px\}\}/)
+  // one place at every width: no wider window's own
+  assert.doesNotMatch(html, /@media \(min-width:600px\)\{#sb-arch-bar\{bottom/)
   // body2: 14 px, line-height 1.43, semibold; in Manrope (the shell's own face of it)
   assert.match(html, /font:14px\/1\.43 sb-canvas-title,Manrope,system-ui,sans-serif/)
   assert.match(html, /#sb-arch-bar p\{margin:0;font-weight:600\}/)
@@ -181,4 +182,16 @@ test('an architecture slate\'s shell title: its own name, or the plain one', () 
   // the unlisted slate's rule is unchanged
   assert.equal(canvasShellTitle({ options: { isUnlisted: true, name: 'Plan' } }, { openLink: true }), 'Plan')
   assert.equal(canvasShellTitle({ options: { isUnlisted: true, name: 'Plan' } }, { openLink: false }), null)
+})
+
+// r20 walk (2026-12-15): on a 412 px phone the bar (72 px up) covered "Made with Slatebox" and the presence pill, the
+// canvas's corner row, which a first visit's cookie notice raises to 106 px over the foot. The bar sits above that row at
+// every width, from the first paint (the app's bar in the same place), so nothing moves.
+test('the bar sits above the canvas\'s corner row at every width, the server\'s and the app\'s alike', () => {
+  assert.ok(ARCH_BAR_BOTTOM >= CORNER_ROW_TOP + 8, `${ARCH_BAR_BOTTOM} px clears the corner row (${CORNER_ROW_TOP} px) by 8 px or more`)
+  const html = archBarShellHtml({ shareId: 'a1', repo: 'a/b' })
+  const bottoms = [...html.matchAll(/#sb-arch-bar\{[^}]*?bottom:(\d+)px/g)].map((m) => Number(m[1]))
+  assert.deepEqual(bottoms, [ARCH_BAR_BOTTOM])
+  const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
+  assert.equal([...bar.matchAll(/bottom: ([^,]+),/g)].map((m) => m[1]).join('|'), 'ARCH_BAR_BOTTOM')
 })
