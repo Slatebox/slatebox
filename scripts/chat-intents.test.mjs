@@ -224,7 +224,8 @@ test('Ask Slatebox reads the corner\'s roster for the reply: CornerPresence writ
   const canvas = readFileSync(new URL('../pages/Canvas.jsx', app), 'utf8')
   assert.match(canvas, /<NativeCanvasConversation key=\{id\} shareId=\{id\} board=\{nativeBoard\} library=\{libraryRequest\}\n\s*canEdit=\{!viewOnly && !commentOnly\}/)
   assert.match(canvas, /canEdit=\{!viewOnly && !commentOnly\}\n\s*isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}/)
-  assert.match(canvas, /<CornerPresence [^\n]*canEdit=\{!viewOnly && !commentOnly\}/)
+  // the canvas mounts it from the presence chunk (common/later-parts.mjs, 2026-12-15), with the same props
+  assert.match(canvas, /<LaterPart load=\{loadPresence\} part="CornerPresence" [^\n]*canEdit=\{!viewOnly && !commentOnly\}/)
   // the file still compiles: a name it already declares (its own store()) broke the Meteor build once, unseen by text pins
   const parser = createRequire(new URL('../web/app/package.json', import.meta.url))('@babel/parser')
   for (const file of ['NativeCanvasConversation.jsx', 'presence/CornerPresence.jsx']) {

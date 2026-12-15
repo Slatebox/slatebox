@@ -161,7 +161,8 @@ test('the corner is one pill: no full-width strip, no hard border, no floating I
   assert.doesNotMatch(invite, /position: 'fixed'/)
   assert.match(invite, /inviteRequestAtom/)
   const canvas = src('web/app/imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /<CornerPresence/)
+  assert.match(canvas, /<LaterPart load=\{loadPresence\} part="CornerPresence"/)
+  assert.match(src('web/app/imports/ui/components/presence/CanvasPresence.jsx'), /export \{ default as CornerPresence \} from '\.\/CornerPresence'/)
   assert.doesNotMatch(canvas, /<AgentTasksPanel/)
 })
 

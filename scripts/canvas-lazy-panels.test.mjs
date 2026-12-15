@@ -1,0 +1,95 @@
+// Canvas lazy panels (2026-12-15): the comments drawer and the presence corner load after the canvas
+// (web/app/imports/ui/common/later-parts.mjs), and a comment note's address opens its thread (note-focus.mjs
+// threadOfNote). The browser half is scripts/canvas-lazy-panels.spec.mjs; the chunk's contents are in
+// scripts/client-lazy-modules.test.mjs.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { IDLE_TIMEOUT_MS, loadOnce, whenIdle } from '../web/app/imports/ui/common/later-parts.mjs'
+import { threadOfNote } from '../web/app/imports/ui/common/note-focus.mjs'
+import { SLATE_CHUNKS } from '../web/app/imports/api/client/first-load.mjs'
+
+const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
+
+test('loadOnce: one load shared by every caller, the module kept once it arrived', async () => {
+  let calls = 0
+  const mod = { CornerPresence: () => null }
+  const load = loadOnce(() => { calls++; return Promise.resolve(mod) })
+  assert.equal(load.loaded(), null, 'nothing before the first load')
+  const [a, b] = await Promise.all([load(), load()])
+  assert.equal(a, mod)
+  assert.equal(b, mod)
+  assert.equal(calls, 1, 'one import for both')
+  assert.equal(load.loaded(), mod, 'a page that mounts again draws the part at once')
+  assert.equal(await load(), mod)
+  assert.equal(calls, 1)
+})
+
+test('loadOnce: a failed load is tried again next time, never cached', async () => {
+  let calls = 0
+  const load = loadOnce(() => { calls++; return calls === 1 ? Promise.reject(new Error('offline')) : Promise.resolve('drawer') })
+  await assert.rejects(load(), /offline/)
+  assert.equal(load.loaded(), null)
+  assert.equal(await load(), 'drawer')
+  assert.equal(calls, 2)
+  // a load that throws before it returns a promise is a failure too, not a crash of the page
+  const throws = loadOnce(() => { throw new Error('no chunk') })
+  await assert.rejects(throws(), /no chunk/)
+})
+
+test('whenIdle: the browser\'s next idle moment, at most the timeout later; a timer where there is no requestIdleCallback', () => {
+  const asked = []
+  const cancelled = []
+  const idleWin = { requestIdleCallback: (fn, opts) => { asked.push(opts); fn(); return 7 }, cancelIdleCallback: (h) => cancelled.push(h), setTimeout, clearTimeout }
+  let ran = 0
+  const cancel = whenIdle(idleWin, () => { ran++ })
+  assert.equal(ran, 1)
+  assert.deepEqual(asked, [{ timeout: IDLE_TIMEOUT_MS }])
+  cancel()
+  assert.deepEqual(cancelled, [7])
+
+  const timers = []
+  const cleared = []
+  const safari = { setTimeout: (fn, ms) => { timers.push(ms); return 3 }, clearTimeout: (h) => cleared.push(h) }
+  const stop = whenIdle(safari, () => {}, { fallback: 900 })
+  assert.deepEqual(timers, [900])
+  stop()
+  assert.deepEqual(cleared, [3])
+})
+
+test('threadOfNote: a comment note\'s address opens its thread; any other note, or none, opens nothing', () => {
+  const comment = { options: { id: 'c1', isComment: true } }
+  const plain = { options: { id: 'n1' } }
+  const slate = { nodes: { allNodes: [plain, comment] } }
+  assert.equal(threadOfNote(slate, 'c1'), comment)
+  assert.equal(threadOfNote(slate, 'n1'), null)
+  assert.equal(threadOfNote(slate, 'gone'), null)
+  assert.equal(threadOfNote(slate, null), null)
+  assert.equal(threadOfNote(null, 'c1'), null)
+})
+
+test('the canvas page: presence asked for at mount and fetched with the canvas, the drawer when idle after drawing or on first open', () => {
+  const canvas = read('imports/ui/pages/Canvas.jsx')
+  // presence: its chunk is one of the slate's start chunks, and the page asks for it as it mounts
+  assert.ok(SLATE_CHUNKS.includes('../imports/ui/components/presence/CanvasPresence'))
+  assert.match(read('client/canvas-prefetch.js'), /'\.\.\/imports\/ui\/components\/presence\/CanvasPresence': \(\) => import\('\.\.\/imports\/ui\/components\/presence\/CanvasPresence'\)/)
+  assert.match(canvas, /useEffect\(\(\) => \{ loadPresence\(\)\.catch\(/)
+  const presence = read('imports/ui/components/presence/CanvasPresence.jsx')
+  assert.match(presence, /export \{ default as AgentPresenceListener \} from '\.\.\/AgentPresenceListener'/)
+  assert.match(presence, /export \{ default as CornerPresence \} from '\.\/CornerPresence'/)
+  // the drawer: fetched when the browser is next idle once the slate is drawn; mounted once a thread is first opened
+  assert.match(canvas, /useEffect\(\(\) => boardLoaded \? whenIdle\(window, \(\) => \{ loadComments\(\)\.catch\(/)
+  assert.match(canvas, /if \(commentDrawerOpts\.open\) commentsAskedRef\.current = true/)
+  assert.match(canvas, /\{commentsAsked && <LaterPart load=\{loadComments\} \{\.\.\.commentDrawerOpts\} \/>\}/)
+  assert.doesNotMatch(canvas, /<CommentDrawer /)
+  // the drawer, mounted with a thread to show, draws closed once so it still slides in
+  assert.match(read('imports/ui/components/CommentDrawer.jsx'), /open=\{mounted && Boolean\(open\)\}/)
+  // a comment note's address: its thread opens after the camera's flight is asked for
+  assert.match(canvas, /const thread = threadOfNote\(slate\.current, askedNote\)\n\s+if \(thread\) openComments\(thread\)/)
+})
+
+test('a later part renders the arrived chunk\'s part alone, never the page around it', () => {
+  const part = read('imports/ui/common/LaterPart.jsx')
+  assert.match(part, /useState\(\(\) => load\.loaded\(\)\)/, 'a chunk already here draws in the first render')
+  assert.match(part, /setMod\(\(\) => arrived\)/, 'its own state: the arrival renders this part only')
+})

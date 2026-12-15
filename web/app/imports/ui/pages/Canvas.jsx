@@ -98,7 +98,7 @@ import { cheer } from '../delight/cheer'
 import { FIRST_BOARD_DELAY_MS, claimFirstBoard, firstBoardDue, firstBoardPath } from '../../api/common/first-board-cheer.mjs'
 import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } from '../components/SlateTrail'
-import { focusNote, noteFromSearch } from '../common/note-focus.mjs'
+import { focusNote, noteFromSearch, threadOfNote } from '../common/note-focus.mjs'
 import useLearnMode from '../components/learn/useLearnMode'
 // The course bar and a knowledge check's strip load when a slate is opened from a course or a check is taken, not with
 // every canvas (first load, 2026-12-06): most slates are neither.
@@ -124,7 +124,6 @@ import { WorkshopOutcomes, WorkshopStatus } from '../components/workshop/Worksho
 import GridPrintButton from '../components/workshop/GridPrintButton'
 import { workshopNamesSlate } from '../../api/common/workshop-notes.mjs'
 import { MAX_BOARDS, slateBoards } from '../../api/common/slate-boards.mjs'
-import CommentDrawer from '../components/CommentDrawer'
 import VotingBar, { voteSelection } from '../components/voting/VotingBar'
 import IdeasBar from '../components/ideas/IdeasBar'
 import SlateDrawer from '../components/SlateDrawer'
@@ -155,8 +154,13 @@ import PresentSlateDialogue from '../components/PresentSlateDialogue'
 import SlateOperationListener from '../components/SlateOperationListener'
 import LineToolStatus from '../components/stylebar/LineToolStatus'
 import InkTools from '../components/ink/InkTools'
-import AgentPresenceListener from '../components/AgentPresenceListener'
-import CornerPresence from '../components/presence/CornerPresence'
+// The comments drawer and the presence corner load after the canvas (later-parts.mjs): presence is fetched with the
+// canvas and run as soon as the page asks; the drawer when the browser is next idle after the slate is drawn, or when
+// a thread is first opened.
+import LaterPart from '../common/LaterPart'
+import { loadOnce, whenIdle } from '../common/later-parts.mjs'
+const loadPresence = loadOnce(() => slicedImport(module, '../components/presence/CanvasPresence', () => import('../components/presence/CanvasPresence')))
+const loadComments = loadOnce(() => import('../components/CommentDrawer'))
 import CanvasCornerDock from '../components/CanvasCornerDock'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { CreativeStates, livePresentationTicket, NativePresentationStates } from '../../api/client/creativeSlateStates'
@@ -592,6 +596,12 @@ export default function Canvas() {
     cb: null,
   })
   const slateOrgId = React.useRef(null)
+  // The drawer mounts when a thread is first opened (later-parts.mjs) and stays, so it closes with its slide as before.
+  const commentsAskedRef = React.useRef(false)
+  if (commentDrawerOpts.open) commentsAskedRef.current = true
+  const commentsAsked = commentsAskedRef.current
+  // Presence is asked for as the page mounts (its chunk came with the canvas's), so who's here shows with the slate.
+  useEffect(() => { loadPresence().catch(() => { /* LaterPart asks again */ }) }, [])
 
   // A control beside the canvas that has no use for the keyboard hands it back, so Delete after
   // a colour is picked still means the selected note (see canvasKeys.js).
@@ -1594,6 +1604,8 @@ export default function Canvas() {
   // A public slate's link arrives with its name painted by the server (server/first-load/canvas-shell.mjs): that page
   // gives way once the slate itself is drawn here (page-drawn.mjs), never on the app's header or its loading mark alone.
   useEffect(() => { if (boardLoaded) markPageDrawn() }, [boardLoaded])
+  // The comments drawer's chunk, fetched once the browser is next idle after the slate is drawn (or when a thread opens).
+  useEffect(() => boardLoaded ? whenIdle(window, () => { loadComments().catch(() => { /* fetched again when a thread opens */ }) }) : undefined, [boardLoaded])
   const workshopSlate = boardLoaded && creativeKind === 'workshop'
   // Fetched as soon as the slate is known to hold a board, so its conversation opens at once.
   useEffect(() => { if (workshopSlate) loadWorkshopConversation().catch(() => { /* Fetched again when the conversation opens. */ }) }, [workshopSlate])
@@ -1967,13 +1979,17 @@ export default function Canvas() {
     return () => { live = false; cancelAnimationFrame(frame) }
   }, [boardLoaded, trailOn, id, trailHere, slateTrail.dir, slateTrail.pulse]) // eslint-disable-line react-hooks/exhaustive-deps
   // A note's own address (?note=<id>: a course's exhibit, a cited fact; note-focus.mjs): once the slate is drawn and
-  // its fit has settled, that note is selected and the camera flies to it, lit once. Once per slate and note.
+  // its fit has settled, that note is selected and the camera flies to it, lit once; a comment note's thread opens.
+  // Once per slate and note.
   const askedNote = noteFromSearch(searchparams)
   React.useEffect(() => {
     if (!boardLoaded || !askedNote) return undefined
     const canvas = canvasRef.current
     const timer = setTimeout(() => {
       focusNote(slate.current?.v2, askedNote, { reduced: reducedMotion(), pulse: (noteId) => pulseNote(canvas, noteId) })
+      // a comment note's address opens its thread too (the drawer's chunk loads now if the idle fetch has not run)
+      const thread = threadOfNote(slate.current, askedNote)
+      if (thread) openComments(thread)
     }, NOTE_FOCUS_DELAY_MS)
     return () => clearTimeout(timer)
   }, [boardLoaded, askedNote, id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -2452,7 +2468,8 @@ export default function Canvas() {
             onDraw={boardLoaded && !commentOnly && slate.current?.v2 ? () => setDrawAsked(true) : null}
           />
         )}
-      <CommentDrawer {...commentDrawerOpts} />
+      {/* The comments drawer, from its own chunk: mounted once a thread is first opened, and kept for the page's life. */}
+      {commentsAsked && <LaterPart load={loadComments} {...commentDrawerOpts} />}
       {slate.current && (
         <>
           <AdHocAINodes
@@ -2576,12 +2593,12 @@ export default function Canvas() {
         </>
       )}
       {slate.current && <SlateOperationListener slate={slate.current} revision={loadedRevision.current} />}
-      {slate.current && <AgentPresenceListener slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
+      {slate.current && <LaterPart load={loadPresence} part="AgentPresenceListener" slate={slate.current} canEdit={!viewOnly && !commentOnly} />}
       {slate.current && factsHere && id && !asEmbed && !phoneView && <LazyFactsPanel shareId={id} canEdit={!viewOnly && !commentOnly} version={factsVersion} />}
       {/* Who's on the slate, beside Undo and Redo: people, agents, the agents menu (their details, Agent tasks,
           + Invite agent, Pause all agents) and a badge when tasks wait. A phone viewing only sees who's here. */}
       {slate.current && (
-        <CornerPresence slate={slate.current} localCollaborator={collaborator.current} canEdit={!viewOnly && !commentOnly}
+        <LaterPart load={loadPresence} part="CornerPresence" slate={slate.current} localCollaborator={collaborator.current} canEdit={!viewOnly && !commentOnly}
           phoneView={phoneView} embed={Boolean(asEmbed)} chatOpen={Boolean(sheetOpen)} />
       )}
       {/* The bottom-left corner's one stack above Undo/Redo and who's here: Listen to a call, its bar and

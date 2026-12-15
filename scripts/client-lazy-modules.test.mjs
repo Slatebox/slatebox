@@ -196,6 +196,23 @@ test("the canvas's chunk leaves Export and the presentation composer until they 
   assert.match(readFileSync(join(app, "imports/ui/components/slate/placeDraw.js"), "utf8"), /const pdfMaker = \(\) => import\('\.\/slatePdf'\)/);
 });
 
+// Canvas lazy panels (2026-12-15, common/later-parts.mjs): the comments drawer (react-mentions with it) and the presence
+// corner (who's here, the agents' listener, Agent tasks) left the canvas page's chunk. Presence is its own chunk, fetched
+// with the canvas (first-load.mjs SLATE_CHUNKS); the drawer is fetched when idle after the slate is drawn, or when a
+// thread is first opened.
+test("the canvas's chunk leaves the comments drawer and the presence corner to their own chunks", () => {
+  const canvas = reachable(join(app, "imports/ui/pages/Canvas.jsx"));
+  for (const later of ["imports/ui/components/CommentDrawer.jsx", "imports/ui/components/presence/CornerPresence.jsx",
+    "imports/ui/components/AgentPresenceListener.jsx", "imports/ui/components/AgentTasksPanel.jsx", "imports/ui/components/presence/AgentsMenu.jsx"]) {
+    assert.ok(existsSync(join(app, later)), later + " exists");
+    assert.ok(!canvas.files.has(join(app, later)), `the canvas's chunk reaches ${later}`);
+  }
+  assert.ok(!canvas.packages.has("react-mentions"), "the canvas's chunk reaches react-mentions (the comments drawer's)");
+  const source = readFileSync(join(app, "imports/ui/pages/Canvas.jsx"), "utf8");
+  assert.match(source, /const loadPresence = loadOnce\(\(\) => slicedImport\(module, '\.\.\/components\/presence\/CanvasPresence', \(\) => import\('\.\.\/components\/presence\/CanvasPresence'\)\)\)/);
+  assert.match(source, /const loadComments = loadOnce\(\(\) => import\('\.\.\/components\/CommentDrawer'\)\)/);
+});
+
 test("heavy tools a first visit never opens are not in the first load", () => {
   for (const heavy of ["vanilla-jsoneditor", "react-markdown-editor-lite", "markdown-it", "dropzone"]) {
     assert.ok(!packages.has(heavy), `${heavy} is reached by a static import from client/main.jsx`);

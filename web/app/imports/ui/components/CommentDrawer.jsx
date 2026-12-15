@@ -73,6 +73,10 @@ export default function CommentDrawer({
   const [comment, setComment] = React.useState('')
   const theme = createTheme()
   const [canRemoveComments, setCanRemoveComments] = useState(false)
+  // The canvas mounts this drawer when a thread is first opened (later-parts.mjs): it draws closed once, then opens,
+  // so it slides in as it always has (a drawer mounted open appears without its slide).
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
 
   useEffect(() => {
     async function checkPermissions() {
@@ -299,7 +303,7 @@ export default function CommentDrawer({
   return (
     <StyledSwipeableDrawer
       anchor="right"
-      open={open}
+      open={mounted && Boolean(open)}
       onClose={() => {
         if (closeDrawer) {
           closeDrawer()
