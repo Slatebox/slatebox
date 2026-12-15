@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+Library items and shared slates are ready to use sooner on a phone. A library item's live slate now draws in short
+slices, stays hidden until it is framed, and stops loading the moment you close it. A shared slate opening cold draws in
+smaller pieces, and lines that wait for their end handles redraw a few at a time, each once, instead of all at once.
+
+The version line on a library item ("published 23 Nov 2026") no longer sets up the browser's date formatting, which was
+most of that page's first render on a phone.
+
 ## [2.45.0] - 2026-12-14
 
 ### Highlights
