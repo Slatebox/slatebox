@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+Shared Living architecture slates and more library items show their words on a phone right away. When you open an
+architecture slate by its link and are not signed in, the bar with the slate's name and links now arrives with the page
+itself, and the app takes it over without drawing it twice. A library item's opening summary is set a little larger, so
+it stays the first thing you read while the rest of the page loads. Pictures inside notes no longer hold up that first
+paint either.
+
 ## [2.46.0] - 2026-12-15
 
 ### Highlights
