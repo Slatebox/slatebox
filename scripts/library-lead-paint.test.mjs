@@ -1,7 +1,8 @@
 // The library item page's lead (the item's summary) stays a larger paint than the app's own line of the same words
 // (app-drawn LCP, 2026-12-14). PROD /library/reorg-sandbox: the server's lead, 18 px in the fallback face, made 2
 // lines narrower than the app's 16 px Manrope ones (15732 px²), so the app's summary, drawn after the whole app, was
-// the LCP at 1.3 s. The lead is set SSR_LEAD_PX now, a fifth larger than the app's line.
+// the LCP (Lighthouse mobile x5 median 5.59 s on PROD v2.46.0). The lead is set SSR_LEAD_PX now, a fifth larger
+// than the app's line.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

@@ -262,7 +262,7 @@ export const SSR_STYLE = '<style>#sb-ssr{position:fixed;inset:0;z-index:2;overfl
   + '#sb-ssr .sb-ssr-kind{text-transform:uppercase;letter-spacing:.06em;font-size:.8rem;color:#53685b}#sb-ssr.sb-dark .sb-ssr-kind{color:#bdcdbd}'
   // the lead is the item's summary, which the app's page sets again in a 16 px line (LibraryItem.jsx, body1): set at
   // SSR_LEAD_PX it stays the larger paint of the same words, in any face (PROD /library/reorg-sandbox, 2026-12-14: at
-  // 18 px in the fallback face the app's two Manrope lines, 15732 px², came out larger and became the LCP at 1.3 s)
+  // 18 px in the fallback face the app's two Manrope lines, 15732 px², came out larger and became the LCP, 5.59 s on PROD)
   + `#sb-ssr .sb-ssr-lead{font-size:${SSR_LEAD_PX}px}#sb-ssr a{color:inherit}`
   + '#sb-ssr a.sb-ssr-open{display:inline-block;margin:12px 0;padding:10px 18px;border-radius:8px;background:#223e32;color:#fff;text-decoration:none}'
   + '#sb-ssr a.sb-ssr-more{display:inline-block;margin:12px 0 12px 8px;padding:8px 16px;border-radius:8px;border:2px solid #223e32;text-decoration:none}'
