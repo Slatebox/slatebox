@@ -11,14 +11,14 @@
 // session, or when opened), and with them their entries here.
 // 2026-12-14 (r9 /new TBT): Send feedback (when opened), the growth beacon, the self-host Move to Cloud parts, the
 // gallery's words and the agent pass-through left the first load too.
+// 2026-12-15: React Router's whole production build left the first load for a copy of what the app imports.
 // eslint-disable-next-line import/prefer-default-export
 export const BOOT_WARM = Object.freeze([
   '/node_modules/react-dom/client.js',
   '/node_modules/react-dom/cjs/react-dom-client.production.js',
   '/node_modules/scheduler/cjs/scheduler.production.js',
   '/imports/ui/router.browser.js',
-  '/node_modules/react-router/dist/production/chunk-RFC7P4DG.js',
-  '/node_modules/react-router/dist/production/index.js',
+  // (React Router's cut-down copy, imports/ui/router.vendor.mjs, evaluates with router.browser.js above)
   '/node_modules/@mui/system/esm/index.js',
   '/node_modules/@emotion/react/dist/emotion-react.esm.js',
   '/node_modules/@emotion/react/dist/emotion-element-d59e098f.esm.js',

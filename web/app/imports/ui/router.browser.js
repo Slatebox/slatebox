@@ -1,10 +1,11 @@
 // The browser's React Router. web/app/package.json "browser" maps router.js here, and Meteor's
 // client bundler honors that.
 //
-// Meteor bundles a package from its "module" build, and React Router 7's ESM build contains
-// `import.meta.hot`, which is a syntax error in a Meteor client bundle (every page went blank on
-// 2026-11-30, train 33b). The package's CommonJS production build has the same API without it.
-// scripts/router-browser-build.test.mjs checks that this file is still in the installed package,
-// holds no import.meta, and exports every name the app imports.
-// eslint-disable-next-line import/extensions -- the exact file, not a resolved guess
-export * from 'react-router/dist/production/index.js'
+// router.vendor.mjs is React Router's production build cut down to the names the app imports
+// (scripts/router-vendor.mjs makes it): Meteor does not tree-shake, and the whole package was about
+// 56 KB brotli of every page's first load (2026-12-15). The cut is made from the package's ESM
+// build, its `import.meta.hot` (a syntax error in a Meteor client bundle: every page went blank on
+// 2026-11-30, train 33b) set to undefined, as the CommonJS production build has it.
+// scripts/router-browser-build.test.mjs checks that the copy is up to date with the installed
+// package and the app's imports, holds no import.meta, and routes as the package does.
+export * from './router.vendor.mjs'
