@@ -20,6 +20,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+The case 2.50.0 left open is closed: when the canvas grows a note to fit its words as a slate opens, an
+editor's canvas now saves that size once, with no undo step and nothing sent to anyone else, so the server's
+picture of the slate, exports and Present draw the note and its lines the way the canvas does. A viewer or a
+signed-out visitor opening the slate never writes anything. Words drawn before their web font arrived are
+fitted again once it has.
+
+The comment badge on a commented note was not showing on the canvas. It shows now.
+
+The comments drawer and the corner that shows who's here now load after the canvas is drawn, so they no
+longer hold up a slate's first paint. A link to a comment (`?note=`) opens its thread on a computer too, not
+only on a phone. A signed-in member opening a slate in a wide window no longer sees the page jump as the
+canvas arrives. Ask Slatebox now tells an editor in a phone's view mode to tap Edit instead of asking the
+slate's owner, and says so only where Edit is there to tap.
+
+The slateboxjs engine's size checks pass again and are now a blocking step in its CI, with no limit raised.
+Most of that came from the engine's built files no longer carrying indentation; the code the app actually
+ships after minifying is about the same size as before, so this release does not make the app smaller.
+
 ## [2.50.0] - 2026-12-15
 
 ### Highlights
