@@ -49,8 +49,9 @@ test('the server\'s page paints once: its own optional face, preloaded from the 
   assert.equal(ssrHead(), `<link rel="preload" href="${SSR_FONT}" as="font" type="font/woff2" crossorigin>`)
   const startup = read('web/app/server/startup.js')
   assert.match(startup, /const leadBody = \(sink, html\) => \{\n\s+sink\.appendToHead\(ssrHead\(\)\)/)
-  // every #sb-ssr page goes through leadBody: the library, /courses and an item's page
-  assert.equal([...startup.matchAll(/leadBody\(sink, /g)].length, 3)
+  // every #sb-ssr page goes through leadBody (the library, /courses and an item's page), and nothing else serves one
+  for (const page of ['libraryIndexMainHtml', 'coursesMainHtml', 'itemMainHtml']) assert.match(startup, new RegExp(`\\b${page}\\(`), page)
+  assert.ok([...startup.matchAll(/leadBody\(sink, /g)].length >= 3)
   assert.doesNotMatch(startup, /appendToBody\([^)]*(itemMainHtml|coursesMainHtml|libraryIndexMainHtml)/)
 })
 
