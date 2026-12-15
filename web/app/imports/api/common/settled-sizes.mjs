@@ -29,6 +29,26 @@ export const SETTLE_RETRIES = 3
 const text = (value) => JSON.stringify(value ?? null)
 
 /**
+ * Resolves once the page's fonts have loaded and been laid out, or after `capMs`: a frame, every face still
+ * loading (document.fonts.ready is a new promise each time loading starts), two frames, a short pause. The engine
+ * fits notes drawn before then once more (slateboxjs Slate.recheckWhenFontsReady); they join the same save.
+ */
+export function fontsSettled({ doc = globalThis.document, frame = (fn) => globalThis.requestAnimationFrame(fn), capMs = 3000, pauseMs = 150 } = {}) {
+  const fonts = doc?.fonts
+  const nextFrame = () => new Promise((resolve) => { frame(resolve) })
+  const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+  const settle = async () => {
+    if (!fonts?.ready) return
+    await nextFrame()
+    for (let i = 0; i < 5 && fonts.status === 'loading'; i++) await Promise.resolve(fonts.ready).catch(() => {})
+    await nextFrame()
+    await nextFrame()
+    await pause(pauseMs)
+  }
+  return Promise.race([settle(), pause(capMs)])
+}
+
+/**
  * Whether this page may store the settled sizes: a person who may edit this slate here and now.
  * access: { isEditable, isReadOnly, isCommentOnly } as the page holds it; engine: the slate engine (its isReadOnly
  * covers the page's view-only modes and a relay that lets this socket only read).
