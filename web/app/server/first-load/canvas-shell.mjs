@@ -9,9 +9,10 @@
 // the page's share card already carries) or, for one nobody named, a plain 'A slate on Slatebox' (canvasShellTitle). An
 // unlisted slate anyone holding its link opens (no password, no end date: slate-access.js canReadSlate) gets its name
 // only, over the five empty outlines, never its notes (canvas phone LCP 2026-12-14: whoever has the link sees the name in
-// the app's header anyway; without it the app's header was the largest paint, 9.7 s on a phone). Any other slate keeps
-// the boot splash, so a private slate's name is never in a page served to someone who may not open it. Never on an embed
-// (/canvas/<id>/<note>/<embed>).
+// the app's header anyway; without it the app's header was the largest paint, 9.7 s on a phone). So does a Living
+// architecture slate its recipe opens to anyone with the link, with its viewer bar (arch-bar-shell.mjs, 2026-12-14).
+// Any other slate keeps the boot splash, so a private slate's name is never in a page served to someone who may not
+// open it. Never on an embed (/canvas/<id>/<note>/<embed>).
 //
 // On a phone (a coarse pointer, the shorter side under 600: phoneView.mjs isPhoneView) the app says "Slates open in view
 // mode here." in a box under its header once the slate is drawn (PhoneAppBanner.jsx). Drawn after the whole app, over a
@@ -163,6 +164,15 @@ const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANV
 export const linkOnlySlate = (slate, { openLink = false } = {}) => Boolean(slate?.options?.isUnlisted && !slate.options.isPrivate && openLink === true)
 
 /**
+ * A slate's own name as the shell shows it, or for one nobody named the plain one: for a slate anyone with its link
+ * opens (an unlisted one, canvasShellTitle; a Living architecture slate its recipe opens, server/startup.js).
+ */
+export function plainShellTitle(rawName) {
+  const name = typeof rawName === 'string' ? rawName.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
+  return name && !/^untitled( slate)?$/i.test(name) ? name : CANVAS_SHELL_WORDS.kind
+}
+
+/**
  * The name the shell shows for a slate, or null for none: a public slate's own name (slateShareText), or for a public
  * slate nobody named ('Untitled slate', or no name) a plain one, so its notes still paint from the HTML; an unlisted slate
  * anyone with its link opens (linkOnlySlate), its own name or the plain one. A private slate, or an unlisted one behind a
@@ -172,8 +182,7 @@ export function canvasShellTitle(slate, { openLink = false } = {}) {
   if (!slate) return null
   if (publicSlate(slate)) return slateShareText(slate)?.title || CANVAS_SHELL_WORDS.kind
   if (!linkOnlySlate(slate, { openLink })) return null
-  const name = typeof slate.options.name === 'string' ? slate.options.name.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
-  return name && !/^untitled( slate)?$/i.test(name) ? name : CANVAS_SHELL_WORDS.kind
+  return plainShellTitle(slate.options.name)
 }
 
 /** For the <head> of a page served with the shell: the name's face, asked for at once (the name waits for it). */

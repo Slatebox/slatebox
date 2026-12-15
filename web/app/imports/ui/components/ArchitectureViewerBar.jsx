@@ -3,6 +3,9 @@
 // (the recipe's install wizard, which signs a visitor up on its first step) and, for someone signed in outside the team, "Request to join <team>".
 // Someone signed out sees neither the team's name nor a join offer, only "Make one" and "Try Slatebox free"
 // (review 2026-12-06). Small, at the bottom, and it closes. Nothing on any other slate (architecturePublic.view answers null).
+// The server paints the signed-out bar in the page itself (server/first-load/arch-bar-shell.mjs, app-drawn LCP
+// 2026-12-14): this bar takes that one over and draws nothing of its own while it says the right words
+// (imports/api/client/arch-bar-hand-off.mjs), so its words are never a late, larger paint.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -11,11 +14,12 @@ import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
-import { Link as RouterLink } from '../router'
+import { Link as RouterLink, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
 import { viewerBarWords } from '../../api/common/architecture-public.mjs'
 import { readRemembered } from '../../api/common/growth.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
+import { dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../../api/client/arch-bar-hand-off.mjs'
 
 const JOIN_WORDS = {
   pending: 'Request sent. The team’s admins will answer it.',
@@ -34,8 +38,14 @@ function tell(step, shareId) {
 export default function ArchitectureViewerBar({ shareId }) {
   const userId = useTracker(() => Meteor.userId())
   const guest = useTracker(() => Boolean(Meteor.user()?.isAnonymous))
-  const [view, setView] = useState(null)
+  // whether the account is known yet (signed in, its record not here yet: a guest or not is not known)
+  const accountKnown = useTracker(() => !Meteor.userId() || Boolean(Meteor.user()))
+  // undefined until architecturePublic.view answers; null for a slate that does not open this way
+  const [view, setView] = useState(undefined)
   const [closed, setClosed] = useState(false)
+  const navigate = useNavigate()
+  // the server's bar, painted from the HTML for a visitor not signed in: kept on screen as this bar
+  const [server, setServer] = useState(() => takeServerArchBar(shareId))
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -52,6 +62,28 @@ export default function ArchitectureViewerBar({ shareId }) {
     }).catch(() => live && setView(null))
     return () => { live = false }
   }, [shareId, userId])
+
+  useEffect(() => {
+    if (!server) {
+      // a hidden one (someone signed in, an embed) or another slate's: this bar is drawn by the app
+      dropServerArchBar()
+      return undefined
+    }
+    const unwire = wireServerArchBar(server, {
+      go: (to) => navigate(to),
+      tell: (step) => tell(step, shareId),
+      close: () => { server.remove(); setClosed(true) },
+    })
+    return () => { unwire(); server.remove() }
+  }, [server])
+
+  const signedOut = !userId || guest || view?.join === 'sign-in'
+  const serverHolds = Boolean(server) && serverBarHolds(accountKnown ? view : undefined, { signedOut })
+  // the answer says other words (signed in: the team, the join) or no bar at all, or the canvas moved to another
+  // slate: the server's goes
+  useEffect(() => {
+    if (server && (!serverHolds || server.getAttribute('data-share') !== shareId)) setServer(null)
+  }, [server, serverHolds, shareId])
 
   async function requestJoin() {
     if (!view?.team || busy) return
@@ -75,9 +107,8 @@ export default function ArchitectureViewerBar({ shareId }) {
     try { return new URLSearchParams(window.location.search).get('join') === '1' } catch { return false }
   })
 
-  if (!view || closed || view.member) return null
+  if (serverHolds || !view || closed || view.member) return null
   // signed out (or a guest): the server names no team; the bar offers only to make one's own
-  const signedOut = !userId || guest || view.join === 'sign-in'
   const words = viewerBarWords({ repo: view.repo, teamName: view.team?.name, signedOut })
   const make = recipeInstallPath('github-architecture')
   return (
