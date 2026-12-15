@@ -63,8 +63,10 @@ function build(names) {
     execFileSync('npx', ['--yes', `esbuild@${ESBUILD_VERSION}`, entry, '--bundle', '--format=esm', '--platform=browser',
       '--external:react', '--external:react-dom', '--define:process.env.NODE_ENV="production"', '--define:import.meta.hot=undefined',
       '--legal-comments=none', '--log-level=warning', `--outfile=${out}`], { cwd: app, stdio: ['ignore', 'inherit', 'inherit'] })
-    // esbuild names each input file in a comment: keep them short and the same on every machine
-    return readFileSync(out, 'utf8').replaceAll(dist + '/', 'react-router/dist/production/').replaceAll(dir + '/', '')
+    // esbuild names each input file in a comment, relative to web/app through any link (node_modules may be one): keep
+    // them short and the same on every machine
+    return readFileSync(out, 'utf8').replace(/^\/\/ \S*?node_modules\/react-router\//gm, '// node_modules/react-router/')
+      .replaceAll(dist + '/', 'react-router/dist/production/').replaceAll(dir + '/', '')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
