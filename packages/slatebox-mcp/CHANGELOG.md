@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- **Who can open it, in one sentence.** A result that hands the person a slate now carries a `tell them:` line (and
+  `forPerson.tell`): the link plus who can open it, for the agent to pass on as written. A new slate says "Only you can
+  open it for now" with the team offer, a new slate in a project says its people can open it, an invite link says anyone
+  who has it can open the slate, and an edit of an existing slate makes no claim. Same words as the hosted `/mcp`.
+
 ## [0.23.5] - 2026-12-14
 
 ### Highlights

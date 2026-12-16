@@ -392,8 +392,8 @@ export function slateLinksIn(result, { origin = null } = {}) {
  * say }, a read included. via: 'tool' (a typed tool names create_slate_invite) or 'exec' (a script names
  * slatebox.slates.issueInvite).
  */
-export function forPerson(output, { origin = null, via = 'tool', view = true, canShare = true, offer = true } = {}) {
-  const saved = savedForPerson(output, { origin, via, view, canShare, offer })
+export function forPerson(output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null } = {}) {
+  const saved = savedForPerson(output, { origin, via, view, canShare, offer, made })
   const runs = quickRunsForPerson(output, { origin })
   if (!runs) return saved
   if (!saved) return runs
@@ -401,7 +401,7 @@ export function forPerson(output, { origin = null, via = 'tool', view = true, ca
   return { ...saved, quickRuns: runs.quickRuns, quickRunSay: runs.say }
 }
 
-function savedForPerson(output, { origin, via, view, canShare, offer = true }) {
+function savedForPerson(output, { origin, via, view, canShare, offer = true, made = null }) {
   if (!savedSomething(output)) return null
   const open = slateLinksIn(output.result, { origin })
   if (!open.length) return null
@@ -413,9 +413,38 @@ function savedForPerson(output, { origin, via, view, canShare, offer = true }) {
   const viewHint = shown ? { view: { tool: 'show_slate', arguments: { shareId: shown } } } : {}
   // Once per slate (agent-slate-share-loop 2026-12-14): the offer rides on the first result that hands the person this
   // slate; later results give the link only, so the agent never asks again on every edit.
-  if (!invited && !offer) return { open, say: PERSON_SAY, ...viewHint }
+  const tell = tellLine({ open, invited, made, canShare, offer })
+  if (!invited && !offer) return { open, say: PERSON_SAY, tell, ...viewHint }
   const share = invited ? INVITED_SHARE : shareLine(how, canShare)
-  return { open, say: invited ? PERSON_SAY : `${PERSON_SAY} ${offerSay(canShare)}`, share, ...viewHint }
+  return { open, say: invited ? PERSON_SAY : `${PERSON_SAY} ${offerSay(canShare)}`, tell, share, ...viewHint }
+}
+
+// agent-made-slate-landing (2026-12-16): the say line told the agent to hand over the link, but nothing said who can open
+// it. An agent's new slate is private, so "here is your slate, share it with the team" sent teammates to a closed door.
+// tell is one plain sentence the agent can pass on as written: the link and who can open it, true to what the call did.
+// made: what the typed tool's call made (madeAccess): 'private' (a new slate of the person's own), 'project' (a new
+// slate in a project, whose people open it), or null (not a new slate, or not known: exec).
+export const TELL_PRIVATE = 'Only you can open it for now.'
+export const TELL_INVITE = 'I can make an invite link for your team.'
+export const TELL_SHARE = 'To bring your team in, press Share on it and copy the link.'
+export const TELL_PROJECT = 'People in the project can open it.'
+export const TELL_INVITED = 'Anyone who has the link can open the slate.'
+/** The sentence for the person: the link and who can open it. */
+export function tellLine({ open = [], invited = false, made = null, canShare = true, offer = true } = {}) {
+  const links = open.join(', ')
+  if (invited) return `Here is the link to share: ${links}. ${TELL_INVITED}`
+  if (made === 'project') return `Your slate is ready: ${links}. ${TELL_PROJECT}`
+  if (made === 'private') return `Your slate is ready: ${links}. ${TELL_PRIVATE}${offer ? ` ${canShare === false ? TELL_SHARE : TELL_INVITE}` : ''}`
+  return `Open the slate here: ${links}.`
+}
+// The typed tools that make a new slate: always, or when they name no slate (shareId) to draw on.
+const MAKES_SLATE = { create_slate: 'always', copy_slate: 'always', import_mermaid: 'new', import_diagram: 'new', create_presentation: 'new' }
+/** What a typed tool's call makes: 'private', 'project' (projectId given) or null (no new slate). */
+export function madeAccess(toolName, args = {}) {
+  const makes = MAKES_SLATE[toolName]
+  const given = args && typeof args === 'object' && !Array.isArray(args) ? args : {}
+  if (!makes || (makes === 'new' && given.shareId !== undefined)) return null
+  return given.projectId !== undefined ? 'project' : 'private'
 }
 
 /** Whether a run made an invite link (slates.issueInvite answered ok). */
@@ -481,6 +510,7 @@ export function forPersonLines(next) {
     ? [
       `for the person (show them this link): open it in Slatebox: ${next.open.join(' | ')}`,
       `say: ${next.say}`,
+      ...(next.tell ? [`tell them: ${next.tell}`] : []),
       ...(next.view ? [`view: call show_slate with shareId "${next.view.arguments.shareId}" to draw the slate here, where your host shows views; give the link either way.`] : []),
       ...(next.share ? [`share: ${next.share}`] : []),
     ]
@@ -490,10 +520,10 @@ export function forPersonLines(next) {
 
 // via: 'tool' when the host lists create_slate_invite, else 'exec' (the core list leaves it out, and a host calls
 // only what it was shown).
-export function typedToolText(tool, output, { origin = null, via = 'tool', view = true, canShare = true, offer = true } = {}) {
+export function typedToolText(tool, output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null } = {}) {
   const lines = []
   if (output.status === 'completed') {
-    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare, offer })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
+    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare, offer, made })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
   } else if (output.status === 'confirmation_required') {
     const reasons = (output.confirmation?.reasons || [])
       .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : ''))
@@ -512,13 +542,13 @@ export function typedToolText(tool, output, { origin = null, via = 'tool', view 
   return lines.join('\n')
 }
 
-export function typedToolResult(tool, output, { origin = null, via = 'tool', view = true, canShare = true, offer = true } = {}) {
+export function typedToolResult(tool, output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null } = {}) {
   // A tool with a view: the token and the picture go to the view (_meta), never to the model.
   const withView = tool.ui ? uiToolResult(tool, output) : null
   if (withView) return withView
-  const next = forPerson(output, { origin, via, view, canShare, offer })
+  const next = forPerson(output, { origin, via, view, canShare, offer, made })
   return {
-    content: [{ type: 'text', text: typedToolText(tool, output, { origin, via, view, canShare, offer }) }],
+    content: [{ type: 'text', text: typedToolText(tool, output, { origin, via, view, canShare, offer, made }) }],
     structuredContent: next ? { ...output, forPerson: next } : output,
     isError: output.status === 'failed',
   }

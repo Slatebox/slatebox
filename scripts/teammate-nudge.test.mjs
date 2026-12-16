@@ -280,7 +280,7 @@ test('the Share dialog says who can open it in plain words, and a shared link ne
 // agent made it.
 import { AGENT_MADE_FALLBACK, agentMadeFor, agentMadeName, withAgentMade } from '../web/app/imports/api/common/agent-made.mjs'
 import { teammateCopy } from '../web/app/imports/api/common/teammate-nudge.mjs'
-import { NO_ACCESS_MESSAGE, NO_ACCESS_TITLE } from '../web/app/imports/api/common/no-access.mjs'
+import { NO_ACCESS_MESSAGE, NO_ACCESS_TITLE, noAccessFor } from '../web/app/imports/api/common/no-access.mjs'
 
 test('agentMadeName: the names agents connect with, as people say them; never an address or a key', () => {
   assert.equal(agentMadeName('mistral-mcp-client'), 'Le Chat')
@@ -351,6 +351,9 @@ test('a slate this person may not open says why and the way in: an invite link f
   // a missing slate is answered alike (no one learns which slates exist): the words cover it
   assert.match(NO_ACCESS_MESSAGE, /no longer exists/)
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /title: NO_ACCESS_TITLE,\n\s*message: NO_ACCESS_MESSAGE,/)
+  // the words come from noAccessFor (agent-made-slate-landing 2026-12-16): signed in, these exact words and home
+  assert.deepEqual(noAccessFor({ signedIn: true, shareId: 'abc' }), { place: '/', title: NO_ACCESS_TITLE, message: NO_ACCESS_MESSAGE, action: 'OK' })
+  assert.match(canvas, /const told = noAccessFor\(\{ signedIn: Boolean\(Meteor\.userId\(\) && !Meteor\.user\(\)\?\.isAnonymous\), shareId: id \}\)/)
+  assert.match(canvas, /title: told\.title,\n\s*message: told\.message,/)
   assert.doesNotMatch(canvas, /This slate is not accessible/)
 })

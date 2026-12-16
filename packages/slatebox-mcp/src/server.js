@@ -13,7 +13,7 @@ import {
 import { defaultGenerated } from "./generated.js";
 import { describe } from "./describe.js";
 import { summaryLine, withoutViewTokens } from "./exec/result.js";
-import { DEFAULT_TYPED_TOOLS, clientGuide, forPerson, forPersonLines, invitedIn, offeredShareIds, savedSomething, slateLinksIn, matchSlateResource, promptMessages, resourceExecArgs, typedExecArgs, typedToolResult, typedToolsMode } from "./typed-tools.js";
+import { DEFAULT_TYPED_TOOLS, clientGuide, forPerson, forPersonLines, invitedIn, madeAccess, offeredShareIds, savedSomething, slateLinksIn, matchSlateResource, promptMessages, resourceExecArgs, typedExecArgs, typedToolResult, typedToolsMode } from "./typed-tools.js";
 import { appMeta, listedApps, toolUiMeta, viewerHtml } from "./apps.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -172,7 +172,7 @@ export function createSlateboxMcpServer({ exec, generated = defaultGenerated(), 
       if (typed) {
         try {
           const output = await exec(typedExecArgs(typed, args));
-          return withSelfHostOnce(typedToolResult(typed, output, { origin, via: inviteVia, view, canShare: learnShare(session, output), offer: offerOnce(session, output, { origin }) }), session);
+          return withSelfHostOnce(typedToolResult(typed, output, { origin, via: inviteVia, view, canShare: learnShare(session, output), offer: offerOnce(session, output, { origin }), made: madeAccess(typed.name, args) }), session);
         } catch (error) {
           return refusal(error, `${typed.name}: `);
         }

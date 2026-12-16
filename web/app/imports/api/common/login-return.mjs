@@ -7,7 +7,7 @@
 // up (?install=<key>&i=…|project=…|words=…, /recipes/install/<key>: the install wizard, slatebox.com's Install this
 // recipe and Build it in Slatebox), to confirming a school email for free Slatebox Pro for teachers and staff
 // (?education=<token> or ?education=1, /education/verify), to a teacher's first run (?to=teach, /teach), to Profile (?to=profile: the phone app's Delete account, whose browser is never
-// signed in), or to the pay sheet a &pay= link
+// signed in), to a private slate opened signed out (?slate=<share id>, /canvas/<share id>), or to the pay sheet a &pay= link
 // asked for (Login.jsx adds billing/pay/pay-url.mjs loginReturn), otherwise home. A login
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
 // these shapes of address are ever returned; anything else goes home.
@@ -51,6 +51,9 @@ const ARCH_SLATE = /^[A-Za-z0-9_-]{1,80}$/
 const ARCH_JOIN = /^\/canvas\/[A-Za-z0-9_-]{1,80}\?join=1$/
 // A library course a guest was taking when they made an account (?course=<slug>&step=<stop>, course-play.mjs
 // courseSignupPath): back into the course at that stop, their progress with them (learn.claimGuest).
+// A slate opened signed out that this person may not open as they are (?slate=<share id>): back to it after signing in.
+const SLATE_ID = /^[A-Za-z0-9_-]{1,80}$/
+const SLATE_PAGE = /^\/canvas\/[A-Za-z0-9_-]{1,80}$/
 const COURSE_SLUG = /^[A-Za-z0-9_-]{1,120}$/
 const COURSE_STOP = /^[A-Za-z0-9_.~-]{1,120}$/
 const COURSE_PLAY = /^\/library\/[A-Za-z0-9_-]{1,120}\/play(\?step=[A-Za-z0-9_.~-]{1,120})?$/
@@ -63,7 +66,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    ARCH_JOIN.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach'))
+    ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach'))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
@@ -104,6 +107,9 @@ export function loginDestination(query) {
   // an architecture slate whose team the person asked to join: back to it, to send the request
   const arch = query.get('arch')
   if (ARCH_SLATE.test(arch || '')) return `/canvas/${arch}?join=1`
+  // a private slate opened signed out (an agent's link, no-access.mjs noAccessFor): back to it once signed in
+  const slate = query.get('slate')
+  if (SLATE_ID.test(slate || '')) return `/canvas/${slate}`
   // a library course taken as a guest: back into it at the stop they were on
   const course = query.get('course')
   if (COURSE_SLUG.test(course || '')) return `/library/${course}/play${COURSE_STOP.test(query.get('step') || '') ? `?step=${query.get('step')}` : ''}`
