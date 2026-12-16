@@ -61,3 +61,18 @@ test('addNote places the note by freeSpot and keeps it where collaborators were 
   assert.match(src, /if \(placed\) node\.position\(\{ x: nodeOpts\.xPos, y: nodeOpts\.yPos \}\)/)
   assert.doesNotMatch(src.slice(src.indexOf('slate?.collab.send(pkg)')), /^\s*node\.position\('center'\)\s*$/m)
 })
+
+// r26-1216 TEST collab walk: the owner's second note sat beside the first on the owner's screen and over it on the
+// visitor's (and the visitor's likewise), 10/10. The base note's live options carry the canvas x/y, which win over
+// xPos in the engine's v1NodeToV2, so the note was made, and sent, on the last note's place; only position() moved it
+// locally. The copied base drops both spellings of the place, so the options sent are the spot freeSpot chose.
+test('the new note copies the last note\'s look, never its place (x/y win over xPos in the engine)', () => {
+  const src = readFileSync(new URL('../web/app/imports/ui/components/node/addNote.js', import.meta.url), 'utf8')
+  const list = src.slice(src.indexOf('const bcopy = cloneDeep(baseOpts)'), src.indexOf('Object.assign(iOpts, bcopy)'))
+  const dropped = [...list.matchAll(/^\s*'([A-Za-z]+)',\s*$/gm)].map((m) => m[1])
+  for (const key of ['x', 'y', 'xPos', 'yPos']) assert.ok(dropped.includes(key), `the copied base drops ${key}`)
+  // the engine's rule the drop answers: a v1 option set with both keeps x, so a copied x would beat the chosen xPos
+  const v1NodeToV2 = (v1) => { const v2 = { ...v1 }; if (v1.xPos !== undefined && v2.x === undefined) { v2.x = v1.xPos; delete v2.xPos } return v2 }
+  assert.equal(v1NodeToV2({ x: 640, xPos: 820 }).x, 640)
+  assert.equal(v1NodeToV2({ xPos: 820 }).x, 820)
+})

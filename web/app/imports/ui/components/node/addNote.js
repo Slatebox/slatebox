@@ -106,6 +106,12 @@ export default function addNote(slate, shape) {
       'isComment',
       'id',
       'image',
+      // The last note's place, in both spellings: its live options carry the canvas `x`/`y` too, and an `x` wins over
+      // `xPos` when the engine reads the options (v1NodeToV2), so the new note, and every collaborator's copy of it,
+      // started on the last note; only this screen was then moved to the free spot (r26-1216 TEST collab walk: each
+      // screen's second note sat beside the first locally and over it on the other screen, 10/10).
+      'x',
+      'y',
       'xPos',
       'yPos',
       'height',
