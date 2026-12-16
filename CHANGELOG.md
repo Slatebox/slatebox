@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.51.1] - 2026-12-16
+
+### Fixed
+
+- **slatebox:** install the signed 2.51.0 image ([5d42bf8e](https://github.com/Slatebox/slatebox/commit/5d42bf8e5f16acdf5e846faa6cb41f802ef9da68))
+- **architecture:** the router copy is the engine's leaner router again ([323e39fa](https://github.com/Slatebox/slatebox/commit/323e39fabe548a191826eae1101c8a6181e7fb89))
+
 ## [2.51.0] - 2026-12-15
 
 ### Highlights
@@ -4309,7 +4316,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.51.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.51.1...HEAD
+[2.51.1]: https://github.com/Slatebox/slatebox/compare/v2.51.0...v2.51.1
 [2.51.0]: https://github.com/Slatebox/slatebox/compare/v2.50.0...v2.51.0
 [2.50.0]: https://github.com/Slatebox/slatebox/compare/v2.49.0...v2.50.0
 [2.49.0]: https://github.com/Slatebox/slatebox/compare/v2.48.0...v2.49.0
