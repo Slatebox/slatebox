@@ -36,7 +36,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   (or deleting), the refusal tells the agent to have the person reconnect, with a link to Profile › Developer. There,
   Update access asks the person to allow just the new permission.
 - **Infographics draw explanatory diagrams and connected steps** across all 16 native infographics and the generator,
-  and admins can choose a scoped Astra preset for infographics in AI bindings.
+  and an admin can choose a scoped Astra preset for infographics where each agent feature's model is picked.
 - **The style bar reads "Arial"** for notes an agent or the API made in the engine's default font, not "Other: Arial".
 - **Open source, in the Help menu.** Its last row is "Open source · Star on GitHub", a link to the repository; the
   self-host Admin page has the same link.
