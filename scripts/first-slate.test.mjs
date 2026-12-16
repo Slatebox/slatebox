@@ -425,7 +425,7 @@ test('a link that says what they want (?say=) opens the first run with their wor
   assert.equal((page.match(/\bsaid\b/g) || []).length, 3, 'said is only read into the field and its focus')
 })
 
-test('launch-day welcome: Show HN and Product Hunt arrivals go straight to the live ecosystem slate', async () => {
+test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name, with the ecosystem slate one click away', async () => {
   const { creationRoute, launchWelcome, WELCOME_KEYS } = await import('../web/app/imports/api/common/first-slate-route.mjs')
   const { firstRunGreeting, FIRST_RUN_GREETING } = await import('../web/app/imports/api/common/first-slate-starters.mjs')
   // our own tags, any case, and the sites as referrers
@@ -606,7 +606,8 @@ test('the start page: one text entry, an example board instead of Skip, and Lear
   assert.match(page, /\{!oneDoor && <ButtonBase data-start-talk=""/, 'no second door to the same talk when the field opens it')
   assert.match(page, /\.\.\.\(oneDoor && \{ 'data-start-talk': '' \}\)/, 'the field keeps the talk marker (first-load, focus return)')
   assert.doesNotMatch(page, />Skip</)
-  assert.match(page, /data-start-example="">Show me an example board<\/Button>/)
+  // (a launch-day welcome names its own example board: growth/funnel-dropoffs-1216)
+  assert.match(page, /data-start-example="">\{welcome \? WELCOME_EXAMPLE : 'Show me an example board'\}<\/Button>/)
   assert.ok(page.indexOf('{JOBS.map(') < page.indexOf('<EnterpriseSlot name="start.live"'), 'Live folded into More ways to start')
   // the extras: ref-aware order
   assert.deepEqual(startExtras({}), ['learn', 'present'])
@@ -624,4 +625,31 @@ test('the start page: one text entry, an example board instead of Skip, and Lear
   // starters above the jobs at most 10: the field's Make it, the talk card or not, the two extras, the empty slate at the top
   const aboveJobs = page.slice(page.indexOf('<Typography component="h1"'), page.indexOf('<YourTiles '))
   assert.ok((aboveJobs.match(/<Button |<ButtonBase /g) || []).length + 1 <= 10)
+})
+
+// growth/funnel-dropoffs-1216: on PROD (7 days to 2026-12-16) the 18 people whose first slate was the launch-day welcome
+// page, opened for them before they chose anything (17 from Product Hunt), built nothing of their own but 1, and none
+// activated or signed up; the 38 who answered "What should your first slate do?" built 13, activated 6, signed up 5.
+// So a welcome arrival is asked like everyone else, greeted by name, with "Where Slatebox fits" as the example board.
+test('launch-day welcome: the start page asks first; the welcome slate opens only from its example button', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { launchWelcome, creationRoute, WELCOME_EXAMPLE } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const ph = launchWelcome({ search: '?ref=producthunt' })
+  assert.equal(ph.line, 'Welcome, Product Hunt. Say what you need, or pick a job below. No account needed.')
+  assert.equal(launchWelcome({ referrer: 'https://news.ycombinator.com/item?id=1' }).line, 'Welcome, Hacker News. Say what you need, or pick a job below. No account needed.')
+  assert.equal(WELCOME_EXAMPLE, 'See where Slatebox fits')
+  for (const line of [ph.line, WELCOME_EXAMPLE]) { assert.doesNotMatch(line, /\bAI\b/); assert.doesNotMatch(line, /[A-Z]{3,}/) }
+  // the start page, not a blank slate: the route is still 'first'
+  assert.equal(creationRoute({ search: '?ref=producthunt' }), 'first')
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/FirstSlate.jsx', import.meta.url), 'utf8')
+  // nothing is built on arrival: the effect that runs on load builds only a deep link's answer
+  const onLoad = page.slice(page.indexOf('useEffect(() => {\n    if (ran.current) return'), page.indexOf('}, [])', page.indexOf('if (ran.current) return')))
+  assert.ok(onLoad.length > 20, 'the on-load effect is found')
+  assert.doesNotMatch(onLoad, /welcome/)
+  assert.match(onLoad, /create\(\{ \.\.\.linked, via: 'deeplink' \}\)/)
+  // the example button opens the welcome slate for a welcome arrival, the default example board otherwise
+  assert.match(page, /const skip = \(\) => \(welcome \? create\(\{ via: 'deeplink', welcome: welcome\.key \}\) : create\(\{ via: 'skip' \}\)\)/)
+  assert.match(page, /data-start-example="">\{welcome \? WELCOME_EXAMPLE : 'Show me an example board'\}<\/Button>/)
+  // and the line under the question greets them by name
+  assert.match(page, /\{returning \? 'Say what you need, or pick a job below\.' : welcome \? welcome\.line : 'Say what you need, or pick a job below\. No account needed\.'\}/)
 })
