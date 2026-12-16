@@ -19,7 +19,7 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
-import { forgivePlan, isCanvasPlan, teachPlanError } from './plan-grammar.mjs'
+import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
 import { mendModelPlan } from './model-plan-mend.mjs'
@@ -362,6 +362,10 @@ export async function suggestToCanvas(principal, input, ctx, who) {
 // Every caller's canvas plan is read in the grammar agents reach for first (plan-grammar.mjs: `ids` beside the
 // operation, CSS words for look keys, `nodes: [...]`, no message), and a refused canvas plan is answered with what was
 // wrong, what that kind takes and one example that passes. A form with two meanings is refused with the one fix.
+// A plan the canvas core checks is any plan that is not a workshop edit or a library component: one with a kind
+// the canvas does not have (add_text, move_nodes), no operations or a null operation is taught too, with the kinds.
+const toCanvasCore = (plan) => !isAddComponentPlan(plan) && !(Array.isArray(plan?.operations) && plan.operations.some((op) => isWorkshopOperation(op?.kind)))
+
 function withGrammar(handler) {
   return async (principal, sent, ctx) => {
     const slate = ctx.resource
@@ -369,7 +373,7 @@ function withGrammar(handler) {
     try {
       return await handler(principal, input, ctx)
     } catch (error) {
-      if (error?.code !== 'invalid_operation_plan' || !Array.isArray(error.details?.errors) || !isCanvasPlan(input.plan)) throw error
+      if (error?.code !== 'invalid_operation_plan' || !Array.isArray(error.details?.errors) || !toCanvasCore(input.plan)) throw error
       const taught = teachPlanError(error, input.plan, slate)
       throw taught ? problem(error.status ?? 400, error.code, taught.message, { details: taught.details }) : error
     }
