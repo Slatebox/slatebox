@@ -10,7 +10,7 @@
 // address beyond a site's ref, campaign tags, our probe mark and ad or search click ids (NEW_SHELL_PARAM; / keeps the
 // shorter PLAIN_PARAM). Everyone else keeps the boot splash.
 // A launch-day welcome (Show HN, Product Hunt) sees it too, greeted by name in its line as the app greets them
-// (first-slate-route.mjs launchWelcome .line): since growth/funnel-dropoffs-1216 the app asks them first instead of
+// (welcome-start.mjs welcomeLine): since growth/funnel-dropoffs-1216 the app asks them first instead of
 // opening "Where Slatebox fits", so they no longer wait on the boot splash for a question the app draws late.
 // Hidden by CSS the moment the app draws (#react-target:not(:empty)), as the library's crawlable page is.
 //
@@ -255,7 +255,7 @@ export function newShellScript({ home = false } = {}) {
       + 'for(var i=localStorage.length;i--;){if(/^Meteor\\.loginToken/.test(localStorage.key(i)||""))return}' : '')
     + 'if(localStorage.getItem("mui-mode")==="dark")el.className="sb-dark";'
     // a launch-day welcome, once a tab (WELCOMED_KEY), by its ref or else the page it came from: greeted by name, as the
-    // app's line greets them (launchWelcome .line); counted down, so the script holds no angle bracket
+    // app's line greets them (welcome-start.mjs welcomeLine); counted down, so the script holds no angle bracket
     + `var W=${JSON.stringify(welcomeList())},g=(s.get("ref")||"").trim().toLowerCase(),wd=false;`
     + 'if(!g){try{g=new URL(document.referrer).hostname.toLowerCase()}catch(e){}}'
     + `try{wd=sessionStorage.getItem(${JSON.stringify(WELCOMED_KEY)})==="1"}catch(e){}`

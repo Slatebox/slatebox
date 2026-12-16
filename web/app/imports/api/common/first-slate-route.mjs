@@ -75,7 +75,7 @@ export function linkedWords(search = '') {
 // site's address as the referrer, who is not a member and has not had one in this tab, is greeted by name on the start
 // page and asked what their first slate should do, like everyone else; "Where Slatebox fits" (welcome-ecosystem.mjs,
 // drawn by the server like any first-run board, no agent call, nothing metered) is one click away, as the page's
-// example board (WELCOME_EXAMPLE). Owner 2026-12-06 asked for that page: the team launch plan it opened before told an
+// example board (welcome-start.mjs WELCOME_EXAMPLE). Owner 2026-12-06 asked for that page: the team launch plan it opened before told an
 // HN reader nothing about Slatebox.
 // It no longer opens by itself (growth/funnel-dropoffs-1216): on PROD, 7 days to 2026-12-16, the 18 people whose first
 // slate was the welcome page (17 from Product Hunt) built nothing of their own but 1, and none activated or signed up;
@@ -106,12 +106,9 @@ export function launchWelcome({ search = '', referrer = '', member = false, welc
   const key = WELCOME_KEYS.find(k => named(k, ref || host))
   if (!key) return null
   const { name } = LAUNCH_WELCOMES[key]
-  return { key, name, slate: WELCOME_SLATE, loading: `Welcome, ${name}. Opening a live slate, no sign-up…`,
-    line: `Welcome, ${name}. Say what you need, or pick a job below. No account needed.` }
+  // the start page's own words for them (the line under the question, the example button) are welcome-start.mjs
+  return { key, name, slate: WELCOME_SLATE, loading: `Welcome, ${name}. Opening a live slate, no sign-up…` }
 }
-
-/** The start page's example board for a launch-day welcome: it opens "Where Slatebox fits". */
-export const WELCOME_EXAMPLE = 'See where Slatebox fits'
 
 export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false, wide = false, startSave = false }) {
   if (hash && hash !== '#') {

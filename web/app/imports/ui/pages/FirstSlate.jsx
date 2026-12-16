@@ -43,7 +43,8 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
-import { START_EXTRAS, WELCOMED_KEY, WELCOME_EXAMPLE, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
+import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
+import { WELCOME_EXAMPLE, welcomeLine } from '../../api/common/welcome-start.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -429,7 +430,7 @@ export default function FirstSlate() {
       <Typography component="h1" variant="h2"
         sx={{ fontWeight: 800, letterSpacing: '-.035em', lineHeight: 1.05, fontSize: { xs: 34, sm: 48, md: 60 } }}>{returning ? 'What should this slate do?' : 'What should your first slate do?'}</Typography>
       <Typography sx={{ color: 'text.secondary', fontSize: { xs: 17, sm: 20 }, mt: space.text, maxWidth: 640 }}>
-        {returning ? 'Say what you need, or pick a job below.' : welcome ? welcome.line : 'Say what you need, or pick a job below. No account needed.'}
+        {returning ? 'Say what you need, or pick a job below.' : welcome ? welcomeLine(welcome.name) : 'Say what you need, or pick a job below. No account needed.'}
       </Typography>
 
       <Box component="form" onSubmit={submitText} sx={{ display: 'flex', gap: space.tight, alignItems: 'flex-end', mt: space.section, mb: space.block, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>

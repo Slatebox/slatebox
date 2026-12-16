@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import { LAUNCH_WELCOMES, launchWelcome } from '../web/app/imports/api/common/first-slate-route.mjs'
+import { welcomeLine } from '../web/app/imports/api/common/welcome-start.mjs'
 import { HOME_CHUNKS, HOME_START_ATTR, SLATE_CHUNKS, afterFirstSlate, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../web/app/imports/api/client/first-load.mjs'
 import { JOBS, STORAGE_KEY, asksStepTwo, cardAnswer, validWith } from '../web/app/imports/api/common/first-slate.mjs'
 import { START_SAVE_KEY, creationRoute, linkedWords, startOrder } from '../web/app/imports/api/common/first-slate-route.mjs'
@@ -1017,7 +1018,7 @@ test('a launch-day welcome sees the question at first paint, greeted by name as 
     const seen = shellShows(c)
     assert.equal(seen.shown, true, JSON.stringify(c))
     const welcome = launchWelcome({ search: c.search, referrer: c.referrer, welcomed: c.session?.['slatebox.welcomed'] === '1' })
-    assert.equal(seen.line, welcome ? welcome.line : NEW_SHELL_WORDS.line, JSON.stringify(c))
+    assert.equal(seen.line, welcome ? welcomeLine(welcome.name) : NEW_SHELL_WORDS.line, JSON.stringify(c))  // the start page's own line (welcome-start.mjs)
     assert.equal(creationRoute({ search: c.search, member: false }), 'first', JSON.stringify(c))
   }
   assert.equal(shellShows({ search: '?ref=producthunt' }).line, 'Welcome, Product Hunt. Say what you need, or pick a job below. No account needed.')

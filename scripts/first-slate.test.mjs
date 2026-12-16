@@ -633,12 +633,17 @@ test('the start page: one text entry, an example board instead of Skip, and Lear
 // So a welcome arrival is asked like everyone else, greeted by name, with "Where Slatebox fits" as the example board.
 test('launch-day welcome: the start page asks first; the welcome slate opens only from its example button', async () => {
   const { readFileSync } = await import('node:fs')
-  const { launchWelcome, creationRoute, WELCOME_EXAMPLE } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const { launchWelcome, creationRoute } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  // the start page's words for them live in welcome-start.mjs, read only by the start page's own chunk (r26-1216)
+  const { WELCOME_EXAMPLE, welcomeLine } = await import('../web/app/imports/api/common/welcome-start.mjs')
   const ph = launchWelcome({ search: '?ref=producthunt' })
-  assert.equal(ph.line, 'Welcome, Product Hunt. Say what you need, or pick a job below. No account needed.')
-  assert.equal(launchWelcome({ referrer: 'https://news.ycombinator.com/item?id=1' }).line, 'Welcome, Hacker News. Say what you need, or pick a job below. No account needed.')
+  const phLine = welcomeLine(ph.name)
+  assert.equal(phLine, 'Welcome, Product Hunt. Say what you need, or pick a job below. No account needed.')
+  assert.equal(welcomeLine(launchWelcome({ referrer: 'https://news.ycombinator.com/item?id=1' }).name), 'Welcome, Hacker News. Say what you need, or pick a job below. No account needed.')
   assert.equal(WELCOME_EXAMPLE, 'See where Slatebox fits')
-  for (const line of [ph.line, WELCOME_EXAMPLE]) { assert.doesNotMatch(line, /\bAI\b/); assert.doesNotMatch(line, /[A-Z]{3,}/) }
+  const route = readFileSync(new URL('../web/app/imports/api/common/first-slate-route.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(route, /See where Slatebox fits|No account needed/, 'the start page\'s welcome words stay out of the first download')
+  for (const line of [phLine, WELCOME_EXAMPLE]) { assert.doesNotMatch(line, /\bAI\b/); assert.doesNotMatch(line, /[A-Z]{3,}/) }
   // the start page, not a blank slate: the route is still 'first'
   assert.equal(creationRoute({ search: '?ref=producthunt' }), 'first')
   const page = readFileSync(new URL('../web/app/imports/ui/pages/FirstSlate.jsx', import.meta.url), 'utf8')
@@ -651,5 +656,6 @@ test('launch-day welcome: the start page asks first; the welcome slate opens onl
   assert.match(page, /const skip = \(\) => \(welcome \? create\(\{ via: 'deeplink', welcome: welcome\.key \}\) : create\(\{ via: 'skip' \}\)\)/)
   assert.match(page, /data-start-example="">\{welcome \? WELCOME_EXAMPLE : 'Show me an example board'\}<\/Button>/)
   // and the line under the question greets them by name
-  assert.match(page, /\{returning \? 'Say what you need, or pick a job below\.' : welcome \? welcome\.line : 'Say what you need, or pick a job below\. No account needed\.'\}/)
+  assert.match(page, /import \{ WELCOME_EXAMPLE, welcomeLine \} from '\.\.\/\.\.\/api\/common\/welcome-start\.mjs'/)
+  assert.match(page, /\{returning \? 'Say what you need, or pick a job below\.' : welcome \? welcomeLine\(welcome\.name\) : 'Say what you need, or pick a job below\. No account needed\.'\}/)
 })
