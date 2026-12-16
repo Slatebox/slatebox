@@ -30,7 +30,7 @@ import {
   SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
   LEAVE_FRESH_MS, createLeaveWatch, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
   copiedCounts, freshCopy, pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount, viewerCopiedKey,
-  RETURN_ASK_MS, madeEarlier, returnAskedKey, returnCounts,
+  RETURN_ASK_MS, RETURN_VISIT_KEY, madeEarlier, returnAskedKey, returnCounts, visitStart,
 } from '../../api/common/guest-save.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -41,6 +41,15 @@ const session = {
   remove: (key) => { try { sessionStorage.removeItem(key) } catch { /* private mode */ } },
 }
 const today = () => new Date().toISOString().slice(0, 10)
+// When this visit started (guest-save.mjs visitStart): kept for the tab's session, so a reload is the same visit
+const visitAt = () => {
+  const { at, keep } = visitStart(session.read(RETURN_VISIT_KEY))
+  session.write(RETURN_VISIT_KEY, keep)
+  return at
+}
+// the visit starts as the page loads, before any slate opens; a reload (pagehide just before) stays the same visit
+visitAt()
+if (typeof window !== 'undefined') window.addEventListener('pagehide', visitAt)
 const matches = (query) => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
 // The Listening UI (Slatebox Live's bar and badge) sits bottom left too.
 const listening = () => Boolean(document.querySelector('[data-live-bar],[data-live-badge]'))
@@ -195,7 +204,7 @@ export default function GuestSaveNudge() {
     // a slate made on an earlier visit (the return rule): asked again once it settles and once RETURN_ASK_MS has gone by
     const askAfter = [
       ...(freshCopy({ copiedAt: copiedAtOf(shareId), openedAt: opened.current.at }) ? [EDIT_SETTLE_MS, COPIED_ASK_MS] : []),
-      ...(madeEarlier({ createdAt: slate.createdAt, openedAt: opened.current.at }) ? [EDIT_SETTLE_MS, RETURN_ASK_MS] : []),
+      ...(madeEarlier({ createdAt: slate.createdAt, openedAt: opened.current.at, visitAt: visitAt() }) ? [EDIT_SETTLE_MS, RETURN_ASK_MS] : []),
     ]
     copyTimers.current = askAfter.map((ms) => setTimeout(() => tick(n => n + 1), ms + 50))
   }, [loaded, shareId, guest])
@@ -298,7 +307,7 @@ export default function GuestSaveNudge() {
   })
   // back on a slate of theirs made on an earlier visit, open RETURN_ASK_MS or panned or clicked on since it opened
   const returned = loaded && guest && thisSlate && returnCounts({
-    createdAt: slate.createdAt, openedAt: opened.current.at, now, notes, today: today(), askedDay: read(returnAskedKey(shareId)),
+    createdAt: slate.createdAt, openedAt: opened.current.at, visitAt: visitAt(), now, notes, today: today(), askedDay: read(returnAskedKey(shareId)),
     inputAt: inputNow.current.shareId === shareId ? inputNow.current.at : 0,
   })
   const busy = !quietNow({ ...hands.current, now })

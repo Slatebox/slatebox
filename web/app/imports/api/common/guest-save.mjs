@@ -266,17 +266,34 @@ export const madeAt = (created) => {
   const ms = created instanceof Date ? created.getTime() : Number(created)
   return Number.isFinite(ms) && ms > 0 ? ms : 0
 }
-/** Whether a slate made at createdAt and opened at openedAt was made on an earlier visit (RETURN_GAP_MS or more before). */
-export const madeEarlier = ({ createdAt = 0, openedAt = 0 } = {}) => (
-  madeAt(createdAt) > 0 && Number(openedAt) > 0 && openedAt - madeAt(createdAt) >= RETURN_GAP_MS
-)
 /**
- * Whether the return rule asks now: a slate made on an earlier visit (madeEarlier) with notes on it, not asked about
+ * This visit (the tab's browser session: sessionStorage, kept across reloads) as '<start ms>:<last seen ms>', kept under
+ * RETURN_VISIT_KEY. A reload (a new version of the app, or the guest pressing reload) is the same visit, so a slate made
+ * earlier in it never counts as coming back. A tab the browser restores after RETURN_GAP_MS or more unseen (a reopened
+ * browser) starts a new visit. visitStart answers the visit's start and the value to keep now.
+ */
+export const RETURN_VISIT_KEY = 'slatebox:guest-save-return:visit'
+export const visitStart = (stored, now = Date.now()) => {
+  const [start, last] = String(stored ?? '').split(':').map(Number)
+  const same = start > 0 && last >= start && last <= now && now - last < RETURN_GAP_MS
+  const at = same ? start : now
+  return { at, keep: `${at}:${now}` }
+}
+/**
+ * Whether a slate made at createdAt and opened at openedAt was made on an earlier visit: RETURN_GAP_MS or more before
+ * this visit started (visitAt: visitStart's at; the open itself when unknown).
+ */
+export const madeEarlier = ({ createdAt = 0, openedAt = 0, visitAt = 0 } = {}) => {
+  const since = Number(visitAt) > 0 ? Math.min(visitAt, openedAt) : openedAt
+  return madeAt(createdAt) > 0 && Number(since) > 0 && since - madeAt(createdAt) >= RETURN_GAP_MS
+}
+/**
+ * Whether the return rule asks now: a slate made before this visit (madeEarlier, visitAt) with notes on it, not asked about
  * today (askedDay: the day kept under returnAskedKey; today: this day), settled (EDIT_SETTLE_MS since it opened), and
  * either open RETURN_ASK_MS or panned, zoomed or clicked on since it opened (inputAt) with a pause of EDIT_PAUSE_MS after.
  */
-export function returnCounts({ createdAt = 0, openedAt = 0, now = 0, inputAt = 0, notes = 0, askedDay = null, today = '' } = {}) {
-  if (!madeEarlier({ createdAt, openedAt }) || !(notes > 0) || (askedDay && askedDay === today)) return false
+export function returnCounts({ createdAt = 0, openedAt = 0, visitAt = 0, now = 0, inputAt = 0, notes = 0, askedDay = null, today = '' } = {}) {
+  if (!madeEarlier({ createdAt, openedAt, visitAt }) || !(notes > 0) || (askedDay && askedDay === today)) return false
   if (now - openedAt < EDIT_SETTLE_MS) return false
   if (now - openedAt >= RETURN_ASK_MS) return true
   return inputAt > openedAt && now - inputAt >= EDIT_PAUSE_MS
