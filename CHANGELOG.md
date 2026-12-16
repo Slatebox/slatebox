@@ -20,6 +20,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+Add note now puts each new note in a free spot: the middle of the view when it is clear, otherwise the
+nearest clear place beside it. Every collaborator sees the note in the same place. Before, new notes
+stacked exactly on top of each other for collaborators, so a drag picked up the newest note and the one
+underneath looked stuck.
+
+Opening a shared slate on a slow phone no longer jumps when the live canvas takes over from the server's
+first picture. The architecture viewer bar waits for its font, the header shows the slate's name and
+visibility from the start, and the first picture leaves the same room for the cookie notice as the live
+canvas. In 15 slow-phone runs before the fix, 14 shifted by more than 0.005 (up to 0.031); after it, 30
+of 30 stayed at 0.0006 or less.
+
+Visitors from Show HN and Product Hunt are now asked what they want to make first, greeted by name, instead
+of being handed a ready-built example slate. The example is still one click away. The loading line now
+reads "Opening Slatebox, no sign-up…" for them.
+
+The count of people opening someone else's shared slate now leaves out crawlers, headless browsers and our
+own page checks. Most of last week's count came from our own speed checks of one public slate.
+
 ## [2.52.0] - 2026-12-16
 
 ### Highlights
