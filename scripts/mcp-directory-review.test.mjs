@@ -36,7 +36,7 @@ const ORIGIN = "https://app.slatebox.test";
 // What a sentence that sells looks like: a price, "Get Pro", a balance or top-up to buy, an upgrade, the pay sheet.
 const PITCH = /\$\s?\d|get (slatebox )?pro\b|top[- ]?up|add a balance|keep going|upgrade|pay=/i;
 
-async function setup(t, refusal) {
+async function setup(t, refusal, { wrapRegistry = (registry) => registry } = {}) {
   const world = makeExecWorld({ limits: { ...EXEC_LIMITS, cpuMs: 1500, wallMs: 8000 } });
   t.after(() => world.close());
   world.deps.appOrigin = () => ORIGIN;
@@ -44,7 +44,7 @@ async function setup(t, refusal) {
   world.deps.publicCourses = { ...(world.deps.publicCourses || {}), check: () => { throw refusal(); } };
   const app = express();
   mountMcp(app, {
-    express, sdk, registry: world.registry, manifest: world.exec.manifest, tools: renderExecTool(world.exec.manifest),
+    express, sdk, registry: wrapRegistry(world.registry), manifest: world.exec.manifest, tools: renderExecTool(world.exec.manifest),
     authenticate: world.authenticate, appOrigin: ORIGIN, version: "1.0",
     directory: { authenticate: world.authenticate, resourceMetadata: `${ORIGIN}/.well-known/oauth-protected-resource/mcp/apps` },
   });
@@ -113,6 +113,19 @@ test("a used-up allowance on /mcp/apps says what ran out and links the plans pag
   assert.match(same.content[0].text, /keep going/);
 });
 
+test("a plan refusal thrown before the run starts is told without a pitch on /mcp/apps too", async (t) => {
+  // registry.run itself refuses (the catch path in endpoint.mjs, not a failed run's output)
+  const wrapRegistry = (registry) => Object.assign(Object.create(registry), {
+    run: async () => { throw problem(402, "pro", USED_UP_WORDS, { details: USED_UP }); },
+  });
+  const { connect } = await setup(t, () => new Error("unused"), { wrapRegistry });
+  const refused = await (await connect(DIRECTORY_PATH)).callTool({ name: "check_course_build", arguments: { draftId: "d1" } });
+  assert.equal(refused.isError, true);
+  assert.equal(refused.content[0].text, "check_course_build: pro: You've used today's 15 free agent requests. They come back tomorrow.");
+  const full = await (await connect("/mcp?tools=all")).callTool({ name: "check_course_build", arguments: { draftId: "d1" } });
+  assert.match(full.content[0].text, /keep going/);
+});
+
 test("a feature a plan includes is explained without a pitch (course from your own posts)", async (t) => {
   const words = resourceUpgradeWords({ tier: "member" });
   assert.match(words, /Get Pro/);
@@ -126,6 +139,8 @@ test("a feature a plan includes is explained without a pitch (course from your o
 });
 
 test("directoryRefusalWords and directoryError: only the pitch goes; other errors are untouched", () => {
+  // the plans page itself, as the rest of the app links it: /pricing/ is a 301 to it (reviewers follow the link)
+  assert.equal(PLANS_URL, "https://slatebox.com/plans/");
   assert.equal(directoryRefusalWords("You've used today's free agent requests. Get Pro or add a balance."), "You've used today's free agent requests.");
   assert.equal(directoryRefusalWords("Confirm your email to get 10 more today. Past those, keep going with Slatebox Pro, $7.50 a month, or a balance."), "Confirm your email to get 10 more today.");
   assert.equal(directoryRefusalWords("It comes back tomorrow, or keep going with Pro or your own key."), "It comes back tomorrow.");
