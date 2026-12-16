@@ -379,7 +379,8 @@ test("a browser opening /mcp/apps gets the directory app's setup page; other GET
   assert.doesNotMatch(html, /<script/i);
   assert.match(html, /<h1>Slatebox app for agent directories<\/h1>/);
   assert.match(html, /<code class="url">https:\/\/app\.slatebox\.test\/mcp\/apps<\/code>/);
-  assert.match(html, /Claude.s connector directory/);
+  // app.slatebox.test is not Slatebox Cloud, so the page names no directory listing (scripts/agent-onramps.test.mjs holds Cloud's).
+  assert.doesNotMatch(html, /connector directory/);
   assert.match(html, /ChatGPT.s apps/);
   assert.match(html, /use the full server, <code>https:\/\/app\.slatebox\.test\/mcp<\/code>/);
   for (const words of [/npx -y slatebox-mcp/, /signs you in with OAuth/, /use-from-your-agent\//, /compare\/whiteboard-mcp-server\//, /\/new\?ref=mcp/]) assert.match(html, words);

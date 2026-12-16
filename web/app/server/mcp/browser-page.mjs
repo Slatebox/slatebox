@@ -70,8 +70,10 @@ export function mcpBrowserPage({ origin = '', profile = 'full' } = {}) {
   const full = `${base}/mcp`
   const u = escape(url)
   const title = directory ? 'Slatebox app for agent directories' : "Slatebox's MCP server"
+  // Only Slatebox Cloud's /mcp/apps is behind a directory listing; a self-hosted server's /mcp/apps is the same slate tools,
+  // added by hand.
   const lede = directory
-    ? 'This is the address behind the Slatebox connector in Claude’s connector directory and the Slatebox app for ChatGPT. It gives your agent the slate tools: draw mind maps, flowcharts and plans, edit them with you, and show the slate in the chat.'
+    ? `${isSlateboxCloud(base) ? 'This is the address behind the Slatebox connector in Claude’s connector directory and the Slatebox app for ChatGPT.' : 'This is the slate-tools address of this Slatebox server, for apps that want single-purpose tools.'} It gives your agent the slate tools: draw mind maps, flowcharts and plans, edit them with you, and show the slate in the chat.`
     : 'This is the address an agent connects to over MCP. Add it to Claude, ChatGPT, Cursor, VS Code or any MCP client, and your agent can draw, read and edit slates with you, joining the canvas as a named cursor beside your team.'
   const vsCode = JSON.stringify({ servers: { slatebox: { type: 'http', url: directory ? full : url } } }, null, 2)
   const cursor = JSON.stringify({ mcpServers: { slatebox: { url: directory ? full : url } } }, null, 2)
