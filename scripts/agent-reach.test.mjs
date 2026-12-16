@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  UNKNOWN_CLIENT, agentSummary, cleanClient, clientFromUserAgent, createAgentUsage, dayOf, outcomeIncrements,
+  OTHER_CLIENT, UNKNOWN_CLIENT, agentSummary, challengeClient, cleanClient, clientFromUserAgent, createAgentUsage, dayOf, outcomeIncrements,
 } from '../web/app/server/agent-reach/usage-core.mjs'
 import {
   DEFAULT_QUESTIONS, LEASE_MS, SETTINGS_ID, WEEK_MS, analyzeAnswer, cleanQuestions, createShareOfVoice, expandTargets, searchModeOf, summarizeResults,
@@ -345,6 +345,70 @@ test('the directory door: /mcp/apps adds apps.connections and apps.calls beside 
     ['connection', { surface: 'mcp', client: 'claude-ai' }],
     ['call', { surface: 'mcp', client: 'claude-ai', tool: 'get_slate' }],
   ])
+})
+
+// directory-connect-no-calls (2026-12-16): launch-watch showed 9 /mcp/apps connections and 0 calls the day the Claude
+// connector went live. Every one was a staff account's own connector; nobody outside had even started to sign in, and
+// nothing could have said so: an initialize without a token (the 401 that starts OAuth, or a directory's discovery
+// probe) was never counted, so the step before a connection was invisible.
+test('the sign-in challenge: an initialize without a token counts challenges (apps.challenges on /mcp/apps), by host family, capped a minute', async () => {
+  assert.equal(challengeClient('Anthropic/ClaudeAI'), 'anthropic/claudeai')
+  assert.equal(challengeClient('openai-mcp'), 'openai-mcp')
+  assert.equal(challengeClient('codex-mcp-client'), 'codex-mcp-client')
+  // anyone can send a name without a token: only known host families are kept, so the rows stay few
+  assert.equal(challengeClient('random-bot-8f3a1c'), OTHER_CLIENT)
+  assert.equal(challengeClient('someone@example.com'), OTHER_CLIENT)
+  assert.equal(challengeClient(''), UNKNOWN_CLIENT)
+  assert.equal(challengeClient(null), UNKNOWN_CLIENT)
+
+  let at = T0
+  const days = fakeCollection()
+  const usage = createAgentUsage({ days, firsts: fakeCollection(), now: () => at, challengeLimit: 3 })
+  await usage.challenge({ surface: 'mcp', client: 'Anthropic/ClaudeAI', apps: true })
+  await usage.challenge({ surface: 'mcp', client: 'Anthropic/ClaudeAI' })
+  await usage.challenge({ surface: 'mcp', client: 'scanner-123', apps: true })
+  // past the minute's cap: not written
+  await usage.challenge({ surface: 'mcp', client: 'Anthropic/ClaudeAI', apps: true })
+  // only the hosted MCP surface
+  await usage.challenge({ surface: 'api', client: 'Anthropic/ClaudeAI' })
+  const claude = days.docs.get('2026-11-24|mcp|anthropic/claudeai')
+  assert.deepEqual({ challenges: claude.challenges, apps: claude.apps, connections: claude.connections, calls: claude.calls }, {
+    challenges: 2, apps: { challenges: 1 }, connections: undefined, calls: undefined,
+  })
+  assert.deepEqual(days.docs.get('2026-11-24|mcp|other').apps, { challenges: 1 })
+  assert.equal([...days.docs.keys()].some((k) => k.includes('|api|')), false)
+  // the next minute writes again
+  at = T0 + 60_000
+  await usage.challenge({ surface: 'mcp', client: 'Anthropic/ClaudeAI', apps: true })
+  assert.equal(days.docs.get('2026-11-24|mcp|anthropic/claudeai').apps.challenges, 2)
+  // a challenge row is no client on the Overview card (it never connected)
+  const summary = await agentSummary({ io: { days: async () => [...days.docs.values()], newAccounts: async () => [], firsts: async () => [] }, now: T0 })
+  assert.deepEqual(summary.clients, [])
+
+  const exec = JSON.parse(readFileSync(new URL('../web/app/server/actions/generated/exec-tool.json', import.meta.url), 'utf8'))
+  const seen = async (profile, authenticated, body) => {
+    const events = []
+    const spy = { challenge: async (e) => events.push(['challenge', e]), connection: async (e) => events.push(['connection', e]), call: async () => {}, first: async () => {}, outcome: async () => {} }
+    class Server { setRequestHandler() {} async connect() {} async close() {} }
+    class StreamableHTTPServerTransport { async handleRequest(_req, res, b) { res.status(200).json({ jsonrpc: '2.0', id: b.id, result: {} }) } async close() {} }
+    const handle = createMcpHandler({
+      sdk: { Server, StreamableHTTPServerTransport, ListToolsRequestSchema: 'list', CallToolRequestSchema: 'call' },
+      registry: { get: () => null, run: async () => ({ body: {} }) }, manifest: { methods: [] }, tools: exec, version: '1', appOrigin: null,
+      typedTools: 'core', profile, resourceMetadata: 'https://app.example/.well-known/oauth-protected-resource/mcp/apps',
+      authenticate: async () => (authenticated ? { kind: 'agent', userId: 'ann', tokenId: 'tok', oauth: true, scopes: ['slates:read'] } : null),
+      usage: spy,
+    })
+    const r = { headers: {}, statusCode: 0, setHeader: (k, v) => { r.headers[k] = v }, status: (c) => { r.statusCode = c; return r }, json: (b) => { r.body = b; return r }, on: () => {}, writeHead: () => {} }
+    await handle({ method: 'POST', headers: {}, body }, r)
+    return { status: r.statusCode, events }
+  }
+  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'Anthropic/ClaudeAI', version: '1.0.0' } } }
+  assert.deepEqual(await seen('directory', false, init), { status: 401, events: [['challenge', { surface: 'mcp', client: 'Anthropic/ClaudeAI', apps: true }]] })
+  assert.deepEqual(await seen('full', false, init), { status: 401, events: [['challenge', { surface: 'mcp', client: 'Anthropic/ClaudeAI' }]] })
+  // a 401 for anything but initialize (a token that lapsed mid-session) is no new attempt
+  assert.deepEqual(await seen('directory', false, { jsonrpc: '2.0', id: 2, method: 'tools/list' }), { status: 401, events: [] })
+  // signed in: a connection, never a challenge
+  assert.deepEqual((await seen('directory', true, init)).events, [['connection', { surface: 'mcp', client: 'Anthropic/ClaudeAI 1.0.0', apps: true }]])
 })
 
 test('the glue: /api/v1 counts token calls by action and User-Agent, the app\'s methods note first actions, the Overview reads the card', () => {
