@@ -339,7 +339,7 @@ test('the start page: the talk\'s card under their own words, then Yours, Made f
   assert.match(page, /onBuild=\{tile => buildTile\(tile\)\} onRebuild=\{tile => buildTile\(tile, \{ fresh: true \}\)\} onRename=\{renameTile\} onRemove=\{removeTile\}/)
   assert.match(page, /Meteor\.callAsync\(fresh \? T\.rebuild : T\.build, \{ tileId: tile\.id, \.\.\.\(!fresh && fromTalk && \{ auto: fromTalk\.auto === true, talkMs: fromTalk\.talkMs \}\) \}\)/)
   // the existing page keeps working: own words, Skip, the empty slate, browse, the deep links, step two
-  for (const kept of ['label="Tell Slatebox what you need"', ">Show me an example board</Button>", "startEmpty('/new?empty=1')", "startEmpty('/new?empty=1&library=1')", 'Start with an empty slate', 'Browse all boards', "create({ ...linked, via: 'deeplink' })", 'Step 2 of 2'])
+  for (const kept of ['label="Tell Slatebox what you need"', ": 'Show me an example board'}</Button>", "startEmpty('/new?empty=1')", "startEmpty('/new?empty=1&library=1')", 'Start with an empty slate', 'Browse all boards', "create({ ...linked, via: 'deeplink' })", 'Step 2 of 2'])
     assert.ok(page.includes(kept), kept)
   // arrow keys still move between the job cards
   assert.match(page, /ArrowDown: rowNeighbor\(buttons, index, 1\), ArrowUp: rowNeighbor\(buttons, index, -1\)/)
