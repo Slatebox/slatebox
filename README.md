@@ -76,7 +76,7 @@ Every row is a tool on the Slatebox MCP server. Every typed tool answers by name
 | `undo_my_edit` | Takes back the agent's own newest edit, never a person's |
 | `export_mermaid` | Writes any slate as Mermaid text |
 | `create_presentation` | Makes a presentation from a slate, a topic or an outline |
-| `add_comment` | Comments on a note, under the agent's name |
+| `add_comment` | Comments on a note under your name, where the team sees it live |
 | `create_slate_invite` | Turns on an invitation link, so the agent can bring teammates in |
 | `exec` | Runs a short script against the full typed client: projects, the library, versions, exports and more (on `/mcp`) |
 
