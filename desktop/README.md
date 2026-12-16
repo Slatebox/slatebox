@@ -64,3 +64,5 @@ node smoke.cjs dist/Slatebox-darwin-arm64/Slatebox.app/Contents/MacOS/Slatebox h
 ```
 
 See [LICENSE](client/LICENSE) for the desktop code and [Manrope license](client/Manrope-LICENSE.txt) for the bundled font. Electron and Chromium have their own notices. The separate full server image includes free-to-use, source-available integrations and third-party icons under their [respective licenses](../LICENSING.md).
+
+For packaging and notarization of the macOS release, see the [Homebrew Cask release guide](homebrew/README.md).

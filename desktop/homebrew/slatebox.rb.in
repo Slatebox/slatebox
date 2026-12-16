@@ -1,0 +1,29 @@
+cask "slatebox" do
+  arch arm: "arm64", intel: "x64"
+
+  version "@VERSION@"
+  sha256 arm:   "@ARM64@",
+         intel: "@X64@"
+
+  url "https://github.com/Slatebox/slatebox/releases/download/desktop-v#{version}/Slatebox-#{version}-mac-#{arch}.zip"
+  name "Slatebox"
+  desc "Collaborative canvas for diagrams, courses and AI agents"
+  homepage "https://slatebox.com/apps/"
+
+  livecheck do
+    url "https://github.com/Slatebox/slatebox.git"
+    regex(/^desktop-v(\d+(?:\.\d+)+)$/i)
+    strategy :git
+  end
+
+  depends_on macos: :ventura
+
+  app "Slatebox.app"
+
+  zap trash: [
+    "~/Library/Application Support/Slatebox",
+    "~/Library/Caches/Slatebox",
+    "~/Library/Preferences/com.slatebox.desktop.plist",
+    "~/Library/Saved Application State/com.slatebox.desktop.savedState",
+  ]
+end

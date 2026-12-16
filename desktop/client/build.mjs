@@ -9,8 +9,23 @@ if (!['darwin', 'linux', 'win32'].includes(platform) || !['x64', 'arm64'].includ
 }
 if (platform === 'darwin' && process.platform !== 'darwin') throw new Error('Build macOS apps on a Mac.')
 
+const distribution = process.argv[4] === '--distribution'
+const identity = process.env.SLATEBOX_MAC_IDENTITY
+const keychainProfile = process.env.SLATEBOX_NOTARY_PROFILE
+if (distribution) {
+  if (platform !== 'darwin' || !identity?.startsWith('Developer ID Application: ') || !keychainProfile) {
+    throw new Error('Distribution requires macOS, SLATEBOX_MAC_IDENTITY and SLATEBOX_NOTARY_PROFILE.')
+  }
+  const identities = execFileSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' })
+  if (!identities.includes(`"${identity}"`)) throw new Error('Developer ID Application identity unavailable.')
+}
+
 const dirs = await packager({
-  platform, arch, dir: '.', out: '../dist', name: 'Slatebox', overwrite: true,
+  platform, arch, dir: '.', out: distribution ? '../dist/signed' : '../dist', name: 'Slatebox', overwrite: true,
+  ...(distribution ? {
+    osxSign: { identity, continueOnError: false },
+    osxNotarize: { keychainProfile },
+  } : {}),
   appBundleId: 'com.slatebox.desktop', icon: 'icon',
   ignore: [/\.test\.cjs$/, /build\.mjs$/, /package-lock\.json$/],
   extendInfo: {
@@ -20,7 +35,7 @@ const dirs = await packager({
   },
 })
 for (const dir of dirs) {
-  if (platform === 'darwin') {
+  if (platform === 'darwin' && !distribution) {
     // Local development only. An installer for distribution needs a Developer ID and notarization.
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', dir + '/Slatebox.app'])
   }
