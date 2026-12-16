@@ -13,7 +13,15 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.23.7] - 2026-12-16
+
+### Highlights
+
 - The slate and course views name your Slatebox as their app domain and as the only target of their "Open in Slatebox" link, for ChatGPT (`openai/widgetDomain`, `redirect_domains`). Other hosts ignore these keys.
+
+### Fixed
+
+- **mcp-apps:** OpenAI app-review fit on the shared directory surface ([794a67da](https://github.com/Slatebox/slatebox/commit/794a67dae7e785f5b749b842c8b5bbd4bd4b8d05))
 
 ## [0.23.6] - 2026-12-16
 
@@ -821,7 +829,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.6...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.7...HEAD
+[0.23.7]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.6...slatebox-mcp%400.23.7
 [0.23.6]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.5...slatebox-mcp%400.23.6
 [0.23.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.4...slatebox-mcp%400.23.5
 [0.23.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.3...slatebox-mcp%400.23.4
