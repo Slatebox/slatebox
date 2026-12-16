@@ -1,0 +1,85 @@
+// The repository README leads with agents (growth/github-stars-1216): the first lines say what Slatebox gives an
+// agent, the badges show stars, npm and the license, a plain line asks for a star, the Connect your agent table
+// has a one-line install for every client people ask about (with honest directory status), and the What agents can
+// do table names only tools the MCP server really serves.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { DIRECTORY_TOOLS } from '../web/app/server/mcp/directory.mjs'
+
+const root = new URL('../', import.meta.url)
+const readme = readFileSync(new URL('README.md', root), 'utf8')
+const section = (heading) => {
+  const start = readme.indexOf('\n' + heading + '\n')
+  assert.ok(start >= 0, 'the README has ' + heading)
+  const end = readme.indexOf('\n## ', start + heading.length + 1)
+  return readme.slice(start, end < 0 ? undefined : end)
+}
+const rows = (text) => text.split('\n').filter((line) => /^\| \S/.test(line) && !/^\| (---|Client|Tool) /.test(line))
+
+test('the README leads with the agent promise before anything else', () => {
+  const firstLines = readme.split('\n').slice(0, 6).join('\n')
+  assert.match(firstLines, /\*\*Give your agent a canvas people can edit\.\*\*/)
+  assert.ok(readme.indexOf('Give your agent a canvas people can edit') < readme.indexOf('hero.gif'), 'the promise comes before the demo')
+})
+
+test('the top badges show stars, npm and the license, each from a file in the repository', () => {
+  const top = readme.slice(0, readme.indexOf('hero.gif'))
+  for (const [alt, href, file] of [
+    ['GitHub stars', 'https://github.com/Slatebox/slatebox/stargazers', '.github/badges/stars.svg'],
+    ['npm: slatebox-mcp', 'https://www.npmjs.com/package/slatebox-mcp', '.github/badges/npm-slatebox-mcp.svg'],
+    ['License: MIT', 'LICENSE', '.github/badges/license.svg'],
+  ]) {
+    assert.ok(top.includes(`<a href="${href}"><img alt="${alt}" src="${file}"></a>`), alt + ' badge above the demo')
+    assert.ok(existsSync(new URL(file, root)), file + ' is in the repository')
+  }
+})
+
+test('the stars badge is refreshed with the other snapshots on every app release', async () => {
+  const { BADGES } = await import('./readme-badges.mjs')
+  const stars = BADGES.find((b) => b.file === 'stars.svg')
+  assert.ok(stars, 'readme-badges.mjs fetches stars.svg')
+  assert.match(stars.url, /^https:\/\/img\.shields\.io\/github\/stars\/Slatebox\/slatebox\b/)
+})
+
+test('a plain line asks for a star, near the top, never as a popup or a gate', () => {
+  const ask = readme.split('\n').find((line) => /please \[star this repo\]\(https:\/\/github\.com\/Slatebox\/slatebox\)/.test(line))
+  assert.ok(ask, 'the README asks for a star with a link to the repository')
+  assert.ok(readme.indexOf(ask) < readme.indexOf('\n## '), 'the ask sits before the first section')
+})
+
+test('Connect your agent has a one-line install for Claude, Claude Code, Cursor, Codex, ChatGPT, self-host and npm', () => {
+  const connect = section('## Connect your agent')
+  const table = rows(connect)
+  const row = (name) => table.find((line) => line.startsWith('| **' + name + '**'))
+  assert.match(row('Claude Code'), /`claude mcp add --transport http slatebox https:\/\/app\.slatebox\.com\/mcp`/)
+  assert.match(row('Claude'), /Browse connectors, pick \*\*Slatebox\*\* from Claude's directory/)
+  assert.match(row('Cursor'), /"url": "https:\/\/app\.slatebox\.com\/mcp"/)
+  assert.match(row('Codex'), /`codex mcp add slatebox --url https:\/\/app\.slatebox\.com\/mcp`/)
+  // the ChatGPT app is still in OpenAI's review: the row says so and gives the developer-mode way in until then
+  assert.match(row('ChatGPT'), /in review for ChatGPT's app directory\. Until it is listed: /)
+  assert.match(row('Your own Slatebox'), /`npx slatebox install`/)
+  assert.match(row('Any MCP client, on your machine'), /`npx -y slatebox-mcp`/)
+  assert.match(row('The canvas engine, in your app'), /`npm install slateboxjs`/)
+  assert.ok(connect.includes('\n### Run the MCP server on your machine\n'), 'the #run-the-mcp-server-on-your-machine anchor the table links exists')
+  assert.ok(readme.includes('\n### Self-host in one command\n'), 'the #self-host-in-one-command anchor the table links exists')
+  assert.ok(readme.indexOf('## Connect your agent') < readme.indexOf('## Why it\'s different'), 'installs come before the pitch')
+})
+
+test('What agents can do names only tools the MCP server serves, and the directory note matches /mcp/apps', () => {
+  const contract = JSON.parse(readFileSync(new URL('web/app/server/actions/generated/contract.json', root), 'utf8'))
+  const typed = new Set(contract.actions.map((a) => a.tool?.name).filter(Boolean))
+  const directory = new Set(DIRECTORY_TOOLS.map((t) => t.name))
+  const table = rows(section('## What agents can do'))
+  assert.ok(table.length >= 8, 'a short table of real tools')
+  const named = table.map((line) => line.match(/^\| `([a-z_]+)` \| \S/)?.[1])
+  assert.ok(named.every(Boolean), 'every row starts with one tool name and says what it does')
+  for (const name of named) {
+    if (name === 'exec') continue
+    assert.ok(typed.has(name), name + ' is a typed tool in the action contract')
+    assert.ok(directory.has(name), name + ' is served on /mcp/apps, as the section says')
+  }
+  assert.ok(named.includes('exec'), 'exec is the way to everything else')
+  assert.ok(!directory.has('exec'), 'the directory connector lists all but exec, as the section says')
+  assert.match(section('## What agents can do'), /Claude's directory connector lists all of these but `exec`/)
+})

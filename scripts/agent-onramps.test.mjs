@@ -325,30 +325,30 @@ test('every instruction set says a requested diagram, plan, board or course is d
 
 // ---------------------------------------------------------------- (3) the Claude plugin in the README
 
-// The Slatebox plugin went live in Claude's plugin directory on 2026-12-14; the Slatebox connector is still in review
-// for Claude's connector directory. The README's Connect your agent table links the plugin beside the custom-connector
-// row, and never says the connector is listed.
-test('README: the Claude plugin is linked beside the custom-connector step, and the connector is never said to be listed', () => {
+// The Slatebox plugin went live in Claude's plugin directory on 2026-12-14, and the Slatebox connector (/mcp/apps) was
+// published in Claude's connector directory on 2026-12-16. The README's Connect your agent table gives the directory
+// first and the custom connector as the other way in, and links the plugin right after, with the connector its
+// skills are written for.
+test('README: the Claude row names the connector directory, and the plugin is linked right after it with /mcp/apps', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
   const plugin = 'https://claude.ai/customize/plugins/id/60024c4a-0427-4e68-850c-b95535c21a3e%40anthropic-plugin-directory'
-  const connect = readme.slice(readme.indexOf('### Connect your agent'), readme.indexOf('\n#', readme.indexOf('### Connect your agent') + 5))
+  const connect = readme.slice(readme.indexOf('## Connect your agent'), readme.indexOf('\n#', readme.indexOf('## Connect your agent') + 5))
   const rows = connect.split('\n').filter((line) => line.startsWith('| **Claude'))
   const claude = rows.find((line) => line.startsWith('| **Claude** '))
   const pluginRow = rows.find((line) => line.startsWith('| **Claude plugin** '))
-  assert.ok(claude && /Add custom connector, enter `https:\/\/app\.slatebox\.com\/mcp`/.test(claude), 'the Claude row gives the custom-connector step')
+  assert.ok(claude && /Browse connectors, pick \*\*Slatebox\*\* from Claude's directory/.test(claude), 'the Claude row gives the connector directory')
+  assert.ok(/Add custom connector, enter `https:\/\/app\.slatebox\.com\/mcp`/.test(claude), 'the Claude row still gives the custom-connector step')
   assert.ok(pluginRow, 'the Connect your agent table has a Claude plugin row')
   assert.ok(pluginRow.includes('](' + plugin), 'the Claude plugin row links the plugin in Claude\'s plugin directory')
-  assert.equal(rows.indexOf(pluginRow), rows.indexOf(claude) + 1, 'the plugin row sits right after the custom-connector row')
-  assert.match(pluginRow, /still in review: add it first as a custom connector/)
+  assert.equal(rows.indexOf(pluginRow), rows.indexOf(claude) + 1, 'the plugin row sits right after the Claude row')
+  assert.doesNotMatch(readme, /still in review: add it first as a custom connector/, 'the connector is no longer said to be in review')
   // Since plugin 0.2.6 the plugin holds only skills and commands (no .mcp.json), written for the tools on /mcp/apps:
   // the plugin row gives that address for both the Claude apps and Claude Code, and never says the plugin brings the server.
-  assert.match(pluginRow, /custom connector with that address/)
-  assert.ok(pluginRow.includes('`https://app.slatebox.com/mcp/apps`'), 'the Claude plugin row gives /mcp/apps, the address its skills are written for')
+  assert.match(pluginRow, /written for the tools of the Slatebox connector in Claude's directory, `https:\/\/app\.slatebox\.com\/mcp\/apps`/)
   assert.ok(pluginRow.includes('`claude mcp add --transport http slatebox https://app.slatebox.com/mcp/apps`'), 'the Claude plugin row gives the Claude Code command for /mcp/apps')
   for (const line of readme.split('\n').filter((l) => l.includes('](' + plugin))) {
     assert.ok(line.includes('https://app.slatebox.com/mcp/apps'), 'every README line that links the plugin gives /mcp/apps: ' + line.slice(0, 80))
   }
   assert.doesNotMatch(readme, /\b(it|plugin) (brings|installs|comes with) (the |its )?(Slatebox |MCP )*server\b|\bbrings (the |its )?(\S+ )?(MCP )?server with it\b/i, 'the README never says the Claude plugin brings the server (it holds only skills and commands since 0.2.6)')
-  assert.doesNotMatch(readme, /connector[^.\n]{0,40}\b(is|now) (listed|live|available|published) (in|on)\b|(listed|available) in Claude's connectors? directory/i, 'the README never says the connector is listed')
 })
 

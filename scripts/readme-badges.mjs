@@ -6,7 +6,7 @@
 // its camo proxy, which gives up after ~4 s, so slow or redirecting badge origins showed
 // as broken images on github.com (2026-12-07). A repository file needs no proxy.
 //
-// The dynamic ones (release, npm versions, commit activity, scorecard) are snapshots:
+// The dynamic ones (stars, release, npm versions, commit activity, scorecard) are snapshots:
 // run this to refresh them and commit what changed, through the normal ship.
 //
 //   node scripts/readme-badges.mjs                  fetch every badge, write the ones that changed
@@ -26,6 +26,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIR = path.join(ROOT, '.github', 'badges')
 
 export const BADGES = [
+  // the star count is a snapshot too, refreshed with every app release (the README's "Star" call links the live page)
+  { file: 'stars.svg', url: 'https://img.shields.io/github/stars/Slatebox/slatebox?label=stars&logo=github&color=2f5d50' },
   { file: 'license.svg', url: 'https://img.shields.io/badge/license-MIT-2f5d50' },
   { file: 'release.svg', url: 'https://img.shields.io/github/v/release/Slatebox/slatebox?label=release&color=2f5d50' },
   { file: 'npm-slatebox.svg', url: 'https://img.shields.io/npm/v/slatebox?label=npm%20slatebox&color=b5562a' },

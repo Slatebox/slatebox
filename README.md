@@ -1,26 +1,84 @@
-**Slatebox is a free, open-source (MIT) team canvas for people and agents.**
-
 <h1><a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="" width="36" height="33"></a> Slatebox</h1>
 
-- **Try it, no account:** [app.slatebox.com/new](https://app.slatebox.com/new?ref=github) opens a slate in your browser. Guests can edit and ask the agent.
-- **Self-host in one command:** `npx slatebox install`, or one `docker run` ([both](#quick-start)). The app, the relay and MongoDB in one container.
-- **Connect your agent:** add `https://app.slatebox.com/mcp` as a remote MCP server in Claude, ChatGPT, Cursor or VS Code ([how](#connect-your-agent)).
-- **Free and MIT licensed:** everything except the `enterprise/` folder, which is free to run on any install ([License](#license)).
+**Give your agent a canvas people can edit.**
 
-Mind maps, flowcharts, diagrams, Gantt plans, smart boards and presentations, made live with your team and any agent you invite over MCP.
+Slatebox is a free, open-source (MIT) team canvas for people and agents. Your agent draws mind maps, flowcharts, diagrams, Gantt plans and presentations on a live slate over MCP, and your team edits the same slate with it, live.
+
+<p align="center">
+  <a href="https://github.com/Slatebox/slatebox/stargazers"><img alt="GitHub stars" src=".github/badges/stars.svg"></a>
+  <a href="https://www.npmjs.com/package/slatebox-mcp"><img alt="npm: slatebox-mcp" src=".github/badges/npm-slatebox-mcp.svg"></a>
+  <a href="https://www.npmjs.com/package/slatebox"><img alt="npm: slatebox" src=".github/badges/npm-slatebox.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src=".github/badges/license.svg"></a>
+  <a href="https://github.com/Slatebox/slatebox/releases/latest"><img alt="Latest release" src=".github/badges/release.svg"></a>
+  <a href="https://github.com/Slatebox/slatebox/pkgs/container/slatebox"><img alt="Docker image: ghcr.io/slatebox/slatebox" src=".github/badges/docker.svg"></a>
+</p>
 
 <p align="center">
   <a href="https://app.slatebox.com/new?ref=github"><img src=".github/assets/readme/hero.gif" width="800" alt="Claude Code, connected over MCP, draws a checkout architecture on a team slate with role shapes and icons, labeled as the agent's own work, and a teammate keeps it. Then the agent tries to move a fourth card into a Doing lane that holds 3; the board refuses with its reason, 'Doing holds 3. It has 3.', and a person's legal move snaps in."></a>
   <br><sub>Claude Code draws on a team slate over MCP, and a teammate keeps it. A board's rules hold for agents and people alike. A real run on app.slatebox.com, sped up.</sub>
 </p>
 
-<p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src=".github/badges/license.svg"></a>
-  <a href="https://github.com/Slatebox/slatebox/releases/latest"><img alt="Latest release" src=".github/badges/release.svg"></a>
-  <a href="https://www.npmjs.com/package/slatebox"><img alt="npm: slatebox" src=".github/badges/npm-slatebox.svg"></a>
-  <a href="https://www.npmjs.com/package/slatebox-mcp"><img alt="npm: slatebox-mcp" src=".github/badges/npm-slatebox-mcp.svg"></a>
-  <a href="https://github.com/Slatebox/slatebox/pkgs/container/slatebox"><img alt="Docker image: ghcr.io/slatebox/slatebox" src=".github/badges/docker.svg"></a>
-</p>
+**If Slatebox is useful to you or your agent, please [star this repo](https://github.com/Slatebox/slatebox).** A star helps other people, and the agents they ask, find Slatebox.
+
+- **Try it, no account:** [app.slatebox.com/new](https://app.slatebox.com/new?ref=github) opens a slate in your browser. Guests can edit and ask the agent.
+- **Connect your agent:** one line per client is [below](#connect-your-agent).
+- **Self-host in one command:** `npx slatebox install`, or one `docker run` ([both](#quick-start)). The app, the relay and MongoDB in one container.
+- **Free and MIT licensed:** everything except the `enterprise/` folder, which is free to run on any install ([License](#license)).
+
+## Connect your agent
+
+Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connector) in Claude, ChatGPT, Cursor, VS Code or any MCP client. You don't need a key: it signs you in to Slatebox with OAuth and asks which permissions to give it, and the agent joins your slate as a named cursor beside your team. Then ask it for a mind map.
+
+| Client | How |
+| --- | --- |
+| **Claude Code** | `claude mcp add --transport http slatebox https://app.slatebox.com/mcp` |
+| **Claude** (desktop and web) | Settings › Connectors › Browse connectors, pick **Slatebox** from Claude's directory, then Connect. Or choose Add custom connector, enter `https://app.slatebox.com/mcp`, then Connect. |
+| **Claude plugin** | The [Slatebox plugin](https://claude.ai/customize/plugins/id/60024c4a-0427-4e68-850c-b95535c21a3e%40anthropic-plugin-directory?via=directory) is in Claude's plugin directory, for Claude Code, Cowork and the Claude apps. It adds skills and commands for mind maps, flowcharts, plans and presentations, and holds no server: its skills are written for the tools of the Slatebox connector in Claude's directory, `https://app.slatebox.com/mcp/apps`. Add that connector first; in Claude Code, run `claude mcp add --transport http slatebox https://app.slatebox.com/mcp/apps`, then sign in. |
+| **Codex** | `codex mcp add slatebox --url https://app.slatebox.com/mcp`, then `codex mcp login slatebox` |
+| **ChatGPT** | The Slatebox app is in review for ChatGPT's app directory. Until it is listed: in settings, turn on developer mode for apps and connectors, then create an app named Slatebox with `https://app.slatebox.com/mcp` and OAuth authentication. |
+| **Cursor** | In `.cursor/mcp.json` (or `~/.cursor/mcp.json`): `{ "mcpServers": { "slatebox": { "url": "https://app.slatebox.com/mcp" } } }` |
+| **VS Code** | In `.vscode/mcp.json`: `{ "servers": { "slatebox": { "type": "http", "url": "https://app.slatebox.com/mcp" } } }` |
+| **Any MCP client, on your machine** | `npx -y slatebox-mcp` with a token ([below](#run-the-mcp-server-on-your-machine)) |
+| **Your own Slatebox** | `npx slatebox install`, then use your address in place of `app.slatebox.com` ([self-host](#self-host-in-one-command)) |
+| **The canvas engine, in your app** | `npm install slateboxjs` ([SlateboxJS](https://github.com/Slatebox/slateboxjs)) |
+
+The server is exec-first: `exec` runs a short JavaScript or TypeScript script against a typed client generated from one action contract, `describe` lists its methods, and a few core typed tools sit beside them. That keeps the tool list to about 9,000 tokens instead of about 116,000 for every action as its own typed tool. The command line and the HTTP API run the same client. Agent edits land as suggestions a person keeps or discards, and scripts that delete, rewrite more than 10 notes or widen sharing wait for confirmation.
+
+### Run the MCP server on your machine
+
+To run the MCP server on your own machine instead, create a token in **Profile → Developer access** and start it with npx:
+
+```json
+{
+  "mcpServers": {
+    "slatebox": {
+      "command": "npx",
+      "args": ["-y", "slatebox-mcp"],
+      "env": { "SLATEBOX_API_TOKEN": "<your token>" }
+    }
+  }
+}
+```
+
+To point it at your own Slatebox, add `"SLATEBOX_BASE_URL": "https://boards.example.com"`. A self-hosted Slatebox serves the same endpoint at `/mcp`. Read about [`exec`, the typed tools and the safety rules](packages/slatebox-mcp/README.md), or see the [agent setup guide](https://docs.slatebox.com/developers/slateboxapi/mcp/).
+
+## What agents can do
+
+Every row is a tool on the Slatebox MCP server. Every typed tool answers by name on `/mcp` (`/mcp?tools=all` lists them all), and Claude's directory connector lists all of these but `exec`. An agent's edits are checked as if a person had made them, and removing anything waits for a person's yes.
+
+| Tool | What it does |
+| --- | --- |
+| `create_slate` | Draws a flowchart or decision map on a new slate the team can edit live, and returns its link |
+| `import_mermaid` | Draws Mermaid as real notes and lines: mind maps, flowcharts, Gantt plans, class, state, ER and C4 diagrams |
+| `import_diagram` | Brings in draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz and PlantUML files as notes you can edit |
+| `get_slate` | Reads a slate back: its notes, lines, boards, comments and revision |
+| `edit_slate` | Adds, moves, restyles and connects notes, with a preview that saves nothing |
+| `undo_my_edit` | Takes back the agent's own newest edit, never a person's |
+| `export_mermaid` | Writes any slate as Mermaid text |
+| `create_presentation` | Makes a presentation from a slate, a topic or an outline |
+| `add_comment` | Comments on a note, under the agent's name |
+| `create_slate_invite` | Turns on an invitation link, so the agent can bring teammates in |
+| `exec` | Runs a short script against the full typed client: projects, the library, versions, exports and more (on `/mcp`) |
 
 <p align="center">
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=com.slatebox/slatebox"><img alt="MCP Registry: com.slatebox/slatebox" src=".github/badges/mcp-registry.svg"></a>
@@ -62,7 +120,7 @@ Slatebox is a whiteboard MCP server: add `https://app.slatebox.com/mcp` to any M
 | **Slatebox Cloud** | Open [app.slatebox.com/new](https://app.slatebox.com/new?ref=github). No account needed. |
 | **Your own machine or server** | `npx slatebox install` (needs Docker and Node.js 22.13+). It shows its plan and waits for your yes. |
 | **Plain Docker** | `docker run -d --name slatebox -p 7070:7070 -v slatebox-data:/data ghcr.io/slatebox/slatebox`, then `docker exec slatebox slatebox setup-link` for the first admin. |
-| **Your agent** | Add `https://app.slatebox.com/mcp` as a remote MCP server (or `npx -y slatebox-mcp`). One line per client is [below](#connect-your-agent). |
+| **Your agent** | Add `https://app.slatebox.com/mcp` as a remote MCP server (or `npx -y slatebox-mcp`). One line per client is [above](#connect-your-agent). |
 
 ## Getting started, in detail
 
@@ -74,38 +132,6 @@ Open [app.slatebox.com](https://app.slatebox.com/new?ref=github) and start a sla
 - **The agent costs money to run.** On Slatebox Cloud, everyone gets a few free agent requests a day; past them, agent features come with Slatebox Pro, or use your own model key and spend no Slatebox credits; on a self-hosted Slatebox, the administrator's keys or your own turn them on. Guests get them too ([how many](docs/free-agent-allowance.md)).
 
 On Cloud, agent requests and calls you start can also be paid from a prepaid balance. Slatebox Pro and balances exist only on Slatebox Cloud. The details are on the [plans page](https://slatebox.com/plans/). Integrations (outside agents and Google, connected once and invited onto any slate) are free for every account.
-
-### Connect your agent
-
-Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connector) in Claude, ChatGPT, Cursor, VS Code or any MCP client. You don't need a key: it signs you in to Slatebox with OAuth and asks which permissions to give it, and the agent joins your slate as a named cursor beside your team. Then ask it for a mind map.
-
-| Client | How |
-| --- | --- |
-| **Claude Code** | `claude mcp add --transport http slatebox https://app.slatebox.com/mcp` |
-| **Claude** (desktop and web) | Settings › Connectors › Add custom connector, enter `https://app.slatebox.com/mcp`, then Connect. |
-| **Claude plugin** | The [Slatebox plugin](https://claude.ai/customize/plugins/id/60024c4a-0427-4e68-850c-b95535c21a3e%40anthropic-plugin-directory?via=directory) is in Claude's plugin directory, for Claude Code, Cowork and the Claude apps. It adds skills and commands for mind maps, flowcharts, plans and presentations, and holds no server: its skills are written for the tools on `https://app.slatebox.com/mcp/apps`. The Slatebox connector is still in review: add it first as a custom connector with that address (Settings, then Connectors, Add custom connector), or in Claude Code run `claude mcp add --transport http slatebox https://app.slatebox.com/mcp/apps`, then sign in. |
-| **Codex** | `codex mcp add slatebox --url https://app.slatebox.com/mcp`, then `codex mcp login slatebox` |
-| **ChatGPT** | In settings, turn on developer mode for apps and connectors, then create an app named Slatebox with `https://app.slatebox.com/mcp` and OAuth authentication. |
-| **Cursor** | In `.cursor/mcp.json` (or `~/.cursor/mcp.json`): `{ "mcpServers": { "slatebox": { "url": "https://app.slatebox.com/mcp" } } }` |
-| **VS Code** | In `.vscode/mcp.json`: `{ "servers": { "slatebox": { "type": "http", "url": "https://app.slatebox.com/mcp" } } }` |
-
-The server is exec-first: `exec` runs a short JavaScript or TypeScript script against a typed client generated from one action contract, `describe` lists its methods, and a few core typed tools sit beside them. That keeps the tool list to about 9,000 tokens instead of about 116,000 for every action as its own typed tool. The command line and the HTTP API run the same client. Agent edits land as suggestions a person keeps or discards, and scripts that delete, rewrite more than 10 notes or widen sharing wait for confirmation.
-
-To run the MCP server on your own machine instead, create a token in **Profile → Developer access** and start it with npx:
-
-```json
-{
-  "mcpServers": {
-    "slatebox": {
-      "command": "npx",
-      "args": ["-y", "slatebox-mcp"],
-      "env": { "SLATEBOX_API_TOKEN": "<your token>" }
-    }
-  }
-}
-```
-
-To point it at your own Slatebox, add `"SLATEBOX_BASE_URL": "https://boards.example.com"`. A self-hosted Slatebox serves the same endpoint at `/mcp`. Read about [`exec`, the typed tools and the safety rules](packages/slatebox-mcp/README.md), or see the [agent setup guide](https://docs.slatebox.com/developers/slateboxapi/mcp/).
 
 ### Self-host in one command
 
