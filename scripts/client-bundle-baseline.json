@@ -1,17 +1,18 @@
 {
   "measured": {
-    "eager": 587172,
+    "eager": 513040,
     "boards": 19110,
     "rules": 13746,
-    "eagerBr": 470741,
+    "eagerBr": 411744,
     "engine": {
       "version": "4.1.0",
-      "commit": "74575c356c5164c0aa78a1bde11479418c21755d"
+      "commit": "cad9d128963d1da26dcf8c87524badcd85f19521"
     }
   },
   "allowance": {
     "eagerBr": 2000,
     "eager": 2000
   },
-  "recordedAt": "2026-12-15T23:58:00.000Z"
+  "recordedAt": "2026-12-16T05:55:00.000Z",
+  "note": "2026-12-16 dynamic-versions lazy: local production builds, enterprise staged, engine 082b6849 packed dist, same npm ci: community/main 587,325 gz / 471,286 br (2,332 sha1 strings), this branch 513,040 gz / 411,744 br (0)."
 }
