@@ -183,7 +183,7 @@ test('a note named by its words gets its real id in the refusal', () => {
     { message: 'x', operations: [{ kind: 'update_nodes', target: { ids: ['welcome!'] }, changes: { text: 'A' } }] },
     { nodes: [{ options: { id: 'n1', text: 'Welcome!' } }] },
   )
-  assert.match(taught.message, /No note has id "welcome!" \(the note whose text is "welcome!" has id "n1"\)/)
+  assert.match(taught.message, /No note has id "welcome!" \(the note whose text is "Welcome!" has id "n1"\)/)
   assert.deepEqual(taught.details.missing, [{ id: 'welcome!', match: 'n1' }])
 })
 
@@ -194,4 +194,26 @@ test('the /mcp/apps tool names and input schemas are byte-identical to the revie
   const tools = renderExecTool(buildClientManifest(createAppRegistry()))
   const apps = directoryTools(tools).map(({ served }) => ({ name: served.name, inputSchema: served.inputSchema }))
   assert.equal(createHash('sha256').update(JSON.stringify(apps)).digest('hex'), APPS_TOOLS_SHA256)
+})
+
+// A kind the canvas does not have (add_text, move_nodes), no operations, a null operation or operations that are not a
+// list: each was refused bare ("Operation 1 has an unsupported kind.") or, for a non-list, failed as a 500. Each now
+// gets one line naming the canvas kinds and a whole plan that passes.
+test('a plan with a kind the canvas lacks, or no list of operations, is taught the canvas kinds and a plan that passes', async () => {
+  const plans = {
+    'unknown kind': { message: 'x', operations: [{ kind: 'add_text', text: 'hi' }] },
+    'a verb the canvas lacks': { message: 'x', operations: [{ kind: 'move_nodes', ids: ['welcome'], x: 5, y: 5 }] },
+    'no operations': { message: 'x' },
+    'a null operation': { message: 'x', operations: [null] },
+    'operations as a word': { message: 'x', operations: 'add a note' },
+  }
+  for (const [name, plan] of Object.entries(plans)) {
+    const sent = await send(plan)
+    assert.equal(sent.error?.code, 'invalid_operation_plan', `${name}: ${sent.error?.code} ${sent.error?.message}`)
+    assert.equal(sent.error.status ?? 400, 400, name)
+    assert.ok(sent.error.message.length <= TEACH_MAX && !/\n/.test(sent.error.message), `${name}: one short line`)
+    assert.match(sent.error.message, /the canvas kinds are add_nodes, update_nodes/, name)
+    const example = JSON.parse(/Example: (\{.*\})$/.exec(sent.error.message)[1])
+    assert.deepEqual(validatePlan(example, {}).errors, [], `${name}: its example passes`)
+  }
 })

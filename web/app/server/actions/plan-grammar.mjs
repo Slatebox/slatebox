@@ -421,6 +421,8 @@ export function forgivePlan(plan) {
       changes.push(`The plan's ${word} read as operations.`)
     }
   }
+  // operations as a word or an object, not a list: refused here with the plan's shape (it reached the canvas core as a 500)
+  if (next.operations !== undefined && !Array.isArray(next.operations)) problems.push('The plan\'s operations must be a list: [{"kind": "add_nodes", ...}].')
   if (!Array.isArray(next.operations)) return { plan: changes.length ? next : plan, changes, problems, lifted: {} }
   // A workshop edit or a library component goes to its own core, as written.
   if (next.operations.some((op) => isObject(op) && typeof op.kind === 'string' && !CANVAS_KINDS.has(op.kind) && !kindOf(op.kind))) return { plan: changes.length ? next : plan, changes, problems, lifted: {} }
@@ -448,9 +450,6 @@ export function forgivePlan(plan) {
 }
 
 // ---------- refusals that teach ----------
-
-/** A plan of canvas operations only (not a workshop edit or a library component): the plans teachPlanError speaks for. */
-export const isCanvasPlan = (plan) => isObject(plan) && Array.isArray(plan.operations) && plan.operations.every((op) => isObject(op) && CANVAS_KINDS.has(op.kind))
 
 /** One example per kind, each a plan the engine accepts (plan-grammar.test.mjs checks every one). */
 export const OPERATION_EXAMPLES = Object.freeze({
@@ -506,9 +505,12 @@ function missingNotes(plan, slate) {
   const byText = (id) => {
     const want = squash(id)
     const hits = nodes.filter((node) => squash(String(node?.options?.text ?? node?.text ?? '').trim()) === want)
-    return hits.length === 1 ? (hits[0].options?.id ?? hits[0].id) : null
+    return hits.length === 1 ? hits[0] : null
   }
-  return missing.map((id) => ({ id, match: byText(id) }))
+  return missing.map((id) => {
+    const hit = byText(id)
+    return { id, match: hit ? (hit.options?.id ?? hit.id) : null, text: hit ? String(hit.options?.text ?? hit.text ?? '').trim() : null }
+  })
 }
 
 /**
@@ -529,13 +531,13 @@ export function teachPlanError(error, plan, slate) {
   const kind = isObject(op) && CANVAS_KINDS.has(op.kind) ? op.kind : null
   const parts = [cut(first.message, PROBLEM_MAX) + more]
   const details = { ...(error?.details || {}), errors }
-  const planWide = !number || /natural completion message|At least one slate operation|plan has an unknown field/.test(first.problem)
+  const planWide = !number || /natural completion message|At least one slate operation|plan has an unknown field|operations must be a list/.test(first.problem)
   if (/references notes that are not in the slate/.test(first.problem)) {
     const missing = missingNotes(plan, slate).slice(0, 3)
-    const named = missing.map(({ id, match }) => (match ? `"${id}" (the note whose text is "${id}" has id "${match}")` : `"${id}"`))
+    const named = missing.map(({ id, match, text }) => (match ? `"${id}" (the note whose text is ${JSON.stringify(cut(text, 40))} has id "${match}")` : `"${id}"`))
     if (named.length) parts.push(`No note has id ${named.join(', ')}.`)
     parts.push('Use ids from slates.get, or name notes by text: {"text": "..."}.')
-    details.missing = missing
+    details.missing = missing.map(({ id, match }) => ({ id, match }))
   } else if (/cannot change the canvas background/.test(first.problem)) {
     parts.push('Send the person\'s words as userMessage; they must ask for the background.')
   } else if (/more than \d+ operations/.test(first.problem)) {
@@ -552,7 +554,7 @@ export function teachPlanError(error, plan, slate) {
     details.example = OPERATION_EXAMPLES[kind]
   } else {
     const example = { message: 'Colored the idea.', operations: [OPERATION_EXAMPLES.update_nodes] }
-    parts.push(`A plan is {message, operations}; kind is one of ${SLATE_OPERATION_KINDS.join(', ')}.`)
+    parts.push(`A plan is {message, operations}; the canvas kinds are ${SLATE_OPERATION_KINDS.join(', ')}.`)
     parts.push(`Example: ${JSON.stringify(example)}`)
     details.allowed = { plan: ['message', 'operations'], kinds: [...SLATE_OPERATION_KINDS] }
     details.example = example
