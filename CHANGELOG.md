@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **Scale markers are a rounded card with a small caret.** Every axis or scale marker, your marker and the team's
+  placed ones, on team slates, courses, phones, exports and Present, is now a rounded card with the value inside it and
+  a small caret at the bottom. The caret points exactly where the old triangle's tip did, so placed values read the same.
+- **Slatebox is in Claude's connector directory.** On Slatebox Cloud, the Connect your agent sheet, Profile ›
+  Developer access, the /mcp and /mcp/apps pages and /llms.txt link
+  [Claude's connector directory](https://claude.ai/directory?q=slatebox) first. Adding the address as a custom
+  connector is still there for every tool. A self-hosted Slatebox keeps its own custom connector steps.
+
 ## [2.56.0] - 2026-12-16
 
 ### Highlights
