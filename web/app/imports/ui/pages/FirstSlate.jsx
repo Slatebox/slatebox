@@ -43,7 +43,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
-import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
+import { START_EXTRAS, WELCOMED_KEY, WELCOME_EXAMPLE, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
 import EnterpriseSlot from '../common/EnterpriseSlot'
@@ -137,7 +137,8 @@ export default function FirstSlate() {
   const talk = params.get('talk') === '1' && !linked
   // a member (not a guest), and whether a guest may talk here (only where the meter runs: the guest allowance)
   const member = useTracker(() => Meteor.user()?.isAnonymous === false, [])
-  // a launch-day welcome (Show HN, Product Hunt): once a tab, straight to the live launch plan
+  // a launch-day welcome (Show HN, Product Hunt): greeted by name, asked like everyone else, "Where Slatebox fits" one
+  // click away as the example board (first-slate-route.mjs launchWelcome)
   const [welcome] = useState(() => (linked || talk ? null : launchWelcome({ search: `?${params.toString()}`, referrer: document.referrer, member, welcomed: welcomedHere() })))
   const [importOpen, setImportOpen] = useState(false)
   const talkNeedsAccount = !member && Meteor.settings.public?.metered !== true
@@ -245,11 +246,9 @@ export default function FirstSlate() {
     }
   }
 
-  // A deep link runs its steps by itself, once.
-  // A launch-day welcome does the same with its own slate, "Where Slatebox fits" (welcome-ecosystem.mjs).
+  // A deep link runs its steps by itself, once. A launch-day welcome does not: its slate is the example board.
   useEffect(() => {
     if (ran.current) return
-    if (welcome) { ran.current = true; create({ via: 'deeplink', welcome: welcome.key }); return }
     if (!linked || linked.ask) return
     ran.current = true
     create({ ...linked, via: 'deeplink' })
@@ -273,7 +272,8 @@ export default function FirstSlate() {
     if (pushedTalk.current) { pushedTalk.current = false; navigate(-1) }
     else setParams({}, { replace: true })
   }
-  const skip = () => create({ via: 'skip' })
+  // the example board: a launch-day welcome's own slate, "Where Slatebox fits" (welcome-ecosystem.mjs), else the default
+  const skip = () => (welcome ? create({ via: 'deeplink', welcome: welcome.key }) : create({ via: 'skip' }))
   // An empty slate, chosen: remembered in this browser, so the next "Create slate" doesn't ask again.
   const startEmpty = to => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ via: 'empty' }))) } catch { /* Asked again next time. */ }
@@ -296,7 +296,7 @@ export default function FirstSlate() {
       onClick={() => { const again = requests.current.lastAnswer; setError(''); if (again) create(again) }}>Try again</Button>
   </Box>
 
-  const skipButton = <Button onClick={skip} sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }} data-start-example="">Show me an example board</Button>
+  const skipButton = <Button onClick={skip} sx={{ minHeight: 48, px: 2, borderRadius: 6, textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&:focus-visible': ring }} data-start-example="">{welcome ? WELCOME_EXAMPLE : 'Show me an example board'}</Button>
   const page = { minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', boxSizing: 'border-box',
     px: { xs: space.group, sm: space.block, md: space.page }, py: { xs: space.block, md: space.page } }
   const column = { maxWidth: 1120, mx: 'auto' }
@@ -429,7 +429,7 @@ export default function FirstSlate() {
       <Typography component="h1" variant="h2"
         sx={{ fontWeight: 800, letterSpacing: '-.035em', lineHeight: 1.05, fontSize: { xs: 34, sm: 48, md: 60 } }}>{returning ? 'What should this slate do?' : 'What should your first slate do?'}</Typography>
       <Typography sx={{ color: 'text.secondary', fontSize: { xs: 17, sm: 20 }, mt: space.text, maxWidth: 640 }}>
-        {returning ? 'Say what you need, or pick a job below.' : 'Say what you need, or pick a job below. No account needed.'}
+        {returning ? 'Say what you need, or pick a job below.' : welcome ? welcome.line : 'Say what you need, or pick a job below. No account needed.'}
       </Typography>
 
       <Box component="form" onSubmit={submitText} sx={{ display: 'flex', gap: space.tight, alignItems: 'flex-end', mt: space.section, mb: space.block, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
