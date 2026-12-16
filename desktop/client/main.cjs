@@ -9,7 +9,7 @@ app.setName('Slatebox')
 app.enableSandbox()
 const mac = process.platform === 'darwin'
 const home = pathToFileURL(join(__dirname, 'index.html')).href
-const safe = { nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, webSecurity: true }
+const safe = { nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, webSecurity: true, safeDialogs: true }
 const windows = new Map()
 let picker, quitting = false, busy = false
 const originOf = value => { try { return new URL(value).origin } catch { return null } }
@@ -89,6 +89,7 @@ function guard(win, origin, ses, child = false) {
   }
   win.on('page-title-updated', e => e.preventDefault())
   wc.on('did-navigate', title)
+  wc.on('did-navigate-in-page', title)
   for (const event of ['will-navigate', 'will-redirect']) {
     wc.on(event, (e, url) => {
       const target = typeof url === 'string' ? url : e.url
@@ -96,16 +97,18 @@ function guard(win, origin, ses, child = false) {
     })
   }
   wc.setWindowOpenHandler(({ url }) => {
-    if (child || (url !== 'about:blank' && !allowNavigation(url, origin))) return { action: 'deny' }
+    if (child || originOf(wc.getURL()) !== origin || (url !== 'about:blank' && !allowNavigation(url, origin))) return { action: 'deny' }
     // OAuth popups rely on opener and the same partition. No Node or preload.
     return { action: 'allow', overrideBrowserWindowOptions: {
-      title: 'Slatebox  •  ' + (originOf(url) || origin), frame: true, alwaysOnTop: false,
+      title: 'Slatebox  •  ' + (originOf(url) || origin), frame: true, alwaysOnTop: false, fullscreen: false,
       webPreferences: { ...safe, session: ses },
     } }
   })
   wc.on('did-create-window', popup => {
     guard(popup, origin, ses, true)
-    win.once('closed', () => { if (!popup.isDestroyed()) popup.close() })
+    const close = () => { if (!popup.isDestroyed()) popup.close() }
+    win.once('closed', close)
+    popup.once('closed', () => win.removeListener('closed', close))
   })
 }
 

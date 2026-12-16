@@ -1,8 +1,16 @@
 import { packager } from '@electron/packager'
 import { execFileSync } from 'node:child_process'
+import { accessSync } from 'node:fs'
+import { join } from 'node:path'
+
+const [platform = process.platform, arch = process.arch] = process.argv.slice(2)
+if (!['darwin', 'linux', 'win32'].includes(platform) || !['x64', 'arm64'].includes(arch)) {
+  throw new Error('Expected a platform (darwin, linux, win32) and architecture (x64 or arm64).')
+}
+if (platform === 'darwin' && process.platform !== 'darwin') throw new Error('Build macOS apps on a Mac.')
 
 const dirs = await packager({
-  dir: '.', out: '../dist', name: 'Slatebox', overwrite: true,
+  platform, arch, dir: '.', out: '../dist', name: 'Slatebox', overwrite: true,
   appBundleId: 'com.slatebox.desktop', icon: 'icon',
   ignore: [/\.test\.cjs$/, /build\.mjs$/, /package-lock\.json$/],
   extendInfo: {
@@ -12,9 +20,13 @@ const dirs = await packager({
   },
 })
 for (const dir of dirs) {
-  if (process.platform === 'darwin') {
+  if (platform === 'darwin') {
     // Local development only. An installer for distribution needs a Developer ID and notarization.
     execFileSync('codesign', ['--force', '--deep', '--sign', '-', dir + '/Slatebox.app'])
   }
+  const app = platform === 'darwin' ? join(dir, 'Slatebox.app', 'Contents') : dir
+  const binary = platform === 'darwin' ? 'MacOS/Slatebox' : platform === 'win32' ? 'Slatebox.exe' : 'Slatebox'
+  accessSync(join(app, binary))
+  accessSync(join(app, platform === 'darwin' ? 'Resources' : 'resources', 'app.asar'))
   console.log(dir)
 }

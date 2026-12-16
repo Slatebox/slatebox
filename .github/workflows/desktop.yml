@@ -1,0 +1,42 @@
+# Public source preview only. Produces ephemeral checks on standard hosted
+# runners, with no release, signed identity, artifact upload or write token.
+name: Desktop builds
+on:
+  push:
+    branches: [desktop-preview, main]
+    paths:
+      - desktop/**
+      - .github/workflows/desktop.yml
+  pull_request:
+    paths:
+      - desktop/**
+      - .github/workflows/desktop.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: desktop/client
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: desktop
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --workspaces=false --include=dev --ignore-scripts
+      - run: node --check ../start.mjs
+      - run: npm test
+      - run: npm run build
