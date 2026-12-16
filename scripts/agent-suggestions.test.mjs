@@ -1036,3 +1036,34 @@ test("Use this one (a person's propose) then Keep lands the infographic: every n
   assert.equal(d.slate("demo").nodes.length, 0);
   assert.equal(recordOf(d.slate("demo")), null);
 });
+
+// 2026-12-16 (PROD: agents' edits refused with 409 slate_changed when someone saved after they read).
+test("a suggestion made on an older revision is suggested on the slate as it is now when its notes are untouched; a changed or deleted note refuses it by name", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const read = w.slate("demo").revision ?? 0;
+  const slateId = w.slate("demo")._id;
+  // A person changes the welcome note's words after the agent read the slate.
+  const personEdits = (change) => w.saveCore.save({ slateId, actor: person(), source: "autosave", build: (current) => ({ set: { nodes: change(structuredClone(current.nodes)) } }) });
+  await personEdits((nodes) => nodes.map((n) => (n.options.id === "welcome" ? { ...n, options: { ...n.options, text: "Welcome, team" } } : n)));
+  const suggest = (operations) => w.registry.run(agent, "slates.applyOperations", { shareId: "demo", expectedRevision: read, plan: { message: "Ideas", operations } });
+  const out = await suggest([{ kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Second, sharper" } }]);
+  assert.equal(out.status, 202);
+  assert.match(out.body.message, /^Suggested on the slate: 1 change.*Applied on top of newer changes: the slate was at revision \d+, not \d+/);
+  assert.equal(w.slate("demo").nodes.find((n) => n.options.id === "welcome").options.text, "Welcome, team");
+  await assert.rejects(suggest([{ kind: "update_nodes", target: { ids: ["welcome"] }, changes: { text: "Hello" } }]), (error) => {
+    assert.equal(error.status, 409);
+    assert.equal(error.code, "slate_changed");
+    assert.deepEqual(error.details.notes, ["welcome"]);
+    assert.match(error.message, /someone else changed note "Welcome, team" \(welcome\).*get_slate/);
+    return true;
+  });
+  await personEdits((nodes) => nodes.filter((n) => n.options.id !== "second"));
+  await assert.rejects(suggest([{ kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Again" } }]), (error) => {
+    assert.equal(error.code, "slate_changed");
+    assert.deepEqual(error.details.notes, ["second"]);
+    assert.match(error.message, /deleted note second/);
+    return true;
+  });
+});

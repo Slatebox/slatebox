@@ -18,6 +18,7 @@ import { applyAddComponent, isAddComponentPlan } from './component-add-op.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
+import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
 import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
 import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
@@ -183,6 +184,54 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches) {
   }
 }
 
+// A plan made on an older revision is applied to the slate as stored (a rebase) when nothing it
+// changes was changed since. Two more rules keep that honest:
+// - a note someone deleted since that the plan still names (by id) refuses the plan, naming the note,
+//   rather than the plan silently skipping it (or matching nothing);
+// - a plan applied on top of newer changes says so in its message.
+// The notes removed after `expected` (the slate's window of remembered saves) that the plan names,
+// less the ids the plan makes itself (made).
+export function deletedTargets(current, plan, expected, made = []) {
+  if (!Number.isSafeInteger(expected) || expected >= (current?.revision ?? 0)) return []
+  const present = new Set((current.nodes || []).map((node) => node?.options?.id))
+  const gone = new Set()
+  for (const touch of current.recentTouches || []) {
+    if (!(touch.revision > expected)) continue
+    for (const [id, property] of touch.properties || []) if (property === '*' && !present.has(id)) gone.add(id)
+  }
+  if (!gone.size) return []
+  const named = new Set()
+  const walk = (value) => {
+    if (typeof value === 'string') {
+      if (gone.has(value)) named.add(value)
+    } else if (Array.isArray(value)) value.forEach(walk)
+    else if (value && typeof value === 'object') Object.values(value).forEach(walk)
+  }
+  walk(plan?.operations)
+  const own = new Set(made)
+  return [...named].filter((id) => !own.has(id))
+}
+function refuseDeleted(current, plan, expected, made) {
+  const notes = deletedTargets(current, plan, expected, made)
+  if (notes.length)
+    throw new SlateSaveConflict(conflictWords(current, { expected, notes }), { revision: current.revision ?? 0, notes, fields: [] })
+}
+// The plan applied to `target`; a plan refused because a note it names was deleted since the
+// caller's revision (it matched nothing, or names a note not on the slate) is that conflict, named.
+function applyOrRefuseDeleted(apply, target, current, plan, expected) {
+  let applied
+  try {
+    applied = apply(target)
+  } catch (error) {
+    if (error?.code === 'no_match' || error?.code === 'invalid_operation_plan') refuseDeleted(current, plan, expected)
+    throw error
+  }
+  refuseDeleted(current, plan, expected, applied.report?.created)
+  return applied
+}
+export const rebasedWords = (message, expected, revision) =>
+  `${message ? `${message} ` : ''}Applied on top of newer changes: the slate was at revision ${revision}, not ${expected}, and none of those changes touched what this edit changes.`.trim()
+
 // attribution: which agent a kept suggestion or an undo came from (on the run every canvas draws).
 // onApplied({ before, after, revision }): told what a save changed (an agent editing directly is filed as one action).
 // stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs).
@@ -196,11 +245,12 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   if (principal.kind === 'agent' && !recordWrite && !attribution?.kept && !stepOf && (plan?.operations || []).some((op) => op?.kind === 'update_slate' && op.changes && Object.hasOwn(op.changes, 'infographic')))
     throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
   const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview')
-  const respond = (result, revision) => ({
+  // built: the revision the plan was applied on, when newer than the one the caller read.
+  const respond = (result, revision, built = expectedRevision) => ({
     ok: true,
     shareId: slate.shareId,
     revision,
-    message: result.materializedPlan.message,
+    message: built > expectedRevision ? rebasedWords(result.materializedPlan.message, expectedRevision, built) : result.materializedPlan.message,
     operations: result.materializedPlan.operations,
     report: result.report,
   })
@@ -224,10 +274,11 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   }
   const conflict = (error) => problem(409, 'slate_changed', error.message, { details: error.details })
   if (mode === 'preview') {
-    const previewed = apply(slate)
     // A preview names the conflict its save would meet.
+    let previewed
     try {
-      deps.saveCore.check({ current: slate, set: setFor(previewed), expectedRevision })
+      previewed = applyOrRefuseDeleted(apply, slate, slate, plan, expectedRevision)
+      await deps.saveCore.check({ current: slate, set: setFor(previewed), expectedRevision })
     } catch (error) {
       if (error?.code === 'slate_changed') throw conflict(error)
       throw error
@@ -259,7 +310,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
       },
       build(current) {
         before = current
-        result = apply(current)
+        result = applyOrRefuseDeleted(apply, current, current, plan, expectedRevision)
         const settingKeys = result.materializedPlan.operations.flatMap((operation) => operation.kind === 'update_slate' ? Object.keys(operation.changes || {}) : [])
         // An agent's work kept or undone through its suggestions (attribution) is not the caller's
         // applyOperations edit: suggestions.decide undoes it per agent action, and a person's Keep is a
@@ -274,7 +325,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
       throw problem(409, 'slate_changed', 'The slate changed while the operation was being applied. Refresh and retry.')
     throw error
   }
-  const response = respond(result, saved.revision)
+  const response = respond(result, saved.revision, saved.saved ? saved.revision - 1 : expectedRevision)
   await deps.operationRuns.insertAsync({
     userId: principal.userId,
     tokenId: principal.tokenId,
@@ -318,9 +369,10 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   const store = deps.suggestions
   const own = (await store.list(slate._id)).filter((action) => action.agentId === who.agentId)
   const base = withOwnGhosts(slate, own)
-  const applied = applyPlanTo(deps, base, plan, userMessage, true)
+  let applied
   try {
-    deps.saveCore.check({ current: slate, set: { nodes: applied.slate.nodes }, expectedRevision })
+    applied = applyOrRefuseDeleted((target) => applyPlanTo(deps, target, plan, userMessage, true), base, slate, plan, expectedRevision)
+    await deps.saveCore.check({ current: slate, set: { nodes: applied.slate.nodes }, expectedRevision })
   } catch (error) {
     if (error?.code === 'slate_changed') throw problem(409, 'slate_changed', error.message, { details: error.details })
     throw error
@@ -340,17 +392,20 @@ export async function suggestToCanvas(principal, input, ctx, who) {
       console.error('[presence]', error?.message)
     }
   }
+  let said = action
+    ? onlyAsker
+      ? `Suggested on the slate: ${action.summary}, shown only to the person who asked, for them to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
+      : `Suggested on the slate: ${action.summary}, shown live to everyone there for a person to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
+    : changedEarlier ? 'Your waiting suggestions were changed.' : 'Nothing to suggest: the edit changes nothing.'
+  // Suggested on the slate as it is now, newer than the revision the caller read.
+  if (action && (slate.revision ?? 0) > expectedRevision) said = rebasedWords(said, expectedRevision, slate.revision ?? 0)
   return {
     status: action || changedEarlier ? 202 : 200,
     body: {
       ok: true,
       shareId: slate.shareId,
       revision: slate.revision ?? 0,
-      message: action
-        ? onlyAsker
-          ? `Suggested on the slate: ${action.summary}, shown only to the person who asked, for them to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
-          : `Suggested on the slate: ${action.summary}, shown live to everyone there for a person to keep or discard. Nothing is saved until then; the new notes' ids work in your next edit.`
-        : changedEarlier ? 'Your waiting suggestions were changed.' : 'Nothing to suggest: the edit changes nothing.',
+      message: said,
       operations: applied.materializedPlan.operations,
       report: applied.report,
       outcome: 'suggested',
