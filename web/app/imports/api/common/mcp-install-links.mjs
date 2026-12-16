@@ -19,8 +19,8 @@ export const LOCAL_PACKAGE_COMMAND = 'npx -y slatebox-mcp'
 // on Slatebox Cloud the Claude step finds Slatebox in the directory first, with Add custom connector and the full /mcp
 // address only as the way to every tool. A self-hosted Slatebox is not in any directory: its Claude step stays the
 // custom connector with its own address.
-// TODO(coordinator): the listing had not shown in the public directory by 2026-12-16 ~16:10Z; swap this search for the
-// listing's own address once it shows.
+// The owner confirmed the listing in a signed-out window on 2026-12-16 ('Slatebox · Community · Connector · by Slatebox
+// LLC'): this search is the address that shows it.
 export const CLAUDE_CONNECTOR_DIRECTORY = 'https://claude.ai/directory?q=slatebox'
 const CLOUD_ORIGIN = 'https://app.slatebox.com'
 
