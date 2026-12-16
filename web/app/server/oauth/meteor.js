@@ -149,7 +149,26 @@ Meteor.methods({
   async [CONSTANTS.methods.oauth.describe]({ requestId }) {
     check(requestId, String)
     if (!REQUEST_ID.test(requestId)) return null
-    return oauth.describeRequest(requestId)
+    return oauth.describeRequest(requestId, { userId: this.userId })
+  },
+  // Profile → Developer: the person's connected apps that lack a default permission ([{ id, name, missing }]).
+  async [CONSTANTS.methods.oauth.needsAccess]() {
+    const user = await currentUser(this.userId)
+    if (!user || user.isAnonymous) return []
+    return oauth.connectionsMissingAccess(user._id) // eslint-disable-line no-underscore-dangle
+  },
+  // "Update access": a consent request for the permissions asked (none: the default ones it lacks); returns
+  // { consentPath }, where the person allows or declines. Nothing changes until they allow.
+  async [CONSTANTS.methods.oauth.updateAccess]({ connectionId, scopes }) {
+    check(connectionId, String)
+    check(scopes, Match.Maybe([String]))
+    try {
+      const { consentPath } = await oauth.requestUpdate({ user: await currentUser(this.userId), connectionId, scopes })
+      return { consentPath }
+    } catch (error) {
+      if (error.code) throw new Meteor.Error(error.code, error.message)
+      throw error
+    }
   },
   // The person's answer: returns { redirectTo }, the address the browser goes to next.
   // quiet: the browser sends Do Not Track or Global Privacy Control (growth.mjs privacySignal), so the connection this
@@ -184,7 +203,7 @@ Meteor.methods({
 })
 
 // Twenty answers a minute per connection: enough for a person, not for guessing request ids.
-;[CONSTANTS.methods.oauth.describe, CONSTANTS.methods.oauth.decide, CONSTANTS.methods.oauth.deviceDescribe, CONSTANTS.methods.oauth.deviceDecide].forEach((name) =>
+;[CONSTANTS.methods.oauth.describe, CONSTANTS.methods.oauth.decide, CONSTANTS.methods.oauth.deviceDescribe, CONSTANTS.methods.oauth.deviceDecide, CONSTANTS.methods.oauth.needsAccess, CONSTANTS.methods.oauth.updateAccess].forEach((name) =>
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 20, 60 * 1000)
 )
 // The page asks every two seconds while it waits for the outcome.

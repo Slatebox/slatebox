@@ -1,6 +1,7 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { useSearchParams } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
@@ -15,7 +16,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import CONSTANTS from '../../../api/common/constants'
 import { agentLabel, firstNameOf } from '../../../api/common/agent-label.mjs'
-import { permissionLabel, tokenPermissions } from '../../../api/common/token-permissions.mjs'
+import { missingAccessText, permissionLabel, tokenPermissions } from '../../../api/common/token-permissions.mjs'
 import { AccountActions, AccountNote, AccountPanel, AccountSection, FinePrint, MONO, SPACE } from '../../common/AccountLayout'
 
 // commands to copy: one quiet monospace block, scrolling sideways on a phone instead of widening the page
@@ -38,6 +39,14 @@ export default function DeveloperAccess() {
   const [error, setError] = React.useState('')
   // What this instance says about itself: the same document GET /api/v1/instance serves.
   const [instance, setInstance] = React.useState(null)
+  // Connected apps that lack a default permission (oauth.needsAccess): id → the scopes they could add.
+  const [needs, setNeeds] = React.useState({})
+  // ?update=<connection>&allow=<scope>: the link a refusal handed the agent (registry lacksScopeText).
+  // ?updated=<connection>: back from the consent page after Allow.
+  const [query, setQuery] = useSearchParams()
+  const updateId = query.get('update') || ''
+  const allowScope = query.get('allow') || ''
+  const updated = Boolean(query.get('updated'))
 
   React.useEffect(() => {
     Meteor.callAsync(CONSTANTS.methods.instance.describe)
@@ -58,6 +67,33 @@ export default function DeveloperAccess() {
   React.useEffect(() => {
     load()
   }, [load])
+
+  React.useEffect(() => {
+    Meteor.callAsync(CONSTANTS.methods.oauth.needsAccess)
+      .then((list) => setNeeds(Object.fromEntries((list || []).map((item) => [item.id, item.missing]))))
+      .catch(() => setNeeds({}))
+  }, [])
+
+  // "Update access": the consent page for the permissions the app lacks. Nothing changes until the person allows.
+  const updateAccess = React.useCallback(async (connectionId, scopesAsked) => {
+    setBusy(true)
+    setError('')
+    try {
+      const { consentPath } = await Meteor.callAsync(CONSTANTS.methods.oauth.updateAccess, { connectionId, ...(scopesAsked && { scopes: scopesAsked }) })
+      window.location.assign(consentPath)
+    } catch (requestError) {
+      setError(requestError.reason || requestError.message)
+      setBusy(false)
+    }
+  }, [])
+
+  // Arrived from the link an agent passed on: go straight to the consent page for what it asked.
+  // The link leaves the address first, so Back from the consent page does not start it again.
+  React.useEffect(() => {
+    if (!updateId) return
+    setQuery({ tab: 'developer' }, { replace: true })
+    updateAccess(updateId, allowScope ? [allowScope] : undefined)
+  }, [updateId, allowScope, updateAccess, setQuery])
 
   const createToken = async () => {
     setBusy(true)
@@ -244,6 +280,20 @@ export default function DeveloperAccess() {
         Apps you allowed when they asked to sign in. Each acts as you with the permissions you
         chose; disconnect one and its next request is refused.
       </FinePrint>
+      {updated && <Alert severity="success">Access updated. Ask your agent to try again.</Alert>}
+      {apps.filter((token) => needs[token._id]?.length).map((token) => (
+        <Alert
+          key={`needs-${token._id}`}
+          severity="info"
+          action={(
+            <Button color="inherit" size="small" onClick={() => updateAccess(token._id)} disabled={busy}>
+              Update access
+            </Button>
+          )}
+        >
+          {missingAccessText(token.name, needs[token._id])}
+        </Alert>
+      ))}
       <List disablePadding>
         {apps.map((token) => (
           <ListItem

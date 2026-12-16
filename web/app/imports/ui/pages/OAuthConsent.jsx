@@ -22,6 +22,8 @@ import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection,
 // Slatebox's own app (a first-party client, request.client.verified: the iPhone and Android app)
 // is named as verified, never with the unchecked-app warning. Reading is what it is for; each other
 // permission it asked for (adding photos) is a box the person may untick.
+// request.update: an app already connected asks for more (Profile → Developer, "Update access"); the page
+// lists what it has and asks only for the new permissions, and answering goes back to Profile → Developer.
 export default function OAuthConsent() {
   const [query] = useSearchParams()
   const requestId = query.get('request') || ''
@@ -86,6 +88,62 @@ export default function OAuthConsent() {
           <Button variant="outlined" component={RouterLink} to={signUp}>Create an account</Button>
         </AccountActions>
       </AccountSection>
+    )
+  } else if (request.update) {
+    // An app the person connected before asks for more (Profile → Developer, "Update access"). Only the new
+    // permissions are boxes; what it has already is listed. Answering goes back to Profile → Developer.
+    const offered = tokenPermissions.filter(({ scope }) => request.scopes.includes(scope))
+    const held = tokenPermissions.filter(({ scope }) => request.held.includes(scope))
+    body = (
+      <>
+        <AccountSection title={`Let ${request.client.name} do more?`}>
+          <Typography>
+            You connected it before. Tick what else it may do, as you. You can disconnect it at any time in Profile → Developer.
+          </Typography>
+          {held.length > 0 && (
+            <AccountNote>
+              <Typography variant="subtitle2">It can already</Typography>
+              <FinePrint>{held.map(({ label }) => label).join(' · ')}</FinePrint>
+            </AccountNote>
+          )}
+        </AccountSection>
+        <AccountSection title="Also allow">
+          <Box component="fieldset" disabled={busy} sx={{ border: 0, m: 0, p: 0, display: 'grid', gap: SPACE.hair }}>
+            {offered.map(({ scope, label, explain }) => (
+              <FormControlLabel
+                key={scope}
+                sx={{ alignItems: 'flex-start' }}
+                label={(
+                  <Box sx={{ pt: '9px' }}>
+                    <Typography variant="body2">{label}</Typography>
+                    <Typography variant="caption" color="text.secondary">{explain}</Typography>
+                  </Box>
+                )}
+                control={(
+                  <Checkbox
+                    size="small"
+                    checked={chosen.includes(scope)}
+                    onChange={(event) => {
+                      const { checked } = event.target
+                      setChosen((current) => (checked ? [...current, scope] : current.filter((item) => item !== scope)))
+                    }}
+                  />
+                )}
+              />
+            ))}
+          </Box>
+          {error && <Alert severity="error">{error}</Alert>}
+          <AccountActions>
+            <Button variant="contained" onClick={() => answer(true)} disabled={busy || !chosen.length}>
+              Allow
+            </Button>
+            <Button variant="outlined" onClick={() => answer(false)} disabled={busy}>
+              Not now
+            </Button>
+          </AccountActions>
+          <FinePrint sx={{ mt: SPACE.text }}>Signed in as {user.emails?.[0]?.address || 'you'}.</FinePrint>
+        </AccountSection>
+      </>
     )
   } else if (request.client.verified) {
     const offered = tokenPermissions.filter(({ scope }) => request.scopes.includes(scope))

@@ -31,3 +31,8 @@ export const tokenPermissions = [
 ]
 
 export const permissionLabel = (scope) => tokenPermissions.find((item) => item.scope === scope)?.label || scope
+
+// A connected app that lacks a default permission (Profile → Developer, "Update access"): what it cannot do yet.
+const CANNOT = { 'slates:read': 'open your slates', 'slates:write': 'edit your slates', 'slates:share': 'invite people to your slates' }
+export const missingAccessText = (name, missing) =>
+  `${name} can't ${missing.map((scope) => CANNOT[scope] || permissionLabel(scope).toLowerCase()).join(' or ')} yet. Update its access to allow it.`

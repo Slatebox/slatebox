@@ -39,6 +39,13 @@ export const DEFAULT_SCOPES = ['slates:read', 'slates:write', 'slates:share']
 // What the directory profile's tools (/mcp/apps, server/mcp/directory.mjs) can need: its metadata
 // lists these only, and a request for /mcp/apps may ask for nothing else.
 export const DIRECTORY_SCOPES = Object.freeze(['slates:read', 'slates:write', 'slates:share', 'slates:delete'])
+// What a connection may be asked to add later, from Slatebox (Profile → Developer, "Update access", or the link a
+// refusal hands the agent): the slate permissions only, and each still needs the person's Allow on the consent page.
+// PROD 2026-12-16: every outside connection made before slates:share became a default held read and write only, so no
+// agent could invite and slates.delete failed 9 of 9. Nothing is ever added without that Allow.
+export const UPDATE_SCOPES = Object.freeze(['slates:read', 'slates:write', 'slates:share', 'slates:delete'])
+// Where a connection's access is updated (DeveloperAccess.jsx reads update and allow).
+export const updateAccessPath = (connectionId) => `/profile?tab=developer&update=${encodeURIComponent(connectionId)}`
 export const REQUEST_ID = /^[0-9a-f]{32}$/
 // Client ids Slatebox keeps for its own pre-registered clients: no registration takes one.
 export const RESERVED_CLIENT_PREFIX = 'slatebox-'
@@ -537,6 +544,96 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     },
   }
 
+  // ---- updating a connection's access (the person's Allow, on the same consent page) ---------------
+  // A connection is the person's own oauth token row, still connected. Slatebox's own clients (first-party apps and
+  // integrations, reserved ids) ask for their own fixed scopes, so they are never offered more here.
+  async function connectionOf(userId, connectionId) {
+    if (typeof userId !== 'string' || !userId || typeof connectionId !== 'string' || !connectionId || connectionId.length > 64) return null
+    const row = await apiTokens.findOneAsync({ _id: connectionId, userId, kind: 'oauth', revokedAt: null })
+    return row && row.refreshExpiresAt > now() && !reserved(row.clientId) ? row : null
+  }
+  const heldBy = (row) => row.grantedScopes || row.scopes || []
+  // What this connection may still be asked for: UPDATE_SCOPES this server offers that it does not hold, and for a
+  // /mcp/apps connection only what /mcp/apps takes (DIRECTORY_SCOPES).
+  const addableTo = (row) => {
+    const offered = offeredScopes()
+    const held = heldBy(row)
+    return UPDATE_SCOPES.filter((scope) => offered.includes(scope) && !held.includes(scope) && (row.resource !== urls.directoryResource || DIRECTORY_SCOPES.includes(scope)))
+  }
+
+  // The person's connections that lack a default permission they may add: [{ id, name, missing }], for the
+  // "Update access" notice in Profile → Developer.
+  async function connectionsMissingAccess(userId) {
+    if (typeof userId !== 'string' || !userId) return []
+    const rows = await apiTokens.find({ userId, kind: 'oauth', revokedAt: null }).fetchAsync()
+    return rows
+      .filter((row) => row.refreshExpiresAt > now() && !reserved(row.clientId))
+      .map((row) => ({ id: row._id, name: row.name, missing: addableTo(row).filter((scope) => DEFAULT_SCOPES.includes(scope)) }))
+      .filter((row) => row.missing.length)
+  }
+
+  // Starts an update: a request the consent page shows (/oauth/consent?request=<id>), for the scopes asked
+  // (none: the default ones it lacks), narrowed to what the connection may add. Nothing changes until the Allow.
+  async function requestUpdate({ user, connectionId, scopes }) {
+    if (!user?._id) throw consentError('sign_in_required', 'Sign in to Slatebox to update an app.')
+    if (user.isAnonymous) throw consentError('guest_account', 'Guest accounts cannot connect apps. Create an account or sign in first.')
+    const row = await connectionOf(user._id, connectionId)
+    if (!row) throw consentError('not_connected', 'That app is not connected to your account. Connect it again from the app.')
+    const addable = addableTo(row)
+    const asked = Array.isArray(scopes) && scopes.length ? addable.filter((scope) => scopes.includes(scope)) : addable.filter((scope) => DEFAULT_SCOPES.includes(scope))
+    if (!asked.length) throw consentError('nothing_to_add', `${row.name} already has that access.`)
+    const id = random(16).toString('hex')
+    await requests.insertAsync({
+      _id: id,
+      kind: 'update',
+      ownerId: user._id,
+      tokenId: row._id,
+      clientId: row.clientId,
+      redirectUri: null,
+      codeChallenge: null,
+      scopes: asked,
+      state: null,
+      resource: row.resource,
+      createdAt: now(),
+      expiresAt: now() + REQUEST_SECONDS * 1000,
+      decidedAt: null,
+      purgeAt: new Date(now() + PURGE_AFTER_MS),
+    })
+    return { requestId: id, consentPath: `${urls.consent}?request=${id}` }
+  }
+
+  // Only the person who started it sees it, and only while the connection is still there.
+  async function describeUpdate(request, userId) {
+    if (!userId || request.ownerId !== userId) return null
+    const row = await connectionOf(userId, request.tokenId)
+    if (!row) return null
+    return { client: { name: row.name }, update: true, held: heldBy(row), scopes: request.scopes, expiresAt: request.expiresAt }
+  }
+
+  // Allow adds the chosen scopes to what the person granted and to the current access token, so the agent's next
+  // call works; a refresh keeps them (grantedScopes). Deny changes nothing. Either way back to Profile → Developer.
+  async function decideUpdate(request, { user, allow, scopes }) {
+    const notWaiting = () => consentError('not_pending', 'This request is no longer waiting. Start again from Profile → Developer.')
+    if (request.ownerId !== user._id) throw notWaiting()
+    const granted = Array.isArray(scopes) ? request.scopes.filter((scope) => scopes.includes(scope)) : request.scopes
+    if (allow && !granted.length) throw consentError('no_scopes', 'Choose at least one permission, or choose Not now.')
+    if (!(await requests.updateAsync({ _id: request._id, decidedAt: null }, { $set: { decidedAt: now(), userId: user._id, allowed: Boolean(allow) } }))) throw notWaiting()
+    const back = updateAccessPath(request.tokenId).replace(/&update=/, '&updated=')
+    if (!allow) return { redirectTo: '/profile?tab=developer' }
+    // A refresh racing this rewrites the row (rotation): read it again and add to what it holds then.
+    const add = async (tries) => {
+      const row = await connectionOf(user._id, request.tokenId)
+      if (!row) throw consentError('not_connected', 'That app is no longer connected. Connect it again from the app.')
+      const grant = [...new Set([...heldBy(row), ...granted])]
+      const current = [...new Set([...(row.scopes || []), ...granted])]
+      if (await apiTokens.updateAsync({ _id: row._id, refreshHash: row.refreshHash, revokedAt: null }, { $set: { grantedScopes: grant, scopes: current } }))
+        return { redirectTo: back }
+      if (tries <= 1) throw consentError('try_again', 'The app was busy. Try Update access again.')
+      return add(tries - 1)
+    }
+    return add(3)
+  }
+
   // ---- the consent page -----------------------------------------------------------------------
   async function pending(requestId) {
     if (typeof requestId !== 'string' || !REQUEST_ID.test(requestId)) return null
@@ -548,9 +645,10 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
   // What the page shows: the app's own name (unverified), where it sends the person back, the scopes.
   // A first-party client (the viewer app) is Slatebox's own: its consent name, marked verified, so the
   // page lists its read-only scopes instead of warning about an unchecked app.
-  async function describeRequest(requestId) {
+  async function describeRequest(requestId, { userId = null } = {}) {
     const request = await pending(requestId)
     if (!request) return null
+    if (request.kind === 'update') return describeUpdate(request, userId)
     const client = await clientsStore.getClient(request.clientId)
     if (!client) return null
     // Where the person goes back to: the host for a web address, the scheme for an app
@@ -575,6 +673,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     if (user.isAnonymous) throw consentError('guest_account', 'Guest accounts cannot connect apps. Create an account or sign in first.')
     const request = await pending(requestId)
     if (!request) throw consentError('not_pending', 'This request is no longer waiting. Start connecting again from the app.')
+    if (request.kind === 'update') return decideUpdate(request, { user, allow, scopes })
     const granted = Array.isArray(scopes) ? request.scopes.filter((scope) => scopes.includes(scope)) : request.scopes
     if (allow && !granted.length) throw consentError('no_scopes', 'Choose at least one permission, or deny.')
     if (allow && (await activeConnections(user._id)) >= CONNECTED_APP_LIMIT)
@@ -610,5 +709,5 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return { redirectTo: back.href }
   }
 
-  return { urls, provider, describeRequest, decide }
+  return { urls, provider, describeRequest, decide, connectionsMissingAccess, requestUpdate }
 }

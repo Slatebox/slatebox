@@ -8,6 +8,8 @@
 // Handlers read principal.userId and never Meteor.userId(). Tier 3 adds a principal from a
 // link assertion here, with no handler change.
 
+import { RESERVED_CLIENT_PREFIX, updateAccessPath } from '../oauth/core.mjs'
+
 export function principalFromUser(user, allScopes) {
   if (!user?._id) return null
   return {
@@ -17,6 +19,18 @@ export function principalFromUser(user, allScopes) {
     tokenName: null,
     // A session acts with the account's own rights; slate access is still decided per slate.
     scopes: [...allScopes],
+  }
+}
+
+// An outside app's connection (not one of Slatebox's own clients): where the person updates its access
+// (Profile → Developer), on the server that issued it, for the refusal the agent passes on (lacksScopeText).
+function updateAccessUrl(token) {
+  if (token.kind !== 'oauth' || typeof token.clientId !== 'string' || token.clientId.startsWith(RESERVED_CLIENT_PREFIX)) return null
+  try {
+    // eslint-disable-next-line no-underscore-dangle
+    return new URL(updateAccessPath(token._id), new URL(token.resource).origin).href
+  } catch {
+    return null
   }
 }
 
@@ -43,8 +57,11 @@ export function principalFromToken(authenticated, { audiences = null } = {}) {
     scopes: [...(token.scopes || [])],
     // A connected app's token (server/oauth): it can sign the person in again for more scopes.
     ...(token.kind === 'oauth' && { oauth: true }),
+    // An outside app's connection: where the person updates its access (updateAccessUrl).
+    ...(updateAccessUrl(token) && { updateAccess: updateAccessUrl(token) }),
   }
 }
+
 
 // Someone with no token and no account: reads what is public. Over HTTP it carries the
 // address it is counted by (limited per address); a signed-out app page (DDP) has none.

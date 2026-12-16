@@ -247,11 +247,17 @@ export function requestFingerprint(actionId, input) {
 }
 
 // A refused permission, in the words that fit the caller: a connected app (OAuth) signs the
-// person in again for it; a personal token cannot gain a scope, so a new one is made.
-export const lacksScopeText = (principal, scope, why = '') =>
-  principal?.oauth
-    ? `This connection lacks the ${scope} permission${why}. Reconnect the app and allow ${scope} when Slatebox asks.`
-    : `This token lacks the ${scope} permission${why}. Create a token that has it.`
+// person in again for it; a personal token cannot gain a scope, so a new one is made. An outside
+// app's connection (principal.updateAccess) missing a slate permission gets one sentence the agent
+// can pass on, with the link where the person allows it (Profile → Developer, then the consent page).
+// The same text on /mcp and /mcp/apps: both show the registry's message.
+export const SCOPE_DOING = Object.freeze({ 'slates:read': 'reading slates', 'slates:write': 'editing slates', 'slates:share': 'sharing', 'slates:delete': 'deleting' })
+export const lacksScopeText = (principal, scope, why = '') => {
+  if (!principal?.oauth) return `This token lacks the ${scope} permission${why}. Create a token that has it.`
+  const doing = principal.updateAccess && Object.hasOwn(SCOPE_DOING, scope) ? SCOPE_DOING[scope] : null
+  if (doing) return `This connection lacks the ${scope} permission${why}. Ask the person to reconnect Slatebox to allow ${doing}: ${principal.updateAccess}&allow=${scope}`
+  return `This connection lacks the ${scope} permission${why}. Reconnect the app and allow ${scope} when Slatebox asks.`
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 

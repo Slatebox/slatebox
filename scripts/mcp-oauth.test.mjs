@@ -32,7 +32,7 @@ import { principalFromToken } from "../web/app/server/actions/principal.mjs";
 import { API_TOKEN_SCOPES, ACTIVE_TOKEN_LIMIT, createApiTokenService, hashApiToken } from "../web/app/server/api-token-core.mjs";
 import {
   ACCESS_TOKEN_SECONDS, CONNECTED_APP_LIMIT, DEFAULT_SCOPES, DIRECTORY_SCOPES, REFRESH_TOKEN_SECONDS, REQUEST_SECONDS,
-  createOAuthCore, oauthUrls,
+  UPDATE_SCOPES, createOAuthCore, oauthUrls,
 } from "../web/app/server/oauth/core.mjs";
 import { mountOAuth } from "../web/app/server/oauth/routes.mjs";
 import { makeExecWorld } from "./exec-test-world.mjs";
@@ -136,8 +136,8 @@ async function setup(t, { onConnect = null } = {}) {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "raw", version: "1" } } }),
     });
   // One tools/call as plain HTTP, to read the status and headers a host sees.
-  const rawCall = async (bearer, name, args) => {
-    const response = await fetch(`${origin}/mcp`, {
+  const rawCall = async (bearer, name, args, path = "/mcp") => {
+    const response = await fetch(`${origin}${path}`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${bearer}` },
       body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name, arguments: args } }),
@@ -494,8 +494,8 @@ test("a connected app lacking a permission gets 403 insufficient_scope naming wh
   assert.equal(invite.body.id, 7);
   assert.equal(invite.body.result.isError, true);
   assert.match(invite.body.result.content[0].text, /^create_slate_invite: insufficient_scope: /);
-  // An OAuth connection is told to reconnect and allow the permission, never to create a token.
-  assert.match(invite.body.result.content[0].text, /Reconnect the app and allow slates:share/);
+  // An OAuth connection is told to ask the person to reconnect to allow sharing, never to create a token.
+  assert.match(invite.body.result.content[0].text, /Ask the person to reconnect Slatebox to allow sharing: /);
   assert.doesNotMatch(invite.body.result.content[0].text, /Create a token/);
   // exec: a read before the refused call saved nothing, so the same challenge.
   const read = await rawCall(tokens.access_token, "exec", { intent: "Share", code: 'await slatebox.slates.get({ shareId: "demo" }); return await slatebox.slates.issueInvite({ shareId: "demo", role: "viewer" })' });
@@ -935,4 +935,120 @@ test("the MCP SDK's own OAuth client connects to /mcp?tools=all: discovers its m
   await client.connect(new StreamableHTTPClientTransport(serverUrl, { authProvider: provider }));
   t.after(() => client.close());
   assert.ok((await client.listTools()).tools.some((tool) => tool.name === "export_mermaid"));
+});
+
+// ---- connections made before a default changed: the refusal the agent passes on, and "Update access" -----------
+// PROD 2026-12-16: every outside connection held slates:read and slates:write only (slates:share became a default on
+// 12-14, after they were made), so no agent could invite and slates.delete failed 9 of 9. The refusal tells the agent,
+// in one sentence it can pass on, to ask the person to reconnect, with the link; nothing is added without the Allow.
+
+const refusalOf = (result) => result.body.result.content[0].text;
+const connectionOf = (world, accessToken) => world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(accessToken));
+
+test("a connection without sharing or deleting is told, the same way on /mcp and /mcp/apps, to ask the person to reconnect, with the link", async (t) => {
+  const { grant, rawCall, world, core, origin } = await setup(t);
+  for (const [path, resource] of [["/mcp", core.urls.resource], ["/mcp/apps", core.urls.directoryResource]]) {
+    const { tokens } = await grant({ scope: "slates:read slates:write", resource });
+    const id = connectionOf(world, tokens.access_token)._id;
+    const link = `${origin}/profile?tab=developer&update=${id}`;
+    const invite = await rawCall(tokens.access_token, "create_slate_invite", { shareId: "demo", role: "viewer" }, path);
+    assert.equal(invite.status, 403, path);
+    assert.equal(refusalOf(invite), `create_slate_invite: insufficient_scope: This connection lacks the slates:share permission. Ask the person to reconnect Slatebox to allow sharing: ${link}&allow=slates:share`, path);
+    const removed = await rawCall(tokens.access_token, "delete_slate", { shareId: "demo" }, path);
+    assert.equal(refusalOf(removed), `delete_slate: insufficient_scope: This connection lacks the slates:delete permission. Ask the person to reconnect Slatebox to allow deleting: ${link}&allow=slates:delete`, path);
+  }
+  // exec on /mcp: the same sentence for the same refusal.
+  const { tokens } = await grant({ scope: "slates:read slates:write" });
+  const id = connectionOf(world, tokens.access_token)._id;
+  const exec = await rawCall(tokens.access_token, "exec", { intent: "Delete", code: 'return await slatebox.slates.delete({ shareId: "demo" })' });
+  assert.match(refusalOf(exec), new RegExp(`Ask the person to reconnect Slatebox to allow deleting: ${origin.replace(/[.]/g, "\\.")}/profile\\?tab=developer&update=${id}&allow=slates:delete`));
+});
+
+test("a personal token, or a scope Profile → Developer cannot add, keeps its own refusal (no update link)", async (t) => {
+  const { world, rawCall } = await setup(t);
+  const { token } = await world.mint(["slates:read", "slates:write"]);
+  const invite = await rawCall(token, "create_slate_invite", { shareId: "demo", role: "viewer" });
+  assert.match(refusalOf(invite), /This token lacks the slates:share permission\. Create a token that has it\.$/);
+  assert.doesNotMatch(refusalOf(invite), /update=/);
+  const { lacksScopeText } = await import("../web/app/server/actions/registry.mjs");
+  const outside = { oauth: true, updateAccess: "https://app.example/profile?tab=developer&update=t1" };
+  assert.equal(lacksScopeText(outside, "ai:admin"), "This connection lacks the ai:admin permission. Reconnect the app and allow ai:admin when Slatebox asks.");
+  // Slatebox's own clients (no updateAccess) keep the old words.
+  assert.equal(lacksScopeText({ oauth: true }, "slates:share"), "This connection lacks the slates:share permission. Reconnect the app and allow slates:share when Slatebox asks.");
+  assert.equal(principalFromToken({ token: { _id: "t1", kind: "oauth", clientId: "slatebox-viewer", resource: "https://app.example/mcp", scopes: [] } }).updateAccess, undefined);
+  assert.equal(principalFromToken({ token: { _id: "t2", kind: "oauth", clientId: "abc", resource: "https://app.example/mcp", scopes: [] } }).updateAccess, "https://app.example/profile?tab=developer&update=t2");
+  assert.equal(principalFromToken({ token: { _id: "t3", kind: "personal", resource: "https://app.example/mcp", scopes: [] } }).updateAccess, undefined);
+});
+
+test("Update access: lists connections missing a default, adds only what the person allows on the consent page, and the same token then shares", async (t) => {
+  const { grant, rawCall, world, core, user, tokenRequest } = await setup(t);
+  const { tokens, client } = await grant({ scope: "slates:read slates:write" });
+  const row = connectionOf(world, tokens.access_token);
+  // Listed with what it lacks of the defaults (slates:share), never slates:delete (not a default).
+  assert.deepEqual(await core.connectionsMissingAccess("owner"), [{ id: row._id, name: "Test Agent", missing: ["slates:share"] }]);
+  assert.deepEqual(await core.connectionsMissingAccess("someone-else"), []);
+  // Starting it changes nothing: the scopes stay until the Allow.
+  const started = await core.requestUpdate({ user: user("owner"), connectionId: row._id });
+  assert.match(started.consentPath, /^\/oauth\/consent\?request=[0-9a-f]{32}$/);
+  const requestId = new URLSearchParams(started.consentPath.split("?")[1]).get("request");
+  assert.deepEqual(connectionOf(world, tokens.access_token).scopes, ["slates:read", "slates:write"]);
+  // Only its owner sees or answers it.
+  assert.equal(await core.describeRequest(requestId, { userId: "intruder" }), null);
+  assert.equal(await core.describeRequest(requestId), null);
+  world.users.docs.push({ _id: "intruder" });
+  await assert.rejects(core.decide({ requestId, user: user("intruder"), allow: true }), /no longer waiting/);
+  const shown = await core.describeRequest(requestId, { userId: "owner" });
+  assert.deepEqual({ name: shown.client.name, update: shown.update, held: shown.held, scopes: shown.scopes }, { name: "Test Agent", update: true, held: ["slates:read", "slates:write"], scopes: ["slates:share"] });
+  // A scope the request did not ask for is never added, even if the answer names it.
+  const { redirectTo } = await core.decide({ requestId, user: user("owner"), allow: true, scopes: ["slates:share", "ai:admin"] });
+  assert.equal(redirectTo, `/profile?tab=developer&updated=${row._id}`);
+  const after = connectionOf(world, tokens.access_token);
+  assert.deepEqual([after.scopes, after.grantedScopes], [["slates:read", "slates:write", "slates:share"], ["slates:read", "slates:write", "slates:share"]]);
+  assert.deepEqual(await core.connectionsMissingAccess("owner"), []);
+  // The same access token now invites (held for the person, never refused for the scope), and a refresh keeps it.
+  const invite = await rawCall(tokens.access_token, "create_slate_invite", { shareId: "demo", role: "viewer" });
+  assert.equal(invite.status, 200);
+  assert.doesNotMatch(refusalOf(invite), /insufficient_scope/);
+  const refreshed = await tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: tokens.refresh_token });
+  assert.match(refreshed.body.scope, /slates:share/);
+  // Answered once only.
+  await assert.rejects(core.decide({ requestId, user: user("owner"), allow: true }), /no longer waiting/);
+  await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id }), /already has that access/);
+});
+
+test("Update access: Not now changes nothing; deleting is asked only by name; guests, other accounts and ended connections are refused", async (t) => {
+  const { grant, world, core, user, revokeRequest } = await setup(t);
+  const { tokens, client } = await grant({ scope: "slates:read slates:write" });
+  const row = connectionOf(world, tokens.access_token);
+  const declined = await core.requestUpdate({ user: user("owner"), connectionId: row._id });
+  const declinedId = new URLSearchParams(declined.consentPath.split("?")[1]).get("request");
+  assert.deepEqual(await core.decide({ requestId: declinedId, user: user("owner"), allow: false }), { redirectTo: "/profile?tab=developer" });
+  assert.deepEqual(connectionOf(world, tokens.access_token).scopes, ["slates:read", "slates:write"]);
+  // The link a delete refusal hands the agent asks for slates:delete by name; any other scope is not offered here.
+  const deleting = await core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: ["slates:delete"] });
+  assert.deepEqual((await core.describeRequest(new URLSearchParams(deleting.consentPath.split("?")[1]).get("request"), { userId: "owner" })).scopes, ["slates:delete"]);
+  await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: ["ai:admin"] }), /already has that access/);
+  await assert.rejects(core.requestUpdate({ user: user("guest"), connectionId: row._id }), /Guest accounts/);
+  world.users.docs.push({ _id: "other" });
+  await assert.rejects(core.requestUpdate({ user: user("other"), connectionId: row._id }), /not connected to your account/);
+  await assert.rejects(core.requestUpdate({ user: null, connectionId: row._id }), /Sign in/);
+  // A connection ended before the Allow is not updated.
+  const pendingId = new URLSearchParams((await core.requestUpdate({ user: user("owner"), connectionId: row._id })).consentPath.split("?")[1]).get("request");
+  await revokeRequest({ client_id: client.client_id, token: tokens.access_token });
+  await assert.rejects(core.decide({ requestId: pendingId, user: user("owner"), allow: true }), /no longer waiting|no longer connected/);
+  assert.equal(connectionOf(world, tokens.access_token).scopes.includes("slates:share"), false);
+  assert.deepEqual(await core.connectionsMissingAccess("owner"), []);
+});
+
+test("Update access stays inside what /mcp/apps takes, and DIRECTORY_SCOPES is still what the directories reviewed", async (t) => {
+  const { grant, world, core, user } = await setup(t);
+  // Reviewed with the directory listings (Claude connector 2026-11-30, OpenAI plugin 2026-12-01): slate scopes only.
+  // Widening waits for the owner's call after OpenAI approves (SLATEBOX_MCP_DIRECTORY_FULL).
+  assert.deepEqual([...DIRECTORY_SCOPES], ["slates:read", "slates:write", "slates:share", "slates:delete"]);
+  assert.ok(UPDATE_SCOPES.every((scope) => DIRECTORY_SCOPES.includes(scope)), "an update never asks /mcp/apps for more than it takes");
+  const { tokens } = await grant({ scope: "slates:read", resource: core.urls.directoryResource });
+  const row = connectionOf(world, tokens.access_token);
+  assert.deepEqual(await core.connectionsMissingAccess("owner"), [{ id: row._id, name: "Test Agent", missing: ["slates:write", "slates:share"] }]);
+  for (const scope of ["ai:admin", "projects:read", "team:export"])
+    await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: [scope] }), /already has that access/, scope);
 });
