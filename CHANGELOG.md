@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.52.0] - 2026-12-16
+
 ### Highlights
 
 The app's first download is about 40 KB smaller (compressed, about 8% of what a browser fetches before the
@@ -33,6 +35,14 @@ used to stop at the note's box instead of its outline.
 
 The first drag on a just-selected note's resize or rotate handle always resizes or turns it. On a busy
 page that first drag could do nothing.
+
+### Changed
+
+- **first-load:** the browser takes only the React Router it uses (eager 511,406 -> 470,741 B brotli) ([68d453a1](https://github.com/Slatebox/slatebox/commit/68d453a165230ae4c47409a82594c797665bd916))
+
+### Fixed
+
+- **router-vendor:** --write gives the same copy when web/app/node_modules is a link ([bdb553f6](https://github.com/Slatebox/slatebox/commit/bdb553f665606ef1c1bdb7fc01225c84aefd659d))
 
 ## [2.51.1] - 2026-12-16
 
@@ -4330,7 +4340,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.51.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.52.0...HEAD
+[2.52.0]: https://github.com/Slatebox/slatebox/compare/v2.51.1...v2.52.0
 [2.51.1]: https://github.com/Slatebox/slatebox/compare/v2.51.0...v2.51.1
 [2.51.0]: https://github.com/Slatebox/slatebox/compare/v2.50.0...v2.51.0
 [2.50.0]: https://github.com/Slatebox/slatebox/compare/v2.49.0...v2.50.0
