@@ -166,6 +166,26 @@ test("open-slate: every key a write accepts reads back equal through the route",
   assert.deepEqual(keys, expected);
 });
 
+test("a note made without a font reads as the font it is drawn in, and what is read writes back", async (t) => {
+  const world = makeWorld();
+  const { DEFAULT_NOTE_STYLE } = requireApp("slateboxjs/workshops/model");
+  const nodes = world.slate("demo").nodes;
+  // A note made through the API or MCP has no font; the canvas saves it with the engine's default stack.
+  nodes[0].options.fontFamily = DEFAULT_NOTE_STYLE.fontFamily;
+  nodes[1].options.fontFamily = "'Roboto Slab', serif";
+  nodes[2].options.fontFamily = "Comic Papyrus";
+  const call = await serve(t, world.registry, world.authenticate);
+  const token = await world.mint();
+  const { status, body } = await call("/api/v1/slates/demo", { token });
+  assert.equal(status, 200);
+  assert.deepEqual(body.nodes.map((n) => n.fontFamily), ["Arial", "Roboto Slab", "Comic Papyrus"], "a font not offered reads as it is");
+  // An agent copying the fonts it read onto a new note is never refused.
+  for (const fontFamily of body.nodes.slice(0, 2).map((n) => n.fontFamily)) {
+    const plan = { message: "Copied.", operations: [{ kind: "add_nodes", count: 1, shape: "rectangle", text: "Copy", style: { fontFamily } }] };
+    assert.equal(applyPlanToJSON(world.slate("demo"), plan).slate.nodes.at(-1).options.fontFamily, fontFamily);
+  }
+});
+
 test("canvas:comment-badges / collab:comment-badges: comment counts per note and in total; markers stay out", async (t) => {
   const world = makeWorld();
   const call = await serve(t, world.registry, world.authenticate);

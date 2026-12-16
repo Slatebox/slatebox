@@ -20,6 +20,7 @@ import { KIND_CASES } from './mermaid-kind-cases.mjs'
 import { NOTE_STYLE } from '../web/app/imports/api/common/mermaid/plan.mjs'
 
 const { applyPlanToJSON } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/operations')
+const { DEFAULT_NOTE_STYLE } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/workshops/model')
 
 const note = (id, text, x, y) => ({
   options: { id, text, xPos: x, yPos: y, width: 180, height: 80, vectorPath: 'rectangle' },
@@ -274,6 +275,27 @@ test('import adds real notes and lines beside what a slate holds, and open canva
   const again = await call('/api/v1/slates/mermaid', { token, key: 'import-1', method: 'POST', body: { shareId: 'demo', mermaid: flow } })
   assert.equal(again.status, 200)
   assert.equal(world.demo.nodes.length, 6)
+})
+
+test('Add to this slate takes after a note made without a font (the engine default stack), never refused', async (t) => {
+  // A note made through the API or MCP has no font; the canvas draws and saves it with the engine's default stack.
+  assert.equal(DEFAULT_NOTE_STYLE.fontFamily, 'Arial, sans-serif')
+  world.demo.nodes.at(-1).options.fontFamily = DEFAULT_NOTE_STYLE.fontFamily
+  const call = await serve(t, world.build(), world.authenticate)
+  const { token } = await world.mint()
+  const preview = await call('/api/v1/slates/mermaid', { token, method: 'POST', body: { shareId: 'demo', mermaid: flow, mode: 'preview' } })
+  assert.equal(preview.status, 200, JSON.stringify(preview.body))
+  const saved = await call('/api/v1/slates/mermaid', { token, key: 'default-font', method: 'POST', body: { shareId: 'demo', mermaid: flow } })
+  assert.equal(saved.status, 201, JSON.stringify(saved.body))
+  const byId = Object.fromEntries(world.demo.nodes.map((n) => [n.options.id, n.options]))
+  // The new notes take the font the last note is drawn in, as the operations name it.
+  for (const id of ['s1', 's2', 's3']) assert.equal(byId[id].fontFamily, 'Arial', id)
+  assert.equal(byId.s1.backgroundColor, '#e2f0d9', 'still in the last note\'s colours')
+  // A font this instance does not offer is left out (the default), not a refusal.
+  world.demo.nodes.at(-1).options.fontFamily = 'Comic Papyrus, cursive'
+  const other = await call('/api/v1/slates/mermaid', { token, key: 'other-font', method: 'POST', body: { shareId: 'demo', mermaid: 'flowchart LR\n  t1["Next"]' } })
+  assert.equal(other.status, 201, JSON.stringify(other.body))
+  assert.equal(world.demo.nodes.find((n) => n.options.text === 'Next').options.fontFamily, 'Manrope')
 })
 
 test('a large import is saved once and replayed on open canvases in plans of at most 50 operations', async (t) => {

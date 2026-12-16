@@ -17,6 +17,7 @@ import { slateVisibility } from './methods/slate-role.mjs'
 import { summarizeWorkshop } from './workshop-operation-api.mjs'
 import { MAIN_BOARD, boardSummary, slateAsBoard, slateBoards } from '../imports/api/common/slate-boards.mjs'
 import { boardEmbed } from '../imports/api/common/slate-embed.mjs'
+import { readableFont } from '../imports/api/common/offered-font.mjs'
 
 const LIST = /^[^,]+(,[^,]+)*$/
 export const SELECTION_INPUT = {
@@ -133,9 +134,12 @@ export function createSlateReader({ listComments, findPresentation, appOrigin, e
     // the canvas draws them.
     const canvas = readCanvas(workshop ? slatePreview(slate) : slate, selection)
     const comments = await commentCounts(slate)
+    // A note made without a font holds the engine's default stack ('Arial, sans-serif'): it reads as the
+    // font it draws in, so an agent that copies what it read writes a font the operations take.
+    const fonts = canvas.nodes.map((node) => (typeof node.fontFamily === 'string' ? { ...node, fontFamily: readableFont(node.fontFamily) } : node))
     const nodes = wantComments
-      ? canvas.nodes.map((node) => ({ ...node, comments: comments.byNote.get(node.id) ?? { count: 0, unresolved: 0 } }))
-      : canvas.nodes
+      ? fonts.map((node) => ({ ...node, comments: comments.byNote.get(node.id) ?? { count: 0, unresolved: 0 } }))
+      : fonts
     const role = access.role ?? 'READ'
     const conversationAvailable = access.canEdit && (!slate.creative || Boolean(slate.nativeCanvasDrawing))
     const body = {
