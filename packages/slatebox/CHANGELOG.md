@@ -13,9 +13,15 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
 ### Highlights
 
 - Run `npx slatebox install-desktop` to install the desktop preview for your account. Open the app to choose Slatebox Cloud, a self-hosted server or a local Docker installation.
+
+### Added
+
+- **installer:** install Slatebox Desktop from verified source for the current user ([77f1cfcc](https://github.com/Slatebox/slatebox/commit/77f1cfcc0ba372da8fac135f4d91a0a59e869ee5))
 
 ## [0.7.18] - 2026-12-16
 
@@ -638,7 +644,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.18...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.0...HEAD
+[0.8.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.18...slatebox%400.8.0
 [0.7.18]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.17...slatebox%400.7.18
 [0.7.17]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.16...slatebox%400.7.17
 [0.7.16]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.15...slatebox%400.7.16
