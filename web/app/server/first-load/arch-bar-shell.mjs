@@ -28,12 +28,24 @@ const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('
 // (14 px, line-height 1.43, semibold); small contained and outlined buttons (13 px, weight 650, rounded 24) and a
 // small close button; 44 px targets on a touch phone (muiThemes.js PHONE_TAP).
 const ID = `#${ARCH_BAR_ID}`
+
+// The bar is shown once its face has come, never before (canvas hand-off CLS, 2026-12-16). Its words wrap to the
+// face's widths and the bar sits on the window's foot, so a bar laid out in a stand-in face grows or shrinks upward
+// when Manrope arrives: on PROD v2.51.0 one Lighthouse mobile run in 13 read CLS 0.029, the whole bar (264 px tall in the
+// stand-in, 212 in Manrope) moving 52 px at 0.7 s, on a link slow enough that the face came after the first paint.
+// The face is asked for from the <head> (canvas-shell.mjs canvasShellHead), so it is almost always there first; when it
+// is not, the bar keeps its place unseen (visibility, no layout shift) until it has come. One that fails, or has not
+// come in ARCH_BAR_FONT_WAIT_MS (the time a font-display:block face keeps its words unseen), shows in the system face
+// for good, so a face that comes later never moves it.
+export const ARCH_BAR_FONT = '600 14px sb-canvas-title'
+export const ARCH_BAR_FONT_WAIT_MS = 3000
 const STYLE = '<style>'
   + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;max-width:calc(100vw - 24px);box-sizing:border-box;`
   + 'display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 12px;border-radius:30px;background:#fffef8;color:#213d32;'
   + 'border:1px solid #d3d7c9;box-shadow:0 3px 3px -2px rgba(0,0,0,.2),0 3px 4px 0 rgba(0,0,0,.14),0 1px 8px 0 rgba(0,0,0,.12);'
   + 'font:14px/1.43 sb-canvas-title,Manrope,system-ui,sans-serif;text-align:left}'
   + `${ID}[hidden]{display:none}`
+  + `${ID}.sb-font-wait{visibility:hidden}${ID}.sb-font-plain{font-family:system-ui,sans-serif}`
   + `${ID} p{margin:0;font-weight:600}`
   + `${ID} a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:24px;font-size:13px;font-weight:650;line-height:1.75;text-decoration:none}`
   + `${ID} a[data-arch-make]{padding:4px 10px;background:#254b3b;color:#fff}`
@@ -48,10 +60,15 @@ const STYLE = '<style>'
   + '</style>'
 
 // Shown before the first paint for whom the app shows these words: top-level, not an embed, nobody signed in in this
-// browser (Meteor's login token). Dark mode as the app keeps it (the shell reads the same key).
+// browser (Meteor's login token). Dark mode as the app keeps it (the shell reads the same key). Unseen until its face
+// has come (ARCH_BAR_FONT above).
 const SCRIPT = `<script>(function(){try{var b=document.getElementById("${ARCH_BAR_ID}");if(!b)return;`
   + 'if(window.self!==window.top||/[?&]isEmbedded=true(&|$)/.test(location.search)||localStorage.getItem("Meteor.loginToken"))return;'
-  + 'if(localStorage.getItem("mui-mode")==="dark")b.classList.add("sb-dark");b.hidden=false}catch(e){}})()</script>'
+  + 'if(localStorage.getItem("mui-mode")==="dark")b.classList.add("sb-dark");b.hidden=false;'
+  + `var fs=document.fonts,F="${ARCH_BAR_FONT}";if(!fs||!fs.check||!fs.load||fs.check(F))return;`
+  + 'b.classList.add("sb-font-wait");var d=0,go=function(plain){if(d)return;d=1;if(plain)b.classList.add("sb-font-plain");b.classList.remove("sb-font-wait")};'
+  + `fs.load(F).then(function(l){go(!l||!l.length)},function(){go(1)});setTimeout(function(){go(1)},${ARCH_BAR_FONT_WAIT_MS})`
+  + '}catch(e){}})()</script>'
 
 // MUI's Close icon (@mui/icons-material/Close)
 const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>'

@@ -160,7 +160,7 @@ test('wiring: the slate\'s page carries the bar; the app keeps it and draws none
   assert.match(startup, /if \(archView && !archView\.indexable && \(\(pathType === 'canvas' && !shared\) \|\| pathType === 'present'\)\) \{\n\s+sink\.appendToHead\('<meta name="robots" content="noindex">'\)/)
   // every architecture slate gets the shell (its name, the plain one for an unnamed slate) and the bar after it
   assert.match(startup, /\|\| \(archView && plainShellTitle\(archView\.name\)\)\)/)
-  assert.match(startup, /sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board, settings: Meteor\.settings \}\) \+ \(archView \? archBarShellHtml\(\{ shareId: slateId, repo: archView\.repo \}\) : ''\)\)/)
+  assert.match(startup, /sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board, settings: Meteor\.settings, header \}\) \+ \(archView \? archBarShellHtml\(\{ shareId: slateId, repo: archView\.repo \}\) : ''\)\)/)
   assert.match(startup, /async function architectureViewOf\(shareId\) \{[\s\S]*?projectAccess\.slatePublicView\(slate\)[\s\S]*?return found \? \{ repo: found\.repo, indexable: Boolean\(found\.indexable\), name: slate\.options\?\.name \?\? '' \} : null/)
   const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
   assert.match(bar, /const \[server, setServer\] = useState\(\(\) => takeServerArchBar\(shareId\)\)/)

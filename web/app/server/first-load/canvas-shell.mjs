@@ -185,16 +185,41 @@ export function canvasShellTitle(slate, { openLink = false } = {}) {
   return plainShellTitle(slate.options.name)
 }
 
+/**
+ * What the app's header says of the slate once it has loaded it (CanvasToolbar.jsx): its own name as stored (the
+ * header shows 'Untitled slate' for none) and who may see it ('private', 'unlisted', 'public' or '', in the header's
+ * order). The shell carries it (canvasShellHtml `header`) so the header names the slate the same way from its first
+ * frame, instead of 'Untitled slate' until the slate has loaded and then the name and its line: on a phone that moved
+ * the header's name and Sign in at the hand-off (canvas hand-off CLS, 2026-12-16). Only for a page that shows the
+ * shell, whose name the header shows anyway to whoever opens it.
+ */
+export function shellHeaderOf(slate) {
+  const options = slate?.options
+  if (!options) return null
+  const visibility = ['private', 'unlisted', 'public'].find((kind) => options[`is${kind[0].toUpperCase()}${kind.slice(1)}`]) ?? ''
+  return { name: typeof options.name === 'string' ? options.name : '', visibility }
+}
+
 /** For the <head> of a page served with the shell: the name's face, asked for at once (the name waits for it). */
 export const canvasShellHead = () => `<link rel="preload" href="${CANVAS_SHELL_FONT}" as="font" type="font/woff2" crossorigin>`
+
+// The app's header's words for the slate (shellHeaderOf), with the slate's share id: read by the app
+// (imports/api/client/shell-header.mjs) until it has loaded the slate itself.
+function headerAttributes(header) {
+  if (!header || typeof header.share !== 'string' || !SLATE_ID.test(header.share)) return ''
+  const visibility = ['private', 'unlisted', 'public'].includes(header.visibility) ? header.visibility : ''
+  return ` data-share="${esc(header.share)}" data-name="${esc(typeof header.name === 'string' ? header.name : '')}" data-visibility="${visibility}"`
+}
 
 /**
  * The shell for a public slate's name (`title`, from slateShareText); '' without one. With `board` (canvasShellBoard, the
  * same public slate's first view) its notes are drawn where the engine will draw them; without, five empty outlines.
+ * With `header` ({ share, ...shellHeaderOf(slate) }) the app's header names the slate from its first frame.
  */
-export function canvasShellHtml(title, { board = null, settings = null } = {}) {
+export function canvasShellHtml(title, { board = null, settings = null, header = null } = {}) {
   const name = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
   if (!name) return ''
+  const data = headerAttributes(header)
   // the phone's view-mode box: hidden until the script finds a phone the app will show it on
   const lines = phoneNoticeLines(settings)
   const notice = lines.length ? `<div class="sb-canvas-notice" hidden>${lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div>` : ''
@@ -203,12 +228,12 @@ export function canvasShellHtml(title, { board = null, settings = null } = {}) {
   const drawn = canvasShellBoardHtml(board)
   if (drawn) {
     const background = board.background ? ` style="background:${esc(board.background)}"` : ''
-    return `${STYLE}${BOARD_STYLE}<main id="${CANVAS_SHELL_ID}" class="sb-canvas-board" aria-labelledby="sb-canvas-title"${background}>${drawn}`
+    return `${STYLE}${BOARD_STYLE}<main id="${CANVAS_SHELL_ID}" class="sb-canvas-board" aria-labelledby="sb-canvas-title"${data}${background}>${drawn}`
       + `<div class="sb-canvas-top">${kindLine}<h1 id="sb-canvas-title">${esc(name)}</h1></div>`
       + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p>${notice}</main>${SCRIPT}`
   }
   const notes = SHELL_NOTES.map(([x, y, w, h]) => `<i class="sb-canvas-note" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')
-  return `${STYLE}<main id="${CANVAS_SHELL_ID}" aria-labelledby="sb-canvas-title"><div aria-hidden="true">${notes}</div>`
+  return `${STYLE}<main id="${CANVAS_SHELL_ID}" aria-labelledby="sb-canvas-title"${data}><div aria-hidden="true">${notes}</div>`
     + `${kindLine}<h1 id="sb-canvas-title">${esc(name)}</h1>`
     + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p>${notice}</main>${SCRIPT}`
 }

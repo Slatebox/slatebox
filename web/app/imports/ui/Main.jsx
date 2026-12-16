@@ -6,6 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation } from './router'
 import { opensCanvasPage } from './common/canvas-frame.mjs'
+import { hasPrivacy, serverShellHeader } from '../api/client/shell-header.mjs'
 import { ThemeProvider } from '@mui/material/styles'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import CssBaseline from '@mui/material/CssBaseline'
@@ -164,6 +165,11 @@ export default function Main() {
   // canvas page's chunk has mounted (canvas-frame.mjs); its toolbar still waits for the page.
   const frameOnCanvas = canvasMounted || opensCanvasPage(location.pathname)
   const isOnPresentPage = location.pathname.includes('/present/')
+  // Until the slate has loaded and the page is drawn, the header names the slate as the server's shell does, so it does
+  // not change at the hand-off (shell-header.mjs).
+  const shellHeader = isOnCanvas ? serverShellHeader(location.pathname, { loaded: Boolean(slate) }) : null
+  const headerTitle = slateName || shellHeader?.name || ''
+  const headerPrivacy = shellHeader && !hasPrivacy(getSlatePrivacy) ? shellHeader.privacy : getSlatePrivacy
 
   const mdmq = useMediaQuery(sbTheme.breakpoints.up('md'))
 
@@ -520,7 +526,7 @@ export default function Main() {
             }),
         }}
       >
-        {isOnCanvas ? <CanvasToolbar slate={slate} user={loadedUser} title={slateName} privacy={getSlatePrivacy}
+        {isOnCanvas ? <CanvasToolbar slate={slate} user={loadedUser} title={headerTitle} privacy={headerPrivacy}
           manage={getCanManageSlate} busy={areAIRequestsOutstanding} huddle={getSlateHuddleType} onSettings={handleSettings} onOutput={handleOutput}
           onHistory={handleSnapshots} onShare={() => setOpenShareDialog(true)}
           onRename={setSlateName} navOpen={canvasNavOpen} onOpenNav={() => setCanvasNavOpen(true)} /> :
