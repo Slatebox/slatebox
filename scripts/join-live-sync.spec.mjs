@@ -4,7 +4,7 @@
 // before they joined, with a read token, and kept it: the relay took none of their edits. Now each new note
 // reaches the other screen live, both ways, with no reload: on a smart board at 1440, on a phone (Edit, then
 // Join to edit, with a note added straight away too), and, as a check that nothing else broke, on a plain slate's edit link, where a guest edits
-// without joining.
+// without joining; there a guest also drags a note and the owner sees it move.
 //
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:18741 SLATEBOX_CLEANUP_LOG=<file> npx playwright test join-live-sync.spec.mjs
 // Against test.slatebox.com, add ?probe=1 pages and the slatebox-probe user agent with SLATEBOX_PROBE=1.
@@ -170,5 +170,40 @@ test("a guest on a plain slate's edit link edits live both ways, with no join (1
   await expect(visitor.getByRole('button', { name: 'Join to edit' })).toHaveCount(0)
   await expect.poll(() => visitor.evaluate(() => window.slate.v2.collab?.getRole?.()), { timeout: 30000 }).toBe('write')
   await bothWaysLive(owner, visitor)
+  expect(errors).toEqual([])
+})
+
+// A second editor moves a note and the owner sees it move (2026-12-16 TEST collab walk: the visitor's drag of the
+// first note "moved nothing" 10/10). The drag worked; Add had drawn both screens' new notes over the first note, on
+// one spot, so the press took the note on top. Now Add puts a note beside one already in the middle (freeSpot.mjs),
+// and the note the visitor sees is the one their press takes.
+test("a guest on a plain slate's edit link drags a note and the owner sees it move (1440)", async ({ browser }) => {
+  const { owner, link } = await ownersSlate(browser, { board: false })
+  const [first] = await noteIds(owner)
+  const { visitor, errors } = await visitorOn(browser, link, desktop)
+  await visitor.waitForFunction(id => Boolean(window.slate.v2.nodes.one(id)), first, { timeout: 60000 })
+  await expect.poll(() => visitor.evaluate(() => window.slate.v2.collab?.getRole?.()), { timeout: 30000 }).toBe('write')
+  // Both add a note first, as people do: neither lands over the first note.
+  await bothWaysLive(owner, visitor)
+  await visitor.keyboard.press('Escape').catch(() => {})
+  const place = (page, id) => page.evaluate(id => { const n = window.slate.v2.nodes.one(id); return { x: n.options.x, y: n.options.y } }, id)
+  const box = await visitor.evaluate(id => { const r = window.slate.v2.nodes.one(id).svgGroup.node.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }, first)
+  const under = await visitor.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x, y)
+    return (window.slate.v2.nodes.allNodes || []).find(n => n.svgGroup?.node?.contains(el))?.options?.id ?? null
+  }, [box.x, box.y])
+  expect(under, 'the first note is the one under the pointer, not a new note drawn over it').toBe(first)
+  const before = await place(visitor, first)
+  await visitor.mouse.click(box.x, box.y)
+  await visitor.waitForTimeout(400)
+  await visitor.mouse.move(box.x, box.y)
+  await visitor.mouse.down()
+  await visitor.mouse.move(box.x + 70, box.y + 40, { steps: 8 })
+  await visitor.mouse.move(box.x + 140, box.y + 80, { steps: 8 })
+  await visitor.mouse.up()
+  const moved = await place(visitor, first)
+  expect(Math.hypot(moved.x - before.x, moved.y - before.y), "the visitor's drag moves the note on their screen").toBeGreaterThan(20)
+  await expect.poll(async () => { const o = await place(owner, first); return Math.abs(o.x - moved.x) < 1 && Math.abs(o.y - moved.y) < 1 },
+    { timeout: LIVE_MS, message: "the owner sees the note where the visitor dropped it" }).toBe(true)
   expect(errors).toEqual([])
 })

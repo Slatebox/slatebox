@@ -1,0 +1,63 @@
+// A note added from the dock goes in the middle of the view, or beside a note already there (freeSpot.mjs), and
+// lands where it was sent to collaborators. Pressing Add twice drew both notes on one spot: in the 2026-12-16
+// TEST collab walk the visitor "could not move" the first note 10/10, because the drag took the note on top of it.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { freeSpot, noteBoxes } from '../web/app/imports/ui/components/node/freeSpot.mjs'
+
+const view = { x: 0, y: 0, width: 1440, height: 900 }
+const center = { x: 720, y: 450 }
+const size = { width: 160, height: 68 }
+const overlaps = (a, b) => !(a.x >= b.x + b.width || a.x + a.width <= b.x || a.y >= b.y + b.height || a.y + a.height <= b.y)
+
+test('an empty middle: the new note is centred in the view', () => {
+  assert.deepEqual(freeSpot({ center, ...size, notes: [], view }), { x: 640, y: 416 })
+  // a note elsewhere does not move it
+  assert.deepEqual(freeSpot({ center, ...size, notes: [{ x: 0, y: 0, width: 100, height: 100 }], view }), { x: 640, y: 416 })
+})
+
+test('a note in the middle: the next one goes beside it, never over it', () => {
+  const first = { x: 640, y: 416, ...size }
+  const second = freeSpot({ center, ...size, notes: [first], view })
+  assert.deepEqual(second, { x: 640 + 160 + 20, y: 416 })
+  const notes = [first, { ...second, ...size }]
+  const third = freeSpot({ center, ...size, notes, view })
+  assert.deepEqual(third, { x: 640, y: 416 + 68 + 20 })
+  // Add pressed ten times: ten notes, none over another, all in view
+  const all = [first]
+  for (let i = 0; i < 9; i++) all.push({ ...freeSpot({ center, ...size, notes: all, view }), ...size })
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) assert.equal(overlaps(all[i], all[j]), false, `notes ${i} and ${j} overlap`)
+    assert.ok(all[i].x >= 0 && all[i].y >= 0 && all[i].x + 160 <= 1440 && all[i].y + 68 <= 900)
+  }
+})
+
+test('a note partly over the middle counts too', () => {
+  const at = freeSpot({ center, ...size, notes: [{ x: 700, y: 440, width: 40, height: 40 }], view })
+  assert.equal(overlaps({ ...at, ...size }, { x: 700, y: 440, width: 40, height: 40 }), false)
+})
+
+test('a frame the middle sits in is not in the way; no clear spot in view keeps the middle', () => {
+  assert.deepEqual(freeSpot({ center, ...size, notes: [{ x: 300, y: 200, width: 800, height: 500 }], view }), { x: 640, y: 416 })
+  const small = { x: 600, y: 400, width: 240, height: 100 }
+  const tight = { x: 580, y: 390, width: 280, height: 120 }
+  assert.deepEqual(freeSpot({ center, ...size, notes: [small], view: tight }), { x: 640, y: 416 })
+})
+
+test('noteBoxes reads the live place of each note', () => {
+  const slate = { nodes: { allNodes: [
+    { v2: { options: { x: 10, y: 20, width: 30, height: 40 } }, options: { xPos: 0, yPos: 0 } },
+    { options: { xPos: 5, yPos: 6, width: 7, height: 8 } },
+  ] } }
+  assert.deepEqual(noteBoxes(slate), [{ x: 10, y: 20, width: 30, height: 40 }, { x: 5, y: 6, width: 7, height: 8 }])
+  assert.deepEqual(noteBoxes(null), [])
+})
+
+test('addNote places the note by freeSpot and keeps it where collaborators were told it is', () => {
+  const src = readFileSync(new URL('../web/app/imports/ui/components/node/addNote.js', import.meta.url), 'utf8')
+  assert.match(src, /freeSpot\(\{ center, width: nodeOpts\.width, height: nodeOpts\.height, notes: noteBoxes\(slate\), view: visibleView\(slate\) \}\)/)
+  // the local note is not re-centred over the one already there after the collab package went out
+  assert.match(src, /if \(placed\) node\.position\(\{ x: nodeOpts\.xPos, y: nodeOpts\.yPos \}\)/)
+  assert.doesNotMatch(src.slice(src.indexOf('slate?.collab.send(pkg)')), /^\s*node\.position\('center'\)\s*$/m)
+})
