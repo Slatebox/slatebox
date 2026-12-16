@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.53.0] - 2026-12-16
+
 ### Highlights
 
 Add note now puts each new note in a free spot: the middle of the view when it is clear, otherwise the
@@ -39,6 +41,20 @@ reads "Opening Slatebox, no sign-up…" for them.
 
 The count of people opening someone else's shared slate now leaves out crawlers, headless browsers and our
 own page checks. Most of last week's count came from our own speed checks of one public slate.
+
+### Changed
+
+- **canvas:** read the shell's header words in the toolbar's own chunk, not in every page's first download ([2e0d7ec1](https://github.com/Slatebox/slatebox/commit/2e0d7ec12246978b9a31ea0bc065cd9a17aa094d))
+
+### Fixed
+
+- **slatebox:** install the signed 2.52.0 image ([43bfbf13](https://github.com/Slatebox/slatebox/commit/43bfbf13a912e0da7ab0e471a229496af11e014d))
+- **add-note:** a new note goes beside one already in the middle, never over it ([32227f01](https://github.com/Slatebox/slatebox/commit/32227f01cab3d8eb431e39a06f63a9fa91ea0f24))
+- **canvas:** the hand-off from a slate's server picture moves nothing (CLS 0.029 on a slow phone) ([b57c9767](https://github.com/Slatebox/slatebox/commit/b57c9767a1ec9363e945952b0bf8c5d3d96aafbf))
+- **canvas:** the server's picture is framed in the live canvas's box while the cookie notice is unanswered ([3902e5b8](https://github.com/Slatebox/slatebox/commit/3902e5b8faff09381f55c270252da1412b0546ca))
+- **growth:** opens of others' slates leave out crawlers, headless browsers and our probes ([6ee359ed](https://github.com/Slatebox/slatebox/commit/6ee359ed67c2196d12e3cb633910dba32d8230ab))
+- **start:** a Show HN or Product Hunt arrival is asked first; Where Slatebox fits is one click away ([cc93dbc9](https://github.com/Slatebox/slatebox/commit/cc93dbc925d5ba5166673f336b6e270caf54952e))
+- **start:** a Show HN or Product Hunt arrival sees the question at first paint, greeted by name ([2c43ad0c](https://github.com/Slatebox/slatebox/commit/2c43ad0cccd621be28ff2b261d831a71caaa58cb))
 
 ## [2.52.0] - 2026-12-16
 
@@ -4360,7 +4376,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.52.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.53.0...HEAD
+[2.53.0]: https://github.com/Slatebox/slatebox/compare/v2.52.0...v2.53.0
 [2.52.0]: https://github.com/Slatebox/slatebox/compare/v2.51.1...v2.52.0
 [2.51.1]: https://github.com/Slatebox/slatebox/compare/v2.51.0...v2.51.1
 [2.51.0]: https://github.com/Slatebox/slatebox/compare/v2.50.0...v2.51.0
