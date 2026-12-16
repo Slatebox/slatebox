@@ -25,16 +25,38 @@ test('text sizes are S, M, L and XL; any other size is Custom with its number', 
   assert.equal(sizePackage(9999), null)
 })
 
-test('four fonts by name, in their own lettering; another font shows as Other', () => {
+test('four fonts by name, in their own lettering; a font not offered shows as Other', () => {
   assert.deepEqual(FONTS.map(f => [f.key, f.name, f.family]), [
     ['clean', 'Clean', 'Manrope'], ['book', 'Book', 'Lora'], ['typewriter', 'Typewriter', 'Courier Prime'], ['handwritten', 'Handwritten', 'Caveat']])
   assert.deepEqual(fontChoice('Manrope'), { key: 'clean', name: 'Clean' })
   assert.deepEqual(fontChoice("'Lora', serif"), { key: 'book', name: 'Book' })
-  assert.deepEqual(fontChoice('Arial, sans-serif'), { key: 'other', name: 'Other: Arial' })
+  assert.deepEqual(fontChoice('Helvetica, Arial, sans-serif'), { key: 'other', name: 'Other: Helvetica' })
+  assert.deepEqual(fontChoice('Comic Papyrus'), { key: 'other', name: 'Other: Comic Papyrus' })
   assert.deepEqual(fontChoice(undefined), { key: 'clean', name: 'Clean' })
   assert.deepEqual(fontPackage('handwritten'), { type: 'onNodeTextChanged', data: { fontFamily: 'Caveat' } })
   assert.deepEqual(boldPackage(true), { type: 'onNodeTextChanged', data: { fontWeight: 'bold' } })
   assert.deepEqual(boldPackage(false), { type: 'onNodeTextChanged', data: { fontWeight: 'normal' } })
+})
+
+// A note made through the API or MCP holds the engine's default stack 'Arial, sans-serif', which the canvas draws in
+// Arial. The bar said "Other: Arial" (fontChoice had no Arial) though the operations offer Arial (offeredFont).
+test('a note in another offered font (the engine default Arial) shows that font, and picking it works', () => {
+  const { DEFAULT_NOTE_STYLE } = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/workshops/model')
+  assert.equal(DEFAULT_NOTE_STYLE.fontFamily, 'Arial, sans-serif')
+  assert.deepEqual(fontChoice(DEFAULT_NOTE_STYLE.fontFamily), { key: 'offered:Arial', name: 'Arial' })
+  assert.deepEqual(fontChoice('"roboto slab", serif'), { key: 'offered:Roboto Slab', name: 'Roboto Slab' })
+  // One of the four still reads by its bar name, whatever its stack.
+  assert.deepEqual(fontChoice("'Courier Prime', monospace"), { key: 'typewriter', name: 'Typewriter' })
+  // The More menu row names the font the canvas draws, never "Other".
+  const row = moreRows([note({ fontFamily: DEFAULT_NOTE_STYLE.fontFamily })], {}).find((r) => r.key === 'font')
+  assert.equal(row.value, 'Arial')
+  // Each offered font is its own choice: Arial and Roboto notes together read as mixed, two Arial notes do not.
+  assert.equal(selectionStyle([note({ fontFamily: 'Arial, sans-serif' }), note({ fontFamily: 'Roboto' })]).font.mixed, true)
+  assert.deepEqual(selectionStyle([note({ fontFamily: 'Arial, sans-serif' }), note({ fontFamily: 'Arial' })]).font, { value: 'offered:Arial', mixed: false })
+  // The panel's key for it sends that font; a made-up key sends nothing.
+  assert.deepEqual(fontPackage('offered:Arial'), { type: 'onNodeTextChanged', data: { fontFamily: 'Arial' } })
+  assert.equal(fontPackage('offered:Comic Papyrus'), null)
+  assert.equal(fontPackage('other'), null)
 })
 
 test('several notes: a shared value, or mixed', () => {

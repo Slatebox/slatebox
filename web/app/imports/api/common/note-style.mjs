@@ -2,6 +2,8 @@
 // Every change is an ordinary slate package; the canvas page sends it through updateNode or
 // updateLine (packageUp, collab.invoke, collab.send), so it is saved, shared and undoable as before.
 
+import { offeredFont } from './offered-font.mjs'
+
 // ── Text size ────────────────────────────────────────────────────────────────────────────────
 export const SIZES = [
   { key: 'S', size: 14, name: 'Small' },
@@ -47,17 +49,29 @@ export const FONTS = [
 
 const primaryFamily = (family) => String(family ?? '').split(',')[0].replace(/['"]/g, '').trim()
 
-/** Which font a note's family is, by its name in the bar; a family not offered shows as "Other: <name>". */
+/**
+ * Which font a note's family is, by its name in the bar. One of the four shows by its name (Clean ...).
+ * Any other font the operations offer (offeredFont, the engine's DEFAULT_FONTS) shows as the font the canvas
+ * draws: a note made through the API or MCP holds 'Arial, sans-serif' and reads "Arial", with its own key
+ * (offered:Arial) so a selection of Arial and Roboto notes reads as mixed. Anything else is "Other: <name>".
+ */
 export function fontChoice(family) {
   const primary = primaryFamily(family)
   if (!primary) return { key: 'clean', name: 'Clean' }
   const font = FONTS.find((f) => f.family.toLowerCase() === primary.toLowerCase())
-  return font ? { key: font.key, name: font.name } : { key: 'other', name: `Other: ${primary}` }
+  if (font) return { key: font.key, name: font.name }
+  const offered = offeredFont(family)
+  return offered ? { key: `offered:${offered}`, name: offered } : { key: 'other', name: `Other: ${primary}` }
+}
+
+/** The offered font a bar key names beyond the four (offered:Arial), else undefined. */
+export function offeredKeyFont(key) {
+  return typeof key === 'string' && key.startsWith('offered:') ? offeredFont(key.slice('offered:'.length)) : undefined
 }
 
 export function fontPackage(key) {
-  const font = FONTS.find((f) => f.key === key)
-  return font ? { type: 'onNodeTextChanged', data: { fontFamily: font.family } } : null
+  const family = FONTS.find((f) => f.key === key)?.family ?? offeredKeyFont(key)
+  return family ? { type: 'onNodeTextChanged', data: { fontFamily: family } } : null
 }
 
 export function boldPackage(on) {

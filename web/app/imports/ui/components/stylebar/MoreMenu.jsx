@@ -20,7 +20,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined'
 import InsertChartOutlinedIcon from '@mui/icons-material/InsertChartOutlined'
 import CONSTANTS from '../../../api/common/constants'
-import { FONTS, effectName } from '../../../api/common/note-style.mjs'
+import { FONTS, effectName, offeredKeyFont } from '../../../api/common/note-style.mjs'
 
 const ICONS = {
   border: BorderStyleIcon, alignment: FormatAlignCenterIcon, font: TextFieldsIcon, picture: ImageOutlinedIcon,
@@ -68,14 +68,20 @@ export function Back({ onBack, title }) {
   )
 }
 
-/** Font: four fonts in a 2x2 grid, each written in its own lettering, and Bold. */
+/**
+ * Font: four fonts in a 2x2 grid, each written in its own lettering, and Bold. A note in another offered font
+ * (Arial, from the API or MCP) shows that font first, checked, so the panel says what the canvas draws.
+ */
 export function FontPanel({ style, onFont, onBold }) {
   const current = style.font.mixed ? null : style.font.value
+  const offered = offeredKeyFont(current)
+  const fonts = offered ? [{ key: current, name: offered, family: offered }, ...FONTS] : FONTS
   return (
     <div>
       <div className="sb-fonts" role="radiogroup" aria-label="Font">
-        {FONTS.map((f) => (
+        {fonts.map((f) => (
           <button key={f.key} type="button" className="sb-font" role="radio" aria-checked={current === f.key}
+            style={f.key === current && offered ? { gridColumn: '1 / -1' } : undefined}
             data-autofocus={current === f.key ? '' : undefined} onClick={() => onFont(f.key)}>
             <span style={{ fontFamily: `'${f.family}'` }} aria-hidden>Aa</span>
             <span>{f.name}</span>
