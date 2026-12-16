@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.57.0] - 2026-12-16
+
+### Highlights
+
 - **Scale markers are a rounded card with a small caret.** Every axis or scale marker, your marker and the team's
   placed ones, on team slates, courses, phones, exports and Present, is now a rounded card with the value inside it and
   a small caret at the bottom. The caret points exactly where the old triangle's tip did, so placed values read the same.
@@ -27,6 +31,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Developer access, the /mcp and /mcp/apps pages and /llms.txt link
   [Claude's connector directory](https://claude.ai/directory?q=slatebox) first. Adding the address as a custom
   connector is still there for every tool. A self-hosted Slatebox keeps its own custom connector steps.
+
+### Added
+
+- **connect:** Claude steps lead with Claude's connector directory ([bf7aa62f](https://github.com/Slatebox/slatebox/commit/bf7aa62f890b48caabf7c9e3522c840f876bba64))
+
+### Fixed
+
+- **slatebox:** install the signed 2.56.0 image ([910d2caf](https://github.com/Slatebox/slatebox/commit/910d2cafef30a5df9e4c15fc6ec1fdf361f322bc))
+- **mcp:** a self-hosted /mcp/apps page no longer says it is behind Claude's directory listing ([5312cafc](https://github.com/Slatebox/slatebox/commit/5312cafc5ef513246e23c56851fb880f4ebbc50b))
 
 ## [2.56.0] - 2026-12-16
 
@@ -4494,7 +4507,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.56.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.57.0...HEAD
+[2.57.0]: https://github.com/Slatebox/slatebox/compare/v2.56.0...v2.57.0
 [2.56.0]: https://github.com/Slatebox/slatebox/compare/v2.55.0...v2.56.0
 [2.55.0]: https://github.com/Slatebox/slatebox/compare/v2.54.0...v2.55.0
 [2.54.0]: https://github.com/Slatebox/slatebox/compare/v2.53.1...v2.54.0
