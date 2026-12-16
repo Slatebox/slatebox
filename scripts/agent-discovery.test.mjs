@@ -116,3 +116,14 @@ test("/llms.txt names exactly the core typed tools the manifest lists by default
   assert.deepEqual(said.split(/, | and /), core);
   assert.doesNotMatch(text, /about ten|and others\)/);
 });
+
+// 2026-12-16: the Slatebox connector is published in Claude's connector directory. Slatebox Cloud's /llms.txt says so,
+// with the directory's address and the custom connector only for every tool; a self-hosted server is in no directory.
+test("/llms.txt on Slatebox Cloud adds Claude from the connector directory; a self-hosted server's does not", () => {
+  const cloud = llmsText("https://app.slatebox.com");
+  const line = cloud.split("\n").find((l) => l.startsWith("- Claude: "));
+  assert.equal(line, "- Claude: add the Slatebox connector from Claude's connector directory (Settings, then Connectors): https://claude.ai/directory?q=slatebox. It connects to https://app.slatebox.com/mcp/apps, the slate tools; for every tool, add https://app.slatebox.com/mcp as a custom connector instead.");
+  assert.doesNotMatch(cloud, /in review|not (yet )?listed|isn.t listed/i);
+  const own = llmsText("https://slatebox.example.org");
+  assert.doesNotMatch(own, /^- Claude: |connector directory/m);
+});

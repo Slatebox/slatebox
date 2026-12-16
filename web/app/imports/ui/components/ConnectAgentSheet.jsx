@@ -66,6 +66,11 @@ export default function ConnectAgentSheet() {
                 : (
                   <>
                     <Typography variant="body2" sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>{step.text}</Typography>
+                    {step.link && (
+                      <Button variant="outlined" href={step.link.href} target="_blank" rel="noopener noreferrer" data-connect-agent-directory="" sx={{ minHeight: 44, mt: 0.75 }}>
+                        {step.link.label}
+                      </Button>
+                    )}
                     {step.copy && <CopyRow value={step.copy} label={step.label} />}
                   </>
                 )}

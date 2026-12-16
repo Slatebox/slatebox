@@ -63,6 +63,12 @@ test('the answer names this install\'s address, the Claude Code line, the Cursor
   assert.ok(own.includes('claude mcp add --transport http slatebox https://slate.example.com/mcp'))
   assert.doesNotMatch(own, /app\.slatebox\.com/)
   assert.equal(agentConnectReply('not a url'), cloud)
+  // Claude (2026-12-16): Slatebox Cloud's connector is in Claude's connector directory, so its Claude line finds it there
+  // first, with Add custom connector only for every tool; a self-hosted Slatebox's Claude line is the custom connector.
+  const claudeLine = (reply) => reply.split('\n').find((line) => line.startsWith('Claude: '))
+  assert.equal(claudeLine(cloud), 'Claude: Settings › Connectors, find Slatebox in the connector directory and choose Connect. For every tool, choose Add custom connector with https://app.slatebox.com/mcp instead.')
+  assert.equal(claudeLine(own), 'Claude: Settings › Connectors › Add custom connector, then https://slate.example.com/mcp')
+  assert.doesNotMatch(cloud, /in review|not (yet )?listed|isn.t listed/i)
   // copy rules: agent, not AI; no internal words
   assert.doesNotMatch(cloud, /\bAI\b|workshop data|colour|organis/i)
 })
