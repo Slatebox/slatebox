@@ -20,11 +20,21 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.53.1] - 2026-12-16
+
 ### Highlights
 
 A new note now lands in the same free spot for every collaborator. In 2.53.0 the note went beside the others
 only on the screen where Add was pressed; everyone else got it on top of the last note, so their drag picked up
 the new note and the one underneath looked stuck. On TEST that happened in 10 of 10 two-screen runs.
+
+### Changed
+
+- **start:** the start page's welcome words live in its own chunk, not in every page's first download ([7cf7c67f](https://github.com/Slatebox/slatebox/commit/7cf7c67fd750b4dcd35eb67b3f3fbfafc5d09ef2))
+
+### Fixed
+
+- **add-note:** a new note copies the last note's look, never its place, so collaborators get the free spot too ([b10c92a2](https://github.com/Slatebox/slatebox/commit/b10c92a27c76af70ce646eb7724c1f9ac4cc3a38))
 
 ## [2.53.0] - 2026-12-16
 
@@ -4382,7 +4392,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.53.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.53.1...HEAD
+[2.53.1]: https://github.com/Slatebox/slatebox/compare/v2.53.0...v2.53.1
 [2.53.0]: https://github.com/Slatebox/slatebox/compare/v2.52.0...v2.53.0
 [2.52.0]: https://github.com/Slatebox/slatebox/compare/v2.51.1...v2.52.0
 [2.51.1]: https://github.com/Slatebox/slatebox/compare/v2.51.0...v2.51.1
