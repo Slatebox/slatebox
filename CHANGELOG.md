@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+The app's first download is about 40 KB smaller (compressed, about 8% of what a browser fetches before the
+first page). The browser now takes only the ten parts of React Router the app uses instead of the whole
+library. Links, Back and Forward, redirects, deep links and the sign-in redirect work as before, and the
+size check that guards the first download is now tighter, so it cannot quietly grow back.
+
+Lines between notes whose shape was saved by an older version of Slatebox now end in the same place in
+every picture of a slate: the server's first paint, exports and Present match the canvas, where they
+used to stop at the note's box instead of its outline.
+
+The first drag on a just-selected note's resize or rotate handle always resizes or turns it. On a busy
+page that first drag could do nothing.
+
 ## [2.51.1] - 2026-12-16
 
 ### Fixed
