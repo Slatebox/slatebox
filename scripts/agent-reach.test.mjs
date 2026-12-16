@@ -386,7 +386,7 @@ test('the sign-in challenge: an initialize without a token counts challenges (ap
   assert.deepEqual(summary.clients, [])
 
   const exec = JSON.parse(readFileSync(new URL('../web/app/server/actions/generated/exec-tool.json', import.meta.url), 'utf8'))
-  const seen = async (profile, authenticated, body) => {
+  const seen = async (profile, authenticated, body, headers = {}) => {
     const events = []
     const spy = { challenge: async (e) => events.push(['challenge', e]), connection: async (e) => events.push(['connection', e]), call: async () => {}, first: async () => {}, outcome: async () => {} }
     class Server { setRequestHandler() {} async connect() {} async close() {} }
@@ -399,7 +399,7 @@ test('the sign-in challenge: an initialize without a token counts challenges (ap
       usage: spy,
     })
     const r = { headers: {}, statusCode: 0, setHeader: (k, v) => { r.headers[k] = v }, status: (c) => { r.statusCode = c; return r }, json: (b) => { r.body = b; return r }, on: () => {}, writeHead: () => {} }
-    await handle({ method: 'POST', headers: {}, body }, r)
+    await handle({ method: 'POST', headers, body }, r)
     return { status: r.statusCode, events }
   }
   const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'Anthropic/ClaudeAI', version: '1.0.0' } } }
@@ -407,6 +407,9 @@ test('the sign-in challenge: an initialize without a token counts challenges (ap
   assert.deepEqual(await seen('full', false, init), { status: 401, events: [['challenge', { surface: 'mcp', client: 'Anthropic/ClaudeAI' }]] })
   // a 401 for anything but initialize (a token that lapsed mid-session) is no new attempt
   assert.deepEqual(await seen('directory', false, { jsonrpc: '2.0', id: 2, method: 'tools/list' }), { status: 401, events: [] })
+  // a connected host back with a lapsed token (access tokens last an hour, then it refreshes) is no new attempt either
+  const lapsed = await seen('directory', false, init, { authorization: 'Bearer sb_lapsed' })
+  assert.deepEqual(lapsed, { status: 401, events: [] })
   // signed in: a connection, never a challenge
   assert.deepEqual((await seen('directory', true, init)).events, [['connection', { surface: 'mcp', client: 'Anthropic/ClaudeAI 1.0.0', apps: true }]])
 })

@@ -408,8 +408,10 @@ export function createMcpHandler({
     const metadataUrl = resourceMetadata && !directory ? resourceMetadata + listingQuery(new URL(req.originalUrl || req.url, 'http://mcp.invalid').search) : resourceMetadata
     if (!principal) {
       const presented = Boolean(req.headers.authorization)
-      // the step before a connection (a directory's discovery probe, or a person not yet signed in): counted by host family
-      if (usage?.challenge && isInitialize(req.body)) await usage.challenge({ surface: 'mcp', client: reportedClientInfo(req.body)?.name ?? null, ...(directory && { apps: true }) })
+      // the step before a connection (a directory's discovery probe, or a person not yet signed in): counted by host family.
+      // Only with no token at all: an access token lasts an hour, so a connected host coming back with a lapsed one (then
+      // refreshing) is a returning person, not a new attempt.
+      if (!presented && usage?.challenge && isInitialize(req.body)) await usage.challenge({ surface: 'mcp', client: reportedClientInfo(req.body)?.name ?? null, ...(directory && { apps: true }) })
       const challenge = [
         'Bearer realm="Slatebox"',
         ...(presented ? ['error="invalid_token"', 'error_description="The token is not valid for this endpoint."'] : []),
