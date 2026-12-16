@@ -79,6 +79,12 @@ test('What agents can do names only tools the MCP server serves, and the directo
     assert.ok(typed.has(name), name + ' is a typed tool in the action contract')
     assert.ok(directory.has(name), name + ' is served on /mcp/apps, as the section says')
   }
+  // add_comment posts under the signed-in person's name (comments.mjs createdByUserName), never as the agent
+  const comment = contract.actions.find((a) => a.tool?.name === 'add_comment')
+  assert.match(comment.tool.description, /under the person's name/)
+  const commentRow = table.find((line) => line.startsWith('| `add_comment` |'))
+  assert.match(commentRow, /under your name/, 'the add_comment row says the comment carries your name')
+  assert.doesNotMatch(commentRow, /agent's name|as the agent/, 'the add_comment row never says the comment is the agent\'s')
   assert.ok(named.includes('exec'), 'exec is the way to everything else')
   assert.ok(!directory.has('exec'), 'the directory connector lists all but exec, as the section says')
   assert.match(section('## What agents can do'), /Claude's directory connector lists all of these but `exec`/)
