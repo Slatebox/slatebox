@@ -14,6 +14,7 @@ import {
   COPIED_ASK_MS, COPIED_FRESH_MS, SAVE_AFTER_COPY_MOMENT, VIEWER_COPIED_PREFIX, copiedCounts, freshCopy, viewerCopiedKey,
   LEAVE_FRESH_MS, LEAVE_LOOKED_MS, LEFT_HIDDEN_MS, createLeaveWatch, leaveAskedKey, SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_ON_LEAVE_MOMENT, TITLE_MAX, cardSlateName, leaveCounts, leavingByTop, saveCardWords,
   RETURN_ASK_MS, RETURN_ASKED_PREFIX, RETURN_GAP_MS, SAVE_ON_RETURN_MOMENT, madeAt, madeEarlier, returnAskedKey, returnCounts,
+  RETURN_VISIT_KEY, visitStart,
 } from '../web/app/imports/api/common/guest-save.mjs'
 import { COPY, OWN_KEY_COPY, route } from '../web/app/server/metering/policy.mjs'
 import { draftingRefusal } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
@@ -711,8 +712,36 @@ test('the page asks on coming back: the stored slate\'s creation time reaches th
   assert.match(canvas, /if \(slate\.current\.createdAt\) exportSlate\.createdAt = slate\.current\.createdAt/)
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
   // the rule is asked with the slate's creation time, its notes and the day it last asked, and asked again on its timers
-  assert.match(nudge, /const returned = loaded && guest && thisSlate && returnCounts\(\{\s*createdAt: slate\.createdAt, openedAt: opened\.current\.at, now, notes, today: today\(\), askedDay: read\(returnAskedKey\(shareId\)\)/)
-  assert.match(nudge, /madeEarlier\(\{ createdAt: slate\.createdAt, openedAt: opened\.current\.at \}\) \? \[EDIT_SETTLE_MS, RETURN_ASK_MS\]/)
+  assert.match(nudge, /const returned = loaded && guest && thisSlate && returnCounts\(\{\s*createdAt: slate\.createdAt, openedAt: opened\.current\.at, visitAt: visitAt\(\), now, notes, today: today\(\), askedDay: read\(returnAskedKey\(shareId\)\)/)
+  assert.match(nudge, /madeEarlier\(\{ createdAt: slate\.createdAt, openedAt: opened\.current\.at, visitAt: visitAt\(\) \}\) \? \[EDIT_SETTLE_MS, RETURN_ASK_MS\]/)
+  // the visit is kept for the tab's session from the page loading, and refreshed as the page goes (a reload stays in it)
+  assert.match(nudge, /const \{ at, keep \} = visitStart\(session\.read\(RETURN_VISIT_KEY\)\)\n\s*session\.write\(RETURN_VISIT_KEY, keep\)/)
+  assert.match(nudge, /\nvisitAt\(\)\nif \(typeof window !== 'undefined'\) window\.addEventListener\('pagehide', visitAt\)/)
   assert.match(nudge, /\n    returned,\n  \} : null/)
   assert.match(nudge, /if \(reason === 'return'\) write\(returnAskedKey\(shareId\), today\(\)\)/)
+})
+
+// Review (2026-12-16): "Welcome back" only to a guest who left. A slate made earlier in this visit, reopened after a reload
+// (a new app version reloads open pages) 30 minutes on, is not coming back.
+test('the return rule counts from the visit\'s start: a reload is the same visit, a browser reopened later is a new one', () => {
+  const start = 1_000_000_000_000
+  assert.equal(RETURN_VISIT_KEY, 'slatebox:guest-save-return:visit')
+  // a new visit starts now
+  assert.deepEqual(visitStart(null, start), { at: start, keep: `${start}:${start}` })
+  assert.deepEqual(visitStart('junk', start), { at: start, keep: `${start}:${start}` })
+  // seen a minute ago (a reload, or another slate in the same tab): the same visit, however long it has run
+  const later = start + 2 * RETURN_GAP_MS
+  assert.deepEqual(visitStart(`${start}:${later - 60_000}`, later), { at: start, keep: `${start}:${later}` })
+  // unseen RETURN_GAP_MS or more (a restored tab, a browser reopened next day): a new visit
+  assert.deepEqual(visitStart(`${start}:${later - RETURN_GAP_MS}`, later), { at: later, keep: `${later}:${later}` })
+  // a clock that went back never makes a visit older than now
+  assert.equal(visitStart(`${start}:${start + 5000}`, start).at, start)
+  // made 40 minutes before it opened but in this visit: not coming back; made before the visit started: coming back
+  const opened = start + 60 * 60 * 1000
+  const made = opened - 40 * 60 * 1000
+  assert.equal(madeEarlier({ createdAt: made, openedAt: opened, visitAt: start }), false)
+  assert.equal(madeEarlier({ createdAt: made, openedAt: opened, visitAt: made + RETURN_GAP_MS }), true)
+  const base = { createdAt: made, openedAt: opened, notes: 3, today: '2026-12-16', now: opened + RETURN_ASK_MS }
+  assert.equal(returnCounts({ ...base, visitAt: start }), false)
+  assert.equal(returnCounts({ ...base, visitAt: opened }), true)
 })
