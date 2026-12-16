@@ -26,7 +26,7 @@ test('the README leads with the agent promise before anything else', () => {
 test('the top badges show stars, npm and the license, each from a file in the repository', () => {
   const top = readme.slice(0, readme.indexOf('hero.gif'))
   for (const [alt, href, file] of [
-    ['GitHub stars', 'https://github.com/Slatebox/slatebox/stargazers', '.github/badges/stars.svg'],
+    ['GitHub stars', 'https://github.com/Slatebox/slatebox', '.github/badges/stars.svg'],
     ['npm: slatebox-mcp', 'https://www.npmjs.com/package/slatebox-mcp', '.github/badges/npm-slatebox-mcp.svg'],
     ['License: MIT', 'LICENSE', '.github/badges/license.svg'],
   ]) {
