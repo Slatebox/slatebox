@@ -15,6 +15,7 @@ import {
   LEAVE_FRESH_MS, LEAVE_LOOKED_MS, LEFT_HIDDEN_MS, createLeaveWatch, leaveAskedKey, SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_ON_LEAVE_MOMENT, TITLE_MAX, cardSlateName, leaveCounts, leavingByTop, saveCardWords,
   RETURN_ASK_MS, RETURN_ASKED_PREFIX, RETURN_GAP_MS, SAVE_ON_RETURN_MOMENT, madeAt, madeEarlier, returnAskedKey, returnCounts,
   RETURN_VISIT_KEY, visitStart,
+  SAVE_MORE_KEY, googleEnd, moreSave, passkeyEnd, readMoreSave,
 } from '../web/app/imports/api/common/guest-save.mjs'
 import { COPY, OWN_KEY_COPY, route } from '../web/app/server/metering/policy.mjs'
 import { draftingRefusal } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
@@ -260,7 +261,7 @@ test('the nudge after a Keep: both conversations mark it, the nudge asks with th
   assert.match(nudge, /reportPrompt\(counted, 'shown'\)/)
   // clicked: the moment that showed it, with the offer chosen (google, passkey, sign-up for More ways)
   assert.match(nudge, /const clicked = \(offer\) => \{ if \(moment\) reportPrompt\(moment, 'clicked', offer\) \}/)
-  assert.match(nudge, /const moreWays = \(\) => \{ clicked\('sign-up'\); outcome\('more'\); done\(\); saveYourWork\(\) \}/)
+  assert.match(nudge, /const moreWays = \(\) => \{ clicked\('sign-up'\); outcome\('more'\); session\.write\(SAVE_MORE_KEY, moreSave\(Date\.now\(\), card\.screen\)\); done\(\); saveYourWork\(\) \}/)
   assert.match(nudge, /saveCardWords\(\{ reason: card\.reason, name: slate\?\.options\?\.name, phone, allowance: card\.allowance, notes \}\)/)
   assert.match(nudge, /data-guest-save-nudge=\{afterKeep \? 'kept' : ''\}/)
   // Not now folds it into the small Save button; it never blocks (no dialog, no backdrop)
@@ -452,13 +453,15 @@ test('one-click save: a save started from the card is kept for the tab and count
   assert.deepEqual([...ONE_CLICK_OFFERS], ['google', 'passkey'])
   const at = 5_000_000
   const kept = pendingSave('save-after-edit', 'google', at)
-  assert.deepEqual(readPendingSave(kept, at + 1000), { moment: 'save-after-edit', offer: 'google' })
+  // the card's screen rides along (save-card-converts: the save's end is counted beside its card), wide when not said
+  assert.deepEqual(readPendingSave(kept, at + 1000), { moment: 'save-after-edit', offer: 'google', screen: 'wide' })
+  assert.deepEqual(readPendingSave(pendingSave('save-after-keep', 'passkey', at, 'phone'), at), { moment: 'save-after-keep', offer: 'passkey', screen: 'phone' })
   assert.equal(readPendingSave(kept, at + SAVE_PENDING_MS + 1), null, 'stale')
   assert.equal(readPendingSave(kept, at - 1), null)
   assert.equal(readPendingSave(pendingSave('save-nudge', 'sign-up', at), at), null, 'the dialog converts by the server')
   for (const junk of [null, '', '{', '{"offer":"google","at":5}', JSON.stringify({ moment: '', offer: 'google', at })]) assert.equal(readPendingSave(junk, at), null, String(junk))
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
-  assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'google', Date\.now\(\)\)\)\n\s*\/\/[^\n]*\n\s*startSocialSignIn\(google, \{\n\s*next: `\$\{pathname\}\$\{search \|\| ''\}`, phone: phoneView,\n\s*\/\/[^\n]*\n\s*onError: \(\) => session\.remove\(SAVE_PENDING_KEY\),\n\s*\}\)/)
+  assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'google', Date\.now\(\), card\.screen\)\)\n\s*\/\/[^\n]*\n\s*startSocialSignIn\(google, \{\n\s*next: `\$\{pathname\}\$\{search \|\| ''\}`, phone: phoneView,\n(\s*\/\/[^\n]*\n)+\s*onError: \(err\) => \{\n\s*session\.remove\(SAVE_PENDING_KEY\)\n/)
   // a Google popup closed or refused leaves no pending save behind (a later save by other means is not the card's)
   const social = read('web/app/imports/api/client/social-signin.js')
   assert.match(social, /export function startSocialSignIn\(provider, \{ next = '\/', phone = false, onError = null \} = \{\}\)/)
@@ -469,12 +472,12 @@ test('one-click save: a save started from the card is kept for the tab and count
   assert.match(nudge, /\|\| registration\?\.registrationOpen === true/)
   assert.match(nudge, /const fold = \(\) => \{ outcome\('later'\); lastShown\.current = Date\.now\(\); setFolded\(card\); setCard\(null\); cardNow\.current = null \}/)
   assert.match(nudge, /const done = \(\) => \{ lastShown\.current = Date\.now\(\); setCard\(null\); cardNow\.current = null \}/)
-  assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'passkey', Date\.now\(\)\)\)/)
+  assert.match(nudge, /SAVE_PENDING_KEY, pendingSave\(moment, 'passkey', Date\.now\(\), card\.screen\)\)/)
   assert.match(nudge, /const sent = await saveAccountWithPasskey\(\{ email: address \}\)/)
   // a failed passkey save is not counted
   assert.match(nudge, /\} catch \(err\) \{\n\s*session\.remove\(SAVE_PENDING_KEY\)/)
   // the saved account says it ended, once
-  assert.match(nudge, /if \(!user\?\.id \|\| !user\.member\) return\n\s*const pending = readPendingSave\(session\.read\(SAVE_PENDING_KEY\), Date\.now\(\)\)\n\s*session\.remove\(SAVE_PENDING_KEY\)\n\s*if \(pending\) reportSaveConverted\(pending\.moment, pending\.offer\)/)
+  assert.match(nudge, /if \(!user\?\.id \|\| !user\.member\) return\n\s*const pending = readPendingSave\(session\.read\(SAVE_PENDING_KEY\), Date\.now\(\)\)\n\s*session\.remove\(SAVE_PENDING_KEY\)\n\s*if \(pending\) \{\n\s*reportSaveConverted\(pending\.moment, pending\.offer\)/)
   const report = read('web/app/imports/ui/components/billing/report-prompt.js')
   assert.match(report, /export function reportSaveConverted\(moment, offer, retryMs = 5000\)/)
   assert.match(report, /Meteor\.callAsync\('growth\.prompt', \{ moment, stage: 'converted', offer \}\)/)
@@ -744,4 +747,43 @@ test('the return rule counts from the visit\'s start: a reload is the same visit
   const base = { createdAt: made, openedAt: opened, notes: 3, today: '2026-12-16', now: opened + RETURN_ASK_MS }
   assert.equal(returnCounts({ ...base, visitAt: start }), false)
   assert.equal(returnCounts({ ...base, visitAt: opened }), true)
+})
+
+// save-card-converts (2026-12-16): PROD, 7 days: one Continue with Google pressed from the card (after a Keep), no account
+// came of it, and nothing said where it stopped. Each way to save from the card now says how it ended (growth.mjs
+// save-card-method): a Google window closed or failed, a passkey's email given then its prompt closed or failed, the Save
+// your work dialog closed still a guest, or the account saved (done, said by the saved account).
+test('save card: how each way to save from it ended is counted (emailed, closed, failed, done)', () => {
+  // a Google sign-in that ended without an account: closed (the window closed: Meteor's LoginCancelledError) or failed
+  assert.equal(googleEnd({ errorType: 'Accounts.LoginCancelledError', message: 'No matching login attempt found' }), 'closed')
+  assert.equal(googleEnd({ message: 'No matching login attempt found' }), 'closed')
+  assert.equal(googleEnd({ error: 403, reason: 'Single sign-on is required for this address.' }), 'failed')
+  assert.equal(googleEnd({ message: 'Popup blocked' }), 'failed')
+  assert.equal(googleEnd(undefined), 'failed')
+  // the device's passkey prompt: dismissed or timed out is closed; anything else (an address with an account) failed
+  assert.equal(passkeyEnd({ name: 'NotAllowedError' }), 'closed')
+  assert.equal(passkeyEnd({ name: 'AbortError' }), 'closed')
+  assert.equal(passkeyEnd({ code: 'ERROR_CEREMONY_ABORTED' }), 'closed')
+  assert.equal(passkeyEnd({ error: 'exists', reason: 'There is already an account for that address.' }), 'failed')
+  assert.equal(passkeyEnd({ name: 'InvalidStateError' }), 'failed')
+  // More ways kept for the tab until the dialog closes; stale after SAVE_PENDING_MS
+  assert.equal(SAVE_MORE_KEY, 'slatebox:guest-save-nudge:more')
+  const at = 7_000_000
+  assert.deepEqual(readMoreSave(moreSave(at, 'phone'), at + 1), { screen: 'phone' })
+  assert.deepEqual(readMoreSave(moreSave(at), at), { screen: 'wide' })
+  assert.equal(readMoreSave(moreSave(at), at + SAVE_PENDING_MS + 1), null)
+  assert.equal(readMoreSave(moreSave(at), at - 1), null)
+  for (const junk of [null, '', '{', '{"screen":"phone"}']) assert.equal(readMoreSave(junk, at), null, String(junk))
+
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  // Google: the window closed or failed is counted with its end
+  assert.match(nudge, /onError: \(err\) => \{\n\s*session\.remove\(SAVE_PENDING_KEY\)\n\s*reportSaveMethod\(saveCardMethodKind\('google', googleEnd\(err\), card\.screen\)\)/)
+  // a passkey: the email given (the prompt asked for) before the device's prompt, then its end when it did not save
+  assert.match(nudge, /setWaitingKey\(true\)\n\s*reportSaveMethod\(saveCardMethodKind\('passkey', 'emailed', card\.screen\)\)\n\s*if \(moment\) session\.write\(SAVE_PENDING_KEY, pendingSave\(moment, 'passkey', Date\.now\(\), card\.screen\)\)/)
+  assert.match(nudge, /\} catch \(err\) \{\n\s*session\.remove\(SAVE_PENDING_KEY\)\n\s*reportSaveMethod\(saveCardMethodKind\('passkey', passkeyEnd\(err\), card\.screen\)\)/)
+  // a one-click save that ended: converted and done, by the saved account
+  assert.match(nudge, /if \(pending\) \{\n\s*reportSaveConverted\(pending\.moment, pending\.offer\)\n\s*reportSaveMethod\(saveCardMethodKind\(pending\.offer, 'done', pending\.screen\)\)/)
+  // More ways: kept as the dialog opens, then done (a member by then) or closed (still a guest) once it closes
+  assert.match(nudge, /const moreWays = \(\) => \{ clicked\('sign-up'\); outcome\('more'\); session\.write\(SAVE_MORE_KEY, moreSave\(Date\.now\(\), card\.screen\)\); done\(\); saveYourWork\(\) \}/)
+  assert.match(nudge, /if \(dialogOpen\) return\n\s*const more = readMoreSave\(session\.read\(SAVE_MORE_KEY\), Date\.now\(\)\)\n\s*if \(!more \|\| !user\?\.id\) return\n[\s\S]*?if \(!user\.member && !user\.guest\) return\n\s*session\.remove\(SAVE_MORE_KEY\)\n\s*reportSaveMethod\(saveCardMethodKind\('more', user\.member \? 'done' : 'closed', more\.screen\)\)/)
 })

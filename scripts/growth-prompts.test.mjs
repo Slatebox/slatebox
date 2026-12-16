@@ -10,6 +10,7 @@ import {
   CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_OFFERS, PROMPT_STEPS, SIDE_STEPS, promptKind, promptStep, readPromptKind,
   PROMPT_MOMENT_LABELS, PROMPT_OFFER_LABELS, SAVE_MOMENTS, pageConverts,
   SAVE_CARD_OUTCOMES, SAVE_CARD_STEPS, SAVE_CARD_STEP_LABELS, STEPS, readSaveCardKind, saveCardOutcomeKind, saveCardShownKind,
+  SAVE_CARD_METHODS, SAVE_CARD_METHOD_ENDS, saveCardMethodDone, saveCardMethodKind,
 } from '../web/app/imports/api/common/growth.mjs'
 import { createDailyOnce, createGrowthFunnel, growthSummary, promptMark } from '../web/app/server/growth/funnel-core.mjs'
 import { NEXT_STEP_LABELS, NEXT_STEP_PATHS, OFFER_PARAM, agentLimitOffers, isAgentLimitRefusal, nextStepLinks, offerFromQuery, offerOfPayAction } from '../web/app/imports/api/billing/next-step.mjs'
@@ -562,7 +563,7 @@ test('one-click save: the page reports a Google or passkey save from the nudge c
 // (why, phone or wide, how long the slate was open) and outcome (later, ignored, left, reopened, the button chosen) are
 // side steps beside the funnel, a known kind only, once per account per step and kind.
 test('save card side steps: known kinds only, once per account per kind, beside the funnel', async () => {
-  assert.deepEqual([...SAVE_CARD_STEPS], ['save-card-shown', 'save-card-outcome'])
+  assert.deepEqual([...SAVE_CARD_STEPS], ['save-card-shown', 'save-card-outcome', 'save-card-method'])
   for (const step of SAVE_CARD_STEPS) {
     assert.ok(SIDE_STEPS.includes(step), step)
     assert.ok(!STEPS.includes(step), step)
@@ -602,8 +603,45 @@ test('save card side steps: known kinds only, once per account per kind, beside 
 
   // the server's door: guests only, a known kind only; the page's report says no ids, no names, no slate content
   const server = read('web/app/server/growth/meteor.js')
-  assert.match(server, /async \[CONSTANTS\.methods\.growth\.saveCard\]\(input\) \{[\s\S]*?readSaveCardKind\(step, input\.kind\)[\s\S]*?isAnonymous !== true\) return false/)
+  assert.match(server, /async \[CONSTANTS\.methods\.growth\.saveCard\]\(input\) \{[\s\S]*?readSaveCardKind\(step, input\.kind\)[\s\S]*?user\?\.isAnonymous !== false : user\?\.isAnonymous !== true\) return false/)
   assert.match(server, /name: CONSTANTS\.methods\.growth\.saveCard, connectionId/)
   const page = read('web/app/imports/ui/components/billing/report-prompt.js')
   assert.match(page, /export function reportSaveCard\(step, kind\) \{[\s\S]*?counting\(\)[\s\S]*?'growth\.saveCard', \{ step, kind \}/)
+})
+
+// save-card-converts (2026-12-16): PROD, 7 days: 14 cards seen, one Continue with Google pressed after a Keep, no account,
+// and nothing said where it stopped. How each way to save from the card ended is its own side step: '<method>-<end>-<screen>'.
+test('save-card-method: how a way to save from the card ended, a known kind only; a done only from the saved account', async () => {
+  assert.deepEqual([...SAVE_CARD_METHODS], ['google', 'passkey', 'more'])
+  assert.deepEqual([...SAVE_CARD_METHOD_ENDS], ['emailed', 'closed', 'failed', 'done'])
+  assert.equal(saveCardMethodKind('google', 'closed', 'wide'), 'google-closed-wide')
+  assert.equal(saveCardMethodKind('google', 'failed', 'phone'), 'google-failed-phone')
+  assert.equal(saveCardMethodKind('passkey', 'emailed', 'wide'), 'passkey-emailed-wide')
+  assert.equal(saveCardMethodKind('more', 'done', 'phone'), 'more-done-phone')
+  assert.equal(saveCardMethodKind('google', 'emailed', 'wide'), null, 'only a passkey asks for an email on the card')
+  assert.equal(saveCardMethodKind('github', 'done', 'wide'), null)
+  assert.equal(saveCardMethodKind('google', 'clicked', 'wide'), null)
+  assert.equal(saveCardMethodKind('google', 'done', 'tablet'), null)
+  for (const kind of ['google-closed-wide', 'passkey-emailed-phone', 'more-closed-wide', 'passkey-done-wide']) assert.equal(readSaveCardKind('save-card-method', kind), kind)
+  for (const kind of ['google-emailed-wide', 'google-closed', 'google-closed-wide-x', 'kept-google-wide', 42]) assert.equal(readSaveCardKind('save-card-method', kind), null, String(kind))
+  assert.equal(readSaveCardKind('save-card-outcome', 'google-closed-wide'), null, 'a method end is not a card outcome')
+  assert.equal(saveCardMethodDone('google-done-wide'), true)
+  assert.equal(saveCardMethodDone('google-closed-wide'), false)
+  assert.ok(SAVE_CARD_STEP_LABELS['save-card-method'])
+
+  const { funnel, count } = setup({ accounts: { g1: guest() } })
+  await funnel.visit({ userId: 'g1', input: { source: 'hn', first: true } })
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-method', kind: 'google-closed-wide' }), true)
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-method', kind: 'google-closed-wide' }), false, 'once')
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-method', kind: 'passkey-emailed-wide' }), true)
+  assert.equal(await funnel.step({ userId: 'g1', step: 'save-card-method', kind: 'google-emailed-wide' }), false)
+  assert.equal(count('save-card-method', 'google-closed-wide'), 1)
+  assert.equal(count('save-card-method', 'passkey-emailed-wide'), 1)
+
+  // the server's door: a method's done from a member only (the saved account), every other kind from a guest only
+  const server = read('web/app/server/growth/meteor.js')
+  assert.match(server, /method: 'save-card-method' \}\[input\.step\]/)
+  assert.match(server, /const done = step === 'save-card-method' && saveCardMethodDone\(input\.kind\)\n\s*if \(done \? user\?\.isAnonymous !== false : user\?\.isAnonymous !== true\) return false/)
+  const page = read('web/app/imports/ui/components/billing/report-prompt.js')
+  assert.match(page, /export function reportSaveMethod\(kind, retryMs = 5000\) \{[\s\S]*?counting\(\)[\s\S]*?'growth\.saveCard', \{ step: 'method', kind \}/)
 })

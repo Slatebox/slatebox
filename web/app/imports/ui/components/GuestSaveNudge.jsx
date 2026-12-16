@@ -13,9 +13,9 @@ import SaveOutlined from '@mui/icons-material/SaveOutlined'
 import { conversationMinimised, conversationOpen, currentSlate, globalMessage, registrationDetails } from '../jotai/atoms'
 import { isMember } from '../../api/common/account-kind.mjs'
 import CONSTANTS from '../../api/common/constants'
-import { saveCardOutcomeKind, saveCardShownKind } from '../../api/common/growth.mjs'
+import { saveCardMethodKind, saveCardOutcomeKind, saveCardShownKind } from '../../api/common/growth.mjs'
 import { useSaveYourWork } from './AccountMenu'
-import { reportPrompt, reportSaveCard, reportSaveConverted } from './billing/report-prompt'
+import { reportPrompt, reportSaveCard, reportSaveConverted, reportSaveMethod } from './billing/report-prompt'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import { startSocialSignIn } from '../../api/client/social-signin'
@@ -31,6 +31,7 @@ import {
   LEAVE_FRESH_MS, createLeaveWatch, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
   copiedCounts, freshCopy, pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount, viewerCopiedKey,
   RETURN_ASK_MS, RETURN_VISIT_KEY, madeEarlier, returnAskedKey, returnCounts, visitStart,
+  SAVE_MORE_KEY, googleEnd, moreSave, passkeyEnd, readMoreSave,
 } from '../../api/common/guest-save.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -217,8 +218,24 @@ export default function GuestSaveNudge() {
     if (!user?.id || !user.member) return
     const pending = readPendingSave(session.read(SAVE_PENDING_KEY), Date.now())
     session.remove(SAVE_PENDING_KEY)
-    if (pending) reportSaveConverted(pending.moment, pending.offer)
+    if (pending) {
+      reportSaveConverted(pending.moment, pending.offer)
+      reportSaveMethod(saveCardMethodKind(pending.offer, 'done', pending.screen))
+    }
   }, [user?.id, user?.member])
+
+  // More ways from the card: the Save your work dialog closed. Done when the account is a member by then (it saved in
+  // place, or signed in another way from the dialog), closed when still a guest. Once per opening.
+  const dialogOpen = registration?.registrationOpen === true
+  useEffect(() => {
+    if (dialogOpen) return
+    const more = readMoreSave(session.read(SAVE_MORE_KEY), Date.now())
+    if (!more || !user?.id) return
+    // a guest flag not here yet says nothing either way (account-kind.mjs): asked again when it arrives
+    if (!user.member && !user.guest) return
+    session.remove(SAVE_MORE_KEY)
+    reportSaveMethod(saveCardMethodKind('more', user.member ? 'done' : 'closed', more.screen))
+  }, [dialogOpen, user?.id, user?.member, user?.guest])
 
   useEffect(() => {
     const again = () => tick(n => n + 1)
@@ -427,12 +444,16 @@ export default function GuestSaveNudge() {
   const clicked = (offer) => { if (moment) reportPrompt(moment, 'clicked', offer) }
   const continueWithGoogle = () => {
     clicked('google'); outcome('google')
-    if (moment) session.write(SAVE_PENDING_KEY, pendingSave(moment, 'google', Date.now()))
+    if (moment) session.write(SAVE_PENDING_KEY, pendingSave(moment, 'google', Date.now(), card.screen))
     // back to this slate once signed in; the guest's slates come along (social-signin.js)
     startSocialSignIn(google, {
       next: `${pathname}${search || ''}`, phone: phoneView,
-      // the popup closed or refused: no save from the card is under way (a later save by other means is not the card's)
-      onError: () => session.remove(SAVE_PENDING_KEY),
+      // the popup closed or refused: no save from the card is under way (a later save by other means is not the card's),
+      // and how it ended is counted (closed or failed)
+      onError: (err) => {
+        session.remove(SAVE_PENDING_KEY)
+        reportSaveMethod(saveCardMethodKind('google', googleEnd(err), card.screen))
+      },
     })
   }
   const askPasskey = () => { clicked('passkey'); outcome('passkey'); setError(''); setAsking(true) }
@@ -452,7 +473,8 @@ export default function GuestSaveNudge() {
     const address = email.trim()
     if (!looksLikeEmail(address)) { setEmailBad(true); return }
     setEmailBad(false); setError(''); setWaitingKey(true)
-    if (moment) session.write(SAVE_PENDING_KEY, pendingSave(moment, 'passkey', Date.now()))
+    reportSaveMethod(saveCardMethodKind('passkey', 'emailed', card.screen))
+    if (moment) session.write(SAVE_PENDING_KEY, pendingSave(moment, 'passkey', Date.now(), card.screen))
     try {
       // the guest's own account is saved in place, with a passkey made on this device: its slates stay
       const sent = await saveAccountWithPasskey({ email: address })
@@ -464,13 +486,14 @@ export default function GuestSaveNudge() {
       })
     } catch (err) {
       session.remove(SAVE_PENDING_KEY)
+      reportSaveMethod(saveCardMethodKind('passkey', passkeyEnd(err), card.screen))
       const text = browserErrorText(err)
       if (text) setError(text)
     } finally {
       setWaitingKey(false)
     }
   }
-  const moreWays = () => { clicked('sign-up'); outcome('more'); done(); saveYourWork() }
+  const moreWays = () => { clicked('sign-up'); outcome('more'); session.write(SAVE_MORE_KEY, moreSave(Date.now(), card.screen)); done(); saveYourWork() }
   const big = { textTransform: 'none', fontWeight: 600, minHeight: phone ? 44 : 36, justifyContent: 'center' }
   const touch = () => { touched.current = true }
 

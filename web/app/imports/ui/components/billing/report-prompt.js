@@ -55,6 +55,23 @@ export function reportSaveCard(step, kind) {
 }
 
 /**
+ * How a way to save from the guest save card ended (growth.saveCard step 'method', growth.mjs saveCardMethodKind). A done
+ * is said by the saved account, whose people row may be a moment behind a brand-new account (a Google sign-in), so a done
+ * not counted is asked once more a few seconds later (counted once per account either way).
+ */
+export function reportSaveMethod(kind, retryMs = 5000) {
+  try {
+    if (!counting() || !Meteor.userId() || !kind) return
+    const ask = () => Meteor.callAsync('growth.saveCard', { step: 'method', kind })
+    ask().then((counted) => {
+      if (counted !== true && kind.split('-')[1] === 'done') setTimeout(() => { ask().catch(() => {}) }, retryMs)
+    }, () => {})
+  } catch {
+    /* never in the way */
+  }
+}
+
+/**
  * The pay funnel (pay-funnel.mjs): a Pro or Business pane shown, with where it was opened, or closed without paying, with
  * how far the person got (before-account, before-card, after-card, after-error). Only that, never the card, the amount or an address.
  */
