@@ -451,11 +451,21 @@ export const togetherKind = (kind) => (typeof kind === 'string' && TOGETHER_KIND
 // with the card up), reopened (the small Save button pressed), google, passkey or more (a button chosen). Dot-free (each
 // names the account's once-only mark): once per account per step and kind. Reported by the page (growth.saveCard),
 // guests only. No ids, no names, no slate content.
-export const SAVE_CARD_STEPS = Object.freeze(['save-card-shown', 'save-card-outcome'])
+// save-card-method, kind '<method>-<end>-<screen>' (save-card-converts, 2026-12-16): how a way to save picked on the card
+// ended, so a read can tell which step loses people. PROD, 7 days to 2026-12-16: 14 cards seen, one Continue with Google
+// pressed (after a Keep, 3.5 s after the card showed), and no account came of it; nothing said whether the Google window
+// was closed, refused or never opened. Methods (SAVE_CARD_METHODS): google, passkey, more (the Save your work dialog).
+// Ends (SAVE_CARD_METHOD_ENDS): emailed (a passkey's email given, the device's prompt asked for), closed (the Google window
+// or the device's prompt dismissed, the dialog closed still a guest), failed (an error said: a window blocked, a refusal,
+// an address with an account already), done (the account saved: said by the saved account).
+export const SAVE_CARD_STEPS = Object.freeze(['save-card-shown', 'save-card-outcome', 'save-card-method'])
 export const SAVE_CARD_STEP_LABELS = Object.freeze({
   'save-card-shown': 'Saw the save card (why, screen, time open)',
   'save-card-outcome': 'What became of the save card',
+  'save-card-method': 'How a way to save from the card ended',
 })
+export const SAVE_CARD_METHODS = Object.freeze(['google', 'passkey', 'more'])
+export const SAVE_CARD_METHOD_ENDS = Object.freeze(['emailed', 'closed', 'failed', 'done'])
 export const SAVE_CARD_REASONS = Object.freeze(['kept', 'share', 'leave', 'edit', 'notes', 'copy', 'return'])
 export const SAVE_CARD_SCREENS = Object.freeze(['phone', 'wide'])
 export const SAVE_CARD_OUTCOMES = Object.freeze(['later', 'ignored', 'left', 'reopened', 'google', 'passkey', 'more'])
@@ -471,6 +481,13 @@ export function saveCardShownKind(reason, screen, openedMs) {
 export function saveCardOutcomeKind(reason, outcome, screen) {
   return SAVE_CARD_REASONS.includes(reason) && SAVE_CARD_OUTCOMES.includes(outcome) && SAVE_CARD_SCREENS.includes(screen) ? `${reason}-${outcome}-${screen}` : null
 }
+/** The kind of save-card-method: '<method>-<end>-<screen>', or null for an unknown name (emailed: a passkey's only). */
+export function saveCardMethodKind(method, end, screen) {
+  if (!SAVE_CARD_METHODS.includes(method) || !SAVE_CARD_METHOD_ENDS.includes(end) || !SAVE_CARD_SCREENS.includes(screen)) return null
+  return end === 'emailed' && method !== 'passkey' ? null : `${method}-${end}-${screen}`
+}
+/** Whether a save-card-method kind is a save that ended (said by the saved account, a member by then). */
+export const saveCardMethodDone = (kind) => typeof kind === 'string' && kind.split('-')[1] === 'done'
 /** A save-card step's kind as kept: one these functions make, else null. */
 export function readSaveCardKind(step, kind) {
   if (typeof kind !== 'string') return null
@@ -480,6 +497,7 @@ export function readSaveCardKind(step, kind) {
     return SAVE_CARD_REASONS.includes(reason) && SAVE_CARD_SCREENS.includes(screen) && SAVE_CARD_OPEN.some(([name]) => name === open.join('-')) ? kind : null
   }
   if (step === 'save-card-outcome') return parts.length === 3 && saveCardOutcomeKind(...parts) === kind ? kind : null
+  if (step === 'save-card-method') return parts.length === 3 && saveCardMethodKind(...parts) === kind ? kind : null
   return null
 }
 

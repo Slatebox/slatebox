@@ -11,7 +11,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
 import { activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
-import { SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, joinerStepKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
+import { SAVE_CARD_STEPS, readSaveCardKind, saveCardMethodDone, VIEWER_ANONYMOUS_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, joinerStepKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -268,14 +268,16 @@ Meteor.methods({
     if (!reason) return false
     return growth.step({ userId: this.userId, step: 'teammate-shown', kind: reason })
   },
-  // The guest save card (save-v2, growth.mjs SAVE_CARD_STEPS): { step: 'shown' | 'outcome', kind }, a known kind only.
-  // A guest's own report (a member has saved); once per account per step and kind (funnel-core).
+  // The guest save card (save-v2, growth.mjs SAVE_CARD_STEPS): { step: 'shown' | 'outcome' | 'method', kind }, a known
+  // kind only. A guest's own report (a member has saved), except a method's done, which only the saved account can say
+  // (saveCardMethodDone: a member, never a guest); once per account per step and kind (funnel-core).
   async [CONSTANTS.methods.growth.saveCard](input) {
     if (!on() || !this.userId || !input || typeof input !== 'object') return false
-    const step = { shown: 'save-card-shown', outcome: 'save-card-outcome' }[input.step]
+    const step = { shown: 'save-card-shown', outcome: 'save-card-outcome', method: 'save-card-method' }[input.step]
     if (!SAVE_CARD_STEPS.includes(step) || !readSaveCardKind(step, input.kind)) return false
     const user = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { isAnonymous: 1 } })
-    if (user?.isAnonymous !== true) return false
+    const done = step === 'save-card-method' && saveCardMethodDone(input.kind)
+    if (done ? user?.isAnonymous !== false : user?.isAnonymous !== true) return false
     return growth.step({ userId: this.userId, step, kind: input.kind })
   },
   // A library item's page opened ({ step: 'open', kind }) or a copy made from it ({ step: 'copy', kind }), kind

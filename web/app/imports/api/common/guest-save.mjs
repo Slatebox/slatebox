@@ -375,18 +375,47 @@ export const SAVE_CARD_IGNORE_MS = 45 * 1000
  */
 export const SAVE_PENDING_KEY = 'slatebox:guest-save-nudge:pending'
 export const SAVE_PENDING_MS = 30 * 60 * 1000
-export const pendingSave = (moment, offer, at = 0) => JSON.stringify({ moment, offer, at })
-/** A kept pending save read back ({ moment, offer }), or null: unknown, stale or not one the card makes. */
+// screen: the card's screen ('phone' or 'wide'), so the save's end is counted beside the card it came from (save-card-method)
+export const pendingSave = (moment, offer, at = 0, screen = 'wide') => JSON.stringify({ moment, offer, at, screen })
+/** A kept pending save read back ({ moment, offer, screen }), or null: unknown, stale or not one the card makes. */
 export function readPendingSave(value, now = 0) {
   try {
     const parsed = typeof value === 'string' ? JSON.parse(value) : null
     if (!parsed || !ONE_CLICK_OFFERS.includes(parsed.offer) || typeof parsed.moment !== 'string' || !parsed.moment) return null
     if (!(parsed.at > 0) || now - parsed.at > SAVE_PENDING_MS || now < parsed.at) return null
-    return { moment: parsed.moment, offer: parsed.offer }
+    return { moment: parsed.moment, offer: parsed.offer, screen: parsed.screen === 'phone' ? 'phone' : 'wide' }
   } catch {
     return null
   }
 }
+
+// ---- how a way to save from the card ended (save-card-converts, 2026-12-16) -----------------------------------------
+// PROD, 7 days to 2026-12-16: the card was seen 14 times (save-card-shown); one guest pressed Continue with Google 3.5 s
+// after it showed (after a Keep) and no account came of it, and nothing said where it stopped. Each way now says how it
+// ended (growth.mjs save-card-method): emailed, closed, failed or done.
+/**
+ * More ways (the Save your work dialog) opened from the card, kept for this tab (session storage) until the dialog closes:
+ * done when the account is a member by then, closed when it is still a guest. Stale after SAVE_PENDING_MS.
+ */
+export const SAVE_MORE_KEY = 'slatebox:guest-save-nudge:more'
+export const moreSave = (at = 0, screen = 'wide') => JSON.stringify({ at, screen })
+/** A kept More ways read back ({ screen }), or null: unknown or stale. */
+export function readMoreSave(value, now = 0) {
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : null
+    if (!parsed || !(parsed.at > 0) || now - parsed.at > SAVE_PENDING_MS || now < parsed.at) return null
+    return { screen: parsed.screen === 'phone' ? 'phone' : 'wide' }
+  } catch {
+    return null
+  }
+}
+/** How a sign-in with Google ended without an account: 'closed' (the window closed or cancelled) or 'failed'. */
+export const googleEnd = (error) => {
+  const said = String((typeof error?.reason === 'string' && error.reason) || error?.message || '')
+  return error?.errorType === 'Accounts.LoginCancelledError' || /No matching login attempt found|cancel|closed/i.test(said) ? 'closed' : 'failed'
+}
+/** How the device's passkey prompt ended without an account: 'closed' (dismissed, timed out, aborted) or 'failed'. */
+export const passkeyEnd = (error) => (['AbortError', 'NotAllowedError'].includes(error?.name) || error?.code === 'ERROR_CEREMONY_ABORTED' ? 'closed' : 'failed')
 
 // Counted in the growth funnel as prompt moments (growth.mjs PROMPT_MOMENTS): shown, clicked (sign-up), converted. Before
 // tick 41 only the nudge after a Keep was counted, so whether any other guest ever saw it could not be told.

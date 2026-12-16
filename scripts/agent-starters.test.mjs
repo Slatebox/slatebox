@@ -286,8 +286,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     'library-open', 'library-copy',
     // a slate a second person joined live, once per slate (growth tick 69, together-signal.test.mjs)
     'together',
-    // the guest save card's context and outcome (save-v2, 2026-12-10, growth-prompts.test.mjs)
-    'save-card-shown', 'save-card-outcome',
+    // the guest save card's context and outcome (save-v2, 2026-12-10, growth-prompts.test.mjs), and how a way to save
+    // from it ended (save-card-converts, 2026-12-16)
+    'save-card-shown', 'save-card-outcome', 'save-card-method',
     // the owner's worked-together card shown, Add to my team, Start a project (team-from-slate.test.mjs)
     'together-card-shown', 'together-card-added', 'together-card-project',
     // a slate of their own with 3 or more notes, changed after it was made, once per account (adoption-metrics.test.mjs)
