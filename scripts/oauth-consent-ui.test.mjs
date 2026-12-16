@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { loginDestination, rememberLoginReturn, recalledLoginReturn } from "../web/app/imports/api/common/login-return.mjs";
+import { missingAccessText } from "../web/app/imports/api/common/token-permissions.mjs";
 
 const read = (path) => readFile(new URL(`../web/app/${path}`, import.meta.url), "utf8");
 const consent = await read("imports/ui/pages/OAuthConsent.jsx");
@@ -11,6 +12,7 @@ const developer = await read("imports/ui/components/profile/DeveloperAccess.jsx"
 const routes = await read("client/main.jsx");
 const login = await read("imports/ui/pages/Login.jsx");
 const loginLink = await read("imports/ui/pages/LoginLink.jsx");
+const oauthMethods = await read("server/oauth/meteor.js");
 
 test("the consent page uses the account layout and names the app, where it returns, and each permission", () => {
   assert.match(consent, /from '\.\.\/common\/AccountLayout'/);
@@ -115,4 +117,41 @@ test("adding photos has its own permission, in plain words, with the location pr
     label: "Add photos to slates I can edit",
     explain: "Take a photo or pick one from your phone and add it to a slate as a picture note. It cannot change, move or delete anything else. The photo's location data is removed before it's saved.",
   });
+});
+
+// PROD 2026-12-16: outside connections made before slates:share became a default could not invite. Profile → Developer
+// names each one and offers Update access, which opens the same consent page; nothing changes until the person allows.
+test("Connected apps names an app missing a default permission, with one Update access button to the consent page", () => {
+  assert.equal(missingAccessText("Claude", ["slates:share"]), "Claude can't invite people to your slates yet. Update its access to allow it.");
+  assert.equal(missingAccessText("Cursor", ["slates:write", "slates:share"]), "Cursor can't edit your slates or invite people to your slates yet. Update its access to allow it.");
+  assert.match(developer, /Meteor\.callAsync\(CONSTANTS\.methods\.oauth\.needsAccess\)/);
+  assert.match(developer, /apps\.filter\(\(token\) => needs\[token\._id\]\?\.length\)/);
+  assert.match(developer, />\s*Update access\s*</);
+  assert.match(developer, /onClick=\{\(\) => updateAccess\(token\._id\)\}/);
+  // The button only starts the consent: it goes to the page the server names, never changes scopes itself.
+  assert.match(developer, /CONSTANTS\.methods\.oauth\.updateAccess, \{ connectionId/);
+  assert.match(developer, /window\.location\.assign\(consentPath\)/);
+  assert.doesNotMatch(developer, /apiTokens\.update|grantedScopes/);
+});
+
+test("the link a refusal hands the agent (?update=&allow=) goes to the consent page once, and Allow comes back to a plain note", () => {
+  assert.match(developer, /query\.get\('update'\)/);
+  assert.match(developer, /query\.get\('allow'\)/);
+  // the address loses the link before leaving, so Back from the consent page does not start it again
+  assert.match(developer, /setQuery\(\{ tab: 'developer' \}, \{ replace: true \}\)\n\s+updateAccess\(updateId, allowScope \? \[allowScope\] : undefined\)/);
+  assert.match(developer, /query\.get\('updated'\)/);
+  assert.match(developer, /Access updated\. Ask your agent to try again\./);
+});
+
+test("the consent page asks an already-connected app's person only for the new permissions, listing what it has", () => {
+  assert.match(consent, /\} else if \(request\.update\) \{/);
+  assert.match(consent, /Let \$\{request\.client\.name\} do more\?/);
+  assert.match(consent, /request\.held\.includes\(scope\)/);
+  assert.match(consent, /It can already/);
+  assert.match(consent, />\s*Not now\s*</);
+  // the update branch comes before the first-time branches, so an update is never shown as a new connection
+  assert.ok(consent.indexOf("} else if (request.update) {") < consent.indexOf("} else if (request.client.verified) {"));
+  // the server shows an update request only to the person who started it
+  assert.match(oauthMethods, /oauth\.describeRequest\(requestId, \{ userId: this\.userId \}\)/);
+  assert.match(oauthMethods, /CONSTANTS\.methods\.oauth\.needsAccess, CONSTANTS\.methods\.oauth\.updateAccess\]\.forEach/);
 });

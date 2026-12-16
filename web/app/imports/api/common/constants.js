@@ -344,6 +344,9 @@ const CONSTANTS = {
     oauth: {
       describe: 'oauth.describe',
       decide: 'oauth.decide',
+      // Profile → Developer: connected apps missing a default permission, and starting the consent that adds one
+      needsAccess: 'oauth.needsAccess',
+      updateAccess: 'oauth.updateAccess',
       // /device: device-code sign-in for the slatebox command (server/oauth/device.mjs)
       deviceDescribe: 'oauth.deviceDescribe',
       deviceDecide: 'oauth.deviceDecide',
