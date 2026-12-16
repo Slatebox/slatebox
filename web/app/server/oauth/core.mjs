@@ -581,7 +581,14 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     if (!row) throw consentError('not_connected', 'That app is not connected to your account. Connect it again from the app.')
     const addable = addableTo(row)
     const asked = Array.isArray(scopes) && scopes.length ? addable.filter((scope) => scopes.includes(scope)) : addable.filter((scope) => DEFAULT_SCOPES.includes(scope))
-    if (!asked.length) throw consentError('nothing_to_add', `${row.name} already has that access.`)
+    if (!asked.length) {
+      // Asked by name for a permission it lacks that Slatebox does not add here (not a slate permission, or past
+      // what /mcp/apps takes): say so, never that it already has it.
+      const held = heldBy(row)
+      if (Array.isArray(scopes) && scopes.some((scope) => !held.includes(scope)))
+        throw consentError('not_offered', `${row.name} can't be given that permission here.`)
+      throw consentError('nothing_to_add', `${row.name} already has that access.`)
+    }
     const id = random(16).toString('hex')
     await requests.insertAsync({
       _id: id,

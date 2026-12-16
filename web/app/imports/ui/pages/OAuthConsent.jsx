@@ -98,7 +98,7 @@ export default function OAuthConsent() {
       <>
         <AccountSection title={`Let ${request.client.name} do more?`}>
           <Typography>
-            You connected it before. Tick what else it may do, as you. You can disconnect it at any time in Profile → Developer.
+            You connected it before. Choose what else it may do, as you. You can disconnect it at any time in Profile → Developer.
           </Typography>
           {held.length > 0 && (
             <AccountNote>

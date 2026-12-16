@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { isStudentAccount } from '../../api/common/classroom.mjs'
+import { updateAccessLoginPath } from '../../api/common/login-return.mjs'
 import { Link as RouterLink, useSearchParams } from '../router'
 import { Accounts } from 'meteor/accounts-base'
 import { useSetAtom } from 'jotai'
@@ -229,8 +230,19 @@ export default function Profile() {
 
   const user = Meteor.user()
   if (user?.isAnonymous) {
+    // An agent's update-access link opened signed out (a fresh visit starts a guest): sign in, then back to it.
+    const updateLogin = updateAccessLoginPath(searchParams)
     return (
       <AppPage title="Save your work to access your profile on any device.">
+        {updateLogin && (
+          <Alert
+            severity="info"
+            data-update-access-sign-in=""
+            action={<Button color="inherit" size="small" component={RouterLink} to={updateLogin}>Sign in</Button>}
+          >
+            {"Sign in to update your agent's access to Slatebox."}
+          </Alert>
+        )}
         <AccountActions>
           <Button
             color="primary"
