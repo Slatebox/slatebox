@@ -88,6 +88,7 @@ import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
 import AgentStarters from '../components/AgentStarters'
 import { markGuestEdit } from '../components/GuestSaveNudge'
+import { madeAt } from '../../api/common/guest-save.mjs'
 import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
@@ -658,6 +659,7 @@ export default function Canvas() {
     if (slate.current.workshopTitled) exportSlate.workshopTitled = true
     if (slate.current.firstRun) exportSlate.firstRun = slate.current.firstRun
     if (slate.current.madeByAgent) exportSlate.madeByAgent = slate.current.madeByAgent
+    if (slate.current.createdAt) exportSlate.createdAt = slate.current.createdAt
     setSlate(exportSlate)
   }
 
@@ -1186,6 +1188,8 @@ export default function Canvas() {
     // A slate an outside agent made for this person (agent-made.mjs): its name, for "Made by <agent> for you"
     const agentMade = agentMadeFor(sBase, Meteor.userId())
     slate.current.madeByAgent = agentMade
+    // When the stored slate was made (ms; 0 for a new one): the guest save card asks a guest back on an earlier visit's slate
+    slate.current.createdAt = isNew ? 0 : madeAt(sBase.created)
     slate.current.workshopTitled = workshopNamesSlate(sBase)
     setFactsHere(slateCarriesFacts(sBase))
     setNativeBoard({...sBase, routeKey:id, boardIds:slateBoards(sBase).map(board=>board.id), canConverse:Boolean(Meteor.userId() && !asEmbed && !sBase.options?.isEmbedded &&
