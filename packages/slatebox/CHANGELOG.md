@@ -13,6 +13,9 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.52.0 (`ghcr.io/slatebox/slatebox@sha256:965f0b4d…`, built and signed by GitHub from the
+  v2.52.0 tag), in place of 2.51.0. Its settings and commands are the same.
+
 ## [0.7.13] - 2026-12-16
 
 ### Highlights
