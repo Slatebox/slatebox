@@ -10,7 +10,7 @@
 //   the save touched;
 // - refuses a writer that names the revision it read (expectedRevision) only when a note or
 //   setting it changes was changed after that revision (scoped conflict). Saves that add notes,
-//   or change notes nobody else touched, go through;
+//   or change notes nobody else touched, go through, built on the slate as stored (a rebase);
 // - builds the search fields from what it stores;
 // - appends one row to the event log (with the board's card moves, when it moved any: the move
 //   log, workshop-move-log.mjs).
@@ -24,12 +24,12 @@ import { SEARCH_FIELDS, searchDescription, searchFieldsOf, searchName, searchTex
 import { moveAnnotation } from './workshop-move-log.mjs'
 import { releasedUploadKeys } from './common/upload-removal.mjs'
 
-// How many saves the slate document remembers the touches of. A caller whose revision is older
-// than that is refused: nothing can show its notes are untouched.
+// How many saves the slate document remembers the touches of. For a caller whose revision is older,
+// the event log answers (touchesSince); without it, nothing can show its notes are untouched.
 export const TOUCH_WINDOW = 64
 // The most note properties one remembered touch lists. A bigger save (a first save that fills in
 // every note's defaults, a whole-board layout) is remembered by note, and past this many notes as
-// "everything": a writer whose revision is older is then refused, as it would be for a gap.
+// "everything": a writer whose revision is older is then checked against the event log, as for a gap.
 export const TOUCH_LIMIT = 256
 
 function compactTouch(revision, properties, fields) {
@@ -39,6 +39,8 @@ function compactTouch(revision, properties, fields) {
   return { revision, all: true, properties: [], fields }
 }
 const ATTEMPTS = 5
+// The most saves an old revision is checked across, from the event log, past the window.
+export const HISTORY_LIMIT = 2000
 
 export class SlateSaveConflict extends Error {
   constructor(message, details) {
@@ -218,30 +220,66 @@ function searchFieldsFor(current, set) {
 const stripSearch = (set) =>
   Object.fromEntries(Object.entries(set).filter(([path]) => !SEARCH_FIELDS.some((f) => path === `options.${f}`)))
 
-function checkConflict(current, expected, diff) {
+// The words a refused writer reads: which notes and settings, and what to do (an agent reads them as
+// its next step). A note is named by its words and its id, as get_slate shows it.
+const REREAD = 'Read the slate again with get_slate (slates.get) and retry.'
+const NAMED = 5
+function noteLabel(current, id) {
+  const workshop = workshopOf(current?.creative?.model)
+  const item = byId(current?.nodes).get(id) ?? (workshop ? ['lanes', 'cards', 'signals'].map((key) => byId(workshop[key]).get(id)).find(Boolean) : undefined)
+  if (!item) return null
+  const words = `${item.options?.text ?? item.label ?? item.name ?? ''}`.replace(/\s+/g, ' ').trim()
+  return words ? `note "${words.length > 40 ? `${words.slice(0, 39)}…` : words}" (${id})` : `note ${id}`
+}
+const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0])
+const capped = (items, more) => (items.length > NAMED ? [...items.slice(0, NAMED), `${items.length - NAMED} more ${more}`] : items)
+/** The refusal a writer reads: since `expected`, which notes someone else changed or deleted and which settings. */
+export function conflictWords(current, { expected, notes = [], fields = [] }) {
+  const labels = notes.map((id) => [id, noteLabel(current, id)])
+  const changed = capped(labels.filter(([, label]) => label).map(([, label]) => label), 'notes')
+  changed.push(...fields.map((path) => `the slate setting ${path}`))
+  const deleted = capped(labels.filter(([, label]) => !label).map(([id]) => `note ${id}`), 'notes')
+  const what = [changed.length && `changed ${listed(changed)}`, deleted.length && `deleted ${listed(deleted)}`].filter(Boolean).join(' and ')
+  return `Nothing was saved: since revision ${expected}, someone else ${what}, which this edit changes too. ${REREAD}`
+}
+
+// The touches after `expected`, from the slate's own window, or null when the window cannot show
+// them all (an older revision, or a save remembered as "everything").
+function windowTouches(current, expected) {
+  const revision = current.revision ?? 0
+  const later = (current.recentTouches || []).filter((touch) => touch.revision > expected)
+  if (later.length !== revision - expected || later.some((touch) => touch.all)) return null
+  return later
+}
+
+// What this save changes or removes of what was there (an added note never conflicts), and the
+// settings it changes.
+function claimed(diff) {
+  const added = new Set(diff.added)
+  return { mine: diff.properties.filter(([id]) => !added.has(id)), fields: diff.fields }
+}
+
+function checkConflict(current, expected, diff, later) {
   const revision = current.revision ?? 0
   if (expected > revision)
-    throw new SlateSaveConflict(`That revision is newer than the slate's (${revision}). Read the slate again.`, { revision })
+    throw new SlateSaveConflict(`Nothing was saved: revision ${expected} is newer than the slate's (${revision}). ${REREAD}`, { revision })
   if (expected === revision) return
-  const later = (current.recentTouches || []).filter((touch) => touch.revision > expected)
-  const details = (notes, fields) => ({ revision, notes, fields })
-  if (later.length !== revision - expected || later.some((touch) => touch.all))
-    throw new SlateSaveConflict('The slate has changed a lot since that revision. Read it again and retry.', details([], []))
-  // Only what this save changes or removes can conflict; an added note never does. A property
-  // conflicts with a later change of the same property of the same note, or with that note being
-  // added or removed; removing a note conflicts with any later change to it.
-  const added = new Set(diff.added)
-  const mine = diff.properties.filter(([id]) => !added.has(id))
+  const { mine, fields } = claimed(diff)
+  // A save that only adds notes is built on the slate as stored, so it never conflicts, however old
+  // its revision.
+  if (!mine.length && !fields.length) return
+  const details = (notes, settings) => ({ revision, notes, fields: settings })
+  if (!later)
+    throw new SlateSaveConflict(`Nothing was saved: the slate changed too much since revision ${expected} to check this edit against. ${REREAD}`, details([], []))
+  // A property conflicts with a later change of the same property of the same note, or with that
+  // note being added or removed; removing a note conflicts with any later change to it.
   const theirs = later.flatMap((touch) => touch.properties || [])
   const clash = ([id, a], [other, b]) => id === other && (a === b || a === '*' || b === '*')
   const notes = [...new Set(mine.filter((p) => theirs.some((t) => clash(p, t))).map(([id]) => id))]
-  const fields = new Set(diff.fields)
-  const settings = [...new Set(later.flatMap((touch) => touch.fields || []).filter((path) => fields.has(path)))]
+  const mineFields = new Set(fields)
+  const settings = [...new Set(later.flatMap((touch) => touch.fields || []).filter((path) => mineFields.has(path)))]
   if (notes.length || settings.length)
-    throw new SlateSaveConflict(
-      `Someone changed ${notes.length ? 'these notes' : 'these settings'} after the revision you read. Read the slate again and retry.`,
-      details(notes, settings)
-    )
+    throw new SlateSaveConflict(conflictWords(current, { expected, notes, fields: settings }), details(notes, settings))
 }
 
 function actorRow(actor = {}) {
@@ -283,6 +321,33 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
     } catch (error) {
       onEventError(error, { slateId, revision: (current.revision ?? 0) + 1 })
     }
+  }
+
+  // The touches after `expected`. Past the slate's window (a busy slate: every autosave is a save)
+  // they are read from the event log, one row per revision; a row it lacks (a save whose row was not
+  // written), or a gap past HISTORY_LIMIT, leaves null: nothing shows what changed, so a save that
+  // changes notes is refused. Read only when this save changes something that was there.
+  async function touchesSince(current, expected, diff, slateId, options) {
+    const revision = current.revision ?? 0
+    if (expected >= revision) return []
+    const inWindow = windowTouches(current, expected)
+    if (inWindow) return inWindow
+    const { mine, fields } = claimed(diff)
+    if ((!mine.length && !fields.length) || revision - expected > HISTORY_LIMIT || typeof events.find !== 'function') return null
+    const ids = Array.from({ length: revision - expected }, (_, i) => `${slateId}:${expected + 1 + i}`)
+    let rows
+    try {
+      rows = await events.find({ _id: { $in: ids } }, { ...options, projection: { revision: 1, notes: 1, properties: 1, fields: 1 } }).toArray()
+    } catch {
+      return null
+    }
+    if (rows.length !== ids.length) return null
+    // A row that names its notes only (a slate's creation) touched every property of each.
+    return rows.map((row) => ({
+      revision: row.revision,
+      properties: Array.isArray(row.properties) ? row.properties : (row.notes || []).map((id) => [id, '*']),
+      fields: row.fields || [],
+    }))
   }
 
   async function append(row, session) {
@@ -345,7 +410,8 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         return { revision, saved: false, notes: [], fields: [], slate: current }
       }
 
-      if (expectedRevision !== undefined) checkConflict(current, expectedRevision, diff)
+      if (expectedRevision !== undefined)
+        checkConflict(current, expectedRevision, diff, await touchesSince(current, expectedRevision, diff, slateId, options))
 
       const next = revision + 1
       const at = now()
@@ -414,12 +480,13 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
 
   /**
    * The conflict a save of `set` on `current` would meet with expectedRevision, without saving:
-   * a preview reports what its save would be told. Throws SlateSaveConflict.
+   * a preview reports what its save would be told. Rejects with SlateSaveConflict.
    */
-  function check({ current, set, expectedRevision }) {
+  async function check({ current, set, expectedRevision }) {
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
       throw new TypeError('expectedRevision must be a whole number of 0 or more')
-    checkConflict(current, expectedRevision, diffSlate(current, stripSearch(set)))
+    const diff = diffSlate(current, stripSearch(set))
+    checkConflict(current, expectedRevision, diff, await touchesSince(current, expectedRevision, diff, current._id, undefined))
   }
 
   return { save, create, check }

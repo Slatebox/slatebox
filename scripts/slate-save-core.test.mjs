@@ -185,16 +185,25 @@ test("scoped conflict on settings: a rename after the caller's revision refuses 
   assert.equal(result.revision, 3);
 });
 
-test("a revision older than the remembered touches is refused, since nothing shows its notes are untouched", async () => {
-  const { slates, core } = setup();
+test("a revision older than the remembered touches is checked against the event log; without it, refused", async () => {
+  const { slates, events, core } = setup();
   await seed(core);
   for (let i = 0; i < TOUCH_WINDOW + 1; i += 1)
     await core.save({ slateId: "s1", actor: person, source: "autosave", build: setNodes([note("a", "A" + i), note("b", "Beta"), note("c", "Gamma")]) });
   assert.equal((await slates.findOne({ _id: "s1" })).recentTouches.length, TOUCH_WINDOW);
-  await assert.rejects(
-    core.save({ slateId: "s1", actor: agent, source: "operations", expectedRevision: 1, build: (c) => ({ set: { nodes: c.nodes.map((n) => (n.options.id === "c" ? note("c", "C") : n)) } }) }),
-    (error) => error.code === "slate_changed",
-  );
+  const agentText = (id, text) => core.save({ slateId: "s1", actor: agent, source: "operations", expectedRevision: 1,
+    build: (c) => ({ set: { nodes: c.nodes.map((n) => (n.options.id === id ? note(id, text) : n)) } }) });
+  // c was never touched after revision 1: the log shows it, so the edit is applied on the slate as stored.
+  const saved = await agentText("c", "C");
+  assert.equal(saved.revision, TOUCH_WINDOW + 3);
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes.find((n) => n.options.id === "a").options.text, "A" + TOUCH_WINDOW);
+  // a was changed by the person after revision 1 (outside the window too): refused, naming it.
+  await assert.rejects(agentText("a", "Agent A"), (error) => error.code === "slate_changed" && error.details.notes[0] === "a"
+    && /note "A64" \(a\)/.test(error.message) && /get_slate/.test(error.message));
+  // A save whose event row is missing: nothing shows b is untouched, so the edit is refused.
+  await events.deleteOne({ _id: "s1:5" });
+  await assert.rejects(agentText("b", "B"), (error) => error.code === "slate_changed" && /changed too much since revision 1/.test(error.message)
+    && /get_slate/.test(error.message));
 });
 
 test("a save that loses a race builds again on what the other writer stored", async () => {
@@ -298,8 +307,13 @@ test("a very large save is remembered by note, and past the limit as everything"
   // More notes than the limit: remembered as everything, so an older revision is refused even for an untouched note.
   await core.save({ slateId: "s1", actor: person, source: "autosave", build: () => ({ set: { nodes: many } }) });
   assert.equal((await slates.findOne({ _id: "s1" })).recentTouches.at(-1).all, true);
+  // The log still holds each property that save changed: a rename from revision 2 is not one of them.
+  assert.equal((await core.save({ slateId: "s1", actor: agent, source: "operations", expectedRevision: 2,
+    build: () => ({ set: { "options.name": "x" } }) })).revision, 4);
+  // That save took n0's option a away; an edit of it from revision 2 is refused, as the log shows.
   await assert.rejects(core.save({ slateId: "s1", actor: agent, source: "operations", expectedRevision: 2,
-    build: (c) => ({ set: { "options.name": "x" } }) }), (error) => error.code === "slate_changed");
+    build: (c) => ({ set: { nodes: c.nodes.map((n) => (n.options.id === "n0" ? { ...n, options: { ...n.options, a: 9 } } : n)) } }) }),
+    (error) => error.code === "slate_changed" && error.details.notes[0] === "n0");
 });
 
 // fix-P05a (review finding 2): a note's text is the writer's to choose, up to 10000 characters
@@ -395,8 +409,8 @@ test("check names the conflict a save would meet, without saving", async () => {
   await core.save({ slateId: "s1", actor: person, source: "autosave", build: setNodes([note("a", "Alpha by a person"), note("b", "Beta"), note("c", "Gamma")]) });
   const current = await slates.findOne({ _id: "s1" });
   const agentSet = (id, text) => ({ nodes: current.nodes.map((n) => (n.options.id === id ? { ...n, options: { ...n.options, text } } : n)) });
-  assert.doesNotThrow(() => core.check({ current, set: agentSet("b", "Beta by the agent"), expectedRevision: 1 }));
-  assert.throws(() => core.check({ current, set: agentSet("a", "Alpha by the agent"), expectedRevision: 1 }),
+  await assert.doesNotReject(core.check({ current, set: agentSet("b", "Beta by the agent"), expectedRevision: 1 }));
+  await assert.rejects(core.check({ current, set: agentSet("a", "Alpha by the agent"), expectedRevision: 1 }),
     (error) => error.code === "slate_changed" && error.details.notes[0] === "a" && error.details.revision === 2);
   assert.equal(events.docs().length, 2);
 });
