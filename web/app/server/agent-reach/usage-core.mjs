@@ -3,6 +3,9 @@
 // slatebox-mcp package, the CLI and scripts use) and client, the connections (an MCP initialize)
 // and tool calls, and the calls per tool. A client is named by what it says about itself: MCP
 // initialize's clientInfo.name/version on /mcp, the User-Agent's first product on /api/v1.
+// A connection or call on the directory profile (POST /mcp/apps, the curated list the Claude and ChatGPT directories
+// use) also adds apps.connections / apps.calls on the same row, so the two doors can be told apart (what-agents-want
+// 2026-12-16: without it, no number said whether a directory brought anyone).
 // Beside that, each account's first recorded action (through the app, or which agent) once, so
 // the overview can count the new accounts that came by an agent.
 //
@@ -72,7 +75,7 @@ export function outcomeIncrements({ tool, status, calls = [] }) {
 export function createAgentUsage({ days, firsts, now = () => Date.now(), remembered = 5000, log = console }) {
   const known = new Set()
 
-  async function bump({ surface, client, connection = false, tool = null }) {
+  async function bump({ surface, client, connection = false, tool = null, apps = false }) {
     if (!SURFACES.includes(surface)) return
     const name = cleanClient(client)
     const at = now()
@@ -80,6 +83,7 @@ export function createAgentUsage({ days, firsts, now = () => Date.now(), remembe
     const inc = connection ? { connections: 1 } : { calls: 1 }
     const key = toolKey(tool)
     if (!connection && key) inc[`tools.${key}`] = 1
+    if (apps === true && surface === 'mcp') inc[connection ? 'apps.connections' : 'apps.calls'] = 1
     await days.updateOne(
       { _id: `${day}|${surface}|${name}` },
       { $inc: inc, $setOnInsert: { day, surface, client: name, at: new Date(Date.parse(`${day}T00:00:00Z`)) } },
@@ -128,9 +132,9 @@ export function createAgentUsage({ days, firsts, now = () => Date.now(), remembe
 
   return {
     /** An MCP initialize: one connection for this client. */
-    connection: safely(({ surface = 'mcp', client }) => bump({ surface, client, connection: true })),
-    /** One tool call (a typed tool, exec or describe on /mcp; an action on /api/v1). */
-    call: safely(({ surface, client, tool }) => bump({ surface, client, tool })),
+    connection: safely(({ surface = 'mcp', client, apps = false }) => bump({ surface, client, connection: true, apps })),
+    /** One tool call (a typed tool, exec or describe on /mcp; an action on /api/v1). apps: on /mcp/apps. */
+    call: safely(({ surface, client, tool, apps = false }) => bump({ surface, client, tool, apps })),
     /** How a tool call ended, beside its call: errors, held for the person, and invite attempts (outcomeIncrements). */
     outcome: safely(outcome),
     /** The first recorded action of an account: via 'app', 'mcp' or 'api'. */
