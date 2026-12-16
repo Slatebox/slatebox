@@ -13,6 +13,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import TextField from '@mui/material/TextField'
 import Box from '@mui/material/Box'
+import Link from '@mui/material/Link'
 import CONSTANTS from '../../api/common/constants'
 import useServerAdmin from '../common/useServerAdmin'
 import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, SELF_HOST_SECTIONS, installStatsOn, selfHostedServer } from '../../api/common/server-admin.mjs'
@@ -30,6 +31,7 @@ import MadeWithCard from './admin/MadeWithCard'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { sectionLabel } from './admin/feedback-view.mjs'
 import ReasonHint from '../components/selfhost/ReasonHint'
+import { STAR_LINK } from '../common/supportLinks.mjs'
 
 export default function AdminTools() {
   const [txtSearch, setSearch] = React.useState('')
@@ -192,6 +194,14 @@ export default function AdminTools() {
                 </Typography>
               </Grid>
             ))}
+            {/* Self-hosted only: one quiet line at the foot of the page, where this server's source lives. */}
+            {selfHostedServer(Meteor.settings) && (
+              <Grid size={12}>
+                <Typography variant="body2" color="text.secondary" data-admin-star>
+                  <Link href={STAR_LINK.href} target="_blank" rel="noopener noreferrer" underline="hover" color="inherit">{STAR_LINK.label}</Link>
+                </Typography>
+              </Grid>
+            )}
           </>
         )}
       </Grid>

@@ -9,6 +9,9 @@ export const HELP_CENTER = 'https://docs.slatebox.com/'
 export const COMMUNITY = 'https://support.slatebox.com/'
 export const CONTACT = 'https://slatebox.com/contact/'
 export const CLOUD_HOST = 'app.slatebox.com'
+// The one small star link (the Help menu's last row, and the foot of Admin on a self-hosted server): a plain link to
+// the repository that opens in a new tab. Never a popup, a count or anything that stands in front of someone's work.
+export const STAR_LINK = Object.freeze({ label: 'Open source · Star on GitHub', href: REPO })
 
 // "Chrome 131 on macOS" from a user agent string: the browser's name and major version, and the system's name only.
 export function describeBrowser(userAgent = '') {
@@ -44,8 +47,8 @@ export function helpLinks(context = {}) {
     { id: 'community', label: 'Ask the community', detail: 'Questions and ideas at support.slatebox.com', href: COMMUNITY },
     { id: 'bug', label: 'Report a bug', detail: 'Fills in the app version and your browser', href: bugReportUrl(context) },
     { id: 'contact', label: 'Contact us', detail: 'Private questions, answered by a person', href: CONTACT },
-    // Last and quiet: where the source lives. A plain link, no count and no prompt.
-    { id: 'source', label: 'Slatebox on GitHub', detail: 'Free and open source: star it, read it, help build it', href: REPO },
+    // Last and quiet: where the source lives. A plain link, no count and no popup.
+    { id: 'source', label: STAR_LINK.label, detail: 'Free and MIT licensed: read it, help build it', href: STAR_LINK.href },
   ]
 }
 

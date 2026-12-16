@@ -5,20 +5,31 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { appVersion, bugReportUrl, describeBrowser, helpLinks, HELP_CENTER, COMMUNITY, CONTACT, REPO } from "../web/app/imports/ui/common/supportLinks.mjs";
+import { appVersion, bugReportUrl, describeBrowser, helpLinks, HELP_CENTER, COMMUNITY, CONTACT, REPO, STAR_LINK } from "../web/app/imports/ui/common/supportLinks.mjs";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
 const chromeMac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.86 Safari/537.36";
 
 test("the menu offers the help center, the community, a bug report, the contact form and the source, in that order", () => {
   const links = helpLinks({ commit: "08dfa2316c0ffee", userAgent: chromeMac, host: "app.slatebox.com" });
-  assert.deepEqual(links.map((l) => [l.id, l.label]), [["docs", "Help center"], ["community", "Ask the community"], ["bug", "Report a bug"], ["contact", "Contact us"], ["source", "Slatebox on GitHub"]]);
+  assert.deepEqual(links.map((l) => [l.id, l.label]), [["docs", "Help center"], ["community", "Ask the community"], ["bug", "Report a bug"], ["contact", "Contact us"], ["source", "Open source · Star on GitHub"]]);
   assert.equal(links[0].href, "https://docs.slatebox.com/");
   assert.equal(links[1].href, "https://support.slatebox.com/");
   assert.equal(links[3].href, "https://slatebox.com/contact/");
   assert.equal(links[4].href, "https://github.com/Slatebox/slatebox");
   assert.deepEqual([HELP_CENTER, COMMUNITY, CONTACT, REPO], links.filter((l) => l.id !== "bug").map((l) => l.href));
   for (const link of links) assert.match(link.href, /^https:\/\//, link.id + " is not a web address");
+});
+
+test("one small star link: the Help menu's last row and the foot of Admin on a self-hosted server, a plain link, never a popup", async () => {
+  assert.deepEqual({ ...STAR_LINK }, { label: "Open source · Star on GitHub", href: "https://github.com/Slatebox/slatebox" });
+  const links = helpLinks({ host: "app.slatebox.com" });
+  assert.deepEqual(links.at(-1), { id: "source", label: STAR_LINK.label, detail: "Free and MIT licensed: read it, help build it", href: REPO });
+  const admin = await read("web/app/imports/ui/pages/AdminTools.jsx");
+  const block = admin.match(/\{selfHostedServer\(Meteor\.settings\) && \(\s*<Grid size=\{12\}>\s*<Typography[^>]*data-admin-star>\s*<Link ([^>]*)>\{STAR_LINK\.label\}<\/Link>/);
+  assert.ok(block, "Admin shows the star link only on a self-hosted server, as a plain link with the shared label");
+  assert.match(block[1], /href=\{STAR_LINK\.href\} target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(admin, /Dialog|Snackbar|Popover/, "Admin opens nothing in front of the page");
 });
 
 test("the bug report opens the bug form with the app version and the browser, and nothing else", () => {
