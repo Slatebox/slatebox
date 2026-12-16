@@ -288,6 +288,65 @@ test('/mcp reports how each tool call ended: the run\'s status and calls, or fai
   ])
 })
 
+// what-agents-want (2026-12-16): /mcp and /mcp/apps (the directory profile) counted into the same row with nothing to
+// tell them apart, so no number said whether the Claude or ChatGPT directory brought a single call.
+test('the directory door: /mcp/apps adds apps.connections and apps.calls beside the totals; /mcp adds neither', async () => {
+  const days = fakeCollection()
+  const usage = createAgentUsage({ days, firsts: fakeCollection(), now: () => T0 })
+  await usage.connection({ surface: 'mcp', client: 'claude-ai', apps: true })
+  await usage.call({ surface: 'mcp', client: 'claude-ai', tool: 'create_slate', apps: true })
+  await usage.call({ surface: 'mcp', client: 'claude-ai', tool: 'get_slate' })
+  await usage.connection({ surface: 'mcp', client: 'claude-ai' })
+  // only the hosted MCP surface has the directory door
+  await usage.call({ surface: 'api', client: 'node', tool: 'get_slate', apps: true })
+  const row = days.docs.get('2026-11-24|mcp|claude-ai')
+  assert.deepEqual({ connections: row.connections, calls: row.calls, apps: row.apps, tools: row.tools }, {
+    connections: 2, calls: 2, apps: { connections: 1, calls: 1 }, tools: { create_slate: 1, get_slate: 1 },
+  })
+  assert.equal(days.docs.get('2026-11-24|api|node').apps, undefined)
+
+  const exec = JSON.parse(readFileSync(new URL('../web/app/server/actions/generated/exec-tool.json', import.meta.url), 'utf8'))
+  const seen = async (profile) => {
+    const events = []
+    const spy = { connection: async (e) => events.push(['connection', e]), call: async (e) => events.push(['call', e]), first: async () => {}, outcome: async () => {} }
+    let callHandler
+    class Server {
+      setRequestHandler(schema, fn) { if (schema === 'call') callHandler = fn }
+      async connect() {}
+      async close() {}
+    }
+    class StreamableHTTPServerTransport {
+      async handleRequest(_req, res, body) {
+        if (body.method === 'tools/call') await callHandler({ params: body.params })
+        res.status(200).json({ jsonrpc: '2.0', id: body.id, result: {} })
+      }
+      async close() {}
+    }
+    const sdk = { Server, StreamableHTTPServerTransport, ListToolsRequestSchema: 'list', CallToolRequestSchema: 'call' }
+    const registry = { get: () => null, run: async () => ({ body: { status: 'completed', calls: [], logs: [], result: { revision: 1 } } }) }
+    const handle = createMcpHandler({
+      sdk, registry, manifest: { methods: [] }, tools: exec, version: '1', appOrigin: null, typedTools: 'core', profile,
+      authenticate: async () => ({ kind: 'agent', userId: 'ann', tokenId: 'tok', oauth: true, scopes: ['slates:read'] }),
+      usage: spy, lastClientOf: async () => 'claude-ai',
+    })
+    const res = () => {
+      const r = { headers: {}, statusCode: 0, setHeader: (k, v) => { r.headers[k] = v }, status: (c) => { r.statusCode = c; return r }, json: (b) => { r.body = b; return r }, on: () => {}, writeHead: () => {} }
+      return r
+    }
+    await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'claude-ai' } } } }, res())
+    await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_slate', arguments: { shareId: 'abc123' } } } }, res())
+    return events
+  }
+  assert.deepEqual(await seen('directory'), [
+    ['connection', { surface: 'mcp', client: 'claude-ai', apps: true }],
+    ['call', { surface: 'mcp', client: 'claude-ai', tool: 'get_slate', apps: true }],
+  ])
+  assert.deepEqual(await seen('full'), [
+    ['connection', { surface: 'mcp', client: 'claude-ai' }],
+    ['call', { surface: 'mcp', client: 'claude-ai', tool: 'get_slate' }],
+  ])
+})
+
 test('the glue: /api/v1 counts token calls by action and User-Agent, the app\'s methods note first actions, the Overview reads the card', () => {
   const http = read('server/actions/http.mjs')
   assert.match(http, /if \(onAgentCall && principal\.kind === 'agent'\) await Promise\.resolve\(onAgentCall\(principal, action, req\)\)\.catch\(\(\) => \{\}\)/)

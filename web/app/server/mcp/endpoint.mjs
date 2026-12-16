@@ -313,7 +313,8 @@ export function createMcpHandler({
       let client = null
       if (usage) {
         client = state.client ?? (lastClientOf ? await Promise.resolve(lastClientOf(principal)).catch(() => null) : null)
-        await usage.call({ surface: 'mcp', client, tool: name })
+        // the directory profile (/mcp/apps) is told apart (apps.calls): which door the directories bring, counts only
+        await usage.call({ surface: 'mcp', client, tool: name, ...(directory && { apps: true }) })
         await usage.first({ userId: principal.userId, via: 'mcp', client })
       }
       // and how it ended (errors, held, invite attempts): counts only, never what was asked or returned
@@ -426,7 +427,7 @@ export function createMcpHandler({
     if (usage) {
       const info = reportedClientInfo(req.body)
       state.client = info ? cleanClient(info.name, info.version) : null
-      if (isInitialize(req.body)) await usage.connection({ surface: 'mcp', client: state.client })
+      if (isInitialize(req.body)) await usage.connection({ surface: 'mcp', client: state.client, ...(directory && { apps: true }) })
     }
     const server = serverFor(principal, state, listings[asked || mode])
     // The transport answers 200; a scope challenge turns that into 403 with WWW-Authenticate.
