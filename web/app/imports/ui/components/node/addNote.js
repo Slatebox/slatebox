@@ -5,6 +5,7 @@ import { Slatebox } from 'slateboxjs'
 import defaultShapes from './defaultShapes'
 import { dockNoteStyle, stickyNoteLook } from '../../common/noteStyle.mjs'
 import pathAtOrigin from './pathAtOrigin'
+import { freeSpot, noteBoxes } from './freeSpot.mjs'
 
 /**
  * The style a new note starts from: the slate's last note of its own or, on a slate without one,
@@ -31,6 +32,19 @@ export function visibleCenter(slate) {
   }
   const orient = slate?.getOrientation?.() ?? { left: 10000, top: 10000, width: 0, height: 0 }
   return { x: orient.left + orient.width / 2, y: orient.top + orient.height / 2 }
+}
+
+/** The visible area in canvas coordinates (the canvas viewBox), or null. */
+function visibleView(slate) {
+  try {
+    const vb = slate?.v2?.canvas?.viewbox?.()
+    if (vb && [vb.x, vb.y, vb.width, vb.height].every(Number.isFinite) && vb.width > 0 && vb.height > 0) {
+      return { x: vb.x, y: vb.y, width: vb.width, height: vb.height }
+    }
+  } catch (e) {
+    /* no view: any spot */
+  }
+  return null
 }
 
 /**
@@ -166,10 +180,14 @@ export default function addNote(slate, shape) {
     nodeOpts = setDimens(`T${xPos},${yPos}s6,6`)
   }
 
-  // Centred in the view, in the options collaborators receive too (not only moved there locally).
+  // Centred in the view, or beside a note already there (freeSpot.mjs), in the options collaborators receive
+  // too (not only moved there locally).
+  let placed = false
   if (center && Number.isFinite(nodeOpts.width) && Number.isFinite(nodeOpts.height)) {
-    nodeOpts.xPos = center.x - nodeOpts.width / 2
-    nodeOpts.yPos = center.y - nodeOpts.height / 2
+    const at = freeSpot({ center, width: nodeOpts.width, height: nodeOpts.height, notes: noteBoxes(slate), view: visibleView(slate) })
+    nodeOpts.xPos = at.x
+    nodeOpts.yPos = at.y
+    placed = true
   }
 
   // ensure shapeHint is set
@@ -199,7 +217,10 @@ export default function addNote(slate, shape) {
   }
   slate?.collab.send(pkg)
 
-  node.position('center')
+  // Where the options put it (a spot beside a note in the middle stays beside it); the slate's first note, in the
+  // middle of the view.
+  if (placed) node.position({ x: nodeOpts.xPos, y: nodeOpts.yPos })
+  else node.position('center')
 
   return node
 }
