@@ -99,6 +99,14 @@ sign-on is free.
 | Kubernetes | `npx slatebox install k8s --route ingress --domain boards.example.com --tls-issuer ClusterIssuer/letsencrypt`. Uses kubectl and your current context (a context whose name looks like production must be named with `--k8s-context`). One StatefulSet with a volume, a Service, an optional Ingress or Gateway API HTTPRoute, a Secret, and a backups sidecar. |
 | Files only | `npx slatebox install export --format compose\|manifests\|helm --out ./slatebox-deploy` for GitOps. Nothing is applied. |
 
+## Desktop preview
+
+`npx slatebox install-desktop` builds the [MIT desktop client](https://github.com/Slatebox/slatebox/tree/fceb96dbc/desktop) for your account. Use Node.js 24 or later and npm, plus unzip on macOS or Linux or the built-in tar on Windows. Add `--dry-run` to see the destination without downloading anything.
+
+The installer verifies the pinned source ZIP, installs its locked dependencies, downloads Electron and packages the app locally. Open Slatebox from your Applications folder on macOS, the Start menu on Windows, or the application menu on Linux. Sign in to Cloud, enter your own server, or choose **Run locally** with Docker running. Only the last option needs Docker.
+
+Re-running keeps an existing copy. To replace or remove it, quit Slatebox, move the app at the printed path to the trash and remove its menu shortcut if present. Your server and local Docker data stay in place.
+
 ## Your agents, your models
 
 The Slatebox agent is not tied to any model provider, and the installer never

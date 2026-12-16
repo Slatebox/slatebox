@@ -41,6 +41,7 @@ const PKG = JSON.parse(readFileSync(new URL('../package.json', import.meta.url),
 // run for it.
 export const COMMANDS = Object.freeze([
   { name: 'install', usage: 'install [--team-address <name> | --domain <host> | --local] [target]', summary: 'install, or change, your own Slatebox (safe to run again)' },
+  { name: 'install-desktop', usage: 'install-desktop [--dry-run]', summary: 'build and install the Slatebox Desktop preview for this user' },
   { name: 'status', usage: 'status [--json]', summary: 'health, address, tunnel, setup, version, AI and SSO, last backup' },
   { name: 'setup-link', usage: 'setup-link', summary: 'a new one-time link that creates the first admin (ends the last one)' },
   { name: 'logs', usage: 'logs [-f] [--service app|relay|mongo|proxy|tunnel|sso] [--since 10m]', summary: 'the container\'s log' },
@@ -682,6 +683,10 @@ async function dispatch(ctx, positionals, flags) {
   const [command, sub, ...rest] = positionals
   ctx.command = command
   switch (command) {
+    case 'install-desktop': {
+      const { installDesktop } = await import('./desktop.mjs')
+      return installDesktop(ctx, positionals)
+    }
     case 'agent-prompt':
       ctx.stdout.write(AGENT_PROMPT)
       return 0

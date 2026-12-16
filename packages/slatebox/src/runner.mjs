@@ -5,15 +5,15 @@ import { spawn } from 'node:child_process'
 import { createReadStream, createWriteStream } from 'node:fs'
 
 /**
- * @returns {(cmd: string, args: string[], options?: {input?: string|Buffer, inputFile?: string, outputFile?: string, timeout?: number, env?: object}) => Promise<{code: number, stdout: string, stderr: string}>}
+ * @returns {(cmd: string, args: string[], options?: {input?: string|Buffer, inputFile?: string, outputFile?: string, timeout?: number, env?: object, cwd?: string}) => Promise<{code: number, stdout: string, stderr: string}>}
  */
 export function makeRunner(out) {
-  return function run(cmd, args, { input, inputFile, outputFile, timeout = 15 * 60_000, env } = {}) {
+  return function run(cmd, args, { input, inputFile, outputFile, timeout = 15 * 60_000, env, cwd } = {}) {
     out?.debug(`$ ${cmd} ${args.map(arg => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`)).join(' ')}${inputFile ? ` < ${inputFile}` : ''}${outputFile ? ` > ${outputFile}` : ''}`)
     return new Promise(resolve => {
       let child
       try {
-        child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'pipe'], env: env ? { ...process.env, ...env } : process.env })
+        child = spawn(cmd, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], env: env ? { ...process.env, ...env } : process.env })
       } catch (error) {
         resolve({ code: 127, stdout: '', stderr: String(error.message) })
         return
