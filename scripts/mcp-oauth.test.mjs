@@ -1027,7 +1027,9 @@ test("Update access: Not now changes nothing; deleting is asked only by name; gu
   // The link a delete refusal hands the agent asks for slates:delete by name; any other scope is not offered here.
   const deleting = await core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: ["slates:delete"] });
   assert.deepEqual((await core.describeRequest(new URLSearchParams(deleting.consentPath.split("?")[1]).get("request"), { userId: "owner" })).scopes, ["slates:delete"]);
-  await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: ["ai:admin"] }), /already has that access/);
+  await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: ["ai:admin"] }), /can.t be given that permission here/);
+  // A permission it already holds, asked by name, is named as held (never as one Slatebox cannot give).
+  await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: ["slates:read"] }), /already has that access/);
   await assert.rejects(core.requestUpdate({ user: user("guest"), connectionId: row._id }), /Guest accounts/);
   world.users.docs.push({ _id: "other" });
   await assert.rejects(core.requestUpdate({ user: user("other"), connectionId: row._id }), /not connected to your account/);
@@ -1050,5 +1052,5 @@ test("Update access stays inside what /mcp/apps takes, and DIRECTORY_SCOPES is s
   const row = connectionOf(world, tokens.access_token);
   assert.deepEqual(await core.connectionsMissingAccess("owner"), [{ id: row._id, name: "Test Agent", missing: ["slates:write", "slates:share"] }]);
   for (const scope of ["ai:admin", "projects:read", "team:export"])
-    await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: [scope] }), /already has that access/, scope);
+    await assert.rejects(core.requestUpdate({ user: user("owner"), connectionId: row._id, scopes: [scope] }), /can.t be given that permission here/, scope);
 });

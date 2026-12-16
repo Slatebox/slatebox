@@ -1,6 +1,7 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
 import { useSearchParams } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -47,6 +48,8 @@ export default function DeveloperAccess() {
   const updateId = query.get('update') || ''
   const allowScope = query.get('allow') || ''
   const updated = Boolean(query.get('updated'))
+  // The link waits for a signed-in account: a guest, or a sign-in still resuming, would be refused and lose it.
+  const member = useTracker(() => Boolean(Meteor.userId() && Meteor.user() && !Meteor.user().isAnonymous && !Meteor.loggingIn()), [])
 
   React.useEffect(() => {
     Meteor.callAsync(CONSTANTS.methods.instance.describe)
@@ -90,10 +93,10 @@ export default function DeveloperAccess() {
   // Arrived from the link an agent passed on: go straight to the consent page for what it asked.
   // The link leaves the address first, so Back from the consent page does not start it again.
   React.useEffect(() => {
-    if (!updateId) return
+    if (!updateId || !member) return
     setQuery({ tab: 'developer' }, { replace: true })
     updateAccess(updateId, allowScope ? [allowScope] : undefined)
-  }, [updateId, allowScope, updateAccess, setQuery])
+  }, [updateId, allowScope, member, updateAccess, setQuery])
 
   const createToken = async () => {
     setBusy(true)

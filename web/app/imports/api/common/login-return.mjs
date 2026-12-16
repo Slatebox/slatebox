@@ -60,8 +60,28 @@ const COURSE_PLAY = /^\/library\/[A-Za-z0-9_-]{1,120}\/play(\?step=[A-Za-z0-9_.~
 /** The sign-in page's address for asking to join the team of an architecture slate. */
 export const archJoinLoginPath = (shareId) => (ARCH_SLATE.test(String(shareId || '')) ? `/login?arch=${shareId}` : '/login')
 
+// The link a refusal hands an agent for a connected app missing a permission (server/actions/registry.mjs
+// lacksScopeText): Profile → Developer starts that app's Update access once the person is signed in.
+const CONNECTION_ID = /^[A-Za-z0-9_-]{1,64}$/
+const ALLOW_SCOPE = /^slates:(read|write|share|delete)$/
+const UPDATE_ACCESS = /^\/profile\?tab=developer&update=[A-Za-z0-9_-]{1,64}(&allow=slates:(read|write|share|delete))?$/
+
+/** Where an update-access link (?update=<connection>&allow=<scope>) goes once signed in; null when it is not one. */
+export function updateAccessReturn(query) {
+  const id = query.get('update')
+  if (!CONNECTION_ID.test(id || '')) return null
+  const allow = query.get('allow')
+  return `/profile?tab=developer&update=${id}${ALLOW_SCOPE.test(allow || '') ? `&allow=${allow}` : ''}`
+}
+
+/** The sign-in page for an update-access link opened signed out (a guest on /profile): back to it after. */
+export function updateAccessLoginPath(query) {
+  const back = updateAccessReturn(query)
+  return back ? `/login?${back.slice('/profile?tab=developer&'.length)}` : null
+}
+
 const allowed = (path) =>
-  (typeof path === 'string' && (/^\/workshops\?room=[a-f0-9]{10}$/.test(path) || /^\/oauth\/consent\?request=[0-9a-f]{32}$/.test(path) ||
+  (typeof path === 'string' && (UPDATE_ACCESS.test(path) || /^\/workshops\?room=[a-f0-9]{10}$/.test(path) || /^\/oauth\/consent\?request=[0-9a-f]{32}$/.test(path) ||
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
@@ -88,6 +108,9 @@ export function loginDestination(query) {
   if (PHONE_CODE.test(phone || '')) return `/j/${phone}`
   const request = query.get('oauth')
   if (REQUEST.test(request || '')) return `/oauth/consent?request=${request}`
+  // an agent's update-access link opened signed out: back to Profile → Developer to allow it
+  const update = updateAccessReturn(query)
+  if (update) return update
   const join = query.get('join')
   if (JOIN_TOKEN.test(join || '')) return `/team-move/join?token=${join}`
   // Slatebox Live's side panel inside a Zoom meeting (?zoom=panel): back to the panel

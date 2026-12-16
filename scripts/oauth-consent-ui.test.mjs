@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { loginDestination, rememberLoginReturn, recalledLoginReturn } from "../web/app/imports/api/common/login-return.mjs";
+import { loginDestination, rememberLoginReturn, recalledLoginReturn, updateAccessLoginPath } from "../web/app/imports/api/common/login-return.mjs";
 import { missingAccessText } from "../web/app/imports/api/common/token-permissions.mjs";
 
 const read = (path) => readFile(new URL(`../web/app/${path}`, import.meta.url), "utf8");
@@ -13,6 +13,7 @@ const routes = await read("client/main.jsx");
 const login = await read("imports/ui/pages/Login.jsx");
 const loginLink = await read("imports/ui/pages/LoginLink.jsx");
 const oauthMethods = await read("server/oauth/meteor.js");
+const profile = await read("imports/ui/pages/Profile.jsx");
 
 test("the consent page uses the account layout and names the app, where it returns, and each permission", () => {
   assert.match(consent, /from '\.\.\/common\/AccountLayout'/);
@@ -154,4 +155,25 @@ test("the consent page asks an already-connected app's person only for the new p
   // the server shows an update request only to the person who started it
   assert.match(oauthMethods, /oauth\.describeRequest\(requestId, \{ userId: this\.userId \}\)/);
   assert.match(oauthMethods, /CONSTANTS\.methods\.oauth\.needsAccess, CONSTANTS\.methods\.oauth\.updateAccess\]\.forEach/);
+});
+
+// The link reaches a browser that is not signed in: a fresh /profile starts a guest, whose page has no Developer tab.
+// It offers Sign in and comes back to the same link; Profile → Developer waits for the account before starting it.
+test("an update-access link opened signed out signs in first and comes back to it", () => {
+  const q = (search) => new URLSearchParams(search);
+  assert.equal(updateAccessLoginPath(q("tab=developer&update=Ab12cd&allow=slates:share")), "/login?update=Ab12cd&allow=slates:share");
+  assert.equal(updateAccessLoginPath(q("tab=developer&update=Ab12cd")), "/login?update=Ab12cd");
+  assert.equal(updateAccessLoginPath(q("tab=developer&update=Ab12cd&allow=ai:admin")), "/login?update=Ab12cd");
+  assert.equal(updateAccessLoginPath(q("tab=developer&update=../x")), null);
+  assert.equal(updateAccessLoginPath(q("tab=developer")), null);
+  assert.equal(loginDestination(q("update=Ab12cd&allow=slates:delete")), "/profile?tab=developer&update=Ab12cd&allow=slates:delete");
+  // an emailed sign-in link comes back to it as well (the remembered return accepts it)
+  const store = new Map();
+  const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) };
+  rememberLoginReturn(storage, "/profile?tab=developer&update=Ab12cd&allow=slates:share", 1000);
+  assert.equal(recalledLoginReturn(storage, 2000), "/profile?tab=developer&update=Ab12cd&allow=slates:share");
+  assert.match(profile, /const updateLogin = updateAccessLoginPath\(searchParams\)/);
+  assert.match(profile, /Sign in to update your agent's access to Slatebox\./);
+  assert.match(developer, /if \(!updateId \|\| !member\) return/);
+  assert.match(developer, /!Meteor\.user\(\)\.isAnonymous && !Meteor\.loggingIn\(\)/);
 });

@@ -41,6 +41,7 @@ function updateAccessUrl(token) {
 export function principalFromToken(authenticated, { audiences = null } = {}) {
   if (!authenticated?.token?._id) return null
   const { token } = authenticated
+  const updateAccess = updateAccessUrl(token)
   const purpose = token.kind === 'oauth' && audiences && Object.hasOwn(audiences, token.resource) ? audiences[token.resource] : null
   const only = Array.isArray(purpose) ? purpose : purpose?.actions || null
   const refusal = !Array.isArray(purpose) && typeof purpose?.refusal === 'string' ? purpose.refusal : null
@@ -58,10 +59,9 @@ export function principalFromToken(authenticated, { audiences = null } = {}) {
     // A connected app's token (server/oauth): it can sign the person in again for more scopes.
     ...(token.kind === 'oauth' && { oauth: true }),
     // An outside app's connection: where the person updates its access (updateAccessUrl).
-    ...(updateAccessUrl(token) && { updateAccess: updateAccessUrl(token) }),
+    ...(updateAccess && { updateAccess }),
   }
 }
-
 
 // Someone with no token and no account: reads what is public. Over HTTP it carries the
 // address it is counted by (limited per address); a signed-out app page (DDP) has none.
