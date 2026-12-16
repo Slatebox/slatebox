@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.55.0] - 2026-12-16
+
 ### Highlights
 
 - **An agent's link opens for its person, signed in or not.** Opened in a browser that is not signed in to Slatebox
@@ -34,6 +36,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
   now sees the save card once that day ("Welcome back. This slate still lives in this browser only."). A reload in the
   same visit does not count as coming back.
 - **/llms.txt names the eleven core agent tools** instead of "about ten ... and others".
+
+### Added
+
+- **agent-slates:** say who can open an agent's slate, and bring a signed-out person back to it ([6c3b7a04](https://github.com/Slatebox/slatebox/commit/6c3b7a04dadc92d9993917fc377d932ca36911b0))
+
+### Fixed
+
+- **slatebox:** install the signed 2.54.0 image ([e40b6089](https://github.com/Slatebox/slatebox/commit/e40b60892534958ab9d6c403f9194c2f63c03b25))
+- **mermaid:** Add to this slate takes after a note made without a font ([b606e93e](https://github.com/Slatebox/slatebox/commit/b606e93e4b4a97ab0cdafa03a0dae5923a16925c))
+- **growth:** ask a guest to save when they come back to their slate ([81e46b0d](https://github.com/Slatebox/slatebox/commit/81e46b0da0b247eea9c991cebc12402f933392b8))
+- **growth:** "Welcome back" only to a guest who left, not after a reload ([e723246c](https://github.com/Slatebox/slatebox/commit/e723246c3854eb8ab86df3cff8e23e3cf8a26f62))
+- **agent-slates:** say a new agent slate is private, not that only the person can open it ([a31d30fe](https://github.com/Slatebox/slatebox/commit/a31d30fe598adb47235c2a964d1c85b0d950a940))
+- **agent-discovery:** /llms.txt names the eleven core typed tools, not "about ten ... and others" ([a9251c87](https://github.com/Slatebox/slatebox/commit/a9251c873f90dd1e5b0d4941a4773d27fd5126ab))
 
 ## [2.54.0] - 2026-12-16
 
@@ -4432,7 +4447,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.54.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.55.0...HEAD
+[2.55.0]: https://github.com/Slatebox/slatebox/compare/v2.54.0...v2.55.0
 [2.54.0]: https://github.com/Slatebox/slatebox/compare/v2.53.1...v2.54.0
 [2.53.1]: https://github.com/Slatebox/slatebox/compare/v2.53.0...v2.53.1
 [2.53.0]: https://github.com/Slatebox/slatebox/compare/v2.52.0...v2.53.0
