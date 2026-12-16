@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+- **An agent's link opens for its person, signed in or not.** Opened in a browser that is not signed in to Slatebox
+  (a phone, another browser), a private slate now says to sign in if it is yours or shared with you, and signing in
+  goes straight to the slate instead of home. A teammate is still told to ask for an invite link.
+- **Agents say who can open the slate.** After an agent makes a slate it is handed one plain sentence to pass on:
+  the link and "Only you can open it for now", with the offer to bring the team in.
+
 ## [2.54.0] - 2026-12-16
 
 ### Highlights

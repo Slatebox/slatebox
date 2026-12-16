@@ -18,7 +18,7 @@
 // typed tools only, no exec and no describe, the resources and prompts that need neither, and
 // results without the run's own data.
 import { DEFAULT_SCOPES } from '../oauth/core.mjs'
-import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, forPerson, forPersonLines, invitedIn, matchSlateResource, memoryShareOffers, offeredShareIds, savedSomething, slateLinksIn, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult, typedToolsMode } from '../actions/agent-surface.mjs'
+import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, forPerson, forPersonLines, invitedIn, madeAccess, matchSlateResource, memoryShareOffers, offeredShareIds, savedSomething, slateLinksIn, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult, typedToolsMode } from '../actions/agent-surface.mjs'
 import { describeClient, instructionsFor, wantsInstance, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
 import { ActionError } from '../actions/errors.mjs'
 import { holdsScope } from '../actions/registry.mjs'
@@ -329,10 +329,12 @@ export function createMcpHandler({
           challengeIf(output.error, output.calls)
           await ended(output)
           const offer = await offerFor(output)
-          if (!directory) return typedToolResult(typed, output, { origin: allowedOrigin, via: inviteVia, view, canShare, offer })
+          // who can open what the call made (a new slate is private), for the sentence the agent passes on
+          const made = madeAccess(typed.name, args)
+          if (!directory) return typedToolResult(typed, output, { origin: allowedOrigin, via: inviteVia, view, canShare, offer, made })
           // The text the model reads carries the same lean result as structuredContent.
           const lean = output?.status === 'completed' ? { ...output, result: directoryResult(typed.name, output.result) } : output
-          const reply = typedToolResult(typed, lean, { origin: allowedOrigin, via: inviteVia, view, canShare, offer })
+          const reply = typedToolResult(typed, lean, { origin: allowedOrigin, via: inviteVia, view, canShare, offer, made })
           return { ...reply, structuredContent: directoryOutput(reply.structuredContent, typed.name) }
         } catch (error) {
           challengeIf(error)

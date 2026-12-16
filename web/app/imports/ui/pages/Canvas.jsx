@@ -199,7 +199,7 @@ import { composeCamera } from '../common/gpuCamera.mjs'
 import { noteIdsKey } from '../common/noteIdsKey.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
-import { NO_ACCESS_MESSAGE, NO_ACCESS_TITLE } from '../../api/common/no-access.mjs'
+import { noAccessFor } from '../../api/common/no-access.mjs'
 import { agentMadeFor } from '../../api/common/agent-made.mjs'
 
 // The live-editing link (yjs, y-websocket), fetched at start (client/canvas-prefetch.js), runs in slices while the slate
@@ -1331,13 +1331,16 @@ export default function Canvas() {
 
   // A slate this person may not open, on arrival or because access was taken away while it
   // was open: leave the page, so nothing of the slate stays on screen, and say why.
+  // Signed out (or a guest), signing in comes back here (noAccessFor: an agent's link opened in another browser).
   async function leaveWithoutAccess() {
-    history(Meteor.user() ? '/' : '/login')
+    // by its id (the account's row can arrive a moment after the login): a guest's row says isAnonymous
+    const told = noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id })
+    history(told.place)
     await confirmService.show({
       theme,
-      title: NO_ACCESS_TITLE,
-      message: NO_ACCESS_MESSAGE,
-      actionItems: [{ label: 'OK', return: true }],
+      title: told.title,
+      message: told.message,
+      actionItems: [{ label: told.action, return: true }],
     })
   }
 

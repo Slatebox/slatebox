@@ -35,9 +35,10 @@ test("forPerson, its lines and the typed tool text match the hosted server's, ca
     for (const origin of [ORIGIN, null])
       for (const via of ["tool", "exec"])
         for (const canShare of [undefined, true, false, null])
-          for (const offer of [undefined, true, false]) {
-          const label = JSON.stringify({ output: output.result, origin, via, canShare, offer });
-          const o = { origin, via, ...(canShare !== undefined && { canShare }), ...(offer !== undefined && { offer }) };
+          for (const offer of [undefined, true, false])
+            for (const made of [undefined, null, "private", "project"]) {
+          const label = JSON.stringify({ output: output.result, origin, via, canShare, offer, made });
+          const o = { origin, via, ...(canShare !== undefined && { canShare }), ...(offer !== undefined && { offer }), ...(made !== undefined && { made }) };
           assert.deepEqual(local.forPerson(output, o), hosted.forPerson(output, o), label);
           assert.deepEqual(local.forPersonLines(local.forPerson(output, o)), hosted.forPersonLines(hosted.forPerson(output, o)), label);
           assert.equal(local.typedToolText(tool, output, o), hosted.typedToolText(tool, output, o), label);
@@ -45,6 +46,12 @@ test("forPerson, its lines and the typed tool text match the hosted server's, ca
   assert.equal(local.PERSON_LINKS_MAX, hosted.PERSON_LINKS_MAX);
   assert.equal(local.OFFER_SAY_INVITE, hosted.OFFER_SAY_INVITE);
   assert.equal(local.OFFER_SAY_SHARE, hosted.OFFER_SAY_SHARE);
+  // agent-made-slate-landing (2026-12-16): the sentence the agent passes on, and what a typed tool's call made
+  for (const key of ["TELL_PRIVATE", "TELL_INVITE", "TELL_SHARE", "TELL_PROJECT", "TELL_INVITED"]) assert.equal(local[key], hosted[key], key);
+  for (const name of ["create_slate", "copy_slate", "import_mermaid", "import_diagram", "create_presentation", "edit_slate", "create_slate_invite"])
+    for (const args of [{}, { shareId: "s1" }, { projectId: "p1" }, { shareId: "s1", projectId: "p1" }, null, undefined])
+      assert.equal(local.madeAccess(name, args), hosted.madeAccess(name, args), `${name} ${JSON.stringify(args)}`);
+  assert.match(local.typedToolText(tool, cases[0], { origin: ORIGIN, made: "private" }), /\ntell them: Your slate is ready: https:\/\/slates\.example\.org\/canvas\/a1\. Only you can open it for now\./);
   assert.deepEqual(local.offeredShareIds([`${ORIGIN}/canvas/a1`, `${ORIGIN}/canvas/b2?x=1`]), hosted.offeredShareIds([`${ORIGIN}/canvas/a1`, `${ORIGIN}/canvas/b2?x=1`]));
   assert.match(local.typedToolText(tool, cases[6], { origin: ORIGIN }), /for the person \(hand them this link first\): Quick run, about 10 minutes: https:\/\/slates\.example\.org\/library\/a\/play\?run=quick/);
 });
@@ -85,6 +92,25 @@ test("with every typed tool listed, a typed tool's share line names create_slate
   assert.ok(listed.includes("create_slate_invite"));
   const typed = await client.callTool({ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } });
   assert.match(typed.content[0].text, /share: Offer to bring their team in: create_slate_invite/);
+});
+
+// agent-made-slate-landing (2026-12-16): the local server tells the agent, as the hosted one does, who can open what the call
+// made: a new slate is private, a new slate in a project is the project's, an edit of an existing slate claims nothing.
+test("the local server's typed tools say who can open the slate the call made", async (t) => {
+  const exec = async () => saved({ shareId: "a1", url: `${ORIGIN}/canvas/a1` });
+  const server = createSlateboxMcpServer({ exec, generated, origin: ORIGIN, typedTools: "all" });
+  const client = new Client({ name: "for-person-test", version: "1.0.0" });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  await client.connect(clientSide);
+  t.after(async () => { await client.close(); await server.close(); });
+  const made = await client.callTool({ name: "create_slate", arguments: { kind: "diagram", brief: "Flow:\na -> b" } });
+  assert.match(made.content[0].text, /\ntell them: Your slate is ready: https:\/\/slates\.example\.org\/canvas\/a1\. Only you can open it for now\./);
+  assert.equal(made.structuredContent.forPerson.tell.startsWith("Your slate is ready:"), true);
+  const project = await client.callTool({ name: "import_mermaid", arguments: { mermaid: "mindmap\n  root", projectId: "p1" } });
+  assert.match(project.content[0].text, /\ntell them: Your slate is ready: .*\. People in the project can open it\./);
+  const edit = await client.callTool({ name: "edit_slate", arguments: { shareId: "a1", plan: { expectedRevision: 2, operations: [] } } });
+  assert.match(edit.content[0].text, /\ntell them: Open the slate here: https:\/\/slates\.example\.org\/canvas\/a1\.\n/);
 });
 
 // mcp-to-people (2026-12-13): 577 MCP calls in 7 days, and people opened none of the agent-made slates. Every saved
