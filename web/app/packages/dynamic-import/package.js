@@ -7,7 +7,7 @@
 // import() runs, to key the IndexedDB cache of fetched modules (cache.js). Here the server makes
 // the same tree from the build's manifest (versions-manifest.js; each module's hash is the hash of
 // the bytes the server sends) and serves it under a key that changes with any module; the page's
-// runtime config names its build's key, and the first import fetches it (cached by the browser for
+// runtime config names its build's key, and the page fetches it as it starts (cached by the browser for
 // a year, so later visits read it from disk). A page from an earlier deploy finds no tree under its
 // key and keeps no module in its cache, so no module is ever stored under a version it does not have.
 //

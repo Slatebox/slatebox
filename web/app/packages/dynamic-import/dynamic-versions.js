@@ -1,6 +1,6 @@
 // Slatebox fork (package.js): upstream, the build tool writes a tree of the hashes of all dynamic
 // modules here, into the eager bundle (about 47 KB brotli for 2,300 modules). Here the tree is
-// fetched once, when the first dynamic import needs it, from the server, which makes it from the
+// fetched once, as the page starts (imports wait for it at most WAIT_MS), from the server, which makes it from the
 // build's manifest (versions-manifest.js). The page's runtime config names its build's tree
 // (__meteor_runtime_config__.dynamicImportVersions), so a page from an earlier deploy never takes
 // a later build's versions: its request finds no such tree and it keeps no module in its cache.
@@ -55,6 +55,31 @@ exports.load = function () {
     });
   return pending;
 };
+
+// How long an import waits for the versions before it goes on without the cache. A repeat visit reads the tree from
+// the browser's cache in a few ms; on a first visit the cache is empty, so an import gains nothing by waiting, and a
+// stalled request must never hold the page's first import (upstream had no request here to stall).
+exports.WAIT_MS = 1500;
+
+// Resolves once the versions are in, or after WAIT_MS, whichever is first. A late tree is still used: by this
+// import when it stores what it fetched, and by every later import.
+exports.ready = function () {
+  if (versions) {
+    return Promise.resolve(versions);
+  }
+  return Promise.race([
+    exports.load(),
+    new Promise(function (resolve) {
+      setTimeout(resolve, exports.WAIT_MS);
+    })
+  ]);
+};
+
+// Ask for the tree as the page starts, not at its first import, so the request runs while the rest of the bundle
+// evaluates instead of in front of the first module request (every page imports at boot: its route's page).
+if (usesCache()) {
+  exports.load();
+}
 
 exports.get = function (id) {
   var tree = versions || {};

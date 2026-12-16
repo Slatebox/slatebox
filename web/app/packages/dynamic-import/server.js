@@ -47,7 +47,7 @@ Meteor.startup(() => {
     middleware
   );
 
-  // Slatebox fork (package.js): each page's build's module versions, asked for by its first import.
+  // Slatebox fork (package.js): each page's build's module versions, asked for as each page starts.
   Package.webapp.WebAppInternals.meteorInternalHandlers.use(
     versionsManifest.MOUNT_PATH,
     versionsMiddleware

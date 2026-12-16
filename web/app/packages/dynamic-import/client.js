@@ -20,8 +20,8 @@ Module.prototype.dynamicImport = function (id) {
 // Called by Module.prototype.prefetch if there are any missing dynamic
 // modules that need to be fetched.
 meteorInstall.fetch = function (ids) {
-  // Slatebox fork (package.js): the versions arrive with the first import, not in the eager bundle.
-  return dynamicVersions.load().then(function () {
+  // Slatebox fork (package.js): the versions arrive as the page starts, not in the eager bundle.
+  return dynamicVersions.ready().then(function () {
     return fetchWithVersions(ids);
   });
 };
