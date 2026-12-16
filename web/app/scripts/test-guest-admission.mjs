@@ -54,6 +54,15 @@ try {
   assert.equal(await admit('$weird.id', now, { _id: 'viewer', orgId: 'team' }), true)
   const viewer = await views.findOne({ userId: 'viewer' })
   assert.deepEqual([viewer.guestCollaboratorId, viewer.actualGuest, viewer.orgId], ['$weird.id', false, 'team'])
+  // the connection's user agent marks the receipt: a headless browser automated, our probe probe, a person neither
+  await recordGuestAdmission({ views }, board, null, 'headless-1', now, { 'user-agent': 'Mozilla/5.0 HeadlessChrome/143.0.0.0' })
+  await recordGuestAdmission({ views }, board, null, 'probe-1', now, { 'user-agent': 'Mozilla/5.0 Chrome/143.0.0.0 slatebox-probe/1' })
+  const marks = async (id) => { const r = await views.findOne({ guestCollaboratorId: id }); return [r.automated, r.probe] }
+  assert.deepEqual(await marks('headless-1'), [true, false])
+  assert.deepEqual(await marks('probe-1'), [false, true])
+  assert.deepEqual(await marks('guest-1'), [false, false])
+  await recordGuestAdmission({ views }, board, null, 'headless-1', now + 1, { 'user-agent': 'Mozilla/5.0 Chrome/143.0.0.0' })
+  assert.deepEqual(await marks('headless-1'), [false, false], 'the latest admission says who it was')
   assert.equal(await admit('', now), false)
   assert.equal(await admit('x'.repeat(129), now), false)
   console.log('guest admission: unlimited, receipts kept')

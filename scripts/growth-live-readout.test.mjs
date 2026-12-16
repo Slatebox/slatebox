@@ -55,3 +55,42 @@ test("admin.growth carries the live readout (the method the launch watch reads);
   assert.match(page, /Opens of others’ slates/);
   assert.match(page, /\{data\.live && <Live live=\{data\.live\} \/>\}/);
 });
+
+// growth/funnel-dropoffs-1216: PROD read 322 opens of others' slates by 321 people in a week, 249 of them on one public
+// slate, every 7 seconds while a ship ran: the ship's canvas checks (Lighthouse, Playwright) on /canvas/4a3f28d306, each
+// a fresh browser with no cookie, so a new guest id each time. A receipt now says when a crawler, a headless browser or
+// our own probe made it, and these counts leave it out.
+test("opens of others' slates: a receipt marked automated or probe is left out; the receipt is still written", async () => {
+  const { admissionMarks } = await import("../web/app/server/methods/guest-admission.mjs");
+  const lighthouse = { "user-agent": "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36 Chrome-Lighthouse" };
+  const headless = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36" };
+  const unfurl = { "user-agent": "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)" };
+  const probe = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 slatebox-probe/1" };
+  const person = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36" };
+  assert.deepEqual(admissionMarks(lighthouse), { automated: true, probe: false });
+  assert.deepEqual(admissionMarks(headless), { automated: true, probe: false });
+  assert.deepEqual(admissionMarks(unfurl), { automated: true, probe: false });
+  assert.deepEqual(admissionMarks(probe), { automated: false, probe: true });
+  assert.deepEqual(admissionMarks(person), { automated: false, probe: false });
+  assert.deepEqual(admissionMarks(null), { automated: false, probe: false });
+
+  const rows = [
+    { _id: "a", slateId: "s1", userId: null, guestCollaboratorId: "g1", slateOwnerUserId: "own", timestamp: NOW - 1 * H, automated: false, probe: false },
+    // a receipt from before the marks: counted as before
+    { _id: "b", slateId: "s2", userId: null, guestCollaboratorId: "g2", slateOwnerUserId: "own", timestamp: NOW - 2 * H },
+  ];
+  // the ship's checks: thirty fresh browsers on one slate, seven seconds apart, and one probe
+  for (let i = 0; i < 30; i++) rows.push({ _id: `c${i}`, slateId: "gate", userId: null, guestCollaboratorId: `${3402269333 + i}`, slateOwnerUserId: "staff", timestamp: NOW - H + i * 7000, automated: true, probe: false });
+  rows.push({ _id: "p", slateId: "gate", userId: null, guestCollaboratorId: "p1", slateOwnerUserId: "staff", timestamp: NOW - H, automated: false, probe: true });
+  const live = await liveReadout({ views: libraryCollection(rows), now: NOW });
+  assert.deepEqual(live.today.opensOfOthers, { opens: 2, slates: 2, people: 2 });
+  assert.deepEqual(live.week.opensOfOthers, { opens: 2, slates: 2, people: 2 });
+
+  // the server writes the marks from the connection's headers on every admission (organizations.trackGuest)
+  const admission = app("server/methods/guest-admission.mjs");
+  assert.match(admission, /export async function recordGuestAdmission\(\{ views \}, slate, viewer, visitor, now = Date\.now\(\), headers = null\)/);
+  assert.match(admission, /\.\.\.admissionMarks\(headers\),/);
+  const orgs = app("server/methods/organizations.js");
+  assert.match(orgs, /recordGuestAdmission\(\{ views: GuestViews\.rawCollection\(\) \}, slate, viewer, visitor, Date\.now\(\), headers\)/);
+  assert.match(orgs, /opts\.guestCollaboratorId,\n\s+connection\?\.httpHeaders \?\? null\n\s+\)/);
+});

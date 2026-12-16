@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { automatedFromHeaders, probeFromHeaders } from '../../imports/api/common/growth.mjs'
 
 const day = 24 * 60 * 60 * 1000
 
@@ -6,7 +7,18 @@ const day = 24 * 60 * 60 * 1000
 // (creative slates, native saves, kept slates, permissions) reads it to check that this
 // browser was admitted to this board within the last 24 hours. That window is an access
 // rule, not a price.
-export async function recordGuestAdmission({ views }, slate, viewer, visitor, now = Date.now()) {
+//
+// Who opened it, by the connection's user agent (growth/funnel-dropoffs-1216): a crawler, a link preview or a headless
+// browser is marked automated, our own probe (PROBE_UA_MARK) probe. Both are still admitted (the receipt is the access
+// record), and the counts of opens of others' slates leave them out (growth/live-readout.mjs, the launch watch). Until
+// this, every run of the ship's canvas checks (Lighthouse and Playwright on PROD /canvas/4a3f28d306, each a fresh
+// browser with no cookie and so a new guest id) read as another person opening someone else's slate: 249 of the
+// week's 322 receipts on 2026-12-16.
+export function admissionMarks(headers) {
+  return { automated: automatedFromHeaders(headers), probe: probeFromHeaders(headers) }
+}
+
+export async function recordGuestAdmission({ views }, slate, viewer, visitor, now = Date.now(), headers = null) {
   if (typeof visitor !== 'string' || !visitor.length || visitor.length > 128) return false
   const receipt = {
     guestCollaboratorId: visitor,
@@ -18,6 +30,7 @@ export async function recordGuestAdmission({ views }, slate, viewer, visitor, no
     actualGuest: !viewer,
     isUnlisted: Boolean(slate.options?.isUnlisted),
     isPublic: Boolean(slate.options?.isPublic),
+    ...admissionMarks(headers),
     month: new Date(now).getUTCMonth() + 1,
     timestamp: now,
   }

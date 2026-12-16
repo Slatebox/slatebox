@@ -3,7 +3,9 @@
 //   opensOfOthers  "opens of others' slates": guestViews admission receipts (methods/guest-admission.mjs), each a
 //                  slate opened by someone who does not own it (a shared link, a public slate). No live presence is
 //                  needed, so it is NOT people joining live. opens: receipts; slates: distinct slates; people: distinct
-//                  viewers (an account, else the browser's guest id). Staff and probe viewers are left out.
+//                  viewers (an account, else the browser's guest id). Staff and probe viewers are left out, and so
+//                  is a receipt marked automated or probe by its user agent (guest-admission.mjs admissionMarks): a
+//                  crawler, a link preview, a headless browser such as the ship's own canvas checks.
 //   joinedLive     "joined live": slates where a second, different person was on the slate live while the first one
 //                  was (together-core.mjs, the funnel's 'together' step, once per slate), by who made it two.
 //   joins          the old name for opensOfOthers.opens, kept for one release so readers move over (2026-12-10).
@@ -25,11 +27,12 @@ export async function liveReadout({ views, togetherRows = [], leftOut = async ()
   const today = startOfDay(now)
   const week = today - 6 * DAY
   // newest first, so a read cut at the limit drops the oldest receipts and today's numbers stay whole
-  const rows = views ? await views.find({ timestamp: { $gte: week } }, { projection: { slateId: 1, userId: 1, guestCollaboratorId: 1, slateOwnerUserId: 1, timestamp: 1 }, sort: { timestamp: -1 }, limit: LIVE_READ_LIMIT }).toArray() : []
+  const rows = views ? await views.find({ timestamp: { $gte: week } }, { projection: { slateId: 1, userId: 1, guestCollaboratorId: 1, slateOwnerUserId: 1, timestamp: 1, automated: 1, probe: 1 }, sort: { timestamp: -1 }, limit: LIVE_READ_LIMIT }).toArray() : []
   const viewerIds = [...new Set(rows.map((row) => row.userId).filter((id) => typeof id === 'string' && id))]
   const skip = viewerIds.length ? await leftOut(viewerIds) : new Set()
   const opens = (since) => {
-    const kept = rows.filter((row) => Number(row.timestamp) >= since && row.slateId && !(row.userId && (skip.has(row.userId) || row.userId === row.slateOwnerUserId)))
+    const kept = rows.filter((row) => Number(row.timestamp) >= since && row.slateId && row.automated !== true && row.probe !== true &&
+      !(row.userId && (skip.has(row.userId) || row.userId === row.slateOwnerUserId)))
     return {
       opens: kept.length,
       slates: new Set(kept.map((row) => row.slateId)).size,
