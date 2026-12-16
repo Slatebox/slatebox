@@ -293,7 +293,7 @@ async function guestOwnerName(slate) {
   return guestSharerName({ owner, shareId: slate.shareId, secret: presenceSecret(Meteor.settings) })
 }
 
-async function admitSlateGuest(slateId, viewer, visitor) {
+async function admitSlateGuest(slateId, viewer, visitor, headers = null) {
   if (
     typeof slateId !== 'string' ||
     !slateId ||
@@ -331,7 +331,8 @@ async function admitSlateGuest(slateId, viewer, visitor) {
   // the sharer's own name for the people who open it, never their email's local part (getSharerName); a guest sharer's
   // name on this slate, the one their peers see there (sharer-name.mjs)
   const slateOwner = await getSharerName(slate.userId) || await guestOwnerName(slate)
-  await recordGuestAdmission({ views: GuestViews.rawCollection() }, slate, viewer, visitor)
+  // headers: the connection's user agent marks a crawler or our own probe on the receipt (guest-admission.mjs)
+  await recordGuestAdmission({ views: GuestViews.rawCollection() }, slate, viewer, visitor, Date.now(), headers)
   // A guest on a team's slate, once an hour per guest: someone outside the team (or no account).
   if (slate.orgId && slate.shareId && viewer?.orgId !== slate.orgId) {
     const actor = viewer?._id && !viewer.isAnonymous ? { kind: 'person', userId: viewer._id } : { kind: 'guest', ...(viewer?._id && { userId: viewer._id }), ...(/^[A-Za-z0-9_-]{1,128}$/.test(visitor) && { visitor }) }
@@ -349,7 +350,8 @@ method[CONSTANTS.methods.organizations.trackGuest] = async function trackGuest(
   const result = await admitSlateGuest(
     opts.slateId,
     viewer,
-    opts.guestCollaboratorId
+    opts.guestCollaboratorId,
+    connection?.httpHeaders ?? null
   )
   if (!viewer && connection && result.allow) {
     connection.slateboxGuestAdmission = {
