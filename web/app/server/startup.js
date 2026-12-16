@@ -17,7 +17,7 @@ import { libraryRecipes } from './library/recipe-hooks.mjs'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
-import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle } from './first-load/canvas-shell.mjs'
+import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle, shellHeaderOf } from './first-load/canvas-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
 import { isGuarded } from './link-protection/guard.mjs'
@@ -474,7 +474,11 @@ onPageLoad(async (sink) => {
     if (shellTitle) {
       sink.appendToHead(canvasShellHead())
       const board = shared ? await shellBoardOf(slateId).catch((error) => { console.error('[canvas-shell] first view', error?.message); return null }) : null
-      sink.appendToBody(canvasShellHtml(shellTitle, { board, settings: Meteor.settings }) + (archView ? archBarShellHtml({ shareId: slateId, repo: archView.repo }) : ''))
+      // the app's header names the slate from its first frame (canvas-shell.mjs shellHeaderOf)
+      const headerSlate = shared || await Slates.findOneAsync({ shareId: slateId },
+        { fields: { 'options.name': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1 } }).catch(() => null)
+      const header = headerSlate ? { share: slateId, ...shellHeaderOf(headerSlate) } : null
+      sink.appendToBody(canvasShellHtml(shellTitle, { board, settings: Meteor.settings, header }) + (archView ? archBarShellHtml({ shareId: slateId, repo: archView.repo }) : ''))
     }
   } else {
     appendDefaults(sink)
