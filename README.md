@@ -5,7 +5,7 @@
 Slatebox is a free, open-source (MIT) team canvas for people and agents. Your agent draws mind maps, flowcharts, diagrams, Gantt plans and presentations on a live slate over MCP, and your team edits the same slate with it, live.
 
 <p align="center">
-  <a href="https://github.com/Slatebox/slatebox/stargazers"><img alt="GitHub stars" src=".github/badges/stars.svg"></a>
+  <a href="https://github.com/Slatebox/slatebox"><img alt="GitHub stars" src=".github/badges/stars.svg"></a>
   <a href="https://www.npmjs.com/package/slatebox-mcp"><img alt="npm: slatebox-mcp" src=".github/badges/npm-slatebox-mcp.svg"></a>
   <a href="https://www.npmjs.com/package/slatebox"><img alt="npm: slatebox" src=".github/badges/npm-slatebox.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src=".github/badges/license.svg"></a>
