@@ -6,9 +6,12 @@
 // job's board at once.
 //
 // Shown only to someone the app will show that page to (first-slate-route.mjs creationRoute 'first', for someone
-// with no session): no login token, nothing started in this browser, no Save your work return, no launch-day
-// welcome, and nothing in the address beyond a site's ref, campaign tags, our probe mark and ad or search click ids
-// (NEW_SHELL_PARAM; / keeps the shorter PLAIN_PARAM). Everyone else keeps the boot splash.
+// with no session): no login token, nothing started in this browser, no Save your work return, and nothing in the
+// address beyond a site's ref, campaign tags, our probe mark and ad or search click ids (NEW_SHELL_PARAM; / keeps the
+// shorter PLAIN_PARAM). Everyone else keeps the boot splash.
+// A launch-day welcome (Show HN, Product Hunt) sees it too, greeted by name in its line as the app greets them
+// (first-slate-route.mjs launchWelcome .line): since growth/funnel-dropoffs-1216 the app asks them first instead of
+// opening "Where Slatebox fits", so they no longer wait on the boot splash for a question the app draws late.
 // Hidden by CSS the moment the app draws (#react-target:not(:empty)), as the library's crawlable page is.
 //
 // app.slatebox.com/ (the site's "Open app", 2026-12-13): a first visit there is sent on to /start and then /new by the
@@ -20,7 +23,7 @@
 // (client/main.jsx HomeStart), fetching the slate's chunks at start as on /new (client/canvas-prefetch.js). The address
 // is not changed here: moving it before the page painted (history.replaceState, even a frame later) made Lighthouse
 // count the whole 650 KB bundle on the way to the page's largest paint (LCP 4.6 s against 1.35 s, local, 2026-12-13).
-// Everyone else on / (a session, a guest, a slate started here, a launch-day welcome) keeps the boot splash, so
+// Everyone else on / (a session, a guest, a slate started here) keeps the boot splash, so
 // someone signed in never sees the question before My slates.
 //
 // r2w2-1213 (owner): a visitor with no session on app.slatebox.com/ is sent to /new by the server itself (302,
@@ -33,7 +36,7 @@
 //
 // MIT, runs without Meteor; server/startup.js appends it to the body of /new and /start, and of /.
 import { FIRST_TEXT_LIMIT, JOBS, STORAGE_KEY, cardAnswer } from '../../imports/api/common/first-slate.mjs'
-import { LAUNCH_WELCOMES, START_SAVE_KEY } from '../../imports/api/common/first-slate-route.mjs'
+import { LAUNCH_WELCOMES, START_SAVE_KEY, WELCOMED_KEY } from '../../imports/api/common/first-slate-route.mjs'
 import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
 
@@ -149,13 +152,14 @@ export const FROM_HOME_COOKIE = 'sb_from_home'
 const KNOWN_MAX_AGE = 400 * 24 * 60 * 60
 
 const cookieNames = (header) => new Set(String(header || '').split(';').map((part) => part.split('=')[0].trim()).filter(Boolean))
-const welcomeWords = () => Object.values(LAUNCH_WELCOMES).flatMap((w) => [...w.refs, ...w.hosts])
+/** The launch-day welcomes as the shell's script reads them: each name with its refs and hosts (launchWelcome). */
+const welcomeList = () => Object.values(LAUNCH_WELCOMES).map((w) => ({ n: w.name, w: [...w.refs, ...w.hosts] }))
 
 /**
  * Where the server sends a request for / (GET or HEAD) from a browser it does not know (no KNOWN_COOKIE): /new with the
  * arrival tags the app keeps, as the app itself would (SBRoutes PrivateRoute -> signedOutTarget -> /start -> /new), or
- * null to serve / as before. Only a plain first visit: nothing in the address beyond a site's ref and campaign tags,
- * and no launch-day welcome (its ref or the page it came from), which the app opens itself.
+ * null to serve / as before. Only a plain first visit: nothing in the address beyond a site's ref and campaign tags
+ * (a launch-day welcome too: the app asks it first on /new, like everyone else).
  */
 export function homeRedirect({ method = 'GET', pathname = '', search = '', cookie = '', referer = '', fetchMode = '', fetchDest = '' } = {}) {
   if (method !== 'GET' && method !== 'HEAD') return null
@@ -166,16 +170,9 @@ export function homeRedirect({ method = 'GET', pathname = '', search = '', cooki
   if (fetchDest && fetchDest !== 'document') return null
   if (!servesHomeShell(pathname)) return null
   if (cookieNames(cookie).has(KNOWN_COOKIE)) return null
-  const welcomes = welcomeWords()
   let params
   try { params = new URLSearchParams(search) } catch { return null }
-  for (const [key, value] of params) {
-    if (!PLAIN_PARAM_RE.test(key)) return null
-    if (key === 'ref') { const ref = value.trim().toLowerCase(); if (welcomes.includes(ref) || welcomes.includes('www.' + ref)) return null }
-  }
-  let host = ''
-  try { host = referer ? new URL(referer).hostname.toLowerCase() : '' } catch { host = '' }
-  if (host && welcomes.includes(host)) return null
+  for (const [key] of params) if (!PLAIN_PARAM_RE.test(key)) return null
   const tags = new URLSearchParams([...params].filter(([key]) => ARRIVAL_TAGS.test(key))).toString()
   return '/new' + (tags ? '?' + tags : '')
 }
@@ -235,7 +232,6 @@ export function bareCanvasRedirectHandler() {
  * marks the page with where the app goes next (HOME_START_ATTR: /new with the arrival tags).
  */
 export function newShellScript({ home = false } = {}) {
-  const welcomes = Object.values(LAUNCH_WELCOMES).flatMap((w) => [...w.refs, ...w.hosts])
   return '<script>(function(){'
     + 'var el=document.getElementById("sb-new");if(!el)return;'
     + 'try{'
@@ -249,18 +245,22 @@ export function newShellScript({ home = false } = {}) {
     + `if(K)document.cookie="${KNOWN_COOKIE}=1; Path=/; Max-Age=${KNOWN_MAX_AGE}; SameSite=Lax"+Z;`
     + `if(/(^|; )${FROM_HOME_COOKIE}=/.test(document.cookie)){document.cookie="${FROM_HOME_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax"+Z;if(K){location.replace("/"+location.search+location.hash);return}}`
     + 'if(location.hash&&location.hash!=="#")return;'
-    + `var W=${JSON.stringify(welcomes)};`
     + 'var s=new URLSearchParams(location.search),ok=true;'
-    + `s.forEach(function(v,k){if(!${home ? PLAIN_PARAM : NEW_SHELL_PARAM}.test(k))ok=false;if(k==="ref"){v=v.trim().toLowerCase();if(W.indexOf(v)!==-1||W.indexOf("www."+v)!==-1)ok=false}});`
+    + `s.forEach(function(v,k){if(!${home ? PLAIN_PARAM : NEW_SHELL_PARAM}.test(k))ok=false});`
     + 'if(!ok)return;'
-    + 'var h="";try{h=new URL(document.referrer).hostname.toLowerCase()}catch(e){}'
-    + 'if(h&&W.indexOf(h)!==-1)return;'
     + `if(localStorage.getItem("Meteor.loginToken")||localStorage.getItem(${JSON.stringify(STORAGE_KEY)}))return;`
     + `if(sessionStorage.getItem(${JSON.stringify(START_SAVE_KEY)}))return;`
     + (home ? `if(localStorage.getItem(${JSON.stringify(SIGNED_OUT_KEY)})==="1")return;`
       // counted down, so the script holds no angle bracket (it sits in the page's HTML)
       + 'for(var i=localStorage.length;i--;){if(/^Meteor\\.loginToken/.test(localStorage.key(i)||""))return}' : '')
     + 'if(localStorage.getItem("mui-mode")==="dark")el.className="sb-dark";'
+    // a launch-day welcome, once a tab (WELCOMED_KEY), by its ref or else the page it came from: greeted by name, as the
+    // app's line greets them (launchWelcome .line); counted down, so the script holds no angle bracket
+    + `var W=${JSON.stringify(welcomeList())},g=(s.get("ref")||"").trim().toLowerCase(),wd=false;`
+    + 'if(!g){try{g=new URL(document.referrer).hostname.toLowerCase()}catch(e){}}'
+    + `try{wd=sessionStorage.getItem(${JSON.stringify(WELCOMED_KEY)})==="1"}catch(e){}`
+    + 'var p=el.querySelector&&el.querySelector(".sb-new-line");'
+    + `if(g&&!wd&&p)for(var w=W.length;w--;){if(W[w].w.indexOf(g)!==-1||W[w].w.indexOf("www."+g)!==-1){p.textContent="Welcome, "+W[w].n+". "+${JSON.stringify(NEW_SHELL_WORDS.line)};break}}`
     + 'el.hidden=false'
     + (home ? `;var t=new URLSearchParams();s.forEach(function(v,k){if(${ARRIVAL_TAGS}.test(k))t.append(k,v)});`
       + `var q=t.toString();document.documentElement.setAttribute(${JSON.stringify(HOME_START_ATTR)},"/new"+(q?"?"+q:""))` : '')
