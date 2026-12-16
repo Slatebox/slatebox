@@ -42,6 +42,7 @@ export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } =
  *   copied: the slate is the guest's fresh copy of someone else's slate, and has been open a moment or looked at (copiedCounts);
  *   shared: the guest tried to share this slate (SHARE_ATTEMPT_EVENT); leaving: the guest is heading out with something
  *   to keep (leaveCounts: the pointer left the page by its top edge, toward the tabs or the address bar);
+ *   returned: the guest came back to a slate of theirs made on an earlier visit (returnCounts);
  *   busy: the guest is mid-drag or typing (quietNow);
  *   session: which showing of this browser session this would be ('first', 'second', or null: none left; sessionShowing).
  * The rule that shows it, in this order:
@@ -49,6 +50,8 @@ export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } =
  *   'share': the guest just tried to share this slate;
  *   'leave': the guest is leaving with something to keep (save-v2, 2026-12-10);
  *   (a session's second showing: only those three)
+ *   'return': the guest came back to a slate of theirs made on an earlier visit, and looked at it a moment (guest-to-signup,
+ *   2026-12-16); it may show on a slate where it showed before, once a day;
  *   'copy': the guest just made this slate their own copy from someone else's (ViewerCopyCard) and looked at it a moment;
  *   'edit': the guest made NUDGE_EDITS changes on the slate themselves since it opened (edited: editCounts);
  *   'notes': the slate reached 5 notes.
@@ -56,7 +59,7 @@ export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } =
  * 2026-12-10 to 13:20Z, the card showed 10 times (5 by the notes or time rule, 3 after a Keep, 2 after an edit) with 0
  * clicks; asking someone who has only looked is the weakest moment. Those guests are asked as they leave instead.
  */
-export function nudgeReason({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, kept = false, shared = false, leaving = false, edited = false, copied = false, busy = false, session = 'first' }) {
+export function nudgeReason({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, kept = false, shared = false, leaving = false, edited = false, copied = false, returned = false, busy = false, session = 'first' }) {
   // never under the guest's hand (busy: a press held, a drag, typing: quietNow), and at most twice a session (sessionShowing)
   if (!guest || !own || covered || busy || !session) return null
   // the guest just kept an agent change on this slate: the moment it became theirs (agentKeptKey). A later meaningful
@@ -66,6 +69,9 @@ export function nudgeReason({ guest, own, phone = false, covered = false, seen =
   if (shared) return 'share'
   // the guest is leaving with something to keep (a change of their own, a Keep, or a filled slate they looked at a while)
   if (leaving && !phone) return 'leave'
+  // the guest came back to a slate they made on an earlier visit: they want it, and it still lives only in this browser.
+  // The first showing of this visit, once a day per slate (returnAskedKey), even where the card showed on an earlier visit.
+  if (returned && session === 'first') return 'return'
   // a second showing in a session waits for one of those moments
   if (session === 'second' || seen) return null
   // the guest just made their own copy of someone else's slate (copiedCounts): it is theirs now, and they have done
@@ -128,7 +134,8 @@ export const leaveAskedKey = (shareId) => LEAVE_ASKED_PREFIX + shareId
 // 5 first inputs, 1 save nudge shown, 0 sign-ups, with the Show HN audience about to arrive, much of it on phones.
 // A share tried (t69, 2026-12-09) asks there too: the guest made the slate theirs enough to hand it on.
 // A copy made from the viewer card asks there too (viewer follow-ups, 2026-12-13): the guest pressed a button to make it theirs.
-export const PHONE_RULES = Object.freeze(['kept', 'share', 'edit', 'copy'])
+// Coming back to a slate made on an earlier visit asks there too (guest-to-signup, 2026-12-16).
+export const PHONE_RULES = Object.freeze(['kept', 'share', 'edit', 'copy', 'return'])
 
 /** Whether the nudge shows now (nudgeReason, any rule). */
 export function nudgeDue(state) {
@@ -240,6 +247,43 @@ export function copiedCounts({ copiedAt = 0, openedAt = 0, now = 0, inputAt = 0 
 // counted in the growth funnel as its own moment (growth.mjs PROMPT_MOMENTS)
 export const SAVE_AFTER_COPY_MOMENT = 'save-after-copy'
 
+// ---- coming back to a slate made on an earlier visit (guest-to-signup, 2026-12-16) ----------------------------------
+// PROD, 7 days to 2026-12-16: 10 guests came back on a later day, 8 of them to slates they had made; none was asked to save
+// on the day they came back (the card is once per slate, and a later visit starts with nothing folded). Two of them had
+// reopened the folded Save button on their first visit. Coming back is the clearest sign a guest wants the slate, and it
+// still lives in that browser only, so the card asks then: a few seconds after the slate opens (RETURN_ASK_MS), or once
+// the guest pauses after their first pan, zoom or click, whichever comes first. Once a day per slate, the visit's first
+// showing only, never on an empty slate, phones too.
+/** A slate made at least this long before it opened now was made on an earlier visit. */
+export const RETURN_GAP_MS = 30 * 60 * 1000
+/** The card asks this long after the slate opened, when the guest has not panned or clicked first. */
+export const RETURN_ASK_MS = 8 * 1000
+/** The slates the return rule asked on, in this browser (localStorage: the day), so it asks once a day per slate. */
+export const RETURN_ASKED_PREFIX = 'slatebox:guest-save-return:'
+export const returnAskedKey = (shareId) => RETURN_ASKED_PREFIX + shareId
+/** When a stored slate was made (its created: ms or a Date), in ms; 0 when unknown. */
+export const madeAt = (created) => {
+  const ms = created instanceof Date ? created.getTime() : Number(created)
+  return Number.isFinite(ms) && ms > 0 ? ms : 0
+}
+/** Whether a slate made at createdAt and opened at openedAt was made on an earlier visit (RETURN_GAP_MS or more before). */
+export const madeEarlier = ({ createdAt = 0, openedAt = 0 } = {}) => (
+  madeAt(createdAt) > 0 && Number(openedAt) > 0 && openedAt - madeAt(createdAt) >= RETURN_GAP_MS
+)
+/**
+ * Whether the return rule asks now: a slate made on an earlier visit (madeEarlier) with notes on it, not asked about
+ * today (askedDay: the day kept under returnAskedKey; today: this day), settled (EDIT_SETTLE_MS since it opened), and
+ * either open RETURN_ASK_MS or panned, zoomed or clicked on since it opened (inputAt) with a pause of EDIT_PAUSE_MS after.
+ */
+export function returnCounts({ createdAt = 0, openedAt = 0, now = 0, inputAt = 0, notes = 0, askedDay = null, today = '' } = {}) {
+  if (!madeEarlier({ createdAt, openedAt }) || !(notes > 0) || (askedDay && askedDay === today)) return false
+  if (now - openedAt < EDIT_SETTLE_MS) return false
+  if (now - openedAt >= RETURN_ASK_MS) return true
+  return inputAt > openedAt && now - inputAt >= EDIT_PAUSE_MS
+}
+// counted in the growth funnel as its own moment (growth.mjs PROMPT_MOMENTS)
+export const SAVE_ON_RETURN_MOMENT = 'save-on-return'
+
 /** The guest tried to share their slate (SlateSharing: Share opened, then closed): said to the nudge on the page. */
 export const SHARE_ATTEMPT_EVENT = 'slatebox:guest-share-attempt'
 // counted in the growth funnel as its own moment (growth.mjs PROMPT_MOMENTS)
@@ -289,6 +333,7 @@ export function saveCardWords({ reason = null, name = '', phone = false, allowan
     share: 'Save so the people you invite always see your latest, and the link stays yours.',
     copy: `This copy is yours, but only in this browser. Save it to open it on ${other} and invite your team.`,
     leave: `Before you go: guest slates live in this browser only. Save it now and pick it up on ${other}.`,
+    return: `Welcome back. This slate still lives in this browser only. Save it to open it on ${other} and invite your team.`,
     notes: `${notes > 0 ? `${notes} notes and counting. ` : ''}Save to open this slate on ${other} and invite your team.`,
   }
   return { title, body: (bodies[reason] || `Right now it lives in this browser only. Save it to open it on ${other} and invite your team.`) + more }
@@ -338,5 +383,6 @@ export const nudgeMoment = (reason) => {
   if (reason === 'share') return SAVE_AFTER_SHARE_MOMENT
   if (reason === 'leave') return SAVE_ON_LEAVE_MOMENT
   if (reason === 'copy') return SAVE_AFTER_COPY_MOMENT
+  if (reason === 'return') return SAVE_ON_RETURN_MOMENT
   return reason === 'notes' ? SAVE_NUDGE_MOMENT : null
 }

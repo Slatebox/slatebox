@@ -81,13 +81,13 @@ test('the moments, their offers and their kinds: side steps beside the funnel, n
   assert.deepEqual([promptStep('shown'), promptStep('clicked', 'app'), promptStep('shown', 'agent'), promptStep('clicked', 'agent'), promptStep('converted', 'agent')],
     ['prompt-shown', 'prompt-clicked', 'prompt-agent-shown', 'prompt-agent-clicked', 'prompt-converted'])
   for (const step of PROMPT_STEPS) assert.ok(SIDE_STEPS.includes(step), step)
-  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share', 'save-on-leave', 'save-after-copy'])
+  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share', 'save-on-leave', 'save-after-copy', 'save-on-return'])
   // growth tick 41: the save nudge right after a guest's own changes, and by its other rules; t69 (2026-12-09): its card
   // saves in one step too (Continue with Google, Save with a passkey), and asks after a share tried. Saving is its offer,
   // in three ways: sign-up (More ways: the registration dialog), google and passkey. Never a paid offer.
   // save-v2 (2026-12-10): and as the guest leaves with something to keep (save-on-leave)
   // viewer follow-ups (2026-12-13): and a few seconds after a guest copied a slate they viewed (save-after-copy)
-  for (const moment of ['save-after-edit', 'save-nudge', 'save-after-keep', 'save-after-share', 'save-on-leave', 'save-after-copy']) {
+  for (const moment of ['save-after-edit', 'save-nudge', 'save-after-keep', 'save-after-share', 'save-on-leave', 'save-after-copy', 'save-on-return']) {
     assert.deepEqual(MOMENT_OFFERS[moment], ['sign-up', 'google', 'passkey'], moment)
     assert.equal(promptKind(moment, 'sign-up'), `${moment}.sign-up`)
     assert.equal(promptKind(moment, 'google'), `${moment}.google`)
@@ -541,7 +541,7 @@ test('one-click save: the page reports a Google or passkey save from the nudge c
   assert.equal(pageConverts('save-after-edit', 'sign-up'), false, 'the dialog\'s sign-up converts by the server\'s signup step')
   assert.equal(pageConverts('agent-limit', 'google'), false)
   assert.equal(pageConverts('menu-pro', 'passkey'), false)
-  assert.deepEqual([...SAVE_MOMENTS], ['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share', 'save-on-leave', 'save-after-copy'])
+  assert.deepEqual([...SAVE_MOMENTS], ['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share', 'save-on-leave', 'save-after-copy', 'save-on-return'])
   assert.equal(pageConverts('save-on-leave', 'google'), true)
   assert.equal(await funnel.prompt({ userId: 'm1', moment: 'save-after-edit', stage: 'converted', offer: 'google' }), true)
   assert.equal(await funnel.prompt({ userId: 'm1', moment: 'save-after-edit', stage: 'converted', offer: 'google' }), false, 'once')
@@ -570,6 +570,8 @@ test('save card side steps: known kinds only, once per account per kind, beside 
   }
   assert.equal(saveCardShownKind('leave', 'wide', 0), 'leave-wide-lt30s')
   assert.equal(saveCardShownKind('copy', 'phone', 10_000), 'copy-phone-lt30s', 'the copy rule (viewer follow-ups)')
+  assert.equal(saveCardShownKind('return', 'phone', 9_000), 'return-phone-lt30s', 'the return rule (guest-to-signup)')
+  assert.equal(readSaveCardKind('save-card-outcome', 'return-google-wide'), 'return-google-wide')
   assert.equal(readSaveCardKind('save-card-outcome', 'copy-later-wide'), 'copy-later-wide')
   assert.equal(saveCardShownKind('edit', 'phone', 90_000), 'edit-phone-lt2m')
   assert.equal(saveCardShownKind('kept', 'wide', 20 * 60_000), 'kept-wide-15m-plus')

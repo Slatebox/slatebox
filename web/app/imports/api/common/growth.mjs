@@ -123,6 +123,8 @@ export const STARTER_STEP_LABELS = Object.freeze({
 //   2026-12-10; it replaces save-nudge's ~3 minute rule). Guests only, wide screens.
 // - save-after-copy: the same nudge, a few seconds after a guest made their own copy of someone else's slate from the
 //   viewer card (or right after their first pan or click on it; viewer follow-ups, 2026-12-13). Guests only.
+// - save-on-return: the same nudge, a few seconds after a guest came back to a slate of theirs made on an earlier visit (or
+//   right after their first pan or click on it; guest-to-signup, 2026-12-16). Once a day per slate. Guests only.
 // One-click save (growth t69): the save moments' card carries Continue with Google and Save with a passkey itself, so
 // their offers are sign-up (More ways: the registration dialog), google and passkey. A save that ends from the card is
 // reported by the page as converted with its offer (PAGE_CONVERTED): Continue with Google makes (or signs in to) another
@@ -135,7 +137,7 @@ export const PROMPT_STAGES = Object.freeze(['shown', 'clicked', 'converted'])
 export const PROMPT_VIAS = Object.freeze(['app', 'agent'])
 /** The step a moment's stage is counted as, by door. */
 export const promptStep = (stage, via = 'app') => (via === 'agent' && stage !== 'converted' ? `prompt-agent-${stage}` : `prompt-${stage}`)
-export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share', 'save-on-leave', 'save-after-copy'])
+export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge', 'live-try-end', 'save-after-share', 'save-on-leave', 'save-after-copy', 'save-on-return'])
 export const PROMPT_OFFERS = Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key', 'business', 'google', 'passkey'])
 const SAVE_OFFERS = Object.freeze(['sign-up', 'google', 'passkey'])
 /** Which offers each moment makes (a click or a conversion of any other is not counted for it). */
@@ -153,9 +155,10 @@ export const MOMENT_OFFERS = Object.freeze({
   'save-after-share': SAVE_OFFERS,
   'save-on-leave': SAVE_OFFERS,
   'save-after-copy': SAVE_OFFERS,
+  'save-on-return': SAVE_OFFERS,
 })
 /** The guest save nudge's moments (guests only when shown or clicked). */
-export const SAVE_MOMENTS = Object.freeze(['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share', 'save-on-leave', 'save-after-copy'])
+export const SAVE_MOMENTS = Object.freeze(['save-after-keep', 'save-after-edit', 'save-nudge', 'save-after-share', 'save-on-leave', 'save-after-copy', 'save-on-return'])
 /** Whether the page itself may report this moment and offer converted: a one-click save from the nudge's card, ended. */
 export const pageConverts = (moment, offer) => SAVE_MOMENTS.includes(moment) && (offer === 'google' || offer === 'passkey')
 export const PROMPT_CONVERT_DAYS = 30
@@ -173,6 +176,7 @@ export const PROMPT_MOMENT_LABELS = Object.freeze({
   'save-after-share': 'Guest asked to save after trying to share',
   'save-on-leave': 'Guest asked to save as they left with work to keep',
   'save-after-copy': 'Guest asked to save after copying a slate they viewed',
+  'save-on-return': 'Guest asked to save on coming back to their slate',
 })
 export const PROMPT_OFFER_LABELS = Object.freeze({
   'sign-up': 'Saved their work',
@@ -452,7 +456,7 @@ export const SAVE_CARD_STEP_LABELS = Object.freeze({
   'save-card-shown': 'Saw the save card (why, screen, time open)',
   'save-card-outcome': 'What became of the save card',
 })
-export const SAVE_CARD_REASONS = Object.freeze(['kept', 'share', 'leave', 'edit', 'notes', 'copy'])
+export const SAVE_CARD_REASONS = Object.freeze(['kept', 'share', 'leave', 'edit', 'notes', 'copy', 'return'])
 export const SAVE_CARD_SCREENS = Object.freeze(['phone', 'wide'])
 export const SAVE_CARD_OUTCOMES = Object.freeze(['later', 'ignored', 'left', 'reopened', 'google', 'passkey', 'more'])
 export const SAVE_CARD_OPEN = Object.freeze([['lt30s', 30], ['lt2m', 120], ['lt5m', 300], ['lt15m', 900], ['15m-plus', Infinity]])

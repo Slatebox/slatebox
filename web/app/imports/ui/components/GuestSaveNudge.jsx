@@ -30,6 +30,7 @@ import {
   SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
   LEAVE_FRESH_MS, createLeaveWatch, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
   copiedCounts, freshCopy, pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount, viewerCopiedKey,
+  RETURN_ASK_MS, madeEarlier, returnAskedKey, returnCounts,
 } from '../../api/common/guest-save.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -111,17 +112,18 @@ function GoogleMark() {
  * (the pointer leaving the page by its top edge: leavingByTop, leaveCounts); after the guest's 2nd own change on it
  * (NUDGE_EDITS, once they pause); a few seconds after the guest made it their own copy from the viewer card, or right
  * after their first pan or click on that copy (copiedCounts, ViewerCopyCard marks the copy); or when the slate reaches
- * 5 notes. Never beside the viewer card. Never under the guest's hand (a press held, a drag,
+ * 5 notes; or a few seconds after a guest came back to a slate of theirs made on an earlier visit (returnCounts, once a
+ * day per slate). Never beside the viewer card. Never under the guest's hand (a press held, a drag,
  * a key pressed in the last TYPING_QUIET_MS: quietNow). At most once a browser session (NUDGE_SESSION_KEY), plus once
  * more after a later meaningful moment (a Keep, a share tried, leaving); once per slate otherwise. On a phone only after
- * a Keep, a share tried, the guest's own changes or a copy from the viewer card (PHONE_RULES); never over the conversation (under the canvas below
+ * a Keep, a share tried, the guest's own changes, a copy from the viewer card or coming back (PHONE_RULES); never over the conversation (under the canvas below
  * 1000px wide), the Listening UI or the Save your work dialog.
  *
  * What it says (save-v2, saveCardWords): the slate's own name and what saving does at that moment. It takes no press for
  * SAVE_CARD_ARM_MS as it appears (no sign-in or Not now by accident). Not now, Escape, or SAVE_CARD_IGNORE_MS untouched
  * fold it into a small Save button in the same corner, which opens it again.
  *
- * Counted in the growth funnel by the rule that showed it (nudgeMoment: save-after-keep, save-after-share, save-on-leave, save-after-copy,
+ * Counted in the growth funnel by the rule that showed it (nudgeMoment: save-after-keep, save-after-share, save-on-leave, save-after-copy, save-on-return,
  * save-after-edit, save-nudge): shown; clicked with the offer (google, passkey, sign-up for More ways); and, once a
  * Google or passkey save from the card ends, converted with its offer (reportSaveConverted, from the saved account).
  * Beside those, its context and outcome (reportSaveCard, growth.mjs SAVE_CARD_STEPS): why, phone or wide, how long the
@@ -190,9 +192,12 @@ export default function GuestSaveNudge() {
     setFolded(null)
     // a fresh copy from the viewer card: asked again once it settles and once COPIED_ASK_MS has gone by
     copyTimers.current.forEach(clearTimeout)
-    copyTimers.current = freshCopy({ copiedAt: copiedAtOf(shareId), openedAt: opened.current.at })
-      ? [EDIT_SETTLE_MS, COPIED_ASK_MS].map((ms) => setTimeout(() => tick(n => n + 1), ms + 50))
-      : []
+    // a slate made on an earlier visit (the return rule): asked again once it settles and once RETURN_ASK_MS has gone by
+    const askAfter = [
+      ...(freshCopy({ copiedAt: copiedAtOf(shareId), openedAt: opened.current.at }) ? [EDIT_SETTLE_MS, COPIED_ASK_MS] : []),
+      ...(madeEarlier({ createdAt: slate.createdAt, openedAt: opened.current.at }) ? [EDIT_SETTLE_MS, RETURN_ASK_MS] : []),
+    ]
+    copyTimers.current = askAfter.map((ms) => setTimeout(() => tick(n => n + 1), ms + 50))
   }, [loaded, shareId, guest])
 
   // A one-click save from the card ended: the account is a member now (Google: after the popup, or the redirect back
@@ -291,6 +296,11 @@ export default function GuestSaveNudge() {
   const copied = loaded && guest && thisSlate && copiedCounts({
     copiedAt: copiedAtOf(shareId), openedAt: opened.current.at, now, inputAt: inputNow.current.shareId === shareId ? inputNow.current.at : 0,
   })
+  // back on a slate of theirs made on an earlier visit, open RETURN_ASK_MS or panned or clicked on since it opened
+  const returned = loaded && guest && thisSlate && returnCounts({
+    createdAt: slate.createdAt, openedAt: opened.current.at, now, notes, today: today(), askedDay: read(returnAskedKey(shareId)),
+    inputAt: inputNow.current.shareId === shareId ? inputNow.current.at : 0,
+  })
   const busy = !quietNow({ ...hands.current, now })
   const state = loaded ? {
     guest,
@@ -306,6 +316,7 @@ export default function GuestSaveNudge() {
     shared,
     leaving,
     copied,
+    returned,
   } : null
   const reason = !card && state ? nudgeReason({ ...state, busy }) : null
   // due but under the guest's hand: asked again shortly, once their hands are off
@@ -323,6 +334,7 @@ export default function GuestSaveNudge() {
     session.write(NUDGE_SESSION_KEY, String((Number(session.read(NUDGE_SESSION_KEY)) || 0) + 1))
     lastShown.current = Date.now()
     if (reason === 'leave') write(leaveAskedKey(shareId), today())
+    if (reason === 'return') write(returnAskedKey(shareId), today())
     const counted = nudgeMoment(reason)
     const shownFor = shareId
     const openFor = Date.now() - opened.current.at

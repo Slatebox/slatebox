@@ -13,6 +13,7 @@ import {
   savedSince, slateNoteCount,
   COPIED_ASK_MS, COPIED_FRESH_MS, SAVE_AFTER_COPY_MOMENT, VIEWER_COPIED_PREFIX, copiedCounts, freshCopy, viewerCopiedKey,
   LEAVE_FRESH_MS, LEAVE_LOOKED_MS, LEFT_HIDDEN_MS, createLeaveWatch, leaveAskedKey, SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_ON_LEAVE_MOMENT, TITLE_MAX, cardSlateName, leaveCounts, leavingByTop, saveCardWords,
+  RETURN_ASK_MS, RETURN_ASKED_PREFIX, RETURN_GAP_MS, SAVE_ON_RETURN_MOMENT, madeAt, madeEarlier, returnAskedKey, returnCounts,
 } from '../web/app/imports/api/common/guest-save.mjs'
 import { COPY, OWN_KEY_COPY, route } from '../web/app/server/metering/policy.mjs'
 import { draftingRefusal } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
@@ -251,7 +252,7 @@ test('the nudge after a Keep: both conversations mark it, the nudge asks with th
   assert.match(nudge, /window\.addEventListener\(AGENT_KEPT_EVENT, onKept\)/)
   // a Keep new since the card last showed, or one kept before a reload on a slate the card never showed on
   assert.match(nudge, /const kept = loaded && guest && \(\(keptNow\.current\.shareId === shareId && keptNow\.current\.at > lastShown\.current\) \|\|\n\s*\(!seen && Boolean\(read\(agentKeptKey\(shareId\)\)\)\)\)/)
-  assert.match(nudge, /\n    kept,\n    shared,\n    leaving,\n    copied,\n  \} : null/)
+  assert.match(nudge, /\n    kept,\n    shared,\n    leaving,\n    copied,\n    returned,\n  \} : null/)
   // the seen mark first (once per slate) and the session's count, then the meter's numbers (none off Cloud), then shown
   assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)\n\s*session\.write\(NUDGE_SESSION_KEY, /)
   assert.match(nudge, /if \(reason !== 'kept' \|\| Meteor\.settings\.public\?\.metered !== true\) \{ show\(null\); return \}\n\s*Meteor\.callAsync\(CONSTANTS\.methods\.meter\.agentAllowance\)\.then\(show, \(\) => show\(null\)\)/)
@@ -353,7 +354,7 @@ test('every showing of the nudge is counted by the rule that showed it, and its 
   assert.match(nudge, /const tally = editTally\(edits\.current, at, opened\.current\.at\)/)
   assert.match(nudge, /pause = setTimeout\(again, EDIT_PAUSE_MS \+ 50\)/)
   assert.match(nudge, /editCounts\(\{ openedAt: opened\.current\.at, editedAt: edits\.current\.lastAt, now, edits: edits\.current\.count \}\)/)
-  assert.match(nudge, /\n    edited,\n    kept,\n    shared,\n    leaving,\n    copied,\n  \} : null/)
+  assert.match(nudge, /\n    edited,\n    kept,\n    shared,\n    leaving,\n    copied,\n    returned,\n  \} : null/)
   // never under the guest's hand: a press held or a key just pressed waits, then asks again
   assert.match(nudge, /const busy = !quietNow\(\{ \.\.\.hands\.current, now \}\)/)
   assert.match(nudge, /const reason = !card && state \? nudgeReason\(\{ \.\.\.state, busy \}\) : null/)
@@ -376,7 +377,7 @@ test('every showing of the nudge is counted by the rule that showed it, and its 
 // rules (a phone opens slates in view mode, so those would ask people who are only looking), and the card renders there.
 test('on a phone: the nudge asks after a Keep, a share tried or the guest\'s own changes, never on notes or time alone', () => {
   // Restated (viewer follow-ups, 2026-12-13): a copy made from the viewer card asks there too
-  assert.deepEqual([...PHONE_RULES], ['kept', 'share', 'edit', 'copy'])
+  assert.deepEqual([...PHONE_RULES], ['kept', 'share', 'edit', 'copy', 'return'])
   const base = { guest: true, own: true, phone: true, notes: 0, openNotes: 0, openedMs: 0 }
   assert.equal(nudgeReason({ ...base, copied: true }), 'copy')
   assert.equal(nudgeReason({ ...base, kept: true }), 'kept')
@@ -629,7 +630,8 @@ test('the page: the viewer card marks the copy it made; the save card times it, 
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
   assert.match(nudge, /const copiedAtOf = \(shareId\) => Number\(read\(viewerCopiedKey\(shareId\)\)\) \|\| 0/)
   // asked again once the copy settles and once COPIED_ASK_MS has gone by (nothing else re-renders the card by then)
-  assert.match(nudge, /copyTimers\.current = freshCopy\(\{ copiedAt: copiedAtOf\(shareId\), openedAt: opened\.current\.at \}\)\n\s*\? \[EDIT_SETTLE_MS, COPIED_ASK_MS\]\.map\(\(ms\) => setTimeout\(\(\) => tick\(n => n \+ 1\), ms \+ 50\)\)/)
+  assert.match(nudge, /\.\.\.\(freshCopy\(\{ copiedAt: copiedAtOf\(shareId\), openedAt: opened\.current\.at \}\) \? \[EDIT_SETTLE_MS, COPIED_ASK_MS\] : \[\]\),/)
+  assert.match(nudge, /copyTimers\.current = askAfter\.map\(\(ms\) => setTimeout\(\(\) => tick\(n => n \+ 1\), ms \+ 50\)\)/)
   assert.match(nudge, /copyTimers\.current\.forEach\(clearTimeout\)\n\s*window\.removeEventListener\('wheel', wheel, \{ capture: true \}\)/)
   // a press (click, a drag's pan) or a wheel (a trackpad's pan or zoom) on the slate open now
   assert.match(nudge, /const down = \(\) => \{ hands\.current\.pressed = true; inputNow\.current = \{ shareId: opened\.current\.shareId, at: Date\.now\(\) \} \}/)
@@ -638,4 +640,79 @@ test('the page: the viewer card marks the copy it made; the save card times it, 
   // one sign-up card at a time: never beside the viewer card
   assert.match(nudge, /const viewerCardUp = \(\) => Boolean\(document\.querySelector\('\[data-viewer-copy-card\]'\)\)/)
   assert.match(nudge, /registration\?\.registrationOpen === true \|\| viewerCardUp\(\)/)
+})
+
+// ---- coming back to a slate made on an earlier visit (guest-to-signup, 2026-12-16) ----------------------------------
+// PROD, 7 days to 2026-12-16: 8 guests came back on a later day to slates they had made, and none was asked to save that day.
+test('the return rule: a guest back on a slate made on an earlier visit is asked once a day, a few seconds in', () => {
+  const opened = 1_000_000_000_000
+  const made = opened - RETURN_GAP_MS
+  assert.equal(RETURN_GAP_MS, 30 * 60 * 1000)
+  assert.equal(RETURN_ASK_MS, 8000)
+  assert.equal(returnAskedKey('abc'), RETURN_ASKED_PREFIX + 'abc')
+  // when a stored slate was made: ms or a Date; nothing else counts
+  assert.equal(madeAt(made), made)
+  assert.equal(madeAt(new Date(made)), made)
+  for (const bad of [undefined, null, 0, -5, 'x', NaN]) assert.equal(madeAt(bad), 0, String(bad))
+  // made on an earlier visit: RETURN_GAP_MS or more before this open; a slate made in this visit (or a new one) is not
+  assert.equal(madeEarlier({ createdAt: made, openedAt: opened }), true)
+  assert.equal(madeEarlier({ createdAt: made + 1, openedAt: opened }), false)
+  assert.equal(madeEarlier({ createdAt: 0, openedAt: opened }), false)
+  const base = { createdAt: made, openedAt: opened, notes: 3, today: '2026-12-16' }
+  // not while it settles, nor before RETURN_ASK_MS with no input; at RETURN_ASK_MS it asks
+  assert.equal(returnCounts({ ...base, now: opened + EDIT_SETTLE_MS - 1 }), false)
+  assert.equal(returnCounts({ ...base, now: opened + RETURN_ASK_MS - 1 }), false)
+  assert.equal(returnCounts({ ...base, now: opened + RETURN_ASK_MS }), true)
+  // or once the guest pauses after their first pan, zoom or click (after it settled)
+  const input = opened + EDIT_SETTLE_MS + 100
+  assert.equal(returnCounts({ ...base, inputAt: input, now: input + EDIT_PAUSE_MS - 1 }), false)
+  assert.equal(returnCounts({ ...base, inputAt: input, now: input + EDIT_PAUSE_MS }), true)
+  // never on an empty slate, never twice the same day, again on a later day
+  assert.equal(returnCounts({ ...base, notes: 0, now: opened + RETURN_ASK_MS }), false)
+  assert.equal(returnCounts({ ...base, askedDay: '2026-12-16', now: opened + RETURN_ASK_MS }), false)
+  assert.equal(returnCounts({ ...base, askedDay: '2026-12-15', now: opened + RETURN_ASK_MS }), true)
+  // a slate made in this visit never counts, however long it stays open
+  assert.equal(returnCounts({ ...base, createdAt: opened - 60_000, now: opened + 60 * 60 * 1000 }), false)
+})
+
+test('nudgeReason return: the visit\'s first showing, even on a slate the card showed on before, phones too', () => {
+  const back = { guest: true, own: true, returned: true }
+  assert.equal(nudgeReason(back), 'return')
+  // where it showed on an earlier visit (seen), it still asks on coming back
+  assert.equal(nudgeReason({ ...back, seen: true }), 'return')
+  assert.equal(nudgeReason({ ...back, phone: true }), 'return')
+  // the visit's first showing only, never a member's, a slate of someone else's, covered or under the guest's hand
+  assert.equal(nudgeReason({ ...back, session: 'second' }), null)
+  assert.equal(nudgeReason({ ...back, session: null }), null)
+  assert.equal(nudgeReason({ ...back, guest: false }), null)
+  assert.equal(nudgeReason({ ...back, own: false }), null)
+  assert.equal(nudgeReason({ ...back, covered: true }), null)
+  assert.equal(nudgeReason({ ...back, busy: true }), null)
+  // the stronger moments keep their own names
+  assert.equal(nudgeReason({ ...back, kept: true }), 'kept')
+  assert.equal(nudgeReason({ ...back, shared: true }), 'share')
+  // counted as its own moment
+  assert.equal(nudgeMoment('return'), SAVE_ON_RETURN_MOMENT)
+  assert.equal(SAVE_ON_RETURN_MOMENT, 'save-on-return')
+})
+
+test('the return card says welcome back and the truth: the slate lives in this browser only', () => {
+  const words = saveCardWords({ reason: 'return', name: 'Hiring plan' })
+  assert.equal(words.title, 'Keep “Hiring plan”')
+  assert.equal(words.body, 'Welcome back. This slate still lives in this browser only. Save it to open it on your phone and invite your team.')
+  assert.match(saveCardWords({ reason: 'return', phone: true }).body, /on your laptop/)
+  assert.doesNotMatch(words.body, /\bAI\b|\$|price/i)
+})
+
+test('the page asks on coming back: the stored slate\'s creation time reaches the card, which marks the day it asked', () => {
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  // the engine slate keeps when the stored slate was made (0 for a new one) and the page's slate carries it
+  assert.match(canvas, /slate\.current\.createdAt = isNew \? 0 : madeAt\(sBase\.created\)/)
+  assert.match(canvas, /if \(slate\.current\.createdAt\) exportSlate\.createdAt = slate\.current\.createdAt/)
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  // the rule is asked with the slate's creation time, its notes and the day it last asked, and asked again on its timers
+  assert.match(nudge, /const returned = loaded && guest && thisSlate && returnCounts\(\{\s*createdAt: slate\.createdAt, openedAt: opened\.current\.at, now, notes, today: today\(\), askedDay: read\(returnAskedKey\(shareId\)\)/)
+  assert.match(nudge, /madeEarlier\(\{ createdAt: slate\.createdAt, openedAt: opened\.current\.at \}\) \? \[EDIT_SETTLE_MS, RETURN_ASK_MS\]/)
+  assert.match(nudge, /\n    returned,\n  \} : null/)
+  assert.match(nudge, /if \(reason === 'return'\) write\(returnAskedKey\(shareId\), today\(\)\)/)
 })
