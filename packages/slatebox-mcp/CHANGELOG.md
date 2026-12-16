@@ -13,12 +13,22 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.23.6] - 2026-12-16
+
 ### Highlights
 
 - **Who can open it, in one sentence.** A result that hands the person a slate now carries a `tell them:` line (and
   `forPerson.tell`): the link plus who can open it, for the agent to pass on as written. A new slate says "It is private
   for now." with the team offer, a new slate in a project says its people can open it, an invite link says anyone
   who has it can open the slate, and an edit of an existing slate makes no claim. Same words as the hosted `/mcp`.
+
+### Added
+
+- **agent-slates:** say who can open an agent's slate, and bring a signed-out person back to it ([6c3b7a04](https://github.com/Slatebox/slatebox/commit/6c3b7a04dadc92d9993917fc377d932ca36911b0))
+
+### Fixed
+
+- **agent-slates:** say a new agent slate is private, not that only the person can open it ([a31d30fe](https://github.com/Slatebox/slatebox/commit/a31d30fe598adb47235c2a964d1c85b0d950a940))
 
 ## [0.23.5] - 2026-12-14
 
@@ -809,7 +819,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.5...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.6...HEAD
+[0.23.6]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.5...slatebox-mcp%400.23.6
 [0.23.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.4...slatebox-mcp%400.23.5
 [0.23.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.3...slatebox-mcp%400.23.4
 [0.23.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.23.2...slatebox-mcp%400.23.3
