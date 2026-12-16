@@ -68,7 +68,10 @@ export const PROVIDER_PRESETS = Object.freeze({
   }),
   openai: preset('openai', {
     label: 'OpenAI', baseUrl: 'https://api.openai.com/v1', toolChoice: 'named',
-    models: Object.freeze([suggested('gpt-4o-mini', 'GPT-4o mini', { tools: true, vision: true })]),
+    models: Object.freeze([
+      suggested('gpt-4o-mini', 'GPT-4o mini', { tools: true, vision: true }),
+      suggested('gpt-6.3-astra', 'GPT-6.3 Astra'),
+    ]),
   }),
   anthropic: preset('anthropic', {
     label: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', protocol: 'anthropic-messages',

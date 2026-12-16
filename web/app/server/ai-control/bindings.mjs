@@ -8,6 +8,7 @@
 import { isListenSurface, isVoiceSurface, surface as surfaceById, SURFACES } from './catalogue.mjs'
 import { capabilityGap, voiceProblem } from './snapshot.mjs'
 import { IMAGE_QUALITIES, ModelError, REASONING_EFFORTS } from './models.mjs'
+import { CONFIG_DEFAULTS } from '../../imports/api/common/infographics/contract.mjs'
 import { resolveModel } from './resolve.mjs'
 
 export const BINDING_CHOICES = Object.freeze(['default', 'model', 'off'])
@@ -109,6 +110,20 @@ function checkFallback(surface, snapshot, id, primary, title) {
 /** Whether a provider's models take a reasoning effort (models.mjs normalizeModel: OpenAI-style chat only). */
 export const takesEffort = (provider) => provider?.protocol === 'openai-chat' || provider?.protocol === undefined
 
+// An explicit AI Control choice, never a change to inherited routes or personal connections.
+// Require the operator's own prices and verified provider setup before suggesting this route.
+function infographicPreset(snap) {
+  const candidates = Object.values(snap.models).filter((m) => {
+    const provider = snap.providers[m.provider]
+    return m.model === 'gpt-6.3-astra' && provider?.preset === 'openai' && provider.protocol === 'openai-chat' &&
+      provider.status !== 'archived' && snap.keys?.[m.provider] && m.status !== 'disabled' && m.capabilities?.tools === true &&
+      (m.maxOutput == null || m.maxOutput >= CONFIG_DEFAULTS.planMaxTokens) &&
+      Number.isFinite(m.prices?.inputPerM) && Number.isFinite(m.prices?.outputPerM)
+  })
+  if (candidates.length !== 1) return null
+  return { surface: 'infographic', use: 'model', model: candidates[0]._id, reasoningEffort: 'medium' }
+}
+
 /** A binding as the page and the actions read it. */
 const shown = (doc) => (doc
   ? { use: doc.use, model: doc.model ?? null, ...(doc.voice && { voice: doc.voice }), ...(doc.reasoningEffort && { reasoningEffort: doc.reasoningEffort }), ...(doc.imageQuality && { imageQuality: doc.imageQuality }), ...(doc.fallback && { fallback: doc.fallback }), ...(doc.fallbackReasoningEffort && { fallbackReasoningEffort: doc.fallbackReasoningEffort }), version: doc.version ?? 1, updatedAt: doc.updatedAt ?? null, updatedBy: doc.updatedBy ?? null }
@@ -121,11 +136,13 @@ export function createBindingOps({ store, snapshot }) {
   /** Every part that can be bound, with its choice and what it resolves to now. */
   function list() {
     const snap = snapshot()
+    const preset = infographicPreset(snap)
     const surfaces = BINDABLE_SURFACES.map((id) => {
       const at = surfaceById(id)
       const resolved = resolveModel(snap, { surface: id })
       return {
         surface: id, title: at.title, follows: at.follows, followsTitle: at.follows ? surfaceById(at.follows)?.title ?? null : null,
+        ...(resolved.enabled && id === preset?.surface && { preset }),
         needs: [...at.needs], binding: shown(snap.bindings[id]),
         resolved: { enabled: resolved.enabled, source: resolved.source, followed: resolved.followed, route: resolved.route },
       }

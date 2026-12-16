@@ -22,6 +22,7 @@ export default function Bindings() {
   const [draft, setDraft] = useState({})
   const [fallbacks, setFallbacks] = useState({})
   const [fallbackEfforts, setFallbackEfforts] = useState({})
+  const [usePreset, setUsePreset] = useState(false)
   const [noteText, setNoteText] = useState('')
   const [error, setError] = useState('')
   const [note, setNote] = useState(null)
@@ -30,6 +31,7 @@ export default function Bindings() {
   const load = async () => {
     try {
       const [listed, snap] = await Promise.all([Meteor.callAsync('ai.bindings.list', {}), Meteor.callAsync('ai.control.get', {})])
+      setUsePreset(false)
       setData({ listed, snap })
       setDraft(Object.fromEntries(listed.surfaces.map((row) => [row.surface, choiceValue(row.binding)])))
       setFallbacks(Object.fromEntries(listed.surfaces.map((row) => [row.surface, fallbackValue(row.binding)])))
@@ -49,6 +51,15 @@ export default function Bindings() {
   const kept = Object.fromEntries(listed.surfaces.map((row) => [row.surface, row.binding]))
   const savedFallbackEffort = Object.fromEntries(listed.surfaces.map((row) => [row.surface, fallbackEffortValue(row.binding)]))
   const changes = changesOf(saved, draft, savedFallback, fallbacks, kept, savedFallbackEffort, fallbackEfforts)
+  const preset = listed.surfaces.find((row) => row.surface === 'infographic')?.preset
+  if (usePreset && preset && draft.infographic === preset.model) {
+    const change = changes.find((item) => item.surface === preset.surface)
+    if (change) change.reasoningEffort = preset.reasoningEffort
+    else if (kept.infographic.reasoningEffort !== preset.reasoningEffort) {
+      changes.push({ ...preset, ...(fallbacks.infographic && { fallback: fallbacks.infographic }),
+        ...(fallbacks.infographic && fallbackEfforts.infographic && { fallbackReasoningEffort: fallbackEfforts.infographic }) })
+    }
+  }
   const save = async () => {
     setBusy(true)
     try {
@@ -76,11 +87,27 @@ export default function Bindings() {
           <Typography variant="caption" color="text.secondary">
             {r.resolved?.enabled === false ? 'Turned off' : `Answers with ${routeText(r.resolved?.route)}`}
           </Typography>
+          {r.preset && (
+            <Button size="small" disabled={busy || usePreset || (saved.infographic === preset.model && kept.infographic.reasoningEffort === preset.reasoningEffort && draft.infographic === preset.model)}
+              onClick={() => {
+                setDraft({ ...draft, infographic: preset.model })
+                if (fallbacks.infographic === preset.model) {
+                  setFallbacks({ ...fallbacks, infographic: '' })
+                  setFallbackEfforts({ ...fallbackEfforts, infographic: '' })
+                }
+                setUsePreset(true)
+              }}>
+              {usePreset ? 'Selected' : 'SVG preset'} · GPT-6.3 Astra · {preset.reasoningEffort} effort
+            </Button>
+          )}
           {fallbackText(r.binding, snap.models) && (
             <Typography variant="caption" color="text.secondary" display="block" data-testid={`binding-fallback-text-${r.surface}`}>{fallbackText(r.binding, snap.models)}</Typography>
           )}
         </Box>
-        <TextField select size="small" value={draft[r.surface] ?? 'default'} onChange={(e) => setDraft({ ...draft, [r.surface]: e.target.value })} sx={{ minWidth: { xs: 0, sm: 380 }, width: { xs: '100%', sm: 'auto' }, flex: { xs: '1 1 100%', sm: '1 1 380px' } }}
+        <TextField select size="small" value={draft[r.surface] ?? 'default'} onChange={(e) => {
+          if (r.preset) setUsePreset(false)
+          setDraft({ ...draft, [r.surface]: e.target.value })
+        }} sx={{ minWidth: { xs: 0, sm: 380 }, width: { xs: '100%', sm: 'auto' }, flex: { xs: '1 1 100%', sm: '1 1 380px' } }}
           SelectProps={{ MenuProps: { PaperProps: { style: { maxHeight: 480 } } } }} inputProps={{ 'aria-label': `Model for ${r.title}` }}>
           <MenuItem value="default">{defaultChoiceText(r, listed.surfaces, snap.defaultRoute)}</MenuItem>
           {groups.flatMap((g) => [

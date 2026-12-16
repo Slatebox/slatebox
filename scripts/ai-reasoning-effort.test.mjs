@@ -40,3 +40,40 @@ test('the request: reasoning_effort and max_completion_tokens, no max_tokens or 
     { model: 'gpt-6.2-sol', messages: [], user: 'u', reasoning_effort: 'medium', max_completion_tokens: wire.maxTokens })
   assert.deepEqual(withReasoning({ model: 'x', max_tokens: 5 }, plain), { model: 'x', max_tokens: 5 })
 })
+
+test('the infographic preset resolves to Astra at medium effort only after an explicit binding', async () => {
+  const { aiControlWorld } = await import('./ai-control-kit.mjs')
+  const { resolveModel } = await import('../web/app/server/ai-control/resolve.mjs')
+  const w = await aiControlWorld()
+  const { actor } = w
+  const model = 'gpt-6.3-astra'
+  const row = () => w.bindings.list().surfaces.find(r => r.surface === 'infographic')
+  const generation = () => resolveModel(w.snapshot(), { surface: 'generation' }).route.model
+  const before = generation()
+  await w.catalog.addProvider({ actor, input: { preset: 'openai' }, models: [model] })
+  assert.equal(row().preset, undefined)
+  await w.keyStore.add({ actor, provider: 'openai', apiKey: 'sk-test-openai-00000000000000000001' })
+  assert.equal(row().preset, undefined, 'unpriced')
+  const input = { provider: 'openai', model, capabilities: { tools: true }, prices: { inputPerM: 1, outputPerM: 2 } }
+  await w.catalog.saveModels({ actor, models: [{ ...input, maxOutput: 1000 }] })
+  assert.equal(row().preset, undefined, 'too small for the planner')
+  await w.catalog.saveModels({ actor, models: [input] })
+  assert.equal(row().resolved.route.model, before)
+  const { preset } = row()
+  assert.deepEqual(preset, { surface: 'infographic', use: 'model', model: 'openai:' + model, reasoningEffort: 'medium' })
+  await w.bindings.set({ actor, changes: [preset] })
+  const { route } = row().resolved
+  assert.equal(generation(), before)
+  const wire = connectionRequest({ type: route.provider, baseUrl: route.baseUrl, model: route.model, apiKey: 'test', reasoningEffort: route.reasoningEffort })
+  const { planRequest } = await import('../web/app/server/infographics/content.mjs')
+  const plan = planRequest({ brief: 'A sprint', facts: [] })
+  const body = JSON.parse(localWorkshopRequest(wire, { ...plan, temperature: 0.3, answerCap: plan.capAnswer && plan.maxTokens }).body)
+  assert.equal(body.response_format.json_schema.name, 'plan_infographic')
+  assert.ok(JSON.stringify(body.response_format).includes('"svg"'))
+  assert.equal(body.model, model)
+  assert.equal(body.reasoning_effort, 'medium')
+  assert.equal(body.max_completion_tokens, 6000)
+  assert.equal('temperature' in body, false)
+  await w.bindings.set({ actor, changes: [{ surface: 'infographic', use: 'off' }] })
+  assert.equal(row().preset, undefined)
+})
