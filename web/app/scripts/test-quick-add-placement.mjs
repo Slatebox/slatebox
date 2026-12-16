@@ -58,6 +58,8 @@ const addTransformed = addSrc
     `from '${pathToFileURL(path.join(appRoot, 'imports/ui/common/noteStyle.mjs')).href}'`
   )
   .replace("import pathAtOrigin from './pathAtOrigin'", `import pathAtOrigin from '${pathToFileURL(pathOut).href}'`)
+  // where a new note goes (fix/visitor-drag-1216): the middle of the view, or beside a note already there; pure, real
+  .replace("from './freeSpot.mjs'", `from '${pathToFileURL(path.join(nodeDir, 'freeSpot.mjs')).href}'`)
 const leftover = addTransformed.split('\n').filter((l) => /^import /.test(l) && !l.includes('file://'))
 assert.deepEqual(leftover, [], 'addNote transform left unstubbed imports')
 const addOut = path.join(outDir, 'addNote.harness.mjs')
@@ -142,6 +144,9 @@ for (const zoom of [0.5, 1, 2]) {
   const o = slate.sent[0].data.nodeOptions
   near(o.xPos + o.width / 2, 12000, 0.5, `C: zoom ${zoom} centre x is the view's centre (collab options)`)
   near(o.yPos + o.height / 2, 7000, 0.5, `C: zoom ${zoom} centre y is the view's centre (collab options)`)
+  // the engine reads x before xPos (v1NodeToV2): a copied x from the last note would put every collaborator's copy there
+  near((o.x ?? o.xPos) + o.width / 2, 12000, 0.5, `C: zoom ${zoom} the place the engine reads (x before xPos) is the view's centre`)
+  near((o.y ?? o.yPos) + o.height / 2, 7000, 0.5, `C: zoom ${zoom} the place the engine reads (y before yPos) is the view's centre`)
   const box = bb(node.options.vectorPath)
   near(box.x, 0, 0.01, `C: zoom ${zoom} outline at origin`)
   near(box.y, 0, 0.01, `C: zoom ${zoom} outline at origin`)
