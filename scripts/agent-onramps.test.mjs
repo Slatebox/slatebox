@@ -15,6 +15,7 @@ import { mcpBrowserPage } from '../web/app/server/mcp/browser-page.mjs'
 import { connectAgentSheet } from '../web/app/imports/api/common/connect-agent-sheet.mjs'
 import {
   cursorInstallLink, mcpInstallLinks, mcpUrlOf, oneClickInstalls, readCursorInstallLink, readVscodeInstallLink, vscodeInstallLink,
+  CLAUDE_CONNECTOR_DIRECTORY, claudeConnectorSteps, isSlateboxCloud,
 } from '../web/app/imports/api/common/mcp-install-links.mjs'
 
 const ORIGIN = 'https://app.slatebox.com'
@@ -325,30 +326,74 @@ test('every instruction set says a requested diagram, plan, board or course is d
 
 // ---------------------------------------------------------------- (3) the Claude plugin in the README
 
-// The Slatebox plugin went live in Claude's plugin directory on 2026-12-14, and the Slatebox connector (/mcp/apps) was
-// published in Claude's connector directory on 2026-12-16. The README's Connect your agent table gives the directory
-// first and the custom connector as the other way in, and links the plugin right after, with the connector its
-// skills are written for.
-test('README: the Claude row names the connector directory, and the plugin is linked right after it with /mcp/apps', () => {
+// Claude's directory (2026-12-16): the Slatebox connector is published in Claude's connector directory, and the Slatebox
+// plugin in its plugin directory (2026-12-14). The README's Claude row finds Slatebox in the connector directory, linked,
+// with Add custom connector only as the way to every tool or a self-hosted Slatebox; the plugin row, right after it, links
+// the plugin and adds the connector from the directory. Nothing says the connector is in review or not listed.
+const CLAUDE_IN_REVIEW = /\bconnector\b[^.\n]{0,80}\b(still in review|in review|under review|pending (directory )?approval|not (yet )?listed|isn['’]t listed yet)\b|\badd it (yourself )?first as a custom connector\b/i
+test('README: Claude finds Slatebox in the connector directory, the plugin row sits beside it, and nothing says the connector is in review', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
   const plugin = 'https://claude.ai/customize/plugins/id/60024c4a-0427-4e68-850c-b95535c21a3e%40anthropic-plugin-directory'
   const connect = readme.slice(readme.indexOf('## Connect your agent'), readme.indexOf('\n#', readme.indexOf('## Connect your agent') + 5))
   const rows = connect.split('\n').filter((line) => line.startsWith('| **Claude'))
   const claude = rows.find((line) => line.startsWith('| **Claude** '))
   const pluginRow = rows.find((line) => line.startsWith('| **Claude plugin** '))
-  assert.ok(claude && /Browse connectors, pick \*\*Slatebox\*\* from Claude's directory/.test(claude), 'the Claude row gives the connector directory')
-  assert.ok(/or add a custom connector with `https:\/\/app\.slatebox\.com\/mcp\/apps`/.test(claude), 'the Claude row still gives the custom-connector step, with the directory connector\'s address')
+  assert.ok(claude && claude.includes(`[Claude's connector directory](${CLAUDE_CONNECTOR_DIRECTORY})`), 'the Claude row links Claude\'s connector directory')
+  assert.ok(claude.indexOf('connector directory') < claude.indexOf('Add custom connector'), 'the Claude row leads with the directory; the custom connector is the fallback')
+  assert.ok(connect.includes(`[Claude's connector directory](${CLAUDE_CONNECTOR_DIRECTORY})`) && connect.indexOf('connector directory') < connect.indexOf('| Client |'), 'the Connect your agent lead names the connector directory for Claude')
+  assert.ok(claude.includes('`https://app.slatebox.com/mcp/apps`'), 'the Claude row still gives the custom-connector step, with the directory connector\'s address')
   assert.ok(pluginRow, 'the Connect your agent table has a Claude plugin row')
   assert.ok(pluginRow.includes('](' + plugin), 'the Claude plugin row links the plugin in Claude\'s plugin directory')
   assert.equal(rows.indexOf(pluginRow), rows.indexOf(claude) + 1, 'the plugin row sits right after the Claude row')
-  assert.doesNotMatch(readme, /still in review: add it first as a custom connector/, 'the connector is no longer said to be in review')
-  // Since plugin 0.2.6 the plugin holds only skills and commands (no .mcp.json), written for the tools on /mcp/apps:
-  // the plugin row gives that address for both the Claude apps and Claude Code, and never says the plugin brings the server.
-  assert.match(pluginRow, /written for the tools of the Slatebox connector in Claude's directory, `https:\/\/app\.slatebox\.com\/mcp\/apps`/)
+  assert.match(pluginRow, /Add the Slatebox connector first from Claude's connector directory/)
+  // Since plugin 0.2.6 the plugin holds only skills and commands (no .mcp.json), written for the tools on /mcp/apps.
+  assert.ok(pluginRow.includes('`https://app.slatebox.com/mcp/apps`'), 'the Claude plugin row names /mcp/apps, the address its skills are written for')
   assert.ok(pluginRow.includes('`claude mcp add --transport http slatebox https://app.slatebox.com/mcp/apps`'), 'the Claude plugin row gives the Claude Code command for /mcp/apps')
   for (const line of readme.split('\n').filter((l) => l.includes('](' + plugin))) {
     assert.ok(line.includes('https://app.slatebox.com/mcp/apps'), 'every README line that links the plugin gives /mcp/apps: ' + line.slice(0, 80))
   }
   assert.doesNotMatch(readme, /\b(it|plugin) (brings|installs|comes with) (the |its )?(Slatebox |MCP )*server\b|\bbrings (the |its )?(\S+ )?(MCP )?server with it\b/i, 'the README never says the Claude plugin brings the server (it holds only skills and commands since 0.2.6)')
+  assert.doesNotMatch(readme, CLAUDE_IN_REVIEW, 'the README never says the Claude connector is in review or not listed')
+})
+
+// The connect steps the app hands out (the Connect your agent sheet, Ask Slatebox, /.well-known/mcp, the /mcp pages):
+// on Slatebox Cloud the Claude step finds Slatebox in Claude's connector directory first and links it; a self-hosted
+// Slatebox is in no directory, so its Claude step is the custom connector with its own address.
+test('Claude steps: the connector directory on Slatebox Cloud, a custom connector on a self-hosted Slatebox', () => {
+  assert.match(CLAUDE_CONNECTOR_DIRECTORY, /^https:\/\/claude\.ai\/directory\b/)
+  assert.equal(isSlateboxCloud('https://app.slatebox.com/mcp'), true)
+  for (const other of ['https://slates.example.org', '', 'not a url', 'https://test.slatebox.com']) assert.equal(isSlateboxCloud(other), false, other)
+  const cloud = mcpInstallLinks(ORIGIN)
+  assert.equal(cloud.claudeDesktop.directory, CLAUDE_CONNECTOR_DIRECTORY)
+  assert.match(cloud.claudeDesktop.steps, /^Settings › Connectors, find Slatebox in the connector directory and choose Connect\./)
+  assert.ok(cloud.claudeDesktop.steps.indexOf('connector directory') < cloud.claudeDesktop.steps.indexOf('Add custom connector'), 'the custom connector is the fallback')
+  assert.equal(claudeConnectorSteps(ORIGIN), cloud.claudeDesktop.steps)
+  const own = mcpInstallLinks('https://slates.example.org')
+  assert.equal(own.claudeDesktop.directory, undefined)
+  assert.doesNotMatch(own.claudeDesktop.steps, /directory/)
+  // the sheet links the directory on Cloud only
+  const sheetStep = (origin) => connectAgentSheet(origin).steps.find((s) => s.label === 'Claude')
+  assert.deepEqual(sheetStep(ORIGIN).link, { label: 'Open Claude’s connector directory', href: CLAUDE_CONNECTOR_DIRECTORY })
+  assert.equal(sheetStep('https://slates.example.org').link, undefined)
+  const jsx = readFileSync(new URL('../web/app/imports/ui/components/ConnectAgentSheet.jsx', import.meta.url), 'utf8')
+  assert.match(jsx, /\{step\.link && \(\s*<Button variant="outlined" href=\{step\.link\.href\} target="_blank" rel="noopener noreferrer" data-connect-agent-directory=""/)
+  // /.well-known/mcp carries the directory on Cloud
+  assert.equal(serverCard(ORIGIN).install.claudeDesktop.directory, CLAUDE_CONNECTOR_DIRECTORY)
+  // the /mcp and /mcp/apps pages
+  for (const profile of ['full', 'directory']) {
+    const claudeStep = (origin) => mcpBrowserPage({ origin, profile }).match(/<h2>Claude<\/h2>([\s\S]*?)<\/p>/)?.[1] ?? ''
+    const onCloud = claudeStep(ORIGIN)
+    assert.ok(onCloud.includes(`<a href="${CLAUDE_CONNECTOR_DIRECTORY}" data-claude-directory="">Claude's connector directory</a>`), profile + ': the Claude step links the directory')
+    assert.ok(!onCloud.includes('Add custom connector') || onCloud.indexOf('connector directory') < onCloud.indexOf('Add custom connector'), profile + ': the directory comes first')
+    for (const origin of ['https://slates.example.org', '']) {
+      const selfHosted = claudeStep(origin)
+      assert.match(selfHosted, /Add custom connector/, profile + ' ' + origin)
+      assert.doesNotMatch(selfHosted, /directory/, profile + ' ' + origin + ': a self-hosted Slatebox is in no directory')
+    }
+    assert.doesNotMatch(mcpBrowserPage({ origin: ORIGIN, profile }), CLAUDE_IN_REVIEW, profile)
+  }
+  // Profile › Developer access
+  const access = readFileSync(new URL('../web/app/imports/ui/components/profile/DeveloperAccess.jsx', import.meta.url), 'utf8')
+  assert.match(access, /\{isSlateboxCloud\(instance\.connect\.hosted\) \? \(\s*<Typography data-claude-directory="">\s*In Claude, find Slatebox in\{' '\}\s*<a href=\{CLAUDE_CONNECTOR_DIRECTORY\}/)
 })
 

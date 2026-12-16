@@ -7,7 +7,7 @@
 // answers with 405, as the MCP transport spec allows) or names no type still gets that 405.
 //
 // Static HTML, built once per address: no script, nothing loaded from elsewhere, no cookies.
-import { oneClickInstalls } from '../../imports/api/common/mcp-install-links.mjs'
+import { CLAUDE_CONNECTOR_DIRECTORY, isSlateboxCloud, oneClickInstalls } from '../../imports/api/common/mcp-install-links.mjs'
 
 export const BROWSER_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
@@ -71,13 +71,15 @@ export function mcpBrowserPage({ origin = '', profile = 'full' } = {}) {
   const u = escape(url)
   const title = directory ? 'Slatebox app for agent directories' : "Slatebox's MCP server"
   const lede = directory
-    ? 'This is the address the Slatebox app in the Claude connector directory and the ChatGPT app directory connects to. It gives your agent the slate tools: draw mind maps, flowcharts and plans, edit them with you, and show the slate in the chat.'
+    ? 'This is the address behind the Slatebox connector in Claude’s connector directory and the Slatebox app for ChatGPT. It gives your agent the slate tools: draw mind maps, flowcharts and plans, edit them with you, and show the slate in the chat.'
     : 'This is the address an agent connects to over MCP. Add it to Claude, ChatGPT, Cursor, VS Code or any MCP client, and your agent can draw, read and edit slates with you, joining the canvas as a named cursor beside your team.'
   const vsCode = JSON.stringify({ servers: { slatebox: { type: 'http', url: directory ? full : url } } }, null, 2)
   const cursor = JSON.stringify({ mcpServers: { slatebox: { url: directory ? full : url } } }, null, 2)
   const steps = [
-    step('Claude', directory
-      ? `<p>Find Slatebox in Claude's connector directory under <strong>Settings › Connectors</strong>, or choose <strong>Add custom connector</strong> and enter <code>${u}</code>.</p>`
+    // Slatebox Cloud's connector is in Claude's connector directory (2026-12-16): its Claude step finds it there first,
+    // with Add custom connector as the fallback. A self-hosted Slatebox is in no directory: a custom connector with its address.
+    step('Claude', isSlateboxCloud(base)
+      ? `<p>In <strong>Settings › Connectors</strong>, find Slatebox in <a href="${escape(CLAUDE_CONNECTOR_DIRECTORY)}" data-claude-directory="">Claude's connector directory</a> and choose <strong>Connect</strong>.${directory ? '' : ` For every tool, choose <strong>Add custom connector</strong> and enter <code>${u}</code> instead.`} In Claude Code: <code>claude mcp add --transport http slatebox ${u}</code></p>`
       : `<p>In <strong>Settings › Connectors</strong>, choose <strong>Add custom connector</strong>, enter <code>${u}</code>, then <strong>Connect</strong>. In Claude Code: <code>claude mcp add --transport http slatebox ${u}</code></p>`),
     step('ChatGPT', directory
       ? `<p>Find Slatebox in ChatGPT's apps, or turn on developer mode for apps and connectors in ChatGPT's settings and create an app named Slatebox with <code>${u}</code> and OAuth authentication.</p>`

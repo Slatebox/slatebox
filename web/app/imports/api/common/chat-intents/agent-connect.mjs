@@ -3,6 +3,7 @@
 // MCP server is the answer, from this install's address, with no agent call: the same words on a board's chat and on
 // the slate's Ask Slatebox (route.mjs ROUTE_ORDER 'agentConnect', first). The setup steps match server/mcp/browser-page.mjs.
 // MIT, pure (no Meteor): scripts/agent-connect-intent.test.mjs.
+import { claudeConnectorSteps } from '../mcp-install-links.mjs'
 
 const MCP = /\b(?:mcp|model\s+context\s+protocol)\b/i
 // An outside agent or the person's own one.
@@ -42,7 +43,7 @@ export function agentConnectReply(origin = 'https://app.slatebox.com') {
   return [
     `Slatebox has its own MCP server: ${url}. Any agent that speaks MCP can draw, read and edit your slates with you, and joins this slate as a named pointer beside your team. Connecting needs a free Slatebox account; you sign in when your agent asks.`,
     `Claude Code: claude mcp add --transport http slatebox ${url}`,
-    `Claude: Settings › Connectors › Add custom connector, then ${url}`,
+    `Claude: ${claudeConnectorSteps(base)}`,
     `ChatGPT: turn on developer mode for apps and connectors, then create an app named Slatebox with ${url} and OAuth.`,
     `Cursor: add {"mcpServers":{"slatebox":{"url":"${url}"}}} to .cursor/mcp.json, then sign in when Cursor asks.`,
     `Every step, VS Code too: open ${url} in your browser.`,

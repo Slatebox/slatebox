@@ -18,6 +18,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import CONSTANTS from '../../../api/common/constants'
 import { agentLabel, firstNameOf } from '../../../api/common/agent-label.mjs'
 import { missingAccessText, permissionLabel, tokenPermissions } from '../../../api/common/token-permissions.mjs'
+import { CLAUDE_CONNECTOR_DIRECTORY, isSlateboxCloud } from '../../../api/common/mcp-install-links.mjs'
 import { AccountActions, AccountNote, AccountPanel, AccountSection, FinePrint, MONO, SPACE } from '../../common/AccountLayout'
 
 // commands to copy: one quiet monospace block, scrolling sideways on a phone instead of widening the page
@@ -224,10 +225,20 @@ export default function DeveloperAccess() {
           </AccountSection>
 
           <AccountSection title="Connect Codex or Claude">
-          <Typography>
-            In Claude, ChatGPT or any MCP app that signs in, add <code>{instance.connect.hosted}</code> as
-            a custom connector. The app sends you here to sign in and choose what it may do; no token to copy.
-          </Typography>
+          {isSlateboxCloud(instance.connect.hosted) ? (
+            <Typography data-claude-directory="">
+              In Claude, find Slatebox in{' '}
+              <a href={CLAUDE_CONNECTOR_DIRECTORY} target="_blank" rel="noopener noreferrer">Claude’s connector directory</a>{' '}
+              (Settings, then Connectors) and choose Connect. In ChatGPT or any other MCP app that signs in, or for every
+              tool in Claude, add <code>{instance.connect.hosted}</code> as a custom connector. The app sends you here to
+              sign in and choose what it may do; no token to copy.
+            </Typography>
+          ) : (
+            <Typography>
+              In Claude, ChatGPT or any MCP app that signs in, add <code>{instance.connect.hosted}</code> as
+              a custom connector. The app sends you here to sign in and choose what it may do; no token to copy.
+            </Typography>
+          )}
           <Typography>
             Or, on your computer,{' '}
             <a href={instance.connect.guide}>install the CLI and MCP tools</a>,
