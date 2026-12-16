@@ -174,13 +174,18 @@ test('the header shows the shell\'s words for that slate until the slate has loa
   assert.equal(hasPrivacy({ isPrivate: false }), true)
 })
 
-test('the canvas page\'s header takes the shell\'s words until the slate is the app\'s (Main.jsx)', () => {
+test('the canvas page\'s header takes the shell\'s words until the slate is the app\'s (CanvasToolbar.jsx)', () => {
+  // read in the toolbar's own lazy chunk, so the shell's header words cost nothing in every page's first download
   const main = read('web/app/imports/ui/Main.jsx')
-  assert.match(main, /import \{ hasPrivacy, serverShellHeader \} from '\.\.\/api\/client\/shell-header\.mjs'/)
-  assert.match(main, /const shellHeader = isOnCanvas \? serverShellHeader\(location\.pathname, \{ loaded: Boolean\(slate\) \}\) : null/)
-  assert.match(main, /const headerTitle = slateName \|\| shellHeader\?\.name \|\| ''/)
-  assert.match(main, /const headerPrivacy = shellHeader && !hasPrivacy\(getSlatePrivacy\) \? shellHeader\.privacy : getSlatePrivacy/)
-  assert.match(main, /<CanvasToolbar slate=\{slate\} user=\{loadedUser\} title=\{headerTitle\} privacy=\{headerPrivacy\}/)
+  assert.doesNotMatch(main, /shell-header\.mjs/)
+  assert.match(main, /<CanvasToolbar slate=\{slate\} user=\{loadedUser\} title=\{slateName\} privacy=\{getSlatePrivacy\}/)
+  assert.match(main, /const CanvasToolbarChunk = lazy\(\(\) => import\('\.\/components\/CanvasToolbar'\)\)/)
+  const bar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
+  assert.match(bar, /import \{ hasPrivacy, serverShellHeader \} from '\.\.\/\.\.\/api\/client\/shell-header\.mjs'/)
+  assert.match(bar, /export default function CanvasToolbar\(\{ slate, title: appTitle, privacy: appPrivacy,/)
+  assert.match(bar, /const shellHeader = serverShellHeader\(pathname, \{ loaded: Boolean\(slate\) \}\)/)
+  assert.match(bar, /const title = appTitle \|\| shellHeader\?\.name \|\| ''/)
+  assert.match(bar, /const privacy = shellHeader && !hasPrivacy\(appPrivacy\) \? shellHeader\.privacy : appPrivacy/)
   // the header words the shell's name and line stand for: the name (or 'Untitled slate') and, on a phone, who may see it
   const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
   assert.match(toolbar, /const visibility = privacy\.isPrivate \? 'Private' : privacy\.isUnlisted \? 'Unlisted' : privacy\.isPublic \? 'Public' : ''/)

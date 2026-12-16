@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
 import { firstShareLabel } from '../../api/common/first-slate.mjs'
+import { hasPrivacy, serverShellHeader } from '../../api/client/shell-header.mjs'
 import { Box, Button, ButtonBase, ButtonGroup, Dialog, Divider, IconButton, InputBase, ListItemIcon, ListItemText,
   ListSubheader, MenuItem, Popover, Snackbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
@@ -91,8 +92,15 @@ const peerName = p => p.userName
 // What the slate menu leaves off on a phone (phoneView.mjs): tools built for a larger screen.
 const LARGER_SCREEN_ITEMS = new Set(['vote', 'ideas', 'linear', 'import', 'embed'])
 
-export default function CanvasToolbar({ slate, title, privacy, user, manage, busy, huddle, navOpen, onOpenNav, onSettings, onOutput, onHistory, onShare, onRename }) {
-  const route = useLocation().pathname.match(/^\/canvas\/([a-zA-Z0-9]{1,40})\/?$/)?.[1]
+export default function CanvasToolbar({ slate, title: appTitle, privacy: appPrivacy, user, manage, busy, huddle, navOpen, onOpenNav, onSettings, onOutput, onHistory, onShare, onRename }) {
+  const { pathname } = useLocation()
+  const route = pathname.match(/^\/canvas\/([a-zA-Z0-9]{1,40})\/?$/)?.[1]
+  // Until the slate has loaded and the page is drawn, the header names the slate as the server's shell does, so it does
+  // not change at the hand-off (shell-header.mjs). Read here, in the toolbar's own chunk, not in Main.jsx: that kept
+  // ~0.5 KB gzip in every page's first download (r26-1216 bundle gate).
+  const shellHeader = serverShellHeader(pathname, { loaded: Boolean(slate) })
+  const title = appTitle || shellHeader?.name || ''
+  const privacy = shellHeader && !hasPrivacy(appPrivacy) ? shellHeader.privacy : appPrivacy
   const navigate = useNavigate()
   const theme = useTheme()
   const narrow = useMediaQuery('(max-width:999.98px)')
