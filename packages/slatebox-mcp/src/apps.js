@@ -16,6 +16,18 @@ export const COURSE_VIEWER_URI = "ui://slatebox/course-viewer.html";
 const VIEWER = new URL("../generated/slate-viewer.html", import.meta.url);
 const COURSE_VIEWER = new URL("../generated/course-viewer.html", import.meta.url);
 
+// ChatGPT-only keys (the app's openai-meta.mjs): the app's own origin as its domain (openai/widgetDomain) and as the
+// "Open in Slatebox" link's only redirect target (redirect_domains). Other hosts ignore them; none without an origin.
+const originOf = (origin) => {
+  try {
+    return origin ? new URL(origin).origin : null;
+  } catch {
+    return null;
+  }
+};
+const openaiAppDomain = (origin) => (originOf(origin) ? { "openai/widgetDomain": originOf(origin) } : {});
+const openaiRedirect = (origin) => (originOf(origin) ? { redirect_domains: [originOf(origin)] } : {});
+
 export function viewerMeta(origin) {
   const connect = origin ? [new URL(origin).origin] : [];
   return {
@@ -25,11 +37,12 @@ export function viewerMeta(origin) {
     },
     "openai/widgetDescription": "A view of the slate: its notes and lines, kept up to date, and a link that opens it in Slatebox.",
     "openai/widgetPrefersBorder": true,
-    "openai/widgetCSP": { connect_domains: connect, resource_domains: [] },
+    "openai/widgetCSP": { connect_domains: connect, resource_domains: [], ...openaiRedirect(origin) },
+    ...openaiAppDomain(origin),
   };
 }
 
-export function courseViewerMeta() {
+export function courseViewerMeta(origin = null) {
   return {
     ui: {
       csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] },
@@ -37,12 +50,13 @@ export function courseViewerMeta() {
     },
     "openai/widgetDescription": "A view of the course: its outline and its first stops, played stop by stop, and a link that opens it in Slatebox.",
     "openai/widgetPrefersBorder": true,
-    "openai/widgetCSP": { connect_domains: [], resource_domains: [] },
+    "openai/widgetCSP": { connect_domains: [], resource_domains: [], ...openaiRedirect(origin) },
+    ...openaiAppDomain(origin),
   };
 }
 
 /** An app's resource _meta: the slate viewer refreshes from your Slatebox; the course viewer connects nowhere. */
-export const appMeta = (origin, uri) => (uri === COURSE_VIEWER_URI ? courseViewerMeta() : viewerMeta(origin));
+export const appMeta = (origin, uri) => (uri === COURSE_VIEWER_URI ? courseViewerMeta(origin) : viewerMeta(origin));
 
 export const listedApps = (origin, apps = []) =>
   apps.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType, _meta: appMeta(origin, uri) }));

@@ -32,7 +32,7 @@ import { SLATE_VIEWER_HTML } from './slate-viewer-html.mjs'
 import { COURSE_VIEWER_URI } from './course-view.mjs'
 import { COURSE_VIEWER_HTML } from './course-viewer-html.mjs'
 import { BROWSER_PAGE_CSP, mcpBrowserPage, wantsBrowserPage } from './browser-page.mjs'
-import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryOutput, directoryPrompts, directoryResult, directoryTools } from './directory.mjs'
+import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryError, directoryOutput, directoryPrompts, directoryRefusalWords, directoryResult, directoryTools, isPlanRefusal } from './directory.mjs'
 
 export const MCP_PATH = '/mcp'
 /** An MCP Apps view's document: show_course's course viewer, else show_slate's slate viewer. */
@@ -333,13 +333,17 @@ export function createMcpHandler({
           const made = madeAccess(typed.name, args)
           if (!directory) return typedToolResult(typed, output, { origin: allowedOrigin, via: inviteVia, view, canShare, offer, made })
           // The text the model reads carries the same lean result as structuredContent.
-          const lean = output?.status === 'completed' ? { ...output, result: directoryResult(typed.name, output.result) } : output
+          // A plan refusal says what ran out and links the plans page, never a price or checkout (directoryError).
+          const lean = output?.status === 'completed'
+            ? { ...output, result: directoryResult(typed.name, output.result) }
+            : output?.error ? { ...output, error: directoryError(output.error) } : output
           const reply = typedToolResult(typed, lean, { origin: allowedOrigin, via: inviteVia, view, canShare, offer, made })
           return { ...reply, structuredContent: directoryOutput(reply.structuredContent, typed.name) }
         } catch (error) {
           challengeIf(error)
           await ended(null)
-          return { isError: true, content: [{ type: 'text', text: `${typed.name}: ${refusalText(error)}` }] }
+          const refused = directory && error instanceof ActionError && isPlanRefusal(error) ? new ActionError(error.status, error.code, directoryRefusalWords(error.message), { details: error.details, retryAfter: error.retryAfter }) : error
+          return { isError: true, content: [{ type: 'text', text: `${typed.name}: ${refusalText(refused)}` }] }
         }
       }
       if (directory || (name !== 'describe' && name !== 'exec'))

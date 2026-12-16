@@ -305,3 +305,47 @@ export function directoryOutput(output, toolName) {
     ...(pending && { idempotencyKey: output.idempotencyKey }),
   }
 }
+
+// ---------------------------------------------------------------------------------------
+// Refusals past a plan's limit, as the directories may show them (OpenAI app submission guidelines, checked
+// 2026-12-16: an app "must not display plans, start subscriptions, or promote upgrades", "may explain plan
+// requirements and link to informational pages", and may not link to checkout). /mcp keeps the paid funnel's way on
+// (refusal-pay.mjs, next-step.mjs); this profile, which both directories list, says what ran out or what a feature
+// needs, never a price or a "get Pro", and links only to the page that explains the plans. No pay sheet action.
+
+export const PLANS_URL = 'https://slatebox.com/pricing/'
+export const PLANS_LINK = Object.freeze({ offer: 'plans', label: 'What each plan includes', url: PLANS_URL })
+// Next steps that open the pay sheet (Pro credits, a balance): checkout, so never named here.
+const CHECKOUT_OFFERS = new Set(['pro', 'topup'])
+// A sentence that sells: a price, "Get Pro", a top-up or balance to buy, "keep going (with Pro)", an upgrade.
+const UPSELL = /\$\s?\d|\bget (?:slatebox )?pro\b|\btop[- ]?up\b|\badd a balance\b|\bkeep going\b|\bupgrade\b/i
+// "They come back tomorrow, or keep going now with Slatebox Pro, $8 a month, or a balance." keeps its first clause.
+const OR_KEEP_GOING = /,\s*or keep going\b.*?\.(?=\s|$)/gi
+
+/** A refusal's words without a price or an upgrade pitch; what ran out or what is needed stays. */
+export function directoryRefusalWords(message) {
+  const text = String(message ?? '').replace(OR_KEEP_GOING, '.')
+  const kept = text.split(/(?<=[.!?])\s+/).filter((sentence) => sentence && !UPSELL.test(sentence))
+  return kept.length ? kept.join(' ') : 'This is past what your plan includes here.'
+}
+
+/** Whether a refusal is about a plan: a pay action, a used-up allowance, an upgrade, or 402 (payment required). */
+export const isPlanRefusal = (error) =>
+  Boolean(error && (error.status === 402 || error.details?.pay || error.details?.allowance === 'used-up' || error.details?.upgrade === true))
+
+/**
+ * A failed directory call's error with its plan refusal made fit for the directories: the words without a pitch, no pay
+ * action, the next steps that are not checkout (confirm your email, your own key), and the plans page. Any other error
+ * is returned as it is.
+ */
+export function directoryError(error) {
+  if (!isPlanRefusal(error)) return error
+  const { pay, upgrade, ...details } = error.details && typeof error.details === 'object' ? error.details : {}
+  const next = (Array.isArray(details.next) ? details.next : []).filter((link) => !CHECKOUT_OFFERS.has(link?.offer))
+  const sold = Boolean(pay) || upgrade === true || (details.next || []).some((link) => CHECKOUT_OFFERS.has(link?.offer)) || error.status === 402
+  return {
+    ...error,
+    message: directoryRefusalWords(error.message),
+    details: { ...details, next: sold ? [...next, PLANS_LINK] : next },
+  }
+}
