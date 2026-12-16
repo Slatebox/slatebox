@@ -51,7 +51,7 @@ test("forPerson, its lines and the typed tool text match the hosted server's, ca
   for (const name of ["create_slate", "copy_slate", "import_mermaid", "import_diagram", "create_presentation", "edit_slate", "create_slate_invite"])
     for (const args of [{}, { shareId: "s1" }, { projectId: "p1" }, { shareId: "s1", projectId: "p1" }, null, undefined])
       assert.equal(local.madeAccess(name, args), hosted.madeAccess(name, args), `${name} ${JSON.stringify(args)}`);
-  assert.match(local.typedToolText(tool, cases[0], { origin: ORIGIN, made: "private" }), /\ntell them: Your slate is ready: https:\/\/slates\.example\.org\/canvas\/a1\. Only you can open it for now\./);
+  assert.match(local.typedToolText(tool, cases[0], { origin: ORIGIN, made: "private" }), /\ntell them: Your slate is ready: https:\/\/slates\.example\.org\/canvas\/a1\. It is private for now\./);
   assert.deepEqual(local.offeredShareIds([`${ORIGIN}/canvas/a1`, `${ORIGIN}/canvas/b2?x=1`]), hosted.offeredShareIds([`${ORIGIN}/canvas/a1`, `${ORIGIN}/canvas/b2?x=1`]));
   assert.match(local.typedToolText(tool, cases[6], { origin: ORIGIN }), /for the person \(hand them this link first\): Quick run, about 10 minutes: https:\/\/slates\.example\.org\/library\/a\/play\?run=quick/);
 });
@@ -105,7 +105,7 @@ test("the local server's typed tools say who can open the slate the call made", 
   await client.connect(clientSide);
   t.after(async () => { await client.close(); await server.close(); });
   const made = await client.callTool({ name: "create_slate", arguments: { kind: "diagram", brief: "Flow:\na -> b" } });
-  assert.match(made.content[0].text, /\ntell them: Your slate is ready: https:\/\/slates\.example\.org\/canvas\/a1\. Only you can open it for now\./);
+  assert.match(made.content[0].text, /\ntell them: Your slate is ready: https:\/\/slates\.example\.org\/canvas\/a1\. It is private for now\./);
   assert.equal(made.structuredContent.forPerson.tell.startsWith("Your slate is ready:"), true);
   const project = await client.callTool({ name: "import_mermaid", arguments: { mermaid: "mindmap\n  root", projectId: "p1" } });
   assert.match(project.content[0].text, /\ntell them: Your slate is ready: .*\. People in the project can open it\./);
