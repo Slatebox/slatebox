@@ -313,7 +313,8 @@ export function directoryOutput(output, toolName) {
 // (refusal-pay.mjs, next-step.mjs); this profile, which both directories list, says what ran out or what a feature
 // needs, never a price or a "get Pro", and links only to the page that explains the plans. No pay sheet action.
 
-export const PLANS_URL = 'https://slatebox.com/pricing/'
+// The site's plans page itself (/pricing/ answers 301 to it; the app links /plans/ everywhere).
+export const PLANS_URL = 'https://slatebox.com/plans/'
 export const PLANS_LINK = Object.freeze({ offer: 'plans', label: 'What each plan includes', url: PLANS_URL })
 // Next steps that open the pay sheet (Pro credits, a balance): checkout, so never named here.
 const CHECKOUT_OFFERS = new Set(['pro', 'topup'])
