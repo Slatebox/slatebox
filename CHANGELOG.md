@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.56.0] - 2026-12-16
+
+### Highlights
+
 - **Agents' canvas edits take the shapes agents write.** `edit_slate` (`slates.applyOperations`) now reads `ids` beside
   an update, `color`, `background`, `fill` and `stroke`, hex colors without `#`, a `nodes` list, and `ops` for
   `operations`. A plan it still cannot read, including an unknown kind, is refused with one line that names the fix and
@@ -38,6 +42,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
   self-host Admin page has the same link.
 - **Ready for ChatGPT's app review.** On the directory connector (`/mcp/apps`), a plan refusal no longer shows a price
   or a checkout link and points to slatebox.com/plans/ instead, and the slate and course views name their app domain.
+
+### Added
+
+- **agents:** a canvas edit grammar agents can guess, and refusals that teach ([8f074f85](https://github.com/Slatebox/slatebox/commit/8f074f85a68c8bb4d08ada20310f90d93de4f443))
+- **agent-reach:** count the directory door (/mcp/apps) apart from /mcp ([7d979a90](https://github.com/Slatebox/slatebox/commit/7d979a90ef0d40f95e9440e6663f6123cdf39454))
+
+### Fixed
+
+- **slatebox:** install the signed 2.55.0 image ([1c4a2254](https://github.com/Slatebox/slatebox/commit/1c4a22545a3ac1b66ca630f61701b0c0418b312e))
+- **edit-grammar:** teach unknown kinds and non-list plans; quote the note's real text ([7311814c](https://github.com/Slatebox/slatebox/commit/7311814cb3dc699d098f88ade64820b001cb41af))
+- **agents:** agent edits on an older revision rebase onto newer changes; real conflicts name the notes ([1f5d785a](https://github.com/Slatebox/slatebox/commit/1f5d785a9fe62b64fc40074cb99c9a9edcb71ad4))
+- **oauth:** connections missing sharing or deleting get a link to update access, with the person's consent ([2ce3dfca](https://github.com/Slatebox/slatebox/commit/2ce3dfca5de6109bc510843e7f2ef9bb84e9fde3))
+- **oauth:** update-access link survives a signed-out browser; true refusal copy ([b6ca056c](https://github.com/Slatebox/slatebox/commit/b6ca056cc750e9a27653a305bfc619e7d6dadc99))
+- **mcp-apps:** OpenAI app-review fit on the shared directory surface ([794a67da](https://github.com/Slatebox/slatebox/commit/794a67dae7e785f5b749b842c8b5bbd4bd4b8d05))
+- **mcp-apps:** plans link is /plans/ (not the /pricing/ 301); test the thrown-refusal path ([740734a5](https://github.com/Slatebox/slatebox/commit/740734a555f37e382456a145af994518845c9e83))
+- **style-bar:** a note in the engine default font reads "Arial", not "Other: Arial" ([019e024f](https://github.com/Slatebox/slatebox/commit/019e024f5c0974638de77393f3c9626acaace2e3))
 
 ## [2.55.0] - 2026-12-16
 
@@ -4466,7 +4486,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.55.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.56.0...HEAD
+[2.56.0]: https://github.com/Slatebox/slatebox/compare/v2.55.0...v2.56.0
 [2.55.0]: https://github.com/Slatebox/slatebox/compare/v2.54.0...v2.55.0
 [2.54.0]: https://github.com/Slatebox/slatebox/compare/v2.53.1...v2.54.0
 [2.53.1]: https://github.com/Slatebox/slatebox/compare/v2.53.0...v2.53.1
