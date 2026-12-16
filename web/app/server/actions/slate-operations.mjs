@@ -19,6 +19,7 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
 import { undoRecord } from './slate-undo-record.mjs'
 import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
+import { forgivePlan, isCanvasPlan, teachPlanError } from './plan-grammar.mjs'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
 import { mendModelPlan } from './model-plan-mend.mjs'
@@ -358,6 +359,42 @@ export async function suggestToCanvas(principal, input, ctx, who) {
   }
 }
 
+// Every caller's canvas plan is read in the grammar agents reach for first (plan-grammar.mjs: `ids` beside the
+// operation, CSS words for look keys, `nodes: [...]`, no message), and a refused canvas plan is answered with what was
+// wrong, what that kind takes and one example that passes. A form with two meanings is refused with the one fix.
+function withGrammar(handler) {
+  return async (principal, sent, ctx) => {
+    const slate = ctx.resource
+    const input = isAddComponentPlan(sent.plan) ? sent : readGrammar(sent, slate)
+    try {
+      return await handler(principal, input, ctx)
+    } catch (error) {
+      if (error?.code !== 'invalid_operation_plan' || !Array.isArray(error.details?.errors) || !isCanvasPlan(input.plan)) throw error
+      const taught = teachPlanError(error, input.plan, slate)
+      throw taught ? problem(error.status ?? 400, error.code, taught.message, { details: taught.details }) : error
+    }
+  }
+}
+
+function readGrammar(input, slate) {
+  const read = forgivePlan(input.plan)
+  if (read.problems.length) {
+    const taught = teachPlanError({ details: { errors: read.problems } }, read.plan, slate)
+    throw problem(400, 'invalid_operation_plan', taught.message, { details: taught.details })
+  }
+  if (!read.changes.length) return input
+  const { expectedRevision, userMessage } = read.lifted
+  if (expectedRevision !== undefined && input.expectedRevision !== undefined && expectedRevision !== input.expectedRevision)
+    throw problem(400, 'invalid_request', `The plan says revision ${expectedRevision} and the edit says ${input.expectedRevision}. Send expectedRevision once, beside the plan.`, { details: { field: 'expectedRevision' } })
+  console.info('[slates.applyOperations] plan read:', read.changes.slice(0, 6).join(' ')) // eslint-disable-line no-console
+  return {
+    ...input,
+    plan: read.plan,
+    ...(input.expectedRevision === undefined && expectedRevision !== undefined && { expectedRevision }),
+    ...(!input.userMessage && userMessage !== undefined && { userMessage }),
+  }
+}
+
 export default defineAction({
   id: 'slates.applyOperations',
   title: 'Edit a slate',
@@ -397,7 +434,7 @@ export default defineAction({
   load: loadSlate(true),
   failure: { code: 'operation_failed', message: 'The request could not be completed. Retry with the same key.' },
   tool: { name: 'edit_slate', core: true, title: 'Edit a diagram, mind map or whiteboard', description: 'Edit a slate (a diagram, mind map, whiteboard or board): add, change, connect, lay out or remove notes and lines, draw or tidy freehand ink, add boards such as a retro, and edit boards (cards, lanes, rules, plan weeks, budgets, presentation order; name the board on a slate with several). One call saves atomically; mode "preview" shows the result without saving. Your canvas edits appear live as suggestions people on the slate keep or discard. show_slate shows the result in the conversation. A saved edit\'s result names the slate\'s link.' },
-  async handler(principal, input, ctx) {
+  handler: withGrammar(async (principal, input, ctx) => {
     const slate = ctx.resource
     const requested = input.plan?.operations
     const workshopPlan = Array.isArray(requested) && requested.some((op) => isWorkshopOperation(op?.kind))
@@ -408,7 +445,7 @@ export default defineAction({
     // A canvas plan the in-app conversation's model wrote (modelPlans: sessionPrincipal): slips with
     // one meaning only (a count written "3", a missing count beside the new notes' ids) are repaired
     // before the plan is checked (normalizePlan); anything else is refused as written. Tokens, MCP
-    // and the API send plans as they are. An architecture the model (or the person's typed steps)
+    // and the API get the edit grammar (withGrammar) and nothing more. An architecture the model (or the person's typed steps)
     // drew is then dressed: each note naming a cloud service gets its role's shape and the vendor's
     // icon, the other parts their role's shape and icon, never plain rectangles
     // (architecture-look.mjs), with the slate's icon credit legend. Keep replays the same input
@@ -466,7 +503,7 @@ export default defineAction({
     }
     if (ctx.mode === 'save' && result.status === 201) await showAgent(principal, slate, result.body, ctx.deps)
     return result
-  },
+  }),
 })
 
 /**

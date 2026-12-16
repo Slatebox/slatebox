@@ -43,9 +43,11 @@ test('the in-app conversation previews every refused draft, with its words and l
     assert.ok(result.status < 300, `${name}: ${JSON.stringify(result.body).slice(0, 400)}`)
     const body = JSON.stringify(result.body)
     for (const op of operations) if (op.kind === 'connect_nodes' && op.style?.label) assert.ok(body.includes(op.style.label.slice(0, 12)), `${name} keeps line "${op.style.label}"`)
-    // a token, the MCP or the API sends plans as they are: still refused
+    // a token, the MCP or the API gets the edit grammar (plan-grammar.mjs: `id` beside one new note reads as its ids)
+    // but none of the model's mends that take something out or swap a shape: those drafts are still refused
     const token = { ...model, tokenId: 'tok1', tokenName: 'A token', modelPlans: undefined }
-    await assert.rejects(w.registry.run(token, 'slates.applyOperations', input), (error) => error.code === 'invalid_operation_plan', `${name}: a token's plan is checked as written`)
+    if (name === 'c-id-not-ids') assert.ok((await w.registry.run(token, 'slates.applyOperations', input)).status < 300, `${name}: a token's id beside one note reads as its ids`)
+    else await assert.rejects(w.registry.run(token, 'slates.applyOperations', input), (error) => error.code === 'invalid_operation_plan', `${name}: a token's plan is not mended`)
   }
 })
 
