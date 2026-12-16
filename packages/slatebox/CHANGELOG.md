@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- Run `npx slatebox install-desktop` to install the desktop preview for your account. Open the app to choose Slatebox Cloud, a self-hosted server or a local Docker installation.
+
 ## [0.7.17] - 2026-12-16
 
 ### Highlights
