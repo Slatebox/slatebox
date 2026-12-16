@@ -1,8 +1,10 @@
+**Slatebox is a free, open-source (MIT) team canvas for people and agents.**
+
 <h1><a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="" width="36" height="33"></a> Slatebox</h1>
 
 **Give your agent a canvas people can edit.**
 
-Slatebox is a free, open-source (MIT) team canvas for people and agents. Your agent draws mind maps, flowcharts, diagrams, Gantt plans and presentations on a live slate over MCP, and your team edits the same slate with it, live.
+Your agent draws mind maps, flowcharts, diagrams, Gantt plans and presentations on a live slate over MCP, and your team edits the same slate with it, live.
 
 <p align="center">
   <a href="https://github.com/Slatebox/slatebox"><img alt="GitHub stars" src=".github/badges/stars.svg"></a>
@@ -24,6 +26,12 @@ Slatebox is a free, open-source (MIT) team canvas for people and agents. Your ag
 - **Connect your agent:** one line per client is [below](#connect-your-agent).
 - **Self-host in one command:** `npx slatebox install`, or one `docker run` ([both](#quick-start)). The app, the relay and MongoDB in one container.
 - **Free and MIT licensed:** everything except the `enterprise/` folder, which is free to run on any install ([License](#license)).
+
+A free, open-source alternative to whiteboard tools such as Miro, for teams and classrooms. Free and collaborative since 2009, open source since 2012. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
+
+Compare: [open-source Miro alternative](https://slatebox.com/compare/open-source-miro-alternative/) · [free Miro alternatives](https://slatebox.com/compare/free-miro-alternatives/) · [self-hosted whiteboard](https://slatebox.com/compare/self-hosted-whiteboard/) · [whiteboard beside a video call](https://slatebox.com/compare/whiteboard-for-zoom-meetings/) · [Slatebox for education](https://slatebox.com/education/)
+
+<sub>*Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*</sub>
 
 ## Connect your agent
 
@@ -87,12 +95,6 @@ Every row is a tool on the Slatebox MCP server. Every typed tool answers by name
   <a href="https://github.com/Slatebox/slatebox/commits/main"><img alt="Commit activity" src=".github/badges/commit-activity.svg"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Slatebox/slatebox"><img alt="OpenSSF Scorecard" src=".github/badges/scorecard.svg"></a>
 </p>
-
-A free, open-source alternative to whiteboard tools such as Miro, for teams and classrooms. Free and collaborative since 2009, open source since 2012. Everything is MIT licensed except the `enterprise/` directory (see [License](#license)).
-
-Compare: [open-source Miro alternative](https://slatebox.com/compare/open-source-miro-alternative/) · [free Miro alternatives](https://slatebox.com/compare/free-miro-alternatives/) · [self-hosted whiteboard](https://slatebox.com/compare/self-hosted-whiteboard/) · [whiteboard beside a video call](https://slatebox.com/compare/whiteboard-for-zoom-meetings/) · [Slatebox for education](https://slatebox.com/education/)
-
-<sub>*Not affiliated with or endorsed by Miro. Miro is a trademark of its owner.*</sub>
 
 ## Why it's different
 
