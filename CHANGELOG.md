@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.54.0] - 2026-12-16
+
 ### Highlights
 
 The script every page runs before it can draw is about 59 KB smaller (brotli; 471 KB to 412 KB on a
@@ -33,6 +35,15 @@ above the new size instead of 12 bytes above the old one.
 On the canvas, the engine's main script is about 4.6 KB (gzip) smaller. The live-collaboration room is now
 its own chunk, fetched when the slate joins its room or once the page is idle, and the coordinate readout
 loads only when it is turned on.
+
+### Changed
+
+- **first-load:** dynamic module versions arrive with the first import, not in the eager bundle (eager -59,542 B brotli) ([d5b5d6f3](https://github.com/Slatebox/slatebox/commit/d5b5d6f3a25fcf48a0cc4c25fb04c9e083f3103b))
+
+### Fixed
+
+- **slatebox:** install the signed 2.53.1 image ([f8ed7f9e](https://github.com/Slatebox/slatebox/commit/f8ed7f9e95774a1142c11de8e4f549ca46d87fe9))
+- **first-load:** ask for the dynamic module versions as the page starts, and never let them hold an import ([8b979557](https://github.com/Slatebox/slatebox/commit/8b9795574ff90164d2dbabb53f37f151cfbe267a))
 
 ## [2.53.1] - 2026-12-16
 
@@ -4406,7 +4417,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.53.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.54.0...HEAD
+[2.54.0]: https://github.com/Slatebox/slatebox/compare/v2.53.1...v2.54.0
 [2.53.1]: https://github.com/Slatebox/slatebox/compare/v2.53.0...v2.53.1
 [2.53.0]: https://github.com/Slatebox/slatebox/compare/v2.52.0...v2.53.0
 [2.52.0]: https://github.com/Slatebox/slatebox/compare/v2.51.1...v2.52.0
