@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import express from "express";
 import { test } from "node:test";
-import { AGENT_DISCOVERY_PATHS, MCP_SERVER_CARD_FILE, llmsText, mountAgentDiscovery, serverCard } from "../web/app/server/mcp/agent-discovery.mjs";
+import { readFileSync } from "node:fs";
+import { AGENT_DISCOVERY_PATHS, CORE_TOOLS, MCP_SERVER_CARD_FILE, llmsText, mountAgentDiscovery, serverCard } from "../web/app/server/mcp/agent-discovery.mjs";
 import { SERVER_CARD_PATH } from "../web/app/server/mcp/endpoint.mjs";
 import { mountHttp, servedOpenApi } from "../web/app/server/actions/http.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
@@ -99,4 +100,19 @@ test("/.well-known/mcp/server-card.json reaches the MCP server card route mounte
   const other = await fetch(base + "/.well-known/mcp/elsewhere.json");
   assert.equal(other.status, 404);
   assert.match(other.headers.get("content-type"), /^application\/json/);
+});
+
+// 2026-12-16 (aeo/agent-answers-1216): /llms.txt said "about ten core typed tools are listed (create_slate,
+// import_mermaid, edit_slate, show_slate and others)" while tools/list names eleven by default; the README had been
+// corrected (packages/slatebox-mcp/test/packaging.test.js) and this file had not. It names the manifest's core list now.
+test("/llms.txt names exactly the core typed tools the manifest lists by default, and how many", () => {
+  const manifest = JSON.parse(readFileSync(new URL("../packages/slatebox-mcp/generated/exec-tool.json", import.meta.url), "utf8"));
+  const core = manifest.typed.filter((tool) => tool.core).map((tool) => tool.name);
+  assert.deepEqual([...CORE_TOOLS], core);
+  const text = llmsText("https://app.slatebox.com");
+  const words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+  assert.ok(text.includes(`these ${words[core.length] ?? core.length} core typed tools are listed: `), "the count of core tools");
+  const said = text.match(/core typed tools are listed: ([^;]*);/)?.[1] ?? "";
+  assert.deepEqual(said.split(/, | and /), core);
+  assert.doesNotMatch(text, /about ten|and others\)/);
 });

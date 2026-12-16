@@ -25,6 +25,13 @@ export const AGENT_DISCOVERY_PATHS = Object.freeze({
 import { SLATEBOX_DESCRIPTION_SHORT } from '../../imports/api/common/slatebox-description.mjs'
 import { mcpInstallLinks } from '../../imports/api/common/mcp-install-links.mjs'
 
+// The core typed tools tools/list names by default, past exec and describe: the manifest's core tools
+// (packages/slatebox-mcp/generated/exec-tool.json, `core: true`), in its order. Written out here so this module reads
+// nothing at runtime; scripts/agent-discovery.test.mjs fails when the manifest's core list changes and this does not
+// (2026-12-16: /llms.txt still said "about ten" after the README was corrected to eleven).
+export const CORE_TOOLS = Object.freeze(['list_components', 'start_course_build', 'show_course', 'create_presentation', 'search_icons', 'edit_slate', 'create_slate', 'get_slate', 'import_mermaid', 'list_slates', 'show_slate'])
+const CORE_TOOLS_SAID = `these ${CORE_TOOLS.length === 11 ? 'eleven' : CORE_TOOLS.length} core typed tools are listed: ${CORE_TOOLS.slice(0, -1).join(', ')} and ${CORE_TOOLS.at(-1)}`
+
 const clean = (origin) => String(origin || '').trim().replace(/\/+$/, '')
 
 /** The addresses an agent needs, for a server at `origin`. */
@@ -48,7 +55,7 @@ export function llmsText(origin, { library = '' } = {}) {
     '',
     '> The Slatebox app: a free, open-source (MIT) canvas where people and agents draw, sort and present together. This file says how an agent connects to this server.',
     '',
-    `- MCP server: ${a.mcp} (Streamable HTTP; OAuth, or a personal token as a Bearer header). Tools: exec runs a short JavaScript or TypeScript script against the typed slatebox client on this server and reaches every method; describe lists the methods. Beside them, by default, about ten core typed tools are listed (create_slate, import_mermaid, edit_slate, show_slate and others); every other typed tool answers by name, and ${a.mcp}?tools=all lists them all.`,
+    `- MCP server: ${a.mcp} (Streamable HTTP; OAuth, or a personal token as a Bearer header). Tools: exec runs a short JavaScript or TypeScript script against the typed slatebox client on this server and reaches every method; describe lists the methods. Beside them, by default, ${CORE_TOOLS_SAID}; every other typed tool answers by name, and ${a.mcp}?tools=all lists them all.`,
     `- HTTP API: ${a.api}, described by ${a.openapi}. POST ${a.api}/exec runs the same scripts as the MCP exec tool.`,
     `- Command line: npx slatebox exec --remote --base-url ${a.origin} -e 'return await slatebox.slates.list({})' (npm package slatebox), with SLATEBOX_API_TOKEN set.`,
     `- Tokens: ${a.tokens} (Profile, then Developer access).`,
