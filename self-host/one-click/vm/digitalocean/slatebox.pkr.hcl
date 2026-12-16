@@ -27,7 +27,7 @@ variable "do_token" {
 # The slatebox installer this image carries; it pins the Slatebox image by digest.
 variable "cli_version" {
   type    = string
-  default = "0.8.0"
+  default = "0.8.1"
 }
 
 variable "region" {
