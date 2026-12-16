@@ -275,6 +275,9 @@ test('a cancelled popup says nothing; a refusal says why', () => {
   assert.equal(social.socialErrorText({ errorType: 'Accounts.LoginCancelledError', message: 'No matching login attempt found' }, 'google'), null)
   assert.equal(social.socialErrorText({ error: 403, reason: 'Your company signs in with single sign-on. Choose "Sign in with SSO".' }, 'google'), 'Your company signs in with single sign-on. Choose "Sign in with SSO".')
   assert.match(social.socialErrorText({ message: 'boom' }, 'github'), /Signing in with GitHub did not work/)
+  // a blocked popup: Meteor throws it as the window opens (OAuth.showPopup), so startSocialSignIn catches it and ends the same way
+  assert.match(social.socialErrorText(new Error('The login popup was blocked by the browser'), 'google'), /Your browser blocked the Google window/)
+  assert.match(read('imports/api/client/social-signin.js'), /\} catch \(error\) \{\n(\s*\/\/[^\n]*\n)+\s*ended\(error\)/)
 })
 
 // ---------- the buttons: only where a provider is set up ----------

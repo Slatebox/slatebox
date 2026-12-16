@@ -465,7 +465,8 @@ test('one-click save: a save started from the card is kept for the tab and count
   // a Google popup closed or refused leaves no pending save behind (a later save by other means is not the card's)
   const social = read('web/app/imports/api/client/social-signin.js')
   assert.match(social, /export function startSocialSignIn\(provider, \{ next = '\/', phone = false, onError = null \} = \{\}\)/)
-  assert.match(social, /\}, \(error\) => \{\n\s*if \(error && typeof onError === 'function'\)/)
+  assert.match(social, /const ended = \(error\) => \{\n\s*if \(error && typeof onError === 'function'\)/)
+  assert.match(social, /\}, ended\)\n\s*\} catch \(error\) \{\n(\s*\/\/[^\n]*\n)+\s*ended\(error\)\n\s*\}/)
   // the converted report waits for a member for sure (a guest flag not yet here is not one) and is not spent by a guest
   assert.match(nudge, /member: isMember\(u\)/)
   // one sign-up ask at a time: never beside the Save your work dialog; a Keep or share while the card showed is answered
@@ -759,6 +760,8 @@ test('save card: how each way to save from it ended is counted (emailed, closed,
   assert.equal(googleEnd({ message: 'No matching login attempt found' }), 'closed')
   assert.equal(googleEnd({ error: 403, reason: 'Single sign-on is required for this address.' }), 'failed')
   assert.equal(googleEnd({ message: 'Popup blocked' }), 'failed')
+  // Meteor's own words for a blocked popup (OAuth.showPopup throws them; startSocialSignIn hands them to onError)
+  assert.equal(googleEnd(new Error('The login popup was blocked by the browser')), 'failed')
   assert.equal(googleEnd(undefined), 'failed')
   // the device's passkey prompt: dismissed or timed out is closed; anything else (an address with an account) failed
   assert.equal(passkeyEnd({ name: 'NotAllowedError' }), 'closed')
