@@ -62,7 +62,8 @@ test('the splash greets a launch-day arrival by the same name as the app, and on
   for (const c of cases) {
     const expected = launchWelcome({ search: c.search, referrer: c.referrer, welcomed: c.welcomed })
     const { line } = bootLine({ ...c })
-    if (expected) assert.equal(line, `Welcome, ${expected.name}. Opening your slate, no sign-up…`, JSON.stringify(c))
+    // the app asks them first (growth/funnel-dropoffs-1216): the splash promises no slate
+    if (expected) assert.equal(line, `Welcome, ${expected.name}. Opening Slatebox, no sign-up…`, JSON.stringify(c))
     else assert.equal(line, 'Opening your slate…', JSON.stringify(c))
     if (expected) assert.ok(expected.loading.startsWith(`Welcome, ${expected.name}. `), 'the app greets with the same words first')
   }
@@ -143,7 +144,8 @@ test('a slate fetches the start page, the canvas page, its toolbar and a brief\'
 const shellMain = () => /<main id="sb-new"[\s\S]*?<\/main>/.exec(newShellHtml())[0]
 /** Runs the shell's script in a fake page and says whether the question shows. */
 function shellShows({ search = '', hash = '', referrer = '', local = {}, session = {}, dark = false } = {}) {
-  const el = { hidden: true, className: '' }
+  const line = { textContent: NEW_SHELL_WORDS.line }
+  const el = { hidden: true, className: '', querySelector: (sel) => (sel === '.sb-new-line' ? line : null) }
   const store = (values) => ({ getItem: (key) => (Object.hasOwn(values, key) ? values[key] : null) })
   const context = {
     document: { getElementById: (id) => (id === 'sb-new' ? el : null), referrer },
@@ -153,7 +155,7 @@ function shellShows({ search = '', hash = '', referrer = '', local = {}, session
     sessionStorage: store(session),
   }
   vm.runInNewContext(/<script>([\s\S]*?)<\/script>/.exec(newShellScript())[1], context)
-  return { shown: el.hidden === false, dark: el.className === 'sb-dark' }
+  return { shown: el.hidden === false, dark: el.className === 'sb-dark', line: line.textContent }
 }
 
 test('/new and /start carry the start page\'s question in the HTML: the same words as the page, and every job as a link', () => {
@@ -256,18 +258,18 @@ test('/new\'s question stays the largest paint: laid out as the page\'s heading,
 })
 
 test('the question shows only to someone the app will ask it of: a first visit with nothing started here', () => {
-  assert.deepEqual(shellShows(), { shown: true, dark: false })
+  assert.deepEqual(shellShows(), { shown: true, dark: false, line: NEW_SHELL_WORDS.line })
   assert.equal(shellShows({ dark: true }).dark, true)
   // what the app opens for each of these is the same start page (creationRoute 'first' for someone with no session)
   for (const search of ['?ref=slatebox.com', '?utm_source=x&utm_campaign=y', '?gclid=1', '?ref=twitter']) {
     assert.equal(shellShows({ search }).shown, true, search)
     assert.equal(creationRoute({ search, member: false }), 'first', search)
   }
-  // a session (a guest's too), a slate started in this browser, a Save your work return, a launch-day welcome, a link
-  // with a job, words, a template, an empty slate or a brief: the boot splash, as before
+  // a session (a guest's too), a slate started in this browser, a Save your work return, a link with a job, words, a
+  // template, an empty slate or a brief: the boot splash, as before
   const hidden = [
     { local: { 'Meteor.loginToken': 't' } }, { local: { [STORAGE_KEY]: '{"via":"card"}' } }, { session: { [START_SAVE_KEY]: String(Date.now()) } },
-    { search: '?ref=hn' }, { search: '?ref=producthunt' }, { referrer: 'https://news.ycombinator.com/item?id=1' }, { search: '?job=ship' },
+    { search: '?ref=hn&job=ship' }, { search: '?ref=producthunt&say=a%20plan' }, { search: '?job=ship' },
     { search: '?say=plan%20a%20retro' }, { search: '?template=x' }, { search: '?empty=1' }, { search: '?talk=1' }, { hash: '#brief=a%20->%20b' },
   ]
   for (const c of hidden) assert.equal(shellShows(c).shown, false, JSON.stringify(c))
@@ -337,12 +339,11 @@ test('/ shows the question only where the app would send the visit to /new, and 
     assert.equal(creationRoute({ search: seen.to.slice('/new'.length), member: false }), 'first', search)
   }
   // a session (a namespaced token too), a member who signed out here (the app sends them to sign in), a slate started
-  // here, a Save your work return, a launch-day welcome, a hash, an unknown parameter: the boot splash, the address kept
+  // here, a Save your work return, a hash, an unknown parameter: the boot splash, the address kept
   const hidden = [
     { local: { 'Meteor.loginToken': 't' } }, { local: { 'Meteor.loginToken:/:/app': 't' } }, { local: { [SIGNED_OUT_KEY]: '1' } },
     { local: { [STORAGE_KEY]: '{"via":"card"}' } }, { session: { [START_SAVE_KEY]: String(Date.now()) } },
-    { search: '?ref=hn' }, { search: '?ref=producthunt' }, { referrer: 'https://www.producthunt.com/' }, { hash: '#x' },
-    { search: '?pay=pro' }, { search: '?probe=1' }, { search: '?offer=agent-limit.pro' },
+    { hash: '#x' }, { search: '?pay=pro' }, { search: '?probe=1' }, { search: '?offer=agent-limit.pro' },
   ]
   for (const c of hidden) assert.deepEqual(homeShows(c), { shown: false, to: null, moves: 0 }, JSON.stringify(c))
   // a preference or a remembered member alone is no session: still a first visit as far as the app goes
@@ -398,11 +399,10 @@ test('the server sends / to /new for a browser it does not know, with the tags t
   for (const c of [{ fetchMode: 'cors' }, { fetchMode: 'same-origin' }, { fetchMode: 'no-cors', fetchDest: 'empty' }, { fetchMode: 'navigate', fetchDest: 'iframe' }])
     assert.equal(homeRedirect({ pathname: '/', ...c }), null, 'a fetch of / is never redirected: ' + JSON.stringify(c))
   assert.equal(homeRedirect({ pathname: '/', cookie: 'CookieConsent=true; _ga=1' }), '/new', 'other cookies say nothing about a session')
-  // known (the flag the shell sets), not a GET, another page, a launch-day welcome, a job, a template, an offer, a probe
+  // known (the flag the shell sets), not a GET, another page, a job, a template, an offer, a probe
   for (const c of [
     { cookie: `${KNOWN_COOKIE}=1` }, { cookie: `a=b; ${KNOWN_COOKIE}=1; c=d` }, { method: 'POST' }, { pathname: '/library' }, { pathname: '/new' },
-    { pathname: '/canvas/x' }, { search: '?ref=hn' }, { search: '?ref=ProductHunt' }, { referer: 'https://news.ycombinator.com/item?id=1' },
-    { referer: 'https://www.producthunt.com/' }, { search: '?job=ship' }, { search: '?template=x' }, { search: '?offer=agent-limit.pro' },
+    { pathname: '/canvas/x' }, { search: '?job=ship' }, { search: '?template=x' }, { search: '?offer=agent-limit.pro' },
     { search: '?pay=pro' }, { search: '?probe=1' },
   ]) assert.equal(homeRedirect({ pathname: '/', ...c }), null, JSON.stringify(c))
 })
@@ -875,7 +875,7 @@ test('/new\'s question shows for our probe mark and the ad and search click ids,
     assert.equal(creationRoute({ search, member: false }), 'first', search)
   }
   // a tag the app reads still keeps the boot splash, the probe mark beside it too
-  for (const search of ['?probe=1&job=ship', '?probe=1&empty=1', '?probe=1&ref=hn', '?pay=pro']) assert.equal(shellShows({ search }).shown, false, search)
+  for (const search of ['?probe=1&job=ship', '?probe=1&empty=1', '?pay=pro']) assert.equal(shellShows({ search }).shown, false, search)
 })
 
 test('ship paint budget: /new fails when its question stays hidden for an address a first visit arrives with', () => {
@@ -1000,4 +1000,35 @@ test('the library item\'s page comes in place: no placeholder that moves, the se
   assert.equal(serverItemTitle('rag-vs-fine-tuning', { getElementById: () => null }), null)
   assert.equal(serverItemTitle('', doc), null)
   assert.equal(serverItemTitle('x', docOf('/library/x', '')), null)
+})
+
+// review of growth/funnel-dropoffs-1216: the app now asks a Show HN or Product Hunt arrival "What should your first
+// slate do?" instead of opening "Where Slatebox fits" for them, so the question is in their first paint too (it was kept
+// hidden for them, the boot splash promising a slate, until the whole app had drawn the question), greeted by name as
+// the app greets them; / sends them on to /new like any first visit.
+test('a launch-day welcome sees the question at first paint, greeted by name as the app greets them', () => {
+  const cases = [
+    { search: '?ref=hn' }, { search: '?ref=Show-HN' }, { search: '?ref=producthunt' }, { search: '?ref=www.producthunt.com' },
+    { referrer: 'https://news.ycombinator.com/item?id=1' }, { referrer: 'https://www.producthunt.com/posts/slatebox' },
+    { search: '?probe=1&ref=hn' }, { search: '?ref=hn', session: { 'slatebox.welcomed': '1' } }, { search: '?ref=twitter' },
+    { search: '?ref=twitter', referrer: 'https://news.ycombinator.com/' },
+  ]
+  for (const c of cases) {
+    const seen = shellShows(c)
+    assert.equal(seen.shown, true, JSON.stringify(c))
+    const welcome = launchWelcome({ search: c.search, referrer: c.referrer, welcomed: c.session?.['slatebox.welcomed'] === '1' })
+    assert.equal(seen.line, welcome ? welcome.line : NEW_SHELL_WORDS.line, JSON.stringify(c))
+    assert.equal(creationRoute({ search: c.search, member: false }), 'first', JSON.stringify(c))
+  }
+  assert.equal(shellShows({ search: '?ref=producthunt' }).line, 'Welcome, Product Hunt. Say what you need, or pick a job below. No account needed.')
+  assert.doesNotMatch(newShellScript().replace(/^<script>|<\/script>$/g, ''), /</, 'no angle brackets inside the script')
+  // a session still keeps the splash, welcome or not
+  assert.equal(shellShows({ search: '?ref=hn', local: { 'Meteor.loginToken': 't' } }).shown, false)
+  // on /: the question, and the app goes on to /new with their ref (the referrer stays with the page)
+  for (const search of ['?ref=hn', '?ref=producthunt']) assert.deepEqual(homeShows({ search }), { shown: true, to: `/new${search}`, moves: 1 }, search)
+  assert.deepEqual(homeShows({ referrer: 'https://www.producthunt.com/' }), { shown: true, to: '/new', moves: 1 })
+  // and the server sends a first visit there itself
+  assert.equal(homeRedirect({ pathname: '/', search: '?ref=hn' }), '/new?ref=hn')
+  assert.equal(homeRedirect({ pathname: '/', search: '?ref=ProductHunt' }), '/new?ref=ProductHunt')
+  assert.equal(homeRedirect({ pathname: '/', referer: 'https://news.ycombinator.com/item?id=1' }), '/new')
 })

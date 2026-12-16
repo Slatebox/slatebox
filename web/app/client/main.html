@@ -54,7 +54,8 @@
     <p id="sb-boot-line">Opening Slatebox…</p>
   </div>
   <!-- The splash's words, before the app loads: a launch-day welcome on /new (the same refs and hosts, and the same
-       conditions, as launchWelcome in imports/api/common/first-slate-route.mjs; scripts/first-load.test.mjs keeps them equal),
+       conditions, as launchWelcome in imports/api/common/first-slate-route.mjs; scripts/first-load.test.mjs keeps them equal;
+       the app asks them first since growth/funnel-dropoffs-1216, so no slate is promised),
        "Opening your slate…" where a slate opens, and the dark colours for someone who chose dark mode. -->
   <script>
     (function () {
@@ -76,7 +77,7 @@
       for (var name in WELCOMES) {
         var w = WELCOMES[name]
         if (w.refs.indexOf(tag) !== -1 || w.hosts.indexOf(tag) !== -1 || w.hosts.indexOf('www.' + tag) !== -1) {
-          line.textContent = 'Welcome, ' + name + '. Opening your slate, no sign-up…'
+          line.textContent = 'Welcome, ' + name + '. Opening Slatebox, no sign-up…'
           return
         }
       }
