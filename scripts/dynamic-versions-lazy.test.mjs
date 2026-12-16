@@ -108,11 +108,12 @@ test('GET answers the running build\'s tree for its key, cached for a year; any 
 
 // Runs the package's client modules in a sandbox: Meteor as the page sees it, the server answering GET versions from
 // the running build, and an IndexedDB stand-in that records what is read and stored.
-function page({ key, running = manifestB, isProduction = true, isCordova = false, failFirst = false } = {}) {
+function page({ key, running = manifestB, isProduction = true, isCordova = false, failFirst = false, hold = false } = {}) {
   const calls = { versions: [], posts: [], checked: [], stored: [] }
   const builds = [manifestLib.versionsOf(running)]
   const sources = Object.fromEntries(running.filter(i => i.type === 'dynamic js').map(i => [`/${i.path.slice('dynamic/'.length)}`, `function(){/*${i.hash}*/}`]))
   let failures = failFirst ? 1 : 0
+  let release = null
   const fetch = (url, options) => {
     if (options && options.method === 'POST') {
       calls.posts.push(url)
@@ -125,7 +126,10 @@ function page({ key, running = manifestB, isProduction = true, isCordova = false
     calls.versions.push(url)
     if (failures > 0) { failures -= 1; return Promise.reject(new Error('offline')) }
     const res = manifestLib.answer('GET', url.slice(url.indexOf(manifestLib.VERSIONS_PATH) + manifestLib.VERSIONS_PATH.length - 1), builds)
-    return Promise.resolve({ ok: res.status === 200, status: res.status, json: () => Promise.resolve(JSON.parse(res.body)) })
+    const answer = { ok: res.status === 200, status: res.status, json: () => Promise.resolve(JSON.parse(res.body)) }
+    // hold: the request stalls until the test lets it answer.
+    if (hold) return new Promise(resolve => { release = () => resolve(answer) })
+    return Promise.resolve(answer)
   }
   const Meteor = { isClient: true, isServer: false, isProduction, isCordova, settings: { public: {} }, absoluteUrl: p => `http://localhost:3000/${String(p).replace(/^\//, '')}` }
   const runtime = key === undefined ? {} : { dynamicImportVersions: key }
@@ -153,7 +157,7 @@ function page({ key, running = manifestB, isProduction = true, isCordova = false
     return module.exports
   }
   load('client.js')
-  return { calls, meteorInstall, versions: () => load('dynamic-versions.js') }
+  return { calls, meteorInstall, versions: () => load('dynamic-versions.js'), release: () => release && release() }
 }
 
 const idsOf = (...paths) => Object.fromEntries(paths.map(p => [p, { options: {} }]))
@@ -213,4 +217,28 @@ test('where the cache is off (development, Cordova) or the page names no key, no
     assert.deepEqual(p.calls.versions, [], JSON.stringify(options))
     assert.equal(p.calls.posts.length, 1)
   }
+})
+
+test('the page asks for its build\'s versions as it starts, so the request is not in front of its first import', async () => {
+  const { key } = manifestLib.versionsOf(manifestB)
+  const p = page({ key, running: manifestB })
+  assert.deepEqual(p.calls.versions, [`http://localhost:3000/__meteor__/dynamic-import/versions/${key}.json`], 'asked at page start')
+  await p.meteorInstall.fetch(idsOf('/imports/ui/pages/Canvas.jsx'))
+  assert.equal(p.calls.versions.length, 1, 'the first import reuses that request')
+  assert.deepEqual(p.calls.checked, [{ '/imports/ui/pages/Canvas.jsx': 'd'.repeat(40) }])
+})
+
+test('a stalled versions request never holds an import: it goes on without the cache, and a late tree is still used', { timeout: 5000 }, async () => {
+  const { key } = manifestLib.versionsOf(manifestB)
+  const p = page({ key, running: manifestB, hold: true })
+  p.versions().WAIT_MS = 20
+  const tree = await p.meteorInstall.fetch(idsOf('/imports/ui/pages/Canvas.jsx'))
+  assert.equal(typeof tree.imports.ui.pages['Canvas.jsx'], 'function', 'the module loaded, from the server')
+  assert.deepEqual(p.calls.checked, [{}], 'no cache lookup without the versions')
+  assert.equal(p.calls.posts.length, 1)
+  p.release()
+  await flush()
+  await p.meteorInstall.fetch(idsOf('/node_modules/slateboxjs/dist/slateboxjs.mjs'))
+  assert.equal(p.calls.versions.length, 1, 'the stalled request was not asked again')
+  assert.deepEqual(p.calls.checked[1], { '/node_modules/slateboxjs/dist/slateboxjs.mjs': 'b'.repeat(40) }, 'the late tree keys the next import')
 })
