@@ -53,7 +53,8 @@ test('Connect your agent has a one-line install for Claude, Claude Code, Cursor,
   const table = rows(connect)
   const row = (name) => table.find((line) => line.startsWith('| **' + name + '**'))
   assert.match(row('Claude Code'), /`claude mcp add --transport http slatebox https:\/\/app\.slatebox\.com\/mcp`/)
-  assert.match(row('Claude'), /Browse connectors, pick \*\*Slatebox\*\* from Claude's directory/)
+  // Claude's connector directory lists Slatebox (2026-12-16): the row links it, then the custom connector with /mcp/apps
+  assert.match(row('Claude'), /find \*\*Slatebox\*\* in \[Claude's connector directory\]\(https:\/\/claude\.ai\/directory\?q=slatebox\) and choose Connect\. Or choose Add custom connector and enter `https:\/\/app\.slatebox\.com\/mcp\/apps`/)
   assert.match(row('Cursor'), /"url": "https:\/\/app\.slatebox\.com\/mcp"/)
   assert.match(row('Codex'), /`codex mcp add slatebox --url https:\/\/app\.slatebox\.com\/mcp`/)
   // the ChatGPT app is still in OpenAI's review: the row says so and gives the developer-mode way in until then
