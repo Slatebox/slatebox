@@ -297,11 +297,14 @@ test("the logged program is repaired: the count it left out is read from its ids
   assert.ok(world.slate("demo").nodes.some((n) => n.options.id === "kit_9"));
 });
 
-test("only the conversation's model plans are repaired: a token's plan with no count is refused as written", async (t) => {
+test("a token's plan gets the one-meaning repairs too (count read from its ids), never a guess: no count and no ids is refused", async (t) => {
   const { world } = setup(t);
   const agent = await world.principalFor(["slates:read", "slates:write"]);
+  const read = await world.registry.run(agent, "slates.applyOperations", { shareId: "demo", expectedRevision: 0, mode: "preview",
+    plan: { message: "Add", operations: [{ kind: "add_nodes", ids: ["x"], shape: "rectangle", text: "x" }] } });
+  assert.ok(read.status < 300, JSON.stringify(read.body).slice(0, 300));
   await assert.rejects(world.registry.run(agent, "slates.applyOperations", { shareId: "demo", expectedRevision: 0, mode: "preview",
-    plan: { message: "Add", operations: [{ kind: "add_nodes", ids: ["x"], shape: "rectangle", text: "x" }] } }), { code: "invalid_operation_plan" });
+    plan: { message: "Add", operations: [{ kind: "add_nodes", shape: "rectangle", text: "x" }] } }), { code: "invalid_operation_plan" });
 });
 
 test("a program that only reads the slate is a look, not a failure: the repairs are still there for the plan", async (t) => {
