@@ -63,6 +63,10 @@ const dynamicNames = new Set(existsSync(join(browser, 'dynamic')) ? walk(join(br
 const mustBeDynamic = ['imports/ui/pages/Canvas.jsx', 'imports/ui/pages/MySlates.jsx', 'imports/ui/components/CanvasToolbar.jsx', 'imports/ui/pages/FirstSlate.jsx', 'node_modules/slateboxjs/dist/slateboxjs.mjs']
 const eagerPublic = mustBeDynamic.filter(name => !dynamicNames.has(name))
 const eagerBr = eagerFiles.reduce((total, file) => total + br(file), 0)
+// The dynamic modules' versions (a sha1 per module, 2,358 of them, 47 KB brotli on 2026-12-16) arrive with the first
+// import, from the server (web/app/packages/dynamic-import, the app's copy of Meteor's): none may be written into the
+// eager scripts again, as Meteor's own package does.
+const eagerHashes = (eagerText.match(/"[0-9a-f]{40}"/g) || []).length
 
 let stamp = null
 try { stamp = JSON.parse(readFileSync(join(app, 'node_modules/slateboxjs/dist/BUILD.json'), 'utf8')) } catch { /* An engine built before stamps. */ }
@@ -88,14 +92,16 @@ const { measured: base, allowance } = JSON.parse(readFileSync(baselinePath, 'utf
 const problems = []
 // What a public route downloads first, brotli, as Cloudflare serves it: a ratchet from the recorded figure (posture plan
 // target 450,000 B; 542,317 B when recorded on 2026-12-11; 470,741 B with 2,000 B of room on 2026-12-15, when React
-// Router's whole build left for a copy of what the app imports), never a quiet regrowth.
+// Router's whole build left for a copy of what the app imports; 411,744 B on 2026-12-16, when the dynamic modules' versions
+// left for the first import), never a quiet regrowth.
 if (Number.isFinite(base.eagerBr) && eagerBr > base.eagerBr + (allowance.eagerBr ?? 0)) problems.push(`The eager bundle is ${eagerBr - base.eagerBr} B brotli over the baseline (allowed ${allowance.eagerBr ?? 0}).`)
 if (now.eager > base.eager + allowance.eager) problems.push(`The eager bundle is ${now.eager - base.eager} B gzip over the baseline (allowed ${allowance.eager}).`)
 if (!now.boards) problems.push('No slateboxjs/boards module among the dynamic imports: the boards would be eager or missing.')
 if (!now.rules) problems.push('No slateboxjs/workshops/rules module among the dynamic imports.')
 if (leaked.length) problems.push(`Board code in the eager bundle: ${leaked.join(', ')}.`)
+if (eagerHashes > 200) problems.push(`The eager bundle carries ${eagerHashes} sha1 strings: the dynamic modules' versions are back in the first download (web/app/packages/dynamic-import serves them on the first import).`)
 if (eagerPublic.length) problems.push(`In the eager bundle, so every public page downloads it: ${eagerPublic.join(', ')}.`)
-console.log(`eager ${eagerBr} B brotli (what a public route downloads before its page).`)
+console.log(`eager ${eagerBr} B brotli (what a public route downloads before its page); ${eagerHashes} sha1 strings in it.`)
 console.log(`eager ${now.eager - base.eager >= 0 ? '+' : ''}${now.eager - base.eager} B gzip over the baseline (allowed +${allowance.eager}).`)
 if (problems.length) { for (const problem of problems) console.error('✗ ' + problem); process.exit(1) }
 console.log('✓ The app\'s eager bundle is within its allowance, and the boards and their rules load on demand.')

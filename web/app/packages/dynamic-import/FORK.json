@@ -1,0 +1,17 @@
+{
+  "upstream": "dynamic-import",
+  "version": "0.8.1",
+  "meteorRelease": "METEOR@3.6.1",
+  "unchanged": {
+    "cache.js": "80a8581083cf59b72d55fa574b5d3815e1cc3fb7724666a39e3371170d9284ca",
+    "common.js": "40a8bbad17609d7a88ca948d668768ef8374f54cfee05b3912744b28fe469df6",
+    "request-batches.js": "965c605a3a0896ba672d4fdafcba5fc27c1bfc9393d6e1cef0848252d5ec6c01",
+    "request-limits.js": "f8bb4e18757664eb1564531461d186c83986cb4919bd0dbeefb4c6bcfe4000f3",
+    "security.js": "2e29f023e648d0ed92f42c446636145cd49b34749112d73dd2b2f050b28f533d"
+  },
+  "changedFrom": {
+    "client.js": "ba9b92a7a9ca26e02ed182f46c18bfd6591458b70973c019e5408955b56d1fd7",
+    "dynamic-versions.js": "36f0c333bbc9f1f5b2330d3bd48dca205e0205abd2ed314c991e0724b7db5376",
+    "server.js": "3870fd4a535dfc7ba04fc5f6274799ce6246ab1f5abbf15a3b49d9d633222d33"
+  }
+}
