@@ -391,6 +391,8 @@ test('Claude steps: the connector directory on Slatebox Cloud, a custom connecto
       assert.doesNotMatch(selfHosted, /directory/, profile + ' ' + origin + ': a self-hosted Slatebox is in no directory')
     }
     assert.doesNotMatch(mcpBrowserPage({ origin: ORIGIN, profile }), CLAUDE_IN_REVIEW, profile)
+    // a self-hosted /mcp/apps page never says it is behind a directory listing, in its lede or its steps
+    for (const origin of ['https://slates.example.org', '']) assert.doesNotMatch(mcpBrowserPage({ origin, profile }), /connector directory/, profile + ' ' + origin)
   }
   // Profile › Developer access
   const access = readFileSync(new URL('../web/app/imports/ui/components/profile/DeveloperAccess.jsx', import.meta.url), 'utf8')
