@@ -20,6 +20,25 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **Agents' canvas edits take the shapes agents write.** `edit_slate` (`slates.applyOperations`) now reads `ids` beside
+  an update, `color`, `background`, `fill` and `stroke`, hex colors without `#`, a `nodes` list, and `ops` for
+  `operations`. A plan it still cannot read, including an unknown kind, is refused with one line that names the fix and
+  gives an example plan that works.
+- **Edits from an older revision land on top of newer ones.** When an agent edits from a revision that has since
+  changed, its edit is applied on top when it touches other notes or other properties, and the reply says so. Adding
+  notes never conflicts. A real clash on the same property is refused with 409, naming the note and asking the agent to
+  read the slate again. A person's newer edit is never overwritten.
+- **A connection without sharing can be fixed in one step.** When a connected app lacks the `slates:share` permission
+  (or deleting), the refusal tells the agent to have the person reconnect, with a link to Profile › Developer. There,
+  Update access asks the person to allow just the new permission.
+- **Infographics draw explanatory diagrams and connected steps** across all 16 native infographics and the generator,
+  and admins can choose a scoped Astra preset for infographics in AI bindings.
+- **The style bar reads "Arial"** for notes an agent or the API made in the engine's default font, not "Other: Arial".
+- **Open source, in the Help menu.** Its last row is "Open source · Star on GitHub", a link to the repository; the
+  self-host Admin page has the same link.
+- **Ready for ChatGPT's app review.** On the directory connector (`/mcp/apps`), a plan refusal no longer shows a price
+  or a checkout link and points to slatebox.com/plans/ instead, and the slate and course views name their app domain.
+
 ## [2.55.0] - 2026-12-16
 
 ### Highlights

@@ -337,7 +337,7 @@ test('README: the Claude row names the connector directory, and the plugin is li
   const claude = rows.find((line) => line.startsWith('| **Claude** '))
   const pluginRow = rows.find((line) => line.startsWith('| **Claude plugin** '))
   assert.ok(claude && /Browse connectors, pick \*\*Slatebox\*\* from Claude's directory/.test(claude), 'the Claude row gives the connector directory')
-  assert.ok(/Add custom connector, enter `https:\/\/app\.slatebox\.com\/mcp`/.test(claude), 'the Claude row still gives the custom-connector step')
+  assert.ok(/or add a custom connector with `https:\/\/app\.slatebox\.com\/mcp\/apps`/.test(claude), 'the Claude row still gives the custom-connector step, with the directory connector\'s address')
   assert.ok(pluginRow, 'the Connect your agent table has a Claude plugin row')
   assert.ok(pluginRow.includes('](' + plugin), 'the Claude plugin row links the plugin in Claude\'s plugin directory')
   assert.equal(rows.indexOf(pluginRow), rows.indexOf(claude) + 1, 'the plugin row sits right after the Claude row')

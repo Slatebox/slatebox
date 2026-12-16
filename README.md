@@ -32,7 +32,7 @@ Add **`https://app.slatebox.com/mcp`** as a remote MCP server (a custom connecto
 | Client | How |
 | --- | --- |
 | **Claude Code** | `claude mcp add --transport http slatebox https://app.slatebox.com/mcp` |
-| **Claude** (desktop and web) | Settings › Connectors › Browse connectors, pick **Slatebox** from Claude's directory, then Connect. Or choose Add custom connector, enter `https://app.slatebox.com/mcp`, then Connect. |
+| **Claude** (desktop and web) | Settings › Connectors › Browse connectors, pick **Slatebox** from Claude's directory, or add a custom connector with `https://app.slatebox.com/mcp/apps`. Then Connect. |
 | **Claude plugin** | The [Slatebox plugin](https://claude.ai/customize/plugins/id/60024c4a-0427-4e68-850c-b95535c21a3e%40anthropic-plugin-directory?via=directory) is in Claude's plugin directory, for Claude Code, Cowork and the Claude apps. It adds skills and commands for mind maps, flowcharts, plans and presentations, and holds no server: its skills are written for the tools of the Slatebox connector in Claude's directory, `https://app.slatebox.com/mcp/apps`. Add that connector first; in Claude Code, run `claude mcp add --transport http slatebox https://app.slatebox.com/mcp/apps`, then sign in. |
 | **Codex** | `codex mcp add slatebox --url https://app.slatebox.com/mcp`, then `codex mcp login slatebox` |
 | **ChatGPT** | The Slatebox app is in review for ChatGPT's app directory. Until it is listed: in settings, turn on developer mode for apps and connectors, then create an app named Slatebox with `https://app.slatebox.com/mcp` and OAuth authentication. |
