@@ -331,7 +331,10 @@ test("the view resource: MCP Apps HTML whose CSP reaches this server only and lo
   assert.equal(read.contents[0].mimeType, MCP_APP_MIME);
   assert.equal(read.contents[0].text, SLATE_VIEWER_HTML);
   assert.deepEqual(read.contents[0]._meta, viewerMeta(ORIGIN));
-  assert.deepEqual(read.contents[0]._meta["openai/widgetCSP"], { connect_domains: [ORIGIN], resource_domains: [] });
+  // Restated (OpenAI app review, 2026-12-16): ChatGPT's keys also name this server as the app's domain and as the
+  // "Open in Slatebox" link's only redirect target (mcp-directory-review.test.mjs); still nothing loaded from anywhere.
+  assert.deepEqual(read.contents[0]._meta["openai/widgetCSP"], { connect_domains: [ORIGIN], resource_domains: [], redirect_domains: [ORIGIN] });
+  assert.equal(read.contents[0]._meta["openai/widgetDomain"], ORIGIN);
 });
 
 test("the MCP package serves the same viewer bytes (packages/slatebox-mcp/generated/slate-viewer.html)", async () => {

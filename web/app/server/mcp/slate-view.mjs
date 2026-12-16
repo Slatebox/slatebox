@@ -18,6 +18,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { COURSE_APP, COURSE_VIEWER_URI, courseUiToolResult, courseViewerMeta } from './course-view.mjs'
+import { openaiAppDomain, openaiRedirect } from './openai-meta.mjs'
 
 export const VIEWER_URI = 'ui://slatebox/slate-viewer.html'
 export const MCP_APP_MIME = 'text/html;profile=mcp-app'
@@ -51,7 +52,8 @@ export const APPS = Object.freeze([
  * The _meta of the viewer resource, on its resources/list entry and on its resources/read
  * contents: the only origin it may connect to is this server's (connectDomains); it loads
  * nothing from anywhere (no resourceDomains, no frameDomains). ChatGPT's own keys say the same
- * for its published runtime. No `domain`: its format differs per host.
+ * for its published runtime. No standard ui.domain: its format differs per host (Claude derives
+ * its own sandbox name from it). ChatGPT's own keys (openaiAppDomain) name this server's origin.
  */
 export function viewerMeta(origin) {
   const connect = origin ? [new URL(origin).origin] : []
@@ -62,12 +64,14 @@ export function viewerMeta(origin) {
     },
     'openai/widgetDescription': 'A view of the slate: its notes and lines, kept up to date, and a link that opens it in Slatebox.',
     'openai/widgetPrefersBorder': true,
-    'openai/widgetCSP': { connect_domains: connect, resource_domains: [] },
+    'openai/widgetCSP': { connect_domains: connect, resource_domains: [], ...openaiRedirect(origin) },
+    ...openaiAppDomain(origin),
   }
 }
 
+
 /** An app's resource _meta: the slate viewer refreshes from this server; the course viewer connects nowhere. */
-export const appMeta = (origin, uri) => (uri === COURSE_VIEWER_URI ? courseViewerMeta() : viewerMeta(origin))
+export const appMeta = (origin, uri) => (uri === COURSE_VIEWER_URI ? courseViewerMeta(origin) : viewerMeta(origin))
 
 /** What resources/list lists for the apps, each with its _meta. */
 export const listedApps = (origin, apps = APPS) =>

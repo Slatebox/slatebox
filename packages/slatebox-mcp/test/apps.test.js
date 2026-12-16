@@ -80,7 +80,10 @@ test("the local server lists show_course with its view and serves the course vie
   assert.deepEqual(resource._meta.ui.csp.connectDomains, []);
   const read = await client.readResource({ uri: "ui://slatebox/course-viewer.html" });
   assert.equal(read.contents[0].text, local.viewerHtml("ui://slatebox/course-viewer.html"));
-  assert.deepEqual(read.contents[0]._meta, local.courseViewerMeta());
+  // Restated (OpenAI app review, 2026-12-16): ChatGPT's keys name your Slatebox as the app's domain and the "Open in
+  // Slatebox" link's target; the view still connects nowhere.
+  assert.deepEqual(read.contents[0]._meta, local.courseViewerMeta(ORIGIN));
+  assert.deepEqual(read.contents[0]._meta["openai/widgetCSP"].connect_domains, []);
 });
 
 test("the local server lists show_slate with its view and serves the view with your Slatebox as its one origin", async (t) => {

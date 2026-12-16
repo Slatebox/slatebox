@@ -13,6 +13,8 @@ release's highlights.
 
 ## [Unreleased]
 
+- The slate and course views name your Slatebox as their app domain and as the only target of their "Open in Slatebox" link, for ChatGPT (`openai/widgetDomain`, `redirect_domains`). Other hosts ignore these keys.
+
 ## [0.23.6] - 2026-12-16
 
 ### Highlights

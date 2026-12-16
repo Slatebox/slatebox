@@ -18,6 +18,7 @@
 // a credential.
 // slate-view.mjs lists this view beside the slate viewer (APPS) and imports from here, so nothing is imported back.
 import { quickRunLines, quickRunsForPerson } from '../actions/course-runs.mjs'
+import { openaiAppDomain, openaiRedirect } from './openai-meta.mjs'
 
 const MCP_APP_MIME = 'text/html;profile=mcp-app'
 
@@ -45,7 +46,7 @@ export const COURSE_VIEW_LIMITS = Object.freeze({ stops: 6, maxStops: 12, nodes:
  * The _meta of the course viewer resource: it connects to nothing (no connectDomains) and loads nothing (no
  * resourceDomains, no frameDomains). ChatGPT's own keys say the same.
  */
-export function courseViewerMeta() {
+export function courseViewerMeta(origin = null) {
   return {
     ui: {
       csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] },
@@ -53,7 +54,9 @@ export function courseViewerMeta() {
     },
     'openai/widgetDescription': 'A view of the course: its outline and its first stops, played stop by stop, and a link that opens it in Slatebox.',
     'openai/widgetPrefersBorder': true,
-    'openai/widgetCSP': { connect_domains: [], resource_domains: [] },
+    // origin: ChatGPT's app domain and the "Open in Slatebox" link's target (openai-meta.mjs); it still connects nowhere.
+    'openai/widgetCSP': { connect_domains: [], resource_domains: [], ...openaiRedirect(origin) },
+    ...openaiAppDomain(origin),
   }
 }
 
