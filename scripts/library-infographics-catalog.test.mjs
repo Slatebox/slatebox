@@ -163,13 +163,16 @@ test('the share picture: the infographic\'s cover in its theme\'s colors with it
   assert.equal(card.title, 'State of Remote Work')
   assert.equal(card.kicker, REMOTE_WORK.kicker.toUpperCase())
   assert.equal(card.scene, 'remote-desk', 'the hero section\'s scene, or the one its words pick')
+  const custom = '<svg viewBox="0 0 100 50"><rect width="77" height="35" fill="#abc567"/></svg>'
+  assert.match(infographicOgSvg({ ...card, custom }), /#abc567/)
+  assert.doesNotMatch(infographicOgSvg({ ...card, custom: custom.replace('</svg>', '<script/></svg>') }), /script|abc567/)
   const cited = publicSources(rec).length
   assert.equal(card.line, `${cited} source${cited === 1 ? '' : 's'} cited · by Ada`)
   assert.deepEqual(Object.keys(card.palette), ['bg', 'bg2', 'ink', 'muted', 'accent', 'accent2'])
   assert.equal(ogCard({ title: 'x' }, { options: {} }), null, 'a slate that is not an infographic has no cover')
   const mcp = infographicShowcaseContent(LIBRARY_INFOGRAPHICS.find((entry) => entry.slug === 'how-mcp-works'), applyPlanToJSON)
   const builtin = ogCard({ title: 'How MCP works', origin: 'builtin' }, mcp.slate)
-  assert.deepEqual([builtin.scene, builtin.line], ['data-cloud', '4 sources cited · by Slatebox'])
+  assert.deepEqual([builtin.scene, builtin.line], ['tool-protocol', '4 sources cited · by Slatebox'])
   const svg = infographicOgSvg(builtin, { faces: {} })
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="630"/)
   assert.ok(svg.includes('How MCP works') && svg.includes('AGENTS, EXPLAINED'), 'without faces the words are plain text')

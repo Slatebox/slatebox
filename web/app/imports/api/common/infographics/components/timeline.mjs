@@ -1,6 +1,7 @@
 // timeline: two to ten events, evenly spaced, their dots joined by real connectors (connect_nodes: the line follows a
 // dot a person drags); dates are printed exactly as written, so spacing is even, never computed from them; across
 // when there is room, else down.
+import { stepDrawings } from '../kit/explainers.mjs'
 import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
 import { accentAt, connectSteps, displayOf, factOf, flagChip, mix, needsOk, pillShape, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
@@ -35,7 +36,9 @@ export default defineKind('timeline', {
     const note = typeOf(ctx, 'caption')
     const value = typeOf(ctx, 'item', { weight: 800 })
     const rail = MIN_NOTE
-    const dot = Math.max(MIN_NOTE + 6, Math.round(30 * ctx.scale))
+    const scene = ctx.content?.sections?.find(s => s.kind === 'hero')?.data?.sceneId
+    const drawings = ctx.support.artwork && stepDrawings(scene, ctx.section)
+    const dot = Math.max(MIN_NOTE + 6, Math.round((drawings ? 55 : 30) * ctx.scale))
     const parts = []
     if (timelineAcross(data, box.w, ctx)) {
       const n = events.length
@@ -48,7 +51,10 @@ export default defineKind('timeline', {
         const cx = box.x + step * (i + 0.5)
         const color = accentAt(ctx.theme, ctx.sectionIndex + i)
         parts.push(textPart(ctx, { slot: 'when', index: i, role: 'kicker', text: event.when, style: when, color: ctx.accentText(color), x: cx - step / 2 + 4, y: box.y, w: step - 8, align: 'center' }))
-        const d = shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: cx - dot / 2, y: railY + rail / 2 - dot / 2, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: cx, step, index: i } })
+        const d = drawings ? shapePart({ slot: 'dot', index: i, role: 'art', layer: LAYER.mark,
+          x: cx - dot * 0.85, y: railY + rail / 2 - dot / 2, w: dot * 1.7, h: dot, shape: 'rectangle',
+          style: { artwork: { svg: drawings[i], fit: 'meet', align: 'xMidYMid' } },
+        }) : shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: cx - dot / 2, y: railY + rail / 2 - dot / 2, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: cx, step, index: i } })
         parts.push(d)
         dots.push(d)
         let y = railY + rail / 2 + dot / 2 + 10 * ctx.scale

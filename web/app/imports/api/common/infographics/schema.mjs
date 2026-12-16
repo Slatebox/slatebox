@@ -82,7 +82,7 @@ export const KIND_DATA_SCHEMAS = Object.freeze({
     items: list(item({ value: FACT_REF }, ['value']), 8, 2),
   }, ['items']),
   /** ordered false: the steps are a set in no order (a page's guardrails, the four keys), drawn with no arrow between them. */
-  process: object({ steps: list(item(), 8, 2), numbered: { type: 'boolean' }, ordered: { type: 'boolean' } }, ['steps']),
+  process: object({ steps: list(item({ svg: text(1200) }), 8, 2), numbered: { type: 'boolean' }, ordered: { type: 'boolean' } }, ['steps']),
   timeline: object({
     orientation: { type: 'string', enum: ['horizontal', 'vertical', 'road'] },
     /** when: the date or period exactly as printed ("March 2026", "Day 3"). */
@@ -107,6 +107,8 @@ export const KIND_DATA_SCHEMAS = Object.freeze({
     concept: text(200),
     /** A kit scene id (AppB kit), when the vector hero uses one. */
     sceneId: ID,
+    /** Compact explanatory drawing. Only the engine's sanitized SVG subset is accepted. */
+    svg: text(5000),
     /** vector: a kit scene or agent SVG art (artwork note); raster: the optional image hero (P2-6); none. */
     mode: { type: 'string', enum: ['vector', 'raster', 'none'] },
   }, ['concept']),

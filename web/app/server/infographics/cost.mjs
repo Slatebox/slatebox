@@ -17,7 +17,7 @@ export const CHARS_PER_TOKEN = 3
 // What each request carries besides the sources or the fact sheet (its instructions, the tool or schema, the
 // envelope), in characters. Measured from the request builders; scripts/infographic-cost.test.mjs fails when a
 // builder outgrows them, so the price never falls behind the prompt.
-export const OVERHEAD_CHARS = Object.freeze({ facts: 4500, plan: 9000, critique: 2500, retry: 1500 })
+export const OVERHEAD_CHARS = Object.freeze({ facts: 4500, plan: 11600, critique: 2800, retry: 1500 })
 // A rendered variant as a vision model reads it (a 1080 x 1350 PNG), in tokens: the most the bound providers count.
 export const IMAGE_TOKENS = 1800
 // The fact sheet as the plan reads it, characters a fact (id, text, display, unit, status, source).

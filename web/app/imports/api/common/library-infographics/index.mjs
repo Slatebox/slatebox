@@ -40,7 +40,7 @@ export const HOW_MCP_WORKS = {
       fact('f-rpc', 'Message format every MCP message uses', 'JSON-RPC 2.0', url('https://modelcontextprotocol.io/specification/2025-06-18/basic', 'MCP spec: Base protocol')),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'servers and data in the cloud, connected to an assistant', sceneId: 'data-cloud', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'An agent sends a request through one MCP connection to three tools and receives the result back.', sceneId: 'tool-protocol', mode: 'vector' } },
       { id: 'numbers', kind: 'stat', heading: 'The protocol in numbers', icon: 'code', data: { items: [
         { label: 'things a server offers', note: 'tools, resources, prompts', value: ref('f-primitives'), icon: 'gear' },
         { label: 'standard transports', note: 'stdio and Streamable HTTP', value: ref('f-transports'), icon: 'swap' },
@@ -94,7 +94,7 @@ export const INCIDENT_RESPONSE = {
       fact('f-rev3', 'Year NIST published SP 800-61 Rev. 3', '2025', NIST_R3, { value: 2025 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a storm a team prepares for and weathers', sceneId: 'water-weather', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Teams prepare, detect an incident, recover, then feed lessons into preparation.', sceneId: 'response-cycle', mode: 'vector' } },
       { id: 'cycle', kind: 'process', heading: 'The four phases', icon: 'refresh', data: { numbered: true, steps: [
         { label: 'Preparation', note: 'Plans, contacts, tools, practice.', icon: 'clipboard' },
         { label: 'Detection and analysis', note: 'Spot it, confirm it, size it up.', icon: 'search' },
@@ -142,7 +142,7 @@ export const SOC2_PATH = {
       fact('f-types', 'Kinds of SOC 2 report: Type I (design, at a point in time) and Type II (operating, over a period)', '2', AICPA_SOC2, { value: 2 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'the institution an auditor reports to', sceneId: 'civic-building', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'An auditor checks multiple pieces of evidence before issuing a report.', sceneId: 'audit-evidence', mode: 'vector' } },
       { id: 'steps', kind: 'process', heading: 'The path', icon: 'flag', data: { numbered: true, steps: [
         { label: 'Scope', note: 'Which systems, people and data the report covers.', icon: 'target' },
         { label: 'Pick criteria', note: 'Security, plus any of the other four you need.', icon: 'check' },
@@ -185,7 +185,7 @@ export const LLM_EVALS = {
       fact('f-gsm8k', 'Grade school math word problems in GSM8K', '8.5K problems', url('https://arxiv.org/abs/2110.14168', 'Cobbe et al., Training Verifiers to Solve Math Word Problems (2021)'), { value: 8500 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a lab bench where results are measured', sceneId: 'science-lab', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Pass a fixed test set through a model and inspect the example the grader flagged.', sceneId: 'eval-grader', mode: 'vector' } },
       { id: 'loop', kind: 'process', heading: 'The eval loop', icon: 'refresh', data: { numbered: true, steps: [
         { label: 'Pick the job', note: 'One task to get right.', icon: 'target' },
         { label: 'Gather examples', note: 'Real inputs and answers.', icon: 'clipboard' },
@@ -236,7 +236,7 @@ export const OKRS_VS_KPIS = {
       fact('f-kr', 'Key results per objective that John Doerr’s team suggests', '3–5', WHAT_MATTERS, { value: 3 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a team climbing toward a summit goal', sceneId: 'growth-summit', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Aim for a target with an OKR and monitor ongoing performance on a KPI gauge.', sceneId: 'goal-signal', mode: 'vector' } },
       { id: 'compare', kind: 'comparison', heading: 'Side by side', icon: 'scale', data: {
         columns: [{ label: 'OKR', highlight: true }, { label: 'KPI' }],
         rows: [
@@ -289,6 +289,7 @@ export const SPRINT_ONE_PAGE = {
       fact('f-artifacts', 'Scrum artifacts: Product Backlog, Sprint Backlog, Increment', '3', SCRUM, { value: 3 }),
     ],
     sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'Only selected backlog items enter the sprint loop and combine into a finished increment.', sceneId: 'sprint-scope', mode: 'vector' } },
       { id: 'events', kind: 'timeline', heading: 'Inside one sprint', icon: 'calendar', data: { orientation: 'horizontal', events: [
         { when: 'Day 1', label: 'Sprint Planning', note: 'Why, what and how for this sprint.', value: ref('f-plan') },
         { when: 'Every day', label: 'Daily Scrum', note: 'Inspect progress, adapt the plan.', value: ref('f-daily') },
@@ -329,6 +330,7 @@ export const DORA_FOUR_KEYS = {
       fact('f-stability', 'Of the four keys, metrics of stability', '2', DORA, { value: 2 }),
     ],
     sections: [
+      { id: 'hero', kind: 'hero', data: { concept: 'Four gauges separate deployment frequency, elapsed time, failures and recovery.', sceneId: 'delivery-signals', mode: 'vector' } },
       { id: 'keys', kind: 'process', heading: 'The four keys: two for speed, two for stability', icon: 'gear', data: { numbered: false, ordered: false, steps: [
         { label: 'Deployment frequency', note: 'Speed: how often you ship.', icon: 'rocket' },
         { label: 'Change lead time', note: 'Speed: commit to production.', icon: 'clock' },
@@ -381,7 +383,7 @@ export const WCAG_CONTRAST = {
       fact('f-large-bold', 'Smallest bold size that counts as large text', '14 pt bold', WCAG_MIN, { value: 14, unit: 'pt' }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a screen of text people read at work', sceneId: 'remote-desk', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'The same shapes disappear in low contrast and stand out in high contrast.', sceneId: 'same-shapes', mode: 'vector' } },
       { id: 'ratios', kind: 'bar', heading: 'Minimum contrast ratio', icon: 'sun', data: { orientation: 'horizontal', highlight: 0, items: [
         { label: 'Body text, AA', value: ref('f-aa-body') },
         { label: 'Large text, AA', value: ref('f-aa-large') },
@@ -433,7 +435,7 @@ export const RAG_VS_FINE_TUNING = {
       fact('f-lora-memory', 'How many times less GPU memory LoRA needs than full fine-tuning of GPT-3 175B', '3', LORA_PAPER, { value: 3 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'stored documents a model retrieves from at answer time', sceneId: 'data-cloud', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Retrieved context accompanies a request. Training examples change the model itself.', sceneId: 'retrieve-train', mode: 'vector' } },
       { id: 'compare', kind: 'comparison', heading: 'Side by side', icon: 'scale', data: {
         columns: [{ label: 'RAG', highlight: true }, { label: 'Fine-tuning' }],
         rows: [
@@ -488,7 +490,7 @@ export const TRANSFORMER_READS = {
       fact('f-gpt3', 'Parameters in GPT-3', '175B', GPT3, { value: 175000000000 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a classroom where a sentence is read word by word', sceneId: 'learning', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Thicker paths show which tokens receive more attention from the selected token.', sceneId: 'token-weights', mode: 'vector' } },
       { id: 'steps', kind: 'process', heading: 'Inside, step by step', icon: 'refresh', data: { numbered: true, steps: [
         { label: 'Split into tokens', note: 'Words and word pieces.', icon: 'grid' },
         { label: 'Embed', note: 'Each token becomes a list of numbers.', icon: 'code' },
@@ -538,7 +540,7 @@ export const PHISHING_KILL_CHAIN = {
       fact('f-cisa-year', 'Year CISA, NSA, FBI and MS-ISAC published joint guidance on stopping phishing', '2023', CISA_PHISHING, { value: 2023 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a road with checkpoints that stop an attack', sceneId: 'road-ahead', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'An email starts a chain. A defense breaks a link before the chain completes.', sceneId: 'break-chain', mode: 'vector' } },
       { id: 'chain', kind: 'process', heading: 'The chain, and how to break it', icon: 'flag', data: { numbered: true, steps: [
         { label: 'Research', note: 'Names and roles from public pages. Break it: share less.', icon: 'search' },
         { label: 'Bait', note: 'A believable story. Break it: teach the tells.', icon: 'mail' },
@@ -584,7 +586,7 @@ export const RETRO_FORMATS = {
       fact('f-book', 'Year Derby and Larsen published Agile Retrospectives', '2006', DERBY_LARSEN, { value: 2006 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a team meeting around a board', sceneId: 'team-meeting', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Cluster notes from the team, vote and turn the selected issue into one action.', sceneId: 'retro-decision', mode: 'vector' } },
       { id: 'stages', kind: 'process', heading: 'Five stages, any format', icon: 'refresh', data: { numbered: true, steps: [
         { label: 'Set the stage', note: 'Why we are here.', icon: 'flag' },
         { label: 'Gather data', note: 'What happened.', icon: 'clipboard' },
@@ -634,7 +636,7 @@ export const C4_MODEL = {
       fact('f-levels', 'Levels of diagram in the C4 model: system context, container, component, code', '4', C4, { value: 4 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a city seen from above, then zoomed in', sceneId: 'city-skyline', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Zoom into one container to see the components and code that implement it.', sceneId: 'architecture-zoom', mode: 'vector' } },
       { id: 'zoom', kind: 'process', heading: 'Zoom in, one level at a time', icon: 'search', data: { numbered: true, steps: [
         { label: 'System context', note: 'Your system, its people and neighbors.', icon: 'globe' },
         { label: 'Containers', note: 'Apps, services and data stores.', icon: 'server' },
@@ -683,7 +685,7 @@ export const PROMPT_INJECTION = {
       fact('f-named', 'Year the term prompt injection was coined, on Simon Willison’s blog', '2022', WILLISON, { value: 2022 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a road with checkpoints that stop an attack', sceneId: 'road-ahead', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'A hidden instruction diverts the model from the intended path toward another action.', sceneId: 'instruction-fork', mode: 'vector' } },
       { id: 'how', kind: 'process', heading: 'How an attack works', icon: 'warning', data: { numbered: true, steps: [
         { label: 'Plant', note: 'Hide orders in a page, email or file.', icon: 'pen' },
         { label: 'Read', note: 'The app feeds it to the model.', icon: 'document' },
@@ -744,7 +746,7 @@ export const BLOOMS_REVISED = {
       fact('f-revised', 'Year Anderson and Krathwohl published the revised taxonomy', '2001', ANDERSON_KRATHWOHL, { value: 2001 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'books and a classroom where students learn to think', sceneId: 'learning', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Build from recalling a single detail to creating something new across six levels.', sceneId: 'learning-levels', mode: 'vector' } },
       { id: 'levels', kind: 'process', heading: 'Six ways of thinking, simple to complex', icon: 'graduation', data: { numbered: true, steps: [
         { label: 'Remember', note: 'Recognize, recall, list.', icon: 'book' },
         { label: 'Understand', note: 'Explain, summarize, classify.', icon: 'lightbulb' },
@@ -806,7 +808,7 @@ export const AGENT_WORKFLOW_PATTERNS = {
       fact('f-triggers', 'Triggers for human intervention in OpenAI’s guide: exceeding failure thresholds and high-risk actions', '2', OPENAI_AGENTS, { value: 2 }),
     ],
     sections: [
-      { id: 'hero', kind: 'hero', data: { concept: 'a path up a summit, climbed only as far as the job needs', sceneId: 'growth-summit', mode: 'vector' } },
+      { id: 'hero', kind: 'hero', data: { concept: 'Compare a single call, a fixed sequence, a feedback loop and a team of agents.', sceneId: 'agent-topologies', mode: 'vector' } },
       { id: 'ladder', kind: 'process', heading: 'Climb only as far as you need', icon: 'target', data: { numbered: true, steps: [
         { label: 'One call', note: 'A good prompt, retrieval, examples.', icon: 'chat' },
         { label: 'Workflow', note: 'Your code sets the path.', icon: 'refresh' },

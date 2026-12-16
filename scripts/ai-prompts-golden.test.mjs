@@ -1,3 +1,4 @@
+// 2026-12-16: recaptured the infographic plan, retry, edit, critique and image accent for explanatory SVGs.
 // A guess after its lesson (fix/course-polish-1214, r6 TEST walk C7): the course prompts no longer ask for a prediction
 // before the exhibit that answers it, the review no longer calls that fine (it is a finding, and it never advises moving
 // a question or a guess before its lesson), and the journey rules say a guess comes right after the moment that teaches

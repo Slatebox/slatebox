@@ -1,5 +1,7 @@
 // Chrome kinds (owner AppA, A1): the title band, the hero, callout chips, the legend and the
 // footer with its source line. The compiler places them around the data sections.
+import { sanitizeArtwork } from 'slateboxjs/operations'
+import { EXPLAINERS } from '../kit/explainers.mjs'
 import { MIN_NOTE, outlineFits } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
 import { accentAt, cardPart, displayOf, factOf, flagChip, inkOn, mix, needsOk, pillShape, roundedShape, shapePart, textPart, textStyle, typeOf, measure, LAYER, STACK } from './parts.mjs'
@@ -114,12 +116,51 @@ export function artColors(theme) {
   return out
 }
 
+// Model markup never reaches the DOM. The same engine allowlist used at
+// application time also guards previews and relayout of older records.
+export function vectorDrawing(data) {
+  if (data.mode && data.mode !== 'vector') return null
+  if (data.svg != null) {
+    if (typeof data.svg !== 'string' || data.svg.length > 5000) return null
+    const clean = sanitizeArtwork(data.svg)
+    if (clean.ok && clean.viewBox[2] / clean.viewBox[3] >= 0.5 && clean.viewBox[2] / clean.viewBox[3] <= 6 &&
+        /<(path|rect|line|circle|ellipse|polygon|polyline)\b/.test(clean.svg)) return { svg: clean.svg }
+    return null
+  }
+  return Object.hasOwn(EXPLAINERS, data.sceneId) ? EXPLAINERS[data.sceneId] : null
+}
+
+// An explanatory drawing must keep both ends of every path in view.
+// Its key is editable, in the same group as the graphic it describes.
+function illustratedBand(box, h, ctx, drawing) {
+  const { x, y, w } = box
+  const { svg, labels = [], bg = '#fff9eb', fg = '#132f3d' } = drawing
+  const key = labels.length ? Math.min(44, Math.round(h * 0.19)) : 0
+  const parts = [
+    shapePart({ slot: 'panel', index: 0, role: 'hero', layer: LAYER.art, x, y, w, h, shape: 'rectangle', style: { backgroundColor: bg } }),
+    shapePart({ slot: 'art', index: 0, role: 'art', layer: LAYER.art, x: x + 6, y: y + 6, w: w - 12, h: h - key - 12, shape: 'rectangle',
+      style: { artwork: { svg, fit: 'meet', align: 'xMidYMid' } } }),
+  ]
+  const cell = w / Math.max(1, labels.length)
+  labels.forEach((text, index) => {
+    const style = typeOf(ctx, 'item', { size: Math.min(21, Math.max(14, cell / 8)), weight: 700 })
+    parts.push(textPart(ctx, { slot: 'key', index, role: 'label', text, style, color: fg, x: x + index * cell + 9,
+      y: y + h - key, w: cell - 18, h: key, align: 'center', valign: 'center' }))
+  })
+  return { parts, height: h }
+}
+
 export const hero = defineKind('hero', {
+  check(data) {
+    return data.svg != null && !vectorDrawing(data) ? [{ path: 'svg', message: 'Use a compact, safe drawing with a viewBox and visible shapes, or omit svg.' }] : []
+  },
   minW: 200,
   draw(data, box, ctx) {
     const mode = data.mode || 'vector'
     const h = box.h || ctx.heroHeight || 0
     if (mode === 'none' || !h) return { parts: [], height: 0 }
+    const drawing = ctx.support.artwork && vectorDrawing(data)
+    if (drawing && box.w >= 80 && h >= 90) return illustratedBand(box, h, ctx, drawing)
     const colors = artColors(ctx.theme)
     const sky = colors.sky || ctx.theme.colors.anchor
     const ground = colors.ground || mix(sky, '#000000', 0.2)

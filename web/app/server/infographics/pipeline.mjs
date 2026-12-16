@@ -2,7 +2,7 @@
 //
 // 1. facts:   brief + sources (URLs through the existing safe reader, pasted text, selected notes, a slate) → fact
 //             sheet (surface `infographic`, prompt infographic.facts), checked in code (facts.mjs).
-// 2. plan:    fact sheet → content JSON (prompt infographic.plan). Words and facts only; checked (content.mjs).
+// 2. plan:    fact sheet → content JSON (prompt infographic.plan). Words, fact references and checked vector art (content.mjs).
 // 3. compile: compileVariants (AppA) → 3 variants.
 // 4. check:   bounding boxes (check.mjs), then one vision critique per variant (surface infographic.critique), at
 //             most config.critiqueRounds fix rounds, as Fix lists back into compile.
@@ -129,7 +129,7 @@ export const FACTS_AFTER_CUT_OFF = 15
 export const factsCutOff = (n) => `Your answer was cut off before the JSON closed: it was too long. Send the fact sheet again with at most ${n} facts, the ones that matter most to what the person asked for, each quote only the few words that say it.`
 
 // What the repair call is told when the plan was cut off before its JSON closed (the problems list, for retryTurns).
-export const CUT_OFF_PROBLEM = 'Your answer was cut off before the JSON closed: it was too long. Send the whole plan again, shorter: at most 6 sections, short notes, no repeated sections.'
+export const CUT_OFF_PROBLEM = 'Your answer was cut off before the JSON closed: it was too long. Omit SVG on this retry. Send the whole plan again, shorter: at most 6 sections, short notes, no repeated sections.'
 export const INCOMPLETE_MESSAGE = 'The plan came back incomplete. Try again, or ask for fewer sections.'
 
 // One plan call: the plan's arguments, and whether the answer was cut off. A cut-off answer is never a refusal or a

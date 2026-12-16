@@ -12,6 +12,8 @@ import { createHash } from 'node:crypto'
 import { recordView } from '../../imports/api/common/infographics/model.mjs'
 import { autoHero, readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { themeById } from '../../imports/api/common/infographics/themes.mjs'
+import { vectorDrawing } from '../../imports/api/common/infographics/components/chrome.mjs'
+import { EXPLAINERS } from '../../imports/api/common/infographics/kit/explainers.mjs'
 import { SCENES, findScenes, paintTokens } from '../../imports/api/common/infographics/kit/index.mjs'
 import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
 import { publicSources } from '../../imports/api/common/infographics/public-sources.mjs'
@@ -43,7 +45,7 @@ export function ogPalette(record) {
 export function ogScene(content) {
   const hero = (content?.sections || []).find((section) => section?.kind === 'hero')
   const id = hero?.data?.sceneId || (hero?.data?.concept && findScenes(hero.data.concept, 1)[0]) || autoHero(content)?.data?.sceneId
-  return SCENES[id] ? id : 'road-ahead'
+  return Object.hasOwn(EXPLAINERS, id) || Object.hasOwn(SCENES, id) ? id : 'road-ahead'
 }
 
 /** What the cover says: → { title, kicker, scene, palette, line } from a published item and its slate. */
@@ -52,18 +54,25 @@ export function ogCard(item, slate) {
   const record = recordView(slate)
   if (!record) return null
   const content = record.content || {}
+  const custom = content.sections?.find(s => s?.kind === 'hero')?.data?.svg
   const sources = publicSources(slate?.options?.infographic).length
   const author = item.origin === 'builtin' ? 'Slatebox' : String(item.authorName || '').trim() || 'a Slatebox user'
   return {
     title: String(item.title || content.title || 'Infographic'),
     kicker: String(content.kicker || 'Infographic').toUpperCase(),
     scene: ogScene(content),
+    ...(custom && { custom }),
     palette: ogPalette(record),
     line: [sources ? plural(sources, 'source') + ' cited' : null, `by ${author}`].filter(Boolean).join(' · '),
   }
 }
 
-function sceneIn(id, palette, box) {
+function sceneIn(id, palette, box, art) {
+  if (art) {
+    return '<rect x="675" y="124" width="500" height="382" rx="24" fill="' + (art.bg || '#fff9eb') + '"/>' +
+      art.svg.replace(/^<svg\b([^>]*)>/, (_, attrs) => '<svg' + attrs.replace(/\s(?:x|y|width|height|preserveAspectRatio)="[^"]*"/g, '') +
+        ' x="689" y="136" width="472" height="358" preserveAspectRatio="xMidYMid meet">')
+  }
   const painted = paintTokens(SCENES[id].svg, sceneTokens(palette)).replace(/<title>[\s\S]*?<\/title>/, '')
   return painted.replace(/^<svg\b([^>]*)>/, (_m, attrs) => `<svg${attrs.replace(/\s(?:x|y|width|height|preserveAspectRatio)="[^"]*"/g, '')} x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="xMidYMid slice">`)
 }
@@ -79,14 +88,16 @@ export function infographicOgSvg(card, { faces = {} } = {}) {
   const title = wrapTitle(faces.display, card.title, { sizes: [72, 62, 54], width: 600, most: 3 })
   const lineHeight = Math.round(title.size * 1.06)
   const titleTop = 190 + title.size * 0.2
+  // Validate again on this output path, including for imported or older records.
+  const art = (card.custom && vectorDrawing({ svg: card.custom })) || vectorDrawing({ sceneId: card.scene })
   const titleSvg = title.lines.map((line, i) => textPath(faces.display, { text: line, x: LEFT, y: Math.round(titleTop + i * lineHeight), size: title.size, fill: ink, family: 'Georgia, serif', weight: 800 })).join('')
   const lineY = Math.round(titleTop + (title.lines.length - 1) * lineHeight + 64)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
     + `<defs><linearGradient id="ig-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.bg}"/><stop offset="1" stop-color="${p.bg2}"/></linearGradient>`
     + `<linearGradient id="ig-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${p.bg}" stop-opacity="1"/><stop offset="0.46" stop-color="${p.bg}" stop-opacity="1"/><stop offset="0.6" stop-color="${p.bg}" stop-opacity="0"/></linearGradient></defs>`
     + `<rect width="${W}" height="${H}" fill="url(#ig-bg)"/>`
-    + sceneIn(card.scene, p, { x: 500, y: 0, w: 700, h: H })
-    + `<rect width="${W}" height="${H}" fill="url(#ig-fade)"/>`
+    + sceneIn(card.scene, p, { x: 500, y: 0, w: 700, h: H }, art)
+    + (art ? '' : `<rect width="${W}" height="${H}" fill="url(#ig-fade)"/>`)
     + `<rect x="${LEFT}" y="92" width="44" height="6" rx="3" fill="${accent}"/>`
     + textPath(faces.mono, { text: card.kicker, x: LEFT + 60, y: 102, size: 22, fill: accent, tracking: 2.5, family: 'monospace', weight: 700 })
     + titleSvg

@@ -80,3 +80,18 @@ test('the corpus wave links its new items to each other (teachers, agents, retro
     assert.ok(slugs(presentationNext(deck)).includes('check-before-you-share'), deck)
   }
 })
+
+test('each infographic has its own uncropped SVG, an editable key and illustrated steps', () => {
+  const seen = new Set()
+  for (const entry of LIBRARY_INFOGRAPHICS) {
+    const { slate } = infographicShowcaseContent(entry, applyPlanToJSON, { origin: 'https://app.slatebox.com' })
+    const notes = slate.nodes.map(n => n.options)
+    const illustrations = notes.filter(o => o.sbRole === 'art' && o.artwork?.fit === 'meet' && o.svgContent)
+    const diagram = illustrations.filter(o => o.sbPart.slot === 'art')
+    assert.equal(diagram.length, 1, entry.slug)
+    assert.ok(!seen.has(diagram[0].svgContent), entry.slug)
+    seen.add(diagram[0].svgContent)
+    assert.ok(notes.some(o => o.sbPart?.slot === 'key' && o.text), entry.slug)
+    assert.ok(illustrations.filter(o => ['icon', 'dot'].includes(o.sbPart.slot)).length >= 2, entry.slug)
+  }
+})

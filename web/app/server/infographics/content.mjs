@@ -30,12 +30,12 @@ const FACT = strict({ fact: str(64) }, ['fact'])
 const array = (items) => ({ type: 'array', items })
 const ITEM = strict({ label: str(80), note: str(160), icon: str(40), value: FACT, of: FACT, when: str(40), color: str(16) }, ['label'])
 const DATA = strict({
-  items: array(ITEM), steps: array(ITEM), events: array(ITEM), stages: array(ITEM),
-  orientation: { type: 'string', enum: ['horizontal', 'vertical', 'road'] }, numbered: { type: 'boolean' },
+  items: array(ITEM), steps: array(strict({ ...ITEM.properties, svg: str(1200) }, ['label'])), events: array(ITEM), stages: array(ITEM),
+  orientation: { type: 'string', enum: ['horizontal', 'vertical', 'road'] }, numbered: { type: 'boolean' }, ordered: { type: 'boolean' },
   max: FACT, total: FACT, value: FACT, highlight: { type: 'integer', minimum: 0, maximum: 11 },
   columns: array(strict({ label: str(60), highlight: { type: 'boolean' } }, ['label'])),
   rows: array(strict({ label: str(80), cells: array(strict({ mark: { type: 'string', enum: ['yes', 'partial', 'no', 'text'] }, text: str(60), value: FACT }, ['mark'])) }, ['label', 'cells'])),
-  title: str(90), subtitle: str(160), kicker: str(40), text: str(160), note: str(200), concept: str(200),
+  title: str(90), subtitle: str(160), kicker: str(40), text: str(160), note: str(200), concept: str(200), svg: str(5000),
   sources: { type: 'boolean' }, credit: { type: 'boolean' },
 })
 const VARIANT_ITEM = strict({ styleId: { type: 'string', enum: [...THEME_IDS] }, layout: { type: 'string', enum: [...LAYOUTS] }, why: str(120) }, ['styleId', 'layout'])

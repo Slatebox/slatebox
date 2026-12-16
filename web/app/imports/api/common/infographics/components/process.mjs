@@ -2,6 +2,8 @@
 // the notes when a person drags a step); a row when there is room, else a column. Steps that are a set in no order
 // (ordered: false: a page's guardrails, the four DORA keys) get no arrows, so none reads as coming first (12-08
 // review: "Keep people in charge" drew arrows that implied an order; edges B25).
+import { stepDrawings } from '../kit/explainers.mjs'
+import { vectorDrawing } from './chrome.mjs'
 import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
 import { connectSteps, iconBadge, mix, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
@@ -31,13 +33,26 @@ function badge(ctx, i, x, y, D, numbered) {
 
 export default defineKind('process', {
   minW: 200,
+  check(data) {
+    if (!Array.isArray(data.steps)) return []
+    return data.steps.flatMap((step, i) => step?.svg != null && !vectorDrawing(step)
+      ? [{ path: `steps[${i}].svg`, message: 'Use only a safe, compact SVG drawing with a viewBox or omit svg.' }] : [])
+  },
   draw(data, box, ctx) {
     const steps = data.steps || []
+    const sceneId = ctx.content?.sections?.find(s => s.kind === 'hero')?.data?.sceneId
+    const drawings = ctx.support.artwork && (steps.some(step => step.svg)
+      ? steps.map(step => step.svg && vectorDrawing(step)?.svg)
+      : ctx.section && stepDrawings(sceneId, ctx.section))
     const numbered = data.numbered !== false
     const ordered = data.ordered !== false
     const label = typeOf(ctx, 'item', { weight: 700, scale: 1.05 })
     const note = typeOf(ctx, 'body', { scale: 0.95 })
     const D = Math.max(MIN_NOTE, Math.round(46 * ctx.scale))
+    const stepArt = (i, x, y, w, h) => shapePart({
+      slot: 'icon', index: i, role: 'art', layer: LAYER.icon, x, y, w, h, shape: 'rectangle',
+      style: { artwork: { svg: drawings[i], fit: 'meet', align: 'xMidYMid' } },
+    })
     const arrowColor = mix(ctx.anchorOnCard, ctx.cardFill, 0.55)
     const parts = []
     // each step's first mark (its badge, or its icon's disc): the connectors join them in order
@@ -46,14 +61,17 @@ export default defineKind('process', {
     if (processAsRow(data, box.w, ctx)) {
       const n = steps.length
       const cw = box.w / n
+      const markHeight = drawings ? Math.round(D * (steps.length === 5 ? 1.25 : 1.55)) : D
       let height = 0
       steps.forEach((step, i) => {
         const x = box.x + i * cw
-        const mark = stepMark(ctx, i, step, x, box.y, D, numbered)
+        const mark = drawings?.[i]
+          ? { parts: [stepArt(i, x, box.y, Math.min(cw * 0.76, markHeight * 1.72), markHeight)] }
+          : stepMark(ctx, i, step, x, box.y, D, numbered)
         parts.push(...mark.parts)
         marks.push(mark.parts[0])
         if (mark.iconAt) parts.push(...iconBadge(ctx, { index: i, icon: step.icon, x: x + D + 8, y: box.y, size: D, color: ctx.accent, on: ctx.cardFill }))
-        let y = box.y + D + 12 * ctx.scale
+        let y = box.y + markHeight + 12 * ctx.scale
         const w = cw - 18 * ctx.scale
         const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: step.label, style: label, color: ctx.ink, x, y, w })
         parts.push(l)
@@ -77,16 +95,16 @@ export default defineKind('process', {
     // When any numbered step wears an icon beside its number, every step's words start after that icon column, so a
     // step with no icon (or one the kit lacks) keeps its words in line with the rest (TEST v2.12.x: a bill's step 6
     // drew no icon and its words jumped left of the others).
-    const iconColumn = numbered && steps.some((step) => iconBadge(ctx, { icon: step.icon, x: 0, y: 0, size: D, color: ctx.accent, on: ctx.cardFill }).length > 0)
+    const iconColumn = drawings || numbered && steps.some((step) => iconBadge(ctx, { icon: step.icon, x: 0, y: 0, size: D, color: ctx.accent, on: ctx.cardFill }).length > 0)
     steps.forEach((step, i) => {
       const top = y
       tops.push(top)
       const mark = stepMark(ctx, i, step, box.x, top, D, numbered)
       parts.push(...mark.parts)
       marks.push(mark.parts[0])
-      const icon = mark.iconAt ? iconBadge(ctx, { index: i, icon: step.icon, x: box.x + D + 14 * ctx.scale, y: top, size: D, color: ctx.accent, on: ctx.cardFill }) : []
+      const icon = drawings?.[i] ? [stepArt(i, box.x + D + 10 * ctx.scale, top, D * 1.7, D)] : mark.iconAt ? iconBadge(ctx, { index: i, icon: step.icon, x: box.x + D + 14 * ctx.scale, y: top, size: D, color: ctx.accent, on: ctx.cardFill }) : []
       parts.push(...icon)
-      const tx = box.x + D + 18 * ctx.scale + (iconColumn ? D + 14 * ctx.scale : 0)
+      const tx = box.x + D + 18 * ctx.scale + (drawings ? D * 1.7 + 10 * ctx.scale : iconColumn ? D + 14 * ctx.scale : 0)
       const w = box.w - (tx - box.x)
       let bottom
       if (wideRows && step.note) {

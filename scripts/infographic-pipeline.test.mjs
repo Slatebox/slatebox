@@ -319,3 +319,28 @@ test('a percent change is a computed fact code works out again (change: from the
   assert.deepEqual(sheet.dropped, [])
   assert.equal(sheet.facts.find((f) => f.id === 'f3').status, 'computed')
 })
+
+test('the plan preserves checked step drawings and rejects unsafe or oversized markup', async () => {
+  const { settlePlan } = await import('../web/app/server/infographics/pipeline.mjs')
+  const { checkContent } = await import('../web/app/imports/api/common/infographics/model.mjs')
+  const { autoHero, compile } = await import('../web/app/imports/api/common/infographics/compile.mjs')
+  const svg = '<svg viewBox="0 0 144 84"><circle cx="53" cy="36" r="14" fill="#235488"/></svg>'
+  const steps = [{ label: 'Home', svg }, { label: 'Office', svg: svg.replace('53', '97') }]
+  const plan = { ...PLAN, sections: [{ id: 'work', kind: 'process', data: { steps, ordered: false } }, ...PLAN.sections.slice(1)] }
+  const settle = () => settlePlan(plan, FACTS, { topic: PLAN.title, checkContent, maxSections: 8 })
+  const result = settle()
+  assert.deepEqual(result.problems, [])
+  assert.equal(autoHero(result.content), null)
+  assert.equal(result.content.sections[0].data.steps[0].svg, svg)
+  assert.equal(result.content.sections[0].data.ordered, false)
+  assert.deepEqual(compile(result.content).problems, [])
+  plan.sections.unshift({ id: 'hero', kind: 'hero', data: { concept: 'A shared desk', svg } })
+  assert.deepEqual(settle().problems, [])
+  for (const bad of ['<script/>', '<image href="https://example.org/a"/>', '<text>99</text>']) {
+    plan.sections[0].data.svg = svg.replace('</svg>', bad + '</svg>')
+    assert.ok(settle().problems.length, bad)
+  }
+  plan.sections[0].data.svg = svg
+  steps[0].svg = svg + ' '.repeat(1200)
+  assert.ok(settle().problems.length)
+})

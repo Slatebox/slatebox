@@ -156,6 +156,8 @@ export const conceptOf = (content) => [content?.title, content?.subtitle, conten
  */
 export function autoHero(content, ids = new Set()) {
   if ((content?.sections || []).some((s) => s?.kind === 'hero')) return null
+  // A sequence or a chart can already be the main illustration. A stock picture would compete with it.
+  if (content?.sections?.some(s => s?.kind === 'process' && s.data?.steps?.some(step => step?.svg))) return null
   const concept = conceptOf(content)
   const sceneId = findScenes(concept, 1)[0]
   if (!sceneId) return null

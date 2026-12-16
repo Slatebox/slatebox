@@ -114,14 +114,21 @@ Owner decisions (2026-12-02):
 
 - **What produces and takes it.** The planning agent returns it (surface `infographic`).
   `infographics.create` and `update` take it.
-- **No layout.** It has no coordinates, sizes or colors.
+- **Page layout** belongs to the compiler. Coordinates, sizes and colors are local to an illustration.
 - **Sections:** `{ id, kind, heading?, emphasis?: hero|normal|minor, data }`, where `data` is
   checked by `KIND_DATA_SCHEMAS[kind]`.
 - **Kinds:**
   - Data kinds (MVP): stat, bar, ring, segmented, process, timeline, comparison, funnel.
   - Chrome kinds: title, callout, legend, footer, hero.
-  - `hero.data`: `{ concept, sceneId?, mode: vector|raster|none }`. vector is a kit scene or
-    agent SVG spot art; raster is the optional image hero (§5.3).
+  - `hero.data` accepts `{ concept, sceneId?, svg?, mode?: vector|raster|none }`. A custom
+    vector drawing takes up to 5,000 characters. The concept describes the relationship shown.
+    Built-in scenes have their own editable keys. Raster is the optional image hero (§5.3).
+  - `process.data.steps[].svg` takes up to 1,200 characters per step. A sequence of illustrated
+    steps suppresses the automatic scene. Set `ordered: false` for independent alternatives.
+    Native notes carry all labels and citations, and native connectors join ordered steps.
+  - Supply a single SVG with a viewBox and visible geometric elements. The engine sanitizer
+    checks it before placement and the server checks it again before drawing a share cover.
+    Fit the complete graphic inside its box. Keep every number in the fact sheet.
 - **Variants:** up to 3 `{ styleId, layout, why? }`. Missing ones are filled from
   `DEFAULT_VARIANT_THEMES` (editorial, bold-navy, friendly) and `LAYOUTS` (stack, bands, grid,
   road).
@@ -436,6 +443,19 @@ Fix the bake-off footers ("Made as a slate in Slatebox" was untrue for the hand-
 fact-check the Miro piece before any public use.
 
 ## 11. Change log
+
+- 2026-12-16 Added explanatory vector art to the planner and editor, process steps, library
+  examples and their covers. Regenerate prompt fixtures with
+  `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`.
+  In AI Control, the optional SVG preset binds only `infographic` at medium effort.
+  It appears with one enabled OpenAI Astra 6.3 chat model configured for tools, a key,
+  input and output prices and sufficient output capacity for planning. Select it and save
+  to apply the audited binding. Check the effective route and try a plan before rollout.
+  Personal connections, image generation and vision critique keep their existing routes.
+  The selection is based on a local comparison with Opus 5.5 on sprint selection, color
+  contrast and attention. Both passed the SVG checks and a full sprint plan. Astra's
+  standalone drawings used 6,208 characters combined versus 7,937 for Opus. The check
+  did not measure provider API compatibility, production latency or cost.
 
 - 2026-12-02 architect: contract, names, schemas, stubs, actions seam, contract test.
 - 2026-12-03 AppD, per the coordinator's decision (no-themes guard stays): the record's and
