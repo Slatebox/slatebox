@@ -9,6 +9,7 @@ import { boardOfChart } from './boards.mjs'
 import { BOARD_KINDS, DRAWN_KINDS } from './kinds.mjs'
 import { STICKY_PAPER, DARK_TEXT, cardEdge, cardStyle, stickyStyle } from '../note-look.mjs'
 import { roleShape } from '../architecture/roles.mjs'
+import { offeredFont } from '../offered-font.mjs'
 
 export const OPERATIONS_PER_PLAN = 50
 
@@ -117,7 +118,9 @@ export function newNoteStyle(look) {
   for (const key of ['backgroundColor', 'borderColor', 'foregroundColor']) if (COLOR.test(look?.[key] ?? '')) style[key] = look[key]
   // Another fill without its text colour: the canvas picks a text colour that reads on it.
   if (COLOR.test(look?.backgroundColor ?? '') && !COLOR.test(look?.foregroundColor ?? '')) delete style.foregroundColor
-  if (typeof look?.fontFamily === 'string' && look.fontFamily.trim() && look.fontFamily.length <= 200) style.fontFamily = look.fontFamily
+  // A font the operations take: the default stack of a note made without a font is Arial; one not offered is left out.
+  const font = offeredFont(look?.fontFamily)
+  if (font) style.fontFamily = font
   if (Number.isFinite(look?.borderWidth) && look.borderWidth >= 0 && look.borderWidth <= 20) {
     style.borderWidth = look.borderWidth
     style.borderOpacity = look.borderWidth > 0 ? 1 : 0
