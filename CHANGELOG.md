@@ -27,6 +27,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
   goes straight to the slate instead of home. A teammate is still told to ask for an invite link.
 - **Agents say who can open the slate.** After an agent makes a slate it is handed one plain sentence to pass on:
   the link and "It is private for now", with the offer to bring the team in.
+- **Mermaid "Add to this slate" works on slates agents make.** A note made through the API or an agent carries the
+  engine's default font stack (Arial, sans-serif), and adding a Mermaid diagram beside it was refused with "fontFamily
+  must be one of". New notes now take the offered font that stack names, and reading a slate reports it the same way.
+- **A guest who comes back is asked to save.** A guest who returns on a later visit to a slate they made in this browser
+  now sees the save card once that day ("Welcome back. This slate still lives in this browser only."). A reload in the
+  same visit does not count as coming back.
+- **/llms.txt names the eleven core agent tools** instead of "about ten ... and others".
 
 ## [2.54.0] - 2026-12-16
 
