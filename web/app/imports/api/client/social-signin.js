@@ -60,12 +60,7 @@ export function startSocialSignIn(provider, { next = '/', phone = false, onError
   if (!isSocialService(service) || typeof Meteor[LOGIN[service]] !== 'function') return
   rememberSocialStart(storage(), { service, guestToken: sessionToHandOver(), next })
   const loginStyle = chooseLoginStyle(provider.loginStyle, { phone: phone || touchPhone(), standalone: standalone(), inAppBrowser: inAppBrowser(navigator.userAgent) })
-  Meteor[LOGIN[service]]({
-    loginStyle,
-    requestPermissions: provider.scopes,
-    // back to this same page: it goes on to `next` once the sign-in is done
-    ...(loginStyle === 'redirect' && { redirectUrl: window.location.href }),
-  }, (error) => {
+  const ended = (error) => {
     if (error && typeof onError === 'function') { try { onError(error) } catch { /* the caller's own */ } }
     // a popup that could not open at all reaches no login hook
     if (error && socialStartPending(storage())) {
@@ -73,7 +68,19 @@ export function startSocialSignIn(provider, { next = '/', phone = false, onError
       const text = socialErrorText(error, service)
       if (text) report({ ok: false, service, text, severity: 'error' })
     }
-  })
+  }
+  try {
+    Meteor[LOGIN[service]]({
+      loginStyle,
+      requestPermissions: provider.scopes,
+      // back to this same page: it goes on to `next` once the sign-in is done
+      ...(loginStyle === 'redirect' && { redirectUrl: window.location.href }),
+    }, ended)
+  } catch (error) {
+    // a popup the browser blocked is thrown here, never given to the callback (Meteor's OAuth.showPopup: "The login
+    // popup was blocked by the browser"): it ends the same way, so the person is told and the save card counts it
+    ended(error)
+  }
 }
 
 // A provider's login that worked: once the account is here as a member, bring the guest's slates.
