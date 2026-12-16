@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+The script every page runs before it can draw is about 59 KB smaller (brotli; 471 KB to 412 KB on a
+production build, 13% less). Meteor wrote a fingerprint for each of the app's 2,332 load-later modules
+(the canvas, Ask Slatebox, the course player and the rest) into that first script. The app now carries its
+own copy of Meteor's dynamic-import package, which asks the server for that list as the page starts. The
+list still downloads, beside the page instead of in front of it, once per release (the browser keeps it),
+and no module waits on it for more than 1.5 seconds. The size gate for the first script now sits 2 KB
+above the new size instead of 12 bytes above the old one.
+
+On the canvas, the engine's main script is about 4.6 KB (gzip) smaller. The live-collaboration room is now
+its own chunk, fetched when the slate joins its room or once the page is idle, and the coordinate readout
+loads only when it is turned on.
+
 ## [2.53.1] - 2026-12-16
 
 ### Highlights
