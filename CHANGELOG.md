@@ -20,14 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+A new note now lands in the same free spot for every collaborator. In 2.53.0 the note went beside the others
+only on the screen where Add was pressed; everyone else got it on top of the last note, so their drag picked up
+the new note and the one underneath looked stuck. On TEST that happened in 10 of 10 two-screen runs.
+
 ## [2.53.0] - 2026-12-16
 
 ### Highlights
 
 Add note now puts each new note in a free spot: the middle of the view when it is clear, otherwise the
-nearest clear place beside it. Every collaborator sees the note in the same place. Before, new notes
-stacked exactly on top of each other for collaborators, so a drag picked up the newest note and the one
-underneath looked stuck.
+nearest clear place beside it. In this version that held only on the screen of the person who pressed Add;
+collaborators still saw the new note on top of the last one (fixed in 2.53.1, which is the version that
+reached app.slatebox.com).
 
 Opening a shared slate on a slow phone no longer jumps when the live canvas takes over from the server's
 first picture. The architecture viewer bar waits for its font, the header shows the slate's name and
