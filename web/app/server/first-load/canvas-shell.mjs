@@ -29,6 +29,7 @@ import { NEW_SHELL_FONT } from './new-shell.mjs'
 import { SHELL_BOARD, canvasShellBoardHtml } from './canvas-shell-board.mjs'
 import { PHONE_VIEW } from '../../imports/api/common/workshop-phone-view.mjs'
 import { publicSlate, slateShareText } from '../common/share-image.mjs'
+import { COOKIE_NOTICE_COOKIE, COOKIE_NOTICE_KEY } from '../../imports/api/common/cookie-notice.mjs'
 import { PHONE_BANNER_KEY, PHONE_EDIT_KEY, PHONE_SHORT_SIDE, phoneBanner } from '../../imports/ui/common/phoneView.mjs'
 
 /** The page's ids and words (scripts/canvas-cold.test.mjs reads them). */
@@ -107,6 +108,14 @@ const STYLE = '<style>'
   + `#${CANVAS_SHELL_ID} .sb-canvas-notice p:first-child{font-size:${PHONE_NOTICE_SIZES.main}px;font-weight:600}`
   + '</style>'
 
+/**
+ * The canvas page's foot while a cookie notice is unanswered (main.css: padding-bottom of .sb-canvas-page, the notice's
+ * band --sb-cookie-strip and the gap under it), wide and under 600 px. The live canvas (#slateCanvas) ends there, so the
+ * shell's picture does too, framed in the same box: framed in the whole height it was 56 px taller than the canvas on a
+ * phone and the notes moved at the hand-off (canvas hand-off CLS, 2026-12-16).
+ */
+export const COOKIE_ROOM = Object.freeze({ wide: 'calc(max(12px,env(safe-area-inset-bottom)) + 68px)', phone: 'calc(max(8px,env(safe-area-inset-bottom)) + 48px)' })
+
 // The slate's first view (canvas-shell-board.mjs), when the shell carries one: the notes where the engine will draw them,
 // the name in the header's place (a 24 px line, larger than the header's own 20 px name, which paints over it), and the
 // opening line at the foot. The notes are the largest paint now: each one's words are set a little larger than the
@@ -118,6 +127,10 @@ const BOARD_STYLE = '<style>'
   + `#${CANVAS_SHELL_ID}.sb-canvas-board .sb-canvas-kind{display:none}`
   + `#${CANVAS_SHELL_ID}.sb-canvas-board .sb-canvas-line{position:absolute;left:0;right:0;bottom:16px;font-size:14px;text-align:center}`
   + `#${CANVAS_SHELL_ID} .sb-canvas-view{position:absolute;top:${SHELL_BOARD.headerPx}px;left:0;right:0;bottom:0;overflow:hidden}`
+  // the room the canvas page keeps at its foot for a cookie notice not yet answered (main.css body:has(.sb-cookie)
+  // .sb-canvas-page): the live canvas is that much shorter, so the picture is framed in the same box (COOKIE_ROOM)
+  + `#${CANVAS_SHELL_ID}.sb-cookie-room .sb-canvas-view{bottom:${COOKIE_ROOM.wide}}`
+  + `@media (max-width:599.95px){#${CANVAS_SHELL_ID}.sb-cookie-room .sb-canvas-view{bottom:${COOKIE_ROOM.phone}}}`
   + `#${CANVAS_SHELL_ID} .sb-canvas-world{position:absolute;left:0;top:0;transform-origin:0 0}`
   + `#${CANVAS_SHELL_ID} .sb-l{position:absolute;left:0;top:0;overflow:visible;fill:none;stroke-linecap:round}`
   + `#${CANVAS_SHELL_ID} .sb-n{position:absolute;box-sizing:border-box;display:flex;padding:7px 5px;isolation:isolate;transform-origin:50% 50%}`
@@ -143,6 +156,8 @@ const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANV
   + '&&window.self===window.top&&!/[?&]isEmbedded=true(&|$)/.test(qs)&&!/[?&]learn=/.test(qs)'
   + '&&localStorage.getItem("' + PHONE_BANNER_KEY + '")!=="dismissed"&&!localStorage.getItem("Meteor.loginToken")'
   + '&&(JSON.parse(sessionStorage.getItem("' + PHONE_EDIT_KEY + '")||"[]")||[]).indexOf(id)<0)nt.hidden=false}catch(e){}'
+  // a cookie notice the app will show (CookieNotice.jsx: not answered by its cookie or its stored copy) keeps its room
+  + `try{if(!/(?:^|;\\s*)${COOKIE_NOTICE_COOKIE}=true(?:;|$)/.test(document.cookie)&&localStorage.getItem("${COOKIE_NOTICE_KEY}")!=="answered")el.classList.add("sb-cookie-room")}catch(e){}`
   + 'try{var v=el.querySelector(".sb-canvas-view"),w=v&&v.firstChild;if(!w)return;'
   + 'var cw=v.clientWidth,ch=v.clientHeight,p=v.querySelector(".sb-p");'
   + 'if(p&&cw<' + PHONE_VIEW.under + '){v.removeChild(w);w=p}else if(p)v.removeChild(p);'

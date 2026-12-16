@@ -6,14 +6,19 @@
 //      (0.029). It is now unseen until its face has come, or in the system face for good if the face fails or is late;
 //   2. at the swap itself the app's header said 'Untitled slate' (the slate not loaded yet) and then the slate's name
 //      with its 'Public' line: the name's box and Sign in moved (0.002). The shell now carries the header's words
-//      (canvas-shell.mjs shellHeaderOf) and the header shows them until the slate has loaded (shell-header.mjs).
+//      (canvas-shell.mjs shellHeaderOf) and the header shows them until the slate has loaded (shell-header.mjs);
+//   3. (found by the browser check's box test) the live canvas is 56 px shorter on a phone while the cookie notice is
+//      unanswered (main.css keeps its room at the canvas page's foot), and the shell framed its picture in the whole
+//      height, so the notes moved at the swap. The shell's picture keeps the same room now (COOKIE_ROOM).
 // The browser check is scripts/canvas-handoff-cls.spec.mjs (the boxes at the swap, and the layout shift, in repeated
 // slow runs).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ARCH_BAR_FONT, ARCH_BAR_FONT_WAIT_MS, ARCH_BAR_ID, archBarShellHtml } from '../web/app/server/first-load/arch-bar-shell.mjs'
-import { CANVAS_SHELL_ID, canvasShellHead, canvasShellHtml, shellHeaderOf } from '../web/app/server/first-load/canvas-shell.mjs'
+import { CANVAS_SHELL_ID, COOKIE_ROOM, canvasShellHead, canvasShellHtml, shellHeaderOf } from '../web/app/server/first-load/canvas-shell.mjs'
+import { canvasShellBoard } from '../web/app/server/first-load/canvas-shell-board.mjs'
+import { answerCookieNotice } from '../web/app/imports/api/common/cookie-notice.mjs'
 import { CANVAS_SHELL_ID as CLIENT_SHELL_ID, canvasShareId, hasPrivacy, serverShellHeader } from '../web/app/imports/api/client/shell-header.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -184,4 +189,50 @@ test('the canvas page\'s header takes the shell\'s words until the slate is the 
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /isPrivate: sBase\.options\.isPrivate,\s+isPublic: sBase\.options\.isPublic,\s+isUnlisted: sBase\.options\.isUnlisted,/)
   assert.match(canvas, /setSlateName\(slate\.current\?\.options\?\.name\)/)
+})
+
+// Runs the shell's script on a page whose cookie notice is answered by `cookie`, by `stored`, or not at all.
+function runShell({ cookie = '', stored = null } = {}) {
+  const html = canvasShellHtml('Q3 plan', { header: { share: 'ab', name: 'Q3 plan', visibility: 'public' } })
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1]
+  const classes = new Set()
+  const el = { classList: { add: (c) => classes.add(c) }, querySelector: () => null }
+  const document = { cookie, getElementById: (id) => (id === CANVAS_SHELL_ID ? el : null) }
+  const localStorage = { getItem: (key) => (key === 'sb-cookie-notice' ? stored : null) }
+  // eslint-disable-next-line no-new-func
+  new Function('document', 'window', 'location', 'localStorage', 'sessionStorage', script)(document, {}, { search: '', pathname: '/canvas/ab' }, localStorage, { getItem: () => null })
+  return classes
+}
+
+test('the server\'s picture is framed in the live canvas\'s box: the room an unanswered cookie notice takes is kept at its foot', () => {
+  // the app keeps the room while the notice is unanswered, by the same two records (cookie-notice.mjs)
+  assert.ok(runShell().has('sb-cookie-room'))
+  assert.ok(runShell({ cookie: 'a=1; other=2' }).has('sb-cookie-room'))
+  assert.ok(!runShell({ cookie: 'a=1; CookieConsent=true' }).has('sb-cookie-room'))
+  assert.ok(!runShell({ cookie: 'CookieConsent=true; a=1' }).has('sb-cookie-room'))
+  assert.ok(!runShell({ stored: 'answered' }).has('sb-cookie-room'))
+  // what answerCookieNotice writes is what the shell reads
+  const doc = { cookie: '' }
+  const kept = new Map()
+  answerCookieNotice(doc, { setItem: (k, v) => kept.set(k, v) }, false)
+  assert.ok(!runShell({ cookie: doc.cookie.split(';')[0] }).has('sb-cookie-room'))
+  assert.ok(!runShell({ stored: kept.get('sb-cookie-notice') }).has('sb-cookie-room'))
+  // the room is the canvas page's padding (main.css), wide and on a phone, in the picture's box under the header
+  const css = read('web/app/imports/ui/common/main.css')
+  assert.ok(css.includes('body:has(.sb-cookie){--sb-cookie-strip:68px;'))
+  assert.ok(css.includes('@media(max-width:599.95px){body:has(.sb-cookie){--sb-cookie-strip:48px;'))
+  assert.ok(css.includes('body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(max(12px,env(safe-area-inset-bottom)) + var(--sb-cookie-strip))}'))
+  assert.ok(css.includes('@media(max-width:599.95px){body:has(.sb-cookie) .sb-canvas-page{padding-bottom:calc(max(8px,env(safe-area-inset-bottom)) + var(--sb-cookie-strip))}}'))
+  assert.equal(COOKIE_ROOM.wide, 'calc(max(12px,env(safe-area-inset-bottom)) + 68px)')
+  assert.equal(COOKIE_ROOM.phone, 'calc(max(8px,env(safe-area-inset-bottom)) + 48px)')
+  const html = canvasShellHtml('Q3 plan', { board: canvasShellBoard({ options: { id: 's1', name: 'Q3 plan', isPublic: true }, nodes: [{ options: { id: 'n', xPos: 0, yPos: 0, width: 200, height: 100, text: 'n' }, relationships: { associations: [] } }] }) })
+  assert.ok(html.includes('class="sb-canvas-view"'))
+  assert.ok(html.includes(`#${CANVAS_SHELL_ID}.sb-cookie-room .sb-canvas-view{bottom:${COOKIE_ROOM.wide}}`))
+  assert.ok(html.includes(`@media (max-width:599.95px){#${CANVAS_SHELL_ID}.sb-cookie-room .sb-canvas-view{bottom:${COOKIE_ROOM.phone}}}`))
+  // the class is set before the picture is framed (the frame reads the view's height)
+  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1]
+  assert.ok(script.indexOf('sb-cookie-room') < script.indexOf('ch=v.clientHeight'))
+  // the canvas page is the live canvas's box on a phone: the canvas fills its column (Canvas.jsx)
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /<Grid container className=\{'sb-canvas-page'/)
 })

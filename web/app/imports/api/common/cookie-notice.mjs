@@ -1,6 +1,7 @@
 // The cookie notice's answer, kept twice (CookieNotice.jsx): the cookie the earlier notice used, and localStorage.
 
-const COOKIE = 'CookieConsent'
+export const COOKIE_NOTICE_COOKIE = 'CookieConsent'
+const COOKIE = COOKIE_NOTICE_COOKIE
 export const COOKIE_NOTICE_KEY = 'sb-cookie-notice'
 const KEY = COOKIE_NOTICE_KEY
 
