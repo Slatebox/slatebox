@@ -167,7 +167,8 @@ function savedForPerson(output, { origin, via, view, canShare, offer = true, mad
 // tell is one plain sentence the agent can pass on as written: the link and who can open it, true to what the call did.
 // made: what the typed tool's call made (madeAccess): "private" (a new slate of the person's own), "project" (a new
 // slate in a project, whose people open it), or null (not a new slate, or not known: exec).
-export const TELL_PRIVATE = "Only you can open it for now.";
+// Private, not "only you": a team's admins can open its members' slates (the app's resolvePresentationSlate).
+export const TELL_PRIVATE = "It is private for now.";
 export const TELL_INVITE = "I can make an invite link for your team.";
 export const TELL_SHARE = "To bring your team in, press Share on it and copy the link.";
 export const TELL_PROJECT = "People in the project can open it.";

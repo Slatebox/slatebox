@@ -47,9 +47,9 @@ test('madeAccess: a new slate is private, in a project its people open it; a cal
 
 test('tellLine: the link and who can open it, as a sentence for the person', () => {
   const open = [url]
-  assert.equal(tellLine({ open, made: 'private' }), `Your slate is ready: ${url}. Only you can open it for now. I can make an invite link for your team.`)
+  assert.equal(tellLine({ open, made: 'private' }), `Your slate is ready: ${url}. It is private for now. I can make an invite link for your team.`)
   // a connection without slates:share cannot make the invite: the person's own step
-  assert.equal(tellLine({ open, made: 'private', canShare: false }), `Your slate is ready: ${url}. Only you can open it for now. To bring your team in, press Share on it and copy the link.`)
+  assert.equal(tellLine({ open, made: 'private', canShare: false }), `Your slate is ready: ${url}. It is private for now. To bring your team in, press Share on it and copy the link.`)
   assert.equal(tellLine({ open, made: 'private', canShare: null }), `Your slate is ready: ${url}. ${TELL_PRIVATE} ${TELL_INVITE}`)
   // the team offer is once per slate: a later result says who can open it, nothing more
   assert.equal(tellLine({ open, made: 'private', offer: false }), `Your slate is ready: ${url}. ${TELL_PRIVATE}`)
@@ -59,6 +59,8 @@ test('tellLine: the link and who can open it, as a sentence for the person', () 
   // not a new slate (an edit, a script): never a claim about who can open it
   assert.equal(tellLine({ open }), `Open the slate here: ${url}.`)
   assert.equal(tellLine({ open: [url, `${ORIGIN}/canvas/b2`] }), `Open the slate here: ${url}, ${ORIGIN}/canvas/b2.`)
+  // true for a team too: its admins can open a member's slate, so never "only you"
+  assert.doesNotMatch(TELL_PRIVATE, /only you/i)
   // plain words: no "AI", no all-caps tokens, US spelling
   for (const line of [TELL_PRIVATE, TELL_INVITE, TELL_SHARE, TELL_PROJECT, TELL_INVITED]) {
     assert.doesNotMatch(line, /\bAI\b|[A-Z]{3,}/)
@@ -71,7 +73,7 @@ test('a create_slate result: the tell line follows the say line, and forPerson.t
   const lines = reply.content[0].text.split('\n')
   assert.equal(lines[1], `for the person (show them this link): open it in Slatebox: ${url}`)
   assert.match(lines[2], /^say: Give the person this link/)
-  assert.equal(lines[3], `tell them: Your slate is ready: ${url}. Only you can open it for now. I can make an invite link for your team.`)
+  assert.equal(lines[3], `tell them: Your slate is ready: ${url}. It is private for now. I can make an invite link for your team.`)
   assert.equal(reply.structuredContent.forPerson.tell, lines[3].slice('tell them: '.length))
   // nothing saved, nothing to tell
   assert.equal(forPerson({ ...saved({ shareId: 'abc123', url }), status: 'failed' }, { origin: ORIGIN, made: 'private' }), null)
@@ -116,7 +118,7 @@ async function callTool({ profile = 'full', name, args, result, scopes = ['slate
 
 test('hosted /mcp: create_slate says the slate is private; import_mermaid into a project says its people open it', async () => {
   const made = await callTool({ name: 'create_slate', args: { kind: 'diagram', brief: 'Flow:\na -> b' }, result: saved({ shareId: 'abc123', url }) })
-  assert.match(made.reply.content[0].text, new RegExp(`\\ntell them: Your slate is ready: ${url}\\. Only you can open it for now\\. I can make an invite link for your team\\.\\n`))
+  assert.match(made.reply.content[0].text, new RegExp(`\\ntell them: Your slate is ready: ${url}\\. It is private for now\\. I can make an invite link for your team\\.\\n`))
   const project = await callTool({ name: 'import_mermaid', args: { mermaid: 'mindmap\n  root', projectId: 'p1' }, result: saved({ shareId: 'abc123', url }, 'slates.importMermaid') })
   assert.match(project.reply.content[0].text, new RegExp(`\\ntell them: Your slate is ready: ${url}\\. People in the project can open it\\.\\n`))
   // drawn beside what an existing slate holds: no claim about who can open it
@@ -124,16 +126,16 @@ test('hosted /mcp: create_slate says the slate is private; import_mermaid into a
   assert.match(beside.reply.content[0].text, new RegExp(`\\ntell them: Open the slate here: ${url}\\.\\n`))
   // a read/write connection: the person's Share step, never an invite the agent cannot make
   const readWrite = await callTool({ name: 'create_slate', args: { brief: 'x' }, result: saved({ shareId: 'abc123', url }), scopes: ['slates:read', 'slates:write'] })
-  assert.match(readWrite.reply.content[0].text, /\ntell them: Your slate is ready: .*\. Only you can open it for now\. To bring your team in, press Share on it and copy the link\.\n/)
+  assert.match(readWrite.reply.content[0].text, /\ntell them: Your slate is ready: .*\. It is private for now\. To bring your team in, press Share on it and copy the link\.\n/)
 })
 
 test('directory /mcp/apps: the tell line is in the result text; its structuredContent stays lean (status and result)', async () => {
   const { reply, listed } = await callTool({ profile: 'directory', name: 'create_slate', args: { kind: 'diagram', brief: 'Flow:\na -> b' }, result: saved({ shareId: 'abc123', url }) })
-  assert.match(reply.content[0].text, /\ntell them: Your slate is ready: .*Only you can open it for now\./)
+  assert.match(reply.content[0].text, /\ntell them: Your slate is ready: .*It is private for now\./)
   assert.deepEqual(Object.keys(reply.structuredContent), ['status', 'result'])
   // the directory's tools are untouched (names, schemas and descriptions: the connector is under review); only result text changed
   assert.ok(listed.some((t) => t.name === 'create_slate'))
-  for (const t of listed) assert.doesNotMatch(JSON.stringify(t), /tell them|Only you can open/)
+  for (const t of listed) assert.doesNotMatch(JSON.stringify(t), /tell them|It is private/)
 })
 
 // ---------------------------------------------------------------- (2) the link opened signed out
