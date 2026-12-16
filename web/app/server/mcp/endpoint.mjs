@@ -9,7 +9,7 @@
 // list shows, so a host that kept an older list keeps working. Authentication is a bearer token: a personal access
 // token, or an access token a connected app got by OAuth (server/oauth), bound to this endpoint.
 // usage (agent-reach/usage-core.mjs) counts connections (initialize) and tool calls per client,
-// by name only. A 401 names the protected resource metadata (resourceMetadata, RFC 9728) and the default
+// by name only, and an initialize sent without a token (the 401 below) as a challenge, by host family only. A 401 names the protected resource metadata (resourceMetadata, RFC 9728) and the default
 // scope, which is how an MCP client discovers where to sign the person in. A connected app's
 // tool call refused only for a missing permission answers 403 insufficient_scope with the scope
 // to ask for (the MCP authorization spec's scope challenge), the refusal still in the body; a
@@ -408,6 +408,8 @@ export function createMcpHandler({
     const metadataUrl = resourceMetadata && !directory ? resourceMetadata + listingQuery(new URL(req.originalUrl || req.url, 'http://mcp.invalid').search) : resourceMetadata
     if (!principal) {
       const presented = Boolean(req.headers.authorization)
+      // the step before a connection (a directory's discovery probe, or a person not yet signed in): counted by host family
+      if (usage?.challenge && isInitialize(req.body)) await usage.challenge({ surface: 'mcp', client: reportedClientInfo(req.body)?.name ?? null, ...(directory && { apps: true }) })
       const challenge = [
         'Bearer realm="Slatebox"',
         ...(presented ? ['error="invalid_token"', 'error_description="The token is not valid for this endpoint."'] : []),
