@@ -13,8 +13,16 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.7.16] - 2026-12-16
+
+### Highlights
+
 - New installs get Slatebox 2.54.0 (`ghcr.io/slatebox/slatebox@sha256:8eebe2d0…`, built and signed by GitHub from the
   v2.54.0 tag), in place of 2.53.1. Its settings and commands are the same.
+
+### Fixed
+
+- **slatebox:** install the signed 2.54.0 image ([e40b6089](https://github.com/Slatebox/slatebox/commit/e40b60892534958ab9d6c403f9194c2f63c03b25))
 
 ## [0.7.15] - 2026-12-16
 
@@ -596,7 +604,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.15...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.16...HEAD
+[0.7.16]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.15...slatebox%400.7.16
 [0.7.15]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.14...slatebox%400.7.15
 [0.7.14]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.13...slatebox%400.7.14
 [0.7.13]: https://github.com/Slatebox/slatebox/compare/slatebox%400.7.12...slatebox%400.7.13
