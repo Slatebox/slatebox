@@ -1,0 +1,18 @@
+{
+  "name": "slatebox-desktop",
+  "productName": "Slatebox",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "One desktop for local, self-hosted and Cloud Slatebox workspaces",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test *.test.cjs",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "@electron/packager": "20.3.1"
+  }
+}

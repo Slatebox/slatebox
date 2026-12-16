@@ -1,0 +1,50 @@
+@font-face{font-family:Manrope;font-weight:400 800;src:url(Manrope-Latin.woff2)}
+:root{font-family:Manrope,sans-serif;color:#20382f;background:#fbf9f1}
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:41% 1fr;min-height:100vh;user-select:none}
+.bar{position:fixed;inset:0 0 auto;height:38px;-webkit-app-region:drag;z-index:2}
+aside,main{display:flex;flex-direction:column}
+aside{background:#1e382f radial-gradient(#54726677 .95px,transparent 1.1px) 0 0/21px 21px;color:#fbf9f1;padding:64px 8% 30px;justify-content:space-between}
+header{font-size:33px;letter-spacing:-2px;font-weight:800;display:flex;align-items:center;gap:13px}
+.scene{width:114%;margin-left:-7%;overflow:visible;max-height:60vh}
+footer{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#cbddcf}
+footer span{font-size:0;width:56px;height:4px;background:#ffcb84}
+main{padding:38px 10% 24px}
+section{margin:auto 0}
+h1{font-size:clamp(31px,4.3vw,58px);margin:0;line-height:1.1;letter-spacing:-.05em;font-weight:800}
+p{margin:10px 0 30px;color:#506158}
+button,input{font:inherit;color:inherit;border:none;background:none;padding:0}
+button{cursor:pointer;text-align:left}
+button:disabled{opacity:.55;cursor:wait}
+.choices{border-top:1px solid #c8d0c6}
+.choices>button{display:flex;width:100%;gap:18px;align-items:center;min-height:87px;border-bottom:1px solid #c8d0c6}
+.choices b,.choices small{display:block}
+.choices b{font-weight:800;font-size:17px;letter-spacing:-.03em}
+.choices small{margin-top:3px;color:#54675c;font-size:13px;overflow-wrap:anywhere}
+.choices svg{width:44px;height:44px;padding:10px;background:#e4ebde;border-radius:13px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;flex:none}
+.choices>button:first-child svg{background:#ffcf8b}
+.choices>button::after{content:"→";font-size:26px;margin-left:auto;transition:transform .18s}
+.choices>button:not(:disabled):hover::after{transform:translateX(4px)}
+.choices>button[aria-expanded="true"]::after{transform:rotate(90deg)}
+.choices>button:not(:disabled):hover b{text-decoration:underline;text-underline-offset:4px}
+:focus-visible{outline:3px solid #198366;outline-offset:3px}
+form{margin-top:12px;font-size:13px}
+form label{font-weight:700}
+form div{margin-top:5px;display:flex;gap:8px}
+input{min-width:0;width:100%;background:#fff;padding:10px;border:1px solid #9cac9c;border-radius:8px}
+form button{background:#20382f;color:white;padding:0 16px;border-radius:8px}
+.tools{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px;color:#56685e}
+.tools button{text-decoration:underline;text-underline-offset:2px}
+kbd{font-family:inherit}
+#status{padding:15px 0 0;min-height:37px;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+#status.error{color:#a3291f}
+#status.waiting:before{content:"";width:10px;height:10px;display:inline-block;background:#df9650;border-radius:50%;margin-right:8px;animation:pulse 1s ease infinite alternate}
+@media(min-width:1200px){.choices>button{min-height:106px}.choices b{font-size:21px}.choices small,p{font-size:16px}}
+@media(prefers-reduced-motion:no-preference){
+.cursor{animation:drift 6s ease-in-out infinite alternate}
+.agent{animation:drift 6s -4s ease-in-out infinite alternate-reverse}
+.idea{animation:float 5s ease-in-out infinite alternate}
+}
+@keyframes drift{from{transform:translate(-20px,-24px)}to{transform:translate(8px,-6px)}}
+@keyframes float{to{transform:translateY(-7px)}}
+@keyframes pulse{to{opacity:.35}}

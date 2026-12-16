@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Slatebox</title>
+<link rel="stylesheet" href="desktop.css">
+<script src="desktop.js" defer></script>
+</head>
+<body>
+<div class="bar" aria-hidden="true"></div>
+<aside>
+  <header><img src="slatebox.svg" width="33" height="31" alt="">Slatebox</header>
+  <svg class="scene" viewBox="0 0 400 382" fill="none" aria-hidden="true">
+    <g stroke="#a2bcb0" stroke-width="2.4" stroke-linecap="round">
+      <path d="M87 95C220 95 89 270 226 270"/>
+      <path d="M310 63V176Q310 200 278 200H159"/>
+      <path d="M76 335V303Q76 270 110 270H175" stroke-dasharray="4 9"/>
+      <path d="M162 263L174 270 162 277M205 192L193 200 205 208"/>
+    </g>
+    <g class="idea">
+      <g transform="rotate(-9,90,95)">
+        <rect x="35" y="39" width="116" height="117" fill="#071f1a" opacity=".4" rx="6"/>
+        <path d="M32 38Q32 32 38 32H142Q148 32 148 38V121L119 149H38Q32 149 32 143Z" fill="#ffd083"/>
+        <path d="M119 149V128Q119 121 126 121H148Z" fill="#da893e"/>
+        <path d="M74 82A16 16 0 1 1 106 82Q106 89 100 96L98 102H82L79 96Q74 90 74 82ZM84 110H96M89 117H92M89 50V56M63 59L68 64M51 82H59M118 82H126M112 64L117 59" stroke="#233c32" stroke-width="3.7" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>
+    <g transform="rotate(8 309 99)">
+      <rect x="253" y="48" width="111" height="92" rx="18" fill="#c3aff7"/>
+      <g stroke="#26352e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M291 83L279 94 291 105M326 83L338 94 326 105M314 76L304 112"/></g>
+    </g>
+    <g transform="rotate(-3 257 276)">
+      <rect x="192" y="235" width="153" height="92" rx="11" fill="#071f1a" opacity=".4"/>
+      <rect x="189" y="229" width="153" height="92" rx="11" fill="#fdf9ef"/>
+      <circle cx="225" cy="274" r="18" fill="#72deb4"/>
+      <path d="M216 273L222 280 234 266M257 267H314M257 281H292" stroke="#233c32" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g class="cursor">
+      <path d="M81 227L120 245 101 249 97 266Z" fill="#8aefc2" stroke="#142e27" stroke-width="2"/>
+      <rect x="108" y="255" width="68" height="30" rx="15" fill="#8aefc2"/>
+      <text x="142" y="275" text-anchor="middle" fill="#193b30" font-size="15" font-weight="800">Mara</text>
+    </g>
+    <g class="agent">
+      <path d="M219 112L249 129 234 131 231 146Z" fill="#ffbc7f" stroke="#142e27" stroke-width="2"/>
+      <rect x="241" y="139" width="93" height="30" rx="15" fill="#ffbc7f"/>
+      <path d="M258 145Q259 153 267 154Q259 155 258 163Q257 155 249 154Q257 153 258 145" fill="#26352e"/>
+      <text x="295" y="159" text-anchor="middle" fill="#213c30" font-size="15" font-weight="800">Agent</text>
+    </g>
+  </svg>
+  <footer>Desktop <span aria-hidden="true"></span></footer>
+</aside>
+<main>
+  <section>
+    <h1>Open a workspace</h1>
+    <p>Choose where your slates live.</p>
+    <div class="choices">
+      <button data-mode="local">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v3M8 20h8"/></svg>
+        <span><b>Run locally</b><small>Free on this computer with Docker</small></span>
+      </button>
+      <button data-mode="cloud">
+        <svg viewBox="0 0 24 24"><path d="M6 19a5 5 0 0 1-.4-10 7 7 0 0 1 13.3 1 4.5 4.5 0 0 1-.7 9Z"/></svg>
+        <span><b>Slatebox Cloud</b><small>Sign in at app.slatebox.com</small></span>
+      </button>
+      <button id="self" aria-expanded="false" aria-controls="server">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 7.5h.1M7 17.5h.1"/></svg>
+        <span><b>Self-hosted server</b><small id="hint">Connect to your own installation</small></span>
+      </button>
+      <form id="server" hidden>
+        <label for="address">Server address</label>
+        <div><input id="address" placeholder="https://boards.example.com" spellcheck="false" required maxlength="2048"><button>Connect</button></div>
+      </form>
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+  </section>
+  <div class="tools"><button data-mode="stop">Stop local server</button><kbd></kbd></div>
+</main>
+</body>
+</html>
