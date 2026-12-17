@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.58.1] - 2026-12-17
+
+### Fixed
+
+- **r33:** CI reds on v2.58.0: the Highlights copy rules and the self-host test's express import ([738a071e](https://github.com/Slatebox/slatebox/commit/738a071e140f88110ea1096f63f3150f37b82f04))
+- **oauth:** removing a registered agent app is audited with a reason instead of failing after the removal ([bf8e5aaa](https://github.com/Slatebox/slatebox/commit/bf8e5aaaf6fd3791ab1b33b8d6c3290bb321cdca))
+
 ## [2.58.0] - 2026-12-17
 
 ### Highlights
@@ -4540,7 +4547,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.58.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.58.1...HEAD
+[2.58.1]: https://github.com/Slatebox/slatebox/compare/v2.58.0...v2.58.1
 [2.58.0]: https://github.com/Slatebox/slatebox/compare/v2.57.0...v2.58.0
 [2.57.0]: https://github.com/Slatebox/slatebox/compare/v2.56.0...v2.57.0
 [2.56.0]: https://github.com/Slatebox/slatebox/compare/v2.55.0...v2.56.0
