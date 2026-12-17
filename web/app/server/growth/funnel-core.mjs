@@ -690,6 +690,14 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     }
     await people.deleteOne({ _id: userId })
     if (io.forgetFirstTouch) await io.forgetFirstTouch(userId)
+    // the guests that became this account (handOver): their rows hold the same person's first touch and first thing
+    // made, and name the account, so they go too (a bounded loop: an account has few guests)
+    for (let left = 50; left > 0; left -= 1) {
+      const guest = await people.findOne({ handedOverTo: userId })
+      if (!guest) break
+      await people.deleteOne({ _id: guest._id })
+      if (io.forgetFirstTouch) await io.forgetFirstTouch(guest._id)
+    }
     return true
   }
 
