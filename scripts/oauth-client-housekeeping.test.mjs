@@ -223,3 +223,26 @@ test("an administrator cannot remove an app with a live connection; the try is a
   assert.equal(w.refused[0].target.id, "claude");
   await assert.rejects(w.registry.run(w.person("admin"), "oauthClients.remove", { clientId: "no-such-app" }), (error) => error.status === 404);
 });
+
+test("clients in use never hold the sweep at its first batch: the walk goes on by client id, run after run", async () => {
+  const w = world();
+  for (const id of ["a-live", "b-live", "c-live"]) {
+    w.client(id, { ageDays: 300 });
+    w.token(id, { madeDaysAgo: 1 });
+  }
+  w.client("d-unused", { ageDays: 300 });
+  w.client("e-unused", { ageDays: 300 });
+  // one page of 2 a run: the first run sees only clients in use, the next ones go on from there
+  const first = await w.housekeeping.sweep({ limit: 2 });
+  assert.deepEqual(first.removed, []);
+  assert.equal(first.next, "b-live");
+  const second = await w.housekeeping.sweep({ limit: 2, after: first.next });
+  assert.deepEqual(second.removed, ["d-unused"]);
+  const third = await w.housekeeping.sweep({ limit: 2, after: second.next });
+  assert.deepEqual(third.removed, ["e-unused"]);
+  assert.equal(third.next, null, "the walk got to the end: the next run starts over");
+  // several pages in one run reach the end too
+  w.client("f-unused", { ageDays: 300 });
+  assert.deepEqual(await w.housekeeping.sweep({ limit: 2, pages: 5 }), { removed: ["f-unused"], next: null });
+  assert.deepEqual(w.ids(), ["a-live", "b-live", "c-live"]);
+});
