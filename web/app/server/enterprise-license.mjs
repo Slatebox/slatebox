@@ -231,7 +231,12 @@ const originOf = (url) => {
     return ''
   }
 }
-const spkiOf = (privateKey) => createPublicKey(createPrivateKey(privateKey)).export({ type: 'spki', format: 'der' }).toString('base64')
+// The issuer's gates ask on every request: the public half of the last signer read is remembered.
+let lastSpki = { privateKey: null, spki: null }
+const spkiOf = (privateKey) => {
+  if (lastSpki.privateKey !== privateKey) lastSpki = { privateKey, spki: createPublicKey(createPrivateKey(privateKey)).export({ type: 'spki', format: 'der' }).toString('base64') }
+  return lastSpki.spki
+}
 
 /**
  * Why this Cloud must not sign license keys with its settings.licenses.signer, or null when it may (or
