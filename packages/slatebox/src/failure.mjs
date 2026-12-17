@@ -39,9 +39,9 @@ const RULES = [
   ['docker_not_running', /Cannot connect to the Docker daemon|Is the docker daemon running|Docker is not running|error during connect/i],
   ['docker_missing', /Docker is not installed|docker is not installed|docker: command not found|docker: not found/i],
   ['port_in_use', /port is already allocated|address already in use|Port \d+( and \d+)? on .* (is|are) taken/i],
-  ['pull_denied', /pull access denied|denied: |unauthorized|403 Forbidden|toomanyrequests|manifest unknown|not found: manifest|repository does not exist/i],
+  ['pull_denied', /pull access denied|denied: |: denied\b|unauthorized|403 Forbidden|toomanyrequests|manifest unknown|not found: manifest|repository does not exist|[\w.-]+\/[\w./-]+:[\w.-]+: not found/i],
   ['pull_timeout', /did not finish downloading in|download timed out/i],
-  ['network', /no such host|dial tcp|i\/o timeout|network is unreachable|connection refused|TLS handshake timeout|temporary failure in name resolution|could not resolve|server misbehaving|Client\.Timeout|unexpected EOF|connection reset by peer|request canceled|cannot reach/i],
+  ['network', /no such host|dial tcp|i\/o timeout|network is unreachable|connection refused|TLS handshake timeout|temporary failure in name resolution|could not resolve|server misbehaving|Client\.Timeout|unexpected EOF|connection reset by peer|request canceled|cannot reach|GOAWAY|50[234] (Service Unavailable|Bad Gateway|Gateway Time-?out)/i],
   ['image_invalid', /does not look like a Slatebox image|could not be loaded|was pulled but cannot be inspected|did not name an image|filesystem layer verification failed|digest mismatch/i],
 ]
 
@@ -70,8 +70,13 @@ export function failureReason(error) {
   return 'unknown'
 }
 
-/** Whether a stopped run gets a reason and a next step: not a usage error, a question, or a cancel. */
-export function explains(error) {
+/**
+ * Whether a stopped run gets a reason and a next step: only an install or upgrade (when the command
+ * is given; status, logs, backup... say what to do in their own message), and not a usage error, a
+ * question, or a cancel.
+ */
+export function explains(error, command) {
+  if (command !== undefined && !['install', 'upgrade'].includes(command)) return false
   if (!(error instanceof InstallError)) return true
   return ![EXIT.USAGE, EXIT.NEEDS_INPUT, EXIT.CANCELLED].includes(error.exitCode)
 }

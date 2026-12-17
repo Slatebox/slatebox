@@ -84,6 +84,8 @@ export function pinImage(wanted, info) {
 // What docker pull says when this machine cannot reach the registry at all, or the link dropped.
 const OFFLINE = /no such host|dial tcp|i\/o timeout|network is unreachable|connection refused|TLS handshake timeout|temporary failure in name resolution|could not resolve|server misbehaving|Client\.Timeout/i
 // What a retry can fix: the link dropped or stalled part way (Docker keeps the layers it finished).
+// What no retry fixes (failure.mjs codes).
+const FINAL = ['pull_denied', 'disk_full', 'arch_unsupported', 'cpu_unsupported']
 const TRANSIENT = new RegExp(`${OFFLINE.source}|unexpected EOF|connection reset by peer|request canceled|http2: server sent GOAWAY|503 Service Unavailable|502 Bad Gateway|504 Gateway`, 'i')
 
 /** How long one docker pull may run: SLATEBOX_PULL_TIMEOUT_MINUTES (1 to 600), else 60 minutes. */
@@ -221,7 +223,8 @@ export async function pullWithProgress(docker, ref, step, { every = 15_000, time
       }
       const why = lastLineOf(pulled.stderr)
       if (pulled.code === 124) return { ...pulled, timedOut: true }
-      if (attempt >= attempts || !TRANSIENT.test(why)) return pulled
+      // Not a refusal, a full disk or the wrong processor, even when the line also names the link.
+      if (attempt >= attempts || !TRANSIENT.test(why) || FINAL.includes(reasonOf(why))) return pulled
       const pause = pauses[Math.min(attempt - 1, pauses.length - 1)] ?? 10_000
       step('image', 'warn', `The download stopped (${why}). Trying again in ${seconds(pause)}s (try ${attempt + 1} of ${attempts}); the layers already downloaded are kept.`)
       await sleep(pause)
