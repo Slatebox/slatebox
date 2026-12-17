@@ -4,6 +4,10 @@
 //
 //   client     registered over RFC 7591 (oauthClients). A confidential client's secret is kept
 //              as its SHA-256 only; routes.mjs hashes what the client sends before comparing.
+//              Registration also answers a registration access token (RFC 7592, kept as its
+//              SHA-256 only): DELETE registration_client_uri with it removes the client while it
+//              has no live connection. An unused client is removed after a while anyway
+//              (client-housekeeping.mjs, settings.oauth.unusedClientDays, 30 days by default).
 //   request    one authorization request waiting for the person (oauthRequests, 10 minutes).
 //   code       one authorization code (oauthCodes, by its hash, 2 minutes, used once).
 //   token      a connection: one row in slateApiTokens, kind 'oauth', like a personal token
@@ -23,8 +27,9 @@
 // Scopes are the personal-token scopes, and actions check them the same way. Only a signed-in
 // account may authorize; a guest (anonymous) account never can.
 /* eslint-disable no-underscore-dangle */
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
+import { ClientHousekeepingError, UNUSED_CLIENT_DAYS, createClientHousekeeping } from './client-housekeeping.mjs'
 
 export const ACCESS_TOKEN_SECONDS = 60 * 60
 export const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60
@@ -156,7 +161,8 @@ const consentError = (code, message) => Object.assign(new Error(message), { code
 // secretHash, refreshSeconds, rotateRefresh } or null when it is off }.
 // offeredScopes: the scopes a token may hold on this server (the registry's neededScopes: no recipes:* or live:*
 // on a server without the enterprise code), read per request; the whole vocabulary when not given.
-export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, now = Date.now, randomBytesImpl = randomBytes }) {
+// unusedClientDays: how long a registered client with no live connection is kept (client-housekeeping.mjs).
+export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTokens, users, origin, errors, firstParty = [], integrations = null, offeredScopes = () => API_TOKEN_SCOPES, onConnect = null, unusedClientDays = UNUSED_CLIENT_DAYS, now = Date.now, randomBytesImpl = randomBytes }) {
   const urls = oauthUrls(origin)
   const random = (bytes) => randomBytesImpl(bytes)
   const seconds = () => Math.floor(now() / 1000)
@@ -231,7 +237,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       }
       const doc = await clients.findOneAsync({ _id: clientId })
       if (!doc) return undefined
-      const { _id, secretHash, createdAt, ...metadata } = doc
+      const { _id, secretHash, registrationTokenHash, createdAt, ...metadata } = doc
       // The SDK compares the secret the client sends (hashed by routes.mjs) with this.
       return { ...metadata, client_id: _id, ...(secretHash && { client_secret: secretHash, client_secret_expires_at: 0 }) }
     },
@@ -254,6 +260,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const name = typeof info.client_name === 'string' && info.client_name.trim() ? info.client_name.trim().slice(0, 80) : 'An MCP app'
       const clientId = info.client_id || random(16).toString('hex')
       if (firstPartyOf(clientId) || reserved(clientId)) throw new InvalidClientMetadataError('That client_id is taken.')
+      // RFC 7592: the token that lets this client remove its own registration (DELETE registration_client_uri).
+      const registrationToken = `sbreg_${random(32).toString('base64url')}`
       const doc = {
         _id: clientId,
         client_name: name,
@@ -269,13 +277,16 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         createdAt: now(),
         // A public client (none) has no secret; the SDK made one for the others.
         ...(method !== 'none' && info.client_secret && { secretHash: hashApiToken(info.client_secret) }),
+        registrationTokenHash: hashApiToken(registrationToken),
       }
       await clients.insertAsync(doc)
-      const { _id, secretHash, createdAt, ...metadata } = doc
+      const { _id, secretHash, registrationTokenHash, createdAt, ...metadata } = doc
       return {
         ...metadata,
         client_id: clientId,
         ...(method !== 'none' && info.client_secret && { client_secret: info.client_secret, client_secret_expires_at: 0 }),
+        registration_access_token: registrationToken,
+        registration_client_uri: `${urls.register}/${encodeURIComponent(clientId)}`,
       }
     },
   }
@@ -716,5 +727,22 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return { redirectTo: back.href }
   }
 
-  return { urls, provider, describeRequest, decide, connectionsMissingAccess, requestUpdate }
+  // ---- registered clients nobody uses (client-housekeeping.mjs) ---------------------------------
+  const housekeeping = createClientHousekeeping({ clients, apiTokens, requests, codes, days: unusedClientDays, reserved: (clientId) => reserved(clientId) || Boolean(firstPartyOf(clientId)), now })
+
+  // RFC 7592 §2.3: a client removes its own registration with the registration access token it was given. An unknown
+  // client and a wrong token get the same answer. Refused while it has a live connection or a sign-in in progress.
+  // Throws ClientHousekeepingError (status, code).
+  async function removeRegistered({ clientId, token }) {
+    const refused = () => new ClientHousekeepingError(401, 'invalid_token', 'The registration access token is not valid for this client.')
+    if (typeof clientId !== 'string' || !clientId || clientId.length > 100 || typeof token !== 'string' || !token || token.length > 200) throw refused()
+    if (reserved(clientId) || firstPartyOf(clientId)) throw refused()
+    const doc = await clients.findOneAsync({ _id: clientId }, { fields: { registrationTokenHash: 1 } })
+    const want = Buffer.from(doc?.registrationTokenHash || '', 'utf8')
+    const have = Buffer.from(hashApiToken(token), 'utf8')
+    if (!doc?.registrationTokenHash || want.length !== have.length || !timingSafeEqual(want, have)) throw refused()
+    return housekeeping.remove(clientId)
+  }
+
+  return { urls, provider, describeRequest, decide, connectionsMissingAccess, requestUpdate, housekeeping, removeRegistered }
 }

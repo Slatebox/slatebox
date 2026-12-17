@@ -51,6 +51,9 @@ const ADMIN_ACTIONS = ['ai.audit.list', 'ai.bindings.list', 'ai.bindings.set', '
   // here too: a read and a write, both a token's too (ai:admin:read, ai:admin).
   'learn.publicCourses.caps.get', 'learn.publicCourses.caps.set',
   'ltiPlatforms.get', 'ltiPlatforms.makeLink', 'ltiPlatforms.remove', 'ltiPlatforms.save',
+  // Restated (registered agent apps, 2026-12-17): the agent apps that registered themselves over OAuth are listed and
+  // removed here too, a person's only.
+  'oauthClients.list', 'oauthClients.remove',
   'oauthIntegrations.get', 'oauthIntegrations.set']
 const READS = { 'ai.audit.list': {}, 'ai.control.effective': { surface: 'chat' }, 'ai.control.get': {}, 'ai.control.health': {} }
 const RESET = { target: 'bindings', reason: 'every part back to the default' }
@@ -60,6 +63,8 @@ const S3_INPUTS = {
   'learn.publicCourses.caps.get': {},
   'learn.publicCourses.caps.set': { caps: { guestBuildsPerDay: 1 } },
   'oauthIntegrations.get': {},
+  'oauthClients.list': {},
+  'oauthClients.remove': { clientId: 'c1' },
   'ltiPlatforms.get': {},
   'ltiPlatforms.makeLink': {},
   'ltiPlatforms.remove': { platformId: 'p1' },
@@ -90,7 +95,7 @@ const S3_INPUTS = {
   'ai.prompts.rollback': { id: 'shape.system', toVersion: 0, reason: 'back' },
 }
 // a person only: a token is refused by the registry before the administrator check
-const PERSON_ONLY = ['ai.control.setGlobal', 'ai.keys.activate', 'ai.keys.add', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.models.remove', 'ai.prompts.publish', 'ai.prompts.rollback', 'ai.providers.archive', 'oauthIntegrations.get', 'oauthIntegrations.set', 'ltiPlatforms.makeLink', 'ltiPlatforms.remove', 'ltiPlatforms.save']
+const PERSON_ONLY = ['ai.control.setGlobal', 'ai.keys.activate', 'ai.keys.add', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.models.remove', 'ai.prompts.publish', 'ai.prompts.rollback', 'ai.providers.archive', 'oauthIntegrations.get', 'oauthIntegrations.set', 'oauthClients.list', 'oauthClients.remove', 'ltiPlatforms.makeLink', 'ltiPlatforms.remove', 'ltiPlatforms.save']
 
 // ---------- in-memory stores ----------
 const get = (doc, path) => path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), doc)

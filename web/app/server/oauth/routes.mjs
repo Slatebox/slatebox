@@ -95,6 +95,26 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
   app.use(OAUTH_PATHS.authorize, authorizationHandler({ provider, ...limit }))
   app.use(OAUTH_PATHS.token, hashClientSecret(express), tokenHandler({ provider, ...limit }))
   app.use(OAUTH_PATHS.revoke, hashClientSecret(express), revocationHandler({ provider, ...limit }))
+  // RFC 7592 §2.3: DELETE registration_client_uri (/oauth/register/<client_id>) with the registration access token
+  // removes the client, while it has no live connection (core.mjs removeRegistered): 204, or 401 / 409 as JSON.
+  if (core.removeRegistered) {
+    app.delete(`${OAUTH_PATHS.register}/:clientId`, async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store')
+      const header = typeof req.headers.authorization === 'string' ? req.headers.authorization : ''
+      const token = /^Bearer\s+(\S+)$/i.exec(header)?.[1] || ''
+      try {
+        await core.removeRegistered({ clientId: req.params.clientId, token })
+        res.status(204).end()
+      } catch (error) {
+        if (!error?.status || !error?.code) {
+          res.status(500).json({ error: 'server_error', error_description: 'The app could not be removed. Try again.' })
+          return
+        }
+        if (error.status === 401) res.setHeader('WWW-Authenticate', 'Bearer error="invalid_token"')
+        res.status(error.status).json({ error: error.code, error_description: error.message })
+      }
+    })
+  }
   // A registered client's secret does not lapse (0): clients do not re-register on their own.
   app.use(OAUTH_PATHS.register, clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0, ...limit }))
 }
