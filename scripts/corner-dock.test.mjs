@@ -206,7 +206,11 @@ test('the dock measures the zoom column as it places itself, and again once the 
 test('the guest save card and its pill never ask for more than the dock gives them', () => {
   const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
   assert.match(nudge, /maxWidth: phone \? 'min\(100%, calc\(100vw - 32px\)\)' : 320, boxShadow: 3/)
-  assert.match(nudge, /width: phone \? 'calc\(100vw - 32px\)' : 320, maxWidth: 'min\(100%, calc\(100vw - 32px\)\)'/)
+  // the wide card; on a phone the compact card (SaveCardPhone, phone-save-card 2026-12-17) asks the same clamp
+  assert.match(nudge, /width: 320, maxWidth: 'min\(100%, calc\(100vw - 32px\)\)'/)
+  assert.match(nudge, /if \(phone\) \{\n\s*return <CornerDockItem order=\{DOCK_ORDER\.guestSave\} growth="guestSave"[^\n]*>\n\s*<SaveCardPhone /)
+  const phoneCard = read('web/app/imports/ui/components/SaveCardPhone.jsx')
+  assert.match(phoneCard, /width: 'calc\(100vw - 32px\)', maxWidth: 'min\(100%, calc\(100vw - 32px\)\)'/)
 })
 
 // posture 2026-12-11, fun P2-7: at 390 two growth cards covered most of the canvas. A phone shows one at a time.
