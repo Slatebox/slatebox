@@ -7,7 +7,7 @@ services:
       APP_PORT: 7070
 
   web:
-    image: ghcr.io/slatebox/slatebox:2.58.1@sha256:aa22087d99a2dce3142b18bef8672820d7fd51529af576b2bf15d49b05489773
+    image: ghcr.io/slatebox/slatebox:2.59.0@sha256:275f6c6d28bf1604d7b02fb4ccd9265bd87fe624f8b16f0a343658c1a3629ffa
     restart: on-failure
     environment:
       SLATEBOX_URL: http://${DEVICE_DOMAIN_NAME}:7070
