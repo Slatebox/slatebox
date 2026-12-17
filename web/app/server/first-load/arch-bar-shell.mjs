@@ -13,7 +13,8 @@
 // join, so the bar stays hidden for them and the app draws theirs as before. Hidden in a frame or an embed too.
 //
 // MIT, runs without Meteor; server/startup.js appends it after the canvas shell.
-import { ARCH_BAR_BOTTOM, ARCH_BAR_BOTTOM_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
+import { ARCH_BAR_LIFT, ARCH_BAR_LIFT_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, archBarBottom, viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
+import { COOKIE_NOTICE_COOKIE, COOKIE_NOTICE_KEY } from '../../imports/api/common/cookie-notice.mjs'
 import { recipeInstallPath } from '../../imports/api/common/login-return.mjs'
 import { CARD, CLOSE_HANG, TAP_HANG, closeTopMargin } from '../../imports/api/common/card-tokens.mjs'
 
@@ -24,9 +25,9 @@ export const ARCH_BAR_RECIPE = 'github-architecture'
 const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
 // The app's bar as MUI draws it (ArchitectureViewerBar.jsx sx, muiThemes.js): a paper box 12 px from the window's
-// sides, ARCH_BAR_BOTTOM_WIDE px from the foot from 600 px up and ARCH_BAR_BOTTOM px on a phone, from the left and clear
-// of the zoom column there (over the canvas's corner row: Made with Slatebox, the presence pill, the zoom control,
-// architecture-public.mjs); its words body2
+// sides, over the canvas's corner row (Made with Slatebox, the presence pill, the zoom control: archBarBottom, with or
+// without a cookie notice under it), and on a phone from the left, clear of the zoom column and compact (one row: the
+// repository's name, Make yours free, the X; architecture-public.mjs); its words body2
 // (14 px, line-height 1.43, semibold); small contained and outlined buttons (13 px, weight 650, rounded 24) and a
 // small close button; 44 px targets on a touch phone (muiThemes.js PHONE_TAP).
 const ID = `#${ARCH_BAR_ID}`
@@ -44,21 +45,29 @@ export const ARCH_BAR_FONT_WAIT_MS = 3000
 // One row, the X inline on its first line (owner 2026-12-17), as the app's BalancedCard bar draws it (card-tokens.mjs):
 // the words and links in a wrapping row, the close button beside it, never on a line of its own.
 const STYLE = '<style>'
-  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:${ARCH_BAR_BOTTOM_WIDE}px;z-index:5;width:max-content;max-width:min(${CARD.barMaxWidth}px,calc(100vw - 24px));box-sizing:border-box;`
+  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:${archBarBottom(ARCH_BAR_LIFT_WIDE)};z-index:5;width:max-content;max-width:min(${CARD.barMaxWidth}px,calc(100vw - 24px));box-sizing:border-box;`
   + `display:flex;align-items:flex-start;gap:${CARD.gap}px;padding:${CARD.barPadY}px ${CARD.barPadX}px;border-radius:${CARD.radius}px;background:#fffef8;color:#213d32;`
   + `border:1px solid ${CARD.borderColor};box-shadow:${CARD.shadow};`
   + 'font:14px/1.43 sb-canvas-title,Manrope,system-ui,sans-serif;text-align:left;text-wrap:pretty}'
-  // a phone: from the corner row's left edge, clear of the zoom column at the right (architecture-public.mjs)
-  + `@media (max-width:599.95px){${ID}{bottom:${ARCH_BAR_BOTTOM}px;left:${ARCH_BAR_PHONE_LEFT}px;transform:none;max-width:calc(100vw - ${ARCH_BAR_PHONE_LEFT + ARCH_BAR_PHONE_RIGHT}px)}}`
   + `${ID}>div{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:${CARD.gap}px;row-gap:6px;min-height:${CARD.barLine}px}`
   + `${ID}[hidden]{display:none}`
+  // waiting for its turn at the foot (the cookie notice first: bottom-popups.mjs), in its place, unseen
+  + `${ID}.sb-wait-turn{visibility:hidden}`
   + `${ID}.sb-font-wait{visibility:hidden}${ID}.sb-font-plain{font-family:system-ui,sans-serif}`
   + `${ID} p{margin:0;font-weight:600}`
   + `${ID} a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:24px;font-size:13px;font-weight:650;line-height:1.75;text-decoration:none}`
   + `${ID} a[data-arch-make]{padding:4px 10px;background:#254b3b;color:#fff}`
   + `${ID} a[data-arch-try]{padding:3px 9px;border:1px solid rgba(37,75,59,.5);color:#254b3b}`
+  + `${ID} [data-arch-short]{display:none}`
   + `${ID} button{flex-shrink:0;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:${CARD.close}px;height:${CARD.close}px;padding:${CLOSE_HANG}px;margin:${closeTopMargin(CARD.barLine)}px -${CLOSE_HANG}px ${closeTopMargin(CARD.barLine)}px 0;border:0;border-radius:50%;background:none;color:rgba(0,0,0,.54);cursor:pointer}`
   + `${ID} svg{width:${CARD.closeGlyph}px;height:${CARD.closeGlyph}px;fill:currentColor}`
+  // a phone: from the corner row's left edge, clear of the zoom column at the right, and compact: one row of the
+  // repository's name (two short lines at most), Make yours free and the X (architecture-public.mjs)
+  + `@media (max-width:599.95px){${ID}{bottom:${archBarBottom(ARCH_BAR_LIFT)};left:${ARCH_BAR_PHONE_LEFT}px;transform:none;max-width:calc(100vw - ${ARCH_BAR_PHONE_LEFT + ARCH_BAR_PHONE_RIGHT}px)}`
+  + `${ID}>div{flex-wrap:nowrap}`
+  + `${ID} p{flex:0 1 auto;min-width:0;font-size:13px;line-height:18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}`
+  + `${ID} a{flex-shrink:0;white-space:nowrap}`
+  + `${ID} [data-arch-tail],${ID} [data-arch-long],${ID} a[data-arch-try]{display:none}${ID} [data-arch-short]{display:inline}}`
   + `@media (pointer: coarse) and (max-width:599.95px){${ID} a{min-height:44px}${ID} button{min-width:44px;min-height:44px;margin:0 -${TAP_HANG}px 0 0}}`
   + `${ID}.sb-dark{background:#23362d;color:#f5f3e9;border-color:rgba(255,255,255,.16)}`
   + `${ID}.sb-dark a[data-arch-make]{background:#f2ce8b;color:#17251f}`
@@ -68,9 +77,12 @@ const STYLE = '<style>'
 
 // Shown before the first paint for whom the app shows these words: top-level, not an embed, nobody signed in in this
 // browser (Meteor's login token). Dark mode as the app keeps it (the shell reads the same key). Unseen until its face
-// has come (ARCH_BAR_FONT above).
+// has come (ARCH_BAR_FONT above). A cookie notice not yet answered (its cookie or its stored copy, as CookieNotice.jsx
+// reads them) goes first (owner 2026-12-17): the bar keeps its place unseen (sb-wait-turn) until the app gives it the
+// foot, once the notice is answered (ArchitectureViewerBar.jsx, bottom-popups.mjs).
 const SCRIPT = `<script>(function(){try{var b=document.getElementById("${ARCH_BAR_ID}");if(!b)return;`
   + 'if(window.self!==window.top||/[?&]isEmbedded=true(&|$)/.test(location.search)||localStorage.getItem("Meteor.loginToken"))return;'
+  + `try{if(!/(?:^|;\\s*)${COOKIE_NOTICE_COOKIE}=true(?:;|$)/.test(document.cookie)&&localStorage.getItem("${COOKIE_NOTICE_KEY}")!=="answered")b.classList.add("sb-wait-turn")}catch(e){}`
   + 'if(localStorage.getItem("mui-mode")==="dark")b.classList.add("sb-dark");b.hidden=false;'
   + `var fs=document.fonts,F="${ARCH_BAR_FONT}";if(!fs||!fs.check||!fs.load||fs.check(F))return;`
   + 'b.classList.add("sb-font-wait");var d=0,go=function(plain){if(d)return;d=1;if(plain)b.classList.add("sb-font-plain");b.classList.remove("sb-font-wait")};'
@@ -89,8 +101,8 @@ export function archBarShellHtml({ shareId, repo } = {}) {
   const words = viewerBarWords({ repo: typeof repo === 'string' ? repo : null, signedOut: true })
   const make = recipeInstallPath(ARCH_BAR_RECIPE)
   return `${STYLE}<div id="${ARCH_BAR_ID}" role="region" aria-label="About this architecture" data-arch-viewer-bar="" data-sb-card="arch-bar" data-sb-card-variant="bar" data-share="${esc(shareId)}" hidden>`
-    + `<div data-sb-card-row=""><p>${esc(words.lead)}</p>`
-    + `<a href="${esc(make)}" data-arch-make="">${esc(words.make)}</a>`
+    + `<div data-sb-card-row=""><p>${esc(words.head)}<span data-arch-tail="">${esc(words.tail)}</span></p>`
+    + `<a href="${esc(make)}" data-arch-make=""><span data-arch-long="">${esc(words.make)}</span><span data-arch-short="">${esc(words.makeShort)}</span></a>`
     + `<a href="/signup" data-arch-try="">${esc(words.try)}</a></div>`
     + `<button type="button" aria-label="Close" data-arch-close="" data-sb-card-close="">${CLOSE}</button></div>${SCRIPT}`
 }

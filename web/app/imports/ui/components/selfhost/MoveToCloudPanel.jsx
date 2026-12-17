@@ -263,9 +263,10 @@ function MoveCard({ status, pay = false }) {
               {flow.others > 0 && (
                 <FormControlLabel control={<Checkbox checked={invite} onChange={(e) => setInvite(e.target.checked)} />} label={`Invite the ${plural(flow.others, 'other member')} to sign in on Cloud now`} />
               )}
-              <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button variant="contained" disabled={busy} onClick={confirm} data-testid="move-confirm" sx={{ bgcolor: INK, '&:hover': { bgcolor: '#2c5444' }, textTransform: 'none', fontWeight: 800 }}>Make it live on Slatebox Cloud</Button>
+              {/* the platform's order (review 2026-12-17): right-aligned, Cancel first, the main action last */}
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 1 }}>
                 <Button disabled={busy} onClick={cancel} sx={{ textTransform: 'none' }}>Cancel</Button>
+                <Button variant="contained" disabled={busy} onClick={confirm} data-testid="move-confirm" sx={{ bgcolor: INK, '&:hover': { bgcolor: '#2c5444' }, textTransform: 'none', fontWeight: 800 }}>Make it live on Slatebox Cloud</Button>
               </Box>
             </Box>
           )}

@@ -7,8 +7,10 @@
 // The server paints the signed-out bar in the page itself (server/first-load/arch-bar-shell.mjs, app-drawn LCP
 // 2026-12-14): this bar takes that one over and draws nothing of its own while it says the right words
 // (imports/api/client/arch-bar-hand-off.mjs), so its words are never a late, larger paint.
-// One row with its X inline (owner 2026-12-17: the X wrapped onto a line of its own), a BalancedCard bar. It takes its
-// turn at the foot of the screen (bottom-popups.mjs: a Pro offer or a guest's save card first, the Made with mark after).
+// One row with its X inline (owner 2026-12-17: the X wrapped onto a line of its own), a BalancedCard bar; on a phone a
+// compact one (the repository's name, Make yours free, the X: about 64 px tall at most), clear of the zoom column. It
+// takes its turn at the foot of the screen (bottom-popups.mjs: the cookie notice first, then a Pro offer or a guest's save
+// card; the Made with mark after).
 // No standing join message: a viewer who never pressed "Request to join" sees no word about joining (owner 2026-12-17:
 // "You are in another team. Leave it first to join this one." showed to a signed-in member who only opened the slate).
 // After a press, a refusal says what it means and what to do next, in plain words (joinRefusalWords).
@@ -16,12 +18,10 @@ import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
-import CloseIcon from '@mui/icons-material/Close'
 import { Link as RouterLink, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
-import { ARCH_BAR_BOTTOM, ARCH_BAR_BOTTOM_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, archBarEditorBottom, joinRefusalWords, viewerBarWords } from '../../api/common/architecture-public.mjs'
+import { ARCH_BAR_LIFT, ARCH_BAR_LIFT_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, archBarBottom, archBarEditorBottom, joinRefusalWords, viewerBarWords } from '../../api/common/architecture-public.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 import BalancedCard from './cards/BalancedCard'
 import { CARD } from '../../api/common/card-tokens.mjs'
@@ -112,10 +112,11 @@ export default function ArchitectureViewerBar({ shareId }) {
   // the foot of the screen's turn (bottom-popups.mjs): wanted while this bar, the server's or the app's, is up
   const up = !closed && (serverHolds || Boolean(view && !view.member))
   const turn = useBottomTurn('archBar', up)
-  // the server's bar waits, unseen, while a popup above it has the foot
+  // the server's bar waits, unseen, while a popup above it has the foot (its script already keeps it unseen behind a
+  // cookie notice not yet answered: arch-bar-shell.mjs)
   useEffect(() => {
     if (!server) return
-    server.style.visibility = turn ? '' : 'hidden'
+    server.classList.toggle('sb-wait-turn', !turn)
   }, [server, turn])
 
   if (serverHolds || !view || closed || view.member || !turn) return null
@@ -123,6 +124,19 @@ export default function ArchitectureViewerBar({ shareId }) {
   const words = viewerBarWords({ repo: view.repo, teamName: view.team?.name, signedOut })
   const make = recipeInstallPath('github-architecture')
   const offerJoin = Boolean(words.join && view.join === 'open' && !note)
+  // on a phone the bar is one compact row (architecture-public.mjs), unless it has more to say: back from signing in
+  // to ask, or what came of a request
+  const asking = Boolean(note || (!signedOut && backToAsk && offerJoin))
+  const PHONE = '@media (max-width:599.95px)'
+  const compact = asking ? {} : {
+    [PHONE]: {
+      '& [data-sb-card-row]': { flexWrap: 'nowrap' },
+      '& [data-arch-lead]': { flex: '0 1 auto', minWidth: 0, fontSize: 13, lineHeight: '18px', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', overflowWrap: 'anywhere' },
+      '& [data-sb-card-row] > a, & [data-sb-card-row] > button': { flexShrink: 0, whiteSpace: 'nowrap' },
+      '& [data-arch-tail], & [data-arch-long], & [data-arch-try], & [data-arch-join]': { display: 'none' },
+      '& [data-arch-short]': { display: 'inline' },
+    },
+  }
   return (
     <BalancedCard variant="bar" kind="arch-bar" role="region" aria-label="About this architecture" data-arch-viewer-bar=""
       onClose={() => setClosed(true)}
@@ -131,14 +145,18 @@ export default function ArchitectureViewerBar({ shareId }) {
         // where the server paints it (arch-bar-shell.mjs): from 600 px up centered over the corner row; on a phone from
         // the row's left edge, clear of the zoom column. Someone signed in (the app's bar alone) above the dock too.
         left: { xs: ARCH_BAR_PHONE_LEFT, sm: '50%' }, transform: { xs: 'none', sm: 'translateX(-50%)' },
-        bottom: signedOut ? { xs: ARCH_BAR_BOTTOM, sm: ARCH_BAR_BOTTOM_WIDE } : { xs: archBarEditorBottom(ARCH_BAR_BOTTOM), sm: archBarEditorBottom(ARCH_BAR_BOTTOM_WIDE) },
+        bottom: signedOut
+          ? { xs: archBarBottom(ARCH_BAR_LIFT), sm: archBarBottom(ARCH_BAR_LIFT_WIDE) }
+          : { xs: archBarEditorBottom(archBarBottom(ARCH_BAR_LIFT)), sm: archBarEditorBottom(archBarBottom(ARCH_BAR_LIFT_WIDE)) },
         maxWidth: { xs: `calc(100vw - ${ARCH_BAR_PHONE_LEFT + ARCH_BAR_PHONE_RIGHT}px)`, sm: `min(${CARD.barMaxWidth}px, calc(100vw - 24px))` },
+        '& [data-arch-short]': { display: 'none' },
+        ...compact,
       }}
-      title={<Typography variant="body2" sx={{ fontWeight: 600 }}>{words.lead}</Typography>}
+      title={<Typography variant="body2" sx={{ fontWeight: 600 }} data-arch-lead="">{words.head}<span data-arch-tail="">{words.tail}</span></Typography>}
       actions={<>
         <Button size="small" variant="contained" disableElevation component={RouterLink}
           to={make} onClick={() => tell('make', shareId)} data-arch-make="">
-          {words.make}
+          <span data-arch-long="">{words.make}</span><span data-arch-short="">{words.makeShort}</span>
         </Button>
         {offerJoin && (
           <Button size="small" variant="outlined" disabled={busy} onClick={() => requestJoin()} data-arch-join="">{words.join}</Button>

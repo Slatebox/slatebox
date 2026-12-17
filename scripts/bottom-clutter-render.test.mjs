@@ -6,7 +6,8 @@
 //   - a signed-in viewer in another team sees no word about joining; after a press, a refusal is plain, with a next step;
 //   - the Pro offer never shows on a page load, nor after a pane closed before a card; it shows right after a cancelled
 //     or refused checkout in this tab;
-//   - at most one bottom popup at a time, in order: Pro offer, architecture bar, Made with mark (bottom-popups.mjs).
+//   - at most one bottom popup at a time, in order: cookie notice, Pro offer, architecture bar, Made with mark
+//     (bottom-popups.mjs); a first visit sees the cookie notice and the bar only once it is answered.
 // Run: node --test scripts/bottom-clutter-render.test.mjs
 import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
@@ -67,6 +68,8 @@ const { default: ArchitectureViewerBar } = await import('../web/app/imports/ui/c
 const { default: ProNudge, proSheetClosed } = await import('../web/app/imports/ui/components/billing/pay/ProNudge.jsx')
 const { default: MadeWithSlatebox, madeWithEnabled } = await import('../web/app/imports/ui/components/MadeWithSlatebox.jsx')
 const { NUDGE_DELAY_MS } = await import('../web/app/imports/ui/components/billing/pay/pay-funnel.mjs')
+const { default: CookieNotice } = await import('../web/app/imports/ui/components/CookieNotice.jsx')
+const { archBarShellHtml } = await import('../web/app/server/first-load/arch-bar-shell.mjs')
 const h = React.createElement
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -97,13 +100,14 @@ const click = async (el) => {
 }
 const VIEW = (join) => ({ repo: 'Slatebox/slatebox', team: { id: 't1', name: 'slatebox' }, join, member: false })
 
-test('the order of the foot of the screen: Pro offer, save card, architecture bar, cookie notice, Made with mark; one at a time', () => {
-  assert.deepEqual([...BOTTOM_POPUPS], ['proOffer', 'saveCard', 'archBar', 'cookie', 'madeWith'])
-  // review 2026-12-17: a first visit saw the cookie notice beside the architecture bar; it waits for the bar, and the
-  // Made with mark waits for it
-  assert.equal(bottomTurn(['cookie', 'archBar']), 'archBar')
+test('the order of the foot of the screen: cookie notice, Pro offer, save card, architecture bar, Made with mark; one at a time', () => {
+  assert.deepEqual([...BOTTOM_POPUPS], ['cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
+  // owner 2026-12-17: a first visit saw the cookie notice beside the architecture bar; the notice shows first and the
+  // bar (and everything else at the foot) waits until it is answered
+  assert.equal(bottomTurn(['cookie', 'archBar']), 'cookie')
   assert.equal(bottomTurn(['madeWith', 'cookie']), 'cookie')
-  assert.equal(mayShow('cookie', ['saveCard']), false)
+  assert.equal(mayShow('cookie', ['saveCard', 'archBar', 'proOffer']), true)
+  assert.equal(mayShow('archBar', ['cookie']), false)
   assert.equal(bottomTurn(['madeWith', 'archBar', 'proOffer']), 'proOffer')
   assert.equal(bottomTurn(['madeWith', 'archBar']), 'archBar')
   assert.equal(bottomTurn(new Set(['madeWith'])), 'madeWith')
@@ -220,4 +224,62 @@ test('at most one bottom popup: the Pro offer, then the bar, then the Made with 
   await click(host.querySelector('[data-arch-viewer-bar] [data-sb-card-close]'))
   assert.deepEqual(up(), ['[data-made-with-chip]'], 'then the mark')
   await done()
+})
+
+// Owner 2026-12-17: the cookie notice shows first for a first-time visitor; the architecture bar (the server's, which
+// the app takes over, and the app's own) waits until it is answered, then the Made with mark waits for the bar.
+test('a first visit: the cookie notice first, the bar once it is answered, then the mark', async () => {
+  calls.length = 0
+  user = null
+  madeWithEnabled.forget()
+  document.cookie = 'CookieConsent=; max-age=0; path=/'
+  localStorage.removeItem('sb-cookie-notice')
+  answers = { 'architecturePublic.view': { repo: 'Slatebox/slatebox', team: null, join: 'sign-in', member: false }, 'architecturePublic.event': true, 'madeWith.status': { enabled: true } }
+  // the server's bar as its script leaves it on a first visit: shown, unseen, waiting for its turn
+  const paint = document.createElement('div')
+  paint.innerHTML = archBarShellHtml({ shareId: '4a3f28d306', repo: 'Slatebox/slatebox' }).replace(/<script>[\s\S]*?<\/script>/, '').replace(/<style>[\s\S]*?<\/style>/, '')
+  const server = paint.querySelector('#sb-arch-bar')
+  server.hidden = false
+  server.classList.add('sb-wait-turn')
+  document.body.appendChild(server)
+  try {
+    const { host, done } = await mount(h(React.Fragment, null,
+      h(CookieNotice, {}),
+      h(MadeWithSlatebox, { surface: 'canvas' }),
+      h(ArchitectureViewerBar, { shareId: '4a3f28d306' })))
+    const notice = host.querySelector('[data-cookie-notice]')
+    assert.ok(notice, 'the cookie notice shows')
+    assert.equal(notice.hasAttribute('data-cookie-waiting'), false, 'and it does not wait')
+    assert.ok(server.classList.contains('sb-wait-turn'), 'the server\'s bar waits, unseen')
+    assert.equal(host.querySelector('[data-made-with-chip]'), null)
+    await click(notice.querySelector('#rcc-confirm-button'))
+    assert.equal(host.querySelector('[data-cookie-notice]'), null, 'answered, gone')
+    assert.equal(server.classList.contains('sb-wait-turn'), false, 'the bar shows once the notice is answered')
+    assert.equal(host.querySelector('[data-made-with-chip]'), null, 'the mark still waits for the bar')
+    await click(server.querySelector('[data-arch-close]'))
+    assert.ok(host.querySelector('[data-made-with-chip]'), 'then the mark')
+    await done()
+  } finally {
+    server.remove()
+    document.cookie = 'CookieConsent=; max-age=0; path=/'
+    localStorage.removeItem('sb-cookie-notice')
+  }
+})
+
+test('a signed-in viewer\'s own bar waits for the cookie notice too', async () => {
+  user = { _id: 'm1', isAnonymous: false, orgId: 'otherTeam' }
+  document.cookie = 'CookieConsent=; max-age=0; path=/'
+  localStorage.removeItem('sb-cookie-notice')
+  answers = { 'architecturePublic.view': VIEW('other-team'), 'architecturePublic.event': true }
+  try {
+    const { host, done } = await mount(h(React.Fragment, null, h(CookieNotice, {}), h(ArchitectureViewerBar, { shareId: '4a3f28d306' })))
+    assert.ok(host.querySelector('[data-cookie-notice]'))
+    assert.equal(host.querySelector('[data-arch-viewer-bar]'), null)
+    await click(host.querySelector('#rcc-confirm-button'))
+    assert.ok(host.querySelector('[data-arch-viewer-bar]'))
+    await done()
+  } finally {
+    document.cookie = 'CookieConsent=; max-age=0; path=/'
+    localStorage.removeItem('sb-cookie-notice')
+  }
 })

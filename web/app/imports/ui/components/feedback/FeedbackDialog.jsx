@@ -164,11 +164,12 @@ export default function FeedbackDialog() {
             )}
             {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
           </DialogContent>
+          {/* the platform's order (review 2026-12-17): right-aligned, Cancel first, the main action last */}
           <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
             <Button onClick={close} disabled={busy}>Cancel</Button>
+            {adminButton && <Button variant="outlined" disabled={!ready || busy} onClick={() => send('admin')} data-feedback-send="admin">{adminButton}</Button>}
             {cloud && <Button variant="contained" disableElevation disabled={!ready || busy} onClick={() => send('slatebox')} data-feedback-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
             {options && !cloud && central && <Button variant={admin ? 'contained' : 'outlined'} disableElevation disabled={!ready || busy} onClick={() => send('slatebox')} data-feedback-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
-            {adminButton && <Button variant="outlined" disabled={!ready || busy} onClick={() => send('admin')} data-feedback-send="admin">{adminButton}</Button>}
           </DialogActions>
         </>
       )}

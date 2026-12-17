@@ -45,7 +45,7 @@ const watch = () => {
   const take = () => {
     const bar = document.getElementById('sb-arch-bar')
     const shown = bar && !bar.hidden && getComputedStyle(bar).visibility === 'visible' && getComputedStyle(bar).display !== 'none'
-    return { at: Math.round(performance.now()), view: box(document.querySelector('#sb-canvas .sb-canvas-view')), canvas: box(document.getElementById('slateCanvas')), header: headerBoxes(), bar: shown ? box(bar) : null }
+    return { at: Math.round(performance.now()), hasBar: Boolean(bar), view: box(document.querySelector('#sb-canvas .sb-canvas-view')), canvas: box(document.getElementById('slateCanvas')), header: headerBoxes(), bar: shown ? box(bar) : null }
   }
   window.__handoff = { shift: 0, shifted: [], before: null, after: null, bars: [] }
   try {
@@ -79,6 +79,10 @@ for (const shareId of SLATES) {
     const shifts = []
     for (let run = 0; run < RUNS; run++) {
       const context = await browser.newContext(PHONE)
+      // every other run as a return visit (the cookie notice answered): the server's viewer bar shows from the first
+      // paint then; on a first visit it waits, unseen, for the notice (owner 2026-12-17, arch-bar-shell.mjs)
+      const answered = run % 2 === 1
+      if (answered) await context.addCookies([{ name: 'CookieConsent', value: 'true', url: ORIGIN }])
       try {
         const page = await context.newPage()
         const cdp = await context.newCDPSession(page)
@@ -106,6 +110,8 @@ for (const shareId of SLATES) {
           }
         }
         if (h.bars.length > 1) say(`viewer bar seen at ${h.bars.length} boxes: ${h.bars.map(String).join(' | ')}`)
+        if (h.before?.hasBar && answered && h.bars.length === 0) say('a return visit saw no viewer bar')
+        if (!answered && h.bars.length > 0) say('a first visit saw the viewer bar beside the cookie notice')
         if (h.shift > CLS_GATE) say(`layout shift ${h.shift.toFixed(4)} > ${CLS_GATE}: ${h.shifted.join('; ')}`)
       } finally {
         await context.close()

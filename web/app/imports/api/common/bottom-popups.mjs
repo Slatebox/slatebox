@@ -7,19 +7,19 @@
 
 /**
  * Highest first:
+ *   cookie    the cookie notice (CookieNotice.jsx): first, for a first-time visitor (owner 2026-12-17: it shows first and
+ *             the architecture bar waits until it is answered). Its words stay as they are. Answered, it is gone for good.
  *   proOffer  the note right after this person's own cancelled or refused Pro checkout (ProNudge.jsx): it answers what
- *             they just did, so nothing else talks over it
+ *             they just did, so nothing below talks over it
  *   saveCard  a guest's growth card in the canvas's corner dock (save your work, keep what you made, make it your own,
  *             worked together, bring a teammate: corner-dock.mjs GROWTH_CARDS)
  *   archBar   the bar on a Living architecture slate anyone with its link opens (ArchitectureViewerBar.jsx), with its
- *             own "Make one for your repo"
- *   cookie    the cookie notice (CookieNotice.jsx): it only says what cookies do, so it waits for the others; while it
- *             waits it keeps its room at the foot (hidden, not gone), so nothing above it moves when it shows (review
- *             2026-12-17: a first visit saw it beside the architecture bar)
+ *             own "Make one for your repo". The server paints it unseen while the cookie notice is unanswered
+ *             (arch-bar-shell.mjs), so a first visit never sees both, not even before the app has started.
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['proOffer', 'saveCard', 'archBar', 'cookie', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
 
 /** The popup whose turn it is among those that want one (any list or Set of names), or null. Unknown names never win. */
 export function bottomTurn(wanting) {
