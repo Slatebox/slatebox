@@ -16,6 +16,9 @@
 //   os, arch          the operating system and processor type of the computer that sent it
 //   installId         a random UUID made where it was sent from, never derived from the computer
 //   outcome, step     install_completed and upgrade_completed: ok or fail, and the failing step's name
+//   reason, docker, disk  a fail only (installer 2026-12-17): why, as one code from REASONS (an
+//                     unknown code is kept as 'other', never refused), the Docker version as major.minor,
+//                     and the free disk as a range (DISKS). Never the error's text.
 //   seats             active only: the people with an account, as a bucket (1, 2-10, 11-50, 51+)
 // Slatebox Cloud adds when it arrived and the country Cloudflare names (CF-IPCountry), if any. The
 // sender's IP address is used in memory to limit requests and is never stored; nor is a host name,
@@ -32,7 +35,10 @@ export const METHODS = Object.freeze(['npx', 'docker', 'compose'])
 export const SEATS = Object.freeze(['1', '2-10', '11-50', '51+'])
 export const OUTCOMES = Object.freeze(['ok', 'fail'])
 export const OSES = Object.freeze(['linux', 'darwin', 'win32', 'freebsd', 'openbsd', 'netbsd', 'sunos', 'aix', 'android', 'other'])
-export const FIELDS = Object.freeze(['event', 'version', 'installerVersion', 'method', 'os', 'arch', 'installId', 'outcome', 'step', 'seats'])
+export const FIELDS = Object.freeze(['event', 'version', 'installerVersion', 'method', 'os', 'arch', 'installId', 'outcome', 'step', 'reason', 'docker', 'disk', 'seats'])
+// Why an install or upgrade failed: the installer's fixed list (packages/slatebox/src/failure.mjs REASONS).
+export const REASONS = Object.freeze(['docker_missing', 'docker_not_running', 'docker_permission', 'pull_timeout', 'pull_denied', 'disk_full', 'arch_unsupported', 'cpu_unsupported', 'network', 'port_in_use', 'image_invalid', 'unknown'])
+export const DISKS = Object.freeze(['0-5', '5-20', '20-100', '100+'])
 // Each address may send this many pings an hour (an install sends two or three).
 export const PINGS_PER_HOUR = 30
 // One 'active' ping per install is counted in this window; a second is answered and dropped.
@@ -43,6 +49,8 @@ const VERSION = /^[0-9A-Za-z.+-]{1,40}$/
 const ARCH = /^[a-z0-9_]{1,16}$/
 const STEP = /^[a-z][a-z0-9-]{0,39}$/
 const COUNTRY = /^[A-Z]{2}$/
+const REASON = /^[a-z][a-z_]{0,31}$/
+const DOCKER = /^\d{1,3}\.\d{1,3}$/
 
 export class PingError extends Error {
   constructor(status, code, message) {
@@ -90,8 +98,22 @@ export function readPing(body) {
       if (typeof body.step !== 'string' || !STEP.test(body.step)) throw bad('step', 'is the name of the step that failed, like pull or health.')
       out.step = body.step
     }
-  } else if (body.outcome !== undefined || body.step !== undefined) {
-    throw bad(body.outcome !== undefined ? 'outcome' : 'step', `is sent only with install_completed or upgrade_completed.`)
+    for (const field of ['reason', 'docker', 'disk']) if (body[field] !== undefined && body.outcome !== 'fail') throw bad(field, 'is sent only with outcome fail.')
+    if (body.reason !== undefined) {
+      if (typeof body.reason !== 'string' || !REASON.test(body.reason)) throw bad('reason', `is a code like ${REASONS.slice(0, 3).join(', ')}.`)
+      // A newer installer's code is counted as other, never refused: the count is never lost.
+      out.reason = REASONS.includes(body.reason) ? body.reason : 'other'
+    }
+    if (body.docker !== undefined) {
+      if (typeof body.docker !== 'string' || !DOCKER.test(body.docker)) throw bad('docker', 'is the Docker version as major.minor, like 29.4.')
+      out.docker = body.docker
+    }
+    if (body.disk !== undefined) {
+      if (!DISKS.includes(body.disk)) throw bad('disk', `is one of ${DISKS.join(', ')} (GB free).`)
+      out.disk = body.disk
+    }
+  } else {
+    for (const field of ['outcome', 'step', 'reason', 'docker', 'disk']) if (body[field] !== undefined) throw bad(field, `is sent only with install_completed or upgrade_completed.`)
   }
   if (body.event === 'active') {
     if (!SEATS.includes(body.seats)) throw bad('seats', `is one of ${SEATS.join(', ')}.`)
@@ -144,8 +166,11 @@ export function createPings({ store, now = Date.now }) {
           store.count({ event: 'upgrade_completed', outcome: 'ok', since }),
           store.count({ event: 'upgrade_completed', outcome: 'fail', since }),
         ])
-        const failedSteps = await store.tally('step', { event: ['install_completed', 'upgrade_completed'], outcome: 'fail', since })
-        return { previewed, started, completed, failed, upgrades, upgradeFailed, failedSteps: sortTally(failedSteps) }
+        const [failedSteps, failedReasons] = await Promise.all([
+          store.tally('step', { event: ['install_completed', 'upgrade_completed'], outcome: 'fail', since }),
+          store.tally('reason', { event: ['install_completed', 'upgrade_completed'], outcome: 'fail', since }),
+        ])
+        return { previewed, started, completed, failed, upgrades, upgradeFailed, failedSteps: sortTally(failedSteps), failedReasons: sortTally(failedReasons) }
       }
       const [day, seven, active, byMethod, byVersion, bySeats, byCountry, byOs] = await Promise.all([
         window(today),

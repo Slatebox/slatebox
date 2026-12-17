@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
 import {
-  ACTIVE_DEDUPE_MS, EVENTS, FIELDS, PING_PATH, PINGS_PER_HOUR, PingError, RETENTION_DAYS, countryOf, createPings, pingQuery, pingRoutes, readPing, seatBucket,
+  ACTIVE_DEDUPE_MS, DISKS, EVENTS, FIELDS, PING_PATH, REASONS, PINGS_PER_HOUR, PingError, RETENTION_DAYS, countryOf, createPings, pingQuery, pingRoutes, readPing, seatBucket,
 } from '../web/app/server/installs/pings-core.mjs'
 import {
   ACTIVE_EVERY_MS, CENTRAL_ORIGIN, RETRY_AFTER_MS, ROW_ID, createHeartbeat, doNotTrack, heartbeatBody, methodOf, originOf, telemetryState, telemetryView,
@@ -64,7 +64,7 @@ function response() {
 }
 
 test('a ping holds exactly these fields; anything else is refused', () => {
-  assert.deepEqual(FIELDS, ['event', 'version', 'installerVersion', 'method', 'os', 'arch', 'installId', 'outcome', 'step', 'seats'])
+  assert.deepEqual(FIELDS, ['event', 'version', 'installerVersion', 'method', 'os', 'arch', 'installId', 'outcome', 'step', 'reason', 'docker', 'disk', 'seats'])
   // install_previewed (adoption metrics 2026-12-11): the plan shown, before anyone approved it
   assert.deepEqual(EVENTS, ['install_previewed', 'install_started', 'install_completed', 'upgrade_completed', 'active'])
   assert.deepEqual(readPing(started({ event: 'install_previewed' })), started({ event: 'install_previewed' }))
@@ -92,6 +92,44 @@ test('a ping holds exactly these fields; anything else is refused', () => {
   assert.throws(() => readPing([]), PingError)
   assert.throws(() => readPing(null), PingError)
   assert.deepEqual(['0', 1, 2, 10, 11, 50, 51, 5000].map(seatBucket), ['1', '1', '2-10', '2-10', '11-50', '11-50', '51+', '51+'])
+})
+
+test('a failure says why: a reason code, the Docker version as major.minor and a disk range; only with a fail', async () => {
+  // The installer's list (packages/slatebox/src/failure.mjs), the same codes in the same order.
+  const installer = await import('../packages/slatebox/src/failure.mjs')
+  assert.deepEqual(REASONS, installer.REASONS)
+  assert.deepEqual(DISKS, installer.DISK_BUCKETS)
+  const fail = (extra = {}) => started({ event: 'install_completed', outcome: 'fail', step: 'image', ...extra })
+  assert.deepEqual(readPing(fail({ reason: 'pull_timeout', docker: '29.4', disk: '5-20' })), fail({ reason: 'pull_timeout', docker: '29.4', disk: '5-20' }))
+  assert.deepEqual(readPing(fail({ event: 'upgrade_completed', reason: 'disk_full' })), fail({ event: 'upgrade_completed', reason: 'disk_full' }))
+  // A code a newer installer sends is counted as other, never refused (the count is never lost).
+  assert.equal(readPing(fail({ reason: 'gremlins' })).reason, 'other')
+  const refused = (body, field) => assert.throws(() => readPing(body), (e) => e instanceof PingError && e.status === 400 && e.message.startsWith(`${field}:`), field)
+  refused(fail({ reason: '/home/ana/.slatebox: no space left' }), 'reason')
+  refused(fail({ reason: 'x'.repeat(40) }), 'reason')
+  refused(fail({ docker: '29.4.0' }), 'docker')
+  refused(fail({ docker: 'ana@box' }), 'docker')
+  refused(fail({ disk: '12 GB' }), 'disk')
+  refused(started({ event: 'install_completed', outcome: 'ok', reason: 'network' }), 'reason')
+  refused(started({ event: 'install_completed', outcome: 'ok', docker: '29.4' }), 'docker')
+  refused(started({ reason: 'network' }), 'reason')
+  refused(started({ disk: '0-5' }), 'disk')
+  refused(active({ docker: '29.4' }), 'docker')
+  // The view: failures by reason next to failures by step; older pings without a reason are not counted there.
+  let now = T0
+  const store = memoryStore()
+  const pings = createPings({ store, now: () => now })
+  now = T0 - 60_000
+  await pings.record(fail({ reason: 'pull_timeout', docker: '29.4', disk: '5-20' }))
+  await pings.record(fail({ installId: ID2, reason: 'pull_timeout' }))
+  await pings.record(fail({ installId: ID2, step: 'health', reason: 'unknown' }))
+  await pings.record(fail({ step: 'preflight' }))
+  now = T0
+  const view = await pings.view()
+  assert.deepEqual(view.week.failedReasons, [{ value: 'pull_timeout', count: 2 }, { value: 'unknown', count: 1 }])
+  assert.deepEqual(view.week.failedSteps, [{ value: 'image', count: 2 }, { value: 'health', count: 1 }, { value: 'preflight', count: 1 }])
+  for (const row of store.rows) for (const key of Object.keys(row)) assert.ok([...FIELDS, 'country', 'at'].includes(key), key)
+  assert.match(read('imports/ui/pages/admin/Installs.jsx'), /Why, 7 days: \$\{steps\(data\.week\.failedReasons/)
 })
 
 test('the country is Cloudflare\'s two letters or nothing', () => {
@@ -133,7 +171,7 @@ test('the view: counts only, today and 7 days, failures by step, running install
   now = T0
   const view = await pings.view()
   assert.equal(view.on, true)
-  assert.deepEqual(view.today, { previewed: 2, started: 1, completed: 1, failed: 0, upgrades: 0, upgradeFailed: 1, failedSteps: [{ value: 'health', count: 1 }] })
+  assert.deepEqual(view.today, { previewed: 2, started: 1, completed: 1, failed: 0, upgrades: 0, upgradeFailed: 1, failedSteps: [{ value: 'health', count: 1 }], failedReasons: [] })
   assert.equal(view.week.previewed, 2, 'plans shown: two looked, one went on')
   assert.equal(view.week.started, 2, 'the one 10 days ago is not in the week')
   assert.equal(view.week.failed, 1)

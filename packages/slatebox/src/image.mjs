@@ -2,6 +2,7 @@
 // install, and what that image accepts.
 import { capabilitiesFromProbe, LEGACY_SETTINGS } from './ai/settings-adapter.mjs'
 import { EXIT, InstallError } from './errors.mjs'
+import { reasonOf } from './failure.mjs'
 
 /**
  * Each release of this package installs one image: the public multi-arch
@@ -80,22 +81,41 @@ export function pinImage(wanted, info) {
   return { ref: wanted, pinned, id, created: info.Created, labels: info.Config?.Labels || {}, architecture: info.Architecture || null }
 }
 
-// What docker pull says when this machine cannot reach the registry at all.
+// What docker pull says when this machine cannot reach the registry at all, or the link dropped.
 const OFFLINE = /no such host|dial tcp|i\/o timeout|network is unreachable|connection refused|TLS handshake timeout|temporary failure in name resolution|could not resolve|server misbehaving|Client\.Timeout/i
+// What a retry can fix: the link dropped or stalled part way (Docker keeps the layers it finished).
+const TRANSIENT = new RegExp(`${OFFLINE.source}|unexpected EOF|connection reset by peer|request canceled|http2: server sent GOAWAY|503 Service Unavailable|502 Bad Gateway|504 Gateway`, 'i')
 
-function unavailable(wanted, why) {
+/** How long one docker pull may run: SLATEBOX_PULL_TIMEOUT_MINUTES (1 to 600), else 60 minutes. */
+export function pullTimeoutMs(env = {}) {
+  const minutes = Number(env.SLATEBOX_PULL_TIMEOUT_MINUTES)
+  return Number.isFinite(minutes) && minutes >= 1 && minutes <= 600 ? Math.round(minutes * 60_000) : 60 * 60_000
+}
+
+function unavailable(wanted, why, { timedOut = false, minutes = 60 } = {}) {
   const registry = hasRegistry(wanted) ? wanted.split('/')[0] : 'Docker Hub'
-  if (OFFLINE.test(why || '')) {
+  const reason = timedOut ? 'pull_timeout' : reasonOf(why)
+  if (reason === 'pull_timeout') {
+    return new InstallError(EXIT.PRECONDITION,
+      `The image ${wanted} did not finish downloading in ${minutes} minutes. Nothing was changed. Run the same command again: the layers already downloaded are kept.`,
+      { image: wanted, reason })
+  }
+  if (reason === 'disk_full') {
+    return new InstallError(EXIT.PRECONDITION,
+      `The image ${wanted} could not be stored: Docker is out of disk space (${why}). Nothing was changed.`,
+      { image: wanted, reason })
+  }
+  if (reason === 'network' || OFFLINE.test(why || '')) {
     return new InstallError(EXIT.PRECONDITION,
       `The image ${wanted} could not be downloaded: this computer cannot reach ${registry} (${why}). Nothing was changed. ` +
       'Check the internet connection (and any proxy or firewall), then run the same command again.' +
       (wanted.startsWith(DEFAULT_REPOSITORY) ? ' To install a local build instead, give --image <name> or --image-archive <file.tar>.' : ''),
-      { image: wanted, offline: true })
+      { image: wanted, offline: true, reason: 'network' })
   }
   return new InstallError(EXIT.PRECONDITION,
     `The image ${wanted} is not available: ${why}\n` +
     (wanted.startsWith(DEFAULT_REPOSITORY) ? 'The public image needs no login: check that this machine can reach ghcr.io (or that the --to version exists), then try again. To install a local build instead, give --image <name> or --image-archive <file.tar>.' : 'Check the name, or log in to its registry with docker login.'),
-    { image: wanted })
+    { image: wanted, ...(reason !== 'unknown' ? { reason } : {}) })
 }
 
 /**
@@ -103,13 +123,14 @@ function unavailable(wanted, why) {
  * what the registry has now. When the registry cannot be reached and a copy is
  * already on the host, that copy is used and the person is told.
  */
-export async function refreshTag(docker, ref, step) {
+export async function refreshTag(docker, ref, step, { env = {} } = {}) {
   if (!isTag(ref)) return
   step('image', 'start', `Fetching ${ref} to see whether it is newer`)
-  const pulled = await docker(['pull', ref], { timeout: 60 * 60_000 })
+  const timeout = pullTimeoutMs(env)
+  const pulled = await docker(['pull', ref], { timeout })
   if (pulled.code === 0) return
   const why = pulled.stderr.trim().split('\n').pop()
-  if (!(await inspectImage(docker, ref))) throw unavailable(ref, why)
+  if (!(await inspectImage(docker, ref))) throw unavailable(ref, why, { timedOut: pulled.code === 124, minutes: Math.round(timeout / 60_000) })
   step('image', 'warn', `${ref} could not be pulled (${why}); using the copy already on the host.`)
 }
 
@@ -130,7 +151,7 @@ export function checkArch(image, hostArch, where) {
  * @param {{ref?: string, archive?: string, loadArchive?: (file: string) => Promise<{code:number,stdout:string,stderr:string}>, step: Function}} options
  * @returns {Promise<{ref: string, pinned: string, id: string, created?: string, labels: object}>}
  */
-export async function resolveImage(docker, { ref, archive, loadArchive, step }) {
+export async function resolveImage(docker, { ref, archive, loadArchive, step, env = {}, pull = {} }) {
   let wanted = ref || DEFAULT_IMAGE
   if (archive) {
     step('image', 'start', `Loading the image from ${archive}`)
@@ -143,27 +164,68 @@ export async function resolveImage(docker, { ref, archive, loadArchive, step }) 
   }
   let info = await inspectImage(docker, wanted)
   if (!info) {
-    const pulled = await pullWithProgress(docker, wanted, step)
-    if (pulled.code !== 0) throw unavailable(wanted, pulled.stderr.trim().split('\n').pop())
+    const timeout = pullTimeoutMs(env)
+    const pulled = await pullWithProgress(docker, wanted, step, { timeout, ...pull })
+    if (pulled.code !== 0) throw unavailable(wanted, lastLineOf(pulled.stderr), { timedOut: pulled.timedOut, minutes: Math.round(timeout / 60_000) })
     info = await inspectImage(docker, wanted)
     if (!info) throw new InstallError(EXIT.PRECONDITION, `The image ${wanted} was pulled but cannot be inspected.`)
   }
   return pinImage(wanted, info)
 }
 
+const lastLineOf = text => String(text || '').trim().split('\n').pop()
+
+/** docker pull's layer lines (without a terminal it prints one per change): how many layers, how many done. */
+export function layerProgress() {
+  const seen = new Set(), done = new Set()
+  let rest = ''
+  return {
+    feed(text) {
+      const lines = (rest + text).split(/\r?\n/)
+      rest = lines.pop()
+      for (const line of lines) {
+        const match = /^([0-9a-f]{12}): (Pulling fs layer|Waiting|Downloading|Verifying Checksum|Download complete|Extracting|Pull complete|Already exists)/.exec(line.trim())
+        if (!match) continue
+        seen.add(match[1])
+        if (match[2] === 'Pull complete' || match[2] === 'Already exists') done.add(match[1])
+      }
+    },
+    get total() { return seen.size },
+    get done() { return done.size },
+  }
+}
+
+const seconds = ms => Math.max(1, Math.round(ms / 1000))
+
 /**
  * docker pull, saying so first and then every so often while it runs (the first pull of the
- * one-container image is about 1 GB), so a long download never looks like a hang.
+ * one-container image is about 1 GB), so a long download never looks like a hang: how many layers
+ * are done, and for how long it has run. A download that drops part way (the link, a registry
+ * hiccup) is tried again after a pause (10 s, then 30 s), at most `attempts` times in all; Docker
+ * keeps the layers it finished, so a retry fetches only the rest. Each try may run `timeout` ms.
+ * → the last docker result, with timedOut when that try ran out of time.
  */
-export async function pullWithProgress(docker, ref, step, { every = 15_000 } = {}) {
+export async function pullWithProgress(docker, ref, step, { every = 15_000, timeout = 60 * 60_000, attempts = 3, pauses = [10_000, 30_000], sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now } = {}) {
   step('image', 'start', `Downloading ${ref} (about 1 GB the first time; later installs and upgrades fetch only what changed)`)
-  const started = Date.now()
-  const timer = setInterval(() => step('image', 'start', `Still downloading the image (${Math.round((Date.now() - started) / 1000)}s so far)`), every)
+  const started = now()
+  const layers = layerProgress()
+  const progress = () => (layers.total ? `${layers.done} of ${layers.total} layers done, ` : '')
+  const timer = setInterval(() => step('image', 'start', `Still downloading the image (${progress()}${seconds(now() - started)}s so far)`), every)
   timer.unref?.()
   try {
-    const pulled = await docker(['pull', ref], { timeout: 60 * 60_000 })
-    if (pulled.code === 0) step('image', 'ok', `Downloaded the image in ${Math.max(1, Math.round((Date.now() - started) / 1000))}s`)
-    return pulled
+    for (let attempt = 1; ; attempt++) {
+      const pulled = await docker(['pull', ref], { timeout, onStdout: text => layers.feed(text) })
+      if (pulled.code === 0) {
+        step('image', 'ok', `Downloaded the image in ${seconds(now() - started)}s`)
+        return pulled
+      }
+      const why = lastLineOf(pulled.stderr)
+      if (pulled.code === 124) return { ...pulled, timedOut: true }
+      if (attempt >= attempts || !TRANSIENT.test(why)) return pulled
+      const pause = pauses[Math.min(attempt - 1, pauses.length - 1)] ?? 10_000
+      step('image', 'warn', `The download stopped (${why}). Trying again in ${seconds(pause)}s (try ${attempt + 1} of ${attempts}); the layers already downloaded are kept.`)
+      await sleep(pause)
+    }
   } finally {
     clearInterval(timer)
   }

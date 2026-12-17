@@ -9,6 +9,9 @@
 //   install_started    after the person approved the plan of an install
 //   install_completed  when it finished: outcome ok, or fail with the failing step's name
 //   upgrade_completed  after slatebox upgrade: outcome ok, or fail with the failing step's name
+// A fail also carries why, as one code from a fixed list (failure.mjs REASONS: docker_missing,
+// pull_timeout, disk_full, ...), the Docker version as major.minor and the free disk as a range
+// (0-5, 5-20, 20-100, 100+ GB). Never the error's text, a path, a host name or an address.
 // each with the Slatebox version, this installer's version, method npx, this computer's operating
 // system and processor type, and a random install id made here (kept in
 // ~/.slatebox/installs/<name>/telemetry.json, never derived from the computer). No email, host
@@ -23,6 +26,7 @@ import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cloudBase } from './cloud.mjs'
 import { DEFAULT_IMAGE, PINNED_TAG, isPinnedImage } from './image.mjs'
+import { DISK_BUCKETS, REASONS, diskBucket, dockerVersionBucket } from './failure.mjs'
 import { installDir } from './record.mjs'
 
 export const PING_PATH = '/api/install-ping'
@@ -126,8 +130,11 @@ export function installIdFor(home, name, preferred = null) {
 
 // ------------------------------------------------------------------ the ping
 
+// A fail's why (failure.mjs): sent only with outcome fail.
+const WHY_FIELDS = ['reason', 'docker', 'disk']
+
 /** The one body sent, and nothing else. */
-export function pingBody({ event, version, installerVersion, installId, platform = process.platform, arch = process.arch, outcome, step }) {
+export function pingBody({ event, version, installerVersion, installId, platform = process.platform, arch = process.arch, outcome, step, reason, docker, disk }) {
   const body = {
     event,
     version: VERSION.test(String(version || '')) ? String(version) : 'custom',
@@ -139,7 +146,15 @@ export function pingBody({ event, version, installerVersion, installId, platform
   }
   if (event === 'install_completed' || event === 'upgrade_completed') {
     body.outcome = outcome === 'ok' ? 'ok' : 'fail'
-    if (body.outcome === 'fail') body.step = stepName(step)
+    if (body.outcome === 'fail') {
+      body.step = stepName(step)
+      // Why, from the fixed list only; the Docker version and free disk only as ranges.
+      if (reason !== undefined && reason !== null) body.reason = REASONS.includes(reason) ? reason : 'unknown'
+      const dockerVersion = dockerVersionBucket(docker)
+      if (dockerVersion) body.docker = dockerVersion
+      if (DISK_BUCKETS.includes(disk)) body.disk = disk
+      else if (typeof disk === 'number') { const bucket = diskBucket(disk); if (bucket) body.disk = bucket }
+    }
   }
   return body
 }
@@ -153,15 +168,22 @@ export function sendPing(ctx, fields) {
   let url
   try { url = `${cloudBase(ctx)}${PING_PATH}` } catch { return Promise.resolve(false) }
   const body = pingBody({ installerVersion: ctx.version, platform: ctx.platform || process.platform, arch: ctx.arch || process.arch, ...fields })
+  const post = payload => (ctx.fetch || globalThis.fetch)(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'user-agent': `slatebox/${ctx.version}` },
+    body: JSON.stringify(payload),
+    redirect: 'error',
+    signal: AbortSignal.timeout(ctx.telemetryTimeout ?? TIMEOUT_MS),
+  })
   const sent = (async () => {
     try {
-      const response = await (ctx.fetch || globalThis.fetch)(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'user-agent': `slatebox/${ctx.version}` },
-        body: JSON.stringify(body),
-        redirect: 'error',
-        signal: AbortSignal.timeout(ctx.telemetryTimeout ?? TIMEOUT_MS),
-      })
+      let response = await post(body)
+      // A Slatebox Cloud that does not take why yet (before 2026-12-17) refuses the fields: the plain fail is sent instead.
+      const why = WHY_FIELDS.filter(field => field in body)
+      if (response.status === 400 && why.length) {
+        const plain = Object.fromEntries(Object.entries(body).filter(([field]) => !why.includes(field)))
+        response = await post(plain)
+      }
       ctx.out?.debug?.(`install count: ${body.event} answered ${response.status}`)
       return response.status >= 200 && response.status < 300
     } catch (error) {

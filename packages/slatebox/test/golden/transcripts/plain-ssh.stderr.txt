@@ -7,3 +7,5 @@ Slatebox installer. Enter accepts the default in brackets; Ctrl-C stops without 
   3) Kubernetes (the current kube context)
   4) Just write the files (compose file or manifests) for GitOps
   Choose 1-4 (Enter for the default): ? Server (user@host or a name from ~/.ssh/config): ✗ Docker is not installed on root@box. Nothing was changed. To let the installer install Docker Engine from get.docker.com, run again with --install-docker.
+  Next: Install Docker and start it (on a server over SSH, --install-docker does it for you), then run the same command again.
+  Help: https://docs.slatebox.com/installation/install-with-docker/#docker_missing
