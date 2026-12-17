@@ -143,8 +143,11 @@ Meteor.startup(async () => {
     OAuthClients.rawCollection().createIndex({ createdAt: 1 }),
   ]).catch((error) => console.error('oauth indexes', error)) // eslint-disable-line no-console
   // Registered clients nobody uses (client-housekeeping.mjs): one server removes them every six hours, a batch at a time.
+  // Each run walks up to 20 batches and the next run carries on from there, so clients in use never stall the walk.
+  let sweepAfter = null
   singleton('oauth.unusedClients', 6 * 60 * 60 * 1000, async () => {
-    const { removed } = await oauth.housekeeping.sweep()
+    const { removed, next } = await oauth.housekeeping.sweep({ pages: 20, after: sweepAfter })
+    sweepAfter = next
     if (removed.length) console.log('[oauth]', JSON.stringify({ kind: 'unusedClients.sweep', removed: removed.length, days: oauth.housekeeping.days, at: new Date().toISOString() })) // eslint-disable-line no-console
   }, { firstAfterMs: 10 * 60 * 1000 })
 })

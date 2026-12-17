@@ -83,8 +83,10 @@ export function memoryMeteorCollection(prefix = "doc") {
     find(selector, options) {
       const rows = docs.filter((doc) => matches(doc, selector));
       if (options?.sort?.createdAt === -1) rows.sort((a, b) => b.createdAt - a.createdAt);
+      if (options?.sort?._id === 1) rows.sort((a, b) => (a._id < b._id ? -1 : a._id > b._id ? 1 : 0));
+      const limited = Number.isInteger(options?.limit) && options.limit > 0 ? rows.slice(0, options.limit) : rows;
       return {
-        fetchAsync: async () => rows.map((doc) => project(doc, options?.fields)),
+        fetchAsync: async () => limited.map((doc) => project(doc, options?.fields)),
         countAsync: async () => rows.length,
       };
     },

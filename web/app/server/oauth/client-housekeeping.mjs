@@ -5,7 +5,8 @@
 //   unused   a registered client with no live connection (a token row, kind 'oauth', not revoked, whose refresh token
 //            has not lapsed) and no sign-in in progress (an authorization request or code still waiting), whose last
 //            use (it registered, or a connection of its own was made or ended) is `days` or more ago.
-//   sweep    removes unused clients, a batch at a time (oauth/meteor.js runs it on one server, every few hours).
+//   sweep    removes unused clients, a batch at a time, walking all of them by client id (oauth/meteor.js runs it on
+//            one server, every few hours, carrying on where the last run stopped).
 //   remove   removes one client that has no live connection and no sign-in in progress, for Admin (oauthClients.remove)
 //            and for the client itself (DELETE /oauth/register/<id> with its registration access token, core.mjs).
 //
@@ -120,11 +121,22 @@ export function createClientHousekeeping({ clients, apiTokens, requests = null, 
       return rowOf(doc, use)
     },
 
-    // Removes the unused clients registered `days` or more ago, at most `limit` a run. Returns { removed: [clientId] }.
-    async sweep({ limit = SWEEP_BATCH } = {}) {
-      const docs = await clients.find({ createdAt: { $lte: now() - keepMs } }, { limit }).fetchAsync()
-      const taken = await eachInTurn(docs.filter((doc) => !reserved(doc._id)), async (doc) => (unused(await usage(doc)) && (await take(doc)) ? doc._id : null))
-      return { removed: taken.filter(Boolean) }
+    // Removes the unused clients registered `days` or more ago. It walks them in client id order, `limit` at a time,
+    // for at most `pages` pages from just after `after`, so clients still in use never hold the walk at the same
+    // first batch. Returns { removed: [clientId], next }: next is where the following run starts (null: the walk got
+    // to the end, start over).
+    async sweep({ limit = SWEEP_BATCH, pages = 1, after = null } = {}) {
+      const removed = []
+      const page = async (from, left) => {
+        const selector = { createdAt: { $lte: now() - keepMs }, ...(from !== null && { _id: { $gt: from } }) }
+        const docs = await clients.find(selector, { sort: { _id: 1 }, limit }).fetchAsync()
+        const taken = await eachInTurn(docs.filter((doc) => !reserved(doc._id)), async (doc) => (unused(await usage(doc)) && (await take(doc)) ? doc._id : null))
+        removed.push(...taken.filter(Boolean))
+        const next = docs.length === limit ? docs[docs.length - 1]._id : null
+        return next !== null && left > 1 ? page(next, left - 1) : next
+      }
+      const next = await page(after, Math.max(1, pages))
+      return { removed, next }
     },
   }
 }
