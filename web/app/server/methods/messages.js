@@ -10,6 +10,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Audit, Comments, Messages, Organizations, Slates } from '../../imports/api/common/models'
 import { audienceLabel, audienceOf, priorityMessageOf, sentRow } from '../../imports/api/common/priority-messages.mjs'
 import { withMembers } from '../teams/memberships.mjs'
+import { mentionRecipients } from './mention-recipients.mjs'
 import { isInstanceAdmin } from '../permissions'
 
 const method = {}
@@ -17,8 +18,9 @@ const method = {}
 const SEND_BATCH = 500
 const SENT_LIST_MAX = 50
 
-// After its author edits a comment, the mention messages are made again from the stored comment:
-// the recipients are the teammates it names, the text is its text.
+// After its author posts or edits a comment, the mention messages are made again from the stored comment:
+// the recipients are the people it names on the author's team or the slate's (mention-recipients.mjs), the
+// text is its text.
 method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function recreateMessagesForComment(opts) {
   check(opts, Match.ObjectIncluding({ commentId: String, text: Match.Maybe(String) }))
   const author = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1, profile: 1, emails: 1 } })
@@ -26,21 +28,25 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
   const comment = await Comments.findOneAsync({ _id: opts.commentId, createdByUserId: author._id })
   if (!comment) return null
   await Messages.removeAsync({ commentId: comment._id })
-  const named = Array.isArray(comment.mentionedTeamMembers) ? comment.mentionedTeamMembers.filter((id) => typeof id === 'string') : []
-  const recipients = author.orgId && named.length
-    ? await Meteor.users.find(withMembers(author.orgId, { _id: { $in: named } }), { fields: { _id: 1 } }).fetchAsync()
-    : []
-  let userName = author.emails?.[0]?.address ? ` ${author.emails[0].address.split('@')[0]}` : ''
-  if (author.profile?.firstName) userName = ` ${author.profile.firstName} ${author.profile.lastName}`
-  const slateName = (await Slates.findOneAsync({ _id: comment.slateId }, { fields: { 'options.name': 1 } }))?.options?.name || 'a slate'
+  const slate = await Slates.findOneAsync({ _id: comment.slateId }, { fields: { 'options.name': 1, orgId: 1, userId: 1 } })
+  const recipients = await mentionRecipients({
+    authorId: author._id,
+    authorOrgId: author.orgId,
+    named: comment.mentionedTeamMembers,
+    slate,
+    membersOf: async (orgId, ids) => (await Meteor.users.find(withMembers(orgId, { _id: { $in: ids } }), { fields: { _id: 1 } }).fetchAsync()).map((u) => u._id),
+  })
+  let userName = author.emails?.[0]?.address?.split('@')[0] || 'Someone'
+  if (author.profile?.firstName) userName = `${author.profile.firstName} ${author.profile.lastName ?? ''}`.trim()
+  const slateName = slate?.options?.name || 'a slate'
   const text = typeof opts.text === 'string' ? opts.text.slice(0, 5000) : comment.text
   const note = `[${slateName}] from ${userName}: ${text}`
   const updates = []
-  for (const u of recipients) {
+  for (const userId of recipients) {
     updates.push(await Messages.insertAsync({
       timestamp: new Date().valueOf(),
       commentId: comment._id,
-      userId: u._id,
+      userId,
       text: note,
       read: false,
       priority: 5,

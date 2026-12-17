@@ -87,7 +87,8 @@ export function startSocialSignIn(provider, { next = '/', phone = false, onError
 Accounts.onLogin(({ type } = {}) => {
   if (!isSocialService(type)) return
   const started = takeSocialStart(storage())
-  Tracker.autorun(async (computation) => {
+  // a synchronous tracker (a tracker reads nothing after an await); the hand-over runs once it has stopped
+  Tracker.autorun((computation) => {
     const user = Meteor.user()
     // wait for the account and its guest flag: it can arrive after the rest of the account (account-kind.mjs),
     // and an account whose flag is not here yet is not a guest either
@@ -95,8 +96,8 @@ Accounts.onLogin(({ type } = {}) => {
     computation.stop()
     if (!isMember(user)) return
     rememberSignedIn(globalThis.localStorage)
-    const text = started?.guestToken ? await handOverGuest(started.guestToken) : null
-    report({ ok: true, service: type, next: started?.next || null, text, severity: 'success' })
+    const handOver = started?.guestToken ? handOverGuest(started.guestToken) : Promise.resolve(null)
+    handOver.then((text) => report({ ok: true, service: type, next: started?.next || null, text, severity: 'success' }))
   })
 })
 
