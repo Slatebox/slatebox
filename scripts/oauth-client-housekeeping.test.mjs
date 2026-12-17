@@ -9,6 +9,8 @@ import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { UNUSED_CLIENT_DAYS, createClientHousekeeping, unusedClientDays } from "../web/app/server/oauth/client-housekeeping.mjs";
 import { memoryMeteorCollection } from "./action-test-stores.mjs";
+import { COLLECTIONS, createControlStore } from "../web/app/server/ai-control/store.mjs";
+import { DEFAULT_REMOVE_REASON } from "../web/app/server/actions/oauth-clients.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const START = 1_800_000_000_000;
@@ -245,4 +247,46 @@ test("clients in use never hold the sweep at its first batch: the walk goes on b
   w.client("f-unused", { ageDays: 300 });
   assert.deepEqual(await w.housekeeping.sweep({ limit: 2, pages: 5 }), { removed: ["f-unused"], next: null });
   assert.deepEqual(w.ids(), ["a-live", "b-live", "c-live"]);
+});
+
+// r33 TEST walk 2026-12-17: Admin › Registered agent apps › Remove answered internal_error after removing the app: AI
+// control's audit store refuses a removal without a reason ("Say why: this change needs a reason."), and the action sent
+// none. Here the real store keeps the record.
+function storeCollection() {
+  const docs = new Map();
+  return {
+    docs,
+    async findOne(query) { const doc = docs.get(query._id); return doc ? structuredClone(doc) : null; },
+    async replaceOne(query, doc) { docs.set(query._id, structuredClone(doc)); return { matchedCount: 1 }; },
+    async deleteOne(query) { return { deletedCount: docs.delete(query._id) ? 1 : 0 }; },
+    async insertOne(doc) { docs.set(doc._id, structuredClone(doc)); return { insertedId: doc._id }; },
+    async findOneAndUpdate(query, update, options = {}) {
+      let doc = docs.get(query._id);
+      if (!doc) {
+        if (!options.upsert) return null;
+        doc = { _id: query._id, ...(update.$setOnInsert || {}) };
+      }
+      for (const [key, by] of Object.entries(update.$inc || {})) doc[key] = (doc[key] || 0) + by;
+      Object.assign(doc, update.$set || {});
+      docs.set(query._id, doc);
+      return structuredClone(doc);
+    },
+  };
+}
+
+test("a removal is kept in the real AI control audit trail, with the person's reason or the default one", async () => {
+  const w = admin();
+  const collections = Object.fromEntries(Object.keys(COLLECTIONS).map((key) => [key, storeCollection()]));
+  let n = 0;
+  const store = createControlStore({ collections, newId: () => `row${++n}` });
+  const registry = createAppRegistry({ deps: { oauthClients: w.housekeeping, aiControlAdmin: async (userId) => userId === "admin", aiControlStore: store } });
+  w.client("walk-1", { ageDays: 2 });
+  w.client("walk-2", { ageDays: 2 });
+  const first = await registry.run(w.person("admin"), "oauthClients.remove", { clientId: "walk-1" });
+  assert.equal(first.status, 200);
+  const second = await registry.run(w.person("admin"), "oauthClients.remove", { clientId: "walk-2", reason: "  a test walk left it  " });
+  assert.equal(second.status, 200);
+  assert.deepEqual(w.ids(), []);
+  const audit = [...collections.audit.docs.values()].filter((row) => row.action === "oauthClients.remove");
+  assert.deepEqual(audit.map((row) => [row.target?.id, row.reason]), [["walk-1", DEFAULT_REMOVE_REASON], ["walk-2", "a test walk left it"]]);
 });
