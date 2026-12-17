@@ -81,17 +81,45 @@ test('the corpus wave links its new items to each other (teachers, agents, retro
   }
 })
 
-test('each infographic has its own uncropped SVG, an editable key and illustrated steps', () => {
+test('each infographic is a unique, layered illustration with editable text across the drawing', () => {
   const seen = new Set()
   for (const entry of LIBRARY_INFOGRAPHICS) {
     const { slate } = infographicShowcaseContent(entry, applyPlanToJSON, { origin: 'https://app.slatebox.com' })
     const notes = slate.nodes.map(n => n.options)
     const illustrations = notes.filter(o => o.sbRole === 'art' && o.artwork?.fit === 'meet' && o.svgContent)
     const diagram = illustrations.filter(o => o.sbPart.slot === 'art')
-    assert.equal(diagram.length, 1, entry.slug)
-    assert.ok(!seen.has(diagram[0].svgContent), entry.slug)
-    seen.add(diagram[0].svgContent)
-    assert.ok(notes.some(o => o.sbPart?.slot === 'key' && o.text), entry.slug)
-    assert.ok(illustrations.filter(o => ['icon', 'dot'].includes(o.sbPart.slot)).length >= 2, entry.slug)
+    const hero = entry.content.sections.find(s => s.kind === 'hero')
+    assert.ok(diagram.length >= 3, entry.slug)
+    assert.equal(diagram.length, hero.data.pieces.length)
+    const drawing = diagram.map(n => n.svgContent).join('')
+    assert.ok(!seen.has(drawing), entry.slug)
+    seen.add(drawing)
+    for (const o of diagram) {
+      assert.doesNotMatch(o.svgContent, /<(text|image|foreignObject|script)\b/i)
+      assert.ok(o.xPos >= 0 && o.xPos + o.width <= 1080 && o.yPos >= 0 && o.yPos + o.height <= 1214, entry.slug)
+      assert.ok(!o.groupId && !o.isLocked)
+    }
+    const labels = notes.filter(o => o.sbPart?.slot === 'key' && o.text)
+    assert.ok(labels.length >= 12 && labels.every(n => !n.groupId && !n.isLocked), entry.slug)
+    assert.equal(labels.length, hero.data.labels.length)
+    assert.ok(notes.length < 50, entry.slug)
+    for (const y of [0, 400, 800]) assert.ok(labels.some(o => o.yPos >= y && o.yPos < y+400), entry.slug)
+    assert.ok(labels.some(o => o.cite), entry.slug)
+  }
+})
+
+test('each gallery copy allows moving a vector and editing a caption without shifting their neighbors', () => {
+  for (const entry of LIBRARY_INFOGRAPHICS) {
+    const { slate } = infographicShowcaseContent(entry, applyPlanToJSON)
+    const nodes = slate.nodes.map(n => n.options)
+    const art = nodes.find(o => o.sbPart?.slot === 'art' && o.width < 1000)
+    const caption = nodes.find(o => o.sbPart?.slot === 'key' && !o.cite)
+    const before = nodes.map(o => [o.id, o.xPos, o.yPos, o.text, o.svgContent])
+    const result = applyPlanToJSON(slate, { message: 'Edit the poster', operations: [
+      { kind: 'update_nodes', target: { ids: [art.id] }, changes: { x: art.xPos + 10 } },
+      { kind: 'update_nodes', target: { ids: [caption.id] }, changes: { text: 'New caption' } },
+    ] }, { requireMatches: true }).slate
+    assert.deepEqual(result.nodes.map(({ options: o }) => [o.id, o.xPos, o.yPos, o.text, o.svgContent]),
+      before.map(([id, x, y, text, svg]) => [id, x + (id === art.id ? 10 : 0), y, id === caption.id ? 'New caption' : text, svg]), entry.slug)
   }
 })

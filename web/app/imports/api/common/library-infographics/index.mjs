@@ -8,6 +8,7 @@
 // so each can be walked there first. Drop a slug from HELD_LIBRARY_INFOGRAPHICS to publish it everywhere.
 //
 // Sources were read 2026-12-06. Topics are ones teams look up: protocols, security frameworks, ways of working.
+import { POSTERS } from './posters.mjs'
 import { PREVIEW_ENVS } from '../learn/library-courses/index.mjs'
 
 const url = (ref, title) => ({ kind: 'url', ref, title })
@@ -655,7 +656,7 @@ export const C4_MODEL = {
       { id: 'numbers', kind: 'stat', heading: 'Keep it small', icon: 'target', data: { items: [
         { label: 'levels of zoom', note: 'context, containers, components, code', value: ref('f-levels') },
       ] } },
-      { id: 'footer', kind: 'footer', data: { note: 'Adapted from c4model.com by Simon Brown, CC BY 4.0. Audience marks are ours.', sources: true, credit: true } },
+      { id: 'footer', kind: 'footer', data: { note: 'Adapted from c4model.com by Simon Brown, CC BY 4.0.', sources: true, credit: true } },
     ],
   },
 }
@@ -846,9 +847,18 @@ export const AGENT_WORKFLOW_PATTERNS = {
  * Every built-in infographic: the first eight newest first, then wave 3 (2026-12-06) and wave 4 (2026-12-08: teachers and
  * agents) appended so the earlier ones keep their place (catalogOrder) and content.
  */
-export const LIBRARY_INFOGRAPHICS = Object.freeze([HOW_MCP_WORKS, SOC2_PATH, INCIDENT_RESPONSE, LLM_EVALS, OKRS_VS_KPIS, SPRINT_ONE_PAGE, DORA_FOUR_KEYS, WCAG_CONTRAST,
+
+// Preserve the reviewed source sheet and alternate readings. The illustration
+// is the planning tool's hero data, using the same layout as any new slate.
+export const SOURCE_INFOGRAPHICS = Object.freeze([HOW_MCP_WORKS, SOC2_PATH, INCIDENT_RESPONSE, LLM_EVALS, OKRS_VS_KPIS, SPRINT_ONE_PAGE, DORA_FOUR_KEYS, WCAG_CONTRAST,
   RAG_VS_FINE_TUNING, TRANSFORMER_READS, PHISHING_KILL_CHAIN, RETRO_FORMATS, C4_MODEL, PROMPT_INJECTION,
   BLOOMS_REVISED, AGENT_WORKFLOW_PATTERNS])
+export const LIBRARY_INFOGRAPHICS = Object.freeze(SOURCE_INFOGRAPHICS.map(entry => {
+  const poster = POSTERS[entry.slug]
+  if (!poster) return entry
+  const sections = entry.content.sections.map(s => s.kind === 'hero' ? { ...s, data: { ...s.data, ...poster } } : s)
+  return { ...entry, look: { ...entry.look, layout: 'stack', frame: 'portrait' }, content: { ...entry.content, sections } }
+}))
 
 /**
  * Held until the owner OKs each on production (the walk first happens on a preview server).

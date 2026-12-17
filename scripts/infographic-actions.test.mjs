@@ -14,7 +14,7 @@ import { infographicPicker } from '../web/app/server/exec/conversation.mjs'
 import { useLookInput } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { relayout as realRelayout } from '../web/app/imports/api/common/infographics/compile.mjs'
-import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
+import { LIBRARY_INFOGRAPHICS, SOURCE_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
 import { infographicShowcaseContent } from '../web/app/server/library/infographic-showcase.mjs'
 import { chunkedApply } from '../web/app/server/infographics/land.mjs'
 
@@ -301,7 +301,7 @@ test('relayout: the page or named sections laid out again from the cited facts, 
 test('relayout on every built-in infographic, through the engine\'s own applier: one suggestion, never past the 50-operation plan', async () => {
   assert.equal(LIBRARY_INFOGRAPHICS.length, 16)
   const largest = []
-  for (const entry of LIBRARY_INFOGRAPHICS) {
+  for (const entry of [...SOURCE_INFOGRAPHICS, ...LIBRARY_INFOGRAPHICS]) {
     const copy = infographicShowcaseContent(entry, applyPlanToJSON).slate
     const expected = realRelayout(copy, {}).operations
     largest.push(expected.length)
@@ -317,7 +317,8 @@ test('relayout on every built-in infographic, through the engine\'s own applier:
       assert.equal(new Set(after.map((n) => n.options.id)).size, after.length, `${entry.slug}: no note twice`)
     }
   }
-  assert.ok(Math.min(...largest) > 50, 'every built-in re-layout is more than one engine plan')
+  assert.ok(Math.min(...largest.slice(0, SOURCE_INFOGRAPHICS.length)) > 50, 'all original large layouts still exercise chunking')
+  assert.ok(Math.max(...largest.slice(SOURCE_INFOGRAPHICS.length)) <= 50, 'the editable posters fit a single plan')
   // a preview shows the whole page, as one plan's answer
   const nist = infographicShowcaseContent(LIBRARY_INFOGRAPHICS.find((e) => e.slug === 'incident-response-life-cycle-nist'), applyPlanToJSON).slate
   const p = world({ slateOptions: nist.options, nodes: structuredClone(nist.nodes), suggestions: true, apply: applyPlanToJSON, relayout: realRelayout })

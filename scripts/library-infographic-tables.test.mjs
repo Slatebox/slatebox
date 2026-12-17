@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
 import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { provenanceRecord } from '../web/app/imports/api/common/infographics/model.mjs'
-import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
+import { LIBRARY_INFOGRAPHICS, SOURCE_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
 import { MARK_WORDS, infographicTables, provenanceContent } from '../web/app/imports/ui/components/library/infographicTablesModel.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -55,7 +55,7 @@ test('every library infographic with a table lists it row by row: a value for ev
 })
 
 test('the words are the slate\'s own: an edited note wins over the content; any other slate has no tables', () => {
-  const entry = withTables[0]
+  const entry = SOURCE_INFOGRAPHICS.find(e => e.slug === withTables[0].slug) // table layout, with real column and row notes
   const slate = slateOf(entry)
   const section = entry.content.sections.find((s) => s.kind === 'comparison')
   const head = slate.nodes.find((n) => n.options.sbPart?.section === section.id && n.options.sbPart.slot === 'column' && n.options.sbPart.index === 0)

@@ -3,7 +3,7 @@
 //
 // Three documents:
 //   CONTENT_SCHEMA  what the planning agent returns (surface `infographic`) and infographics.create
-//                   takes: words and facts only, never coordinates.
+//                   takes: words, facts and optional vector compositions.
 //   RECORD_SCHEMA   what the slate keeps under the `infographic` key: the content, the chosen
 //                   theme, frame and variant, and where each section's notes are.
 //   THEME_SCHEMA    one infographic theme as data (themes.mjs).
@@ -104,11 +104,13 @@ export const KIND_DATA_SCHEMAS = Object.freeze({
   footer: object({ sources: { type: 'boolean' }, note: text(200), credit: { type: 'boolean' } }),
   hero: object({
     /** What the picture shows, in words (also the vector scene search and the image prompt's subject). */
-    concept: text(200),
+    concept: text(500),
     /** A kit scene id (AppB kit), when the vector hero uses one. */
     sceneId: ID,
     /** Compact explanatory drawing. Only the engine's sanitized SVG subset is accepted. */
     svg: text(5000),
+    /** A poster consists of independently bounded vectors and native one-line inscriptions. */
+    paper: COLOR, pieces: list(text(6000), 10, 3), labels: list(text(200), 32, 3),
     /** vector: a kit scene or agent SVG art (artwork note); raster: the optional image hero (P2-6); none. */
     mode: { type: 'string', enum: ['vector', 'raster', 'none'] },
   }, ['concept']),

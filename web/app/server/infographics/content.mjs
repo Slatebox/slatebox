@@ -4,6 +4,7 @@
 // own rules (AppA's checkContent) hold. Text is never rewritten: a key the schema does not know is left out, and a
 // string that is too long is a problem sent back to the agent, never cut.
 // Pure: no Meteor, no model.
+import { labelFacts } from '../../imports/api/common/infographics/model.mjs'
 import { defaultLayoutsFor } from '../../imports/api/common/infographics/compile.mjs'
 import { CONTENT_SCHEMA, KIND_DATA_SCHEMAS } from '../../imports/api/common/infographics/schema.mjs'
 import { CONFIG_DEFAULTS, DEFAULT_VARIANT_THEMES, LAYOUTS, SECTION_KINDS, THEME_IDS, VARIANT_COUNT, EMPHASIS, CONTENT_VERSION } from '../../imports/api/common/infographics/contract.mjs'
@@ -35,7 +36,8 @@ const DATA = strict({
   max: FACT, total: FACT, value: FACT, highlight: { type: 'integer', minimum: 0, maximum: 11 },
   columns: array(strict({ label: str(60), highlight: { type: 'boolean' } }, ['label'])),
   rows: array(strict({ label: str(80), cells: array(strict({ mark: { type: 'string', enum: ['yes', 'partial', 'no', 'text'] }, text: str(60), value: FACT }, ['mark'])) }, ['label', 'cells'])),
-  title: str(90), subtitle: str(160), kicker: str(40), text: str(160), note: str(200), concept: str(200), svg: str(5000),
+  title: str(90), subtitle: str(160), kicker: str(40), text: str(160), note: str(200), concept: str(500), svg: str(5000),
+  paper: str(7), pieces: array(str(6000)), labels: array(str(200)),
   sources: { type: 'boolean' }, credit: { type: 'boolean' },
 })
 const VARIANT_ITEM = strict({ styleId: { type: 'string', enum: [...THEME_IDS] }, layout: { type: 'string', enum: [...LAYOUTS] }, why: str(120) }, ['styleId', 'layout'])
@@ -204,6 +206,7 @@ export function pruneTo(schema, value) {
 export function factRefs(value, path = '') {
   if (!value || typeof value !== 'object') return []
   if (Array.isArray(value)) return value.flatMap((v, i) => factRefs(v, `${path}[${i}]`))
+  if (Array.isArray(value.labels)) return labelFacts(value).map(fact => ({ fact, path: path + '.labels' }))
   if (Object.keys(value).length === 1 && typeof value.fact === 'string') return [{ fact: value.fact, path }]
   return Object.entries(value).flatMap(([k, v]) => factRefs(v, path ? `${path}.${k}` : k))
 }

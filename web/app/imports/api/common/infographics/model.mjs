@@ -108,6 +108,13 @@ const roundingOf = (n) => 0.5 * 10 ** -((String(n).split('.')[1] || '').length)
 /** fact id → fact. */
 export const factMap = (content) => new Map((content?.facts || []).map((fact) => [fact.id, fact]))
 
+// The planning schema stores a caption as one line. Only its payload can
+// refer to a source, never the geometry, colour or SVG that surrounds it.
+export function labelFacts(data) {
+  if (!Array.isArray(data?.labels)) return []
+  return data.labels.flatMap(line => [...String(line).slice(String(line).indexOf('|') + 1).matchAll(/\{([a-zA-Z0-9_-]+)\}/g)].map(m => m[1]))
+}
+
 /** Every fact id a section draws. */
 export function factsOf(section) {
   const out = []
@@ -117,6 +124,7 @@ export function factsOf(section) {
     if (typeof v.fact === 'string' && Object.keys(v).length === 1) out.push(v.fact)
     else Object.values(v).forEach(walk)
   }
+  if (section?.kind === 'hero') out.push(...labelFacts(section.data))
   walk(section?.data)
   return out
 }

@@ -18,6 +18,7 @@ import { BACKDROP_ROLE, CITE_KEY, CONFIG_DEFAULTS, DEFAULT_FRAME, DEFAULT_VARIAN
 import { KINDS } from './components/index.mjs'
 import { FALLBACK_STYLES } from './components/fallback-styles.mjs'
 import { LAYER, accentAt, cardPart, contrast, iconBadge, inkOn, mix, readable, textPart, typeOf, shapePart, pillShape, textStyle } from './components/parts.mjs'
+import { composePlate, illustratedPlan } from './plate.mjs'
 import { calloutChip } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
 import { timelineAcross } from './components/timeline.mjs'
@@ -393,6 +394,15 @@ function compileAt(content, options, titleScale) {
   const used = []
   for (const sec of [...sections.data, ...sections.callouts]) used.push(...factsOf(sec))
   base.usedFacts = [...new Set(used)]
+
+  if (preset === 'portrait' && sections.hero && support.artwork && !problems.length) {
+    const plate = layout === 'stack' && illustratedPlan(sections, base)
+    if (plate) {
+      const composition = composePlate(plate, sections, base, KINDS.footer)
+      const result = assemble({ content, ...composition, styleId, layout, preset, frame, origin, seed, prefix, support, problems: [], options })
+      if (!result.problems.length) return result
+    }
+  }
 
   const M = Math.round((wideFrame ? 64 : 60) * s)
   const more = fixes.some((f) => f.action === 'moreSpace') ? 1.4 : 1
@@ -775,7 +785,7 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
     } else degraded.add('fillGradient')
   }
 
-  all.forEach(({ section, parts, box }, order) => {
+  all.forEach(({ section, parts, box, independent }, order) => {
     const groupId = groupIdFor(prefix, section.id)
     recordSections[section.id] = { groupId, box: { x: shift(box.x, origin.x), y: shift(box.y, origin.y), w: r2(Math.max(1, box.w)), h: r2(Math.max(1, box.h)) } }
     for (const p of parts) {
@@ -785,7 +795,7 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
         continue
       }
       ids.add(id)
-      notes.push({ id, sectionId: section.id, groupId, slot: p.slot, index: p.index ?? 0, role: p.role, layer: p.layer ?? LAYER.mark, order, note: p.note, geom: p.geom, connectTo: p.connectTo })
+      notes.push({ id, sectionId: section.id, groupId: independent ? null : groupId, slot: p.slot, index: p.index ?? 0, role: p.role, layer: p.layer ?? LAYER.mark, order, note: p.note, geom: p.geom, connectTo: p.connectTo })
     }
   })
   // facts each section shows: a note cites the facts whose display its words show
@@ -898,8 +908,8 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
  */
 export function deckOf(all, sections, content) {
   const slides = [{ id: 'page', title: String(content?.title || 'Infographic').slice(0, 120), groupId: null, box: null }]
-  for (const { section } of all) {
-    if (section.kind === 'title' || section.kind === 'footer' || section.kind === 'callout') continue
+  for (const { section, independent } of all) {
+    if (independent || section.kind === 'title' || section.kind === 'footer' || section.kind === 'callout') continue
     const placed = sections[section.id]
     if (!placed || slides.some((s) => s.groupId === placed.groupId)) continue
     slides.push({ id: section.id, title: String(section.heading || section.data?.title || section.kind).slice(0, 120), groupId: placed.groupId, box: placed.box })
@@ -1015,7 +1025,7 @@ export function relayout(slate, options = {}) {
   const adds = compiled.operations.filter((op) => {
     if (op.kind === 'update_slate') return true
     if (!groups) return true
-    if (op.kind === 'add_nodes') return groups.has(op.style?.groupId)
+    if (op.kind === 'add_nodes') return groups.has(op.style?.groupId) || only.has(op.style?.part?.section)
     if (op.kind === 'connect_nodes') return [...groups].some((g) => String(op.from.ids[0]).startsWith(`${g}--`))
     return false
   })

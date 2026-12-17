@@ -444,6 +444,8 @@ fact-check the Miro piece before any public use.
 
 ## 11. Change log
 
+- 2026-12-17. Optional hero.data.paper, pieces and labels define an editable 1080 by 1214 composition above the source area for portrait stack. A piece stores x y width height|local SVG fragment. Labels store x y width size #rrggbb alignment|words, using {fact-id} for a cited display. Each becomes its own movable note. The renderer rejects bad references, unsafe art and collisions, retaining standard layouts as fallbacks.
+
 - 2026-12-16 Added explanatory vector art to the planner and editor, process steps, library
   examples and their covers. Regenerate prompt fixtures with
   `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`.

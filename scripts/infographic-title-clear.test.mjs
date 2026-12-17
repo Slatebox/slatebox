@@ -5,8 +5,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
-import { infographicShowcaseContent } from '../web/app/server/library/infographic-showcase.mjs'
+import { SOURCE_INFOGRAPHICS as LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
+import { compile } from '../web/app/imports/api/common/infographics/compile.mjs'
+
+// Exercise the standard layouts directly. Library posters now have a
+// bespoke integrated composition, but a relayout still needs this gutter.
+function standardLayout(entry) {
+  const compiled = compile(entry.content, { ...entry.look, background: true })
+  let slate = { options: {}, nodes: [] }
+  for (const plan of compiled.plans) slate = applyPlanToJSON(slate, plan, { requireMatches: false, userMessage: 'An infographic slate on its theme background' }).slate
+  return { slate }
+}
 
 const CLEAR = 60 // px on a 1080 page: wider than a line of the subtitle grows when its face lands
 const boxOf = (o) => ({ x: o.xPos, y: o.yPos, r: o.xPos + o.width, b: o.yPos + o.height })
@@ -16,7 +25,7 @@ test('no title-band words run under the hero, on any of the 16 built-ins', () =>
   assert.equal(LIBRARY_INFOGRAPHICS.length, 16)
   let beside = 0
   for (const entry of LIBRARY_INFOGRAPHICS) {
-    const { slate } = infographicShowcaseContent(entry, applyPlanToJSON)
+    const { slate } = standardLayout(entry)
     const notes = slate.nodes.map((n) => n.options)
     const hero = notes.filter((o) => o.sbPart?.section === 'hero').map(boxOf)
     const words = notes.filter((o) => o.sbPart?.section === 'title' && String(o.text || '').trim())
@@ -32,12 +41,12 @@ test('no title-band words run under the hero, on any of the 16 built-ins', () =>
       else assert.ok(picture.r <= w.x, `${entry.slug}: ${o.sbPart.slot} starts at ${w.x}, the hero ends at ${picture.r}`)
     }
   }
-  assert.ok(beside > 0, 'some built-ins put the hero beside the title')
+  assert.ok(beside > 0, 'some standard layouts put the hero beside the title')
 })
 
 test('rag-vs-fine-tuning keeps its whole subtitle, clear of the picture', () => {
   const entry = LIBRARY_INFOGRAPHICS.find((e) => e.slug === 'rag-vs-fine-tuning')
-  const { slate } = infographicShowcaseContent(entry, applyPlanToJSON)
+  const { slate } = standardLayout(entry)
   const sub = slate.nodes.map((n) => n.options).find((o) => o.sbPart?.section === 'title' && o.sbPart.slot === 'subtitle')
   const hero = slate.nodes.map((n) => n.options).find((o) => o.sbPart?.section === 'hero' && o.sbPart.slot === 'panel')
   assert.match(sub.text, /ahead of time\./)

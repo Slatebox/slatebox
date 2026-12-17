@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-16T15:34:22.287Z",
+  "builtAt": "2026-12-17T17:43:25.150Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -493,7 +493,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "3c21dfee6c7a988f4ce63f95542932905937730e3b086000a764274b1bc87d9d",
+      "contentHash": "d2ccae7f8a35aa9bd820d1c1d24a97903d9824a89c374bdf074f2453f6fce31e",
       "updatedAt": "2025-12-31T23:59:55.000Z",
       "url": "https://app.slatebox.com/library/a-sprint-one-page",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-a-sprint-one-page?version=1"
@@ -510,7 +510,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "5a30741f122af12287aeeb0a76d0190dfae6b9bbe60578407a02aadb0622d5b7",
+      "contentHash": "2e6deeaed8c22c78d47a28f3c5f26e3db2725ecac7b7193b4d2be7761c8c47bf",
       "updatedAt": "2025-12-31T23:59:45.000Z",
       "url": "https://app.slatebox.com/library/agent-workflow-patterns",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-agent-workflow-patterns?version=1"
@@ -527,7 +527,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "1c2fb74deae73be4ef0290e927c828f249b88cadb55944ac6fd965e8d8530991",
+      "contentHash": "a8d30d99eea18e22fe6ee1fed3def7f6c8d9f138040caaf42a568b58a9951978",
       "updatedAt": "2025-12-31T23:59:46.000Z",
       "url": "https://app.slatebox.com/library/blooms-taxonomy-revised",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-blooms-taxonomy-revised?version=1"
@@ -544,7 +544,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "de55175e883dc44692a1aa3a738fd6d26bd1d8635b8173adc33adc453d5d64f2",
+      "contentHash": "84a00b0df801ed5cebeac65e3ee85a000e2652148ba0127f66f832d2fd0374a6",
       "updatedAt": "2025-12-31T23:59:48.000Z",
       "url": "https://app.slatebox.com/library/c4-model-for-architecture",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-c4-model-for-architecture?version=1"
@@ -561,7 +561,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "7df4145eab1a3e3702b3ebedb6ec3b74adb1a5d6c6098615f590c4eb32f769af",
+      "contentHash": "68d34bdc3e43a1247c3e10115da4b0d5bb67b3a47c8404c9b24bc256ce0ebffe",
       "updatedAt": "2025-12-31T23:59:54.000Z",
       "url": "https://app.slatebox.com/library/dora-four-keys",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-dora-four-keys?version=1"
@@ -578,7 +578,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "123118a428f0bdae23c7aa3da1d94a80343d66d1a6721d1020ae589e51a9ac11",
+      "contentHash": "342b8e3d560ba0454df7abc6926e79b92834368415c2e5d449918e44dc8b64f9",
       "updatedAt": "2025-12-31T23:59:51.000Z",
       "url": "https://app.slatebox.com/library/how-a-transformer-reads-a-sentence",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-how-a-transformer-reads-a-sentence?version=1"
@@ -595,7 +595,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "f0249a134d270e07a5dbe99dc8a93cb033ae5c0d67a4cf5051da059d13c538be",
+      "contentHash": "0f0a34f954c4f9333812a7778d0cb79422eb98abadc18fbb1648fae638e03d4c",
       "updatedAt": "2026-01-01T00:00:00.000Z",
       "url": "https://app.slatebox.com/library/how-mcp-works",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-how-mcp-works?version=1"
@@ -612,7 +612,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "4a8596db8da659a73858ecb4caa74252c969c6e8cf10fd782e6dcba3a3ada329",
+      "contentHash": "0e848b64bf8820357d66f65834fa8a405d5d28906fe7cb7f3f1df90b51877c1f",
       "updatedAt": "2025-12-31T23:59:58.000Z",
       "url": "https://app.slatebox.com/library/incident-response-life-cycle-nist",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-incident-response-life-cycle-nist?version=1"
@@ -629,7 +629,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "717a54cdcee28bef35d010630c73e7002f962a5edf7a92b5ccf3fd29f3dcf2d9",
+      "contentHash": "fc8fcf89ecd302b42673886645571584dbeb018235b3de19950b76421b0da6b8",
       "updatedAt": "2025-12-31T23:59:56.000Z",
       "url": "https://app.slatebox.com/library/okrs-vs-kpis",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-okrs-vs-kpis?version=1"
@@ -646,7 +646,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "130048d917ada6e6b234b0a672c468f07b0e394d0626702e2ba48d8ba95eeac2",
+      "contentHash": "3a0bf4da6d164f67a85ac13b1f4aafd6d73f49c7dc295df042ecaf49502f0062",
       "updatedAt": "2025-12-31T23:59:50.000Z",
       "url": "https://app.slatebox.com/library/phishing-kill-chain",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-phishing-kill-chain?version=1"
@@ -663,7 +663,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "103a8601b6284ea0e90b98d71405375ae5330a7103619e074c5a06116d99a7c1",
+      "contentHash": "9be7b451434d8d6cb5be6eac143410a4680bcc8c8413ee539e0580ea58a0f65c",
       "updatedAt": "2025-12-31T23:59:47.000Z",
       "url": "https://app.slatebox.com/library/prompt-injection-how-it-works",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-prompt-injection-how-it-works?version=1"
@@ -680,7 +680,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "5799e0a36cc608ee0c072bd0c609ab47ad6413dcf6b5eb48240d1baaba95e475",
+      "contentHash": "30eb6342584a640de13383793d4390daaf8265648a7bd1bba9835b19b02e4702",
       "updatedAt": "2025-12-31T23:59:52.000Z",
       "url": "https://app.slatebox.com/library/rag-vs-fine-tuning",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-rag-vs-fine-tuning?version=1"
@@ -697,7 +697,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "d5e5c030f0cf0c844018dbdf0cf4c6ace5f946a47b281e82794ea125dba5b113",
+      "contentHash": "9b5b832255be14aac2d6b81b3cd1c8855c2af10956ae98a9369ea779fd14bc64",
       "updatedAt": "2025-12-31T23:59:49.000Z",
       "url": "https://app.slatebox.com/library/retro-formats-at-a-glance",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-retro-formats-at-a-glance?version=1"
@@ -714,7 +714,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "8dff268e514595253d05febb7f5ba60a3788ac4596f257a77c39d16fc90c2b89",
+      "contentHash": "55f0a3ca1a4af6ccf00bc5ce0854d0366163ff0f813eaf303fc47b53755c036b",
       "updatedAt": "2025-12-31T23:59:59.000Z",
       "url": "https://app.slatebox.com/library/soc-2-path-in-8-steps",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-soc-2-path-in-8-steps?version=1"
@@ -731,7 +731,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "f8961456e2b00b4b87b92356417cdb564e6edaa11970f9a034830c1d909f630f",
+      "contentHash": "8c7aba786f8293d038c9751b09546a7dcbc1388b571d27726e792017e272a42d",
       "updatedAt": "2025-12-31T23:59:53.000Z",
       "url": "https://app.slatebox.com/library/wcag-color-contrast-at-a-glance",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-wcag-color-contrast-at-a-glance?version=1"
@@ -748,7 +748,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "c80bad045ba6fa952f86af5005390b3d8e5e8107ef680aece938a4b79802ce9e",
+      "contentHash": "02ea095d05d5251ff80636c022d94ee9b3cd4133e451d7654d1d3a0d6c2851da",
       "updatedAt": "2025-12-31T23:59:57.000Z",
       "url": "https://app.slatebox.com/library/what-an-llm-eval-is",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-what-an-llm-eval-is?version=1"

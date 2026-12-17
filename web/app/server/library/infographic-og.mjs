@@ -9,6 +9,7 @@
 // textPath, so the PNG renderer needs no font). A server drawing of the whole page would lose the art and the type
 // (words as outlines in flat colors), so the cover is drawn instead. Kept once per published version.
 import { createHash } from 'node:crypto'
+import { sanitizeArtwork } from 'slateboxjs/operations'
 import { recordView } from '../../imports/api/common/infographics/model.mjs'
 import { autoHero, readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { themeById } from '../../imports/api/common/infographics/themes.mjs'
@@ -62,6 +63,8 @@ export function ogCard(item, slate) {
     kicker: String(content.kicker || 'Infographic').toUpperCase(),
     scene: ogScene(content),
     ...(custom && { custom }),
+    ...(item.origin === 'builtin' && content.sections?.some(s => s.kind === 'hero' && s.data?.pieces) && slate?.nodes?.some(n => n.options?.sbPart?.slot === 'key')
+      ? { plate: slate.nodes.map(n => n.options) } : {}),
     palette: ogPalette(record),
     line: [sources ? plural(sources, 'source') + ' cited' : null, `by ${author}`].filter(Boolean).join(' · '),
   }
@@ -77,6 +80,28 @@ function sceneIn(id, palette, box, art) {
   return painted.replace(/^<svg\b([^>]*)>/, (_m, attrs) => `<svg${attrs.replace(/\s(?:x|y|width|height|preserveAspectRatio)="[^"]*"/g, '')} x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="xMidYMid slice">`)
 }
 
+// Use the published page itself, including its inscriptions. A new
+// deployment must not paint today's illustration on an older pinned item.
+function plateIn(nodes, faces) {
+  if (!nodes) return ''
+  const art = nodes.filter(o => o?.sbPart?.slot === 'art').map(o => {
+    const clean = sanitizeArtwork(o.svgContent || '')
+    if (!clean.ok || ![o.xPos, o.yPos].every(Number.isFinite)) return ''
+    return `<g transform="translate(${o.xPos} ${o.yPos})">${clean.svg.slice(clean.svg.indexOf('>') + 1, -6)}</g>`
+  }).join('')
+  if (!art) return ''
+  const bg = hex(nodes.find(o => o?.sbPart?.slot === 'backdrop')?.backgroundColor, '#fff9eb')
+  const labels = nodes.filter(o => o?.text && o.sbPart?.slot === 'key').map(o => {
+    const fonts = o.fontWeight >= 600 ? faces.strong : faces.text
+    const w = o.width - 14
+    const size = Math.min(o.fontSize, w / measure(fonts, o.text, 1))
+    const space = w - measure(fonts, o.text, size)
+    const x = o.xPos + 7 + (o.textXAlign === 'middle' ? space / 2 : o.textXAlign === 'right' ? space : 0)
+    return textPath(fonts, { text: o.text, x, y: o.yPos + 7 + o.fontSize * 0.89, size, fill: hex(o.foregroundColor, '#12263a') })
+  }).join('')
+  return `<g transform="translate(696 44) scale(.445)"><rect width="1080" height="1214" fill="${bg}"/>${art}${labels}</g>`
+}
+
 /** The cover as an SVG document (1200 by 630). Pure given faces (course-og.mjs loadFaces). */
 export function infographicOgSvg(card, { faces = {} } = {}) {
   const { width: W, height: H, left: LEFT } = INFOGRAPHIC_OG
@@ -90,14 +115,15 @@ export function infographicOgSvg(card, { faces = {} } = {}) {
   const titleTop = 190 + title.size * 0.2
   // Validate again on this output path, including for imported or older records.
   const art = (card.custom && vectorDrawing({ svg: card.custom })) || vectorDrawing({ sceneId: card.scene })
+  const plate = plateIn(card.plate, faces)
   const titleSvg = title.lines.map((line, i) => textPath(faces.display, { text: line, x: LEFT, y: Math.round(titleTop + i * lineHeight), size: title.size, fill: ink, family: 'Georgia, serif', weight: 800 })).join('')
   const lineY = Math.round(titleTop + (title.lines.length - 1) * lineHeight + 64)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
     + `<defs><linearGradient id="ig-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.bg}"/><stop offset="1" stop-color="${p.bg2}"/></linearGradient>`
     + `<linearGradient id="ig-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${p.bg}" stop-opacity="1"/><stop offset="0.46" stop-color="${p.bg}" stop-opacity="1"/><stop offset="0.6" stop-color="${p.bg}" stop-opacity="0"/></linearGradient></defs>`
     + `<rect width="${W}" height="${H}" fill="url(#ig-bg)"/>`
-    + sceneIn(card.scene, p, { x: 500, y: 0, w: 700, h: H }, art)
-    + (art ? '' : `<rect width="${W}" height="${H}" fill="url(#ig-fade)"/>`)
+    + (plate || sceneIn(card.scene, p, { x: 500, y: 0, w: 700, h: H }, art))
+    + (plate || art ? '' : `<rect width="${W}" height="${H}" fill="url(#ig-fade)"/>`)
     + `<rect x="${LEFT}" y="92" width="44" height="6" rx="3" fill="${accent}"/>`
     + textPath(faces.mono, { text: card.kicker, x: LEFT + 60, y: 102, size: 22, fill: accent, tracking: 2.5, family: 'monospace', weight: 700 })
     + titleSvg

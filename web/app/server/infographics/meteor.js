@@ -187,7 +187,7 @@ export function createInfographicsService({ storePicture }) {
      */
     async runEstimate(principal, { sourceChars, config }) {
       const [plan, critique] = await Promise.all([routeOf(principal.userId, 'plan'), routeOf(principal.userId, 'critique')])
-      return runEstimate({ sourceChars, config, prices: { plan: priceOf(plan), critique: priceOf(critique) }, caps: capsFor(config, { plan: plan?.connection, critique: critique?.connection }) })
+      return runEstimate({ sourceChars, config, reasoningEffort: plan?.connection?.reasoningEffort, prices: { plan: priceOf(plan), critique: priceOf(critique) }, caps: capsFor(config, { plan: plan?.connection, critique: critique?.connection }) })
     },
     /**
      * fn's model calls as one metered agent request. estimate (runEstimate's): the meter holds the run's most and lets

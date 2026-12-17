@@ -17,12 +17,12 @@ export const CHARS_PER_TOKEN = 3
 // What each request carries besides the sources or the fact sheet (its instructions, the tool or schema, the
 // envelope), in characters. Measured from the request builders; scripts/infographic-cost.test.mjs fails when a
 // builder outgrows them, so the price never falls behind the prompt.
-export const OVERHEAD_CHARS = Object.freeze({ facts: 4500, plan: 11600, critique: 2800, retry: 1500 })
+export const OVERHEAD_CHARS = Object.freeze({ facts: 4500, plan: 14500, critique: 2800, retry: 1500 })
 // A rendered variant as a vision model reads it (a 1080 x 1350 PNG), in tokens: the most the bound providers count.
 export const IMAGE_TOKENS = 1800
 // The fact sheet as the plan reads it, characters a fact (id, text, display, unit, status, source).
 export const FACT_CHARS = 260
-// What a call usually answers with, in tokens: the bake-off and e2e plans (content 1.5k to 2.8k characters, a fact
+// What a call usually answers with, in tokens: the original planner trials (a fact
 // sheet 1.1k to 2.5k with its quotes) and a short list of fixes. The person reads this as "about".
 export const TYPICAL_OUTPUT = Object.freeze({ facts: 900, plan: 1000, critique: 150 })
 export const TYPICAL_FACTS = 12
@@ -56,7 +56,10 @@ export function capsFor(config = CONFIG_DEFAULTS, connections = {}) {
  * sourceChars: the brief, text, pages and notes it reads (capped as facts.mjs caps them).
  * → [{ step, which: 'plan' | 'critique', retry, inputTokens, outputTokens, typicalInput, typicalOutput }]
  */
-export function runCalls({ sourceChars = 0, config = CONFIG_DEFAULTS, caps = null } = {}) {
+export function runCalls({ sourceChars = 0, config = CONFIG_DEFAULTS, caps = null, reasoningEffort } = {}) {
+  // Measured Astra poster responses were 2,036 to 2,775 tokens. The upper
+  // bound for both calls stays the same regardless of the configured model.
+  const typicalPlan = reasoningEffort && reasoningEffort !== 'none' ? 2600 : TYPICAL_OUTPUT.plan
   const c = { ...CONFIG_DEFAULTS, ...config }
   const cap = caps || capsFor(c)
   const sources = Math.min(Math.max(0, sourceChars), FACT_LIMITS.totalChars + FACT_LIMITS.briefChars)
@@ -68,7 +71,7 @@ export function runCalls({ sourceChars = 0, config = CONFIG_DEFAULTS, caps = nul
   const calls = [
     { step: 'facts', which: 'plan', retry: false, inputTokens: factsIn, outputTokens: cap.facts, typicalInput: factsIn, typicalOutput: Math.min(cap.facts, TYPICAL_OUTPUT.facts) },
     { step: 'facts retry', which: 'plan', retry: true, inputTokens: retry(factsIn, cap.facts), outputTokens: cap.facts },
-    { step: 'plan', which: 'plan', retry: false, inputTokens: planIn(c.maxFacts), outputTokens: cap.plan, typicalInput: planIn(Math.min(c.maxFacts, TYPICAL_FACTS)), typicalOutput: Math.min(cap.plan, TYPICAL_OUTPUT.plan) },
+    { step: 'plan', which: 'plan', retry: false, inputTokens: planIn(c.maxFacts), outputTokens: cap.plan, typicalInput: planIn(Math.min(c.maxFacts, TYPICAL_FACTS)), typicalOutput: Math.min(cap.plan, typicalPlan) },
     { step: 'plan repair', which: 'plan', retry: true, inputTokens: retry(planIn(c.maxFacts), cap.plan), outputTokens: cap.plan },
   ]
   if (c.critiqueRounds > 0) {
@@ -85,8 +88,8 @@ const callMicros = (price, input, output) => Math.ceil(input * price.inPerMillio
  * ceiling), typicalMicros (no retries, usual answers: what the person reads as "about"), perCallMicros (the dearest
  * one call: the estimate an unanswered attempt is absorbed at), calls }
  */
-export function runEstimate({ sourceChars = 0, config = CONFIG_DEFAULTS, prices, caps = null } = {}) {
-  const calls = runCalls({ sourceChars, config, caps })
+export function runEstimate({ sourceChars = 0, config = CONFIG_DEFAULTS, prices, caps = null, reasoningEffort } = {}) {
+  const calls = runCalls({ sourceChars, config, caps, reasoningEffort })
   const priceOf = (call) => (call.which === 'critique' && prices?.critique) || prices?.plan
   if (!priceOf(calls[0])) throw new Error('infographics: a run is priced at its models: give prices.plan')
   let most = 0

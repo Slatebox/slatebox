@@ -12,7 +12,9 @@
 //
 // Pure apart from what deps brings: the tests drive it with injected models (no live provider).
 import { CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api/common/infographics/contract.mjs'
-import { recordFromView } from '../../imports/api/common/infographics/model.mjs'
+import { sectionsOf } from '../../imports/api/common/infographics/compile.mjs'
+import { illustratedPlan } from '../../imports/api/common/infographics/plate.mjs'
+import { factMap, recordFromView } from '../../imports/api/common/infographics/model.mjs'
 import { promptRef } from '../ai-control/prompts/index.mjs'
 import { abortOf, cutOff, toolArgs } from './answer.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
@@ -90,7 +92,8 @@ export function planAdvice(content, { topic = '', facts = [] } = {}) {
   // a comparison cell that only repeats a header says nothing (edges B26: phase names in every cell on thin input)
   const echoes = headerCells(content)
   if (echoes.length) advice.push(`${echoes.length} comparison ${echoes.length === 1 ? 'cell only repeats' : 'cells only repeat'} a row or column name (${echoes.slice(0, 3).map((c) => `${c.row} / ${c.column}: "${c.text}"`).join(', ')}): put in each cell what its fact says about that column for that row, or leave the row out.`)
-  if (data.length < 2 && (facts || []).length >= 4) advice.push('The page shows one data section: show two or three, each a different kind that fits its facts (stat, bar, timeline, comparison, process ...), so the page is full.')
+  if (!sections.some(s => s?.data?.pieces) && data.length < 2 && (facts || []).length >= 4)
+    advice.push('The page shows one data section. Connect the relevant facts in a continuous illustration with hero.data.pieces, or add a complementary chart if the facts need a scale.')
   return advice
 }
 
@@ -121,6 +124,16 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
   if (!content.sections.some((s) => DATA_KINDS.includes(s?.kind))) problems.unshift(`The plan has no section that shows the facts: add at least one of ${DATA_KINDS.join(', ')}.`)
   // advice reads the plan as the agent sent it: what code left out (an unsourced claim) is not asked for again
   const advice = planAdvice(raw, { topic, facts })
+  if (!problems.length && content.sections.some(s => s.kind === 'hero' && s.data?.pieces)) {
+    if (!illustratedPlan(sectionsOf(content), { facts: factMap(content) })) {
+      advice.push('Return both pieces and labels in the hero. Check local SVG bounds, hex colors, non-overlapping short labels and fact ids. Omit the artwork if it cannot fit.')
+    } else {
+      // Keep the drawing first even when the model lists a chart variant first.
+      const at = content.variants.findIndex(v => v.layout === 'stack')
+      if (at > 0) content.variants.unshift(...content.variants.splice(at, 1))
+      if (at < 0) content.variants[0] = { ...content.variants[0], layout: 'stack' }
+    }
+  }
   return { content, problems, fixed, advice }
 }
 
