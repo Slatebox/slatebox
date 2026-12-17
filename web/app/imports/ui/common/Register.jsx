@@ -207,6 +207,9 @@ export default function Register({ user = null }) {
       if (identify?.verificationEmailSent === false) setMailAvailable(false)
       return identify
     } catch (err) {
+      // the passkey's claim saves the account before the confirmation email too (server/passkeys/core.mjs)
+      const saved = savedWithoutEmail(err)
+      if (saved) return saved
       const text = browserErrorText(err)
       if (text) showError({ reason: text })
       return false
@@ -241,10 +244,12 @@ export default function Register({ user = null }) {
     setIsSubmitting(true)
     const identified = await identifyUser()
     if (identified) {
+      let text = identified === true ? `Verification email sent to ${formVals.email.value.trim()}` : 'Email verification requires a mail server on this instance.'
+      if (identified?.deliveryFailed) text = identified.text
       setGlobalMessage({
         visible: true,
-        text: identified === true ? `Verification email sent to ${formVals.email.value.trim()}` : 'Email verification requires a mail server on this instance.',
-        severity: 'info',
+        text,
+        severity: identified?.deliveryFailed ? 'warning' : 'info',
         autoHide: 60000,
       })
     }
