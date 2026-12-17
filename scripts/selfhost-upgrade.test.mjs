@@ -4,7 +4,7 @@
 //   invitation not yet accepted or a student; counted here, never taken from the browser;
 // - the license: kept only when it checks out offline as this server's bought on-prem key (host,
 //   signature, kind, id); a bad key changes nothing; renewals and seat changes arrive through refresh
-//   and syncSeats;
+//   and syncPeople;
 // - payment first: a move is refused (payment_required) until Slatebox Cloud says it is paid; an open,
 //   declined or canceled payment moves nothing; a Cloud team that already has Business moves at once;
 // - the words: short, plain, US spelling, "agent" not "AI", and no figure of our own.
@@ -104,17 +104,17 @@ test('confirm: only Cloud\'s paid counts; a paid upgrade turns the plan on', asy
   await assert.rejects(w.service.confirm('alice', { kind: 'server', sessionId: 'pi_123' }), (e) => e.code === 'invalid_request')
 })
 
-test('renewals and seat changes: refresh keeps a newer key, syncSeats tells Cloud the new count', async () => {
+test('renewals and seat changes: refresh keeps a newer key, syncPeople tells Cloud the new count', async () => {
   const first = await key()
   const renewed = await key({ expiresAt: '2027-02-15' })
   const w = world({ seats: 9, answers: { [CONNECT_PATHS.upgradeLicense]: { license: { key: renewed } }, [CONNECT_PATHS.upgradeSeats]: async (body) => ({ license: { key: await key({ seats: body.seats }) } }) } })
   await w.service.activate(first)
   assert.equal((await w.service.refresh()).expiresAt, '2027-02-15')
-  const changed = await w.service.syncSeats()
+  const changed = await w.service.syncPeople()
   assert.deepEqual(changed, { changed: true, from: 7, to: 9 })
   assert.deepEqual(w.sent.find((s) => s[1] === CONNECT_PATHS.upgradeSeats), ['POST', CONNECT_PATHS.upgradeSeats, { seats: 9 }])
   assert.equal((await w.service.plan()).seats, 9)
-  assert.deepEqual(await w.service.syncSeats(), { changed: false }, 'nothing to change')
+  assert.deepEqual(await w.service.syncPeople(), { changed: false }, 'nothing to change')
 })
 
 test('payment first: no move starts until Cloud says it is paid; a declined or canceled payment moves nothing', async () => {

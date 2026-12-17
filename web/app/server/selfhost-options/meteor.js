@@ -227,7 +227,7 @@ Meteor.startup(async () => {
     singleton('selfhostUpgrade.refresh', 24 * 60 * 60_000, async () => {
       const service = upgradeNow()
       if (!(await service.plan())) return
-      await service.syncSeats().catch((error) => console.error('[selfhost-upgrade] seats', error?.code || error?.message))
+      await service.syncPeople().catch((error) => console.error('[selfhost-upgrade] seats', error?.code || error?.message))
       await service.refresh().catch((error) => console.error('[selfhost-upgrade] refresh', error?.code || error?.message))
     })
   }

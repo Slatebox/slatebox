@@ -136,11 +136,7 @@ Meteor.startup(async () => {
     SlateApiTokens.rawCollection().createIndex({ refreshHash: 1 }, { unique: true, partialFilterExpression: { refreshHash: { $type: 'string' } } }),
     SlateApiTokens.rawCollection().createIndex({ refreshHashPrev: 1 }, { partialFilterExpression: { refreshHashPrev: { $type: 'string' } } }),
     SlateApiTokens.rawCollection().createIndex({ codeHash: 1 }, { partialFilterExpression: { codeHash: { $type: 'string' } } }),
-    // the clean-up below asks for each registered client's connections and waiting sign-ins
-    SlateApiTokens.rawCollection().createIndex({ clientId: 1, kind: 1 }, { partialFilterExpression: { clientId: { $type: 'string' } } }),
-    OAuthRequests.rawCollection().createIndex({ clientId: 1 }),
-    OAuthCodes.rawCollection().createIndex({ clientId: 1 }),
-    OAuthClients.rawCollection().createIndex({ createdAt: 1 }),
+    // the registered-client clean-up's indexes are declared in server/indexes/slate-api.mjs
   ]).catch((error) => console.error('oauth indexes', error)) // eslint-disable-line no-console
   // Registered clients nobody uses (client-housekeeping.mjs): one server removes them every six hours, a batch at a time.
   // Each run walks up to 20 batches and the next run carries on from there, so clients in use never stall the walk.

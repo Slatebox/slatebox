@@ -43,19 +43,46 @@ test('no plan code remains in the app', () => {
   assert.deepEqual(hits, [])
 })
 
-// No exceptions: since 2026-11-26 integrations are free everywhere, so a self-hosted install's
-// header says "Move to Cloud" (the move, nothing to unlock) and Admin tools has no "Upgrade on prem".
-// Nothing asks anyone to upgrade.
+// Since 2026-11-26 integrations are free everywhere, so a self-hosted install's header says "Move to Cloud"
+// (the move, nothing to unlock) and Admin tools has no "Upgrade on prem". Nothing asks anyone to upgrade, with one
+// exception, the owner's (2026-12-16, the self-host one-click upgrade): a self-hosted server's options sheet makes ONE
+// offer, "Upgrade this server" (paid through Slatebox Cloud, which issues an on-prem license), and "Move your team"
+// takes payment first. Only that feature's own modules below may say upgrade; an import of one of them is a module
+// name, and the Cloud Connect routes the sheet calls are addresses, not words anyone reads. Everything else, Slatebox
+// Cloud's own pages included, is still scanned.
 const ownerAllowed = {}
+const selfhostUpgradeModules = [
+  'imports/api/common/selfhost-upgrade.mjs',
+  'imports/api/common/selfhost-reasons.mjs',
+  'imports/ui/components/selfhost/UpgradeCheckout.jsx',
+  'imports/ui/components/selfhost/ReasonsSheet.jsx',
+  'server/licenses/server-upgrade.mjs',
+  'server/selfhost-options/upgrade.mjs',
+  'server/selfhost-options/meteor.js',
+]
+const selfhostUpgradeImport = /^(\.{1,2}\/)+[\w/-]*\b(selfhost-upgrade|server-upgrade|upgrade)\.mjs$/
+const selfhostUpgradeRoutes = { 'imports/api/common/connect-protocol.mjs': /^\/upgrade\/[a-z]+$/ }
+
+test('the self-host upgrade exception names modules that exist, all on the self-host upgrade path', () => {
+  for (const file of selfhostUpgradeModules) {
+    assert.ok(files.includes(file), `${file} is gone: take it out of selfhostUpgradeModules`)
+    assert.match(file, /selfhost|server-upgrade/, `${file} is not a self-host upgrade module`)
+  }
+  assert.equal(selfhostUpgradeImport.test('../../imports/api/common/selfhost-upgrade.mjs'), true)
+  assert.equal(selfhostUpgradeImport.test('Upgrade this server'), false)
+  assert.equal(selfhostUpgradeRoutes['imports/api/common/connect-protocol.mjs'].test('Upgrade now'), false)
+})
 
 test('no user-facing string asks anyone to upgrade or unlock a feature', () => {
   const hits = []
   const strings = /(['"`])((?:\\.|(?!\1).)*)\1|>([^<>{}]+)</g
   for (const file of files) {
+    if (selfhostUpgradeModules.includes(file)) continue
     const source = read(file)
     for (const m of source.matchAll(strings)) {
       const text = m[2] ?? m[3] ?? ''
       if ((ownerAllowed[file] || []).includes(text.trim())) continue
+      if (selfhostUpgradeImport.test(text) || selfhostUpgradeRoutes[file]?.test(text)) continue
       // Node's HTTP 'upgrade' event (a WebSocket handshake, server/voice/relay.mjs) is a protocol name nobody reads, not an upsell.
       if (text === 'upgrade' && source.slice(Math.max(0, m.index - 12), m.index).match(/\.(on|off|once)\(\s*$/)) continue
       // The command that moves a self-hosted install to a new version (`slatebox upgrade`) is its name, not an upsell.

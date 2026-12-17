@@ -222,7 +222,7 @@ export function moveSeatFloor(sub, now = Date.now()) {
 
 /**
  * Whether a subscription is Business: its metadata says so, or one of its prices is a configured
- * Business price. A self-hosted server's own upgrade (metadata product 'onprem', sold at the same
+ * Business price. The one-click upgrade of a self-hosted server (metadata product 'onprem', sold at the same
  * prices) is never Business: it is an on-prem license (licenses/server-upgrade.mjs).
  */
 export function isBusinessSubscription(sub, priceIds = {}) {

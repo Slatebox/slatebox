@@ -43,8 +43,8 @@ const issuerNow = () => {
   return issuer
 }
 
-// A self-hosted server's one-click upgrade (server-upgrade.mjs), sold through Slatebox Cloud Connect's
-// signed routes (enterprise/server/connect-hub/routes.mjs): on Cloud, with the signing key and a Stripe
+// The one-click upgrade of a self-hosted server (server-upgrade.mjs), sold through the signed routes of
+// Slatebox Cloud Connect (enterprise/server/connect-hub/routes.mjs): on Cloud, with the signing key and a Stripe
 // secret key. The browser on the server gets Cloud's publishable key (public by design) with each session.
 const upgradeGate = () => gate() && Boolean(Meteor.settings.stripePrivateKey)
 let upgrade = null

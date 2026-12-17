@@ -169,7 +169,7 @@ export default function UpgradeCheckout({ kind, paired, seats, onPaid, onCancel 
 
   const before = (
     <Box sx={{ display: 'grid', gap: 1.25, mb: 1.5 }}>
-      <Typography variant="body2" data-testid="upgrade-seats" data-seats={count}>
+      <Typography variant="body2" data-testid="upgrade-people" data-seats={count}>
         <b>{kind === 'server' ? UPGRADE_WORDS.seats(count) : UPGRADE_WORDS.moveSeats(count)}</b>
       </Typography>
       <ToggleButtonGroup exclusive size="small" value={interval} onChange={pickInterval} aria-label="Billing" data-testid="upgrade-interval">

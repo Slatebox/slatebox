@@ -8,4 +8,10 @@ export default [
   // run receipts expire 90 days after they are saved (runExpiry)
   ['slateOperationRuns', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
   ['slateOperationRuns', { tokenId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }],
+  // the registered-client clean-up (server/oauth/client-housekeeping.mjs) asks for each registered client's
+  // connections and waiting sign-ins, and walks the clients by age
+  ['slateApiTokens', { clientId: 1, kind: 1 }, { partialFilterExpression: { clientId: { $type: 'string' } } }],
+  ['oauthRequests', { clientId: 1 }],
+  ['oauthCodes', { clientId: 1 }],
+  ['oauthClients', { createdAt: 1 }],
 ]

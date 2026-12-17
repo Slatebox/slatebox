@@ -59,7 +59,7 @@ test('cancel: the one button comes back; nothing charged', async ({ browser }) =
   await page.getByTestId('header-move-to-cloud').click()
   await sheet(page).getByTestId('upgrade-server').click()
   await expect(sheet(page).getByTestId('upgrade-checkout')).toBeVisible({ timeout: 60000 })
-  await expect(sheet(page).getByTestId('upgrade-seats')).toHaveAttribute('data-seats', /^\d+$/)
+  await expect(sheet(page).getByTestId('upgrade-people')).toHaveAttribute('data-seats', /^\d+$/)
   await sheet(page).getByTestId('upgrade-cancel').click()
   await expect(sheet(page).getByTestId('upgrade-server')).toBeVisible()
   await context.close()

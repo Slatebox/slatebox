@@ -8,7 +8,7 @@
 //   server  the answer carries an on-prem license (kind 'on-prem', bought: id onprem_*, seats, term,
 //           bound to this server's host), checked here with the same offline verifier as any key
 //           (enterprise-license.mjs verifyLicense) before it is kept; a key that does not check out
-//           is refused and nothing changes. refresh() fetches renewals; syncSeats() tells Cloud when
+//           is refused and nothing changes. refresh() fetches renewals; syncPeople() tells Cloud when
 //           the number of people here changed (Stripe prorates).
 //   move    the answer says paid (or that the Cloud team already has Business); only then is the
 //           move allowed to start (movePaid, read by service.mjs before a new move).
@@ -169,7 +169,7 @@ export function createUpgradeService({ connection, isServerAdmin, countSeats, mo
   }
 
   /** People added or removed here: Cloud changes the seats (Stripe prorates) and sends the new license. */
-  async function syncSeats() {
+  async function syncPeople() {
     const current = await plan()
     if (!current?.active || !Number.isInteger(current.seats)) return { changed: false }
     const seats = await countSeats()
@@ -181,5 +181,5 @@ export function createUpgradeService({ connection, isServerAdmin, countSeats, mo
     return { changed: true, from: current.seats, to: seats }
   }
 
-  return { status, prices, checkout, confirm, movePaid, moveSpent, refresh, syncSeats, plan, activate }
+  return { status, prices, checkout, confirm, movePaid, moveSpent, refresh, syncPeople, plan, activate }
 }

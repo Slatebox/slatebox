@@ -161,6 +161,8 @@ export const ACTION_AUDIT = Object.freeze({
   'ai.keys.activate': { off: AI_CONTROL },
   'ai.keys.rotate': { off: AI_CONTROL },
   'ai.keys.revoke': { off: AI_CONTROL },
+  // Admin › AI control › Registered agent apps: the removal and every refused try go in the AI control audit trail
+  'oauthClients.remove': { off: AI_CONTROL },
   'ai.keys.remove': { off: AI_CONTROL },
   // the automation services that sign in to Slatebox (server/oauth/integrations.mjs)
   'oauthIntegrations.set': { off: AI_CONTROL },
