@@ -67,7 +67,7 @@ Meteor.methods({
   // and options.startTalk, so Ask Slatebox opens beside it as a conversation with the agent (server/start: slate mode).
   // No agent call here and nothing metered: the first turn is the page's, through start.interview.turn.
   // A job tile, talked through (the same switch): { job } instead of { text }, the job's own title as the first note.
-  // A #brief link in plain words (first-slate-route.mjs briefTalkWords): { text, via: 'brief' }, counted apart, and a
+  // A #brief link in plain words (brief-talk.mjs briefTalkWords): { text, via: 'brief' }, counted apart, and a
   // person who already answered the first run keeps that answer.
   async [CONSTANTS.methods.firstSlate.open](answer) {
     check(answer, {

@@ -218,7 +218,7 @@ test('routing: what /new opens', async () => {
 })
 
 test('a #brief in plain words opens the start conversation; steps, lists, lanes, sources and play draw at once', async () => {
-  const { briefTalkWords } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const { briefTalkWords } = await import('../web/app/imports/api/common/brief-talk.mjs')
   const on = { textTalk: true }
   const link = (brief, extra = '') => '#brief=' + encodeURIComponent(brief).replace(/%20/g, '+') + extra
   // the homepage's own plain-words briefs (slatebox-home index.html), and the owner's 2026-12-02 example
