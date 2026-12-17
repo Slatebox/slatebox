@@ -93,7 +93,8 @@ const problems = []
 // What a public route downloads first, brotli, as Cloudflare serves it: a ratchet from the recorded figure (posture plan
 // target 450,000 B; 542,317 B when recorded on 2026-12-11; 470,741 B with 2,000 B of room on 2026-12-15, when React
 // Router's whole build left for a copy of what the app imports; 411,744 B on 2026-12-16, when the dynamic modules' versions
-// left for the first import), never a quiet regrowth.
+// left for the first import; 391,263 B on 2026-12-17, when the start page's plans, the LMS pages, the confirm dialog and the
+// video guides left), never a quiet regrowth.
 if (Number.isFinite(base.eagerBr) && eagerBr > base.eagerBr + (allowance.eagerBr ?? 0)) problems.push(`The eager bundle is ${eagerBr - base.eagerBr} B brotli over the baseline (allowed ${allowance.eagerBr ?? 0}).`)
 if (now.eager > base.eager + allowance.eager) problems.push(`The eager bundle is ${now.eager - base.eager} B gzip over the baseline (allowed ${allowance.eager}).`)
 if (!now.boards) problems.push('No slateboxjs/boards module among the dynamic imports: the boards would be eager or missing.')

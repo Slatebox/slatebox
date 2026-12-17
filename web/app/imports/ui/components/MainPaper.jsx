@@ -5,13 +5,16 @@ import { useAtomValue } from 'jotai'
 import { useTheme } from '@mui/material/styles'
 import Paper from '@mui/material/Paper'
 import SBRoutes from '../SBRoutes'
-import VideoHelpGuides from '../common/VideoHelpGuides'
-import { registrationDetails } from '../jotai/atoms'
+import { registrationDetails, videoGuideOpen } from '../jotai/atoms'
 
 // Save your work / create an account (the registration sheet): every one of its effects waits for the sheet to open,
 // so it loads the first time something opens it (useSaveYourWork) and stays mounted after, for its closing slide.
 // A visitor reading the library or a course never downloads it (scripts/client-lazy-modules.test.mjs).
 const Register = lazy(() => import('../common/Register'))
+
+// The video guides dialog: it loads (and asks the server for this page's guide) the first time something opens it, and
+// stays mounted after, for its closing slide; never in a page's first load (perf/app-eager-headroom-1217).
+const VideoHelpGuides = lazy(() => import('../common/VideoHelpGuides'))
 
 // A slate's nudges (Save your work, a teammate, working together) and the "how did you find us" card show only to
 // someone with an account or a guest session: each loads then, never for a visitor reading the library or a course.
@@ -27,6 +30,8 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
   const someone = useTracker(() => Boolean(Meteor.userId()), [])
   const registering = useRef(false)
   if (useAtomValue(registrationDetails)?.registrationOpen) registering.current = true
+  const guiding = useRef(false)
+  if (useAtomValue(videoGuideOpen)) guiding.current = true
   return (
     <Paper
       component="main"
@@ -47,7 +52,11 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
           <Register user={loadedUser} />
         </Suspense>
       )}
-      <VideoHelpGuides />
+      {guiding.current && (
+        <Suspense fallback={null}>
+          <VideoHelpGuides />
+        </Suspense>
+      )}
       {someone && (
         <Suspense fallback={null}>
           <GuestSaveNudge />

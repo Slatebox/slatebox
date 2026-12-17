@@ -1,4 +1,5 @@
 import { namedKind, namedKinds } from './start-kind.mjs'
+import { FIRST_TEXT_LIMIT, STORAGE_KEY, hasStarted } from './first-slate-stored.mjs'
 
 // The signed-out "Create slate" first run (/new with no hash): one question, eight jobs, a second
 // one-click question for five of them, an own-words row, and Skip. Each answer names one plan: the
@@ -8,8 +9,8 @@ import { namedKind, namedKinds } from './start-kind.mjs'
 // The server builds the board from the plan (server/first-slate-board.mjs) with no agent call.
 
 export const FIRST_SLATE_VERSION = 1
-export const FIRST_TEXT_LIMIT = 1200
-export const STORAGE_KEY = 'slatebox.start'
+// the stored answer's key, the words' limit and hasStarted live in first-slate-stored.mjs (every page's first load)
+export { FIRST_TEXT_LIMIT, STORAGE_KEY, hasStarted }
 
 /** The eight jobs, in the order the page shows them. `group` orders the library for this person. */
 export const JOBS = Object.freeze([
@@ -434,12 +435,6 @@ export function viaOfAnswer({ text, via }) {
   return via === 'deeplink' ? 'deeplink' : 'card'
 }
 
-/** Whether this browser or account has answered (or skipped) the first run. */
-export function hasStarted(profileStart, stored) {
-  if (profileStart && typeof profileStart === 'object') return true
-  if (!stored) return false
-  try { const read = JSON.parse(stored); return Boolean(read && typeof read === 'object' && read.v) } catch { return false }
-}
 
 /** The one line an agent hears about this person, after sign-in: "Works on: shipping by a date". */
 export function worksOnLine(profileStart) {

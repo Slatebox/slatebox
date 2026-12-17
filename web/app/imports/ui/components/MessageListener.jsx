@@ -6,7 +6,6 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { useNavigate } from '../router'
 import { useTheme } from '@mui/material/styles'
 import { Messages } from '../../api/common/models'
-import confirmService from '../common/confirm'
 import CONSTANTS from '../../api/common/constants'
 
 import { globalMessage } from '../jotai/atoms'
@@ -17,6 +16,9 @@ export default function MessageListener(props) {
   const theme = useTheme()
 
   async function message(title, body, onOK) {
+    // The confirm dialog (with its own root, about 18 KB minified with the MUI parts only it uses) loads the first time a
+    // system message arrives, never in a page's first load (perf/app-eager-headroom-1217).
+    const { default: confirmService } = await import('../common/confirm')
     await confirmService.show({
       theme,
       title,

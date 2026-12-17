@@ -20,8 +20,11 @@ import { useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'
 import CONSTANTS from '../../api/common/constants'
 import { Messages } from '../../api/common/models'
-import confirmService from '../common/confirm'
 import { RESOLVED_WORDS, messageLinks } from './messageLinks.mjs'
+
+// A message's dialog (the confirm dialog, its own root): loads when a message that opens one is clicked, never in a
+// page's first load (perf/app-eager-headroom-1217).
+const showModal = (props) => import('../common/confirm').then(({ default: confirmService }) => confirmService.show(props))
 
 // The unread count is the notifications this list shows: system messages, nothing else.
 export function useUnreadNotifications() {
@@ -81,7 +84,7 @@ function RenderMessage({ message, onFollow }) {
   }
   if (message.action?.type === CONSTANTS.messageActionTypes.modal) {
     return <Button size="small" sx={{ p: 0, textTransform: 'none', textAlign: 'left', fontWeight: message.read ? 400 : 700 }}
-      onClick={() => { markRead(message); confirmService.show({ theme, title: message.modalTitle, message: message.modalBody }) }}>{message.text}</Button>
+      onClick={() => { markRead(message); showModal({ theme, title: message.modalTitle, message: message.modalBody }) }}>{message.text}</Button>
   }
   return <Box>
     <Typography variant="body2" sx={{ fontWeight: message.read ? 400 : 700 }}>{message.text}</Typography>

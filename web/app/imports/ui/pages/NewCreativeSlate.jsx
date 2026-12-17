@@ -12,7 +12,7 @@ import { createBudgetWorkshop, encodeWorkshopFragment } from 'slateboxjs/worksho
 import { rememberLegacyWorkshop, readStoredWorkshop } from '../../api/common/legacy-workshop-entry.mjs'
 import { mapFromQuestion } from '../../api/common/map-direct-edits.mjs'
 import { readCreationBrief } from '../../api/common/native-diagram-brief.mjs'
-import { briefTalkWords } from '../../api/common/first-slate-route.mjs'
+import { briefTalkWords } from '../../api/common/brief-talk.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { readTeamMapBrief, workshopFromTeamBrief } from '../../api/common/team-map-brief.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
@@ -51,7 +51,7 @@ function OpenBuilder({ itemId }) {
 }
 
 /**
- * `/new#brief=<plain words>` (first-slate-route.mjs briefTalkWords): the start conversation, as if the words were typed
+ * `/new#brief=<plain words>` (brief-talk.mjs briefTalkWords): the start conversation, as if the words were typed
  * on /new. firstSlate.open makes the slate (their words its first note, nothing metered); the canvas opens Ask
  * Slatebox, which sends the words as the first message at once (useStartTalk), so the agent answers within seconds and
  * builds a preview to keep. The same link opened again in this tab (a reload) names the same request: one slate.

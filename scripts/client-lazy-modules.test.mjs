@@ -338,3 +338,42 @@ test("the first load carries no feedback form, growth funnel, self-host move, ga
   assert.match(main, /^import '\.\.\/imports\/api\/client\/landing\.mjs'$/m, "the landing is read in the first load");
   assert.match(readFileSync(join(app, "imports/ui/components/GrowthBeacon.jsx"), "utf8"), /const initial = LANDING/);
 });
+
+// Eager headroom (perf/app-eager-headroom-1217): v2.58.0 left 588 B brotli under the bundle gate. What no first paint of
+// /, /new, /library or a slate shows left the first load: the start page's jobs and plans (first-slate.mjs with
+// start-kind.mjs; the first load reads only the stored answer, first-slate-stored.mjs), a #brief's reading (brief-talk.mjs,
+// NewCreativeSlate's chunk), the LMS launch pages, the confirm dialog (it made its own React root at start) and the
+// video guides dialog (nothing opens it today; it asked the server for a guide on every move).
+test("the first load carries no start-page plans, LMS pages, confirm dialog or video guides; each loads when used", async () => {
+  for (const path of ["imports/api/common/first-slate.mjs", "imports/api/common/start-kind.mjs", "imports/api/common/brief-talk.mjs", "imports/ui/lti/lti.jsx",
+    "imports/ui/common/confirm/index.js", "imports/ui/common/confirm/Confirm.jsx", "imports/ui/common/VideoHelpGuides.jsx"]) {
+    assert.ok(existsSync(join(app, path)), path + " exists");
+    assert.ok(!shell.files.has(join(app, path)), path + " is in the first load");
+  }
+  // what stayed: the stored answer's reading, the /new routing, and the shell's single sign-on gate
+  for (const path of ["imports/api/common/first-slate-stored.mjs", "imports/api/common/first-slate-route.mjs", "imports/ui/sso/sso.jsx"]) {
+    assert.ok(shell.files.has(join(app, path)), path + " is in the first load");
+  }
+  // the start page and the server read the same key, limit and test as the first load
+  const stored = await import("../web/app/imports/api/common/first-slate-stored.mjs");
+  const firstSlate = await import("../web/app/imports/api/common/first-slate.mjs");
+  assert.equal(firstSlate.STORAGE_KEY, stored.STORAGE_KEY);
+  assert.equal(firstSlate.FIRST_TEXT_LIMIT, stored.FIRST_TEXT_LIMIT);
+  assert.equal(firstSlate.hasStarted, stored.hasStarted);
+  assert.equal(stored.STORAGE_KEY, "slatebox.start");
+  assert.equal(stored.hasStarted(null, JSON.stringify({ v: 1 })), true);
+  assert.equal(stored.hasStarted(null, "nope"), false);
+  assert.equal(stored.hasStarted({ job: "plan" }, null), true);
+  const read = (path) => readFileSync(join(app, path), "utf8");
+  // each loads where it is used
+  const main = read("client/main.jsx");
+  assert.match(main, /import\('\.\.\/imports\/ui\/lti\/lti'\)/, "the LMS pages load with their routes");
+  for (const page of ["LtiDone", "LtiPick", "LtiClass"]) assert.match(main, new RegExp(`const ${page} = ltiPage\\('${page}'\\)`));
+  assert.match(read("imports/ui/pages/NewCreativeSlate.jsx"), /import \{ briefTalkWords \} from '\.\.\/\.\.\/api\/common\/brief-talk\.mjs'/);
+  assert.match(read("imports/ui/components/MessageListener.jsx"), /await import\('\.\.\/common\/confirm'\)/, "a system message loads the confirm dialog");
+  assert.match(read("imports/ui/components/MessagesMenu.jsx"), /import\('\.\.\/common\/confirm'\)\.then/, "a message's dialog loads when clicked");
+  const paper = read("imports/ui/components/MainPaper.jsx");
+  assert.match(paper, /const VideoHelpGuides = lazy\(\(\) => import\('\.\.\/common\/VideoHelpGuides'\)\)/);
+  assert.match(paper, /if \(useAtomValue\(videoGuideOpen\)\) guiding\.current = true/, "the guides mount once opened, and stay for the closing slide");
+  assert.match(paper, /\{guiding\.current && \(/);
+});
