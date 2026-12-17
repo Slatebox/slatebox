@@ -96,6 +96,23 @@ const requireAdmin = async (userId) => {
   if (!userId || !(await isInstanceAdmin(userId))) throw new Meteor.Error(403, 'Only a server administrator can send a priority message.')
 }
 
+// The one audit row of a send (the sent list reads it).
+async function auditSend(adminId, resolved, template, { sendId, sent, messageId = null, stopped = false }) {
+  await Audit.insertAsync({
+    type: 'priority-message',
+    userId: adminId,
+    sendId,
+    audience: resolved.audience,
+    label: resolved.label,
+    recipients: sent,
+    title: template.title,
+    ...(template.action && { url: template.action.url }),
+    ...(resolved.personId && { to: resolved.personId, messageId }),
+    ...(stopped && { stopped: true }),
+    created: Date.now(),
+  })
+}
+
 // Writes the message to every recipient (one sendId) and one audit row. → { sendId, sent, messageId? }
 async function deliver(adminId, resolved, input) {
   let template
@@ -124,31 +141,26 @@ async function deliver(adminId, resolved, input) {
     }
     // page through the audience by _id, so a large one is never held in memory at once
     let after = null
-    for (;;) {
-      const page = await Meteor.users.find(
-        after === null ? resolved.selector : { $and: [resolved.selector, { _id: { $gt: after } }] },
-        { fields: { _id: 1 }, sort: { _id: 1 }, limit: SEND_BATCH },
-      ).fetchAsync()
-      if (!page.length) break
-      batch = page.map((user) => ({ ...template, _id: Random.id(), userId: user._id, sendId }))
-      await flush()
-      after = page[page.length - 1]._id
-      if (page.length < SEND_BATCH) break
+    try {
+      for (;;) {
+        const page = await Meteor.users.find(
+          after === null ? resolved.selector : { $and: [resolved.selector, { _id: { $gt: after } }] },
+          { fields: { _id: 1 }, sort: { _id: 1 }, limit: SEND_BATCH },
+        ).fetchAsync()
+        if (!page.length) break
+        batch = page.map((user) => ({ ...template, _id: Random.id(), userId: user._id, sendId }))
+        await flush()
+        after = page[page.length - 1]._id
+        if (page.length < SEND_BATCH) break
+      }
+    } catch (error) {
+      // a send that stopped partway is still audited: the people it reached are in the sent list, marked stopped
+      if (sent) await auditSend(adminId, resolved, template, { sendId, sent, stopped: true })
+      throw error
     }
   }
   if (!sent) throw new Meteor.Error('nobody', 'Nobody is in that audience.')
-  await Audit.insertAsync({
-    type: 'priority-message',
-    userId: adminId,
-    sendId,
-    audience: resolved.audience,
-    label: resolved.label,
-    recipients: sent,
-    title: template.title,
-    ...(template.action && { url: template.action.url }),
-    ...(resolved.personId && { to: resolved.personId, messageId }),
-    created: Date.now(),
-  })
+  await auditSend(adminId, resolved, template, { sendId, sent, messageId })
   return { sendId, sent, ...(messageId && { messageId }) }
 }
 

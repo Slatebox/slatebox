@@ -109,5 +109,6 @@ export function sentRow(audit, { read = 0 } = {}) {
     sentAt: Number(audit?.created) || null,
     recipients,
     read: Math.min(Number(read) || 0, recipients),
+    stopped: audit?.stopped === true,
   }
 }

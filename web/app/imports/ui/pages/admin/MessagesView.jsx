@@ -44,7 +44,7 @@ function SentList({ rows }) {
       {rows.map((row) => (
         <Box component="li" key={row.id} data-priority-sent-row={row.id} sx={{ display: 'flex', gap: 2, alignItems: 'baseline', flexWrap: 'wrap' }}>
           <Typography sx={{ fontWeight: 650, flex: '1 1 240px', minWidth: 0, overflowWrap: 'anywhere' }}>{row.title}</Typography>
-          <Typography variant="body2" color="text.secondary">{row.audience} · {when(row.sentAt)}</Typography>
+          <Typography variant="body2" color="text.secondary">{row.audience} · {when(row.sentAt)}{row.stopped ? ' · stopped partway' : ''}</Typography>
           <Typography variant="body2" data-priority-read={`${row.read}/${row.recipients}`}>
             {row.read.toLocaleString('en-US')} of {peopleCount(row.recipients)} read
           </Typography>

@@ -252,6 +252,40 @@ test('messages.priority.sent: the latest sends, newest first, each with how many
   assert.equal(rows.at(-1).title, 'Old', 'newest first')
 })
 
+test('messages.priority.send: a large audience is written page by page, each person exactly once', { timeout: 60_000 }, async () => {
+  await db.users.insertMany(Array.from({ length: 1001 }, (_, i) => ({ _id: `many-${String(i).padStart(4, '0')}`, emails: [] })))
+  const all = await call('messages.priority.send', ADMIN, { audience: { kind: 'everyone' }, ...P, confirm: true })
+  const ids = (await db.messages.find({ sendId: all.sendId }).toArray()).map((m) => m.userId)
+  const people = (await db.users.find({ isAnonymous: { $ne: true }, isDisabled: { $ne: true } }).toArray()).length
+  assert.ok(people > 1001)
+  assert.equal(all.sent, people)
+  assert.equal(ids.length, people)
+  assert.equal(new Set(ids).size, people, 'nobody gets it twice')
+  assert.equal((await db.audit.findOne({ sendId: all.sendId })).recipients, people)
+})
+
+test('messages.priority.send: a send that stops partway is still audited, with the people it reached', { timeout: 60_000 }, async () => {
+  await db.users.insertMany(Array.from({ length: 700 }, (_, i) => ({ _id: `many-${String(i).padStart(4, '0')}`, emails: [] })))
+  const insertMany = db.messages.insertMany
+  let writes = 0
+  db.messages.insertMany = function failSecond(...args) {
+    writes += 1
+    if (writes === 2) return Promise.reject(new Error('the database went away'))
+    return insertMany.apply(this, args)
+  }
+  try {
+    await assert.rejects(call('messages.priority.send', ADMIN, { audience: { kind: 'everyone' }, ...P, confirm: true }), /went away/)
+  } finally {
+    db.messages.insertMany = insertMany
+  }
+  const audit = await db.audit.findOne({ type: 'priority-message', stopped: true })
+  assert.ok(audit, 'the stopped send has its audit row')
+  assert.equal(audit.recipients, 500)
+  assert.equal(await db.messages.countDocuments({ sendId: audit.sendId }), 500)
+  const [row] = await call('messages.priority.sent', ADMIN)
+  assert.deepEqual([row.recipients, row.stopped], [500, true])
+})
+
 test('meter.setFreeStopped, meter.setStaff and rooms.setGuests: an administrator\'s change is written; nobody else\'s', async () => {
   await assert.rejects(call('meter.setFreeStopped', 'member', { userId: VICTIM, stopped: true }), { error: 'denied' })
   assert.equal((await db.users.findOne({ _id: VICTIM })).freeStopped, undefined)
