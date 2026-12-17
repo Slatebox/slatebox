@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography'
 import VendorLogo, { MonogramTile } from '../VendorLogo'
 import { initialsOf } from '../../../api/common/vendor-logos.mjs'
 import { enterpriseSlots } from '../../../api/client/enterprise-slots.mjs'
+import { CARD } from '../../../api/common/card-tokens.mjs'
 
 export const callAction = (actionId, args = {}) => Meteor.callAsync(actionId, args)
 
@@ -56,7 +57,7 @@ export function VendorCardFrame({ cardId, name, job, data, children }) {
   const title = name || cardId
   return (
     <Box component="section" aria-label={title} data-chat-card={data} data-chat-card-vendor={cardId}
-      sx={{ mt: 0.5, p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: '12px', bgcolor: 'background.paper', display: 'grid', gap: 0.75, maxWidth: 420 }}>
+      sx={{ mt: 0.5, p: `${CARD.padDense}px`, border: '1px solid', borderColor: 'divider', borderRadius: `${CARD.radius}px`, bgcolor: 'background.paper', display: 'grid', gap: `${CARD.gap}px`, maxWidth: CARD.maxWidth }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <VendorLogo vendor={cardId} size={32} mark={18} radius="9px" decorative fallback={<MonogramTile title={title} initials={initialsOf(title)} size={32} radius="9px" decorative />} />
         <Box sx={{ minWidth: 0 }}>

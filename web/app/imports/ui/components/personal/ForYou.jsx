@@ -12,6 +12,7 @@ import CONSTANTS from '../../../api/common/constants'
 import { IDEA_KIND_LABELS, IDEA_WORDS, buildingWords, ideasMadeLine } from '../../../api/common/personal-ideas.mjs'
 import { SECTION_HEADING, SPACE } from '../../common/AccountLayout'
 import { openMadeSlateEditing } from '../../common/phoneView.mjs'
+import { CARD } from '../../../api/common/card-tokens.mjs'
 
 // For you: smart components and printable pages Slatebox suggests for this person's work, from what
 // they keep in About you and the tools they connected (server/personal/core.mjs). Each card shows
@@ -34,7 +35,7 @@ function IdeaCard({ idea, busy, building, stale, onBuild, onDismiss, compact }) 
   const words = buildingWords(idea)
   return (
     <Box component="li" data-idea={idea.id} aria-labelledby={titleId} aria-busy={building || undefined}
-      sx={{ listStyle: 'none', border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: compact ? SPACE.tight : SPACE.text,
+      sx={{ listStyle: 'none', border: 1, borderColor: 'divider', borderRadius: `${CARD.radius}px`, bgcolor: 'background.paper', p: compact ? SPACE.tight : SPACE.text,
         display: 'flex', flexDirection: 'column', gap: SPACE.hair, minWidth: 0 }}>
       <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.3 }}>{IDEA_KIND_LABELS[idea.kind] || 'Smart component'}</Typography>
       <Typography id={titleId} component="h3" variant={compact ? 'body2' : 'subtitle1'} sx={{ fontWeight: 700, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{idea.title}</Typography>

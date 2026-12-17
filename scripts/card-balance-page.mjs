@@ -59,6 +59,7 @@ export async function cardBalancePage() {
   const { default: ProNudge, proSheetClosed } = await import('../web/app/imports/ui/components/billing/pay/ProNudge.jsx')
   const { default: OwnSlateView } = await import('../web/app/imports/ui/components/OwnSlateView.jsx')
   const { default: JoinerKeepView } = await import('../web/app/imports/ui/components/JoinerKeepView.jsx')
+  const { default: SaveCardPhone } = await import('../web/app/imports/ui/components/SaveCardPhone.jsx')
   const { NUDGE_DELAY_MS } = await import('../web/app/imports/ui/components/billing/pay/pay-funnel.mjs')
   const { archBarShellHtml } = await import('../web/app/server/first-load/arch-bar-shell.mjs')
   const h = React.createElement
@@ -70,6 +71,8 @@ export async function cardBalancePage() {
     fixture('pro-offer', h(ProNudge, { account: 'member' })),
     fixture('own-slate', h(OwnSlateView, { armed: true, onDismiss: () => {}, onGo: () => {} })),
     fixture('joiner-keep', h(JoinerKeepView, { moment: 'edit', canKeep: true, armed: true, onDismiss: () => {}, onKeep: () => {}, onStart: () => {}, onSave: () => {} })),
+    fixture('save-phone', h(SaveCardPhone, { title: 'Save "Our launch plan"', body: 'Your changes live in this browser only.', passkey: true, armed: true,
+      onGoogle: () => {}, onPasskey: () => {}, onMore: () => {}, onDismiss: () => {}, onTouch: () => {} })),
     fixture('grid', grid.map((body, i) => h(BalancedCard, { key: i, kind: 'grid-card', fill: true, title: `Card ${i + 1}`, onClose: () => {},
       actions: [h(Button, { key: 'a', variant: 'contained', size: 'small' }, 'Open'), h(Button, { key: 'b', size: 'small' }, 'Not now')] }, body)), { 'data-grid': '' }),
   )))

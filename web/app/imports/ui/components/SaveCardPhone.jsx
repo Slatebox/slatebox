@@ -1,11 +1,9 @@
 import React, { useId, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
-import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
-import CloseIcon from '@mui/icons-material/Close'
 import KeyIcon from '@mui/icons-material/Key'
+import BalancedCard from './cards/BalancedCard'
 import { NUDGE_COPY, ONE_CLICK_COPY, PHONE_TARGET_PX, swipeDismisses } from '../../api/common/guest-save.mjs'
 
 // a drag starts once the finger has gone this far (px): a tap that wobbles stays a tap
@@ -71,28 +69,19 @@ export default function SaveCardPhone({
 
   const target = { minHeight: PHONE_TARGET_PX, minWidth: PHONE_TARGET_PX }
   const primary = { ...target, textTransform: 'none', fontWeight: 600, flex: '1 1 auto', minWidth: 0, px: 1.5, whiteSpace: 'nowrap' }
-  return <Paper elevation={6} role="region" aria-label={title} aria-describedby={describedBy} {...data} data-guest-save-phone=""
+  // the shared card primitive's phone variant (cards/BalancedCard.jsx, variant tight): the card scale's surface, 8 px above
+  // and below, 12 px left and right, the X in the top-right corner (a 44 px target, last in the focus order)
+  return <BalancedCard variant="tight" kind="save-phone" role="region" aria-label={title} aria-describedby={describedBy} {...data} data-guest-save-phone=""
     onPointerEnter={onTouch} onFocus={onTouch}
     onKeyDown={(event) => { if (event.key === 'Escape') onDismiss?.() }}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}
     onClickCapture={(event) => { if (swallow.current) { event.preventDefault(); event.stopPropagation() } }}
     style={offset ? { transform: `translateY(${offset}px)`, opacity: Math.max(0.3, 1 - offset / 160), animation: 'none' } : undefined}
-    sx={{
-      position: 'relative', width: 'calc(100vw - 32px)', maxWidth: 'min(100%, calc(100vw - 32px))', boxSizing: 'border-box',
-      p: 1, pl: 1.5, borderRadius: 2, borderLeft: 4, borderColor: 'primary.main',
-      // the card's own vertical drags are the swipe (the canvas page does not scroll under it)
-      touchAction: 'none',
-      pointerEvents: armed ? 'auto' : 'none',
-      animation: 'sbSaveNudgeIn .22s ease-out',
-      '@keyframes sbSaveNudgeIn': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
-      '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-    }}>
-    <Typography component="h2" data-guest-save-line=""
-      sx={{ fontSize: 15, fontWeight: 700, lineHeight: '24px', pr: `${PHONE_TARGET_PX}px`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+    title={<Typography component="h2" data-guest-save-line=""
+      sx={{ fontSize: 15, fontWeight: 700, lineHeight: '24px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
       {title}
-    </Typography>
-    <Box component="span" id={describedBy} sx={visuallyHidden}>{body} {ONE_CLICK_COPY.footnote}</Box>
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: .5, mt: .5 }}>
+    </Typography>}
+    actions={<>
       {google && <Button variant="outlined" color="inherit" data-guest-save-google="" startIcon={GoogleMark ? <GoogleMark /> : null}
         onClick={onGoogle} sx={{ ...primary, borderColor: 'divider', bgcolor: 'background.paper', '& .MuiButton-startIcon': { mr: .75 } }}>
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{ONE_CLICK_COPY.google}</Box>
@@ -103,12 +92,20 @@ export default function SaveCardPhone({
       {!oneClick && <Button variant="contained" data-guest-save-nudge-save="" onClick={onMore} sx={primary}>{NUDGE_COPY.save}</Button>}
       {oneClick && <Button size="small" data-guest-save-nudge-save="" onClick={onMore}
         sx={{ ...target, flex: 'none', textTransform: 'none', fontSize: 13, px: 1, whiteSpace: 'nowrap' }}>{ONE_CLICK_COPY.more}</Button>}
-    </Box>
+    </>}
+    onClose={onDismiss} closeLabel={ONE_CLICK_COPY.later}
+    closeProps={{ 'data-guest-save-nudge-later': '', sx: { width: PHONE_TARGET_PX, height: PHONE_TARGET_PX, color: 'text.secondary' } }}
+    sx={{
+      width: 'calc(100vw - 32px)', maxWidth: 'min(100%, calc(100vw - 32px))',
+      // the card's own vertical drags are the swipe (the canvas page does not scroll under it)
+      touchAction: 'none',
+      pointerEvents: armed ? 'auto' : 'none',
+      animation: 'sbSaveNudgeIn .22s ease-out',
+      '@keyframes sbSaveNudgeIn': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'none' } },
+      '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+    }}>
+    <Box component="span" id={describedBy} sx={visuallyHidden}>{body} {ONE_CLICK_COPY.footnote}</Box>
     {passkey && !google && asking && <Box sx={{ mt: 1 }}>{form}</Box>}
     {error && <Typography variant="body2" color="error" role="alert" sx={{ mt: .5 }}>{error}</Typography>}
-    <IconButton aria-label={ONE_CLICK_COPY.later} data-guest-save-nudge-later="" onClick={onDismiss}
-      sx={{ position: 'absolute', top: 0, right: 0, width: PHONE_TARGET_PX, height: PHONE_TARGET_PX, color: 'text.secondary' }}>
-      <CloseIcon fontSize="small" />
-    </IconButton>
-  </Paper>
+  </BalancedCard>
 }

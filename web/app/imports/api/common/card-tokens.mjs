@@ -13,7 +13,11 @@
 
 export const CARD = Object.freeze({
   pad: 16, // a card's padding, every side
-  padDense: 12, // a small card's (an embed's, a phone's corner card)
+  padDense: 12, // a small card's (an embed's, an inline card in a chat)
+  tightX: 12, // a phone's one-line corner card (the save card): left and right
+  tightY: 8, // and top and bottom, so it stays under 12% of a phone's height
+  tightGap: 4, // its title line to its one row of buttons
+  tightLine: 24, // its title line
   barPadX: 12, // a one-row bar's left and right
   barPadY: 8, // a one-row bar's top and bottom
   gap: 8, // between a row's items, and between the title and the words
@@ -25,6 +29,8 @@ export const CARD = Object.freeze({
   shadow: '0 8px 24px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.10)',
   close: 36, // the close button: a real target (a 20 px glyph in 8 px of room), 44 px on a touch phone (TAP)
   barLine: 30, // a bar's row: its small buttons' height
+  dialogPad: 24, // a dialog's left and right (MUI's), and its actions' foot: the words' and the buttons' edges agree
+  dialogFoot: 16, // under a dialog's buttons: the room above its title
   closeGlyph: 20,
 })
 
@@ -47,3 +53,10 @@ export const closeTopMargin = (line = titleLine(), size = CARD.close) => Math.mi
 
 /** On a touch phone: how far the 44 px button hangs to the right. */
 export const TAP_HANG = (TAP - CARD.closeGlyph) / 2
+
+/**
+ * The phone corner card's close button (variant tight): a 44 px target in the card's top-right corner, its glyph
+ * TIGHT_HANG from the right edge (= tightX, the words' room on the left), centered on the title line.
+ */
+export const TIGHT_HANG = (TAP - CARD.closeGlyph) / 2
+export const tightCloseTop = () => Math.round(CARD.tightY + CARD.tightLine / 2 - TAP / 2)

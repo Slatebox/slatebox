@@ -44,6 +44,7 @@ import ViewComfy from '@mui/icons-material/ViewComfy'
 import Tooltip from '@mui/material/Tooltip'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import CookieNotice from './components/CookieNotice'
+import { CARD } from '../api/common/card-tokens.mjs'
 import ChatWootConfig from './components/ChatWootConfig'
 import HelpMenu from './components/HelpMenu'
 import ConnectAgentSheet from './components/ConnectAgentSheet'
@@ -653,7 +654,7 @@ export default function Main() {
               bottom: 'max(12px, env(safe-area-inset-bottom)) !important',
               zIndex: theme.zIndex.drawer + 2, display: 'flex', alignItems: 'center', gap: 1.5,
               width: 'max-content', maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box',
-              p: '10px 12px', fontSize: 13, lineHeight: 1.4, margin: 0, borderRadius: 2,
+              p: `10px ${CARD.barPadX}px`, fontSize: 13, lineHeight: 1.4, margin: 0, borderRadius: `${CARD.radius}px`,
               bgcolor: '#fffef8', color: '#193c2f', border: '1px solid #a5bba7',
               boxShadow: '0 4px 18px #182b2026',
               ...theme.applyStyles('dark', { bgcolor: '#263c30', color: '#f5f3e9', borderColor: '#667d68' }),

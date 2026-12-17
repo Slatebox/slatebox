@@ -295,7 +295,8 @@ test('an infographic slate\'s item page names it and is its own canonical page, 
 
 test('the pages: the card shows the badge and Play outside its link; Play opens the deck full screen; Share publishes an infographic as one', () => {
   const card = app('imports/ui/components/library/gallery/LibraryCard.jsx')
-  assert.match(card, /<\/CardActionArea>\s*\{deck && \(\s*<CardActions/, 'Play sits outside the card link')
+  // (one actions row since the card scale, 2026-12-17: Play and Add to project side by side, both after the link)
+  assert.match(card, /<\/CardActionArea>\s*(\{\/\*[\s\S]*?\*\/\}\s*)?\{\(deck \|\| onAddToProject\) && \(\s*<CardActions data-library-card-actions=""[^\n]*\n\s*\{deck && <Button[^\n]*data-library-play=""/, 'Play sits outside the card link')
   assert.match(card, /aria-label=\{deck\.ariaLabel\}/)
   assert.match(card, /aria-label=\{deck\.playLabel\}/)
   // Play on a library item: a presentation plays full screen in Present (a course plays as its course slate, A9)
