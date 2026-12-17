@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **A slate answers sooner once it is drawn.** The bars and buttons around a slate now render in small pieces after the
+  slate draws, instead of in one long step, and the loading mark goes as soon as the slate is drawn. The canvas page's
+  blocking-time budget is lowered from 600 to 450 ms.
+- **Important messages open once.** A message Slatebox marks important, such as "Email verified", now opens in a dialog
+  the first time you see it and counts as read when you close it, so it does not come back after a reload. Older
+  messages (a week or more) and alerts stay in the notifications menu. Before this, the dialog never opened.
+
 ## [2.59.3] - 2026-12-17
 
 ### Changed
