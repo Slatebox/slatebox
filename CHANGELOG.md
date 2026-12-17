@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **The first page loads less code.** About 22 KB (compressed) moved out of the code every page loads first: the LMS
+  pages, the confirm dialog, the video guides and the start page's first-slate code now load when they are needed.
+- **Cloud can tell which links bring people, and nothing more.** For a new guest or account, Cloud notes the page
+  they landed on (IDs hidden), the referring site's name, the ref and utm labels, whether a Google search click ID was
+  there (yes or no), the device type and the kind of the first thing they made, never its content. A guest's details
+  carry over when they sign up. Do Not Track and Global Privacy Control stop all of it, and deleting an account removes
+  it, with the guest rows that became that account.
+
 ## [2.58.1] - 2026-12-17
 
 ### Fixed
