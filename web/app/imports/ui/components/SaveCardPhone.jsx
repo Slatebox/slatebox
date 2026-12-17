@@ -10,6 +10,8 @@ import { NUDGE_COPY, ONE_CLICK_COPY, PHONE_TARGET_PX, swipeDismisses } from '../
 
 // a drag starts once the finger has gone this far (px): a tap that wobbles stays a tap
 const DRAG_START_PX = 8
+// a touch's click can come a task or more after the finger lifts: a click this soon after a drag ends is the drag's (ms)
+const SWALLOW_MS = 400
 // read by screen readers, not drawn (the card's longer words)
 const visuallyHidden = {
   position: 'absolute', width: 1, height: 1, p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
@@ -35,13 +37,14 @@ export default function SaveCardPhone({
 }) {
   const describedBy = useId()
   const drag = useRef(null)
-  // a drag that just ended: the click that follows it is not a press
-  const swallow = useRef(false)
+  // when a drag last ended (ms): the click that follows it is not a press
+  const swallow = useRef(0)
   const [offset, setOffset] = useState(0)
   const oneClick = google || passkey
 
   const down = (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
+    swallow.current = 0
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moving: false }
   }
   const move = (event) => {
@@ -62,8 +65,7 @@ export default function SaveCardPhone({
     const at = drag.current
     drag.current = null
     if (!at?.moving || at.id !== event.pointerId) return
-    swallow.current = true
-    setTimeout(() => { swallow.current = false }, 0)
+    swallow.current = Date.now()
     if (swipeDismisses({ dx: event.clientX - at.x, dy: event.clientY - at.y })) onDismiss?.()
     else setOffset(0)
   }
@@ -75,7 +77,12 @@ export default function SaveCardPhone({
     onPointerEnter={onTouch} onFocus={onTouch}
     onKeyDown={(event) => { if (event.key === 'Escape') onDismiss?.() }}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}
-    onClickCapture={(event) => { if (swallow.current) { event.preventDefault(); event.stopPropagation() } }}
+    onClickCapture={(event) => {
+      if (!swallow.current) return
+      const late = Date.now() - swallow.current
+      swallow.current = 0
+      if (late < SWALLOW_MS) { event.preventDefault(); event.stopPropagation() }
+    }}
     style={offset ? { transform: `translateY(${offset}px)`, opacity: Math.max(0.3, 1 - offset / 160), animation: 'none' } : undefined}
     sx={{
       position: 'relative', width: 'calc(100vw - 32px)', maxWidth: 'min(100%, calc(100vw - 32px))', boxSizing: 'border-box',

@@ -116,6 +116,8 @@ test('Escape and a swipe down put it away; a tap, a short drag and a sideways dr
   // a swipe down from the Google button: put away, and the click that ends it is not a press of Google
   const google = card.querySelector('[data-guest-save-google]')
   await finger(google, [[100, 40], [102, 70], [104, 40 + SWIPE_DISMISS_PX + 20]])
+  // a touch's click can come a task or more after the finger lifts: still the swipe's, not a press
+  await new Promise((r) => setTimeout(r, 20))
   await click(google)
   assert.deepEqual(c.log, ['dismiss'], 'dismissed once, Google never pressed')
   // a plain tap still presses
