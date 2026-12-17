@@ -78,6 +78,8 @@ export async function cardBalancePage() {
   const root = createRoot(host)
   await act(async () => { root.render(tree) })
   for (let i = 0; i < 4; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+  // the bar as it stands before the Pro offer comes (the offer then takes the foot of the screen: bottom-popups.mjs)
+  const barAlone = host.querySelector('[data-fixture="arch-bar"]').innerHTML
   // the Pro offer only answers a cancelled checkout: one, here
   await act(async () => { proSheetClosed('after-card') })
   await act(async () => { await new Promise((r) => setTimeout(r, NUDGE_DELAY_MS + 200)) })
@@ -94,7 +96,7 @@ export async function cardBalancePage() {
   /* each card in the flow, its docking place taken off */
   section[data-fixture] > [data-sb-card], section[data-fixture] > #sb-arch-bar { position: static !important; transform: none !important; left: auto !important; bottom: auto !important; }
   section[data-grid] { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: stretch; }
-</style></head><body>${host.innerHTML}<section data-fixture="arch-bar-server">${server}</section></body></html>`
+</style></head><body>${host.innerHTML.replace('<section data-fixture="arch-bar"></section>', `<section data-fixture="arch-bar">${barAlone}</section>`)}<section data-fixture="arch-bar-server">${server}</section></body></html>`
   await act(async () => root.unmount())
   return page
 }
