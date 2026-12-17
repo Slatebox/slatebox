@@ -4,7 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Slates } from '../imports/api/common/models'
 import { createSlateSaveCore } from './slate-save-core.mjs'
-import { growthAgentSlateMade, growthSaved, growthStep } from './growth/meteor'
+import { growthAgentSlateMade, growthMade, growthSaved, growthStep } from './growth/meteor'
 import { isOutsideAgent } from './growth/adoption-core.mjs'
 import { agentMadeName, withAgentMade } from '../imports/api/common/agent-made.mjs'
 import { audit, auditContext, viaOf } from './audit/recorder.mjs'
@@ -41,7 +41,11 @@ const countingFirstSlate = (core) => ({
     const request = given?.row ? { ...given, row: withAgentMade(given.row, outside ? agentMadeName(given.actor.tokenName) : null) } : given
     const result = await core.create(request)
     const actor = request?.actor
-    if (result?.created && !request.session && (actor?.kind === 'person' || actor?.kind === 'guest')) growthStep(actor.userId, 'slate')
+    if (result?.created && !request.session && (actor?.kind === 'person' || actor?.kind === 'guest')) {
+      growthStep(actor.userId, 'slate')
+      // and the account's first thing made: the writer and the template it started from (never its content)
+      growthMade(actor.userId, request.row, request.source)
+    }
     // and a slate an outside agent made (MCP, the API or a script; not Ask Slatebox or the Slatebox agent): whether a
     // person ever opens it (growth/adoption-core.mjs)
     if (result?.created && isOutsideAgent(actor) && result.slate?._id) {

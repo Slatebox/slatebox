@@ -744,6 +744,146 @@ export function sourceFromLocation({ search = '', path = '/', referrer = '' } = 
   return { source: DIRECT, campaign, tagged: false, ...probe }
 }
 
+// ---- first-touch details (growth/signup-attribution-1217) ----
+// A sign-up on 2026-12-17 came with nothing to say where it came from. The browser now keeps, on its first visit only,
+// a few more facts beside the source label, and the account keeps them in users.firstTouch: { source, campaign, day,
+// at, path, refHost, ref, utm, device, srsltid }. Each is cleaned here, on both sides:
+// - path: the landing page's path, never its query or hash; a segment that looks like an id (a slate's share id, a
+//   token) is ':id', so no private slate is named. At most 4 segments.
+// - refHost: the referring site's host name only (referrerHost), never the full address.
+// - ref and utm: only the allow-listed keys (ref, utm_source, utm_medium, utm_campaign, utm_term, utm_content), each a
+//   clean label; any other query key is dropped.
+// - srsltid: true when the landing carried Google's srsltid (a Google search or Shopping click). Its value, a click
+//   id, is never kept.
+// - device: 'phone', 'tablet' or 'desktop', from the user agent and the screen.
+export const UTM_KEYS = Object.freeze(['source', 'medium', 'campaign', 'term', 'content'])
+export const DEVICES = Object.freeze(['phone', 'tablet', 'desktop'])
+const PATH_SEGMENT = /^[a-z][a-z0-9-]{0,39}$/
+// a segment with a digit or a capital in it, or a long one, is taken for an id (share ids, Meteor ids, tokens)
+const ID_LIKE = (segment) => /[\dA-Z]/.test(segment) || segment.length > 24
+// the pages whose next segment is always a slate, a person or a token, whatever it looks like
+const ID_AFTER = new Set(['canvas', 'present', 'embed', 's', 'invite', 'join', 'room', 'rooms', 'verify-email', 'reset-password', 'enroll-account', 'u', 'profile'])
+
+/** The landing path as kept: '/', or up to 4 lower-case word segments, ids as ':id'. Null when it cannot be read. */
+export function landingPath(path) {
+  if (typeof path !== 'string' || !path.startsWith('/')) return null
+  const bare = path.split(/[?#]/)[0]
+  const segments = bare.split('/').filter(Boolean).slice(0, 4)
+  if (!segments.length) return '/'
+  const kept = segments.map((raw, index) => {
+    if (index > 0 && ID_AFTER.has(String(segments[index - 1]).toLowerCase())) return ':id'
+    let segment
+    try {
+      segment = decodeURIComponent(raw)
+    } catch {
+      return ':id'
+    }
+    if (ID_LIKE(segment)) return ':id'
+    const lower = segment.toLowerCase()
+    return PATH_SEGMENT.test(lower) ? lower : ':id'
+  })
+  return `/${kept.join('/')}`
+}
+
+/** 'phone', 'tablet' or 'desktop' for a browser, from its user agent, touch points and screen. */
+export function deviceClass(nav = globalThis.navigator, screen = globalThis.screen) {
+  try {
+    const agent = String(nav?.userAgent || '')
+    if (/ipad|tablet|kindle|silk|playbook/i.test(agent)) return 'tablet'
+    // an iPad that asks for the desktop site says Macintosh, with touch
+    if (/macintosh/i.test(agent) && Number(nav?.maxTouchPoints) > 1) return 'tablet'
+    if (/iphone|ipod|mobi|windows phone/i.test(agent)) return 'phone'
+    if (/android/i.test(agent)) return 'tablet'
+    const side = Math.min(Number(screen?.width) || Infinity, Number(screen?.height) || Infinity)
+    if (side < 600) return 'phone'
+    return 'desktop'
+  } catch {
+    return 'desktop'
+  }
+}
+
+/**
+ * The first-touch details of a page load (see above): { path, refHost, ref, utm, device, srsltid? }, each only when it
+ * has a value (utm only with at least one key). Never a full address, a query or anything typed.
+ */
+export function touchFromLocation({ search = '', path = '/', referrer = '' } = {}, nav = globalThis.navigator, screen = globalThis.screen) {
+  let params
+  try {
+    params = new URLSearchParams(search)
+  } catch {
+    params = new URLSearchParams()
+  }
+  const utm = {}
+  for (const key of UTM_KEYS) {
+    const value = cleanLabel(params.get(`utm_${key}`) ?? '')
+    if (value) utm[key] = value
+  }
+  const touch = {}
+  const where = landingPath(path)
+  if (where) touch.path = where
+  const host = referrerHost(referrer)
+  if (host) touch.refHost = host
+  const ref = cleanLabel(params.get('ref') ?? '')
+  if (ref) touch.ref = ref
+  if (Object.keys(utm).length) touch.utm = utm
+  if (params.has('srsltid')) touch.srsltid = true
+  touch.device = deviceClass(nav, screen)
+  return touch
+}
+
+/**
+ * A first touch's details as kept (from a browser's report or its local entry): only the known keys, each cleaned
+ * again, at a time in ms when given. Null when nothing is left.
+ */
+export function cleanTouch(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const touch = {}
+  const at = Number(value.at)
+  if (Number.isFinite(at) && at > 0) touch.at = Math.floor(at)
+  if (typeof value.path === 'string') {
+    const where = landingPath(value.path)
+    if (where && where === value.path) touch.path = where
+  }
+  const refHost = cleanLabel(value.refHost ?? '')
+  if (refHost && !OWN_HOSTS.test(refHost)) touch.refHost = refHost
+  const ref = cleanLabel(value.ref ?? '')
+  if (ref) touch.ref = ref
+  if (value.utm && typeof value.utm === 'object' && !Array.isArray(value.utm)) {
+    const utm = {}
+    for (const key of UTM_KEYS) {
+      const label = cleanLabel(value.utm[key] ?? '')
+      if (label) utm[key] = label
+    }
+    if (Object.keys(utm).length) touch.utm = utm
+  }
+  if (value.srsltid === true) touch.srsltid = true
+  if (DEVICES.includes(value.device)) touch.device = value.device
+  return Object.keys(touch).length ? touch : null
+}
+
+/**
+ * The first thing an account made (users.firstMade { kind, template?, at }), from the slate as the save core stores it
+ * and the writer's name (slate-save-core source). Never its name, notes or any content.
+ * - kind: the writer for a slate a person made by hand ('create': 'board' when it holds a board, else 'blank'), else
+ *   the writer itself as a label: 'copy', 'library', 'first-run', 'start-tile', 'for-you', 'import'...; with no writer
+ *   known (a catch-up read of the slate), what the slate itself says (first-run, library, copy, board, blank).
+ * - template: the ready-made thing it started from, when there is one: the first-run board's key, the library item's
+ *   id, or the board's kind.
+ */
+export function firstMadeOf(row, source = null) {
+  if (!row || typeof row !== 'object') return null
+  const options = row.options && typeof row.options === 'object' ? row.options : {}
+  const board = Boolean(row.creative && typeof row.creative === 'object')
+  let derived = board ? 'board' : 'blank'
+  if (row.libraryOrigin || row.library) derived = 'library'
+  if (options.firstRun) derived = 'first-run'
+  const writer = cleanLabel(source ?? '')
+  // a slate made by hand says what it holds; any other writer is the kind
+  const kind = writer && writer !== 'create' ? writer : derived
+  const template = cleanLabel(options.firstRun?.key ?? '') || cleanLabel(row.libraryOrigin?.itemId ?? '') || cleanLabel(row.creative?.model?.kind ?? '') || null
+  return { kind, ...(template && { template }) }
+}
+
 /**
  * Whether this browser is one of our own probes: the load has ?probe=1, the browser remembered it from an earlier
  * load (readRemembered p: 1), or its user agent carries PROBE_UA_MARK.
@@ -781,7 +921,7 @@ export function weekOf(day) {
 
 /**
  * What this browser remembers (GROWTH_STORAGE_KEY), or null: { s: source, c: campaign|null, d: day },
- * and p: 1 when this browser is one of our own probes.
+ * p: 1 when this browser is one of our own probes, and t: the first visit's details (cleanTouch) when it kept them.
  */
 export function readRemembered(storage = globalThis.localStorage) {
   try {
@@ -790,7 +930,8 @@ export function readRemembered(storage = globalThis.localStorage) {
     const s = cleanLabel(value.s)
     const d = typeof value.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.d) ? value.d : null
     if (!s || !d) return null
-    return { s, c: cleanLabel(value.c ?? '') || null, d, ...(value.p === 1 && { p: 1 }) }
+    const t = cleanTouch(value.t)
+    return { s, c: cleanLabel(value.c ?? '') || null, d, ...(value.p === 1 && { p: 1 }), ...(t && { t }) }
   } catch {
     return null
   }
@@ -815,14 +956,17 @@ export function forgetRemembered(storage = globalThis.localStorage) {
 /**
  * What the browser sends for this page load, and what it keeps.
  * → { send: { source, campaign, first, tagged, tagSource, tagCampaign }, keep }
+ * keep.t: the first visit's details (touchFromLocation, with at), which every report carries as touch (visitInput).
  * first: no earlier entry (the browser's first visit). The first source is kept for good: a later
  * tagged link counts as a landing under its own tag, never moves the account's source.
  * A probe (?probe=1 on this or any earlier load) is remembered, and every report says probe: true.
  */
-export function planVisit({ location, remembered, now = Date.now() }) {
+export function planVisit({ location, remembered, now = Date.now(), nav = globalThis.navigator, screen = globalThis.screen }) {
   const here = sourceFromLocation(location)
   const first = !remembered
-  let keep = remembered || { s: here.source, c: here.campaign, d: dayOf(now) }
+  // the first visit's details (touchFromLocation) are kept with it; a browser that remembered a visit from before
+  // they were kept has none, and none is made up for it later
+  let keep = remembered || { s: here.source, c: here.campaign, d: dayOf(now), t: cleanTouch({ ...touchFromLocation(location, nav, screen), at: now }) }
   if (here.probe && keep.p !== 1) keep = { ...keep, p: 1 }
   return {
     send: {
@@ -836,6 +980,14 @@ export function planVisit({ location, remembered, now = Date.now() }) {
     },
     keep,
   }
+}
+
+/**
+ * A report after the load's first (who is here now): the kept source, campaign and day, the probe mark, and the first
+ * visit's details (touch) so an account made later in this browser (a guest, Continue with Google) keeps them too.
+ */
+export function laterVisitInput(keep, extra = {}) {
+  return { source: keep.s, campaign: keep.c, first: false, tagged: false, since: keep.d, ...(keep.p === 1 && { probe: true }), ...(keep.t && { touch: keep.t }), ...extra }
 }
 
 /** A later step as a share of an earlier one (whole percent), or null when the earlier is 0. */
