@@ -1,0 +1,278 @@
+// A change the person made is never lost when the page goes away (imports/api/common/leave-save.mjs): r32 TEST walk
+// 2026-12-16, a marker dropped on a course stop on a phone came back empty after a reload in 2 of 7 runs (an answer on
+// its way while the connection dropped), and a canvas edit waits 500 ms before its save. Every unanswered write goes
+// once more over HTTP (keepalive) as the page is hidden; the server runs the same method for the same person.
+import { meteor } from './meteor-stubs.mjs'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { LEAVE_SAVE_MAX_BYTES, LEAVE_SAVE_METHODS, LEAVE_SAVE_PATH, createLeaveSaves, leaveSaveBody, listenForLeave } from '../web/app/imports/api/common/leave-save.mjs'
+import { handleLeaveSave } from '../web/app/server/leave-save-server.mjs'
+import { createAnswerSync } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { applySavePatch, saveBaseOf } from '../web/app/imports/api/common/slate-save-patch.mjs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+const posted = () => {
+  const sent = []
+  return { sent, saves: createLeaveSaves({ post: (text) => sent.push(JSON.parse(text)) }) }
+}
+
+test('a call in flight goes again as the page is hidden, once, and not after Meteor answered it', () => {
+  const { sent, saves } = posted()
+  const done = saves.inFlight({ method: 'learn.respond', input: { itemId: 'c', componentId: 'b', answer: { t: 'values', at: { me: 35 } } }, options: { idempotencyKey: 'k1' } })
+  assert.equal(saves.leave(), 1)
+  assert.deepEqual(sent[0], { method: 'learn.respond', input: { itemId: 'c', componentId: 'b', answer: { t: 'values', at: { me: 35 } } }, options: { idempotencyKey: 'k1' } })
+  // a reload fires visibilitychange (hidden) and then pagehide: the same call is not sent twice
+  assert.equal(saves.leave(), 0)
+  done()
+  const later = saves.inFlight({ method: 'learn.respond', input: { itemId: 'c' } })
+  later()
+  assert.equal(saves.leave(), 0, 'an answered call is not sent')
+  assert.equal(sent.length, 1)
+})
+
+test('a watched key: its write as the page holds it now, at every hide, never the same body twice', () => {
+  const { sent, saves } = posted()
+  let body = null
+  saves.watch('slate:s1', () => body)
+  assert.equal(saves.leave(), 0, 'nothing waits: nothing sent')
+  body = { method: 'slates.update', input: { slate: { options: { id: 's1' } }, patch: { v: 1, n: 1 } } }
+  // the page leaves inside the save's 500 ms wait
+  assert.equal(saves.leave(), 1)
+  // a reload fires visibilitychange (hidden), then pagehide: the same write once
+  assert.equal(saves.leave(), 0)
+  body = { method: 'slates.update', input: { slate: { options: { id: 's1' } }, patch: { v: 1, n: 2 } } }
+  assert.equal(saves.leave(), 1, 'a later change goes at the next hide')
+  body = null
+  assert.equal(saves.leave(), 0, 'saved meanwhile: nothing')
+  assert.deepEqual(sent.map((b) => b.input.patch.n), [1, 2])
+})
+
+test('flush(key) sends a key at once (the canvas closing inside the app); build null or throwing sends nothing', () => {
+  const { sent, saves } = posted()
+  let body = null
+  const stop = saves.watch('slate:a', () => body)
+  assert.equal(saves.flush('slate:a'), false, 'nothing waits: nothing')
+  body = { method: 'slates.update', input: { slate: { options: { id: 'a' } }, patch: { v: 1 } } }
+  assert.equal(saves.flush('slate:a'), true)
+  assert.equal(saves.flush('slate:a'), false)
+  saves.watch('slate:b', () => { throw new Error('gone') })
+  assert.equal(saves.leave(), 0)
+  stop()
+  body = { method: 'slates.update', input: { slate: { options: { id: 'a' } }, patch: { v: 2 } } }
+  assert.equal(saves.flush('slate:a'), false, 'a key no longer watched sends nothing')
+  assert.equal(saves.leave(), 0)
+  assert.equal(sent.length, 1)
+})
+
+test('a move queued behind the answer in flight goes too, the same body once', () => {
+  const { sent, saves } = posted()
+  let input = { itemId: 'c', componentId: 'b', answer: { t: 'values', at: { me: 40 } } }
+  saves.watch('answer:b', () => input && { method: 'learn.respond', input })
+  assert.equal(saves.leave(), 1)
+  assert.equal(saves.leave(), 0)
+  input = { ...input, answer: { t: 'values', at: { me: 45 } } }
+  assert.equal(saves.leave(), 1)
+  input = null
+  assert.equal(saves.leave(), 0)
+  assert.deepEqual(sent.map((b) => b.input.answer.at.me), [40, 45])
+})
+
+test('only the named methods go, and never a body over the keepalive budget', () => {
+  assert.deepEqual([...LEAVE_SAVE_METHODS], ['slates.update', 'learn.respond'])
+  assert.equal(LEAVE_SAVE_PATH, '/sb/leave-save')
+  assert.equal(leaveSaveBody({ method: 'users.delete', input: {} }), null)
+  assert.equal(leaveSaveBody({ method: 'learn.respond', input: null }), null)
+  assert.equal(leaveSaveBody({ method: 'learn.respond', input: { text: 'x'.repeat(LEAVE_SAVE_MAX_BYTES) } }), null)
+  assert.ok(LEAVE_SAVE_MAX_BYTES < 64 * 1024, 'keepalive requests share 64 KiB')
+  assert.deepEqual(JSON.parse(leaveSaveBody({ method: 'learn.respond', input: { a: 1 }, options: { idempotencyKey: 'k', other: 1 } })), { method: 'learn.respond', input: { a: 1 }, options: { idempotencyKey: 'k' } })
+  const { sent, saves } = posted()
+  saves.inFlight({ method: 'learn.respond', input: { text: 'x'.repeat(LEAVE_SAVE_MAX_BYTES) } })
+  assert.equal(saves.leave(), 0)
+  assert.equal(sent.length, 0)
+})
+
+test('the page listens for pagehide and a hidden document, never unload or beforeunload (bfcache)', () => {
+  const added = []
+  const removed = []
+  const doc = { visibilityState: 'visible', addEventListener: (t, f) => added.push(['doc', t, f]), removeEventListener: (t) => removed.push(['doc', t]) }
+  const win = { document: doc, addEventListener: (t, f) => added.push(['win', t, f]), removeEventListener: (t) => removed.push(['win', t]) }
+  const heard = []
+  const stop = listenForLeave(win, (why) => heard.push(why))
+  assert.deepEqual(added.map(([o, t]) => `${o}:${t}`), ['win:pagehide', 'doc:visibilitychange'])
+  const fire = (o, t) => added.find(([oo, tt]) => oo === o && tt === t)[2]()
+  fire('doc', 'visibilitychange')
+  assert.deepEqual(heard, [], 'visible again: nothing')
+  doc.visibilityState = 'hidden'
+  fire('doc', 'visibilitychange')
+  fire('win', 'pagehide')
+  assert.deepEqual(heard, ['hidden', 'pagehide'])
+  stop()
+  assert.deepEqual(removed.map(([o, t]) => `${o}:${t}`), ['win:pagehide', 'doc:visibilitychange'])
+  // nowhere in the leave save's files
+  for (const file of ['web/app/imports/api/common/leave-save.mjs', 'web/app/imports/api/client/leaveSave.js'])
+    assert.doesNotMatch(read(file).replace(/^\s*\/\/.*$/gm, ''), /['"](unload|beforeunload)['"]/, file)
+})
+
+// ---------------------------------------------------------------- the server's door
+const door = (over = {}) => {
+  const ran = []
+  return {
+    ran,
+    deps: {
+      userIdOfToken: async (token) => (token === 'tok-'.padEnd(24, 'x') ? 'u1' : null),
+      slateExists: async (id) => id === 's1',
+      run: async (method, userId, input, options) => { ran.push({ method, userId, input, options }); if (input?.fail) throw Object.assign(new Error('no'), { reason: 'You do not have permission to save this slate.' }) },
+      allow: () => true,
+      address: '10.0.0.1',
+      ...over,
+    },
+  }
+}
+const TOKEN = 'tok-'.padEnd(24, 'x')
+const patchBody = (extra = {}) => ({ method: 'slates.update', input: { slate: { options: { id: 's1', name: 'big' }, shareId: 'sh1', nodes: [{ options: { id: 'n' } }] }, patch: { v: 1, changed: [], added: [], removed: [], order: null, options: {} }, keepProof: 'proof', guestCollaboratorId: 'g', nativeConversationRevision: 2, ...extra } })
+
+test('the door runs the method as the token\'s person, with its idempotency key', async () => {
+  const { ran, deps } = door()
+  const answer = await handleLeaveSave({ body: { method: 'learn.respond', input: { itemId: 'c', componentId: 'b', answer: 3 }, options: { idempotencyKey: 'k1' } }, headerToken: TOKEN, origin: 'https://test.slatebox.com', host: 'test.slatebox.com' }, deps)
+  assert.deepEqual(answer, { status: 200, text: 'Saved.' })
+  assert.deepEqual(ran, [{ method: 'learn.respond', userId: 'u1', input: { itemId: 'c', componentId: 'b', answer: 3 }, options: { idempotencyKey: 'k1' } }])
+  // a beacon carries the token in its body
+  const beacon = await handleLeaveSave({ body: { method: 'learn.respond', input: { itemId: 'c' }, token: TOKEN } }, deps)
+  assert.equal(beacon.status, 200)
+  assert.equal(ran[1].userId, 'u1')
+})
+
+test('the door refuses another site, other methods, a bad token, a course answer from no one, and floods', async () => {
+  const { ran, deps } = door()
+  assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: {} }, headerToken: TOKEN, origin: 'https://evil.example', host: 'test.slatebox.com' }, deps)).status, 403)
+  assert.equal((await handleLeaveSave({ body: { method: 'users.delete', input: {} }, headerToken: TOKEN }, deps)).status, 400)
+  assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: 'x' }, headerToken: TOKEN }, deps)).status, 400)
+  assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: {} }, headerToken: 'not-a-real-token-but-long' }, deps)).status, 401)
+  assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: {} }, headerToken: 'short' }, deps)).status, 401)
+  assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: {} } }, deps)).status, 401)
+  assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: {} }, headerToken: TOKEN, size: LEAVE_SAVE_MAX_BYTES + 4096 }, deps)).status, 413)
+  const flooded = door({ allow: () => false })
+  assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: {} }, headerToken: TOKEN }, flooded.deps)).status, 429)
+  assert.equal(ran.length + flooded.ran.length, 0)
+})
+
+test('a canvas leave save is a patch of a slate that exists, trimmed, with no keep proof; a visitor may send one', async () => {
+  const { ran, deps } = door()
+  assert.equal((await handleLeaveSave({ body: patchBody({ patch: undefined }), headerToken: TOKEN }, deps)).status, 400, 'never a whole slate')
+  const first = patchBody()
+  first.input.slate.options.id = 'new-one'
+  assert.equal((await handleLeaveSave({ body: first, headerToken: TOKEN }, deps)).status, 404, 'never a first save')
+  assert.equal((await handleLeaveSave({ body: patchBody(), headerToken: TOKEN }, deps)).status, 200)
+  const { input } = ran[0]
+  assert.deepEqual(input.slate, { options: { id: 's1' }, shareId: 'sh1', nodes: [] })
+  assert.equal('keepProof' in input, false)
+  assert.equal(input.guestCollaboratorId, 'g')
+  assert.equal(input.nativeConversationRevision, 2)
+  // a visitor on a slate open to edit (no account): the method decides, as over the connection
+  assert.equal((await handleLeaveSave({ body: patchBody() }, deps)).status, 200)
+  assert.equal(ran[1].userId, null)
+  // the method said no: the answer says so, nothing more
+  assert.deepEqual(await handleLeaveSave({ body: patchBody({ fail: true }), headerToken: TOKEN }, deps), { status: 409, text: 'You do not have permission to save this slate.' })
+})
+
+test('a canvas patch sent twice (the connection got there too) leaves the slate as once', () => {
+  const stored = [{ options: { id: 'a', x: 1, text: 'one' } }, { options: { id: 'b', x: 2 } }]
+  const base = saveBaseOf({ nodes: stored, options: {} })
+  const page = { nodes: [{ options: { id: 'a', x: 99, text: 'one' } }, { options: { id: 'c', x: 5 } }], options: {} }
+  const patch = { v: 1, changed: [{ id: 'a', paths: ['options.x'], note: page.nodes[0] }], added: [page.nodes[1]], removed: ['b'], order: null, options: {} }
+  assert.ok(base)
+  const once = applySavePatch(stored, patch)
+  assert.deepEqual(applySavePatch(once, patch), once)
+})
+
+// ---------------------------------------------------------------- the course answer queued behind another
+test('the answer sync says which move waits behind the one in flight; the course transport makes its request', async () => {
+  let release
+  const sends = []
+  const sync = createAnswerSync({
+    send: (input) => { sends.push(input); return new Promise((resolve) => { release = () => resolve({ ...input, attemptId: 'b', rev: 1, state: 'open' }) }) },
+    reread: async () => null,
+  })
+  sync.reset({ attemptId: 'b', rev: 1, state: 'open', placements: [] })
+  assert.equal(sync.waiting(), null)
+  sync.move([{ cardId: 'me', laneId: 'l1' }])
+  assert.equal(sends.length, 1)
+  assert.equal(sync.waiting(), null, 'the move in flight is the caller\'s own (callKept)')
+  sync.move([{ cardId: 'me', laneId: 'l2' }])
+  assert.deepEqual(sync.waiting(), { placements: [{ cardId: 'me', laneId: 'l2' }] })
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(sends.length, 2, 'the waiting move went once the first was answered')
+  assert.equal(sync.waiting(), null)
+
+  // the course transport's own request for it: scripts/learn-component-answers.test.mjs (a compiled course's poll)
+})
+
+// ---------------------------------------------------------------- the canvas save, as the page runs it
+test('saveSlateLite: the leave save is the slate as the page holds it now, as a patch against the last answered save', async () => {
+  meteor.mock('imports/api/client/connectionWatch', { trackSave: (promise) => promise })
+  const calls = []
+  let answer
+  meteor.Meteor.methods({ 'slates.update': (request) => { calls.push(request); return new Promise((resolve) => { answer = resolve }) } })
+  const { default: saveSlateLite, leaveKeyOf, leaveSaveOf, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  const doc = { options: { id: 's1', name: 'Plan' }, shareId: 'sh1', nodes: [{ options: { id: 'a', x: 1 } }] }
+  let held = false
+  const slate = { exportJSON: () => JSON.stringify(doc), nativeConversationRevision: 3, hasHeldChanges: () => held, options: { id: 's1' } }
+  assert.equal(leaveKeyOf(slate), 'slate:s1')
+  assert.equal(leaveSaveOf({ slate }), null, 'no save base yet (a new slate): never a leave save')
+  rememberSaveBase(slate)
+  assert.equal(leaveSaveOf({ slate }), null, 'nothing changed since the server answered: nothing waits')
+  // a drag the engine drew (reported or not yet)
+  doc.nodes[0].options.x = 50
+  const body = leaveSaveOf({ slate, routeKey: 'sh1', hasLocalEdit: true, keepProof: 'p' })
+  assert.equal(body.method, 'slates.update')
+  assert.deepEqual(body.input.slate, { options: { id: 's1' }, shareId: 'sh1', nodes: [] })
+  assert.deepEqual(body.input.patch.changed.map((c) => [c.id, c.paths]), [['a', ['options.x']]])
+  assert.equal(body.input.nativeConversationRevision, 3)
+  assert.equal(body.input.hasLocalEdit, true)
+  assert.equal(body.input.routeKey, 'sh1')
+  assert.equal('keepProof' in body.input, false)
+  held = true
+  assert.equal(leaveSaveOf({ slate }), null, 'a host step still waiting for its save: not stored half made')
+  held = false
+  // the save runs and another drag lands before its answer: only that later change still waits
+  const saving = saveSlateLite({ slate, routeKey: 'sh1' })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].slate.nodes[0].options.x, 50)
+  doc.nodes[0].options.x = 70
+  answer(Date.now())
+  await saving
+  assert.deepEqual(leaveSaveOf({ slate }).input.patch.changed.map((c) => c.note.options.x), [70], 'against what the answered save stored')
+  const second = saveSlateLite({ slate })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  answer(Date.now())
+  await second
+  assert.equal(leaveSaveOf({ slate }), null)
+})
+
+// ---------------------------------------------------------------- the wiring
+test('the canvas watches its slate (not a reader\'s or a commenter\'s, not offline) and sends what waits before it closes', () => {
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /watchLeave\(leaveKeyOf\(sBase\), \(\) => slate\.current && !accessLevel\.current\?\.isReadOnly && !accessLevel\.current\?\.isCommentOnly && !offline && leaveSaveOf\(\{/)
+  const close = canvas.indexOf('flushLeave(leaveKeyOf(slate.current))')
+  assert.ok(close > 0 && close < canvas.indexOf('slate.current?.destroy?.()\n      slate.current = null'), 'sent before the slate is taken down')
+  assert.match(read('web/app/imports/api/client/saveSlateLite.js'), /if \(!patchChanges\(request\.patch\)\) return null/)
+})
+
+test('course answers go through callKept, and the server mounts the door', () => {
+  const taking = read('web/app/imports/ui/components/learn/useComponentTaking.js')
+  assert.doesNotMatch(taking, /once\('learn\.respond'/)
+  assert.equal((taking.match(/kept\('learn\.respond'/g) || []).length, 2)
+  assert.match(taking, /watchLeave\(`answer:\$\{sourceKey\}`/)
+  assert.match(read('web/app/imports/api/client/learn.js'), /respond: \(input\) => callKept\('learn\.respond', input, \{ idempotencyKey: Random\.id\(24\) \}\)/)
+  assert.match(read('web/app/server/main.js'), /import '\.\/leave-save-meteor'/)
+  const glue = read('web/app/server/leave-save-meteor.js')
+  assert.match(glue, /app\.post\(LEAVE_SAVE_PATH/)
+  assert.match(glue, /DDP\._CurrentMethodInvocation\.withValue\(invocation/)
+  const client = read('web/app/imports/api/client/leaveSave.js')
+  assert.match(client, /keepalive: true/)
+  assert.match(client, /'x-slatebox-login-token'/)
+  assert.match(client, /credentials: 'omit'/)
+})

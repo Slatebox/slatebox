@@ -24,7 +24,8 @@ import { useLocation, useNavigate, useParams, useSearchParams } from '../router'
 import { dailyCall } from '../components/huddle/daily-call.mjs'
 import createSlate from '../../api/client/createSlate'
 import addMediaNote from '../../api/client/addMediaNote'
-import saveSlateLite, { rememberSaveBase } from '../../api/client/saveSlateLite'
+import saveSlateLite, { leaveKeyOf, leaveSaveOf, rememberSaveBase } from '../../api/client/saveSlateLite'
+import { flushLeave, watchLeave } from '../../api/client/leaveSave'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
 import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
@@ -726,6 +727,8 @@ export default function Canvas() {
   let saveTimeout = null
   // Notes the canvas grows to fit their words are stored at that size, once, by a page that may edit (settled-sizes.mjs).
   const settledWriter = React.useRef(null)
+  // stops watching the slate's unsaved changes for the leave save (leaveSave.js)
+  const unwatchLeave = React.useRef(null)
   async function loadSlate(slateBase, isNew, isGuest, offline = false) {
     const sBase = slateBase
     const savedPrivacy = !isNew && sBase.options && {
@@ -753,6 +756,15 @@ export default function Canvas() {
       },
     })
     settledWriter.current = settled
+    // A change not yet saved goes as the page is hidden or the canvas closes (leave-save.mjs): what the page holds now
+    // against what the server last answered, as a patch over HTTP that outlives the page. Never a reader's or a
+    // commenter's (their pan is not sent; a slate made here has no access level yet and is theirs), nor offline
+    // (offlineCanvas.js keeps those changes on the device).
+    unwatchLeave.current?.()
+    unwatchLeave.current = watchLeave(leaveKeyOf(sBase), () => slate.current && !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly && !offline && leaveSaveOf({
+      projectKey: projectKeyRef.current, hasLocalEdit: Boolean(pendingEdit), routeKey: id, slate: slate.current,
+      guestCollaboratorId: collaborator.current?.instanceId,
+    }))
     // attach events and collaboration
     const events = {
       onNotesSettled: (notes) => settled.onNotesSettled(notes),
@@ -1594,6 +1606,10 @@ export default function Canvas() {
       // Reset outstanding AI requests
       setOutstandingAIRequests(false)
 
+      // a change whose save still waits (500 ms after the last edit) goes now, before the slate is taken down
+      if (slate.current) flushLeave(leaveKeyOf(slate.current))
+      unwatchLeave.current?.()
+      unwatchLeave.current = null
       settledWriter.current?.dispose()
       settledWriter.current = null
       // always nullify and destroy collab on the currentSlate
