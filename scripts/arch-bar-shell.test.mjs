@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { ARCH_BAR_ID, ARCH_BAR_RECIPE, archBarShellHtml } from '../web/app/server/first-load/arch-bar-shell.mjs'
 import { ARCH_BAR_ID as CLIENT_BAR_ID, dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../web/app/imports/api/client/arch-bar-hand-off.mjs'
 import { plainShellTitle, canvasShellTitle, CANVAS_SHELL_WORDS } from '../web/app/server/first-load/canvas-shell.mjs'
-import { ARCH_BAR_BOTTOM, CORNER_ROW_TOP, viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
+import { ARCH_BAR_BOTTOM, ARCH_BAR_BOTTOM_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, CORNER_ROW_TOP, CORNER_ROW_TOP_WIDE, viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
 import { recipeInstallPath } from '../web/app/imports/api/common/login-return.mjs'
 import { CARD } from '../web/app/imports/api/common/card-tokens.mjs'
 import { SERVER_PAGES, SERVER_PARTS } from './boot-tbt-budget.mjs'
@@ -40,13 +40,13 @@ test('the server\'s bar sits where the app draws it, in the app\'s sizes (Archit
   const card = read('web/app/imports/ui/components/cards/BalancedCard.jsx')
   // the app's bar is the BalancedCard bar (card-tokens.mjs): one row, the X inline, never wrapped onto its own line
   assert.match(bar, /<BalancedCard variant="bar" kind="arch-bar"/)
-  assert.match(bar, /sx=\{\{ position: 'fixed', left: '50%', transform: 'translateX\(-50%\)', bottom: ARCH_BAR_BOTTOM, zIndex: 5, width: 'max-content' \}\}/)
+  assert.match(bar, /position: 'fixed', zIndex: 5, width: 'max-content',/)
   assert.match(card, /display: 'flex', alignItems: 'flex-start', gap: `\$\{CARD\.gap\}px`, px: `\$\{CARD\.barPadX\}px`, py: `\$\{CARD\.barPadY\}px`, maxWidth: `min\(\$\{CARD\.barMaxWidth\}px, calc\(100vw - 24px\)\)`/)
   assert.match(card, /flex: '1 1 auto', minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: `\$\{CARD\.gap\}px`, rowGap: '6px', minHeight: CARD\.barLine/)
   assert.match(card, /borderRadius: `\$\{CARD\.radius\}px`/)
   assert.match(bar, /<Typography variant="body2" sx=\{\{ fontWeight: 600 \}\}>\{words\.lead\}<\/Typography>/)
   assert.match(theme, /fontSize: 14,/)
-  assert.match(html, new RegExp(`#sb-arch-bar\\{position:fixed;left:50%;transform:translateX\\(-50%\\);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;width:max-content;max-width:min\\(${CARD.barMaxWidth}px,calc\\(100vw - 24px\\)\\);`))
+  assert.match(html, new RegExp(`#sb-arch-bar\\{position:fixed;left:50%;transform:translateX\\(-50%\\);bottom:${ARCH_BAR_BOTTOM_WIDE}px;z-index:5;width:max-content;max-width:min\\(${CARD.barMaxWidth}px,calc\\(100vw - 24px\\)\\);`))
   assert.match(html, new RegExp(`display:flex;align-items:flex-start;gap:${CARD.gap}px;padding:${CARD.barPadY}px ${CARD.barPadX}px;border-radius:${CARD.radius}px;`))
   assert.match(html, new RegExp(`#sb-arch-bar>div\\{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:${CARD.gap}px;row-gap:6px;min-height:${CARD.barLine}px\\}`))
   // the words and links in the row, the close button beside it (never inside the wrapping row)
@@ -194,11 +194,20 @@ test('an architecture slate\'s shell title: its own name, or the plain one', () 
 // r20 walk (2026-12-15): on a 412 px phone the bar (72 px up) covered "Made with Slatebox" and the presence pill, the
 // canvas's corner row, which a first visit's cookie notice raises to 106 px over the foot. The bar sits above that row at
 // every width, from the first paint (the app's bar in the same place), so nothing moves.
+// Review 2026-12-17: from 600 px up the row stands at 138 px (the cookie notice's room is 80 px there), and the one-row
+// bar at 1280 lay over the zoom pill's Fit and zoom-out buttons; on a 390 px phone the 366 px bar covered the zoom
+// column's zoom in and zoom out. The bar sits above the wide row, and on a phone stops short of the zoom column.
 test('the bar sits above the canvas\'s corner row at every width, the server\'s and the app\'s alike', () => {
   assert.ok(ARCH_BAR_BOTTOM >= CORNER_ROW_TOP + 8, `${ARCH_BAR_BOTTOM} px clears the corner row (${CORNER_ROW_TOP} px) by 8 px or more`)
+  assert.ok(ARCH_BAR_BOTTOM_WIDE >= CORNER_ROW_TOP_WIDE + 8, `${ARCH_BAR_BOTTOM_WIDE} px clears the wide corner row (${CORNER_ROW_TOP_WIDE} px)`)
+  assert.ok(ARCH_BAR_PHONE_RIGHT >= 12 + 40 + 8, 'a phone\'s bar stops short of the zoom column (12 px in, 40 px wide) by 8 px or more')
   const html = archBarShellHtml({ shareId: 'a1', repo: 'a/b' })
   const bottoms = [...html.matchAll(/#sb-arch-bar\{[^}]*?bottom:(\d+)px/g)].map((m) => Number(m[1]))
-  assert.deepEqual(bottoms, [ARCH_BAR_BOTTOM])
+  assert.deepEqual(bottoms, [ARCH_BAR_BOTTOM_WIDE, ARCH_BAR_BOTTOM])
+  assert.ok(html.includes(`@media (max-width:599.95px){#sb-arch-bar{bottom:${ARCH_BAR_BOTTOM}px;left:${ARCH_BAR_PHONE_LEFT}px;transform:none;max-width:calc(100vw - ${ARCH_BAR_PHONE_LEFT + ARCH_BAR_PHONE_RIGHT}px)}}`))
   const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
-  assert.equal([...bar.matchAll(/bottom: ([^,]+),/g)].map((m) => m[1]).join('|'), 'ARCH_BAR_BOTTOM')
+  // signed out (the server's bar's people): the server's places; signed in (the app's bar alone): above the dock too
+  assert.match(bar, /bottom: signedOut \? \{ xs: ARCH_BAR_BOTTOM, sm: ARCH_BAR_BOTTOM_WIDE \} : \{ xs: archBarEditorBottom\(ARCH_BAR_BOTTOM\), sm: archBarEditorBottom\(ARCH_BAR_BOTTOM_WIDE\) \}/)
+  assert.match(bar, /left: \{ xs: ARCH_BAR_PHONE_LEFT, sm: '50%' \}, transform: \{ xs: 'none', sm: 'translateX\(-50%\)' \}/)
+  assert.match(bar, /maxWidth: \{ xs: `calc\(100vw - \$\{ARCH_BAR_PHONE_LEFT \+ ARCH_BAR_PHONE_RIGHT\}px\)`, sm: `min\(\$\{CARD\.barMaxWidth\}px, calc\(100vw - 24px\)\)` \}/)
 })

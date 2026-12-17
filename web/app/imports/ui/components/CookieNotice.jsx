@@ -14,6 +14,7 @@ import Box from '@mui/material/Box'
 // so it never covers a control.
 
 import { answerCookieNotice, cookieNoticeAnswered, COOKIE_NOTICE_KEY as KEY } from '../../api/common/cookie-notice.mjs'
+import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 
 export default function CookieNotice({ sx }) {
   const [answered, setAnswered] = useState(() => typeof document === 'undefined' || cookieNoticeAnswered())
@@ -28,11 +29,15 @@ export default function CookieNotice({ sx }) {
     answerCookieNotice()
     setAnswered(true)
   }, [])
+  // One popup at the foot at a time (bottom-popups.mjs): while the architecture bar, a guest's save card or a Pro offer
+  // is up, the notice waits, hidden but in its place (the room the pages keep for it stays, so nothing moves when it shows).
+  const turn = useBottomTurn('cookie', !answered)
   if (answered) return null
   // A press on the notice is the notice's own: the canvas under it never starts a pan or a selection from it.
   const own = event => event.stopPropagation()
   return (
-    <Box className="CookieConsent sb-cookie" role="region" aria-label="Cookie notice" data-cookie-notice="" sx={sx}
+    <Box className="CookieConsent sb-cookie" role="region" aria-label="Cookie notice" data-cookie-notice="" data-cookie-waiting={turn ? undefined : ''}
+      sx={[...(Array.isArray(sx) ? sx : [sx]), !turn && { visibility: 'hidden' }]}
       onPointerDown={own} onTouchStart={own} onMouseDown={own}>
       <p className="sb-cookie-text">Cookies keep you signed in.</p>
       <button id="rcc-confirm-button" type="button"

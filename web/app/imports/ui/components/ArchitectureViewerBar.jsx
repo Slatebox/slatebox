@@ -21,9 +21,10 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { Link as RouterLink, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
-import { ARCH_BAR_BOTTOM, joinRefusalWords, viewerBarWords } from '../../api/common/architecture-public.mjs'
+import { ARCH_BAR_BOTTOM, ARCH_BAR_BOTTOM_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, archBarEditorBottom, joinRefusalWords, viewerBarWords } from '../../api/common/architecture-public.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 import BalancedCard from './cards/BalancedCard'
+import { CARD } from '../../api/common/card-tokens.mjs'
 import { readRemembered } from '../../api/common/growth.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../../api/client/arch-bar-hand-off.mjs'
@@ -125,7 +126,14 @@ export default function ArchitectureViewerBar({ shareId }) {
   return (
     <BalancedCard variant="bar" kind="arch-bar" role="region" aria-label="About this architecture" data-arch-viewer-bar=""
       onClose={() => setClosed(true)}
-      sx={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: ARCH_BAR_BOTTOM, zIndex: 5, width: 'max-content' }}
+      sx={{
+        position: 'fixed', zIndex: 5, width: 'max-content',
+        // where the server paints it (arch-bar-shell.mjs): from 600 px up centered over the corner row; on a phone from
+        // the row's left edge, clear of the zoom column. Someone signed in (the app's bar alone) above the dock too.
+        left: { xs: ARCH_BAR_PHONE_LEFT, sm: '50%' }, transform: { xs: 'none', sm: 'translateX(-50%)' },
+        bottom: signedOut ? { xs: ARCH_BAR_BOTTOM, sm: ARCH_BAR_BOTTOM_WIDE } : { xs: archBarEditorBottom(ARCH_BAR_BOTTOM), sm: archBarEditorBottom(ARCH_BAR_BOTTOM_WIDE) },
+        maxWidth: { xs: `calc(100vw - ${ARCH_BAR_PHONE_LEFT + ARCH_BAR_PHONE_RIGHT}px)`, sm: `min(${CARD.barMaxWidth}px, calc(100vw - 24px))` },
+      }}
       title={<Typography variant="body2" sx={{ fontWeight: 600 }}>{words.lead}</Typography>}
       actions={<>
         <Button size="small" variant="contained" disableElevation component={RouterLink}
