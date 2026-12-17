@@ -173,6 +173,7 @@ function setup({ accounts = {}, slates = {} } = {}) {
     keepFirstTouch: async (id, touch) => { const u = users.get(id) || {}; if (!u.firstTouch) users.set(id, { ...u, firstTouch: structuredClone(touch) }) },
     keepFirstMade: async (id, first) => { const u = users.get(id) || {}; if (!u.firstMade) users.set(id, { ...u, firstMade: structuredClone(first) }) },
     firstSlate: async (id) => slates[id] ?? null,
+    forgetFirstTouch: async (id) => { const u = users.get(id); if (u) { delete u.firstTouch; delete u.firstMade } },
   }
   const funnel = createGrowthFunnel({ events: collection(), days: collection(), people, io, on: () => true, now: () => clock.at, log: { warn() {} } })
   return { funnel, people, users, clock, accounts, slates }
@@ -261,6 +262,26 @@ test('carry-over at sign-up: the guest\'s funnel row joins the new account, and 
   // an account that made something of its own earlier keeps it; a later one takes the guest's
   assert.equal(attributionToCarry(guest, { ...member, firstTouch: { source: 'x' }, firstMade: { kind: 'blank', at: new Date(T0 - 1) } }), null)
   assert.deepEqual(attributionToCarry(guest, { ...member, firstTouch: { source: 'x' }, firstMade: { kind: 'blank', at: new Date(T0 + 120_000) } }), { firstMade: guest.firstMade })
+})
+
+test('forget takes the guests that became the account with it: their rows name it and hold the same first touch', async () => {
+  const { funnel, users, people, accounts } = setup({ accounts: { g: { createdAt: new Date(T0), isAnonymous: true } } })
+  await funnel.visit({ userId: 'g', input: { source: 'chatgpt.com', since: '2026-12-17', touch: TOUCH } })
+  accounts.m = { createdAt: new Date(T0 + 60_000), isAnonymous: false }
+  await funnel.visit({ userId: 'm', input: { source: 'chatgpt.com', since: '2026-12-17', touch: TOUCH } })
+  // another account's guest stays
+  accounts.h = { createdAt: new Date(T0), isAnonymous: true }
+  accounts.o = { createdAt: new Date(T0 + 60_000), isAnonymous: false }
+  await funnel.visit({ userId: 'h', input: { source: 'direct', since: '2026-12-17', touch: TOUCH } })
+  await funnel.visit({ userId: 'o', input: { source: 'direct', since: '2026-12-17' } })
+  await funnel.handOver({ guestId: 'g', memberId: 'm' })
+  await funnel.handOver({ guestId: 'h', memberId: 'o' })
+  assert.equal(await funnel.forget('m'), true)
+  assert.equal(people.rows.has('m'), false)
+  assert.equal(people.rows.has('g'), false, 'the guest row that named the account is gone')
+  assert.equal(users.get('g').firstTouch, undefined)
+  assert.equal(people.rows.get('h').handedOverTo, 'o')
+  assert.ok(users.get('h').firstTouch)
 })
 
 test('handOverGuest links the funnel after the slates move, and the server method wires it', async () => {
