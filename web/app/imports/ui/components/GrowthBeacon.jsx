@@ -14,7 +14,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
 import { LANDING } from '../../api/client/landing.mjs'
-import { forgetRemembered, growthOn, planVisit, privacySignal, readRemembered, remember, uncountedBrowser } from '../../api/common/growth.mjs'
+import { forgetRemembered, growthOn, laterVisitInput, planVisit, privacySignal, readRemembered, remember, uncountedBrowser } from '../../api/common/growth.mjs'
 
 // Where this page load started, read before the router can change the address (landing.mjs, in the first load: this
 // file loads after the page, client/main.jsx)
@@ -36,10 +36,12 @@ function report(userId) {
     plan = planVisit({ location: initial, remembered: readRemembered() })
     remember(plan.keep)
   }
-  // the load's first report carries the landing and the first visit; later ones only who is here
+  // the load's first report carries the landing and the first visit; later ones only who is here. Each carries the
+  // first visit's details (plan.keep.t: landing path, referring host, ref and utm tags, device), so the account made
+  // in this browser keeps where it came from (users.firstTouch)
   const input = reported
-    ? { source: plan.keep.s, campaign: plan.keep.c, first: false, tagged: false, since: plan.keep.d, ...(plan.keep.p === 1 && { probe: true }) }
-    : { ...plan.send, since: plan.keep.d }
+    ? laterVisitInput(plan.keep)
+    : { ...plan.send, since: plan.keep.d, ...(plan.keep.t && { touch: plan.keep.t }) }
   reported = true
   lastAt = Date.now()
   lastUser = userId
@@ -71,7 +73,7 @@ export default function GrowthBeacon() {
       if (!growthOn(Meteor.settings) || silent() || privacySignal() || Meteor.loggingIn()) return
       pressed = true
       done.abort()
-      Meteor.callAsync(CONSTANTS.methods.growth.visit, { source: plan.keep.s, campaign: plan.keep.c, first: false, tagged: false, since: plan.keep.d, human: true, ...(plan.keep.p === 1 && { probe: true }) }).catch(() => {})
+      Meteor.callAsync(CONSTANTS.methods.growth.visit, laterVisitInput(plan.keep, { human: true })).catch(() => {})
     }
     INPUTS.forEach(name => window.addEventListener(name, first, { capture: true, passive: true, signal: done.signal }))
     return () => done.abort()

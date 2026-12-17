@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import {
   INVITE_SOURCES, SHARE_SOURCES, stepSource, COURSE_STEPS, COURSE_STEP_LABELS, PROJECT_COURSE_KIND, SIDE_STEPS, certificateCourseKind, courseStepKind,
   COURSE_STOP_STEPS, COURSE_STOP_LABELS, COURSE_STOP_MARKS, courseStopReport, readCourseStop,
-  DIRECT, EXISTING, HUMAN_STEPS, automatedBrowser, automatedFromHeaders, crawlerUserAgent, probeBrowser, uncountedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
+  DIRECT, EXISTING, HUMAN_STEPS, automatedBrowser, automatedFromHeaders, crawlerUserAgent, probeBrowser, uncountedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, laterVisitInput, planVisit,
   privacySignal, privacySignalFromHeaders, probeFromHeaders, probeUserAgent, rate, readRemembered, referrerHost, remember, sourceFromLocation, weekOf,
 } from '../web/app/imports/api/common/growth.mjs'
 import { RAW_TTL_DAYS, createGrowthFunnel, ensureGrowthIndexes, growthSummary, readVisit } from '../web/app/server/growth/funnel-core.mjs'
@@ -506,8 +506,13 @@ test('?probe=1 marks our own probe for good in this browser, and every report sa
   assert.equal(later.send.source, 'slatebox.com')
   // a real visitor's reports never carry it
   assert.equal('probe' in planVisit({ location: { search: '?ref=hn' }, remembered: null, now: T0 }).send, false)
-  // the beacon's later reports carry it too
-  assert.match(read('web/app/imports/ui/components/GrowthBeacon.jsx'), /plan\.keep\.p === 1 && \{ probe: true \}/)
+  // the beacon's later reports carry it too (laterVisitInput, every later report and the first input)
+  assert.equal(laterVisitInput(later.keep).probe, true)
+  assert.equal(laterVisitInput(later.keep, { human: true }).probe, true)
+  assert.equal('probe' in laterVisitInput(planVisit({ location: { search: '?ref=hn' }, remembered: null, now: T0 }).keep), false)
+  const beacon = read('web/app/imports/ui/components/GrowthBeacon.jsx')
+  assert.match(beacon, /\? laterVisitInput\(plan\.keep\)/)
+  assert.match(beacon, /laterVisitInput\(plan\.keep, \{ human: true \}\)/)
 })
 
 test('a probe user agent is our own traffic too', () => {
@@ -549,10 +554,11 @@ test('a probe report is cleaned like any other: probe only when it is exactly tr
 test('the first touch is a top-level account field, set once, never published, removed on forget', () => {
   const server = read('web/app/server/growth/meteor.js')
   assert.match(server, /updateOne\(\{ _id: userId, firstTouch: \{ \$exists: false \} \}, \{ \$set: \{ firstTouch: touch \} \}\)/)
-  assert.match(server, /\$unset: \{ firstTouch: '' \}/)
-  // signing up sets the profile, never the first touch
-  assert.doesNotMatch(read('web/app/server/methods/users.js'), /firstTouch/)
-  assert.doesNotMatch(read('web/app/server/publications.js'), /firstTouch/)
+  // forget takes the first thing made with it (growth/signup-attribution-1217)
+  assert.match(server, /\$unset: \{ firstTouch: '', firstMade: '' \}/)
+  // signing up sets the profile, never the first touch or the first thing made
+  assert.doesNotMatch(read('web/app/server/methods/users.js'), /firstTouch|firstMade/)
+  assert.doesNotMatch(read('web/app/server/publications.js'), /firstTouch|firstMade/)
 })
 
 test('agent starters: "starter shown" and "starter used" count once per account, with their kind, beside the allowance and the funnel', async () => {

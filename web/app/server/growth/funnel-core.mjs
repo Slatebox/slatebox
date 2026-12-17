@@ -18,7 +18,9 @@
 //   SIGNUP_GONE_DAYS later (the privacy page's "deleted from the live service within 30 days"): long enough that a
 //   delete-and-remake counts once, never kept for good. Dropped at once when the browser asks not to be tracked
 //   (forget with { signup: true }).
-// - the account's first touch (io.keepFirstTouch: users.firstTouch { source, campaign, day }), copied once
+// - the account's first touch (io.keepFirstTouch: users.firstTouch { source, campaign, day } and, since
+//   growth/signup-attribution-1217, the browser's first visit's details: at, path, refHost, ref, utm, device, srsltid;
+//   kept on the people row as touch), copied once
 //   from its people row, so where a guest came from stays with the account when it signs up, and outlives
 //   the people row. Removed with the people row (forget) and with the account. Never for an account from
 //   before the funnel ('existing').
@@ -37,7 +39,7 @@
 //   browser asked not to be tracked is never counted by the server either).
 import {
   ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, COURSE_QUICK_STEPS, COURSE_STOP_STEPS, COURSE_STOP_MARKS, PROJECT_COURSE_KIND, courseStopReport, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  SAVE_CARD_STEPS, readSaveCardKind, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, JOINER_STEPS, joinerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, AGENT_SLATE_STEPS, agentSlateKind, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  SAVE_CARD_STEPS, readSaveCardKind, cleanTouch, firstMadeOf, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, JOINER_STEPS, joinerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, AGENT_SLATE_STEPS, agentSlateKind, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 import { VIEWER_SIGNUP_DAYS } from '../../imports/api/common/viewer-copy.mjs'
@@ -142,6 +144,20 @@ export function readVisit(input) {
     ...(value.probe === true && { probe: true }),
     // the page had a person's first trusted input (GrowthBeacon): the side step 'first-input' (HUMAN_STEPS)
     ...(value.human === true && { human: true }),
+    // the browser's first visit's details (growth.mjs cleanTouch: landing path, referring host, ref and utm, device)
+    ...(cleanTouch(value.touch) && { touch: cleanTouch(value.touch) }),
+  }
+}
+
+/** The first-touch fields an account keeps: { source, campaign, day } and, when the browser kept them, the details. */
+export function firstTouchOf(person, day) {
+  const details = cleanTouch(person.touch)
+  return {
+    source: person.source,
+    campaign: person.campaign ?? null,
+    day,
+    ...(details && { ...details, ...(details.at && { at: new Date(details.at) }) }),
+    ...(person.probe === true && { probe: true }),
   }
 }
 
@@ -151,6 +167,8 @@ export function readVisit(input) {
  * io: { account(userId) -> { createdAt, isAnonymous } | null, state(userId) -> { slate, share, invite, activated, paid: { kind: bool } },
  *       keepFirstTouch(userId, { source, campaign, day, probe? }) (optional), forgetFirstTouch(userId) (optional),
  *       signupKeys(userId) -> [hashed identity] (optional: without it, or with none, a sign-up counts once per account),
+ *       keepFirstMade(userId, { kind, template?, at, probe? }) (optional), firstSlate(userId) -> the account's oldest slate,
+ *       only the fields firstMadeOf reads (optional),
  *       courseReached(userId) -> [{ itemId, stops }] (optional: the library courses the account has started and how many
  *       different stops of each it has reached; see catchUpCourses) }
  * signups: the raw collection of sign-up identity rows (optional, see the top of this file).
@@ -397,7 +415,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
   async function keepFirstTouch(userId, person) {
     if (!io.keepFirstTouch || person.source === EXISTING) return
     const day = typeof person.firstDay === 'string' ? person.firstDay : dayOf(now())
-    await io.keepFirstTouch(userId, { source: person.source, campaign: person.campaign ?? null, day, ...(person.probe === true && { probe: true }) })
+    await io.keepFirstTouch(userId, firstTouchOf(person, day))
   }
 
   async function personFor(userId, visit) {
@@ -412,7 +430,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     try {
       await people.updateOne(
         { _id: userId },
-        { $setOnInsert: { source: existing ? EXISTING : visit.source, campaign: existing ? null : visit.campaign, firstDay: today, at: new Date(now()), steps: {}, ...(visit.probe && { probe: true }) } },
+        { $setOnInsert: { source: existing ? EXISTING : visit.source, campaign: existing ? null : visit.campaign, firstDay: today, at: new Date(now()), steps: {}, ...(visit.probe && { probe: true }), ...(!existing && visit.touch && { touch: visit.touch }) } },
         { upsert: true },
       )
     } catch (error) {
@@ -444,6 +462,11 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     const state = (await io.state(person._id)) || {}
     for (const step of STATE_STEPS) if (state[step] && (await reach(person, step))) counted.push(step)
     for (const kind of PAID_KINDS) if (state.paid?.[kind] && (await reach(person, 'paid', kind))) counted.push(`paid:${kind}`)
+    // a first slate made before the account's row existed (or before first-made was kept): read from the slate itself
+    if (state.slate && !person.made && person.source !== EXISTING && io.firstSlate) {
+      const row = await io.firstSlate(person._id)
+      if (row) await keepMade({ userId: person._id, row })
+    }
     return counted
   }
 
@@ -704,7 +727,46 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
     return made
   }
 
+  /**
+   * The first thing an account made (growth.mjs firstMadeOf: its kind and the template it started from, never its
+   * content), kept once on its people row (made) and on the account (io.keepFirstMade: users.firstMade { kind,
+   * template?, at }). Only for an account the funnel counts (it has a people row: never one whose browser asked not to
+   * be tracked). → whether it was kept.
+   */
+  async function keepMade({ userId, row, source = null }) {
+    if (!on() || typeof userId !== 'string' || !userId) return false
+    const person = await people.findOne({ _id: userId })
+    if (!person || person.made) return false
+    const first = firstMadeOf(row, source)
+    if (!first) return false
+    const result = await people.updateOne({ _id: userId, made: { $exists: false } }, { $set: { made: first } })
+    if (!result?.modifiedCount) return false
+    if (io.keepFirstMade) await io.keepFirstMade(userId, { ...first, at: new Date(now()), ...(person.probe === true && { probe: true }) })
+    return true
+  }
+
+  /**
+   * A guest signed in to an account (users.handOverGuest): the guest's funnel row says which account it went to
+   * (handedOverTo), the account's row lists the guest (guests), and the account's row takes the guest's first visit's
+   * details and first thing made when it has none, so a read of the funnel can follow a guest into the account it
+   * became. Raw events never hold an account id, so nothing there changes. → whether the guest had a row.
+   */
+  async function handOver({ guestId, memberId }) {
+    if (!on() || typeof guestId !== 'string' || !guestId || typeof memberId !== 'string' || !memberId || guestId === memberId) return false
+    const guest = await people.findOne({ _id: guestId })
+    if (!guest) return false
+    await people.updateOne({ _id: guestId }, { $set: { handedOverTo: memberId, handedOverAt: new Date(now()) } })
+    const member = await people.findOne({ _id: memberId })
+    if (!member) return true
+    await people.updateOne({ _id: memberId }, { $addToSet: { guests: guestId } })
+    if (guest.touch && !member.touch && member.source !== EXISTING) await people.updateOne({ _id: memberId, touch: { $exists: false } }, { $set: { touch: guest.touch } })
+    if (guest.made && !member.made) await people.updateOne({ _id: memberId, made: { $exists: false } }, { $set: { made: guest.made } })
+    return true
+  }
+
   return {
+    made: safely(keepMade, false),
+    handOver: safely(handOver, false),
     visit: safely(visit, { counted: [] }),
     backfillSignups: safely(backfillSignups, null),
     step: safely(step, false),

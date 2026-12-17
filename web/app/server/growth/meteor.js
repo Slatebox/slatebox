@@ -57,8 +57,16 @@ const io = {
     await users.updateOne({ _id: userId, firstTouch: { $exists: false } }, { $set: { firstTouch: touch } })
     if (touch.probe) await users.updateOne({ _id: userId, 'firstTouch.probe': { $ne: true } }, { $set: { 'firstTouch.probe': true } })
   },
+  // the first thing the account made (funnel-core made: its kind and template, never its content), set once
+  async keepFirstMade(userId, first) {
+    await Meteor.users.rawCollection().updateOne({ _id: userId, firstMade: { $exists: false } }, { $set: { firstMade: first } })
+  },
+  // the account's oldest slate, only what firstMadeOf reads (a first slate made before its funnel row existed)
+  async firstSlate(userId) {
+    return raw(Slates).findOne({ userId }, { sort: { created: 1 }, projection: { _id: 0, 'options.firstRun.key': 1, 'libraryOrigin.itemId': 1, 'library.mode': 1, 'creative.model.kind': 1 } })
+  },
   async forgetFirstTouch(userId) {
-    await Meteor.users.rawCollection().updateOne({ _id: userId }, { $unset: { firstTouch: '' } })
+    await Meteor.users.rawCollection().updateOne({ _id: userId }, { $unset: { firstTouch: '', firstMade: '' } })
   },
   async account(userId) {
     return Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { createdAt: 1, isAnonymous: 1, 'classroom.student': 1 } })
@@ -122,6 +130,19 @@ export const foundUs = createFoundUs({
 export function growthStep(userId, step, kind = null) {
   growth.step({ userId, step, kind }).catch(() => {})
   if (step === 'signup') foundUs.ask(userId).catch(() => {})
+}
+
+/**
+ * A slate a person or guest made (server/slate-save.js, the save core's create): the account's first thing made, once
+ * (funnel-core made: the writer and the template it started from, never its content). Never throws, never waits.
+ */
+export function growthMade(userId, row, source = null) {
+  growth.made({ userId, row, source }).catch(() => {})
+}
+
+/** A guest signed in to an account (users.handOverGuest): the funnel follows the guest into it (funnel-core handOver). */
+export function growthHandOver(guestId, memberId) {
+  return growth.handOver({ guestId, memberId }).catch(() => false)
 }
 
 /**

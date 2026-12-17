@@ -10,6 +10,7 @@ import { SlateTrash } from '../trash/meteor'
 import { attributionToCarry, handOverGuest } from '../../imports/api/common/guest-handover.mjs'
 import { learn } from '../learn/meteor'
 import { handOverGuestCourses } from '../learn/public-courses-meteor'
+import { growthHandOver } from '../growth/meteor'
 
 const reassign = (collection, field = 'userId', also = []) => async (fromId, toId) =>
   collection.rawCollection().updateMany({ [field]: fromId }, { $set: { [field]: toId, ...Object.fromEntries(also.map(f => [f, toId])) } })
@@ -35,11 +36,13 @@ const deps = {
   ],
   // an account made during the guest's visit (Continue with Google, GitHub or Microsoft makes a new one) keeps where the guest came from
   carryAttribution: async (guestId, memberId) => {
-    const fields = { createdAt: 1, firstTouch: 1, referredBy: 1 }
+    const fields = { createdAt: 1, firstTouch: 1, firstMade: 1, referredBy: 1 }
     const [guest, member] = await Promise.all([Meteor.users.findOneAsync({ _id: guestId }, { fields }), Meteor.users.findOneAsync({ _id: memberId }, { fields })])
     const $set = attributionToCarry(guest, member)
     if ($set) await Meteor.users.updateAsync({ _id: memberId }, { $set })
   },
+  // the funnel follows the guest into the account (growthPeople: handedOverTo on the guest's row, guests on the account's)
+  linkFunnel: (guestId, memberId) => growthHandOver(guestId, memberId),
   // the guest stays (a purchase made as the guest stays with it, server/pro-claim.mjs), marked with where its slates went
   endGuestSession: (guestId, memberId) => Meteor.users.updateAsync({ _id: guestId, isAnonymous: true },
     { $set: { 'services.resume.loginTokens': [], handedOverTo: memberId, handedOverAt: new Date() } }),
