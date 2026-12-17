@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.59.1] - 2026-12-17
+
+### Fixed
+
+- **slatebox:** install the signed 2.59.0 image ([5ea24ff8](https://github.com/Slatebox/slatebox/commit/5ea24ff8f17d66819b4ee7c56a842337d07fcb5f))
+- **connect-hub:** make each hub collection once, so Cloud boots with Connect on ([c6ded66c](https://github.com/Slatebox/slatebox/commit/c6ded66cc6e0101e1c2d3ae638aac901907b7e58))
+
 ## [2.59.0] - 2026-12-17
 
 ### Highlights
@@ -4572,7 +4579,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.59.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.59.1...HEAD
+[2.59.1]: https://github.com/Slatebox/slatebox/compare/v2.59.0...v2.59.1
 [2.59.0]: https://github.com/Slatebox/slatebox/compare/v2.58.1...v2.59.0
 [2.58.1]: https://github.com/Slatebox/slatebox/compare/v2.58.0...v2.58.1
 [2.58.0]: https://github.com/Slatebox/slatebox/compare/v2.57.0...v2.58.0
