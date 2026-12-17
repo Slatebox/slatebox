@@ -104,6 +104,28 @@ export function viewerBarWords({ repo, teamName = null, signedOut = false }) {
 }
 
 /**
+ * What the bar says after this person pressed "Request to join" (never before: owner 2026-12-17, a standing "You are in
+ * another team" on a slate the viewer only opened), by the request's answer: 'sent', or the refusal's code
+ * (joinRequests.request: server/join-requests/core.mjs). → { kind, text, next?: { label, to } }: plain words and the
+ * next step.
+ */
+export function joinRefusalWords(code, teamName = null) {
+  const team = teamName || 'this team'
+  switch (code) {
+    case 'sent': return { kind: 'sent', text: `Request sent. ${teamName ? `${teamName}’s` : 'The team’s'} admins will answer it.` }
+    case 'other-team': return { kind: 'other-team', text: `You’re already in a team. To join ${team}, leave yours first.`, next: { label: 'Open your team', to: '/team' } }
+    case 'sso': return { kind: 'sso', text: `${teamName || 'This team'} signs in with its company single sign-on. Sign in that way to join.`, next: { label: 'Sign in', to: '/login' } }
+    case 'denied': return { kind: 'denied', text: `${teamName || 'This team'} said no recently. You can ask again in a few days.` }
+    case 'closed': return { kind: 'closed', text: `${teamName || 'This team'} doesn’t take requests. Ask someone on it to invite you.` }
+    case 'member': return { kind: 'member', text: `You’re already in ${team}.` }
+    case 'sign-in': return { kind: 'sign-in', text: 'Sign in to ask to join.', next: { label: 'Sign in', to: '/login' } }
+    case 'limit': return { kind: 'limit', text: 'You’ve asked to join several teams today. Try again tomorrow.' }
+    case 'busy': return { kind: 'busy', text: `${teamName || 'This team'} has many requests waiting. Try again later.` }
+    default: return { kind: 'failed', text: 'Your request wasn’t sent. Try again in a moment.' }
+  }
+}
+
+/**
  * architecturePublic.view's answer: the repository, its team and whether this person may ask to join it.
  * Signed out or a guest: no team, no join (the team's name never reaches someone without an account).
  *   org   { id, name } of the slate's team, or null

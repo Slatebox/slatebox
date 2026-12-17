@@ -51,10 +51,17 @@ export const PRO_NUDGE = Object.freeze({
   action: 'Get Pro',
   later: 'Not now',
 })
-// asked a little after the page settles, never over the start of what the person came to do
-export const NUDGE_DELAY_MS = 8000
-// this tab closed the Get Pro pane: the note waits for a later session (sessionStorage, the tab's own)
-export const CLOSED_THIS_SESSION_KEY = 'sb-pro-sheet-closed'
+// The note answers one thing only: this person's own Pro checkout, cancelled or refused, in this tab, just now (owner
+// 2026-12-17: shown on page load in a later session, "Your card wasn't charged" read like a payment error on a slate the
+// person had only opened). A checkout was tried when the person typed in the card field or a payment was refused
+// (closeStage 'after-card', 'after-error'); a pane closed before that says nothing.
+export const CHECKOUT_TRIED = Object.freeze(['after-card', 'after-error'])
+/** Whether closing the Get Pro pane at `stage` (closeStage) is a cancelled or refused checkout the note may answer. */
+export const checkoutTried = (stage) => CHECKOUT_TRIED.includes(stage)
+// asked this long after the pane went (the sheet's own closing first), never later
+export const NUDGE_DELAY_MS = 1200
+// the tab's event for that close (ProNudge.jsx listens; proSheetClosed fires it once the server armed the note)
+export const CHECKOUT_CANCELLED_EVENT = 'sb-pro-checkout-cancelled'
 
 /** Whether the note may be asked for and shown now: never on a call, over a presentation, an embed or the sheet. */
 export function nudgeQuiet({ huddle = false, presenting = false, liveBar = false, embedded = false, sheetOpen = false } = {}) {

@@ -21,6 +21,7 @@ import { JOINER_ANONYMOUS_STEPS, JOINER_STEPS, JOINER_STEP_LABELS, SIDE_STEPS, S
 import { DOCK_ORDER, GROWTH_CARDS, visibleCards } from '../web/app/imports/api/common/corner-dock.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
 import { joinerReadout } from '../web/app/server/growth/joiner-readout.mjs'
+import { CARD } from '../web/app/imports/api/common/card-tokens.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const T0 = Date.parse('2026-12-13T12:00:00Z')
@@ -251,8 +252,10 @@ test('390px: in the corner dock, after the save card and before the others on a 
   const view = read('web/app/imports/ui/components/JoinerKeepView.jsx')
   assert.match(view, /width: phone \? 'calc\(100vw - 32px\)' : 320, maxWidth: 'min\(100%, calc\(100vw - 16px\)\)'/)
   assert.match(view, /const big = \{ textTransform: 'none', fontWeight: 600, minHeight: 44/)
-  assert.match(view, /width: 36, height: 36/)
-  assert.match(view, /<Box sx=\{\{ display: 'grid', gap: 1, mt: 1\.5 \}\}>/, 'the buttons stack, so no label is cut at 390')
+  // a BalancedCard (card-tokens.mjs): its close button a real target, inline on the title's first line
+  assert.match(view, /<BalancedCard ref=\{cardRef\} kind="joiner-keep"/)
+  assert.ok(CARD.close >= 36, 'the close button is a real target')
+  assert.match(view, /<Box sx=\{\{ display: 'grid', gap: 1, width: '100%' \}\}>/, 'the buttons stack, so no label is cut at 390')
   assert.match(view, /pointerEvents: armed \? 'auto' : 'none'/)
   assert.match(view, /'@media print': \{ display: 'none' \}/)
 })

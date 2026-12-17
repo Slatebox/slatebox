@@ -184,7 +184,29 @@ const tagWord = (t) => {
   return prefix ? `a ${prefix}… tag` : 'any tag'
 }
 const tagWords = (tags) => [...new Set(tags.map(tagWord))].join(' or ')
-const triggerWords = (t) => (t.kind === 'push' ? `On push${t.branches?.length ? ` to ${t.branches.join(', ')}` : ''}${t.tags?.length ? `${t.branches?.length ? ' or' : ''} of ${tagWords(t.tags)}` : ''}` : t.kind === 'workflow_dispatch' ? 'By hand' : t.kind === 'release' ? 'On a release' : t.kind === 'schedule' ? 'On a schedule' : t.kind === 'pull_request' ? 'On pull requests' : `On ${t.kind.replace(/_/g, ' ')}`)
+// One trigger in a few words (lower case: triggerSummary starts the line). Several tag filters fold into "version
+// tags" (or "tags"): the trigger's oval holds a line, not a list (owner 2026-12-17, PROD "How it ships": the Release
+// oval read "On push of a v… version tag or a slatebox@… version tag or a slatebox-mcp@… version tag or …").
+const pushWords = (t) => {
+  const tags = [...new Set((t.tags || []).map(tagWord))]
+  // a version tag pattern reads "version tags" (the workflow's name already says which package): never a long tag name
+  const versions = tags.length > 0 && tags.every((w) => /version tag$/.test(w))
+  const tagPart = !tags.length ? '' : versions ? 'version tags' : tags.length === 1 ? tags[0] : 'tags'
+  const branches = t.branches || []
+  const branchPart = !branches.length ? '' : branches.length <= 2 ? branches.join(' or ') : `${branches.length} branches`
+  if (branchPart && tagPart) return `on push to ${branchPart} or of ${tagPart}`
+  if (branchPart) return `on push to ${branchPart}`
+  if (tagPart) return tags.length === 1 && !versions ? `on push of ${tagPart}` : `on ${tagPart}`
+  return 'on every push'
+}
+const TRIGGER_WORDS = Object.freeze({ workflow_dispatch: 'by hand', workflow_call: 'on workflow call', release: 'on a release', schedule: 'on a schedule', pull_request: 'on pull requests' })
+const triggerWords = (t) => (t.kind === 'push' ? pushWords(t) : TRIGGER_WORDS[t.kind] || `on ${t.kind.replace(/_/g, ' ')}`)
+/** When a workflow runs, as one short line: "On version tags, by hand, on workflow call". */
+export function triggerSummary(triggers = []) {
+  const parts = [...new Set(triggers.map(triggerWords))]
+  const line = parts.join(', ')
+  return line ? line[0].toUpperCase() + line.slice(1) : 'When it is called'
+}
 
 /** How one repository ships: its deploy workflows. */
 export function deploysSlate(m) {
@@ -202,7 +224,7 @@ export function deploysSlate(m) {
   for (const w of m.deploys) {
     const members = []
     const when = `${w.key}#on`
-    nodes.push({ key: when, text: `${w.name}\n${w.triggers.map(triggerWords).join(', ') || 'When it is called'}`, tier: 0, ...roleLook('scheduler', { brand: 'githubactions' }), link: { url: blobUrl(m.repo, refOf(m) || 'HEAD', w.file) } })
+    nodes.push({ key: when, text: `${w.name}\n${triggerSummary(w.triggers)}`, tier: 0, ...roleLook('scheduler', { brand: 'githubactions' }), link: { url: blobUrl(m.repo, refOf(m) || 'HEAD', w.file) } })
     members.push(when)
     for (const j of w.jobs) {
       const key = `${w.key}#${j.id}`
@@ -237,7 +259,7 @@ export function deploysSlate(m) {
     ...(m.dockerfiles.length ? [{ key: 'images', text: `Images built from ${m.dockerfiles.length} Dockerfile${m.dockerfiles.length === 1 ? '' : 's'}: ${m.dockerfiles.slice(0, 6).join(', ')}${m.dockerfiles.length > 6 ? '…' : ''}`, anchor: 'legend' }] : []),
     ...(!m.deploys.length ? [{ key: 'empty', text: 'No workflows that ship found in .github/workflows (none builds, pushes, deploys or publishes).', anchor: 'top-left' }] : []),
   ]
-  return { role: VIEW_ROLES.deploys, key: m.repo, name: `How it ships — ${productOf(m.repo)}`, folder: infraFolder(m.repo), graph: { nodes, edges, frames, layout: 'c4' }, notes: withCredits(notes, nodes) }
+  return { role: VIEW_ROLES.deploys, key: m.repo, name: `How it ships — ${productOf(m.repo)}`, folder: infraFolder(m.repo), graph: { nodes, edges, frames, layout: 'c4', sameSizePerRole: true }, notes: withCredits(notes, nodes) }
 }
 
 /** What runs where across every repository, with what the clouds run that no repository declares. */

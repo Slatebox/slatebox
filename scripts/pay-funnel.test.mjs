@@ -7,9 +7,9 @@ import { readFileSync } from 'node:fs'
 import { PAY_CLOSE_STAGES, PAY_STEPS, PAY_SURFACES, SIDE_STEPS, payKind, paySurface, readPayKind } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel, growthSummary, payMark } from '../web/app/server/growth/funnel-core.mjs'
 import { checkoutProduct, payFunnelStep } from '../web/app/server/pay-funnel.mjs'
-import { NUDGE_AFTER_MS, NUDGE_EVERY_DAYS, businessCovers, nudgeArms, nudgeDue } from '../web/app/server/pro-nudge.mjs'
+import { CHECKOUT_TRIED as SERVER_TRIED, NUDGE_EVERY_DAYS, NUDGE_WINDOW_MS, businessCovers, checkoutTried as serverTried, nudgeArms, nudgeDue } from '../web/app/server/pro-nudge.mjs'
 import { initialSheet, sheetReducer } from '../web/app/imports/ui/components/billing/pay/sheet-machine.mjs'
-import { CLOSED_THIS_SESSION_KEY, PRO_NUDGE, closeStage, nudgeQuiet, payTransitions, surfaceOf } from '../web/app/imports/ui/components/billing/pay/pay-funnel.mjs'
+import { CHECKOUT_CANCELLED_EVENT, CHECKOUT_TRIED, NUDGE_DELAY_MS, PRO_NUDGE, checkoutTried, closeStage, nudgeQuiet, payTransitions, surfaceOf } from '../web/app/imports/ui/components/billing/pay/pay-funnel.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const DAY = 86_400_000
@@ -250,7 +250,7 @@ test('every surface that opens Pro or Business says which, and the host reports 
   assert.match(read('web/app/imports/ui/components/teams/BusinessPanel.jsx'), /open\(\{ action: 'business', surface: 'team', choice: \{ interval: 'month' \} \}\)/)
   const host = read('web/app/imports/ui/components/billing/pay/PaySheetHost.jsx')
   assert.match(host, /surface: asked\.open\.from === 'site' \? 'site' : 'link'/)
-  assert.match(host, /for \(const change of payTransitions\(prev, state\)\) \{\n\s*reportPay\(change\.step, change\)\n\s*if \(change\.step === 'closed' && change\.plan === 'pro' && account === 'member'\) proSheetClosed\(\)/)
+  assert.match(host, /for \(const change of payTransitions\(prev, state\)\) \{\n\s*reportPay\(change\.step, change\)\n\s*if \(change\.step === 'closed' && change\.plan === 'pro' && account === 'member'\) proSheetClosed\(change\.stage\)/)
   assert.match(host, /surface: 'recovery'/)
   assert.match(read('web/app/imports/ui/components/billing/pay/PaySheet.jsx'), /surface: 'manage' \}/)
   const report = read('web/app/imports/ui/components/billing/report-prompt.js')
@@ -260,8 +260,9 @@ test('every surface that opens Pro or Business says which, and the host reports 
 // --- the note after a closed Get Pro sheet ----------------------------------------------------
 const member = (extra = {}) => ({ isAnonymous: false, pro: null, ...extra })
 
-test('the note: once per closed sheet, at most once in 7 days, never for guests, Pro, Business members or where Pro is not sold', () => {
-  const armed = member({ proNudge: { armedAt: T0 - DAY } })
+test('the note: right after a cancelled or refused checkout only, once, never for guests, Pro, Business members or where Pro is not sold', () => {
+  const MIN = 60_000
+  const armed = member({ proNudge: { armedAt: T0 - 5_000 } })
   assert.equal(NUDGE_EVERY_DAYS, 7)
   assert.equal(nudgeDue({ user: armed, onSale: true, now: T0 }), true)
   assert.equal(nudgeDue({ user: armed, onSale: false, now: T0 }), false, 'self-host, or the meter off')
@@ -269,13 +270,19 @@ test('the note: once per closed sheet, at most once in 7 days, never for guests,
   assert.equal(nudgeDue({ user: { ...armed, pro: { status: 'active' } }, onSale: true, now: T0 }), false, 'Pro')
   assert.equal(nudgeDue({ user: { ...armed, pro: { status: 'past_due' } }, onSale: true, now: T0 }), false, 'a Pro still held')
   assert.equal(nudgeDue({ user: armed, covered: true, onSale: true, now: T0 }), false, 'their team\'s Business covers them')
-  assert.equal(nudgeDue({ user: member(), onSale: true, now: T0 }), false, 'never closed a sheet')
-  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - DAY, off: true } }), onSale: true, now: T0 }), false, 'Not now')
-  // shown for this close: not again, even after a week, until another close
-  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - 10 * DAY, shownAt: T0 - 9 * DAY } }), onSale: true, now: T0 }), false)
-  // closed again within the week it was shown: waits out the week
-  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - DAY, shownAt: T0 - 3 * DAY } }), onSale: true, now: T0 }), false)
-  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - DAY, shownAt: T0 - 8 * DAY } }), onSale: true, now: T0 }), true)
+  assert.equal(nudgeDue({ user: member(), onSale: true, now: T0 }), false, 'never cancelled a checkout')
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - 5_000, off: true } }), onSale: true, now: T0 }), false, 'Not now')
+  // owner 2026-12-17: never on a later page load. A close a day ago (the old "later session" note) is not due
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - DAY } }), onSale: true, now: T0 }), false, 'a day after the close')
+  assert.equal(NUDGE_WINDOW_MS, 2 * MIN)
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - NUDGE_WINDOW_MS } }), onSale: true, now: T0 }), true)
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - NUDGE_WINDOW_MS - 1 } }), onSale: true, now: T0 }), false, 'past the window')
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 + MIN } }), onSale: true, now: T0 }), false, 'a close from the future')
+  // shown for this close: not again
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - 5_000, shownAt: T0 - 2_000 } }), onSale: true, now: T0 }), false)
+  // cancelled again within the week it was shown: quiet
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - 5_000, shownAt: T0 - 3 * DAY } }), onSale: true, now: T0 }), false)
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - 5_000, shownAt: T0 - 8 * DAY } }), onSale: true, now: T0 }), true)
   assert.equal(nudgeArms(member()), true)
   assert.equal(nudgeArms({ isAnonymous: true }), false)
   assert.equal(nudgeArms(member({ proNudge: { off: true } })), false)
@@ -285,10 +292,11 @@ test('the note: once per closed sheet, at most once in 7 days, never for guests,
   assert.equal(businessCovers({ business: { status: 'active', until: T0 + DAY } }, T0), true, 'a contract still running')
   assert.equal(businessCovers({ business: { status: 'active', until: T0 - DAY } }, T0), false, 'a contract that ended')
   assert.equal(businessCovers(null), false)
-  // a later session, and past the closed sheet's Checkout session (~31 minutes), so nothing can still be charged
-  assert.equal(NUDGE_AFTER_MS, 31 * 60_000)
-  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - 5 * 60_000 } }), onSale: true, now: T0 }), false, 'minutes after the close')
-  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - NUDGE_AFTER_MS } }), onSale: true, now: T0 }), true)
+  // a checkout was tried: a card typed, or a payment refused. A pane closed before that is not one
+  assert.deepEqual([...CHECKOUT_TRIED], ['after-card', 'after-error'])
+  assert.deepEqual([...SERVER_TRIED], [...CHECKOUT_TRIED])
+  for (const stage of ['after-card', 'after-error']) { assert.equal(checkoutTried(stage), true); assert.equal(serverTried(stage), true) }
+  for (const stage of ['before-card', 'before-account', null, undefined, 'x']) { assert.equal(checkoutTried(stage), false, String(stage)); assert.equal(serverTried(stage), false, String(stage)) }
 })
 
 test('the note\'s words: what Pro adds as the pricing page says it, nothing charged, Get Pro and Not now', () => {
@@ -302,20 +310,29 @@ test('the note\'s words: what Pro adds as the pricing page says it, nothing char
   }
 })
 
-test('the note is in the app only: asked once a load after a quiet moment, never in the tab that closed the sheet, never on a call', () => {
+test('the note is in the app only: asked right after this tab\'s own cancelled checkout, never on a page load, never on a call', () => {
   assert.equal(nudgeQuiet({}), true)
   for (const busy of ['huddle', 'presenting', 'liveBar', 'embedded', 'sheetOpen']) assert.equal(nudgeQuiet({ [busy]: true }), false, busy)
   const note = read('web/app/imports/ui/components/billing/pay/ProNudge.jsx')
-  assert.match(note, /if \(asked\.current \|\| account !== 'member' \|\| !paymentsHere\(\) \|\| !quiet\) return undefined/)
-  assert.match(note, /if \(tabStore\(\)\?\.getItem\(CLOSED_THIS_SESSION_KEY\)\) return undefined/)
+  // nothing is asked on a load: only the tab's own event, fired once the server armed a tried checkout
+  assert.match(note, /if \(armed === true && checkoutTried\(stage\)\) window\.dispatchEvent\(new CustomEvent\(CHECKOUT_CANCELLED_EVENT\)\)/)
+  assert.match(note, /window\.addEventListener\(CHECKOUT_CANCELLED_EVENT, heard\)/)
+  assert.match(note, /if \(!due \|\| account !== 'member' \|\| !paymentsHere\(\) \|\| !quiet\) return undefined/)
+  assert.doesNotMatch(note, /sessionStorage|CLOSED_THIS_SESSION_KEY|tabStore/)
+  assert.equal(CHECKOUT_CANCELLED_EVENT, 'sb-pro-checkout-cancelled')
+  assert.ok(NUDGE_DELAY_MS <= 2000, 'right after the close')
   assert.match(note, /onPage\('\[data-live-bar\]'\)/)
-  assert.match(note, /<Snackbar open=\{show && quiet\}/)
+  // the foot of the screen's first turn, as a balanced card
+  assert.match(note, /const turn = useBottomTurn\('proOffer', up\)/)
+  assert.match(note, /if \(!up \|\| !turn\) return null/)
+  assert.match(note, /<BalancedCard kind="pro-offer"/)
   assert.match(note, /Meteor\.callAsync\(CONSTANTS\.methods\.pro\.nudgeOff\)/)
+  assert.match(read('web/app/imports/ui/components/billing/pay/PaySheetHost.jsx'), /account === 'member'\) proSheetClosed\(change\.stage\)/)
   // never an email: nothing here or in the server's nudge sends one
   for (const text of [note, read('web/app/server/pro-nudge.mjs')]) assert.doesNotMatch(text, /Email\.send|sendEmail|meteor\/email|email\/templates/)
-  assert.equal(CLOSED_THIS_SESSION_KEY, 'sb-pro-sheet-closed')
   const pro = read('web/app/server/methods/pro.js')
-  // showing it is claimed at once (two tabs never both show it); Not now is for good; only where Pro is sold
+  // only a tried checkout arms it; showing it is claimed at once (two tabs never both show it); Not now is for good; only where Pro is sold
+  assert.match(pro, /if \(!this\.userId \|\| !checkoutTried\(stage\) \|\| !\(await nudgeHere\(\)\)\) return false/)
   assert.match(pro, /\{ _id: this\.userId, 'proNudge\.armedAt': armedAt, 'proNudge\.shownAt': shownAt, 'proNudge\.off': \{ \$ne: true \} \}/)
   assert.match(pro, /\$set: \{ 'proNudge\.off': true \}/)
   assert.match(pro, /async function nudgeHere\(\) \{\n\s*try \{\n\s*requireCloud\(\)/)

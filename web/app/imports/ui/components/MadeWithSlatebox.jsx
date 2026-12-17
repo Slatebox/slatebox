@@ -14,6 +14,7 @@ import CONSTANTS from '../../api/common/constants'
 import { isCloudEdition } from '../../api/common/edition.mjs'
 import { MADE_WITH_LABEL, MADE_WITH_TEXT, inFrame, madeWithHref, madeWithTarget } from '../../api/common/made-with.mjs'
 import { CORNER_MARK_VAR } from '../../api/common/corner-model.mjs'
+import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 
 let asked = null
 /** Whether this server shows the mark: asked once per page load (forget() after an admin change). */
@@ -53,7 +54,11 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
   const theme = useTheme()
   const mark = React.useRef(null)
   const [framed] = React.useState(() => inFrame())
-  const shown = Boolean(show && enabled === true)
+  // In a corner it is one of the foot of the screen's popups and the quietest (bottom-popups.mjs madeWith): it waits while
+  // the architecture bar, a guest's save card or a Pro offer is up. In a page's flow (inline) it is not a popup.
+  const corner = placement !== 'inline'
+  const turn = useBottomTurn('madeWith', Boolean(corner && show && enabled === true))
+  const shown = Boolean(show && enabled === true && (!corner || turn))
   // a place of its own (at) is not the bottom-left corner the presence pill keeps clear of
   const ownPlace = Boolean(at)
   // In the bottom-left corner it keeps where it ends (--sb-made-with-end), so the presence pill
@@ -78,6 +83,8 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
     }
   }, [shown, placement, ownPlace])
   if (!show || enabled !== true) return null
+  // another popup has the foot of the screen
+  if (!shown) return null
   const dark = (tone || theme.palette.mode) === 'dark'
   const inline = placement === 'inline'
   const target = madeWithTarget(framed)

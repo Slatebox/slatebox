@@ -17,6 +17,8 @@ import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
 import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, agentMadeAway, agentMadeAwayKey, editLinkUrl, quietOver, teammateCopy, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
 import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mjs'
+import { cardSurface } from './cards/BalancedCard'
+import { CARD } from '../../api/common/card-tokens.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: shown this visit only */ } }
@@ -207,7 +209,7 @@ export default function TeammateNudge() {
     : result?.state === 'manual' ? TEAMMATE_COPY.selectToCopy : result?.state === 'failed' ? TEAMMATE_COPY.failed : copy.body
   return <CornerDockItem order={DOCK_ORDER.teammate} growth="teammate" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
   <Paper elevation={4} role="region" aria-label={copy.title} data-teammate-nudge={result?.state || ''} data-teammate-why={why || ''}
-    sx={{ width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>
+    sx={{ ...cardSurface, p: `${CARD.pad}px`, width: 320, maxWidth: 'min(100%, calc(100vw - 32px))' }}>
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
       <Typography variant="subtitle2" component="h2" sx={{ flex: 1, fontWeight: 700 }}>{copy.title}</Typography>
       <IconButton size="small" aria-label="Close" onClick={dismiss} sx={{ mt: -.5, mr: -.5 }}><Close fontSize="small" /></IconButton>

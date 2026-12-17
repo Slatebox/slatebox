@@ -15,6 +15,7 @@
 // MIT, runs without Meteor; server/startup.js appends it after the canvas shell.
 import { ARCH_BAR_BOTTOM, viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
 import { recipeInstallPath } from '../../imports/api/common/login-return.mjs'
+import { CARD, CLOSE_HANG, TAP_HANG, closeTopMargin } from '../../imports/api/common/card-tokens.mjs'
 
 export const ARCH_BAR_ID = 'sb-arch-bar'
 /** The recipe "Make one for your repo (free)" installs (the app's bar links the same). */
@@ -39,21 +40,24 @@ const ID = `#${ARCH_BAR_ID}`
 // for good, so a face that comes later never moves it.
 export const ARCH_BAR_FONT = '600 14px sb-canvas-title'
 export const ARCH_BAR_FONT_WAIT_MS = 3000
+// One row, the X inline on its first line (owner 2026-12-17), as the app's BalancedCard bar draws it (card-tokens.mjs):
+// the words and links in a wrapping row, the close button beside it, never on a line of its own.
 const STYLE = '<style>'
-  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;max-width:calc(100vw - 24px);box-sizing:border-box;`
-  + 'display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 12px;border-radius:30px;background:#fffef8;color:#213d32;'
-  + 'border:1px solid #d3d7c9;box-shadow:0 3px 3px -2px rgba(0,0,0,.2),0 3px 4px 0 rgba(0,0,0,.14),0 1px 8px 0 rgba(0,0,0,.12);'
-  + 'font:14px/1.43 sb-canvas-title,Manrope,system-ui,sans-serif;text-align:left}'
+  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;width:max-content;max-width:min(${CARD.barMaxWidth}px,calc(100vw - 24px));box-sizing:border-box;`
+  + `display:flex;align-items:flex-start;gap:${CARD.gap}px;padding:${CARD.barPadY}px ${CARD.barPadX}px;border-radius:${CARD.radius}px;background:#fffef8;color:#213d32;`
+  + `border:1px solid ${CARD.borderColor};box-shadow:${CARD.shadow};`
+  + 'font:14px/1.43 sb-canvas-title,Manrope,system-ui,sans-serif;text-align:left;text-wrap:pretty}'
+  + `${ID}>div{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:${CARD.gap}px;row-gap:6px;min-height:${CARD.barLine}px}`
   + `${ID}[hidden]{display:none}`
   + `${ID}.sb-font-wait{visibility:hidden}${ID}.sb-font-plain{font-family:system-ui,sans-serif}`
   + `${ID} p{margin:0;font-weight:600}`
   + `${ID} a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:24px;font-size:13px;font-weight:650;line-height:1.75;text-decoration:none}`
   + `${ID} a[data-arch-make]{padding:4px 10px;background:#254b3b;color:#fff}`
   + `${ID} a[data-arch-try]{padding:3px 9px;border:1px solid rgba(37,75,59,.5);color:#254b3b}`
-  + `${ID} button{display:inline-flex;align-items:center;justify-content:center;padding:5px;margin:0;border:0;border-radius:50%;background:none;color:rgba(0,0,0,.54);cursor:pointer}`
-  + `${ID} svg{width:20px;height:20px;fill:currentColor}`
-  + `@media (pointer: coarse) and (max-width:599.95px){${ID} a{min-height:44px}${ID} button{min-width:44px;min-height:44px}}`
-  + `${ID}.sb-dark{background:#23362d;color:#f5f3e9;border-color:#475e50}`
+  + `${ID} button{flex-shrink:0;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:${CARD.close}px;height:${CARD.close}px;padding:${CLOSE_HANG}px;margin:${closeTopMargin(CARD.barLine)}px -${CLOSE_HANG}px ${closeTopMargin(CARD.barLine)}px 0;border:0;border-radius:50%;background:none;color:rgba(0,0,0,.54);cursor:pointer}`
+  + `${ID} svg{width:${CARD.closeGlyph}px;height:${CARD.closeGlyph}px;fill:currentColor}`
+  + `@media (pointer: coarse) and (max-width:599.95px){${ID} a{min-height:44px}${ID} button{min-width:44px;min-height:44px;margin:0 -${TAP_HANG}px 0 0}}`
+  + `${ID}.sb-dark{background:#23362d;color:#f5f3e9;border-color:rgba(255,255,255,.16)}`
   + `${ID}.sb-dark a[data-arch-make]{background:#f2ce8b;color:#17251f}`
   + `${ID}.sb-dark a[data-arch-try]{border-color:rgba(242,206,139,.5);color:#f2ce8b}`
   + `${ID}.sb-dark button{color:#fff}`
@@ -81,9 +85,9 @@ export function archBarShellHtml({ shareId, repo } = {}) {
   if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(shareId)) return ''
   const words = viewerBarWords({ repo: typeof repo === 'string' ? repo : null, signedOut: true })
   const make = recipeInstallPath(ARCH_BAR_RECIPE)
-  return `${STYLE}<div id="${ARCH_BAR_ID}" role="region" aria-label="About this architecture" data-arch-viewer-bar="" data-share="${esc(shareId)}" hidden>`
-    + `<p>${esc(words.lead)}</p>`
+  return `${STYLE}<div id="${ARCH_BAR_ID}" role="region" aria-label="About this architecture" data-arch-viewer-bar="" data-sb-card="arch-bar" data-sb-card-variant="bar" data-share="${esc(shareId)}" hidden>`
+    + `<div data-sb-card-row=""><p>${esc(words.lead)}</p>`
     + `<a href="${esc(make)}" data-arch-make="">${esc(words.make)}</a>`
-    + `<a href="/signup" data-arch-try="">${esc(words.try)}</a>`
-    + `<button type="button" aria-label="Close" data-arch-close="">${CLOSE}</button></div>${SCRIPT}`
+    + `<a href="/signup" data-arch-try="">${esc(words.try)}</a></div>`
+    + `<button type="button" aria-label="Close" data-arch-close="" data-sb-card-close="">${CLOSE}</button></div>${SCRIPT}`
 }

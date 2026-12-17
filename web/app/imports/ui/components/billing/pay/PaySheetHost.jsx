@@ -214,15 +214,16 @@ export default function PaySheetHost({ children = null }) {
     return () => window.removeEventListener('pageshow', onPageShow)
   }, [])
 
-  // The pay funnel: a Pro or Business pane shown, or closed without paying (pay-funnel.mjs). A member who closed Get Pro
-  // may see one note about it in a later session (ProNudge.jsx).
+  // The pay funnel: a Pro or Business pane shown, or closed without paying (pay-funnel.mjs). A member whose Pro checkout
+  // was cancelled or refused (a card typed, or a payment refused) sees one note about it right after, in this tab
+  // (ProNudge.jsx).
   const lastState = useRef(state)
   useEffect(() => {
     const prev = lastState.current
     lastState.current = state
     for (const change of payTransitions(prev, state)) {
       reportPay(change.step, change)
-      if (change.step === 'closed' && change.plan === 'pro' && account === 'member') proSheetClosed()
+      if (change.step === 'closed' && change.plan === 'pro' && account === 'member') proSheetClosed(change.stage)
     }
   }, [state])
 

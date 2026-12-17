@@ -7,27 +7,26 @@
 // The server paints the signed-out bar in the page itself (server/first-load/arch-bar-shell.mjs, app-drawn LCP
 // 2026-12-14): this bar takes that one over and draws nothing of its own while it says the right words
 // (imports/api/client/arch-bar-hand-off.mjs), so its words are never a late, larger paint.
+// One row with its X inline (owner 2026-12-17: the X wrapped onto a line of its own), a BalancedCard bar. It takes its
+// turn at the foot of the screen (bottom-popups.mjs: a Pro offer or a guest's save card first, the Made with mark after).
+// No standing join message: a viewer who never pressed "Request to join" sees no word about joining (owner 2026-12-17:
+// "You are in another team. Leave it first to join this one." showed to a signed-in member who only opened the slate).
+// After a press, a refusal says what it means and what to do next, in plain words (joinRefusalWords).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { Link as RouterLink, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
-import { ARCH_BAR_BOTTOM, viewerBarWords } from '../../api/common/architecture-public.mjs'
+import { ARCH_BAR_BOTTOM, joinRefusalWords, viewerBarWords } from '../../api/common/architecture-public.mjs'
+import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
+import BalancedCard from './cards/BalancedCard'
 import { readRemembered } from '../../api/common/growth.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../../api/client/arch-bar-hand-off.mjs'
-
-const JOIN_WORDS = {
-  pending: 'Request sent. The team’s admins will answer it.',
-  sso: 'This team signs in with its company single sign-on.',
-  denied: 'This team said no to your request recently.',
-  'other-team': 'You are in another team. Leave it first to join this one.',
-}
 
 function tell(step, shareId) {
   const kept = readRemembered()
@@ -47,7 +46,8 @@ export default function ArchitectureViewerBar({ shareId }) {
   const navigate = useNavigate()
   // the server's bar, painted from the HTML for a visitor not signed in: kept on screen as this bar
   const [server, setServer] = useState(() => takeServerArchBar(shareId))
-  const [note, setNote] = useState('')
+  // what pressing Request to join came to: { text, next?: { label, to } }
+  const [note, setNote] = useState(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -93,9 +93,9 @@ export default function ArchitectureViewerBar({ shareId }) {
     try {
       await Meteor.callAsync(CONSTANTS.methods.joinRequests.request, view.team.id, { shareId })
       setView((v) => ({ ...v, join: 'pending' }))
-      setNote(JOIN_WORDS.pending)
+      setNote(joinRefusalWords('sent'))
     } catch (error) {
-      setNote(error?.reason || 'The request was not sent.')
+      setNote(joinRefusalWords(error?.error, view.team?.name))
     } finally {
       setBusy(false)
     }
@@ -108,36 +108,47 @@ export default function ArchitectureViewerBar({ shareId }) {
     try { return new URLSearchParams(window.location.search).get('join') === '1' } catch { return false }
   })
 
-  if (serverHolds || !view || closed || view.member) return null
+  // the foot of the screen's turn (bottom-popups.mjs): wanted while this bar, the server's or the app's, is up
+  const up = !closed && (serverHolds || Boolean(view && !view.member))
+  const turn = useBottomTurn('archBar', up)
+  // the server's bar waits, unseen, while a popup above it has the foot
+  useEffect(() => {
+    if (!server) return
+    server.style.visibility = turn ? '' : 'hidden'
+  }, [server, turn])
+
+  if (serverHolds || !view || closed || view.member || !turn) return null
   // signed out (or a guest): the server names no team; the bar offers only to make one's own
   const words = viewerBarWords({ repo: view.repo, teamName: view.team?.name, signedOut })
   const make = recipeInstallPath('github-architecture')
+  const offerJoin = Boolean(words.join && view.join === 'open' && !note)
   return (
-    <Box role="region" aria-label="About this architecture" data-arch-viewer-bar=""
-      sx={{
-        position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: ARCH_BAR_BOTTOM, zIndex: 5,
-        maxWidth: 'calc(100vw - 24px)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1,
-        px: 1.5, py: 0.75, borderRadius: 3, bgcolor: 'background.paper', boxShadow: 3, border: '1px solid', borderColor: 'divider',
-      }}>
-      <Typography variant="body2" sx={{ fontWeight: 600 }}>{words.lead}</Typography>
-      <Button size="small" variant="contained" disableElevation component={RouterLink}
-        to={make} onClick={() => tell('make', shareId)} data-arch-make="">
-        {words.make}
-      </Button>
-      {words.join && view.join === 'open' && (
-        <Button size="small" variant="outlined" disabled={busy} onClick={() => requestJoin()} data-arch-join="">{words.join}</Button>
-      )}
-      {words.try && (
-        <Button size="small" variant="outlined" component={RouterLink} to="/signup"
-          onClick={() => tell('make', shareId)} data-arch-try="">{words.try}</Button>
-      )}
-      {!note && !signedOut && backToAsk && view.join === 'open' && view.team && (
+    <BalancedCard variant="bar" kind="arch-bar" role="region" aria-label="About this architecture" data-arch-viewer-bar=""
+      onClose={() => setClosed(true)}
+      sx={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: ARCH_BAR_BOTTOM, zIndex: 5, width: 'max-content' }}
+      title={<Typography variant="body2" sx={{ fontWeight: 600 }}>{words.lead}</Typography>}
+      actions={<>
+        <Button size="small" variant="contained" disableElevation component={RouterLink}
+          to={make} onClick={() => tell('make', shareId)} data-arch-make="">
+          {words.make}
+        </Button>
+        {offerJoin && (
+          <Button size="small" variant="outlined" disabled={busy} onClick={() => requestJoin()} data-arch-join="">{words.join}</Button>
+        )}
+        {words.try && (
+          <Button size="small" variant="outlined" component={RouterLink} to="/signup"
+            onClick={() => tell('make', shareId)} data-arch-try="">{words.try}</Button>
+        )}
+      </>}>
+      {!note && !signedOut && backToAsk && offerJoin && view.team && (
         <Typography variant="body2" color="text.secondary" role="status" data-arch-join-confirm="">You are signed in. Send your request to {view.team.name}?</Typography>
       )}
-      {!signedOut && (note || JOIN_WORDS[view.join]) && (
-        <Typography variant="body2" color="text.secondary" role="status" data-arch-join-state={view.join}>{note || JOIN_WORDS[view.join]}</Typography>
+      {/* only after this person pressed Request to join: what came of it, and the next step */}
+      {!signedOut && note && (
+        <Typography variant="body2" color="text.secondary" role="status" data-arch-join-state={note.kind}>
+          {note.text}{note.next && <> <RouterLink to={note.next.to} data-arch-join-next="">{note.next.label}</RouterLink></>}
+        </Typography>
       )}
-      <IconButton size="small" aria-label="Close" onClick={() => setClosed(true)}><CloseIcon fontSize="small" /></IconButton>
-    </Box>
+    </BalancedCard>
   )
 }

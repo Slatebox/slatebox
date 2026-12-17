@@ -19,10 +19,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
-import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
-import CloseIcon from '@mui/icons-material/Close'
 import ContentCopy from '@mui/icons-material/ContentCopy'
 import { useLocation, useNavigate } from '../router'
 import { accountKind } from '../../api/common/account-kind.mjs'
@@ -38,6 +35,7 @@ import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { keepPendingViewer, reportViewer } from './viewerCopyReport'
+import BalancedCard from './cards/BalancedCard'
 
 // In an embed there is no dock: the frame's own bottom-right corner.
 const PLACE = { position: 'fixed', right: 8, bottom: 8, zIndex: 1250, maxWidth: 'calc(100vw - 16px)' }
@@ -183,13 +181,22 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
     ? { component: 'a', href: viewerCopyHref(shareId, surface), ...target, onClick: embedCopy }
     : { onClick: () => makeCopy() }
 
+  // a BalancedCard (card-tokens.mjs): the X inline on the title's first line, the same padding on every side
   const content = (
-    <Paper ref={card} elevation={6} role="region" aria-label={VIEWER_COPY_WORDS.label} data-viewer-copy-card={surface}
+    <BalancedCard ref={card} kind="viewer-copy" dense={embedded} role="region" aria-label={VIEWER_COPY_WORDS.label} data-viewer-copy-card={surface}
       data-viewer-copy-armed={armed ? '' : undefined} data-viewer-copy-can-copy={canCopy ? '' : undefined}
       onKeyDown={(event) => { if (event.key === 'Escape') putAway() }}
+      title={<Typography component="h2" sx={{ font: 'inherit' }}>{VIEWER_COPY_WORDS.title}</Typography>}
+      onClose={putAway} closeLabel={VIEWER_COPY_WORDS.dismiss} closeProps={{ 'data-viewer-copy-dismiss': '' }}
+      actions={<Box sx={{ display: 'grid', gap: 1, width: '100%' }}>
+        {canCopy && <Button ref={copyButton} variant="contained" fullWidth data-viewer-copy-copy="" startIcon={<ContentCopy />} disabled={busy}
+          {...copyProps} sx={big}>{busy ? VIEWER_COPY_WORDS.copying : VIEWER_COPY_WORDS.copy}</Button>}
+        <Button variant={canCopy ? 'outlined' : 'contained'} fullWidth component="a" href={viewerStartHref(surface)} {...target}
+          data-viewer-copy-start="" onClick={started} sx={big}>{VIEWER_COPY_WORDS.start}</Button>
+        {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
+      </Box>}
       sx={{
-        position: 'relative', width: embedded ? 300 : phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 16px))',
-        p: embedded ? 1.5 : 2, pr: 5, borderRadius: 2, borderLeft: 4, borderColor: 'primary.main', boxSizing: 'border-box',
+        width: embedded ? 300 : phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 16px))',
         // no press lands until it is armed: a click aimed at the canvas as it slid in
         pointerEvents: armed ? 'auto' : 'none',
         animation: 'sbViewerCopyIn .22s ease-out',
@@ -197,20 +204,8 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
         '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
         '@media print': { display: 'none' },
       }}>
-      <IconButton size="small" aria-label={VIEWER_COPY_WORDS.dismiss} data-viewer-copy-dismiss="" onClick={putAway}
-        sx={{ position: 'absolute', top: 4, right: 4, width: 36, height: 36 }}>
-        <CloseIcon fontSize="small" />
-      </IconButton>
-      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>{VIEWER_COPY_WORDS.title}</Typography>
-      {!embedded && <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }} data-viewer-copy-line="">{viewerCardLine({ canCopy, sharer })}</Typography>}
-      <Box sx={{ display: 'grid', gap: 1, mt: embedded ? 1 : 1.5 }}>
-        {canCopy && <Button ref={copyButton} variant="contained" fullWidth data-viewer-copy-copy="" startIcon={<ContentCopy />} disabled={busy}
-          {...copyProps} sx={big}>{busy ? VIEWER_COPY_WORDS.copying : VIEWER_COPY_WORDS.copy}</Button>}
-        <Button variant={canCopy ? 'outlined' : 'contained'} fullWidth component="a" href={viewerStartHref(surface)} {...target}
-          data-viewer-copy-start="" onClick={started} sx={big}>{VIEWER_COPY_WORDS.start}</Button>
-        {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
-      </Box>
-    </Paper>
+      {!embedded && <Box component="span" data-viewer-copy-line="">{viewerCardLine({ canCopy, sharer })}</Box>}
+    </BalancedCard>
   )
   if (embedded) return <Box sx={PLACE}>{content}</Box>
   return <CornerDockItem order={DOCK_ORDER.viewerCopy} growth="viewerCopy" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>

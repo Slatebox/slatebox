@@ -337,7 +337,7 @@ test('a first run: one tarball of infrastructure files, the overview, the cluste
   const ships = slate(out, 'infra-deploys')
   assert.deepEqual(legendCard(ships.notes).link, { slate: { role: 'infra-overview', key: REPO } }, 'Up opens the overview')
   const text = (k) => ships.graph.nodes.find((n) => n.key === k)?.text
-  assert.equal(text('wf:acme/ops:.github/workflows/deploy.yml#on'), 'Deploy\nOn push to main, By hand')
+  assert.equal(text('wf:acme/ops:.github/workflows/deploy.yml#on'), 'Deploy\nOn push to main, by hand')
   assert.equal(text('reg:GitHub Container Registry'), 'GitHub Container Registry\ncontainer registry')
   assert.ok(ships.graph.edges.some((e) => e.to === 'target:kubernetes:production' && e.label === 'deploys'))
   assert.deepEqual(events.map((e) => e.event), ['infrastructure.updated'])

@@ -20,6 +20,7 @@ import Box from '@mui/material/Box'
 import { DOCK_BOTTOM, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockReserve, dockRightRoom, visibleCards } from '../../api/common/corner-dock.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
+import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 
 export { DOCK_ORDER }
 
@@ -152,7 +153,11 @@ export function CornerDockItem({ order, fallback = null, growth = null, children
       growthChanged()
     }
   }, [growth])
-  const waiting = Boolean(growth) && !visibleCards({ phone, cards: up }).includes(growth)
+  const queued = Boolean(growth) && !visibleCards({ phone, cards: up }).includes(growth)
+  // a growth card is the foot of the screen's save card (bottom-popups.mjs saveCard): it waits while a Pro offer is up,
+  // and the architecture bar and the Made with mark wait for it
+  const turn = useBottomTurn('saveCard', Boolean(growth) && !queued)
+  const waiting = queued || (Boolean(growth) && !turn)
   const hide = waiting ? { display: 'none' } : null
   if (dock) return createPortal(<Box data-corner-dock-item="" data-growth-card={growth || undefined} sx={{ order, ...hide }}>{children}</Box>, dock)
   return fallback ? <Box sx={{ ...fallback, ...hide }}>{children}</Box> : <>{children}</>
