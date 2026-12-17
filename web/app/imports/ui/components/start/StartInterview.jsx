@@ -17,6 +17,7 @@ import { SPACE } from '../../common/AccountLayout'
 // the talk going on by itself (growth tick 61), as the start conversation on a slate does: the same countdowns and rules
 import useTalkAuto from './useTalkAuto'
 import AutoLine from './TalkAutoLine'
+import { CARD } from '../../../api/common/card-tokens.mjs'
 
 // The start page's "Talk it through with Slatebox" (/new?talk=1): the agent asks what the person
 // wants Slatebox to make and a few specific questions, one a turn, then proposes a plan of one to
@@ -46,7 +47,7 @@ const newId = () => {
 function PlanCard({ plan, tile, onBuild, building }) {
   const words = tileBuildWords(tile)
   return (
-    <Box data-start-plan={tile.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: SPACE.text, display: 'flex', flexDirection: 'column', gap: SPACE.tight }}>
+    <Box data-start-plan={tile.id} sx={{ border: 1, borderColor: 'divider', borderRadius: `${CARD.radius}px`, bgcolor: 'background.paper', p: SPACE.text, display: 'flex', flexDirection: 'column', gap: SPACE.tight }}>
       <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{plan.title}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{plan.blurb}</Typography>
       <Box component="ol" aria-label="The boards it makes" sx={{ m: 0, pl: SPACE.block, display: 'flex', flexDirection: 'column', gap: SPACE.hair }}>

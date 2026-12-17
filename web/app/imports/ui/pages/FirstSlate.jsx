@@ -54,6 +54,7 @@ import ForYou from '../components/personal/ForYou'
 import QuickRuns from '../components/learn/QuickRuns'
 import { tileBuildWords } from '../../api/common/personal-tiles.mjs'
 import { sectionHeading, space } from '../common/AccountLayout'
+import { CARD } from '../../api/common/card-tokens.mjs'
 
 // Import a diagram from another tool: its own chunk, loaded when someone opens it.
 const ImportDiagramDialog = React.lazy(() => import('../components/slate/ImportDiagramDialog'))
@@ -79,7 +80,7 @@ const ring = { outline: '3px solid', outlineColor: 'primary.main', outlineOffset
 // a card on the page (the talk's and each job's)
 const cardSx = { display: 'flex', flexDirection: { xs: 'row', sm: 'column' }, alignItems: { xs: 'center', sm: 'flex-start' }, justifyContent: 'flex-start',
   gap: { xs: space.text, sm: space.group }, textAlign: 'left', minHeight: { xs: 64, sm: 176 }, p: { xs: space.text, sm: space.block },
-  borderRadius: { xs: 3, sm: 4 }, border: 1, borderColor: 'divider', bgcolor: 'background.paper', color: 'text.primary',
+  borderRadius: `${CARD.radius}px`, border: 1, borderColor: 'divider', bgcolor: 'background.paper', color: 'text.primary',
   transition: 'border-color .15s, box-shadow .15s, transform .15s',
   '&:hover': { borderColor: 'primary.main', transform: 'translateY(-2px)',
     boxShadow: theme => (theme.palette.mode === 'dark' ? '0 12px 32px rgb(0 0 0 / 40%)' : '0 12px 32px rgb(25 53 41 / 12%)') },

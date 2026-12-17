@@ -156,7 +156,7 @@ test('not armed yet: no press lands as it slides in (pointer-events none until a
   await done()
 })
 
-test('a finger\'s size for every control, a single line, the slide in kept still for reduced motion (source)', () => {
+test('a finger\'s size for every control, a single line, the slide in kept still for reduced motion (source)', async () => {
   assert.equal(PHONE_TARGET_PX, 44)
   assert.equal(PHONE_CARD_MAX_SHARE, 0.12)
   const src = read('web/app/imports/ui/components/SaveCardPhone.jsx')
@@ -164,10 +164,16 @@ test('a finger\'s size for every control, a single line, the slide in kept still
   assert.match(src, /const primary = \{ \.\.\.target,/)
   assert.match(src, /sx=\{\{ \.\.\.target, flex: 'none'/, 'More ways is a 44px target too')
   assert.match(src, /width: PHONE_TARGET_PX, height: PHONE_TARGET_PX/, 'the X is 44 by 44')
-  assert.match(src, /lineHeight: '24px', pr: `\$\{PHONE_TARGET_PX\}px`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'/)
+  assert.match(src, /lineHeight: '24px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'/)
   assert.match(src, /'@media \(prefers-reduced-motion: reduce\)': \{ animation: 'none' \}/)
+  // drawn by the shared card primitive (owner 2026-12-17 "ensure all cards are well balanced"): its phone variant
+  assert.match(src, /<BalancedCard variant="tight"/)
+  const card = read('web/app/imports/ui/components/cards/BalancedCard.jsx')
+  assert.match(card, /pr: onClose \? `\$\{TAP - CARD\.tightX\}px` : 0/, 'the title line leaves the X its room')
   // its height at most: padding 8 + line 24 + gap 4 + buttons 44 + padding 8 (+ the border) is under 12% of a 780px phone
-  assert.ok(8 + 24 + 4 + PHONE_TARGET_PX + 8 + 2 <= Math.floor(780 * PHONE_CARD_MAX_SHARE))
+  const { CARD, TAP } = await import('../web/app/imports/api/common/card-tokens.mjs')
+  assert.equal(TAP, PHONE_TARGET_PX)
+  assert.ok(CARD.tightY + CARD.tightLine + CARD.tightGap + PHONE_TARGET_PX + CARD.tightY + 2 <= Math.floor(780 * PHONE_CARD_MAX_SHARE))
   assert.doesNotMatch(src, /<Dialog|Backdrop|Modal/)
 })
 

@@ -1,4 +1,5 @@
 import { createTheme } from '@mui/material/styles'
+import { CARD } from '../../api/common/card-tokens.mjs'
 
 // On a phone (a touch screen under 600px wide) every button and icon button is at least 44px each way, Apple's
 // guideline. The PH phone walk on PROD (2026-12-05) measured Slate settings and Send feedback at 30x30, Print, Export
@@ -46,6 +47,12 @@ const sbTheme = createTheme({
     },
     MuiButton: { styleOverrides: { root: { borderRadius: 24, [PHONE_TAP]: { minHeight: PHONE_TAP_MIN } }, contained: { boxShadow: 'none' } } },
     MuiIconButton: { styleOverrides: { root: { [PHONE_TAP]: { minWidth: PHONE_TAP_MIN, minHeight: PHONE_TAP_MIN } } } },
+    // The card scale (api/common/card-tokens.mjs, owner 2026-12-17 "ensure all cards are well balanced"): every MUI card and
+    // dialog takes the one card radius; a dialog's buttons keep the words' right edge (24 px, not MUI's 8) and stand as far
+    // above its foot as its title stands below its top (16 px), so the dialog is as balanced as the cards.
+    MuiCard: { styleOverrides: { root: { borderRadius: CARD.radius } } },
+    MuiDialog: { styleOverrides: { paper: ({ ownerState }) => (ownerState.fullScreen ? {} : { borderRadius: CARD.radius }) } },
+    MuiDialogActions: { styleOverrides: { root: { padding: `8px ${CARD.dialogPad}px ${CARD.dialogFoot}px` } } },
     MuiToggleButton: { styleOverrides: { root: { [PHONE_TAP]: { minHeight: PHONE_TAP_MIN } } } },
     MuiAppBar: { styleOverrides: { root: { backgroundImage: 'none', backgroundColor: '#223e32', color: '#fffef8' } } },
     MuiTab: {

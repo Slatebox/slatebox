@@ -4,6 +4,7 @@ import Card from '@mui/material/Card'
 import CardActionArea from '@mui/material/CardActionArea'
 import CardContent from '@mui/material/CardContent'
 import CardActions from '@mui/material/CardActions'
+import { CARD } from '../../../../api/common/card-tokens.mjs'
 import Button from '@mui/material/Button'
 import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
@@ -55,7 +56,7 @@ export default function LibraryCard({ item, onAddToProject = null }) {
     <Card variant="outlined" component="article" data-library-card={item.slug} sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <CardActionArea component={RouterLink} to={`/library/${item.slug}`} sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
         {item.kind === 'recipe' ? <RecipeFace item={item} /> : <LibraryStill itemId={item.id} title={item.title} label={previewLabel(item)} height={168} />}
-        <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 0.75, p: 2 }}>
+        <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 0.75, p: `${CARD.pad}px`, '&:last-child': { pb: `${CARD.pad}px` } }}>
           <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
             <Chip size="small" label={KIND_NAMES[item.kind]} />
             {formatChip(item) && <Chip size="small" variant="outlined" label={formatChip(item)} data-library-format="" />}
@@ -71,14 +72,12 @@ export default function LibraryCard({ item, onAddToProject = null }) {
           </Typography>
         </CardContent>
       </CardActionArea>
-      {deck && (
-        <CardActions sx={{ px: 2, pt: 0, pb: 1.5 }}>
-          <Button size="small" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play="">Play</Button>
-        </CardActions>
-      )}
-      {onAddToProject && (
-        <CardActions sx={{ pt: 0, px: 1.5, pb: 1.5 }}>
-          <Button size="small" startIcon={<LibraryAddOutlinedIcon />} onClick={() => onAddToProject(item)} data-library-add-project={item.slug}>Add to project</Button>
+      {/* the card's buttons in one row, on the words' left edge (a text button's own 5 px of room hangs into the padding)
+          and as far above the foot as the words are from the sides: the card scale (card-tokens.mjs) */}
+      {(deck || onAddToProject) && (
+        <CardActions data-library-card-actions="" sx={{ px: `${CARD.pad - 5}px`, pt: 0, pb: `${CARD.pad - 4}px`, gap: `${CARD.gap}px`, flexWrap: 'wrap', '& > :not(style) ~ :not(style)': { ml: 0 } }}>
+          {deck && <Button size="small" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play="">Play</Button>}
+          {onAddToProject && <Button size="small" startIcon={<LibraryAddOutlinedIcon />} onClick={() => onAddToProject(item)} data-library-add-project={item.slug}>Add to project</Button>}
         </CardActions>
       )}
     </Card>

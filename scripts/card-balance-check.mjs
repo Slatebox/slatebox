@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const WIDTHS = [390, 1280, 1550]
-export const CARD_KINDS = ['arch-bar', 'pro-offer', 'own-slate', 'joiner-keep', 'grid-card']
+export const CARD_KINDS = ['arch-bar', 'pro-offer', 'own-slate', 'joiner-keep', 'save-phone', 'grid-card']
 
 /** The card page's HTML (scripts/card-balance-page.mjs, in its own process: it hooks the module loader). */
 export function cardPageHtml() {

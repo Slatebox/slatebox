@@ -2,6 +2,10 @@
 //   variant 'card'  title row (the title, and the close X inline on its first line), the words under it, then the
 //                   actions in one row, the main one first. The same padding on every side.
 //                   fill: in a grid row, as tall as the row, the actions pinned to the bottom (equal heights).
+//   variant 'tight' a phone's corner card (the guest save card): one title line, one row of buttons under it, 8 px
+//                   above and below, 12 px left and right (under 12% of a phone's height). The X is a 44 px target in
+//                   the top-right corner, its glyph centered on the title line and as far from the right edge as the
+//                   words are from the left; it comes LAST in the focus order (after the card's buttons).
 //   variant 'bar'   one row: the words and the actions side by side (wrapping onto more lines only where the window is
 //                   narrow), the close X last, on the first line, never on a line of its own.
 // Marks for the balance check (scripts/card-balance.test.mjs and card-balance.spec.mjs): data-sb-card on the card,
@@ -10,7 +14,7 @@ import React, { forwardRef } from 'react'
 import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
-import { CARD, CLOSE_HANG, TAP, TAP_HANG, TAP_QUERY, closeTopMargin, titleLine } from '../../../api/common/card-tokens.mjs'
+import { CARD, CLOSE_HANG, TAP, TAP_HANG, TAP_QUERY, TIGHT_HANG, closeTopMargin, tightCloseTop, titleLine } from '../../../api/common/card-tokens.mjs'
 
 /** The card surface (radius, border, shadow, paper) for a card that keeps its own layout. */
 export const cardSurface = {
@@ -45,6 +49,22 @@ const BalancedCard = forwardRef(function BalancedCard({
   closeProps = null, dense = false, fill = false, titleSize = 15, sx = null, ...rest
 }, ref) {
   const line = titleLine(titleSize)
+  if (variant === 'tight') {
+    return (
+      <Box ref={ref} data-sb-card={kind} data-sb-card-variant="tight" {...rest}
+        sx={{ ...cardSurface, position: 'relative', px: `${CARD.tightX}px`, py: `${CARD.tightY}px`, ...sx }}>
+        <Box data-sb-card-title="" sx={{ fontSize: titleSize, fontWeight: 700, lineHeight: `${CARD.tightLine}px`, pr: onClose ? `${TAP - CARD.tightX}px` : 0, minWidth: 0 }}>{title}</Box>
+        {actions && <Box data-sb-card-actions="" sx={{ display: 'flex', alignItems: 'center', gap: `${CARD.tightGap}px`, mt: `${CARD.tightGap}px` }}>{actions}</Box>}
+        {children}
+        {onClose && (
+          <IconButton aria-label={closeLabel} onClick={onClose} data-sb-card-close="" {...closeProps}
+            sx={{ position: 'absolute', top: tightCloseTop(), right: 0, width: TAP, height: TAP, p: `${TIGHT_HANG}px`, ...closeProps?.sx }}>
+            <CloseIcon sx={{ fontSize: CARD.closeGlyph }} />
+          </IconButton>
+        )}
+      </Box>
+    )
+  }
   if (variant === 'bar') {
     return (
       <Box ref={ref} data-sb-card={kind} data-sb-card-variant="bar" {...rest}

@@ -12,6 +12,7 @@ import { isGuestRefusal } from '../../../api/common/guest-save.mjs'
 import useStartTalk, { readTalk } from './useStartTalk'
 // the talk going on by itself (growth tick 61): a question's wait, or a plan's countdown, with Not yet
 import AutoLine from './TalkAutoLine'
+import { CARD } from '../../../api/common/card-tokens.mjs'
 
 // Ask Slatebox on a slate opened from the person's own words on /new (options.startTalk.state 'talk'): their words are
 // the first message, the agent asks a question or two (with answers to tap: a tap is their own words), reads a site they
@@ -23,7 +24,7 @@ const CHANGE = 'Change something: '
 
 function PlanCard({ plan, onBuild, onChange, busy }) {
   return (
-    <Box data-start-talk-plan="" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', p: 1.5, display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
+    <Box data-start-talk-plan="" sx={{ border: 1, borderColor: 'divider', borderRadius: `${CARD.radius}px`, bgcolor: 'background.paper', p: `${CARD.padDense}px`, display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }}>
       <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{plan.title}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{plan.blurb}</Typography>
       {plan.read && <Typography variant="body2" data-start-talk-read="" sx={{ overflowWrap: 'anywhere' }}>{plan.read}</Typography>}

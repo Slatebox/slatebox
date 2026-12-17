@@ -6,6 +6,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { TILE_LIMITS, tileBuildWords, tileMakesLine } from '../../../api/common/personal-tiles.mjs'
 import { SECTION_HEADING, SPACE } from '../../common/AccountLayout'
+import { CARD } from '../../../api/common/card-tokens.mjs'
 
 // The start page's "Yours": a tile for each plan the person's talks there ended with, above the
 // eight stock jobs, most recently used first. Each card has its icon, title and blurb, what it
@@ -53,7 +54,7 @@ function TileCard({ tile, Icon, busy, onBuild, onRebuild, onRename, onRemove }) 
   return (
     <Box component="li" data-start-tile={tile.id} aria-labelledby={titleId}
       sx={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: SPACE.tight, p: SPACE.text, minWidth: 0,
-        borderRadius: 4, border: 1, borderColor: 'divider', bgcolor: 'background.paper', transition: 'border-color .15s', '&:focus-within': { borderColor: 'primary.main' }, ...still }}>
+        borderRadius: `${CARD.radius}px`, border: 1, borderColor: 'divider', bgcolor: 'background.paper', transition: 'border-color .15s', '&:focus-within': { borderColor: 'primary.main' }, ...still }}>
       <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: SPACE.text }}>
         <Box aria-hidden="true" sx={{ flex: 'none', display: 'grid', placeItems: 'center', width: 40, height: 40, borderRadius: 3, bgcolor: 'action.hover', color: 'primary.main' }}><Icon /></Box>
         <Box sx={{ minWidth: 0 }}>
