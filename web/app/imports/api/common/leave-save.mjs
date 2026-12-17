@@ -9,7 +9,9 @@
 // hidden: the last moment a phone gives) it goes once more over plain HTTP with keepalive (or sendBeacon), which the
 // browser delivers after the page is gone (server/leave-save-meteor.js runs the same Meteor method for the same person).
 // No unload listener (bfcache; scripts/no-unload.spec.mjs). Sending twice is safe: learn.respond carries its
-// idempotency key, and a canvas save is a patch of values (slate-save-patch.mjs), the same when applied twice.
+// idempotency key, and the door does not run it again once the registry holds that key (a badge check run twice
+// would use up an attempt: learn.respond replays by running again); a canvas save is a patch of values
+// (slate-save-patch.mjs), the same when applied twice.
 //
 // Two kinds of write:
 // - a call in flight (`inFlight(body)`, done when Meteor answers): learn.respond;
