@@ -296,6 +296,25 @@ test('one click: the team moves to Cloud with every slate, counts checked, live 
   assert.equal(w.cloud.db.organizations.docs().filter((org) => org.name === 'Acme').length, 1)
 })
 
+test('a sign-in poll that cannot reach Cloud once does not end the move: it keeps asking until approved', async (t) => {
+  let dropped = 0
+  const w = await world(t, {
+    cloudFetch: () => async (url, init) => {
+      if (String(url).endsWith('/oauth/token') && dropped < 2) {
+        dropped += 1
+        throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } })
+      }
+      return fetch(url, init)
+    },
+  })
+  const started = await w.service.startMove('alice')
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  await w.cloud.approve(started.signIn.userCode)
+  const review = await w.until(started._id, ['review', 'failed'])
+  assert.equal(dropped, 2, 'two polls were dropped')
+  assert.equal(review.state, 'review', JSON.stringify(review.failure))
+})
+
 test('the move resumes after a restart from where it stopped, without uploading twice', async (t) => {
   const flows = memoryFlows()
   const w = await world(t, { flows })

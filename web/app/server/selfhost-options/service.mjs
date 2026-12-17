@@ -173,6 +173,9 @@ export function createMoveService({
         if (error instanceof CloudError && error.code === 'authorization_pending') {
           /* keep waiting */
         } else if (error instanceof CloudError && error.code === 'slow_down') interval += 5000
+        // One poll that could not reach Cloud (a dropped connection, a connect timeout) is not the end of
+        // a sign-in that can take minutes: keep asking until the code expires, as pairing does.
+        else if (error instanceof CloudError && error.code === 'unreachable') interval = Math.min(interval * 2, 30_000)
         else throw error
       }
       if (now() > deadline) throw new CloudError('expired_token', CLOUD_WORDS.expired_token)
