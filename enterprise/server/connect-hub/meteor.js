@@ -32,14 +32,18 @@ import { createVendorApps } from './vendor-apps.mjs'
 import { createUpstream } from './relay/upstream.mjs'
 import { onpremOrgs, onpremSeats, serverUpgradeNow } from '/server/licenses/meteor'
 
+// Each collection is made once, here: Meteor refuses a second Mongo.Collection of the same name, so the
+// indexes below use these (a second new Mongo.Collection('connectHandoffs') crashed Cloud at start the
+// moment settings.cloudConnect.enabled was set).
 const raw = (name) => new Mongo.Collection(name).rawCollection()
-const tables = {
-  installs: mongoTable(raw('connectInstalls')),
-  grants: mongoTable(raw('connectGrants')),
-  handoffs: mongoTable(raw('connectHandoffs')),
-  states: mongoTable(raw('connectOAuthStates')),
-  seen: mongoTable(raw('connectSeen')),
+const collections = {
+  installs: raw('connectInstalls'),
+  grants: raw('connectGrants'),
+  handoffs: raw('connectHandoffs'),
+  states: raw('connectOAuthStates'),
+  seen: raw('connectSeen'),
 }
+const tables = Object.fromEntries(Object.entries(collections).map(([name, collection]) => [name, mongoTable(collection)]))
 const counters = raw('connectCounters')
 
 export const hubOn = () => cloudOn() && connectHubFlags(Meteor.settings).enabled
@@ -144,12 +148,12 @@ export function startHub({ connectors }) {
   admin = createHubAdmin({ hub, isTeamAdmin })
   // nothing is written while Connect is off, not even its indexes
   if (hubOn()) Promise.all([
-    raw('connectHandoffs').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-    raw('connectOAuthStates').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-    raw('connectSeen').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    collections.handoffs.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    collections.states.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    collections.seen.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     counters.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-    raw('connectInstalls').createIndex({ orgId: 1, status: 1 }),
-    raw('connectGrants').createIndex({ installId: 1, subject: 1 }),
+    collections.installs.createIndex({ orgId: 1, status: 1 }),
+    collections.grants.createIndex({ installId: 1, subject: 1 }),
   ]).catch((error) => console.error('[connect-hub] indexes', error?.message))
   // servers not seen for 90 days end, once a day
   singleton('connectHub.expireStale', 24 * 60 * 60_000, async () => {
