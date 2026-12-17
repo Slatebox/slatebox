@@ -13,6 +13,8 @@ import CONSTANTS from '../../api/common/constants'
 import BrandBar from '../common/BrandBar'
 import { tokenPermissions } from '../../api/common/token-permissions.mjs'
 import { privacySignal } from '../../api/common/growth.mjs'
+import { connectSignInCopy, connectTitle } from '../../api/common/oauth-connect-copy.mjs'
+import SocialSignIn, { useSocialProviders } from '../social/SocialSignIn'
 import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection, FinePrint, SPACE } from '../common/AccountLayout'
 
 // /oauth/consent?request=<id>: an MCP app (Claude, ChatGPT, an editor) asked to act as this
@@ -24,6 +26,9 @@ import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection,
 // permission it asked for (adding photos) is a box the person may untick.
 // request.update: an app already connected asks for more (Profile → Developer, "Update access"); the page
 // lists what it has and asks only for the new permissions, and answering goes back to Profile → Developer.
+// Signed out (or a guest), the page is the sign-in step itself: it says what is being connected ("Connect
+// Slatebox to Claude") and offers Continue with Google / GitHub / Microsoft right here, coming back to this
+// page; email sign-in and Create an account return here too (?oauth=). oauth-connect-copy.mjs has the words.
 export default function OAuthConsent() {
   const [query] = useSearchParams()
   const requestId = query.get('request') || ''
@@ -34,6 +39,8 @@ export default function OAuthConsent() {
   const [error, setError] = React.useState('')
   // A consent page inside someone else's frame could be clicked through without being seen.
   const framed = typeof window !== 'undefined' && window.top !== window.self
+  // Google / GitHub / Microsoft, as set up on this server (none: only the email buttons show).
+  const providers = useSocialProviders()
 
   React.useEffect(() => {
     let live = true
@@ -63,6 +70,8 @@ export default function OAuthConsent() {
 
   const signIn = `/login?oauth=${encodeURIComponent(requestId)}`
   const signUp = `/signup?oauth=${encodeURIComponent(requestId)}`
+  // Where a provider's sign-in comes back to: this page (SocialSignInReturn goes on to it after a redirect).
+  const here = `/oauth/consent?request=${encodeURIComponent(requestId)}`
   let body
   if (framed) {
     body = <Alert severity="error">Open this page in its own browser tab to connect an app.</Alert>
@@ -77,15 +86,14 @@ export default function OAuthConsent() {
       </AccountSection>
     )
   } else if (!user || user.isAnonymous) {
+    const words = connectSignInCopy(request.client.name, { guest: Boolean(user?.isAnonymous), oneTap: providers.length > 0 })
     body = (
-      <AccountSection title={`Sign in to connect ${request.client.name}`}>
-        <Typography>
-          {request.client.name} wants to use Slatebox for you. Sign in, or create a free account, first;
-          {user?.isAnonymous ? ' a guest account cannot connect apps. Your slates come with you.' : ' you come back here after.'}
-        </Typography>
+      <AccountSection title={words.heading}>
+        <Typography data-connect-signin-lede="" sx={{ mb: SPACE.block }}>{words.lede}</Typography>
+        <SocialSignIn next={here} divider="or with email" sx={{ maxWidth: 420 }} />
         <AccountActions>
-          <Button variant="contained" component={RouterLink} to={signIn}>Sign in</Button>
-          <Button variant="outlined" component={RouterLink} to={signUp}>Create an account</Button>
+          <Button variant="contained" component={RouterLink} to={signUp}>Create an account</Button>
+          <Button variant="outlined" component={RouterLink} to={signIn}>Sign in</Button>
         </AccountActions>
       </AccountSection>
     )
@@ -272,7 +280,8 @@ export default function OAuthConsent() {
     <Box sx={{ minHeight: '100svh', bgcolor: 'background.default' }}>
       <BrandBar />
       <Box sx={{ maxWidth: 760, mx: 'auto', px: 3, pt: { xs: 2, sm: 3 } }}>
-        <AccountPage title="Connect an app">
+        {/* An outside app connecting: "Connect Slatebox to Claude". Slatebox's own phone app and Update access keep "Connect an app". */}
+        <AccountPage title={connectTitle(request && !request.update && !request.client?.verified ? request.client?.name : null)}>
           <AccountPanel>
             {error && (request === undefined || request === null || !user) && <Alert severity="error">{error}</Alert>}
             {body}

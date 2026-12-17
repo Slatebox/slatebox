@@ -19,11 +19,28 @@ import BrandBar from '../common/BrandBar'
 import { SsoForAddress, SsoSignIn, useSso } from '../sso/sso'
 import { loginReturn } from '../components/billing/pay/pay-url.mjs'
 import { loginWelcome, rememberSignedIn, signedInBefore } from '../common/accountCopy.mjs'
+import { connectLoginWelcome } from '../../api/common/oauth-connect-copy.mjs'
 import PasskeySignIn from '../passkeys/PasskeySignIn'
 import SocialSignIn from '../social/SocialSignIn'
 import SchoolSignInButtons from '../classes/SchoolSignInButtons'
 import { focusOnLoad } from '../passkeys/passkey-request.mjs'
 import BusinessWall, { useBusinessWall } from '../components/teams/BusinessWall'
+
+const CONSENT_REQUEST = /^[0-9a-f]{32}$/
+
+// The name of the app a consent request (?oauth=) is for, once known; null without one, or when it has ended.
+function useConnectingApp(requestId) {
+  const [name, setName] = React.useState(null)
+  React.useEffect(() => {
+    if (!CONSENT_REQUEST.test(requestId || '')) return undefined
+    let live = true
+    Meteor.callAsync(CONSTANTS.methods.oauth.describe, { requestId })
+      .then((found) => { if (live && found && !found.update && !found.client?.verified) setName(found.client?.name || null) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [requestId])
+  return name
+}
 
 export default function Login() {
   const navigate = useNavigate()
@@ -40,7 +57,11 @@ export default function Login() {
   const { email } = useParams()
   const setGlobalMessage = useSetAtom(globalMessage)
   // A first visit is greeted as one; a browser that has been signed in before says Welcome back.
-  const [welcome] = React.useState(() => loginWelcome(signedInBefore(globalThis.localStorage)))
+  const [greeting] = React.useState(() => loginWelcome(signedInBefore(globalThis.localStorage)))
+  // Opened from an MCP app's consent page (?oauth=<request id>): say what is being connected, "Connect Slatebox to
+  // Claude" (the app's own name, from the request), instead of a plain welcome.
+  const connecting = useConnectingApp(query.get('oauth'))
+  const welcome = connecting ? connectLoginWelcome(connecting) : greeting
   const sso = useSso()
   // No field takes focus on load on a touch device: a focused webauthn field raised iOS's passkey
   // sheet uninvited in the app's sign-in sheet (passkeys/passkey-request.mjs).

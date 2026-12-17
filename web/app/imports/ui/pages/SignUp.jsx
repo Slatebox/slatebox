@@ -11,7 +11,7 @@ import { Box, Button, CircularProgress, Typography } from '@mui/material'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import GuestStartGate from '../components/GuestStartGate'
 import { registrationDetails } from '../jotai/atoms'
-import { NEW_ACCOUNT_PLACE, signupReturn } from './signup-return.mjs'
+import { NEW_ACCOUNT_PLACE, signupNote, signupReturn } from './signup-return.mjs'
 import { markStartSave } from '../../api/common/first-slate-route.mjs'
 
 // Where the account goes once made: signup-return.mjs.
@@ -49,7 +49,7 @@ function StartSignUp() {
       if (!back) { try { markStartSave(window.sessionStorage) } catch { /* storage blocked: My slates, as before */ } }
       // loginQuery: the sign-in page's own query, for an email that already has an account (Register signs in with
       // it, so the pay sheet or a room is not lost on the way); Login.jsx reads only the allow-listed shapes from it.
-      setRegistration({ type: 'registration', registrationOpen: true, intent: 'signup', registrationMessage: '',
+      setRegistration({ type: 'registration', registrationOpen: true, intent: 'signup', registrationMessage: signupNote(back),
         ...(back && { returnAfterSave: true, loginReturn: back, loginQuery: query.toString(), savedNote: 'Your account is ready.' }),
         ...(!back && { returnAfterSave: true, loginReturn: NEW_ACCOUNT_PLACE, savedNote: 'Your account is ready.' }) })
       setReady(true)
