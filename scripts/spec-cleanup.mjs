@@ -7,7 +7,7 @@
 // account (users.delete) before it closes, and again after each test. Only a disposable account is
 // ever deleted: a guest (isAnonymous) or an address on the reserved .invalid top-level domain.
 // SLATEBOX_CLEANUP_LOG=<file> records each one, for a later check that none is left.
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 
 const cleaned = new WeakSet()
 // Every context a spec opened, so the accounts in one a failed test never closed are deleted too.
@@ -16,10 +16,16 @@ const opened = new Set()
 export function deleteDisposableAccounts(test) {
   test.beforeEach(async ({ browser }) => patchBrowser(browser))
   test.afterEach(async ({ page, context }, testInfo) => {
-    // Deleting the account signs the page out: keep what a failed test saw first.
+    // Deleting the account signs the page out: keep what a failed test saw first. Playwright's own error-context.md
+    // reads the page after this clean-up, when an owner's deleted account has taken their slate with it: on
+    // 2026-12-17 its 'This slate is private' on My slates was read as the join's fault. before-cleanup-<i>.md is
+    // each page's address and accessibility tree as the test left it.
     if (testInfo.status !== testInfo.expectedStatus)
-      for (const [i, open] of [...context.pages(), ...[...opened].flatMap(other => other.pages())].entries())
+      for (const [i, open] of [...context.pages(), ...[...opened].flatMap(other => other.pages())].entries()) {
         await open.screenshot({ path: testInfo.outputPath(`before-cleanup-${i}.png`) }).catch(() => null)
+        const tree = await open.locator('body').ariaSnapshot({ timeout: 3000 }).catch(() => null)
+        if (tree !== null) writeFileSync(testInfo.outputPath(`before-cleanup-${i}.md`), `${open.url()}\n\n\`\`\`yaml\n${tree}\n\`\`\`\n`)
+      }
     for (const open of context.pages()) await deleteAccountOn(open)
     await deleteAccountOn(page)
     for (const other of opened) {

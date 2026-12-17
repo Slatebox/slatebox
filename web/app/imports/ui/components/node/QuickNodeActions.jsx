@@ -26,6 +26,29 @@ const BoardsDock = React.lazy(() => loadBoardsRows().then((m) => ({ default: m.B
 const DOCK = '#112c44'
 const dockInk = (theme) => (theme.colorSchemes?.dark ?? theme).palette
 
+// One row of the dock's shapes. A component of its own, not one defined while the dock draws: a new component
+// type each time the page drew again took every shape off the page and put a new one there, so a shape under
+// the pointer was gone the moment the page changed (after Join to edit the page draws many times in a second).
+function ShapeRow({ shapes, color, onPick }) {
+  return (
+    <Grid container justifyContent="space-between" spacing={0}>
+      {shapes.map((shape) => (
+        <Grid key={shape.key} size={1}>
+          <Tooltip title={shape.name} placement="top" aria-label={shape.key}>
+            <SvgIcon
+              sx={{ color, fontSize: 42 }}
+              onClick={() => onPick(shape)}
+            >
+              <path strokeWidth="1px" stroke={shape.iconFill ? '#8a7a2a' : '#efefef'} d={shape.path}
+                {...(shape.iconFill && { fill: shape.iconFill, style: { filter: 'drop-shadow(0 1px 1px rgba(0,0,0,.45))' } })} />
+            </SvgIcon>
+          </Tooltip>
+        </Grid>
+      ))}
+    </Grid>
+  )
+}
+
 export default function QuickNodeActions({
   commentAccessOnly,
   slate,
@@ -193,29 +216,6 @@ export default function QuickNodeActions({
     actionMenuStyle = { marginRight: '-50px' }
   }
 
-  // eslint-disable-next-line react/no-unstable-nested-components
-  function MappedShapes(row) {
-    return (
-      <Grid container justifyContent="space-between" spacing={0}>
-        {row.shapes.map((shape) => (
-          <Grid key={shape.key} size={1}>
-            <Tooltip title={shape.name} placement="top" aria-label={shape.key}>
-              <SvgIcon
-                sx={{ color: baseOpts.backgroundColor, fontSize: 42 }}
-                onClick={() => {
-                  addNode(shape)
-                }}
-              >
-                <path strokeWidth="1px" stroke={shape.iconFill ? '#8a7a2a' : '#efefef'} d={shape.path}
-                  {...(shape.iconFill && { fill: shape.iconFill, style: { filter: 'drop-shadow(0 1px 1px rgba(0,0,0,.45))' } })} />
-              </SvgIcon>
-            </Tooltip>
-          </Grid>
-        ))}
-      </Grid>
-    )
-  }
-
   // A shape picked in the shape maker: a new note in that shape, selected for its text.
   const addCustomShape = (shape) => {
     if (shapeTargets.length && onShapeNotes) {
@@ -328,13 +328,7 @@ export default function QuickNodeActions({
             <SpeedDialAction
               key={action.row}
               tooltipTitle=""
-              // eslint-disable-next-line react/jsx-props-no-spreading
-              icon={
-                <MappedShapes
-                  sx={{ backgroundColor: 'transparent' }}
-                  {...action}
-                />
-              }
+              icon={<ShapeRow shapes={action.shapes} color={baseOpts.backgroundColor} onPick={addNode} />}
               sx={speedDialActionStyles}
               slotProps={{ fab: fabSlotProps }}
             />
