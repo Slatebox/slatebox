@@ -211,7 +211,7 @@ export function composeInfographicDeck(_record, slate, options = {}) {
     sections[at - 1] = { ...into, ids: [...into.ids, ...gone.ids], box: union([into.box, gone.box]), facts: [...into.facts, ...gone.facts], heading: into.heading || gone.heading }
   }
   sections.forEach((g) => push({
-    layout: 'group', box: g.box, lit: g.art ? [...g.ids, ...g.art] : g.ids, own: [],
+    layout: 'group', box: g.box, lit: g.ids, own: [],
     camera: { fill: 0.86, roll: 0 }, duration: g.art ? 4800 : 3400, reveal: 'fade',
     kicker: g.heading, narrative: g.heading, nodeIds: g.ids,
   }, g.facts.map(factLine).join(' ')))
@@ -222,9 +222,15 @@ export function composeInfographicDeck(_record, slate, options = {}) {
     kicker: '', narrative: content.keyMessage || '', nodeIds: page.ids,
   }, used.length ? `Sources. ${used.map(factLine).join(' ')}` : '')
 
-  steps.forEach((step, i) => { step.speakerNotes = said[i] || '' })
+  // Keep the artwork visible without counting a full-page shape as a lit row
+  // (that would light every label). The overview and each caption fit as a unit.
+  const decor = [...new Set(played.flatMap(group => group.art || []))]
+  steps.forEach((step, i) => {
+    step.speakerNotes = said[i] || ''
+    if (decor.length) step.camera.fitFrame = true
+  })
   const speakerNotes = keepNotes(steps, said)
-  return { version: BAKED_DECK_VERSION, style, decor: [], steps, speakerNotes, infographic: true }
+  return { version: BAKED_DECK_VERSION, style, decor, steps, speakerNotes, infographic: true }
 }
 
 /** Whether a slate is played with this composer: it holds section groups (an infographic slate). */

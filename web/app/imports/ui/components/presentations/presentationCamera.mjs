@@ -136,6 +136,9 @@ export function stepForScreen(step, screen = {}, { boxes = null } = {}) {
   }
   if (!validBox(step?.box)) return step
   const held = holdNotes(step.box, step, boxes)
+  // A poster labels its illustration in-place. Zooming a short heading to
+  // the phone's title width can cut off the longer caption directly under it.
+  if (step.camera?.fitFrame) return { ...step, box: held, camera: { ...step.camera, fill: 0.94, roll: 0 } }
   const fitted = readingFrame(step, held, screen, boxes)
   if (fitted === step.box) return step
   return { ...step, box: fitted, camera: { ...(step.camera || {}), fill: 0.94, roll: 0 } }

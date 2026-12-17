@@ -12,8 +12,10 @@ import { showcaseContent } from '../web/app/server/library/showcase.mjs'
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import { composeInfographicDeck } from '../web/app/imports/ui/components/presentations/presentationInfographic.mjs'
 import { libraryPlayRow, playerCanPlay, publishedLook } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
-
 import { isPagePlaceholder } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+
+import { litOnScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 
 const builtIns = LIBRARY_INFOGRAPHICS.map((entry) => ({ entry, content: infographicShowcaseContent(entry, applyPlanToJSON) }))
 
@@ -82,6 +84,11 @@ test('each layered poster visits its live labels exactly once between the full-p
   for (const { entry, content } of builtIns) {
     const { steps } = libraryPlayRow(content).deck
     const labels = content.slate.nodes.map(n => n.options).filter(o => o.sbPart?.slot === 'key')
+    const { boxes } = slateNoteBoxes(content.slate.nodes)
+    for (const step of steps) {
+      const mobile = litOnScreen(step, { w: 360, h: 740 }, boxes, { inset: 64 })
+      for (const id of step.nodeIds) assert.ok(mobile.lit === 'all' || mobile.lit.includes(id), entry.slug + ' clipped ' + id)
+    }
     const details = steps.slice(1, -1)
     assert.ok(details.length >= 2 && steps.length <= 16, entry.slug)
     assert.deepEqual(details.flatMap(s => s.nodeIds).sort(), labels.map(o => o.id).sort(), entry.slug)
