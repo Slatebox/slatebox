@@ -21,7 +21,7 @@ flowchart LR
   ga_wn5kasseruvn -->|"uses"| ga_unh33mt5usb3
 ```
 
-As of Slatebox/slatebox @ 408fe48.
+As of Slatebox/slatebox @ 4b8df87.
 
 Learning and courses: Supports classroom activities, course curation, lesson plan builders, and academic integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

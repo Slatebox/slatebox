@@ -13,25 +13,25 @@ Core server capabilities, compliance evidence connectors, live data synchronizat
 ```mermaid
 flowchart LR
   subgraph ga_kftxmwxcqk2p["Enterprise integrations"]
-    ga_6lauvoy34fsf["Core integrations<br>Manage enterprise integrations and accounts"]
-    ga_7blxbmunxhkh("Compliance evidence<br>Integrate with external compliance platforms")
-    ga_adelgofhxxmc["Learning compliance<br>Schedules and reminders for rules"]
-    ga_ceoubhrqa6kz("Connect hub<br>Broker integration grants and installs")
-    ga_jmocdulk6bsu["Shared integration code<br>Shared configurations and policies"]
+    ga_6lauvoy34fsf["Core server<br>Core capabilities and integrations"]
+    ga_7blxbmunxhkh("Compliance evidence<br>Compliance platform evidence connectors")
+    ga_adelgofhxxmc["Learning evidence<br>Evidence reports schedules and reminders"]
+    ga_ceoubhrqa6kz["Connect hub<br>Connector handoffs grants and limits"]
+    ga_jmocdulk6bsu["Shared code<br>Shared enterprise code and targets"]
     ga_khcwtfhdvj23["+11 more folders"]
-    ga_lncsbz4zdvuz["Cloud infrastructure integrations<br>Connect and collect cloud infrastructure"]
-    ga_phvz2l5ri5py["Live integration<br>Live connection synchronization with Zoom"]
-    ga_pspgcmanortf("Enterprise live<br>Handle live ledgers and components")
-    ga_qma47lng3abc["Agent policy<br>Define and run agent policies"]
-    ga_xfli57wj7orn["Team addresses<br>Manage, audit, and blocklist addresses"]
-    ga_yz62rflcyk4n["Slack integration<br>Provide Slack manifest and route actions"]
+    ga_lncsbz4zdvuz["Cloud infrastructure<br>Cloud and workspace connections"]
+    ga_phvz2l5ri5py["Live sessions<br>Zoom session entitlements and metering"]
+    ga_pspgcmanortf("Enterprise live<br>Live listening and audio processing")
+    ga_qma47lng3abc["Agent policy<br>Agent policy service actions"]
+    ga_xfli57wj7orn["Team addresses<br>Team email address management"]
+    ga_yz62rflcyk4n["Slack integration<br>Slack manifest routes and verification"]
   end
   ga_6lauvoy34fsf -->|"uses"| ga_7blxbmunxhkh
   ga_6lauvoy34fsf -->|"uses"| ga_jmocdulk6bsu
   ga_6lauvoy34fsf <-->|"uses / reads and writes"| ga_khcwtfhdvj23
   ga_6lauvoy34fsf -->|"uses"| ga_qma47lng3abc
   ga_6lauvoy34fsf <-->|"uses / reads and writes"| ga_yz62rflcyk4n
-  ga_ceoubhrqa6kz <-->|"reads and writes / uses"| ga_6lauvoy34fsf
+  ga_ceoubhrqa6kz <-->|"reads and writes"| ga_6lauvoy34fsf
   ga_khcwtfhdvj23 -->|"uses"| ga_lncsbz4zdvuz
   ga_lncsbz4zdvuz -->|"reads and writes"| ga_6lauvoy34fsf
   ga_phvz2l5ri5py -->|"reads and writes"| ga_6lauvoy34fsf
@@ -41,7 +41,7 @@ flowchart LR
   ga_qma47lng3abc -->|"uses"| ga_jmocdulk6bsu
 ```
 
-As of Slatebox/slatebox @ 408fe48.
+As of Slatebox/slatebox @ 4b8df87.
 
 Enterprise integrations: Core server capabilities, compliance evidence connectors, live data synchronization, and enterprise integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
