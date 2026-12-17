@@ -154,12 +154,16 @@ function lineSvg(assoc, drawn) {
   const label = clean(assoc.label || '').trim()
   if (label && drawn.labelAt) {
     const [mx, my] = drawn.labelAt
-    const lines = wrapText(label, 240, 14).slice(0, 6)
-    const w = Math.min(240, Math.max(...lines.map((l) => l.length)) * 8 + 14)
-    const h = lines.length * 17 + 8
+    // 14 px here, unless the line names its own size (labelFontSize): then the canvas's (slateboxjs/lines labelSize),
+    // its chip, wrap and leading scaled with it
+    const size = typeof assoc.labelFontSize === 'number' ? drawn.labelSize : 14
+    const k14 = size / 14
+    const lines = wrapText(label, 240 * k14, size).slice(0, 6)
+    const w = Math.min(240 * k14, Math.max(...lines.map((l) => l.length)) * 8 * k14 + 14)
+    const h = lines.length * 17 * k14 + 8
     parts.push(`<rect x="${(mx - w / 2).toFixed(1)}" y="${(my - h / 2).toFixed(1)}" width="${w}" height="${h}" rx="4" fill="#ffffff" stroke="${color}" stroke-width="1"/>`)
-    parts.push(`<text font-size="14" font-family="Arial, sans-serif" fill="#1f2933" text-anchor="middle">`)
-    lines.forEach((line, k) => parts.push(`<tspan x="${mx.toFixed(1)}" y="${(my - h / 2 + 17 * (k + 1)).toFixed(1)}">${esc(line)}</tspan>`))
+    parts.push(`<text font-size="${size}" font-family="Arial, sans-serif" fill="#1f2933" text-anchor="middle">`)
+    lines.forEach((line, k) => parts.push(`<tspan x="${mx.toFixed(1)}" y="${(my - h / 2 + 17 * k14 * (k + 1)).toFixed(1)}">${esc(line)}</tspan>`))
     parts.push('</text>')
   }
   return parts.join('')

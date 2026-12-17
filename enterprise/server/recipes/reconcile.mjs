@@ -41,7 +41,7 @@ import { boardText } from '../../common/recipes/board-text.mjs'
 import { iconBox } from '/imports/api/common/architecture/roles.mjs'
 import { BADGE, DEFAULT_FONT, fixedWidth, iconSpot, noteRoom, TEXT, wordsOffset, wrapLines } from '/imports/api/common/architecture/geometry.mjs'
 import { c4Layout } from '/imports/api/common/architecture/layout-c4.mjs'
-import { lineTypeFor, placeLabels } from '/imports/api/common/architecture/routes.mjs'
+import { ARCH_LABEL_SIZE, lineTypeFor, placeLabels } from '/imports/api/common/architecture/routes.mjs'
 import { titleBandOf } from '/imports/api/common/architecture/ortho-route.mjs'
 
 // Where a note's words, icon and link badge go (geometry.mjs, MIT): a new note is tall enough for its
@@ -259,7 +259,7 @@ export function readSlate(slate) {
       const to = association.childId
       if (!to) continue
       const lineId = association.id || connectorId(from, to)
-      lines.set(lineId, { id: lineId, from, to, label: association.label || '', ...(association.lineType && { lineType: association.lineType }), ...(Number.isFinite(association.labelPosition) && { labelPosition: association.labelPosition }) })
+      lines.set(lineId, { id: lineId, from, to, label: association.label || '', ...(association.lineType && { lineType: association.lineType }), ...(Number.isFinite(association.labelPosition) && { labelPosition: association.labelPosition }), ...(Number.isFinite(association.labelFontSize) && { labelFontSize: association.labelFontSize }) })
     }
   }
   return { notes, lines }
@@ -1114,22 +1114,28 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       continue
     }
     const there = linesOnSlate.get(lineId)
+    // c4: a labelled line's words at the views' size (routes.mjs ARCH_LABEL_SIZE), which the label places were measured at
+    const sized = c4 && line.label ? { labelFontSize: ARCH_LABEL_SIZE } : null
+    const resize = sized && there && there.labelFontSize !== ARCH_LABEL_SIZE ? sized : null
     const hash = contentHash([line.label, line.style, ...(line.lineType ? [line.lineType] : []), ...(line.both ? ['both'] : [])])
     if (!there) {
       if (mine && !mine.pending) continue // a person removed it
       if (waiting.has(lineId)) continue
       if (!endsReady(line.from) || !endsReady(line.to)) continue
-      const style = { showChildArrow: true, ...(line.label && { label: line.label }), ...(line.style === 'dashed' && { lineType: 'dashed' }), ...(line.lineType && { lineType: line.lineType }), ...(line.both && { showParentArrow: true }), ...(labelAt.has(lineId) && labelAt.get(lineId) !== 0.5 && { labelPosition: labelAt.get(lineId) }) }
+      const style = { showChildArrow: true, ...(line.label && { label: line.label }), ...(line.style === 'dashed' && { lineType: 'dashed' }), ...(line.lineType && { lineType: line.lineType }), ...(line.both && { showParentArrow: true }), ...(labelAt.has(lineId) && labelAt.get(lineId) !== 0.5 && { labelPosition: labelAt.get(lineId) }), ...sized }
       ops.connect.push({ kind: 'connect_nodes', from: { ids: [line.from] }, to: { ids: [line.to] }, ids: [lineId], style })
       ownedUpdates.push(row(lineId, `line:${line.ends[0]}>${line.ends[1]}`, 'connector', hash, { ends: line.ends }))
       continue
     }
     if (mine && mine.hash !== hash && (there.label !== line.label || (line.lineType && there.lineType !== line.lineType))) {
-      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { label: line.label, ...(line.lineType && there.lineType !== line.lineType && { lineType: line.lineType }), ...(labelAt.has(lineId) && Math.abs((there.labelPosition ?? 0.5) - labelAt.get(lineId)) > 0.005 && { labelPosition: labelAt.get(lineId) }) } })
+      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { label: line.label, ...(line.lineType && there.lineType !== line.lineType && { lineType: line.lineType }), ...(labelAt.has(lineId) && Math.abs((there.labelPosition ?? 0.5) - labelAt.get(lineId)) > 0.005 && { labelPosition: labelAt.get(lineId) }), ...resize } })
       ownedUpdates.push({ ...mine, hash, updated: now })
     } else if (mine && allowRelayout && line.label && labelAt.has(lineId) && Math.abs((there.labelPosition ?? 0.5) - labelAt.get(lineId)) > 0.005) {
       // a label moved clear of what is around it now (the line itself is unchanged)
-      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { labelPosition: labelAt.get(lineId) } })
+      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: { labelPosition: labelAt.get(lineId), ...resize } })
+    } else if (mine && resize) {
+      // a label drawn before the views named their size (the engine's 13 px, 2026-12-17): the line keeps its words and place
+      ops.relabel.push({ kind: 'update_connections', connectionIds: [lineId], changes: resize })
     }
   }
 

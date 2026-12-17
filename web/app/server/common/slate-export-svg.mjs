@@ -193,7 +193,8 @@ function canvasLineFor(line, background) {
   if (line.path.end) out += canvasArrow(line.path.end, color)
   if (line.path.start) out += canvasArrow(line.path.start, color)
   if (line.label && line.path.labelAt) {
-    const size = 13
+    // the canvas's size: the line's labelFontSize, else 13 (slateboxjs/lines labelSize)
+    const size = line.path.labelSize ?? 13
     const w = measure(line.label, size, 'Roboto', 'normal')
     const { x, y } = line.path.labelAt
     out += `<rect${attrs({ x: f(x - w / 2 - 5), y: f(y - size / 2 - 4), width: f(w + 10), height: f(size + 8), rx: 3, fill: '#ffffff', 'fill-opacity': 0.85 })}/>`
@@ -228,7 +229,7 @@ function lineFor(line, byId, background) {
   if (line.arrowEnd) out += arrow(end, c2, color, width)
   if (line.arrowStart) out += arrow(start, c1, color, width)
   if (line.label) {
-    const size = 12
+    const size = line.labelSize ?? 12
     const w = measure(line.label, size, 'Roboto', 'normal')
     // The label sits on the line: a patch of the canvas behind it keeps it readable.
     out += `<rect${attrs({ x: f((start.x + end.x) / 2 - w / 2 - 3), y: f((start.y + end.y) / 2 - 4 - size), width: f(w + 6), height: f(size + 4), rx: 2, fill: background })}/>`
@@ -284,7 +285,7 @@ export function lineGeometry(picture) {
       if (line.arrowStart) start = tip(p0, c1.x === p0.x && c1.y === p0.y ? p1 : c1)
       labelAt = { x: r((p0.x + p1.x) / 2), y: r((p0.y + p1.y) / 2) }
     }
-    const labelSize = routed ? 13 : 12
+    const labelSize = routed ? (line.path.labelSize ?? 13) : (line.labelSize ?? 12)
     out.push({
       id: line.id,
       from: line.from,

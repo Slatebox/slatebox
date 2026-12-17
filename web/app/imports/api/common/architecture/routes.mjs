@@ -12,7 +12,6 @@
 // straight out of a side and never from a corner (ortho-route.mjs, a copy of the engine's router):
 // routeOf takes the other boxes and draws the line as the engine does.
 
-/** The engine's label: 13 point Arial on a chip 10 wider and 4 taller than its words. */
 /** How far a label keeps from a port dot or a line's end (owner 2026-12-02: "routes requests to HTTPS" sat on the dots). */
 export const PORT_CLEAR = 12
 
@@ -32,8 +31,22 @@ export function portZones(paths, boxes = []) {
   return out
 }
 
-export const LABEL = Object.freeze({ fontSize: 13, charWidth: 0.56, padX: 10, padY: 4, height: 19 })
+import { DEFAULT_FONT } from './geometry.mjs'
 import { defaultOrthogonal, orthogonalPoints } from './ortho-route.mjs'
+
+/**
+ * The size the architecture views' line labels are drawn at (the line's labelFontSize): 3/4 of the
+ * notes' 20 px words (DEFAULT_FONT), just under the frames' 16 px titles. The engine's default 13 px
+ * read too small beside the notes (owner 2026-12-17, PROD /canvas/4a3f28d306). 16 px left a label on
+ * a box or another label in this repository's own views (scripts/architecture-*.test.mjs); 15 px clears.
+ */
+export const ARCH_LABEL_SIZE = Math.round(DEFAULT_FONT * 0.75)
+
+/** The engine's label at a size: Arial words on a chip 10 wider and 4 taller than its words (13 px: 19 tall). */
+export const labelLook = (fontSize) => Object.freeze({ fontSize, charWidth: 0.56, padX: 10, padY: 4, height: Math.round(fontSize * 1.15) + 4 })
+
+/** An architecture view's label, as reconcile draws it (ARCH_LABEL_SIZE). */
+export const LABEL = labelLook(ARCH_LABEL_SIZE)
 
 // The router's least elbow (the engine's curveRadius default).
 const RADIUS = 20

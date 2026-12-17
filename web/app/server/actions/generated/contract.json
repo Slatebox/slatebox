@@ -500,7 +500,10 @@
                   "description": "Solid, dashed or dotted line."
                 },
                 "labelPosition": {
-                  "description": "Where the label sits along the line, from near its start (0.05) to near its end (0.95); the middle (0.5) when unset."
+                  "description": "Where the label sits along the line, 0.05 (its start) to 0.95 (its end); 0.5 when unset."
+                },
+                "labelFontSize": {
+                  "description": "Label size in px; 13 when unset."
                 },
                 "showParentArrow": {
                   "description": "Arrowhead at the starting note."
@@ -509,7 +512,7 @@
                   "description": "Arrowhead at the far end."
                 },
                 "ends": {
-                  "description": "Both ends that are on notes: follow (each end takes the shortest way round its note as things move) or pinned (each end stays at the spot on its note's edge that faces the line's other end, where a following end sits)."
+                  "description": "Both ends that are on notes: follow (each end takes the shortest way round its note as things move) or pinned (each end stays at the spot on its note's edge that faces the line's other end)."
                 },
                 "fromEnd": {
                   "description": "The starting end: follow, pinned (at the spot on the note's edge facing the line's other end), or pinned to the middle of the note's top, right, bottom or left side."
@@ -524,7 +527,7 @@
                   "description": "Reconnect the starting end to this note (its id); the connector then belongs to that note and keeps its id."
                 },
                 "toPoint": {
-                  "description": "Leave the far end free at this point on the canvas (a saved point that stays put). Detaches it from its note if it is on one; moves it if it is already free."
+                  "description": "Leave the far end free at this point on the canvas (a saved point that stays put), off its note or moved if already free."
                 },
                 "fromPoint": {
                   "description": "Leave the starting end free at this point. The connector then belongs to the note at its far end, its arrows kept as drawn. A connector keeps at least one end on a note."
@@ -3709,6 +3712,11 @@
                               "minimum": 0.05,
                               "maximum": 0.95
                             },
+                            "labelFontSize": {
+                              "type": "number",
+                              "minimum": 8,
+                              "maximum": 72
+                            },
                             "showParentArrow": {
                               "type": "boolean"
                             },
@@ -4723,6 +4731,11 @@
                               "type": "number",
                               "minimum": 0.05,
                               "maximum": 0.95
+                            },
+                            "labelFontSize": {
+                              "type": "number",
+                              "minimum": 8,
+                              "maximum": 72
                             },
                             "showParentArrow": {
                               "type": "boolean"

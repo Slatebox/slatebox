@@ -13692,6 +13692,8 @@ interface CanvasPlan {
       lineDash?: "solid" | "dashed" | "dotted";
       /** (0.05 to 0.95) */
       labelPosition?: number;
+      /** (8 to 72) */
+      labelFontSize?: number;
       showParentArrow?: boolean;
       showChildArrow?: boolean;
     };
@@ -13931,6 +13933,8 @@ interface CanvasPlan {
       lineDash?: "solid" | "dashed" | "dotted";
       /** (0.05 to 0.95) */
       labelPosition?: number;
+      /** (8 to 72) */
+      labelFontSize?: number;
       showParentArrow?: boolean;
       showChildArrow?: boolean;
       ends?: "follow" | "pinned";
@@ -14284,13 +14288,15 @@ interface SlateRead {
     lineCurviness?: unknown;
     /** Solid, dashed or dotted line. */
     lineDash?: unknown;
-    /** Where the label sits along the line, from near its start (0.05) to near its end (0.95); the middle (0.5) when unset. */
+    /** Where the label sits along the line, 0.05 (its start) to 0.95 (its end); 0.5 when unset. */
     labelPosition?: unknown;
+    /** Label size in px; 13 when unset. */
+    labelFontSize?: unknown;
     /** Arrowhead at the starting note. */
     showParentArrow?: unknown;
     /** Arrowhead at the far end. */
     showChildArrow?: unknown;
-    /** Both ends that are on notes: follow (each end takes the shortest way round its note as things move) or pinned (each end stays at the spot on its note's edge that faces the line's other end, where a following end sits). */
+    /** Both ends that are on notes: follow (each end takes the shortest way round its note as things move) or pinned (each end stays at the spot on its note's edge that faces the line's other end). */
     ends?: unknown;
     /** The starting end: follow, pinned (at the spot on the note's edge facing the line's other end), or pinned to the middle of the note's top, right, bottom or left side. */
     fromEnd?: unknown;
@@ -14300,7 +14306,7 @@ interface SlateRead {
     toNote?: unknown;
     /** Reconnect the starting end to this note (its id); the connector then belongs to that note and keeps its id. */
     fromNote?: unknown;
-    /** Leave the far end free at this point on the canvas (a saved point that stays put). Detaches it from its note if it is on one; moves it if it is already free. */
+    /** Leave the far end free at this point on the canvas (a saved point that stays put), off its note or moved if already free. */
     toPoint?: unknown;
     /** Leave the starting end free at this point. The connector then belongs to the note at its far end, its arrows kept as drawn. A connector keeps at least one end on a note. */
     fromPoint?: unknown;
