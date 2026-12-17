@@ -18,22 +18,21 @@ const LINE = 28 // the title's line
 const CLOSE = 40 // the close button: a real target around a 20 px glyph
 const HANG = (CLOSE - 20) / 2 // how far the button's own room hangs into the padding
 
-export default function PriorityMessageDialog({ message, onClose }) {
+// The card's own padding and shape: the dialog's Paper and Admin › Messages' preview use the same one.
+export const CARD_SX = Object.freeze({ p: `${PAD}px`, width: 'calc(100% - 32px)', maxWidth: 480, borderRadius: '12px', boxSizing: 'border-box' })
+
+/**
+ * What the card holds (title line with the X, words, actions), for the dialog and for a preview (preview: the buttons
+ * do nothing and take no focus, so the admin page around it stays usable).
+ */
+export function PriorityMessageCard({ message, onClose, preview = false }) {
   const { title, text, url } = priorityDialog(message)
   const titleId = `priority-message-title-${message._id}`
   const textId = `priority-message-text-${message._id}`
+  const press = (to) => () => { if (!preview) onClose(to) }
+  const focus = !preview
   return (
-    <Dialog
-      open
-      onClose={() => onClose(null)}
-      aria-labelledby={titleId}
-      aria-describedby={textId}
-      data-testid="priority-message"
-      PaperProps={{
-        'data-sb-card': 'priority-message',
-        sx: { p: `${PAD}px`, m: 2, width: 'calc(100% - 32px)', maxWidth: 480, borderRadius: '12px', boxSizing: 'border-box' },
-      }}
-    >
+    <>
       <Box data-sb-card-head="" sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
         <Typography id={titleId} component="h2" variant="h6" sx={{ flex: '1 1 auto', minWidth: 0, lineHeight: `${LINE}px`, fontWeight: 650, overflowWrap: 'anywhere' }}>
           {title}
@@ -41,7 +40,8 @@ export default function PriorityMessageDialog({ message, onClose }) {
         <IconButton
           aria-label="Close"
           data-sb-card-close=""
-          onClick={() => onClose(null)}
+          onClick={press(null)}
+          tabIndex={preview ? -1 : undefined}
           sx={{ flexShrink: 0, width: CLOSE, height: CLOSE, p: `${HANG}px`, mt: `${-(CLOSE - LINE) / 2}px`, mb: `${-(CLOSE - LINE) / 2}px`, mr: `${-HANG}px` }}
         >
           <CloseIcon sx={{ fontSize: 20 }} />
@@ -53,13 +53,28 @@ export default function PriorityMessageDialog({ message, onClose }) {
       <Box data-sb-card-actions="" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 3 }}>
         {url ? (
           <>
-            <Button variant="contained" disableElevation autoFocus onClick={() => onClose(url)}>Open</Button>
-            <Button onClick={() => onClose(null)}>Not now</Button>
+            <Button variant="contained" disableElevation autoFocus={focus} tabIndex={preview ? -1 : undefined} onClick={press(url)}>Open</Button>
+            <Button tabIndex={preview ? -1 : undefined} onClick={press(null)}>Not now</Button>
           </>
         ) : (
-          <Button variant="contained" disableElevation autoFocus onClick={() => onClose(null)}>OK</Button>
+          <Button variant="contained" disableElevation autoFocus={focus} tabIndex={preview ? -1 : undefined} onClick={press(null)}>OK</Button>
         )}
       </Box>
+    </>
+  )
+}
+
+export default function PriorityMessageDialog({ message, onClose }) {
+  return (
+    <Dialog
+      open
+      onClose={() => onClose(null)}
+      aria-labelledby={`priority-message-title-${message._id}`}
+      aria-describedby={`priority-message-text-${message._id}`}
+      data-testid="priority-message"
+      PaperProps={{ 'data-sb-card': 'priority-message', sx: { ...CARD_SX, m: 2 } }}
+    >
+      <PriorityMessageCard message={message} onClose={onClose} />
     </Dialog>
   )
 }

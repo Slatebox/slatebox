@@ -8,6 +8,7 @@ import sweeps from './sweeps.mjs'
 import learn from './learn.mjs'
 import startup from './startup.mjs'
 import slates from './slates.mjs'
+import messages from './messages.mjs'
 
-export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates })
+export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates, messages })
 export const ALL_INDEXES = Object.freeze(Object.values(INDEX_GROUPS).flat())

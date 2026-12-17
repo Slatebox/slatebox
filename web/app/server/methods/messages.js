@@ -5,13 +5,17 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
+import { Random } from 'meteor/random'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Audit, Comments, Messages, Slates } from '../../imports/api/common/models'
-import { priorityMessageOf } from '../../imports/api/common/priority-messages.mjs'
+import { Audit, Comments, Messages, Organizations, Slates } from '../../imports/api/common/models'
+import { audienceLabel, audienceOf, priorityMessageOf, sentRow } from '../../imports/api/common/priority-messages.mjs'
 import { withMembers } from '../teams/memberships.mjs'
 import { isInstanceAdmin } from '../permissions'
 
 const method = {}
+// How many recipients are written to the database at once; how many sends the sent list shows.
+const SEND_BATCH = 500
+const SENT_LIST_MAX = 50
 
 // After its author edits a comment, the mention messages are made again from the stored comment:
 // the recipients are the teammates it names, the text is its text.
@@ -65,30 +69,142 @@ method[CONSTANTS.methods.messages.markAllRead] = async function markAllRead() {
   return { marked: marked || 0 }
 }
 
+// Who an audience is (priority-messages.mjs audienceOf): { label, selector } for Meteor.users, or a Meteor.Error.
+// Guests (no account) and turned-off accounts never get one.
+const REAL = { isAnonymous: { $ne: true }, isDisabled: { $ne: true } }
+async function resolveAudience(input) {
+  let audience
+  try {
+    audience = audienceOf(input)
+  } catch (error) {
+    throw new Meteor.Error('invalid', error.message)
+  }
+  if (audience.kind === 'everyone') return { audience, label: audienceLabel(audience), selector: REAL }
+  if (audience.kind === 'team') {
+    const team = await Organizations.findOneAsync({ _id: audience.id }, { fields: { _id: 1, name: 1 } })
+    if (!team) throw new Meteor.Error('not-found', 'No team has that id.')
+    return { audience, label: audienceLabel(audience, team.name), selector: withMembers(team._id, REAL) }
+  }
+  const person = audience.id.includes('@')
+    ? await Accounts.findUserByEmail(audience.id, { fields: { _id: 1 } })
+    : await Meteor.users.findOneAsync({ _id: audience.id }, { fields: { _id: 1 } })
+  if (!person) throw new Meteor.Error('not-found', 'No account has that id or email address.')
+  return { audience: { kind: 'person', id: person._id }, label: audienceLabel(audience, audience.id), selector: { _id: person._id }, personId: person._id }
+}
+
+const requireAdmin = async (userId) => {
+  if (!userId || !(await isInstanceAdmin(userId))) throw new Meteor.Error(403, 'Only a server administrator can send a priority message.')
+}
+
+// Writes the message to every recipient (one sendId) and one audit row. → { sendId, sent, messageId? }
+async function deliver(adminId, resolved, input) {
+  let template
+  try {
+    template = priorityMessageOf(input, null, Date.now(), {
+      system: CONSTANTS.messageTypes.system, link: CONSTANTS.messageActionTypes.link, by: adminId,
+    })
+  } catch (error) {
+    throw new Meteor.Error('invalid', error.message)
+  }
+  const sendId = Random.id()
+  let sent = 0
+  let messageId = null
+  if (resolved.personId) {
+    messageId = await Messages.insertAsync({ ...template, userId: resolved.personId, sendId })
+    sent = 1
+  } else {
+    // a send to many: written in batches, straight to the collection (the bell and the dialog still see them live)
+    const raw = Messages.rawCollection()
+    let batch = []
+    const flush = async () => {
+      if (!batch.length) return
+      await raw.insertMany(batch, { ordered: false })
+      sent += batch.length
+      batch = []
+    }
+    // page through the audience by _id, so a large one is never held in memory at once
+    let after = null
+    for (;;) {
+      const page = await Meteor.users.find(
+        after === null ? resolved.selector : { $and: [resolved.selector, { _id: { $gt: after } }] },
+        { fields: { _id: 1 }, sort: { _id: 1 }, limit: SEND_BATCH },
+      ).fetchAsync()
+      if (!page.length) break
+      batch = page.map((user) => ({ ...template, _id: Random.id(), userId: user._id, sendId }))
+      await flush()
+      after = page[page.length - 1]._id
+      if (page.length < SEND_BATCH) break
+    }
+  }
+  if (!sent) throw new Meteor.Error('nobody', 'Nobody is in that audience.')
+  await Audit.insertAsync({
+    type: 'priority-message',
+    userId: adminId,
+    sendId,
+    audience: resolved.audience,
+    label: resolved.label,
+    recipients: sent,
+    title: template.title,
+    ...(template.action && { url: template.action.url }),
+    ...(resolved.personId && { to: resolved.personId, messageId }),
+    created: Date.now(),
+  })
+  return { sendId, sent, ...(messageId && { messageId }) }
+}
+
 // A server administrator sends one person (to: their account id or email address) a priority message: a dialog with
 // a title, words and, optionally, a page of the app to open, shown to them once (MessageListener.jsx) and kept in
 // their bell. → { messageId }
 method[CONSTANTS.methods.messages.sendPriority] = async function sendPriority(opts) {
   check(opts, Match.ObjectIncluding({ to: String, title: String, text: String, url: Match.Maybe(String) }))
-  if (!this.userId || !(await isInstanceAdmin(this.userId))) throw new Meteor.Error(403, 'Only a server administrator can send a priority message.')
-  const to = opts.to.trim()
-  const recipient = to.includes('@')
-    ? await Accounts.findUserByEmail(to, { fields: { _id: 1 } })
-    : await Meteor.users.findOneAsync({ _id: to }, { fields: { _id: 1 } })
-  if (!recipient) throw new Meteor.Error('not-found', 'No account has that id or email address.')
-  let doc
-  try {
-    doc = priorityMessageOf(opts, recipient._id, Date.now(), {
-      system: CONSTANTS.messageTypes.system, link: CONSTANTS.messageActionTypes.link, by: this.userId,
-    })
-  } catch (error) {
-    throw new Meteor.Error('invalid', error.message)
-  }
-  const messageId = await Messages.insertAsync(doc)
-  await Audit.insertAsync({ type: 'priority-message', userId: this.userId, to: recipient._id, messageId, title: doc.title, created: Date.now() })
+  await requireAdmin(this.userId)
+  const resolved = await resolveAudience({ kind: 'person', id: opts.to })
+  const { messageId } = await deliver(this.userId, resolved, opts)
   return { messageId }
 }
 
+// Admin › Messages: send a priority message to everyone, a team, or one person. Without confirm it sends nothing and
+// answers who would get it ({ label, count }), for the confirm step; with confirm: true it sends.
+// → { label, count } | { sendId, sent, label }
+method[CONSTANTS.methods.messages.priority.send] = async function sendPriorityTo(opts) {
+  check(opts, Match.ObjectIncluding({
+    audience: Match.ObjectIncluding({ kind: String, id: Match.Maybe(String) }),
+    title: String,
+    text: String,
+    url: Match.Maybe(String),
+    confirm: Match.Maybe(Boolean),
+  }))
+  await requireAdmin(this.userId)
+  // the words are checked before anything is counted or sent
+  try {
+    priorityMessageOf(opts, null, Date.now())
+  } catch (error) {
+    throw new Meteor.Error('invalid', error.message)
+  }
+  const resolved = await resolveAudience(opts.audience)
+  if (opts.confirm !== true) {
+    const count = await Meteor.users.find(resolved.selector).countAsync()
+    return { label: resolved.label, count }
+  }
+  const { sendId, sent } = await deliver(this.userId, resolved, opts)
+  return { sendId, sent, label: resolved.label }
+}
+
+// Admin › Messages' sent list: the latest sends, newest first, each with how many recipients have read it.
+method[CONSTANTS.methods.messages.priority.sent] = async function sentPriority() {
+  await requireAdmin(this.userId)
+  const audits = await Audit.find({ type: 'priority-message' }, { sort: { created: -1 }, limit: SENT_LIST_MAX }).fetchAsync()
+  const rows = []
+  for (const audit of audits) {
+    const which = audit.sendId ? { sendId: audit.sendId } : { _id: audit.messageId }
+    const read = audit.sendId || audit.messageId ? await Messages.countDocuments({ ...which, read: true }) : 0
+    rows.push(sentRow(audit, { read }))
+  }
+  return rows
+}
+
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.messages.sendPriority, userId: (userId) => Boolean(userId) }, 30, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.messages.priority.send, userId: (userId) => Boolean(userId) }, 10, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.messages.priority.sent, userId: (userId) => Boolean(userId) }, 30, 60000)
 
 Meteor.methods(method)

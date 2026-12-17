@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   DIALOG_FRESH_MS, PRIORITY_DIALOG, TEXT_MAX, TITLE_MAX,
-  nextPriorityMessage, opensDialog, priorityDialog, priorityMessageOf, priorityQuery,
+  audienceLabel, audienceOf, nextPriorityMessage, opensDialog, peopleCount, priorityDialog, priorityMessageOf, priorityQuery, sentRow,
 } from '../web/app/imports/api/common/priority-messages.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
@@ -73,7 +73,10 @@ test('an administrator\'s message: a title and words are needed, the link is a p
 test('the dialog is balanced: even padding, the X inline on the title line, actions on one left edge, the main one first', () => {
   const src = read('imports/ui/components/PriorityMessageDialog.jsx')
   // one padding on every side of the card, and nothing in it adds its own (no DialogTitle/DialogContent/DialogActions)
-  assert.match(src, /'data-sb-card': 'priority-message',\s+sx: \{ p: `\$\{PAD\}px`/)
+  // (the card's padding lives in CARD_SX, shared with Admin › Messages' preview, so the preview is the dialog)
+  assert.match(src, /export const CARD_SX = Object\.freeze\(\{ p: `\$\{PAD\}px`/)
+  assert.match(src, /'data-sb-card': 'priority-message', sx: \{ \.\.\.CARD_SX, m: 2 \}/)
+  assert.match(src, /<PriorityMessageCard message=\{message\} onClose=\{onClose\} \/>/)
   assert.doesNotMatch(src, /DialogTitle|DialogContent|DialogActions/)
   // the X sits on the title's row, centered on its line, its glyph as far in as the words
   assert.match(src, /data-sb-card-head="" sx=\{\{ display: 'flex', alignItems: 'flex-start'/)
@@ -102,9 +105,53 @@ test('MessageListener: a synchronous tracker (an async one gave back a promise, 
 test('messages.sendPriority: a server administrator only, one person by id or email, checked, audited, rate limited', () => {
   const src = read('server/methods/messages.js')
   assert.match(read('imports/api/common/constants.js'), /sendPriority: 'messages\.sendPriority'/)
-  assert.match(src, /method\[CONSTANTS\.methods\.messages\.sendPriority\] = async function sendPriority\(opts\) \{\s+check\(opts, Match\.ObjectIncluding\(\{ to: String, title: String, text: String, url: Match\.Maybe\(String\) \}\)\)\s+if \(!this\.userId \|\| !\(await isInstanceAdmin\(this\.userId\)\)\) throw new Meteor\.Error\(403/)
-  assert.match(src, /await Accounts\.findUserByEmail\(to, \{ fields: \{ _id: 1 \} \}\)/)
-  assert.match(src, /doc = priorityMessageOf\(opts, recipient\._id, Date\.now\(\)/)
-  assert.match(src, /await Audit\.insertAsync\(\{ type: 'priority-message', userId: this\.userId, to: recipient\._id, messageId/)
+  assert.match(src, /method\[CONSTANTS\.methods\.messages\.sendPriority\] = async function sendPriority\(opts\) \{\s+check\(opts, Match\.ObjectIncluding\(\{ to: String, title: String, text: String, url: Match\.Maybe\(String\) \}\)\)\s+await requireAdmin\(this\.userId\)/)
+  assert.match(src, /const requireAdmin = async \(userId\) => \{\s+if \(!userId \|\| !\(await isInstanceAdmin\(userId\)\)\) throw new Meteor\.Error\(403/)
+  assert.match(src, /await Accounts\.findUserByEmail\(audience\.id, \{ fields: \{ _id: 1 \} \}\)/)
+  assert.match(src, /template = priorityMessageOf\(input, null, Date\.now\(\)/)
+  assert.match(src, /await Audit\.insertAsync\(\{\s+type: 'priority-message',\s+userId: adminId,/)
   assert.match(src, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.messages\.sendPriority/)
+  assert.match(src, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.messages\.priority\.send\b.*\}, 10, 60000\)/)
+  assert.match(src, /DDPRateLimiter\.addRule\(\{ type: 'method', name: CONSTANTS\.methods\.messages\.priority\.sent\b/)
+})
+
+test('Admin › Messages: who gets it (everyone, a team by id, one person by id or email), checked', () => {
+  assert.deepEqual(audienceOf({ kind: 'everyone', id: 'ignored' }), { kind: 'everyone' })
+  assert.deepEqual(audienceOf({ kind: 'team', id: ' org1 ' }), { kind: 'team', id: 'org1' })
+  assert.deepEqual(audienceOf({ kind: 'person', id: 'ada@example.com' }), { kind: 'person', id: 'ada@example.com' })
+  assert.throws(() => audienceOf({ kind: 'all' }), /everyone, a team, or one person/)
+  assert.throws(() => audienceOf(null), /everyone, a team, or one person/)
+  assert.throws(() => audienceOf({ kind: 'team', id: ' ' }), /team id/)
+  assert.throws(() => audienceOf({ kind: 'person' }), /account id or email/)
+  assert.throws(() => audienceOf({ kind: 'person', id: 'a b' }), /not an account id/)
+  assert.throws(() => audienceOf({ kind: 'team', id: 'x'.repeat(201) }), /not a team id/)
+  assert.equal(audienceLabel({ kind: 'everyone' }), 'Everyone')
+  assert.equal(audienceLabel({ kind: 'team', id: 'org1' }, 'Acme'), 'Team Acme')
+  assert.equal(audienceLabel({ kind: 'team', id: 'org1' }), 'Team org1')
+  assert.equal(audienceLabel({ kind: 'person', id: 'u1' }, 'ada@example.com'), 'ada@example.com')
+  assert.equal(peopleCount(1), '1 person')
+  assert.equal(peopleCount(1234), '1,234 people')
+  assert.equal(peopleCount(0), '0 people')
+})
+
+test('Admin › Messages: a sent row (from its audit row and its read count), read never above the recipients', () => {
+  const audit = { _id: 'a1', type: 'priority-message', sendId: 's1', label: 'Team Acme', recipients: 3, title: 'Heads up', created: NOW }
+  assert.deepEqual(sentRow(audit, { read: 2 }), { id: 's1', title: 'Heads up', audience: 'Team Acme', sentAt: NOW, recipients: 3, read: 2 })
+  assert.equal(sentRow(audit, { read: 9 }).read, 3)
+  // a send from before Admin › Messages (v2.60.0: one person, no sendId, no label, no count)
+  assert.deepEqual(sentRow({ _id: 'a0', messageId: 'm0', to: 'u9', title: 'Old', created: NOW }, { read: 1 }),
+    { id: 'm0', title: 'Old', audience: 'u9', sentAt: NOW, recipients: 1, read: 1 })
+})
+
+test('Admin › Messages: a lazy admin page, its preview the members\' own card, a confirm step before it sends', () => {
+  const routes = read('imports/ui/SBRoutes.jsx')
+  assert.match(routes, /const AdminMessages = lazy\(\(\) => import\('\.\/pages\/admin\/Messages'\)\)/)
+  assert.match(routes, /<Route path="\/admin\/messages" element=\{<PrivateRoute><AdminRoute><AdminMessages \/><\/AdminRoute><\/PrivateRoute>\} \/>/)
+  assert.doesNotMatch(routes, /import AdminMessages|import MessagesView/)
+  const view = read('imports/ui/pages/admin/MessagesView.jsx')
+  assert.match(view, /import \{ CARD_SX, PriorityMessageCard \} from '\.\.\/\.\.\/components\/PriorityMessageDialog\.jsx'/)
+  assert.match(view, /sx=\{\{ \.\.\.CARD_SX, width: '100%' \}\}>\s+<PriorityMessageCard message=\{preview\} preview \/>/)
+  // nothing is sent until the confirm step's Send (confirm: true)
+  assert.equal((view.match(/confirm: true/g) || []).length, 1)
+  assert.match(view, /const send = async \(\) => \{[\s\S]*?call\(METHODS\.send, \{ \.\.\.input, confirm: true \}\)/)
 })
