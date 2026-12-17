@@ -97,8 +97,13 @@ const click = async (el) => {
 }
 const VIEW = (join) => ({ repo: 'Slatebox/slatebox', team: { id: 't1', name: 'slatebox' }, join, member: false })
 
-test('the order of the foot of the screen: Pro offer, save card, architecture bar, Made with mark; one at a time', () => {
-  assert.deepEqual([...BOTTOM_POPUPS], ['proOffer', 'saveCard', 'archBar', 'madeWith'])
+test('the order of the foot of the screen: Pro offer, save card, architecture bar, cookie notice, Made with mark; one at a time', () => {
+  assert.deepEqual([...BOTTOM_POPUPS], ['proOffer', 'saveCard', 'archBar', 'cookie', 'madeWith'])
+  // review 2026-12-17: a first visit saw the cookie notice beside the architecture bar; it waits for the bar, and the
+  // Made with mark waits for it
+  assert.equal(bottomTurn(['cookie', 'archBar']), 'archBar')
+  assert.equal(bottomTurn(['madeWith', 'cookie']), 'cookie')
+  assert.equal(mayShow('cookie', ['saveCard']), false)
   assert.equal(bottomTurn(['madeWith', 'archBar', 'proOffer']), 'proOffer')
   assert.equal(bottomTurn(['madeWith', 'archBar']), 'archBar')
   assert.equal(bottomTurn(new Set(['madeWith'])), 'madeWith')

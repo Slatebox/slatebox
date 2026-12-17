@@ -13,7 +13,7 @@
 // join, so the bar stays hidden for them and the app draws theirs as before. Hidden in a frame or an embed too.
 //
 // MIT, runs without Meteor; server/startup.js appends it after the canvas shell.
-import { ARCH_BAR_BOTTOM, viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
+import { ARCH_BAR_BOTTOM, ARCH_BAR_BOTTOM_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
 import { recipeInstallPath } from '../../imports/api/common/login-return.mjs'
 import { CARD, CLOSE_HANG, TAP_HANG, closeTopMargin } from '../../imports/api/common/card-tokens.mjs'
 
@@ -24,8 +24,9 @@ export const ARCH_BAR_RECIPE = 'github-architecture'
 const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 
 // The app's bar as MUI draws it (ArchitectureViewerBar.jsx sx, muiThemes.js): a paper box 12 px from the window's
-// sides, ARCH_BAR_BOTTOM px from the foot at every width (over the canvas's corner row: Made with Slatebox, the
-// presence pill, the zoom control, architecture-public.mjs); its words body2
+// sides, ARCH_BAR_BOTTOM_WIDE px from the foot from 600 px up and ARCH_BAR_BOTTOM px on a phone, from the left and clear
+// of the zoom column there (over the canvas's corner row: Made with Slatebox, the presence pill, the zoom control,
+// architecture-public.mjs); its words body2
 // (14 px, line-height 1.43, semibold); small contained and outlined buttons (13 px, weight 650, rounded 24) and a
 // small close button; 44 px targets on a touch phone (muiThemes.js PHONE_TAP).
 const ID = `#${ARCH_BAR_ID}`
@@ -43,10 +44,12 @@ export const ARCH_BAR_FONT_WAIT_MS = 3000
 // One row, the X inline on its first line (owner 2026-12-17), as the app's BalancedCard bar draws it (card-tokens.mjs):
 // the words and links in a wrapping row, the close button beside it, never on a line of its own.
 const STYLE = '<style>'
-  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;width:max-content;max-width:min(${CARD.barMaxWidth}px,calc(100vw - 24px));box-sizing:border-box;`
+  + `${ID}{position:fixed;left:50%;transform:translateX(-50%);bottom:${ARCH_BAR_BOTTOM_WIDE}px;z-index:5;width:max-content;max-width:min(${CARD.barMaxWidth}px,calc(100vw - 24px));box-sizing:border-box;`
   + `display:flex;align-items:flex-start;gap:${CARD.gap}px;padding:${CARD.barPadY}px ${CARD.barPadX}px;border-radius:${CARD.radius}px;background:#fffef8;color:#213d32;`
   + `border:1px solid ${CARD.borderColor};box-shadow:${CARD.shadow};`
   + 'font:14px/1.43 sb-canvas-title,Manrope,system-ui,sans-serif;text-align:left;text-wrap:pretty}'
+  // a phone: from the corner row's left edge, clear of the zoom column at the right (architecture-public.mjs)
+  + `@media (max-width:599.95px){${ID}{bottom:${ARCH_BAR_BOTTOM}px;left:${ARCH_BAR_PHONE_LEFT}px;transform:none;max-width:calc(100vw - ${ARCH_BAR_PHONE_LEFT + ARCH_BAR_PHONE_RIGHT}px)}}`
   + `${ID}>div{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:${CARD.gap}px;row-gap:6px;min-height:${CARD.barLine}px}`
   + `${ID}[hidden]{display:none}`
   + `${ID}.sb-font-wait{visibility:hidden}${ID}.sb-font-plain{font-family:system-ui,sans-serif}`

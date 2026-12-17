@@ -73,6 +73,23 @@ export const OPEN_IN_SLATEBOX = 'Open in Slatebox ›'
 // It is placed from the first paint, so nothing moves later (layout shift 0).
 export const CORNER_ROW_TOP = 106
 export const ARCH_BAR_BOTTOM = CORNER_ROW_TOP + 14
+// From 600 px up the corner row stands higher: the cookie notice's room is 80 px there (main.css --sb-cookie-room), and
+// the zoom pill (21 px over the canvas's foot, 34 px tall) and the presence pill reach 138 px over the window's foot
+// (review 2026-12-17, local /canvas/4a3f28d306 at 1280 and 1550). The one-row bar (BalancedCard) is wider than the old
+// wrapped one, and at 1280 its right end lay over the zoom pill's Fit and zoom-out buttons. It sits above that row.
+export const CORNER_ROW_TOP_WIDE = 138
+export const ARCH_BAR_BOTTOM_WIDE = CORNER_ROW_TOP_WIDE + 8
+// On a phone the zoom control is a column at the canvas's right edge (40 px wide, 12 px in), reaching up past the bar:
+// the bar starts at the corner row's left edge and stops this far from the window's right, never over the column's
+// zoom in and zoom out (review 2026-12-17: at 390 px the 366 px bar covered them).
+export const ARCH_BAR_PHONE_LEFT = 12
+export const ARCH_BAR_PHONE_RIGHT = 64
+/**
+ * Where a signed-in person's bar sits (the app's alone: the server paints the bar only for someone signed out): above
+ * the corner dock and Undo/Redo too (--sb-corner-reserve, CanvasCornerDock.jsx), which stand higher for an editor (a
+ * phone's Undo/Redo column, the toolbar under the canvas, Listen to a call): at 390 px the bar lay under them.
+ */
+export const archBarEditorBottom = (least) => `max(${least}px, calc(var(--sb-canvas-bottom, 0px) + var(--sb-corner-reserve, 67px) + 8px))`
 
 /** The Markdown line a GitHub page shows its slate with. */
 export function openInSlateboxLine(url) {

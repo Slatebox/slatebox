@@ -53,13 +53,22 @@ const live = () => {
   if (!ORIGIN || !ARCH) return false
   return ['localhost', '127.0.0.1', 'test.slatebox.com'].includes(new URL(ORIGIN).hostname)
 }
-const BOTTOM = ['[data-pro-nudge]', '[data-arch-viewer-bar]', '[data-made-with-chip]', '[data-growth-card]:not([style*="display: none"])']
+// the cookie notice counts (review 2026-12-17: it showed beside the bar); waiting, it is hidden, so not counted
+const BOTTOM = ['[data-pro-nudge]', '[data-arch-viewer-bar]', '[data-made-with-chip]', '[data-growth-card]:not([style*="display: none"])', '[data-cookie-notice]']
+// the canvas's corner controls the bar must never lie over (review 2026-12-17: at 1280 the one-row bar covered the zoom
+// pill's Fit and zoom-out, at 390 the zoom column's zoom in and out, and a member's Undo/Redo and presence pill)
+const CORNER = ['.slatebox-zoom-slider', '.sb-undo-redo', '[data-corner-presence]', '[data-corner-dock-item]']
+// the foot's widths: the card widths and a tablet's (600-1000 px: the bar and the corner row closest)
+const FOOT_WIDTHS = [...new Set([...WIDTHS, 768])].sort((a, b) => a - b)
 
 async function footOf(page) {
-  return page.evaluate((selectors) => {
+  return page.evaluate(([selectors, corner]) => {
     const shown = (el) => { const b = el.getBoundingClientRect(); const s = getComputedStyle(el); return b.width > 0 && b.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' }
     const up = selectors.filter((sel) => [...document.querySelectorAll(sel)].some(shown))
     const bar = [...document.querySelectorAll('[data-arch-viewer-bar]')].find(shown)
+    const meets = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+    const box = bar?.getBoundingClientRect()
+    const covers = !box ? [] : corner.flatMap((sel) => [...document.querySelectorAll(sel)].filter(shown).filter((el) => meets(box, el.getBoundingClientRect())).map(() => sel))
     const close = bar?.querySelector('[data-sb-card-close]')
     const row = bar?.querySelector('[data-sb-card-row]')
     return {
@@ -68,12 +77,13 @@ async function footOf(page) {
       bar: bar ? (() => { const b = bar.getBoundingClientRect(); const c = close.getBoundingClientRect(); const r = row.getBoundingClientRect(); return { height: b.height, rowHeight: r.height, closeTop: c.top, rowTop: r.top, closeInBar: close.parentElement === bar } })() : null,
       pro: Boolean(document.querySelector('[data-pro-nudge]')),
       joinState: Boolean(document.querySelector('[data-arch-join-state]')),
+      covers,
     }
-  }, BOTTOM)
+  }, [BOTTOM, CORNER])
 }
 
 async function checkFoot(page, who) {
-  for (const width of WIDTHS) {
+  for (const width of FOOT_WIDTHS) {
     await page.setViewportSize({ width, height: 900 })
     await page.waitForTimeout(1500)
     const foot = await footOf(page)
@@ -81,6 +91,7 @@ async function checkFoot(page, who) {
     expect(foot.pro, `${who} ${width}px: no Pro offer without a cancelled checkout`).toBe(false)
     expect(foot.joinState, `${who} ${width}px: no team-join words`).toBe(false)
     expect(foot.text).not.toMatch(/another team|Leave it first/i)
+    expect(foot.covers, `${who} ${width}px: the bar lies over no corner control`).toEqual([])
     if (foot.bar) {
       expect(foot.bar.closeInBar, `${who} ${width}px: the X is the bar's own, beside its row`).toBe(true)
       expect(Math.abs(foot.bar.closeTop - foot.bar.rowTop), `${who} ${width}px: the X on the first line`).toBeLessThanOrEqual(8)

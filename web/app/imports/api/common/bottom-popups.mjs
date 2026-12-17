@@ -13,10 +13,13 @@
  *             worked together, bring a teammate: corner-dock.mjs GROWTH_CARDS)
  *   archBar   the bar on a Living architecture slate anyone with its link opens (ArchitectureViewerBar.jsx), with its
  *             own "Make one for your repo"
+ *   cookie    the cookie notice (CookieNotice.jsx): it only says what cookies do, so it waits for the others; while it
+ *             waits it keeps its room at the foot (hidden, not gone), so nothing above it moves when it shows (review
+ *             2026-12-17: a first visit saw it beside the architecture bar)
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['proOffer', 'saveCard', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['proOffer', 'saveCard', 'archBar', 'cookie', 'madeWith'])
 
 /** The popup whose turn it is among those that want one (any list or Set of names), or null. Unknown names never win. */
 export function bottomTurn(wanting) {
