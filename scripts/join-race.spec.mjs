@@ -35,17 +35,22 @@ const withProbe = (url) => (PROBE ? url + (url.includes('?') ? '&' : '?') + 'pro
 const LIVE_MS = 15000
 const PLUS = /^Slatebox - quickly add a node$/
 
-// From the first byte: where the + dock is each frame (its own button's box), whether its actions are shown, and every
-// main-frame address and 'This slate is private' the page shows.
+// From the first byte: where the + dock's corner is each frame, whether its actions are shown, and whether the page
+// shows 'This slate is private'.
 function watchDock() {
-  const seen = window.__dock = { first: null, moves: [], closes: [], opened: 0, privateShown: false }
+  const seen = window.__dock = { first: null, frames: [], moves: [], closes: [], opened: 0, privateShown: false }
   const sample = () => {
-    const fab = document.querySelector('.sb-add-dock .MuiSpeedDial-fab')
-    const box = fab?.getBoundingClientRect()
-    if (box && box.width) {
-      const at = { x: Math.round(box.x), y: Math.round(box.y) }
+    // The dock's corner, from the first frame its + is drawn whole (it grows in from nothing, 56 px): one a person can
+    // press. The dock is fixed by its right and bottom edges (opening grows it up and to the left, and the + grows a
+    // little under the pointer). A frame read here comes before the browser lays the page out for it.
+    const box = document.querySelector('.sb-add-dock')?.getBoundingClientRect()
+    const plus = document.querySelector('.sb-add-dock .MuiSpeedDial-fab')?.getBoundingClientRect().width ?? 0
+    if (plus >= 48) seen.whole = true
+    if (box && box.width && seen.whole) {
+      const at = { right: Math.round(box.right), bottom: Math.round(box.bottom) }
+      if (seen.frames.length < 12) seen.frames.push({ ...at, t: Math.round(performance.now()), plus: Math.round(plus) })
       if (!seen.first) seen.first = at
-      else if (Math.abs(at.x - seen.first.x) > 1 || Math.abs(at.y - seen.first.y) > 1) {
+      else if (Math.abs(at.right - seen.first.right) > 1 || Math.abs(at.bottom - seen.first.bottom) > 1) {
         if (seen.moves.length < 20) seen.moves.push({ ...at, t: Math.round(performance.now()) })
       }
       const actions = document.querySelector('.sb-add-dock .MuiSpeedDial-actions')
@@ -58,6 +63,8 @@ function watchDock() {
     requestAnimationFrame(sample)
   }
   requestAnimationFrame(sample)
+  // Note pressed: the dock shuts because a note was added, which is not the dock shutting under the person.
+  addEventListener('pointerdown', (event) => { if (event.target?.closest?.('[aria-label="stickyNote"]')) seen.picked = true }, true)
 }
 
 async function ready(page) {
@@ -76,6 +83,8 @@ async function member(browser, name) {
   const page = await context.newPage()
   await page.goto(withProbe(ORIGIN + '/login'))
   await page.waitForFunction(() => window.Accounts && window.Meteor.status().connected, null, { timeout: 90000 })
+  // The cookie notice is answered here, as a returning member has: its bar leaving would move the canvas's corner.
+  await page.locator('[data-cookie-notice] button').first().click({ timeout: 3000 }).catch(() => {})
   await page.evaluate((credentials) => new Promise((resolve, reject) => window.Accounts.createUser(credentials, (error) => (error ? reject(new Error(error.reason || error.message)) : resolve()))),
     { email: `join-race-${name}-${randomBytes(6).toString('hex')}@slatebox.invalid`, password: randomBytes(20).toString('hex'), profile: { firstName: 'Join', lastName: 'Race' } })
   await page.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })
@@ -104,7 +113,6 @@ async function addNoteAtOnce(page) {
   await page.evaluate(() => { window.__dock.pressedAt = Math.round(performance.now()) })
   // A person reaches for Note at once: the dock their press opened is still open, Note under their pointer.
   await page.locator('[aria-label="stickyNote"]').first().click({ timeout: 5000 })
-  await page.evaluate(() => { window.__dock.picked = true })
   let made = null
   await expect.poll(async () => { made = (await noteIds(page)).find((id) => !before.has(id)) ?? null; return made }, { timeout: 15000 }).not.toBeNull()
   return made
@@ -114,7 +122,7 @@ async function checkOneStep({ owner, visitor, key, errors, left }) {
   const fromVisitor = await addNoteAtOnce(visitor)
   await expect.poll(() => hasNote(owner, fromVisitor), { timeout: LIVE_MS, message: "the visitor's first note reaches the owner live" }).toBe(true)
   const dock = await visitor.evaluate(() => window.__dock)
-  expect(dock.moves, `the + dock stays where it first showed (${JSON.stringify(dock.first)})`).toEqual([])
+  expect(dock.moves, `the + dock stays where it first showed (first frames ${JSON.stringify(dock.frames)})`).toEqual([])
   expect(dock.closes, 'the dock the press opened stays open until Note').toEqual([])
   expect(dock.privateShown, "no 'This slate is private'").toBe(false)
   expect(left, 'the page stays on the slate').toEqual([])
