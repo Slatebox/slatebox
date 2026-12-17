@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.59.0] - 2026-12-17
+
+### Highlights
+
 - **The first page loads less code.** About 22 KB (compressed) moved out of the code every page loads first: the LMS
   pages, the confirm dialog, the video guides and the start page's first-slate code now load when they are needed.
 - **Cloud can tell which links bring people, and nothing more.** For a new guest or account, Cloud notes the page
@@ -27,6 +31,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
   there (yes or no), the device type and the kind of the first thing they made, never its content. A guest's details
   carry over when they sign up. Do Not Track and Global Privacy Control stop all of it, and deleting an account removes
   it, with the guest rows that became that account.
+
+### Added
+
+- **growth:** first-touch attribution on guests and sign-ups, first thing made, funnel joins at hand-over ([885513ab](https://github.com/Slatebox/slatebox/commit/885513abbedb7012bdeac28aba97909e1db6705e))
+
+### Changed
+
+- **first-load:** 21.8 KB brotli of eager headroom; bundle gate lowered to the new size ([5bf6630f](https://github.com/Slatebox/slatebox/commit/5bf6630f63af9be8c0563ebbda5e1d8f011c1d1f))
+
+### Fixed
+
+- **slatebox:** install the signed 2.58.1 image ([5adf8c0c](https://github.com/Slatebox/slatebox/commit/5adf8c0caec69166756d3786ed4fbb20a4e4e565))
+- **growth:** forget also removes the guest funnel rows handed over to the account ([e0620d5f](https://github.com/Slatebox/slatebox/commit/e0620d5f5c73e1906e6d91ba739bae403c2042d9))
 
 ## [2.58.1] - 2026-12-17
 
@@ -4555,7 +4572,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.58.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.59.0...HEAD
+[2.59.0]: https://github.com/Slatebox/slatebox/compare/v2.58.1...v2.59.0
 [2.58.1]: https://github.com/Slatebox/slatebox/compare/v2.58.0...v2.58.1
 [2.58.0]: https://github.com/Slatebox/slatebox/compare/v2.57.0...v2.58.0
 [2.57.0]: https://github.com/Slatebox/slatebox/compare/v2.56.0...v2.57.0
