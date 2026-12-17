@@ -81,3 +81,16 @@ test('a slate drawn before the size: one resize per recipe line, none for a pers
   assert.equal(again.plans.length, 0, 'a second run changes nothing')
   assert.equal(labelled(after).find((a) => a.id === personLine).labelFontSize, undefined, "the person's line keeps its own")
 })
+
+test('a size set on a recipe line after it was drawn (a person or an agent through edit_slate) is kept, run after run', () => {
+  const v = containers()
+  const first = settle(v)
+  const slate = structuredClone(first.slate)
+  const line = labelled(slate)[0]
+  // labelFontSize is not an ownership prop: the line is still the recipe's
+  line.labelFontSize = 22
+  assert.equal(first.owned.get(line.id)?.owner, 'recipe')
+  const out = reconcileSlate({ desired: desiredOf(v), current: slate, owned: new Map(first.owned), prefix: 'ga', instanceId: 'i1', slateId: 's1', now: NOW })
+  const resized = out.plans.flatMap((p) => p.operations).filter((o) => o.kind === 'update_connections' && 'labelFontSize' in o.changes)
+  assert.deepEqual(resized, [], 'the recipe resizes only lines that name no size')
+})
