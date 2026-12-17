@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.58.0] - 2026-12-17
+
 ### Highlights
 
 - **A change is kept when the page goes away.** A reload, a link, a closed tab or a phone putting the browser in the
@@ -33,6 +35,23 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Registered agent apps are cleaned up.** An agent app that registered itself over OAuth and is not used for 30 days
   is removed on its own. Admin › AI control › Registered agent apps lists them and removes one that is not in use. An
   app can remove its own registration (RFC 7592).
+
+### Added
+
+- **agent-reach:** count the sign-in challenge on /mcp and /mcp/apps ([fc41d575](https://github.com/Slatebox/slatebox/commit/fc41d575c26f7a00c09f66a55abfd263729c89f8))
+- **oauth:** unused registered agent apps expire; Admin lists and removes them; a client removes its own ([38692ef8](https://github.com/Slatebox/slatebox/commit/38692ef8e807e3d97af515cc3c931b59eca559b0))
+- **selfhost:** one-click upgrade and a paid-first move, paid inline through Slatebox Cloud ([c2758eae](https://github.com/Slatebox/slatebox/commit/c2758eae081f83f15cad7a4f5b5a110c5bd18cfe))
+
+### Fixed
+
+- **slatebox:** install the signed 2.57.0 image ([da861c4f](https://github.com/Slatebox/slatebox/commit/da861c4f2e8ae338287c1ac4f8bc14dade33ea99))
+- **growth:** count how each way to save from the guest save card ended ([a986bac9](https://github.com/Slatebox/slatebox/commit/a986bac9f26966399b0c3d8109f3ccab7f0f1cee))
+- **social-signin:** a blocked sign-in popup ends like any other failure ([c6c865c4](https://github.com/Slatebox/slatebox/commit/c6c865c4b7d60832b0fcd15b9bf5fecb4d733a87))
+- **agent-reach:** a lapsed token is no sign-in challenge ([55ad32b0](https://github.com/Slatebox/slatebox/commit/55ad32b0d62697809785ea6dd07ff76d9478c4a5))
+- **save:** a change is never lost when the page goes away (reload, link, closed tab, phone backgrounded) ([372ce85f](https://github.com/Slatebox/slatebox/commit/372ce85f06a3ecad76ed98d993c08c11c1973912))
+- **save:** the leave door does not run a course answer twice ([ab645021](https://github.com/Slatebox/slatebox/commit/ab64502131d678065b0d409115c24dfd541541d0))
+- **oauth:** the unused-client sweep walks every client by id instead of re-reading the same first batch ([34ea0def](https://github.com/Slatebox/slatebox/commit/34ea0defcce10ac288b1fbe69189822f605d2072))
+- **train r33:** union-suite fixes for the oauth clean-up and the self-host upgrade ([3e27a775](https://github.com/Slatebox/slatebox/commit/3e27a7754f768d98da5831e1f718f9b835f7df5d))
 
 ## [2.57.0] - 2026-12-16
 
@@ -4521,7 +4540,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.57.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.58.0...HEAD
+[2.58.0]: https://github.com/Slatebox/slatebox/compare/v2.57.0...v2.58.0
 [2.57.0]: https://github.com/Slatebox/slatebox/compare/v2.56.0...v2.57.0
 [2.56.0]: https://github.com/Slatebox/slatebox/compare/v2.55.0...v2.56.0
 [2.55.0]: https://github.com/Slatebox/slatebox/compare/v2.54.0...v2.55.0
