@@ -39,7 +39,7 @@ test('Create an account on the sign-in page keeps where signing in would have go
 test('a new account made on the way to an app\'s consent, or the pay sheet, goes back there', () => {
   const signUp = read('imports/ui/pages/SignUp.jsx')
   assert.match(read('imports/ui/pages/signup-return.mjs'), /const place = loginDestination\(query\)\n\s*const back = place !== '\/' \? place : loginReturn\(query\)\n\s*return back && !outsideApp\(back\) \? back : null/)
-  assert.match(signUp, /import \{ NEW_ACCOUNT_PLACE, signupReturn \} from '\.\/signup-return\.mjs'/)
+  assert.match(signUp, /import \{ NEW_ACCOUNT_PLACE, signupNote, signupReturn \} from '\.\/signup-return\.mjs'/)
   assert.match(signUp, /\.\.\.\(back && \{ returnAfterSave: true, loginReturn: back, loginQuery: query\.toString\(\), savedNote: 'Your account is ready\.' \}\)/)
   assert.match(signUp, /if \(hasAccount\) return <Navigate replace to=\{back \|\| '\/'\} \/>/)
   assert.match(signUp, /if \(ready\) return <Navigate replace to="\/" \/>/)
@@ -61,8 +61,10 @@ test('a new account made on the way to an app\'s consent, or the pay sheet, goes
 test('the consent page offers a new visitor an account, not only Sign in', () => {
   const consent = read('imports/ui/pages/OAuthConsent.jsx')
   assert.match(consent, /const signUp = `\/signup\?oauth=\$\{encodeURIComponent\(requestId\)\}`/)
-  assert.match(consent, /<Button variant="contained" component=\{RouterLink\} to=\{signIn\}>Sign in<\/Button>\n\s*<Button variant="outlined" component=\{RouterLink\} to=\{signUp\}>Create an account<\/Button>/)
-  assert.match(consent, /Sign in, or create a free account, first;/)
+  // directory-consent-dropoff 2026-12-17: Create an account leads (a new visitor), Sign in beside it, under the
+  // Continue with Google / GitHub buttons (oauth-consent-ui.test.mjs)
+  assert.match(consent, /<Button variant="contained" component=\{RouterLink\} to=\{signUp\}>Create an account<\/Button>\n\s*<Button variant="outlined" component=\{RouterLink\} to=\{signIn\}>Sign in<\/Button>/)
+  assert.match(consent, /connectSignInCopy\(request\.client\.name/)
 })
 
 test('an unlisted slate shows a link, not the lock a private slate shows', () => {

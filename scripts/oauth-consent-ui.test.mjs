@@ -177,3 +177,51 @@ test("an update-access link opened signed out signs in first and comes back to i
   assert.match(developer, /if \(!updateId \|\| !member\) return/);
   assert.match(developer, /!Meteor\.user\(\)\.isAnonymous && !Meteor\.loggingIn\(\)/);
 });
+
+// directory-consent-dropoff 2026-12-17: the Claude directory's Connect lands a new person on the consent page signed
+// out. That step said only "Sign in to connect Claude" and offered Google or GitHub one page later. It now says what is
+// being connected and offers Continue with Google / GitHub on the page, coming back to it.
+test("signed out, the consent page says what is being connected and offers Google / GitHub there, coming back to it", async () => {
+  const { connectTitle, connectSignInCopy, connectLoginWelcome } = await import("../web/app/imports/api/common/oauth-connect-copy.mjs");
+  assert.equal(connectTitle("Claude"), "Connect Slatebox to Claude");
+  assert.equal(connectTitle("  Claude \n "), "Connect Slatebox to Claude");
+  assert.equal(connectTitle(""), "Connect an app");
+  assert.equal(connectTitle(null), "Connect an app");
+  assert.equal(connectTitle("x".repeat(200)).length, "Connect Slatebox to ".length + 80);
+  const out = connectSignInCopy("Claude", { oneTap: true });
+  assert.equal(out.heading, "Sign in or sign up to connect");
+  assert.match(out.lede, /^Claude wants to use Slatebox for you\. Sign in, or sign up free in one tap\./);
+  assert.match(out.lede, /choose what Claude may do\.$/);
+  // no provider set up here (a self-hosted install): no "one tap" promise
+  assert.doesNotMatch(connectSignInCopy("Claude", { oneTap: false }).lede, /one tap/);
+  const guest = connectSignInCopy("Claude", { guest: true, oneTap: true });
+  assert.equal(guest.heading, "Sign up to connect");
+  assert.match(guest.lede, /A guest account can’t connect apps: sign up free and your slates come with you\./);
+  assert.deepEqual(connectLoginWelcome("ChatGPT"), { heading: "Connect Slatebox to ChatGPT", lede: "Sign in, or create a free account. Then you go back and choose what ChatGPT may do." });
+  for (const text of [out.lede, guest.lede, connectLoginWelcome("Claude").lede]) assert.doesNotMatch(text, /\bAI\b/);
+
+  // the page: the title names the app (outside apps only), the provider buttons come back to this page
+  assert.match(consent, /<AccountPage title=\{connectTitle\(request && !request\.update && !request\.client\?\.verified \? request\.client\?\.name : null\)\}>/);
+  const signedOut = consent.slice(consent.indexOf("} else if (!user || user.isAnonymous) {"), consent.indexOf("} else if (request.update) {"));
+  assert.match(signedOut, /connectSignInCopy\(request\.client\.name, \{ guest: Boolean\(user\?\.isAnonymous\), oneTap: providers\.length > 0 \}\)/);
+  assert.match(signedOut, /<SocialSignIn next=\{here\}/);
+  assert.match(consent, /const here = `\/oauth\/consent\?request=\$\{encodeURIComponent\(requestId\)\}`/);
+  assert.match(signedOut, /to=\{signUp\}>Create an account</);
+  assert.match(signedOut, /to=\{signIn\}>Sign in</);
+  assert.match(consent, /const providers = useSocialProviders\(\)/);
+  // the sign-in page it links to says the same
+  assert.match(login, /const connecting = useConnectingApp\(query\.get\('oauth'\)\)/);
+  assert.match(login, /const welcome = connecting \? connectLoginWelcome\(connecting\) : greeting/);
+  assert.match(login, /CONSTANTS\.methods\.oauth\.describe, \{ requestId \}/);
+});
+
+test("an account made from the consent page's Create an account says it goes back to finish connecting", async () => {
+  const { signupNote, signupReturn } = await import("../web/app/imports/ui/pages/signup-return.mjs");
+  const back = signupReturn(new URLSearchParams("oauth=0123456789abcdef0123456789abcdef"));
+  assert.equal(back, "/oauth/consent?request=0123456789abcdef0123456789abcdef");
+  assert.equal(signupNote(back), "Then you go back to finish connecting the app.");
+  assert.equal(signupNote(null), "");
+  assert.equal(signupNote("/profile?tab=credits&pay=pro"), "");
+  const signup = await read("imports/ui/pages/SignUp.jsx");
+  assert.match(signup, /registrationMessage: signupNote\(back\)/);
+});
