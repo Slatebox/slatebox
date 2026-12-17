@@ -16,7 +16,22 @@ import { createMoveService, memoryFlows, MoveError } from '../web/app/server/sel
 import { signLicense } from '../web/app/server/enterprise-license.mjs'
 import { CONNECT_PATHS } from '../web/app/imports/api/common/connect-protocol.mjs'
 import { MOVE_ACTION, UPGRADE_ACTION, moneyText, quantityLine, upgradeOn, upgradeWords } from '../web/app/imports/api/common/selfhost-upgrade.mjs'
-import { testSigner } from './fake-slatebox-cloud.mjs'
+import { generateKeyPairSync } from 'node:crypto'
+
+// Cloud's signing key for these tests (as fake-slatebox-cloud.mjs testSigner makes it, without its Express import:
+// the self-host CI job installs no express at the root).
+function testSigner(kid = 'test-cloud-2026') {
+  const pair = generateKeyPairSync('ed25519')
+  return {
+    kid,
+    privateKey: pair.privateKey,
+    privatePem: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    spki: pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+    get keys() {
+      return { [kid]: this.spki }
+    },
+  }
+}
 
 const signer = testSigner()
 const NOW = Date.parse('2026-12-16T12:00:00Z')
