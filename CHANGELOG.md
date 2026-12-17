@@ -20,6 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+- **A change is kept when the page goes away.** A reload, a link, a closed tab or a phone putting the browser in the
+  background no longer loses the last edit: an edit or a course answer the server has not answered yet is sent once
+  more as the page goes away. There is still no unload handler, so the back and forward buttons stay instant.
+- **A self-hosted server can upgrade in one step.** The self-hosted Do more sheet now makes one offer, Upgrade this
+  server, paid in the sheet through Slatebox Cloud for the people on the server, at Business prices. Cloud then issues
+  a signed on-prem license with a shared agent allowance and Slatebox's registered one-click apps. Live, recipes, SSO
+  and the activity log stay free on a self-hosted server. Move your team takes the payment for Business seats first,
+  then moves. It opens once Slatebox Cloud switches its side on.
+- **Registered agent apps are cleaned up.** An agent app that registered itself over OAuth and is not used for 30 days
+  is removed on its own. Admin › AI control › Registered agent apps lists them and removes one that is not in use. An
+  app can remove its own registration (RFC 7592).
+
 ## [2.57.0] - 2026-12-16
 
 ### Highlights
