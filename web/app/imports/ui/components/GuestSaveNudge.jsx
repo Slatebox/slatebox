@@ -62,8 +62,8 @@ const joinerCardUp = () => Boolean(document.querySelector('[data-joiner-keep-car
 /** When the viewer card made this slate as a copy (ms), or 0 (guest-save.mjs viewerCopiedKey). */
 const copiedAtOf = (shareId) => Number(read(viewerCopiedKey(shareId))) || 0
 /**
- * Whether a note is in hand on this page now (guest-save.mjs noteInHand: selected with its bar, a bar's sheet open, a
- * text box focused), looked at only while `watching` (a guest's slate on a phone): on focus moving, and twice a second.
+ * Whether a note is in hand on this page now where the phone card would lie (guest-save.mjs noteInHand: a bar's sheet
+ * open, a text box focused, a selected note near the card's place), looked at only while `watching` (a guest's slate on a phone): on focus moving, and twice a second.
  */
 function useNoteInHand(watching) {
   const [inHand, setInHand] = useState(false)
@@ -312,7 +312,8 @@ export default function GuestSaveNudge() {
 
   const phone = matches('(max-width: 600px)')
   const screen = phone ? 'phone' : 'wide'
-  // on a phone the card steps aside while a note is in hand (its bar, its text sheet): never over the note being changed
+  // on a phone the card steps aside while a note is in hand where it would lie (a selected note near it, the text sheet,
+  // the keyboard up): never over the note being changed
   const aside = useNoteInHand(guest && loaded && phone)
   // the Save your work dialog open (More ways, the account menu): one sign-up ask at a time
   // and any dialog open (dialog-open.mjs): the card is never drawn or armed under a backdrop

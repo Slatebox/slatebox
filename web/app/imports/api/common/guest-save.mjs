@@ -383,17 +383,35 @@ export const SWIPE_DISMISS_PX = 48
 export const swipeDismisses = ({ dx = 0, dy = 0 } = {}) =>
   Number.isFinite(dx) && Number.isFinite(dy) && dy >= SWIPE_DISMISS_PX && dy > 2 * Math.abs(dx)
 /**
- * A note in hand on a phone: selected with its bar up (StyleBar's anchor), one of the bar's sheets open (the text
- * editor, colors), or a text box focused. The phone card steps aside meanwhile (not shown, not counted), so it never
- * lies over the note being changed or its bar, and comes back when the note is put down.
+ * A note in hand on a phone, where the phone card would lie over it: one of the note bar's sheets open (the text
+ * editor, colors: they fill the screen's foot), a text box focused (the keyboard is up), or a note selected with its bar
+ * (StyleBar's anchor, drawn beside the note) within NOTE_REACH_PX of the card's place, the band of PHONE_CARD_MAX_SHARE
+ * of the screen above the corner dock's foot. The phone card steps aside meanwhile (not shown, not counted), so it never
+ * lies over the note being changed or its bar, and comes back when the note is put down. A note selected elsewhere on
+ * the screen (right after + Add, it is) is left alone: the card is not in its way.
  */
-export const NOTE_IN_HAND_SELECTOR = '.sb-style-anchor, .sb-sheet'
-export function noteInHand(doc = globalThis.document) {
+export const NOTE_SHEET_SELECTOR = '.sb-sheet'
+export const NOTE_BAR_SELECTOR = '.sb-style-anchor'
+/** How far from its bar a selected note reaches (px): a phone note is about this tall. */
+export const NOTE_REACH_PX = 96
+const TEXT_FOCUS = 'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])'
+export function noteInHand(doc = globalThis.document, view = doc?.defaultView) {
   try {
-    if (doc?.querySelector?.(NOTE_IN_HAND_SELECTOR)) return true
+    if (doc?.querySelector?.(NOTE_SHEET_SELECTOR)) return true
     const active = doc?.activeElement
-    return Boolean(active?.matches?.('textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])') &&
-      !active.closest?.('[data-guest-save-nudge]'))
+    if (active?.matches?.(TEXT_FOCUS) && !active.closest?.('[data-guest-save-nudge]')) return true
+    const bars = [...(doc?.querySelectorAll?.(NOTE_BAR_SELECTOR) ?? [])]
+    if (!bars.length) return false
+    const dock = doc.querySelector?.('[data-corner-dock]')?.getBoundingClientRect?.()
+    const height = Number(view?.innerHeight) || 0
+    // where the card would be is not known: out of its way
+    if (!dock || !height || !(dock.bottom > 0)) return true
+    const top = dock.bottom - height * PHONE_CARD_MAX_SHARE
+    return bars.some((bar) => {
+      const r = bar.getBoundingClientRect?.()
+      if (!r || (r.width === 0 && r.height === 0)) return false
+      return r.top - NOTE_REACH_PX < dock.bottom && r.bottom + NOTE_REACH_PX > top
+    })
   } catch {
     return false
   }
