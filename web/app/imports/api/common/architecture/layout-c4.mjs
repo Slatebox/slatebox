@@ -13,7 +13,9 @@
 //   gapX and gapY are the least gaps: a view with long line labels gets wider columns apart, and one
 //   with a box many lines meet gets taller rows apart (c4Gaps), so the lines have room to go around the
 //   boxes and their labels room to sit beside them (owner 2026-12-02: "spaced correctly")
-export const C4_LAYOUT = Object.freeze({ gapX: 80, gapY: 90, gapXMost: 160, gapYMost: 150, framePad: 24, frameTitle: 36, frameTop: 16, frameBottom: 24, sweeps: 8, swapRounds: 12 })
+//   gapXMost grows with the views' label size (160 at the engine's 13 px), so the longest label that fits between
+//   two columns at 13 px still fits at ARCH_LABEL_SIZE.
+export const C4_LAYOUT = Object.freeze({ gapX: 80, gapY: 90, gapXMost: Math.round((160 * LABEL.fontSize) / 13), gapYMost: 150, framePad: 24, frameTitle: 36, frameTop: 16, frameBottom: 24, sweeps: 8, swapRounds: 12 })
 
 import { LABEL, runsThrough, straightOf, usualRouteOf } from './routes.mjs'
 

@@ -16,7 +16,7 @@
 // Edits never go through the token: the view asks the host to call edit_slate, which is the same
 // tool call (and the same checks, holds and audit) an agent makes.
 import { createHash, randomBytes } from 'node:crypto'
-import { slateLineLayout } from 'slateboxjs/lines'
+import { labelFontSizeOf, slateLineLayout } from 'slateboxjs/lines'
 import { COURSE_APP, COURSE_VIEWER_URI, courseUiToolResult, courseViewerMeta } from './course-view.mjs'
 import { openaiAppDomain, openaiRedirect } from './openai-meta.mjs'
 
@@ -191,6 +191,8 @@ function canvasLines(slate) {
         start: tipOf(line.arrowStart),
         end: tipOf(line.arrowEnd),
         labelAt: line.labelAt ? { x: at(line.labelAt[0]), y: at(line.labelAt[1]) } : null,
+        // the label's size in px as the canvas draws it (the line's labelFontSize, else 13)
+        labelSize: line.labelSize,
       })
     }
     return { under: new Set(layout.under), paths }
@@ -268,6 +270,8 @@ export function slateViewModel(slate) {
         arrowStart: a.showParentArrow === true,
         straight: a.isStraightLine === true || a.lineType === 'straight' || a.lineType === 'linear',
         label: a.label ? text(a.label, 200) : null,
+        // A label size the line names (labelFontSize, as the canvas reads it), for a picture that draws its own simple line.
+        labelSize: typeof a.labelFontSize === 'number' ? labelFontSizeOf(a.labelFontSize) : null,
         // An end pinned to a spot on its note's edge (x and y from 0 to 1 across the note), as the canvas keeps it.
         curviness: a.lineCurviness === undefined || a.lineCurviness === null ? null : num(a.lineCurviness, 0.3, 0, 1),
         fromAnchor: anchorOf(a.sourceAnchor),

@@ -488,11 +488,14 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     if (line.path.start) canvasArrow(line.path.start, color, g);
     if (line.label && line.path.labelAt) {
       // The canvas's label chip: the label sits on the line, so a chip behind it keeps it readable.
+      // Its size is the canvas's (the line's labelFontSize, else 13 px): the chip and baseline scale with it.
+      var size = typeof line.path.labelSize === "number" ? line.path.labelSize : 13;
       var lx = line.path.labelAt.x, ly = line.path.labelAt.y;
-      var chip = el("rect", { x: lx, y: ly - 10, width: 0, height: 20, rx: 3, fill: "#ffffff", "fill-opacity": 0.85 }, g);
-      var label = el("text", { x: lx, y: ly + 4.5, "text-anchor": "middle", "class": "label" }, g);
+      var chip = el("rect", { x: lx, y: ly - (size + 7) / 2, width: 0, height: size + 7, rx: 3, fill: "#ffffff", "fill-opacity": 0.85 }, g);
+      var label = el("text", { x: lx, y: ly + size * 4.5 / 13, "text-anchor": "middle", "class": "label" }, g);
+      label.style.fontSize = size + "px";
       label.textContent = line.label;
-      var tw = line.label.length * 6.5;
+      var tw = line.label.length * size / 2;
       try { var bb = label.getBBox(); if (bb && bb.width > 0) tw = bb.width; } catch (e) { /* not laid out: estimate */ }
       chip.setAttribute("x", String(lx - tw / 2 - 5));
       chip.setAttribute("width", String(tw + 10));
@@ -546,6 +549,7 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     if (line.arrowStart) arrow(start, c1, color, width, g);
     if (line.label) {
       var label = el("text", { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - 4, "text-anchor": "middle", "class": "label" }, g);
+      if (typeof line.labelSize === "number") label.style.fontSize = line.labelSize + "px";
       label.textContent = line.label;
     }
   }
