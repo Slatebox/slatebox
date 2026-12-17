@@ -7,6 +7,7 @@ import { StripeEvents } from '../imports/api/common/models'
 import { cloudOn } from './cloud-lock-meteor'
 import { growthPay, growthTopUp } from './growth/meteor'
 import { checkoutProduct, payFunnelStep } from './pay-funnel.mjs'
+import { serverUpgradeNow } from './licenses/meteor'
 
 // Slatebox Pro subscriptions, then top-up payments, refunds and disputes, then card changes (setup sessions). The inbound
 // body supplies only the event id: the event is read back from this installation's Stripe account
@@ -39,8 +40,12 @@ app.post('/stripehooks', async (req, res) => {
     if (/^checkout\.session\./.test(stripeEvent.type)) {
       stripeEvent = { ...stripeEvent, data: { object: await client.checkout.sessions.retrieve(stripeEvent.data.object.id, { expand: ['payment_intent', 'setup_intent'] }) } }
     }
-    // Pro first; whatever it does not take (top-ups) goes to the wallet; then card changes.
-    const billing = await handleBilling(stripeEvent)
+    // A self-hosted server's own upgrade first (its on-prem license: licenses/server-upgrade.mjs), sold
+    // at Business's prices but never Business; then Pro; whatever it does not take (top-ups) goes to
+    // the wallet; then card changes.
+    const upgrade = serverUpgradeNow()
+    const onprem = upgrade ? await upgrade.handleEvent(stripeEvent) : { handled: false }
+    const billing = onprem.handled ? onprem : await handleBilling(stripeEvent)
     const wallet = billing.handled ? billing : await handleWalletEvent(stripeEvent, walletIo)
     // a top-up credited to a person's own balance: the growth funnel may count a prompt it followed as converted
     if (wallet.credited) growthTopUp(stripeEvent.data?.object?.metadata?.walletId)

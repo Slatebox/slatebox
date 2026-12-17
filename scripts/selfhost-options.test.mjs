@@ -81,7 +81,7 @@ test('the panel says what the team gets on Cloud, and Compare goes to the side-b
   assert.ok(at('data-testid="free-here"') < at('data-testid="compare-link"'), 'the link sits in the footer line')
 })
 
-test('the move panel is called Move to Cloud (the header says Do more: scripts/selfhost-reasons.test.mjs), and nothing it opens offers a trial, a license, an upgrade or a price', () => {
+test('the move panel is called Move to Cloud (the header says Do more: scripts/selfhost-reasons.test.mjs), and nothing it opens offers a trial, a license or a figure of its own (its payment first: scripts/selfhost-upgrade.test.mjs)', () => {
   assert.equal(MOVE_LABEL, 'Move to Cloud')
   assert.deepEqual(Object.keys(options).sort(), ['CLOUD_ORIGIN', 'COMPARE_LABEL', 'COMPARE_URL', 'FLOW_WORDS', 'FREE_HERE', 'MOVED_LABEL', 'MOVE_LABEL', 'MOVE_WHAT_CHANGES', 'MOVE_WHAT_MOVES', 'MOVE_WHAT_YOU_GET', 'cloudMoveOffer', 'moveLabel'])
   // After a finished move the header says where the team is, and still opens the panel.
@@ -94,10 +94,14 @@ test('the move panel is called Move to Cloud (the header says Do more: scripts/s
   for (const words of [MOVE_LABEL, MOVED_LABEL, FREE_HERE, COMPARE_LABEL, ...MOVE_WHAT_YOU_GET, ...MOVE_WHAT_MOVES, ...MOVE_WHAT_CHANGES, ...Object.values(FLOW_WORDS)]) assert.doesNotMatch(words, NOT_SAID, words)
   assert.match(FREE_HERE, /integrations[\s\S]*free on this server/)
   const ui = ['web/app/imports/ui/components/selfhost/MoveToCloudButton.jsx', 'web/app/imports/ui/components/selfhost/HeaderMoveEntry.jsx', 'web/app/imports/ui/components/selfhost/MoveToCloudPanel.jsx']
+  // The move panel takes the payment for everyone moving before the move (owner, 2026-12-16): its words
+  // for that are in selfhost-upgrade.mjs (scripts/selfhost-upgrade.test.mjs). It still never offers a
+  // trial, a license, an unlock, Pro or a figure of its own.
+  const PANEL_NOT_SAID = /trial|licen[cs]e|unlock|enterprise features|\bPro\b|\$\s?\d|plans\//i
   for (const path of ui) {
     // What a person reads: JSX text and string literals (comments are for developers).
     const shown = read(path).replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
-    assert.doesNotMatch(shown, NOT_SAID, path)
+    assert.doesNotMatch(shown, path.endsWith('MoveToCloudPanel.jsx') ? PANEL_NOT_SAID : NOT_SAID, path)
     assert.doesNotMatch(shown, /selfhost\.(startTrial|resumeTrial|enterKey|cloudOffer)|adoptEnterpriseState|license-key|start-trial/, path)
   }
   assert.match(read(ui[0]), /cloudMoveOffer/)

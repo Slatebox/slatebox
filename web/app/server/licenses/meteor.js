@@ -6,7 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { createPrivateKey } from 'node:crypto'
-import { Audit } from '../../imports/api/common/models'
+import { Audit, Organizations } from '../../imports/api/common/models'
 import apiTokenService from '../api-token-auth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { signLicense } from '../enterprise-license.mjs'
@@ -15,8 +15,12 @@ import { device } from '../oauth/meteor'
 import { createLicenseIssuer, ensureLicenseIndexes, licenseIssuerConfigured, trialDaysFrom } from './issuer.mjs'
 import { createHostProver } from './host-proof.mjs'
 import { mountLicenseRoutes } from './routes.mjs'
+import { createServerUpgrade } from './server-upgrade.mjs'
+import { stripeClient } from '../methods/wallet'
+import { businessDeps } from '../methods/business'
+import { afterBusinessSync, syncBusinessSubscription } from '../business-billing.mjs'
 
-const Licenses = new Mongo.Collection('enterpriseLicenses')
+export const Licenses = new Mongo.Collection('enterpriseLicenses')
 const LicenseCounters = new Mongo.Collection('enterpriseLicenseCounters')
 
 const gate = () => cloudOn() && licenseIssuerConfigured(Meteor.settings)
@@ -37,6 +41,54 @@ const issuerNow = () => {
     newId: () => Random.id(),
   })
   return issuer
+}
+
+// A self-hosted server's one-click upgrade (server-upgrade.mjs), sold through Slatebox Cloud Connect's
+// signed routes (enterprise/server/connect-hub/routes.mjs): on Cloud, with the signing key and a Stripe
+// secret key. The browser on the server gets Cloud's publishable key (public by design) with each session.
+const upgradeGate = () => gate() && Boolean(Meteor.settings.stripePrivateKey)
+let upgrade = null
+export function serverUpgradeNow() {
+  if (!upgradeGate()) return null
+  if (upgrade) return upgrade
+  const { kid, privateKey } = Meteor.settings.licenses.signer
+  const key = createPrivateKey(privateKey)
+  upgrade = createServerUpgrade({
+    stripe: stripeClient(),
+    licenses: Licenses.rawCollection(),
+    sign: (payload) => signLicense(payload, { kid, privateKey: key }),
+    settings: () => Meteor.settings,
+    publishableKey: () => Meteor.settings.public?.stripe?.publishableKey || null,
+    // the Cloud team the server is paired with: its owner pays (their address on the receipt)
+    async teamOf(orgId) {
+      if (!orgId) return null
+      const org = await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1, business: 1 } })
+      const owner = await Meteor.users.findOneAsync({ orgId, isOrgOwner: true }, { fields: { emails: 1 } })
+      return { name: org?.name || '', business: org?.business || null, email: owner?.emails?.[0]?.address || null, userId: owner?._id || null }
+    },
+    // a paid move: Business is written for the team at once (the webhook does it again, harmlessly)
+    async syncBusiness(subscriptionId, orgId) {
+      const deps = businessDeps()
+      await afterBusinessSync(deps, await syncBusinessSubscription(deps, subscriptionId, { orgId }))
+    },
+    audit: (entry) => Audit.insertAsync({ ...entry, created: Date.now() }),
+  })
+  return upgrade
+}
+
+/** A live on-prem license bought for this Cloud team's paired server: its seats, for the shared allowance. */
+export async function onpremSeats(orgId) {
+  if (!orgId) return 0
+  const today = new Date().toISOString().slice(0, 10)
+  const rows = await Licenses.rawCollection().find({ orgId, source: 'purchase', kind: 'on-prem', revokedAt: null, expiresAt: { $gte: today } }, { projection: { seats: 1 } }).toArray()
+  return rows.reduce((most, row) => Math.max(most, Number.isInteger(row.seats) ? row.seats : 0), 0)
+}
+
+/** The Cloud teams with a live on-prem license bought for a paired server. */
+export async function onpremOrgs() {
+  const today = new Date().toISOString().slice(0, 10)
+  const ids = await Licenses.rawCollection().distinct('orgId', { source: 'purchase', kind: 'on-prem', revokedAt: null, expiresAt: { $gte: today } })
+  return new Set(ids.filter((id) => typeof id === 'string'))
 }
 
 async function authenticate(req) {

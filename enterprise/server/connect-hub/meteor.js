@@ -30,6 +30,7 @@ import { createConnectHub } from './hub.mjs'
 import { createHubAdmin } from './admin.mjs'
 import { createVendorApps } from './vendor-apps.mjs'
 import { createUpstream } from './relay/upstream.mjs'
+import { onpremOrgs, onpremSeats, serverUpgradeNow } from '/server/licenses/meteor'
 
 const raw = (name) => new Mongo.Collection(name).rawCollection()
 const tables = {
@@ -59,11 +60,27 @@ const upstream = createUpstream({
 
 // The Cloud team's Business pool this month, as a member's (metering/meteor.js poolFor: the members it
 // pays for, else its billable members): its agent micros and its voice minutes.
+// A team whose paired server bought its upgrade (an on-prem license, server-upgrade.mjs) shares the
+// same allowance, its seats as the members, when the team has no Business of its own.
 async function teamPoolFor(orgId) {
-  const pool = await personPoolFor({ _id: `connect:${orgId}`, orgId })
+  let pool = await personPoolFor({ _id: `connect:${orgId}`, orgId })
+  if (!pool) {
+    const seats = await onpremSeats(orgId).catch(() => 0)
+    if (seats > 0) pool = { id: `onprem:${orgId}`, members: seats }
+  }
   if (!pool) return null
   const { free } = creditsForPool(await meterSettings(), pool)
   return { aiMicrosPerMonth: free.aiMicrosPerMonth || 0, voiceMinutesPerMonth: free.voiceMinutesPerMonth || 0 }
+}
+
+// Teams whose paired server bought its upgrade, kept a minute (the hub asks on every signed request).
+let paidOrgs = { set: new Set(), until: 0, loading: false }
+function paidOrg(orgId) {
+  if (paidOrgs.until < Date.now() && !paidOrgs.loading) {
+    paidOrgs.loading = true
+    onpremOrgs().then((set) => { paidOrgs = { set, until: Date.now() + 60_000, loading: false } }, () => { paidOrgs.loading = false })
+  }
+  return paidOrgs.set.has(orgId)
 }
 
 const ALERTS = {
@@ -91,6 +108,7 @@ export function startHub({ connectors }) {
     settings: () => Meteor.settings,
     origin: () => new URL(Meteor.absoluteUrl()).origin,
     poolFor: teamPoolFor,
+    paidOrg,
     async policy() {
       const settings = await meterSettings()
       const own = (value, fallback) => (Number.isInteger(value) && value >= 0 ? value : fallback)
@@ -140,6 +158,8 @@ export function startHub({ connectors }) {
 }
 
 export const currentHub = () => (hubOn() ? hub : null)
+/** The server upgrade sold through the hub's signed routes (null where it is not sold). */
+export const serverUpgrade = () => serverUpgradeNow()
 export const hubAdmin = () => (hubOn() ? admin : null)
 
 /**

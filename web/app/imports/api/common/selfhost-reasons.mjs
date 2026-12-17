@@ -2,24 +2,25 @@
 // has to do more with Slatebox, shown as two paths. MIT, read the same way by the browser and the
 // tests (scripts/selfhost-reasons.test.mjs), without Meteor.
 //
-// Path 1, stay on this server: what this install can switch on today, in place. Every card here is
-// true on a self-hosted server right now, with nothing from Slatebox Cloud: diagrams from code on
-// every pull request, signed-off versions with public check pages, Slatebox Live on the server's own
-// speech and model keys, recipes on schedules and webhooks, single sign-on, SCIM and the activity log,
-// the MCP server, a one-click private GitHub App. (Nothing a self-hosted server could add by
-// connecting to Slatebox Cloud's services exists yet, so the sheet offers none.)
+// Path 1, stay on this server: ONE offer with ONE button (owner, 2026-12-16). What the upgrade
+// includes is a compact list (the three lead reasons and a shared agent and call allowance), with
+// what is already free here beside it; Upgrade this server pays in the sheet for everyone on this
+// server (selfhost-upgrade.mjs, UpgradeCheckout.jsx), and each reason's own setup link shows only
+// after, as "How each one works". Single sign-on, SCIM and the activity log stay free here.
 // Path 2, move to Slatebox Cloud: everything in path 1, plus only what is true on Cloud today and is
 // not on this server (no speech or model keys, Slatebox's registered vendor apps, calls with no Daily
-// account, nothing to run). The move itself is MoveToCloudPanel.
+// account, nothing to run). Move your team pays first for everyone moving, then moves
+// (MoveToCloudPanel).
 //
 // ON BY DEFAULT on a self-hosted install (owner, 2026-11-30), with a switch to turn it off:
 // settings.public.selfhostDoMore false. Switched off, the header is Move to Cloud as it was before the
 // sheet (selfhost-options.mjs cloudMoveOffer, MoveToCloudPanel), there are no hints, and nothing links
 // to SITE_URL. Slatebox Cloud never shows either (cloudMoveOffer).
 //
-// Self-host copy never names a price or a payment (owner rules): what anything costs on Cloud is on
-// slatebox.com, linked from the sheet. Who sees the sheet is who sees Move to Cloud (cloudMoveOffer):
-// this server's administrator only, never on Cloud.
+// Prices: the sheet names no figure of its own. Since 2026-12-16 the upgrade's payment step shows the
+// price Stripe returns (owner decision: the in-app upgrade and the paid move are allowed on self-host);
+// every other line here stays free of prices. Who sees the sheet is who sees Move to Cloud
+// (cloudMoveOffer): this server's administrator only, never on Cloud.
 import { cloudMoveOffer, MOVED_LABEL, moveLabel } from './selfhost-options.mjs'
 
 /** The header button's name on a self-hosted install, before a move. */
@@ -58,9 +59,9 @@ export function headerEntry({ settings, status }) {
 }
 
 export const SHEET_TITLE = 'Make Slatebox work for the whole team'
-export const SHEET_LEAD = 'Two ways forward. Stay on this server and switch these on today, or move your team to Slatebox Cloud and get all of it with nothing to run.'
+export const SHEET_LEAD = 'Two ways forward. Upgrade this server for everyone on it, or move your team to Slatebox Cloud and get all of it with nothing to run.'
 
-// Where "See it" links go on slatebox.com (each is a page there today).
+// Where each reason's "How it works" link goes on slatebox.com (each is a page there today).
 const SITE = 'https://slatebox.com'
 /** The page for self-hosted teams on slatebox.com: both paths side by side, and the link to what Cloud costs. */
 export const SITE_URL = `${SITE}/enterprise/more/`
@@ -69,7 +70,8 @@ export const SITE_LABEL = 'See both side by side on slatebox.com'
 export const PATH_HERE = Object.freeze({
   id: 'here',
   title: 'Stay on this server',
-  lead: 'Switch these on today. They run here, on your own server and keys.',
+  lead: 'One upgrade for everyone on this server. It keeps running here, on your own server and keys.',
+  action: 'Upgrade this server',
 })
 
 export const PATH_CLOUD = Object.freeze({
@@ -79,9 +81,9 @@ export const PATH_CLOUD = Object.freeze({
   action: 'Move your team',
 })
 
-// The three reasons the owner picked (2026-11-30), first and large. Each: icon (a name the sheet maps
-// to an icon), title, proof (two short lines), see (where it is: an app path or a slatebox.com page),
-// and cloud (the one thing Slatebox Cloud adds to it, said once under the card).
+// The three reasons the owner picked (2026-11-30), first in what the upgrade includes. Each: icon (a
+// name the sheet maps to an icon), title, proof (two short lines), see (how it works: an app path or a
+// slatebox.com page, shown after the upgrade), and cloud (the one thing Slatebox Cloud adds to it).
 export const LEAD_REASONS = Object.freeze([
   Object.freeze({
     id: 'audit',
@@ -107,7 +109,20 @@ export const LEAD_REASONS = Object.freeze([
   }),
 ])
 
-// Every other reason that is true on this server today, ranked by what a team lead cares about most.
+// The shared allowance the upgrade adds (Slatebox Cloud's agent and calls, pooled per person like
+// Slatebox Business: connect-hub teamPoolFor counts the license's seats).
+export const ALLOWANCE = Object.freeze({
+  id: 'allowance',
+  icon: 'key',
+  title: 'A shared agent and call allowance',
+  proof: 'Agent and call time from Slatebox Cloud for the whole team, pooled per person like Slatebox Business.',
+  see: Object.freeze({ label: 'Set it up', to: '/admin/cloud-connect' }),
+})
+
+/** What Upgrade this server includes, in order. */
+export const INCLUDED = Object.freeze([...LEAD_REASONS, ALLOWANCE])
+
+// Every other reason that is true on this server today, free, ranked by what a team lead cares about most.
 export const MORE_HERE = Object.freeze([
   Object.freeze({
     id: 'sso',
@@ -172,9 +187,11 @@ export const CLOUD_ADDS = Object.freeze([
   }),
 ])
 
-/** How many "more" cards show before Show all. */
-export const MORE_SHOWN = 2
-export const SHOW_ALL = 'Show all'
+/** The heading over what is already free here, and over the setup links after an upgrade. */
+export const FREE_HEADING = 'Already free here'
+export const INCLUDED_HEADING = 'Included'
+export const UPGRADED = 'This server is upgraded. Everyone on it has these.'
+export const HOW_IT_WORKS = 'How each one works'
 
 /** The honest footnote: what this server already has, free. */
 export const ALREADY_FREE = 'Already yours here, free: every canvas feature, integrations, single sign-on, the MCP server, the CLI and the API. What each Slatebox Cloud option includes is on slatebox.com.'
@@ -213,10 +230,10 @@ export function dismissHint({ userId, reason, storage }) {
 }
 
 /** Every reason the sheet can open on (a hint's focus). */
-export const REASON_IDS = Object.freeze([...LEAD_REASONS, ...MORE_HERE, ...CLOUD_ADDS].map((r) => r.id))
+export const REASON_IDS = Object.freeze([...INCLUDED, ...MORE_HERE, ...CLOUD_ADDS].map((r) => r.id))
 
 /** Every string a person reads in the sheet and its hints (for the copy rules in the tests). */
 export function shownWords() {
-  const cards = [...LEAD_REASONS, ...MORE_HERE, ...CLOUD_ADDS].flatMap((r) => [r.title, r.proof, r.see?.label, r.cloud].filter(Boolean))
-  return [DO_MORE_LABEL, DO_MORE_ARIA, SHEET_TITLE, SHEET_LEAD, SITE_LABEL, PATH_HERE.title, PATH_HERE.lead, PATH_CLOUD.title, PATH_CLOUD.lead, PATH_CLOUD.action, SHOW_ALL, ALREADY_FREE, ...cards, ...Object.values(HINTS).flatMap((h) => [h.text, h.action])]
+  const cards = [...INCLUDED, ...MORE_HERE, ...CLOUD_ADDS].flatMap((r) => [r.title, r.proof, r.see?.label, r.cloud].filter(Boolean))
+  return [DO_MORE_LABEL, DO_MORE_ARIA, SHEET_TITLE, SHEET_LEAD, SITE_LABEL, PATH_HERE.title, PATH_HERE.lead, PATH_HERE.action, PATH_CLOUD.title, PATH_CLOUD.lead, PATH_CLOUD.action, FREE_HEADING, INCLUDED_HEADING, UPGRADED, HOW_IT_WORKS, ALREADY_FREE, ...cards, ...Object.values(HINTS).flatMap((h) => [h.text, h.action])]
 }

@@ -16,6 +16,7 @@ import useServerAdmin from './common/useServerAdmin'
 import CONSTANTS from '../api/common/constants'
 import { enterpriseState } from '../api/common/edition.mjs'
 import { installConnectOn } from '../api/common/connect-protocol.mjs'
+import { upgradeOn } from '../api/common/selfhost-upgrade.mjs'
 import { signedOutTarget } from '../api/client/signOut'
 import EnterpriseSlot from './common/EnterpriseSlot'
 import { brandingRedirectPath } from './components/teams/team-settings-model.mjs'
@@ -316,7 +317,7 @@ export default function SBRoutes() {
       {selfHostedServer(Meteor.settings) && <Route path="/admin/updates" element={<PrivateRoute><AdminRoute><Updates /></AdminRoute></PrivateRoute>} />}
       {selfHostedServer(Meteor.settings) && <Route path="/admin/registration" element={<PrivateRoute><AdminRoute><Registration /></AdminRoute></PrivateRoute>} />}
       {selfHostedServer(Meteor.settings) && <Route path="/admin/phones" element={<PrivateRoute><AdminRoute><AdminPhones /></AdminRoute></PrivateRoute>} />}
-      {installConnectOn(Meteor.settings) && <Route path="/admin/cloud-connect" element={<PrivateRoute><AdminRoute><CloudConnect /></AdminRoute></PrivateRoute>} />}
+      {(installConnectOn(Meteor.settings) || upgradeOn(Meteor.settings)) && <Route path="/admin/cloud-connect" element={<PrivateRoute><AdminRoute><CloudConnect /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/education" element={<PrivateRoute><AdminRoute><AdminEducation /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
       {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}

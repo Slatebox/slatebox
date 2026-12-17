@@ -5,7 +5,8 @@
 // for this server from its administrator's own session, with nothing a token, an MCP tool or an exec
 // call should reach (like selfhost.* beside them).
 //
-// Off unless settings.public.selfhost.cloudConnect is true (installConnectOn), and never on Slatebox
+// Off unless settings.public.selfhost.cloudConnect is true (installConnectOn) or the paid upgrade is
+// offered (upgradeOn: it pays through the pairing), and never on Slatebox
 // Cloud: then every method answers not_found and nothing here contacts Cloud. An install that is not
 // paired never contacts Cloud either.
 import { Meteor } from 'meteor/meteor'
@@ -17,6 +18,7 @@ import { Permissions } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { CONNECT_PATHS, CONNECT_SERVICES, CONNECT_SURFACES, CONNECT_VENDORS, installConnectOn } from '../../imports/api/common/connect-protocol.mjs'
 import { CLOUD_ORIGIN } from '../../imports/api/common/selfhost-options.mjs'
+import { upgradeOn } from '../../imports/api/common/selfhost-upgrade.mjs'
 import { installHost } from '../enterprise-license.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
 import { audit } from '../audit/recorder.mjs'
@@ -26,7 +28,9 @@ import { connectHost } from './host.mjs'
 
 const ConnectState = new Mongo.Collection('connectState')
 const cloudOrigin = () => Meteor.settings.cloud?.origin || process.env.SLATEBOX_CLOUD_URL || CLOUD_ORIGIN
-const on = () => installConnectOn(Meteor.settings)
+// on with its own switch, or for the paid upgrade, which pays through this server's pairing
+// (selfhost-upgrade.mjs upgradeOn; pairing alone turns no service on)
+const on = () => installConnectOn(Meteor.settings) || upgradeOn(Meteor.settings)
 
 const isServerAdmin = async (userId) =>
   Boolean(userId && (await Permissions.findOneAsync({ userId, claimId: CONSTANTS.claims.uberMensch._id }, { fields: { _id: 1 } })))

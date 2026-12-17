@@ -15,6 +15,11 @@
 //   POST   /connect/v1/grants/:id/forget      forget it with no key (the install lost it, or gave up)
 //   DELETE /connect/v1/subjects/:subject      a person left the server
 //   POST   /connect/v1/relay/chat/completions the model relay (relay/models.mjs)
+//   GET    /connect/v1/upgrade/prices         the server's one-click upgrade (web/app/server/licenses/
+//   POST   /connect/v1/upgrade/checkout       server-upgrade.mjs): Stripe's amounts, a checkout for the
+//   POST   /connect/v1/upgrade/confirm        server's own sheet, whether it is paid (Stripe says so,
+//   GET    /connect/v1/upgrade/license        never the browser), the server's license key, and a new
+//   POST   /connect/v1/upgrade/seats          seat count (prorated)
 //   GET    /connect/consent                   the browser's stop on the way to the vendor: the page
 //   POST   /connect/consent                   its Continue (a nonce from the page and its cookie)
 // Every address answers 404 while Connect is off (settings.cloudConnect.enabled, Cloud's key) or not
@@ -93,8 +98,9 @@ const parse = (raw) => {
  *   consume() using the token up (true for the one request that did)
  * @param {(userId: string) => Promise<{ orgId, name, isAdmin, ownerConfirmed, pairedBy } | null>} deps.teamFor
  * @param {(req) => string|null} [deps.address]   the caller's address (bad signatures are counted by it)
+ * @param {() => object|null} [deps.upgrade]   the server upgrade (server-upgrade.mjs createServerUpgrade), null where not sold
  */
-export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice, teamFor, address = (req) => req.socket?.remoteAddress || null, log = () => {} }) {
+export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice, teamFor, upgrade = () => null, address = (req) => req.socket?.remoteAddress || null, log = () => {} }) {
   const absent = (res) => json(res, 404, { error: { code: 'not_found', message: 'Nothing is published at this address.' } })
   const urlOf = (req) => origin() + (req.originalUrl || req.url || '').split('?')[0]
 
@@ -123,6 +129,20 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
       log({ kind: 'request', route: template, status, ms: Date.now() - started })
     },
   })
+
+  // The server upgrade's routes: signed like every other, answered by server-upgrade.mjs, whose
+  // refusals keep their code and words (not on sale: 503).
+  const upgradeCall = (method, template, verb) => signed(method, template, async ({ install, body }) => {
+    const sold = upgrade()
+    if (!sold?.onSale()) throw new HubError(503, 'not_on_sale', 'Slatebox Cloud cannot take this payment just now. Nothing was charged.')
+    try {
+      return await sold[verb](install, body)
+    } catch (error) {
+      if (Number.isInteger(error?.status) && typeof error?.code === 'string' && error.status < 500) throw new HubError(error.status, error.code, error.message)
+      if (error?.code === 'not_on_sale') throw new HubError(503, error.code, error.message)
+      throw error
+    }
+  }, { bodyOptional: method === 'GET' })
 
   // The consent page and its Continue: a page of Slatebox's own, framed by nobody, telling nobody
   // where it came from; its form may post only here, and lead only to the vendor it names.
@@ -234,6 +254,11 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
         },
       })
     }, { limit: CONNECT_LIMITS.maxRequestBytes, bodyOptional: true, service: 'models' }),
+    upgradeCall('GET', CONNECT_PATHS.upgradePrices, 'prices'),
+    upgradeCall('POST', CONNECT_PATHS.upgradeCheckout, 'checkout'),
+    upgradeCall('POST', CONNECT_PATHS.upgradeConfirm, 'confirm'),
+    upgradeCall('GET', CONNECT_PATHS.upgradeLicense, 'license'),
+    upgradeCall('POST', CONNECT_PATHS.upgradeSeats, 'seats'),
     consentRoute('GET'),
     consentRoute('POST'),
   ]

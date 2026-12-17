@@ -2,11 +2,14 @@
 // switch settings.public.selfhostDoMore false turns it off: then the header is Move to Cloud as before
 // and nothing links to slatebox.com/enterprise/more/ (first tests below). With it on (the default):
 // - who sees it: this server's administrator only, never on Slatebox Cloud, never a member or a guest;
-// - what it says: two paths; the three owner-picked reasons first and large, then every other reason
-//   ranked; each card an icon, a headline, a two-line proof and a "see it"; Show all when long; the
-//   honest "already yours here" footnote; one primary button to slatebox.com;
+// - what it says: two paths. Path 1 is ONE offer (owner, 2026-12-16): what Upgrade this server includes
+//   (the three owner-picked reasons and a shared allowance) and what is already free here, as compact
+//   lists with no per-card links, and ONE button, Upgrade this server, whose payment opens in place;
+//   the setup links show only after the upgrade (How each one works). Path 2: what Cloud adds, and
+//   Move your team. The honest "already yours here" footnote; slatebox.com as a plain link;
 // - truth: path 1 claims only what a self-hosted server does today; path 2 adds only what Cloud adds;
-//   no price, payment, plan, license, unlock or upgrade words, "agent" rather than "AI";
+//   the sheet's own words name no price or payment (Stripe's amount shows only in the payment step,
+//   scripts/selfhost-upgrade.test.mjs), no license, trial or unlock words, "agent" rather than "AI";
 // - the hints where a reason comes up: admin only, dismissed for good per administrator, never on Cloud;
 // - the sheet rendered (React to HTML): the cards, the focus a hint asks for, Show all, the links.
 // Run: node --test scripts/selfhost-reasons.test.mjs
@@ -18,7 +21,7 @@ import * as reasons from '../web/app/imports/api/common/selfhost-reasons.mjs'
 import { MOVE_LABEL, MOVED_LABEL } from '../web/app/imports/api/common/selfhost-options.mjs'
 
 const {
-  ALREADY_FREE, CLOUD_ADDS, DO_MORE_ARIA, DO_MORE_LABEL, HINTS, LEAD_REASONS, MORE_HERE, MORE_SHOWN, PATH_CLOUD, PATH_HERE, REASON_IDS,
+  ALLOWANCE, ALREADY_FREE, CLOUD_ADDS, DO_MORE_ARIA, DO_MORE_LABEL, HINTS, INCLUDED, LEAD_REASONS, MORE_HERE, PATH_CLOUD, PATH_HERE, REASON_IDS,
   SITE_URL, dismissHint, doMoreOn, headerEntry, headerLabel, headerOpens, hintKey, hintShows, reasonsOffer, shownWords,
 } = reasons
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -27,8 +30,9 @@ const selfHostDefault = { public: { env: 'selfhost', edition: 'self-host', baseU
 const selfHost = selfHostDefault
 const selfHostOff = { public: { ...selfHostDefault.public, selfhostDoMore: false } }
 const cloud = { public: { edition: 'cloud' } }
-// The same words self-host copy never says as Move to Cloud's (scripts/selfhost-options.test.mjs), and payments.
-const NOT_SAID = /trial|licen[cs]e|unlock|upgrade|enterprise features|\bPro\b|Business|\$\s?\d|price|pay(ment)?s?\b|paid|stripe|plans\/|per month|per seat|credit|billing|subscri|meter/i
+// What the sheet's own words never say (owner, 2026-12-16: Upgrade this server and Slatebox Business may
+// be named now; the payment step shows Stripe's amount, never these lines).
+const NOT_SAID = /trial|licen[cs]e|unlock|enterprise features|\bPro\b|(?<!Slatebox )Business|\$\s?\d|price|pay(ment)?s?\b|paid|stripe|plans\/|per month|per seat|credit|billing|subscri|meter/i
 const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m } }
 const { default: HeaderMoveEntry } = await import('../web/app/imports/ui/components/selfhost/HeaderMoveEntry.jsx')
 const renderEntry = (settings, status = null, phone = false) => renderToStaticMarkup(React.createElement(HeaderMoveEntry, { entry: headerEntry({ settings, status }), phone, onClick() {} }))
@@ -148,29 +152,33 @@ test('the header says Do more, and On Slatebox Cloud after a move (which opens t
   assert.ok(ternary > 0 && appBarEnd > ternary && hostAt > appBarEnd, 'the host is mounted after the header, outside the canvas/toolbar choice')
 })
 
-test('two paths: the three owner-picked reasons lead, then every other reason here, then what Cloud adds', () => {
+test('two paths: one offer (what it includes, what is already free), then what Cloud adds', () => {
   assert.deepEqual(LEAD_REASONS.map((r) => r.id), ['audit', 'meetings', 'workforce'])
   assert.deepEqual(LEAD_REASONS.map((r) => r.title), ['Audit-ready architecture, on autopilot', 'Every meeting becomes a living plan', 'Your own agent workforce'])
-  assert.ok(MORE_HERE.length > MORE_SHOWN, 'enough more reasons for Show all')
+  assert.deepEqual(INCLUDED.map((r) => r.id), ['audit', 'meetings', 'workforce', 'allowance'], 'the lead reasons, then the shared allowance')
+  assert.equal(ALLOWANCE.see.to, '/admin/cloud-connect')
+  assert.deepEqual(MORE_HERE.map((r) => r.id), ['sso', 'agents', 'github', 'integrations'], 'single sign-on, SCIM and the activity log stay free here')
   assert.ok(CLOUD_ADDS.length >= 3)
   assert.equal(new Set(REASON_IDS).size, REASON_IDS.length, 'ids are unique (a hint focuses one)')
-  for (const r of [...LEAD_REASONS, ...MORE_HERE, ...CLOUD_ADDS]) {
+  for (const r of [...INCLUDED, ...MORE_HERE, ...CLOUD_ADDS]) {
     assert.ok(r.icon && r.title && r.proof, r.id)
     assert.ok(r.title.length <= 48, `${r.id}: a one-line headline`)
     assert.ok(r.proof.length <= 180, `${r.id}: a two-line proof`)
     assert.ok(Object.isFrozen(r), r.id)
   }
-  // Path 1 is what this server can switch on today, so each card says where.
-  for (const r of [...LEAD_REASONS, ...MORE_HERE]) {
-    assert.ok(r.see?.label && (r.see.href || r.see.to), `${r.id}: has a see-it link`)
+  // Path 1 is what this server can switch on today, so each reason keeps how it works (shown after the upgrade).
+  for (const r of [...INCLUDED, ...MORE_HERE]) {
+    assert.ok(r.see?.label && (r.see.href || r.see.to), `${r.id}: has a how-it-works link`)
     if (r.see.to) assert.match(r.see.to, /^\/(admin|integrations)/, r.id)
     if (r.see.href) assert.match(r.see.href, /^https:\/\/(docs\.)?slatebox\.com\//, r.id)
   }
   // Path 2 adds only what this server lacks: nothing in it repeats a path 1 card.
-  const here = new Set([...LEAD_REASONS, ...MORE_HERE].map((r) => r.title))
+  const here = new Set([...INCLUDED, ...MORE_HERE].map((r) => r.title))
   for (const r of CLOUD_ADDS) assert.ok(!here.has(r.title), r.id)
   assert.match(PATH_CLOUD.lead, /Everything above, plus/)
-  assert.match(PATH_HERE.lead, /today/)
+  assert.equal(PATH_HERE.action, 'Upgrade this server')
+  assert.equal(PATH_CLOUD.action, 'Move your team')
+  assert.match(PATH_HERE.lead, /^One upgrade for everyone on this server\./)
   assert.equal(SITE_URL, 'https://slatebox.com/enterprise/more/')
 })
 
@@ -230,46 +238,75 @@ const render = (props = {}) => renderToStaticMarkup(React.createElement(ReasonsS
 const text = (html) => html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, '\'').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 const count = (html, pattern) => (html.match(pattern) || []).length
 
-test('rendered: two paths, three large cards first, a compact grid with Show all, one primary button to slatebox.com', () => {
-  const html = render()
+test('rendered: one offer with one button, compact lists and no per-card links; Move your team; slatebox.com as a plain link', () => {
+  const html = render({ onUpgrade() {} })
   const words = text(html)
   assert.ok(html.indexOf('data-testid="path-here"') < html.indexOf('data-testid="path-cloud"'), 'path 1 first')
-  assert.equal(count(html, /data-size="large"/g), 3)
-  const order = ['reason-audit', 'reason-meetings', 'reason-workforce'].map((id) => html.indexOf(`data-testid="${id}"`))
+  // What the upgrade includes, in the owner's order, then the allowance; what is already free, as chips.
+  const order = INCLUDED.map((r) => html.indexOf(`data-testid="reason-${r.id}"`))
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'the owner\'s order')
   assert.ok(order.every((at) => at > 0))
-  // The compact grid shows the first few; Show all says how many more; the rest are not drawn yet.
-  assert.equal(count(html, /data-size="small"/g), MORE_SHOWN + CLOUD_ADDS.length)
-  assert.match(words, new RegExp(`Show all \\( ?${MORE_HERE.length - MORE_SHOWN} more ?\\)`))
-  for (const r of MORE_HERE.slice(MORE_SHOWN)) assert.ok(!html.includes(`data-testid="reason-${r.id}"`), r.id)
-  for (const r of CLOUD_ADDS) assert.ok(html.includes(`data-testid="reason-${r.id}"`), r.id)
-  // Each path 1 card has its see-it link; outside links open a new tab, app paths stay in the app.
-  assert.equal(count(html, /data-testid="reason-see"/g), LEAD_REASONS.length + MORE_SHOWN)
-  assert.match(html, /href="\/admin#live"/)
-  assert.match(html, /href="https:\/\/slatebox\.com\/recipes\/architecture-diagram-from-code\/" target="_blank"/)
-  // One primary (contained) button, to the page for self-hosted teams; Move your team opens the move.
+  assert.equal(count(html, /data-size="row"/g), INCLUDED.length)
+  assert.equal(count(html, /data-size="chip"/g), MORE_HERE.length, 'everything free here, no Show all')
+  assert.equal(count(html, /data-size="small"/g), CLOUD_ADDS.length)
+  assert.ok(!html.includes('reasons-show-all'))
+  // No per-card links in the paid path: the setup links come after the upgrade.
+  assert.equal(count(html, /data-testid="reason-see"/g), 0)
+  // ONE call to action: Upgrade this server is the only contained button.
   assert.equal(count(html, /class="[^"]*\bMuiButton-contained\b/g), 1, 'one contained button')
-  assert.match(html, /data-testid="reasons-site"[^>]*href="https:\/\/slatebox\.com\/enterprise\/more\/"|href="https:\/\/slatebox\.com\/enterprise\/more\/"[^>]*data-testid="reasons-site"/)
+  assert.match(html, /data-testid="upgrade-server"/)
+  assert.match(words, /Upgrade this server/)
   assert.match(html, /data-testid="sheet-move"/)
+  assert.match(words, /Move your team/)
+  assert.match(html, /data-testid="reasons-site"[^>]*href="https:\/\/slatebox\.com\/enterprise\/more\/"|href="https:\/\/slatebox\.com\/enterprise\/more\/"[^>]*data-testid="reasons-site"/)
+  assert.doesNotMatch(html, /data-testid="reasons-site"[^>]*MuiButton|MuiButton[^>]*data-testid="reasons-site"/, 'a plain link, not a second button')
   assert.match(words, /Already yours here, free:/)
+  assert.match(words, /Already free here/)
   assert.match(html, /aria-label="Close"/)
   assert.doesNotMatch(words, NOT_SAID)
   assert.doesNotMatch(words, /\bAI\b/)
   assert.equal(count(html, /data-focused="true"/g), 0)
 })
 
-test('rendered: a hint\'s focus marks its card, and a focus past Show all draws them all', () => {
+test('rendered: the payment opens in place of the button; once upgraded, How each one works shows the setup links', () => {
+  const paying = render({ onUpgrade() {}, checkout: React.createElement('div', { 'data-testid': 'the-checkout' }) })
+  assert.match(paying, /data-testid="the-checkout"/)
+  assert.ok(!paying.includes('data-testid="upgrade-server"'), 'the button gives way to the payment')
+  const done = render({ onUpgrade() {}, plan: { active: true, seats: 7 } })
+  assert.match(done, /data-testid="here-upgraded"/)
+  assert.match(done, /data-upgraded="true"/)
+  assert.ok(!done.includes('data-testid="upgrade-server"'))
+  assert.equal(count(done, /data-testid="reason-see"/g), [...INCLUDED, ...MORE_HERE].filter((r) => r.see).length)
+  assert.match(done, /href="\/admin#live"/)
+  assert.match(done, /href="https:\/\/slatebox\.com\/recipes\/architecture-diagram-from-code\/" target="_blank"/)
+  assert.match(text(done), /How each one works/)
+  // No onUpgrade (the upgrade is switched off): no button, no payment.
+  assert.ok(!render().includes('data-testid="upgrade-server"'))
+  assert.equal(count(render(), /class="[^"]*\bMuiButton-contained\b/g), 0)
+})
+
+test('rendered: a hint\'s focus marks its line or chip', () => {
   const meetings = render({ focus: 'meetings' })
-  assert.match(meetings, /data-testid="reason-meetings" data-size="large" data-focused="true"/)
+  assert.match(meetings, /data-testid="reason-meetings" data-size="row" data-focused="true"/)
   assert.equal(count(meetings, /data-focused="true"/g), 1)
   assert.match(text(meetings), /On a Slatebox Cloud plan, Live needs no speech or model keys\./)
   const last = MORE_HERE.at(-1).id
-  const all = render({ focus: last })
-  for (const r of MORE_HERE) assert.ok(all.includes(`data-testid="reason-${r.id}"`), r.id)
-  assert.match(all, new RegExp(`data-testid="reason-${last}" data-size="small" data-focused="true"`))
-  assert.ok(!all.includes('data-testid="reasons-show-all"'))
+  assert.match(render({ focus: last }), new RegExp(`data-testid="reason-${last}" data-size="chip" data-focused="true"`))
   // Without a move handler (nothing to move), there is no Move your team button.
   assert.ok(!renderToStaticMarkup(React.createElement(ReasonsSheetBody, {})).includes('sheet-move'))
+})
+
+test('the host: Upgrade this server pays in the sheet, Move your team opens the move with its payment first', () => {
+  const host = read('web/app/imports/ui/components/selfhost/ReasonsSheetHost.jsx')
+  assert.match(host, /React\.lazy\(\(\) => import\('\.\/UpgradeCheckout'\)\)/)
+  assert.match(host, /<UpgradeCheckout kind="server"/)
+  assert.match(host, /onMove=\{\(\) => setOpen\(\{ move: true, pay: true \}\)\}/)
+  assert.match(host, /<MoveToCloudPanel open [\s\S]*?pay=\{Boolean\(open\.pay\)\}/)
+  const panel = read('web/app/imports/ui/components/selfhost/MoveToCloudPanel.jsx')
+  assert.match(panel, /const needsPay = Boolean\(upgrade\) && !upgrade\.movePaid && !paidNow/)
+  assert.match(panel, /<UpgradeCheckout kind="move"[\s\S]*onPaid=\{\(\) => \{ setPaidNow\(true\); setPaying\(false\); refreshSelfhostStatus\(\); start\(\) \}\}/)
+  // "Free to move" only where the upgrade is switched off (no payment there)
+  assert.match(panel, /needsPay \? `\$\{UPGRADE_WORDS\.moveFirst\} ` : upgrade \? '' : 'Free to move\. '/)
 })
 
 // ------------------------------------------------------------------ the claims, tied to the code

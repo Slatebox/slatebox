@@ -83,6 +83,16 @@ print('promoted ' + role);
 `)
 chmodSync(promote, 0o755)
 
+// 5. The stand-in Cloud has no Stripe: once the spec has shown that the move waits for its payment, this
+// records what a confirmed payment records on the server (selfhost-options/upgrade.mjs confirm), so the
+// move itself can be walked. The real payment, with Stripe test cards, is scripts/selfhost-upgrade.spec.mjs.
+const markPaid = join(dir, 'mark-paid.sh')
+writeFileSync(markPaid, `#!/bin/sh
+# e2e only, this app's own Mongo on 127.0.0.1:${port + 1}
+mongosh --quiet "mongodb://127.0.0.1:${port + 1}/meteor" --eval "db.systemSettings.updateOne({ _id: 'serverUpgrade' }, { \\$set: { move: { paidAt: Date.now(), sessionId: 'cs_test_e2e', seats: 1 } } }, { upsert: true }); print('move paid')"
+`)
+chmodSync(markPaid, 0o755)
+
 const children = []
 const stop = () => children.forEach((child) => { try { process.kill(-child.pid, 'SIGTERM') } catch { /* gone */ } })
 process.on('exit', stop)
@@ -120,7 +130,7 @@ function spec(phase) {
   execFileSync(join(root, 'node_modules/.bin/playwright'), ['test', '-c', 'scripts/playwright.config.mjs', 'selfhost-options.spec.mjs'], {
     cwd: root,
     stdio: 'inherit',
-    env: { ...process.env, SLATEBOX_ORIGIN: origin, SLATEBOX_HOST: HOST, SLATEBOX_CLOUD: cloud, SLATEBOX_PROMOTE: promote, SLATEBOX_PHASE: phase, ...(shots && { SLATEBOX_SHOTS: shots }) },
+    env: { ...process.env, SLATEBOX_ORIGIN: origin, SLATEBOX_HOST: HOST, SLATEBOX_CLOUD: cloud, SLATEBOX_PROMOTE: promote, SLATEBOX_MARK_PAID: markPaid, SLATEBOX_PHASE: phase, ...(shots && { SLATEBOX_SHOTS: shots }) },
   })
 }
 
@@ -132,7 +142,7 @@ try {
   // Set up already, as the installer's setup link leaves it (each person is then promoted by the spec).
   execFileSync('mongosh', ['--quiet', `mongodb://127.0.0.1:${port + 1}/meteor`, '--eval', "db.systemSettings.updateOne({ _id: 'selfHostSetup' }, { $set: { completedAt: new Date() } }, { upsert: true })"], { stdio: 'inherit' })
   if (args.includes('--serve')) {
-    log(`serving: SLATEBOX_ORIGIN=${origin} SLATEBOX_CLOUD=${cloud} SLATEBOX_PROMOTE=${promote}`)
+    log(`serving: SLATEBOX_ORIGIN=${origin} SLATEBOX_CLOUD=${cloud} SLATEBOX_PROMOTE=${promote} SLATEBOX_MARK_PAID=${markPaid}`)
     await new Promise(() => {})
   }
   spec('selfhost')

@@ -27,6 +27,7 @@ export function registerConnectHub(api, context, { connectors }) {
     origin: () => (connectors()?.origin ? connectors().origin() : ''),
     authenticateDevice: (req) => mod.authenticateDevice(req),
     teamFor: (userId) => mod.teamFor(userId),
+    upgrade: () => mod?.serverUpgrade?.() || null,
     // behind the proxies, as /api/v1 counts (HTTP_FORWARDED_COUNT)
     address: (req) => clientAddress(req, Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0),
     log: (entry) => console.log('[connect-hub]', JSON.stringify(entry)), // eslint-disable-line no-console

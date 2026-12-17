@@ -37,6 +37,12 @@ export const CONNECT_PATHS = Object.freeze({
   // Enterprise sockets live under /live/ (server/enterprise-loader.mjs SOCKET_PREFIX).
   relayListen: '/live/connect-listen',
   consent: '/connect/consent',
+  // a self-hosted server's one-click upgrade and paid move (web/app/server/licenses/server-upgrade.mjs)
+  upgradePrices: V1 + '/upgrade/prices',
+  upgradeCheckout: V1 + '/upgrade/checkout',
+  upgradeConfirm: V1 + '/upgrade/confirm',
+  upgradeLicense: V1 + '/upgrade/license',
+  upgradeSeats: V1 + '/upgrade/seats',
 })
 export const grantPath = (grantId, verb) => `${CONNECT_PATHS.grants}/${encodeURIComponent(grantId)}/${verb}`
 export const subjectPath = (subject) => `${CONNECT_PATHS.subjects}/${encodeURIComponent(subject)}`

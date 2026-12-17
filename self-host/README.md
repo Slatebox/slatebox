@@ -275,8 +275,12 @@ not set up.
 
 ## Move to Slatebox Cloud
 
+**Do more**, in the app's header, offers two buttons: **Upgrade this server**
+for everyone on it, or **Move your team** to Slatebox Cloud; each is set up in
+the app, and the move starts only once that is done.
+
 This server's administrator sees **Move to Cloud** in the app's header. It
-moves your team to Slatebox Cloud in one click: it signs this server in to
+moves your team to Slatebox Cloud: it signs this server in to
 Slatebox Cloud for an hour (approve a code in any browser, your phone
 included), sends your team's slates, people, team settings, brand kit and files
 there server to server, compares what arrived with what was sent, and makes it
@@ -290,8 +294,10 @@ The other path keeps this server where it is: pair it with a team on Slatebox
 Cloud, and its people connect vendor accounts through Slatebox's own reviewed
 apps, and use Live listening and the agent's models with no keys to manage,
 through that team. Your own apps and keys stay free and keep working. It is
-off unless `settings.public.selfhost.cloudConnect` is `true`; then an
-administrator pairs the server in **Admin › Slatebox Cloud Connect**. It needs
+off unless `settings.public.selfhost.cloudConnect` is `true`, or an
+administrator chooses **Upgrade this server** or **Move your team** (they pair
+the server first); then an administrator pairs the server in
+**Admin › Slatebox Cloud Connect**. It needs
 `SLATEBOX_KEY_ENCRYPTION_KEY` and outbound https to `app.slatebox.com`; it works
 behind NAT. The only request Slatebox Cloud makes to this server is a one-time
 check of a public address (`/.well-known/slatebox-connect`), and nothing
