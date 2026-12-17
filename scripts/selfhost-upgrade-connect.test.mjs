@@ -116,3 +116,14 @@ test('the move pays first: no paid session, no move; paid, the move may start', 
   assert.deepEqual(await w.service.confirm(ADMIN, { kind: 'move', sessionId: checkout.sessionId }), { paid: true, kind: 'move' })
   assert.equal(await w.service.movePaid(), true)
 })
+
+test('a team not on the Connect allow-list can still pair to buy the upgrade, and pairing alone turns no service on', async (t) => {
+  const w = await world(t)
+  w.hub.state.settings = { cloudConnect: { ...w.hub.state.settings.cloudConnect, orgs: [] } }
+  await pair(w.install, w.cloud)
+  assert.ok(await w.install.pairing.current(), 'paired while the upgrade is on sale')
+  const status = await w.install.pairing.client.get(CONNECT_PATHS.status)
+  assert.deepEqual(status.services, { models: false, listen: false, broker: false }, 'no service comes with pairing')
+  const checkout = await w.service.checkout(ADMIN, { kind: 'server', interval: 'month', attemptId: ATTEMPT })
+  assert.ok(w.stripe.sessions.get(checkout.sessionId))
+})

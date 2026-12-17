@@ -190,6 +190,7 @@ async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
   const cloud = await startFakeCloud({ signer, now: clock.now })
   t.after(() => cloud.close())
   const self = selfHostedServer()
+  const spent = []
   const service = createMoveService({
     cloud: createCloudClient({ origin: cloud.origin, ...(cloudFetch && { fetch: cloudFetch(cloud.origin) }) }),
     flows,
@@ -200,6 +201,7 @@ async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
       return (await self.transfer.openExport(new URL(issued.downloadUrl).pathname.split('/').pop(), passphrase, { onEnd })).stream
     },
     install: { label: HOST },
+    spent: async () => { spent.push(clock.now()) },
     sleep: clock.sleep,
     now: clock.now,
   })
@@ -212,7 +214,7 @@ async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
     }
     return assert.fail(`flow ${id} never reached ${states.join(' or ')}: ${JSON.stringify(await service.follow('alice', id))}`)
   }
-  return { cloud, self, service, flows, until, clock }
+  return { cloud, self, service, flows, until, clock, spent }
 }
 
 test('cancel: a sign-in nobody will finish, and a move mid-upload (discarded, nothing goes live)', async (t) => {
@@ -271,12 +273,14 @@ test('one click: the team moves to Cloud with every slate, counts checked, live 
   assert.ok(review.progress.bytes > 0)
   // Nothing is visible on Cloud before the yes.
   assert.ok(w.cloud.db.organizations.docs().every((org) => org.hidden), 'hidden until confirmed')
+  assert.equal(w.spent.length, 0, 'the move\'s payment is not used up before it goes live')
 
   const confirming = await w.service.confirmMove('alice', started._id, { invite: false })
   assert.ok(['confirming', 'moved'].includes(confirming.state))
   const moved = await w.until(started._id, ['moved', 'failed'])
   assert.equal(moved.state, 'moved', JSON.stringify(moved.failure))
   assert.equal(moved.cloudUrl, w.cloud.origin + '/')
+  assert.equal(w.spent.length, 1, 'live: the move\'s payment is used up, so the next team here pays for its own people')
   const team = w.cloud.db.organizations.docs().find((org) => !org.hidden)
   assert.equal(team.name, 'Acme')
   assert.equal((await w.cloud.db.users.findOne({ _id: w.cloud.account._id })).orgId, team._id, 'the Cloud account owns the moved team')

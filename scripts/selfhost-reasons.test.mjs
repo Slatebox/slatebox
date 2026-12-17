@@ -155,25 +155,29 @@ test('the header says Do more, and On Slatebox Cloud after a move (which opens t
 test('two paths: one offer (what it includes, what is already free), then what Cloud adds', () => {
   assert.deepEqual(LEAD_REASONS.map((r) => r.id), ['audit', 'meetings', 'workforce'])
   assert.deepEqual(LEAD_REASONS.map((r) => r.title), ['Audit-ready architecture, on autopilot', 'Every meeting becomes a living plan', 'Your own agent workforce'])
-  assert.deepEqual(INCLUDED.map((r) => r.id), ['audit', 'meetings', 'workforce', 'allowance'], 'the lead reasons, then the shared allowance')
+  // What the payment adds, and only that: the lead reasons are free here (liveAccess 'self-host'), so
+  // they are listed as already free, never as what the upgrade buys.
+  assert.deepEqual(INCLUDED.map((r) => r.id), ['allowance', 'connectapps'], 'only what the license turns on')
+  for (const r of LEAD_REASONS) assert.ok(!INCLUDED.includes(r), `${r.id}: free here, not sold`)
+  for (const r of INCLUDED) assert.doesNotMatch(`${r.title} ${r.proof}`, /\b(call|calls|speech|Live)\b/, `${r.id}: no call or speech allowance is claimed (Cloud listening has no socket)`)
   assert.equal(ALLOWANCE.see.to, '/admin/cloud-connect')
   assert.deepEqual(MORE_HERE.map((r) => r.id), ['sso', 'agents', 'github', 'integrations'], 'single sign-on, SCIM and the activity log stay free here')
   assert.ok(CLOUD_ADDS.length >= 3)
   assert.equal(new Set(REASON_IDS).size, REASON_IDS.length, 'ids are unique (a hint focuses one)')
-  for (const r of [...INCLUDED, ...MORE_HERE, ...CLOUD_ADDS]) {
+  for (const r of [...INCLUDED, ...LEAD_REASONS, ...MORE_HERE, ...CLOUD_ADDS]) {
     assert.ok(r.icon && r.title && r.proof, r.id)
     assert.ok(r.title.length <= 48, `${r.id}: a one-line headline`)
     assert.ok(r.proof.length <= 180, `${r.id}: a two-line proof`)
     assert.ok(Object.isFrozen(r), r.id)
   }
   // Path 1 is what this server can switch on today, so each reason keeps how it works (shown after the upgrade).
-  for (const r of [...INCLUDED, ...MORE_HERE]) {
+  for (const r of [...INCLUDED, ...LEAD_REASONS, ...MORE_HERE]) {
     assert.ok(r.see?.label && (r.see.href || r.see.to), `${r.id}: has a how-it-works link`)
     if (r.see.to) assert.match(r.see.to, /^\/(admin|integrations)/, r.id)
     if (r.see.href) assert.match(r.see.href, /^https:\/\/(docs\.)?slatebox\.com\//, r.id)
   }
   // Path 2 adds only what this server lacks: nothing in it repeats a path 1 card.
-  const here = new Set([...INCLUDED, ...MORE_HERE].map((r) => r.title))
+  const here = new Set([...INCLUDED, ...LEAD_REASONS, ...MORE_HERE].map((r) => r.title))
   for (const r of CLOUD_ADDS) assert.ok(!here.has(r.title), r.id)
   assert.match(PATH_CLOUD.lead, /Everything above, plus/)
   assert.equal(PATH_HERE.action, 'Upgrade this server')
@@ -242,11 +246,15 @@ test('rendered: one offer with one button, compact lists and no per-card links; 
   const html = render({ onUpgrade() {} })
   const words = text(html)
   assert.ok(html.indexOf('data-testid="path-here"') < html.indexOf('data-testid="path-cloud"'), 'path 1 first')
-  // What the upgrade includes, in the owner's order, then the allowance; what is already free, as chips.
-  const order = INCLUDED.map((r) => html.indexOf(`data-testid="reason-${r.id}"`))
+  // What the upgrade adds, then what is already free: the owner's three lead reasons first, then chips.
+  const order = [...INCLUDED, ...LEAD_REASONS].map((r) => html.indexOf(`data-testid="reason-${r.id}"`))
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'the owner\'s order')
   assert.ok(order.every((at) => at > 0))
   assert.equal(count(html, /data-size="row"/g), INCLUDED.length)
+  assert.equal(count(html, /data-size="lead"/g), LEAD_REASONS.length)
+  const free = html.indexOf('Already free here')
+  assert.ok(LEAD_REASONS.every((r) => html.indexOf(`data-testid="reason-${r.id}"`) > free), 'the lead reasons sit under Already free here')
+  assert.ok(INCLUDED.every((r) => html.indexOf(`data-testid="reason-${r.id}"`) < free), 'only what the upgrade adds sits under Included')
   assert.equal(count(html, /data-size="chip"/g), MORE_HERE.length, 'everything free here, no Show all')
   assert.equal(count(html, /data-size="small"/g), CLOUD_ADDS.length)
   assert.ok(!html.includes('reasons-show-all'))
@@ -276,7 +284,7 @@ test('rendered: the payment opens in place of the button; once upgraded, How eac
   assert.match(done, /data-testid="here-upgraded"/)
   assert.match(done, /data-upgraded="true"/)
   assert.ok(!done.includes('data-testid="upgrade-server"'))
-  assert.equal(count(done, /data-testid="reason-see"/g), [...INCLUDED, ...MORE_HERE].filter((r) => r.see).length)
+  assert.equal(count(done, /data-testid="reason-see"/g), [...INCLUDED, ...LEAD_REASONS, ...MORE_HERE].filter((r) => r.see).length)
   assert.match(done, /href="\/admin#live"/)
   assert.match(done, /href="https:\/\/slatebox\.com\/recipes\/architecture-diagram-from-code\/" target="_blank"/)
   assert.match(text(done), /How each one works/)
@@ -287,7 +295,7 @@ test('rendered: the payment opens in place of the button; once upgraded, How eac
 
 test('rendered: a hint\'s focus marks its line or chip', () => {
   const meetings = render({ focus: 'meetings' })
-  assert.match(meetings, /data-testid="reason-meetings" data-size="row" data-focused="true"/)
+  assert.match(meetings, /data-testid="reason-meetings" data-size="lead" data-focused="true"/)
   assert.equal(count(meetings, /data-focused="true"/g), 1)
   assert.match(text(meetings), /On a Slatebox Cloud plan, Live needs no speech or model keys\./)
   const last = MORE_HERE.at(-1).id

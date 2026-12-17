@@ -190,7 +190,7 @@ export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice
           const team = await teamFor(caller.userId)
           if (!team?.orgId || !team.isAdmin) throw new HubError(403, 'team_admin_required', 'Only a team owner or admin on Slatebox Cloud can pair a server.')
           if (!team.ownerConfirmed) throw new HubError(403, 'email_unconfirmed', 'The team owner\'s email on Slatebox Cloud must be confirmed first.')
-          if (!h.orgAllowed(team.orgId)) throw new HubError(403, 'service_off', 'Slatebox Cloud Connect is not open to this team yet.')
+          if (!(h.pairAllowed ? h.pairAllowed(team.orgId) : h.orgAllowed(team.orgId))) throw new HubError(403, 'service_off', 'Slatebox Cloud Connect is not open to this team yet.')
           const body = parse(await readRaw(req, 8 * 1024))
           // Only the server the admin approved: the signing key and the address /device showed them.
           const bound = caller.binding

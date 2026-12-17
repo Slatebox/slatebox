@@ -153,6 +153,11 @@ export function createUpgradeService({ connection, isServerAdmin, countSeats, mo
     return Boolean((await store.get())?.move?.paidAt)
   }
 
+  /** A move went live: its payment is used up, so the next move (another team here) pays for its own people. */
+  async function moveSpent() {
+    await store.set({ move: null })
+  }
+
   /** The current license from Cloud (a renewal, a seat change): kept when it checks out. */
   async function refresh() {
     const linked = await connection().catch(() => null)
@@ -176,5 +181,5 @@ export function createUpgradeService({ connection, isServerAdmin, countSeats, mo
     return { changed: true, from: current.seats, to: seats }
   }
 
-  return { status, prices, checkout, confirm, movePaid, refresh, syncSeats, plan, activate }
+  return { status, prices, checkout, confirm, movePaid, moveSpent, refresh, syncSeats, plan, activate }
 }

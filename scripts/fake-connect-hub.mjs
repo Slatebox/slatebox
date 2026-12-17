@@ -99,6 +99,8 @@ export function mountFakeConnectHub({ app, origin, device, tokens, apiTokens, ac
     policy: async () => ({ cloudMicrosPerDay: state.cloudMicrosPerDay ?? Infinity, marginPercent: 10 }),
     teamDailyMicros: async () => state.teamDailyMicros ?? null,
     teamName: async () => TEAM.name,
+    // as enterprise/server/connect-hub/meteor.js: a team may pair to buy the upgrade while it is on sale
+    pairOpen: () => Boolean(state.upgrade?.onSale()),
     async vendorApp(vendorId, resource) {
       if (VENDOR_RESOURCES[vendorId] !== resource) throw new HubError(400, 'vendor_not_eligible', 'That address is not the vendor\'s.')
       return { server, client: { clientId: 'slatebox-app', clientSecret: 'slatebox-app-secret' }, scopes: ['crm.read'] }

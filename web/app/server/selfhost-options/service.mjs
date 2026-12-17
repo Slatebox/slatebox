@@ -80,6 +80,8 @@ export function memoryFlows() {
  * @param {(userId: string) => Promise<boolean>} [deps.paid]  whether the team's seats on Cloud are paid
  *   (upgrade.mjs movePaid, owner 2026-12-16: payment first, then the move). A new move is refused
  *   until it says yes, so a payment that failed or was canceled moves nothing.
+ * @param {() => Promise<void>} [deps.spent]  told once a move went live: its payment is used up, so the
+ *   next move (another team on this server) pays for its own people (upgrade.mjs moveSpent).
  */
 export function createMoveService({
   cloud,
@@ -89,6 +91,7 @@ export function createMoveService({
   exportStream,
   install,
   paid = async () => true,
+  spent = async () => {},
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = Date.now,
   newId = () => randomBytes(12).toString('hex'),
@@ -301,12 +304,14 @@ export function createMoveService({
         ...(record.state === 'confirmed' && { cloudUrl: cloud.origin + '/' }),
         updatedAt: now(),
       })
+      if (record.state === 'confirmed') await spentOnce()
       return
     }
     // Uploaded earlier (a resume after a new sign-in): Cloud says where it stands.
     const record = await cloud.getMove(token, live.importId)
     if (record.state === 'confirmed') {
       await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', updatedAt: now() })
+      await spentOnce()
       return
     }
     if (record.state === 'discarded' || record.state === 'failed') {
@@ -317,6 +322,9 @@ export function createMoveService({
     await flows.set(flow._id, { state: 'review', failure: null, updatedAt: now() })
   }
 
+  // a move that went live used its payment up (a failure here never undoes the move)
+  const spentOnce = () => Promise.resolve().then(() => spent()).catch((error) => log('move payment not cleared', { error: error?.message }))
+
   async function confirmSteps(flow, given) {
     const token = given || secrets.get(flow._id)?.token
     const live = await flows.get(flow._id)
@@ -324,6 +332,7 @@ export function createMoveService({
     const done = await cloud.confirmMove(token, live.importId, live.invite, live.keys.confirm)
     secrets.delete(flow._id)
     await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', invited: done?.invited || null, merged: Boolean(done?.merged), updatedAt: now() })
+    await spentOnce()
   }
 
   async function startMove(userId, { replaceWaiting = false } = {}) {

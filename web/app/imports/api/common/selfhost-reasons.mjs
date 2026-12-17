@@ -3,8 +3,8 @@
 // tests (scripts/selfhost-reasons.test.mjs), without Meteor.
 //
 // Path 1, stay on this server: ONE offer with ONE button (owner, 2026-12-16). What the upgrade
-// includes is a compact list (the three lead reasons and a shared agent and call allowance), with
-// what is already free here beside it; Upgrade this server pays in the sheet for everyone on this
+// adds is a compact list (a shared agent allowance and Slatebox's registered apps, through Slatebox
+// Cloud Connect), with what is already free here beside it (the three lead reasons first); Upgrade this server pays in the sheet for everyone on this
 // server (selfhost-upgrade.mjs, UpgradeCheckout.jsx), and each reason's own setup link shows only
 // after, as "How each one works". Single sign-on, SCIM and the activity log stay free here.
 // Path 2, move to Slatebox Cloud: everything in path 1, plus only what is true on Cloud today and is
@@ -81,9 +81,9 @@ export const PATH_CLOUD = Object.freeze({
   action: 'Move your team',
 })
 
-// The three reasons the owner picked (2026-11-30), first in what the upgrade includes. Each: icon (a
-// name the sheet maps to an icon), title, proof (two short lines), see (how it works: an app path or a
-// slatebox.com page, shown after the upgrade), and cloud (the one thing Slatebox Cloud adds to it).
+// The three reasons the owner picked (2026-11-30), first among what is already free here. Each: icon
+// (a name the sheet maps to an icon), title, proof (two short lines), see (how it works: an app path or
+// a slatebox.com page, shown after the upgrade), and cloud (the one thing Slatebox Cloud adds to it).
 export const LEAD_REASONS = Object.freeze([
   Object.freeze({
     id: 'audit',
@@ -109,18 +109,30 @@ export const LEAD_REASONS = Object.freeze([
   }),
 ])
 
-// The shared allowance the upgrade adds (Slatebox Cloud's agent and calls, pooled per person like
-// Slatebox Business: connect-hub teamPoolFor counts the license's seats).
+// What Upgrade this server adds, and only that (review 2026-12-16): the three lead reasons are free on
+// a self-hosted server today (liveAccess answers 'self-host'; recipes, the GitHub Action and signed-off
+// versions need no license), so they are listed as already free, never as what the payment buys.
+// What the on-prem license does turn on is Slatebox Cloud Connect for this server's team
+// (connect-hub hub.mjs paidOrg): the agent's models with a pooled allowance (teamPoolFor counts the
+// license's seats as members) and Slatebox's registered vendor apps (the broker). Listening for Live
+// through Cloud has no socket yet, so no call or speech allowance is claimed.
 export const ALLOWANCE = Object.freeze({
   id: 'allowance',
   icon: 'key',
-  title: 'A shared agent and call allowance',
-  proof: 'Agent and call time from Slatebox Cloud for the whole team, pooled per person like Slatebox Business.',
+  title: 'A shared agent allowance',
+  proof: 'Agent time from Slatebox Cloud for everyone here, pooled per person like Slatebox Business. No model keys to manage.',
+  see: Object.freeze({ label: 'Set it up', to: '/admin/cloud-connect' }),
+})
+export const CONNECT_APPS = Object.freeze({
+  id: 'connectapps',
+  icon: 'apps',
+  title: 'Apps connected in one click',
+  proof: 'People connect supported services through apps Slatebox registered and reviewed. No apps of your own to register.',
   see: Object.freeze({ label: 'Set it up', to: '/admin/cloud-connect' }),
 })
 
-/** What Upgrade this server includes, in order. */
-export const INCLUDED = Object.freeze([...LEAD_REASONS, ALLOWANCE])
+/** What Upgrade this server includes (what it adds to this server), in order. */
+export const INCLUDED = Object.freeze([ALLOWANCE, CONNECT_APPS])
 
 // Every other reason that is true on this server today, free, ranked by what a team lead cares about most.
 export const MORE_HERE = Object.freeze([
@@ -230,10 +242,10 @@ export function dismissHint({ userId, reason, storage }) {
 }
 
 /** Every reason the sheet can open on (a hint's focus). */
-export const REASON_IDS = Object.freeze([...INCLUDED, ...MORE_HERE, ...CLOUD_ADDS].map((r) => r.id))
+export const REASON_IDS = Object.freeze([...INCLUDED, ...LEAD_REASONS, ...MORE_HERE, ...CLOUD_ADDS].map((r) => r.id))
 
 /** Every string a person reads in the sheet and its hints (for the copy rules in the tests). */
 export function shownWords() {
-  const cards = [...INCLUDED, ...MORE_HERE, ...CLOUD_ADDS].flatMap((r) => [r.title, r.proof, r.see?.label, r.cloud].filter(Boolean))
+  const cards = [...INCLUDED, ...LEAD_REASONS, ...MORE_HERE, ...CLOUD_ADDS].flatMap((r) => [r.title, r.proof, r.see?.label, r.cloud].filter(Boolean))
   return [DO_MORE_LABEL, DO_MORE_ARIA, SHEET_TITLE, SHEET_LEAD, SITE_LABEL, PATH_HERE.title, PATH_HERE.lead, PATH_HERE.action, PATH_CLOUD.title, PATH_CLOUD.lead, PATH_CLOUD.action, FREE_HEADING, INCLUDED_HEADING, UPGRADED, HOW_IT_WORKS, ALREADY_FREE, ...cards, ...Object.values(HINTS).flatMap((h) => [h.text, h.action])]
 }

@@ -146,6 +146,10 @@ test('payment first: no move starts until Cloud says it is paid; a declined or c
   const flow = await moves.startMove('alice')
   assert.equal(flow.state, 'signing_in')
   assert.deepEqual(started, ['sign-in'])
+  // once that move went live its payment is used up: another team on this server pays for its own people
+  await w.service.moveSpent()
+  assert.equal(await w.service.movePaid(), false)
+  assert.equal((await w.service.status('alice')).movePaid, false)
 })
 
 test('a Cloud team that already has Business needs no payment: the move may start', async () => {
