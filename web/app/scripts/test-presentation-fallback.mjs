@@ -349,9 +349,10 @@ assert.deepEqual([...withWorkshop.viewpoints[0].nodeIds].sort(), everyNote)
 assert.deepEqual([...withWorkshop.viewpoints.at(-1).nodeIds].sort(), everyNote)
 assert.deepEqual(withWorkshop.viewpoints.map((viewpoint) => viewpoint.narrative).slice(1, 5),
   ['Market square', 'At the quay', 'Under the bridge', 'High note'])
-// A lane that is not drawn (yet) is not presented; nor is a card that is not drawn.
+// A lane that is not drawn (yet) is not presented; nor is a card that is not drawn. Two drawn notes get the
+// two-note local sequence (4c810f3c0, 2026-12-17): the overview, a stop each, the overview.
 const partly = buildFallbackPresentation({ nodes: [at('lane-quay', 0, 0), at('other', 0, 100)] }, 'Walk', { scenes })
-assert.deepEqual(partly.viewpoints.map((viewpoint) => viewpoint.nodeIds), [['lane-quay', 'other']])
+assert.deepEqual(partly.viewpoints.map((viewpoint) => viewpoint.nodeIds), [['lane-quay', 'other'], ['lane-quay'], ['other'], ['lane-quay', 'other']])
 
 // A saved deck plays over the slate as it is now: the bell has moved to the quay since it was saved,
 // a note it framed has been deleted, and the bridge lane is not in it.
