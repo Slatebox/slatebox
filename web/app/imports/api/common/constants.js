@@ -652,6 +652,8 @@ const CONSTANTS = {
       recreateMessagesForComment: 'messages.recreateMessagesForComment',
       // The bell's "Mark all as read": every unread notification of the caller's, in one write
       markAllRead: 'messages.markAllRead',
+      // A server administrator sends one person a priority message: a dialog they see once (priority-messages.mjs)
+      sendPriority: 'messages.sendPriority',
     },
     daily: {
       join: 'daily.join',

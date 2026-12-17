@@ -2,10 +2,14 @@
 /* eslint-disable no-restricted-syntax */
 // methods
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Comments, Messages, Slates } from '../../imports/api/common/models'
+import { Audit, Comments, Messages, Slates } from '../../imports/api/common/models'
+import { priorityMessageOf } from '../../imports/api/common/priority-messages.mjs'
 import { withMembers } from '../teams/memberships.mjs'
+import { isInstanceAdmin } from '../permissions'
 
 const method = {}
 
@@ -60,5 +64,31 @@ method[CONSTANTS.methods.messages.markAllRead] = async function markAllRead() {
   )
   return { marked: marked || 0 }
 }
+
+// A server administrator sends one person (to: their account id or email address) a priority message: a dialog with
+// a title, words and, optionally, a page of the app to open, shown to them once (MessageListener.jsx) and kept in
+// their bell. → { messageId }
+method[CONSTANTS.methods.messages.sendPriority] = async function sendPriority(opts) {
+  check(opts, Match.ObjectIncluding({ to: String, title: String, text: String, url: Match.Maybe(String) }))
+  if (!this.userId || !(await isInstanceAdmin(this.userId))) throw new Meteor.Error(403, 'Only a server administrator can send a priority message.')
+  const to = opts.to.trim()
+  const recipient = to.includes('@')
+    ? await Accounts.findUserByEmail(to, { fields: { _id: 1 } })
+    : await Meteor.users.findOneAsync({ _id: to }, { fields: { _id: 1 } })
+  if (!recipient) throw new Meteor.Error('not-found', 'No account has that id or email address.')
+  let doc
+  try {
+    doc = priorityMessageOf(opts, recipient._id, Date.now(), {
+      system: CONSTANTS.messageTypes.system, link: CONSTANTS.messageActionTypes.link, by: this.userId,
+    })
+  } catch (error) {
+    throw new Meteor.Error('invalid', error.message)
+  }
+  const messageId = await Messages.insertAsync(doc)
+  await Audit.insertAsync({ type: 'priority-message', userId: this.userId, to: recipient._id, messageId, title: doc.title, created: Date.now() })
+  return { messageId }
+}
+
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.messages.sendPriority, userId: (userId) => Boolean(userId) }, 30, 60000)
 
 Meteor.methods(method)
