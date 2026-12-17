@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.61.0] - 2026-12-17
+
+### Highlights
+
 - **The first note lands after Join to edit.** When you join a shared slate to edit it, the + button now appears where
   it stays, with Ask Slatebox already beside the slate, so it no longer slides out from under your pointer and the first
   note you add lands.
@@ -30,6 +34,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Self-hosted installs say why they stopped.** When an install or an update stops, the `slatebox` installer says what
   to do next and links the matching help entry. The anonymous failure count it sends now names the reason from a fixed
   list, and the Installs admin page counts failures by reason.
+
+### Fixed
+
+- **slatebox:** install the signed 2.60.0 image ([b4ed521e](https://github.com/Slatebox/slatebox/commit/b4ed521e0e693ff6cd21de11ad6617724a8fcc99))
+- **join:** the + dock shows where it stays after Join to edit, so the first note always lands ([58a465ee](https://github.com/Slatebox/slatebox/commit/58a465ee6932eb9b8b32ddaceead387ac2952e4a))
+- **slatebox:** say why an install stopped, what to do next, and retry a dropped image download ([9aacf5a9](https://github.com/Slatebox/slatebox/commit/9aacf5a940fee08ba9c28daee1933c3e7f11b1a6))
+- **growth:** GuestSaveNudge's card imports sat inside the guest-save import list (a syntax error the node suites never parsed) ([0c883635](https://github.com/Slatebox/slatebox/commit/0c88363508f7daec7325e2df2eccebc6d960580d))
+- **growth:** a compact save card on phones (one line, Google, More ways, X) ([16d9073a](https://github.com/Slatebox/slatebox/commit/16d9073adfd3dcd406d0b44ebf76051e27309e7c))
+- **cards:** the phone save card, dialogs, library, start and connect cards on the shared card scale ([3b64697c](https://github.com/Slatebox/slatebox/commit/3b64697cddf3db77433eff7c04d229fa25f586ab))
+- **public-slate:** the bar clears the corner row at every width; the cookie notice takes its turn at the foot ([b314a999](https://github.com/Slatebox/slatebox/commit/b314a999601a9617db73db4a9f20cfc50d43215a))
+- **public-slate:** the cookie notice goes first, a compact bar on phones, every dialog's main action last ([d2fb7fe8](https://github.com/Slatebox/slatebox/commit/d2fb7fe8546728e32002d582f972e9ed2da5a5ee))
 
 ## [2.60.0] - 2026-12-17
 
@@ -4626,7 +4641,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.60.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.61.0...HEAD
+[2.61.0]: https://github.com/Slatebox/slatebox/compare/v2.60.0...v2.61.0
 [2.60.0]: https://github.com/Slatebox/slatebox/compare/v2.59.3...v2.60.0
 [2.59.3]: https://github.com/Slatebox/slatebox/compare/v2.59.2...v2.59.3
 [2.59.2]: https://github.com/Slatebox/slatebox/compare/v2.59.1...v2.59.2
