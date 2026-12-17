@@ -70,6 +70,7 @@ const MUTATIONS = [
   ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change Slatebox staff metering.')", ''],
   ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(adminId)) throw new Meteor.Error('denied', 'Only an administrator can change free use.')", ''],
   ['meteor-admin-guards', 'server/metering/meteor.js', "if (!await isUberMensch(userId)) throw new Meteor.Error('denied', 'Only an administrator can change the free budget.')", ''],
+  ['meteor-admin-guards', 'server/methods/messages.js', 'if (!this.userId || !(await isInstanceAdmin(this.userId))) throw', 'if (false) throw'],
   ['meteor-admin-guards', 'server/growth/meteor.js', "if (!(await isInstanceAdmin(this.userId))) throw new Meteor.Error('denied',", 'if (false) throw new Meteor.Error(\'denied\','],
   ['meteor-admin-guards', 'server/upload-removal.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
   ['meteor-admin-guards', 'server/installs/meteor.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],

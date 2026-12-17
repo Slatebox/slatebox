@@ -61,6 +61,7 @@ const ADMIN_METHODS = {
   'admin.unlinked.list': { args: [], expect: 'denied' },
   'admin.unlinked.cancel': { args: [{ id: 'pro:sub_abc123' }], expect: 'denied' },
   'admin.unlinked.resolve': { args: [{ id: 'pro:sub_abc123' }], expect: 'denied' },
+  'messages.sendPriority': { args: [{ to: VICTIM, title: 'Heads up', text: 'A priority message' }], expect: 403 },
   'meter.adminSummary': { args: [], expect: 'denied' },
   'meter.agentAllowanceAdmin': { args: [], expect: 'denied' },
   'meter.setAgentAllowance': { args: [{}], expect: 'denied' },
@@ -135,6 +136,23 @@ for (const [name, { args, expect }] of Object.entries(ADMIN_METHODS)) {
     if (expect !== 'nothing') assert.notEqual(codeOf(adminError), expect, `${name} refused the administrator too: ${adminError?.message}`)
   })
 }
+
+test('messages.sendPriority: an administrator sends one person a priority message, checked and audited', async () => {
+  const { messageId } = await call('messages.sendPriority', ADMIN, { to: VICTIM, title: ' Maintenance ', text: 'Back at 1 pm.', url: '/slates' })
+  const row = await db.messages.findOne({ _id: messageId })
+  assert.deepEqual({ ...row, _id: undefined, timestamp: undefined }, {
+    _id: undefined, timestamp: undefined, userId: VICTIM, title: 'Maintenance', text: 'Back at 1 pm.', read: false, priority: 10, type: 'system',
+    action: { type: 'link', url: '/slates' }, sentBy: ADMIN,
+  })
+  assert.ok(await db.audit.findOne({ type: 'priority-message', userId: ADMIN, to: VICTIM, messageId }))
+  // (by email: Accounts.findUserByEmail, which these stubs cannot match inside an array; priority-messages.spec.mjs sends by email)
+  // no such person, no title, an outside link: refused, nothing written
+  const before = meteor.snapshot()
+  await assert.rejects(call('messages.sendPriority', ADMIN, { to: 'nobody@example.com', title: 'Hi', text: 'Hello' }), { error: 'not-found' })
+  await assert.rejects(call('messages.sendPriority', ADMIN, { to: VICTIM, title: ' ', text: 'Hello' }), { error: 'invalid' })
+  await assert.rejects(call('messages.sendPriority', ADMIN, { to: VICTIM, title: 'Hi', text: 'Hello', url: 'https://evil.example' }), { error: 'invalid' })
+  assert.equal(meteor.snapshot(), before)
+})
 
 test('meter.setFreeStopped, meter.setStaff and rooms.setGuests: an administrator\'s change is written; nobody else\'s', async () => {
   await assert.rejects(call('meter.setFreeStopped', 'member', { userId: VICTIM, stopped: true }), { error: 'denied' })
