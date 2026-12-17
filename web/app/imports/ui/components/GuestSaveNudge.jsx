@@ -26,6 +26,8 @@ import { AFTER_SAVE_WORDS, afterGuestSave } from '../common/guestRegistration.mj
 import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
 import {
+import { cardSurface } from './cards/BalancedCard'
+import { CARD } from '../../api/common/card-tokens.mjs'
   AGENT_KEPT_EVENT, COPIED_ASK_MS, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_SESSION_KEY, ONE_CLICK_COPY,
   SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
   LEAVE_FRESH_MS, createLeaveWatch, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
@@ -504,8 +506,9 @@ export default function GuestSaveNudge() {
     data-guest-save-reason={card.reason} data-guest-save-one-click={oneClick ? '' : undefined} data-guest-save-armed={armed ? '' : undefined}
     onPointerEnter={touch} onFocus={touch} onKeyDown={(event) => { if (event.key === 'Escape') fold() }}
     sx={{
-      width: phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2,
-      borderLeft: 4, borderColor: 'primary.main',
+      // the card scale's surface and padding (card-tokens.mjs): one border, the same padding on every side
+      ...cardSurface, p: `${CARD.pad}px`,
+      width: phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 32px))',
       // no press lands until it is armed (SAVE_CARD_ARM_MS): a click aimed at the canvas as it slid in
       pointerEvents: armed ? 'auto' : 'none',
       animation: 'sbSaveNudgeIn .22s ease-out',

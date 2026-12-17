@@ -14,6 +14,7 @@ import { SIDE_STEPS, STEPS, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, VIEWER_STEP_LA
 import { GROWTH_CARDS, DOCK_ORDER, visibleCards } from '../web/app/imports/api/common/corner-dock.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
 import { viewerCopyReadout } from '../web/app/server/growth/viewer-readout.mjs'
+import { CARD } from '../web/app/imports/api/common/card-tokens.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const T0 = Date.parse('2026-12-13T12:00:00Z')
@@ -347,7 +348,9 @@ test('390px: in the corner dock as the one growth card on a phone, full width le
   assert.match(card, /width: embedded \? 300 : phone \? 'calc\(100vw - 32px\)' : 320, maxWidth: 'min\(100%, calc\(100vw - 16px\)\)'/)
   assert.ok(390 - 32 <= 390 - 16 && 320 + 16 <= 390, 'the wide card fits a 390px window too')
   assert.match(card, /const big = \{ textTransform: 'none', fontWeight: 600, minHeight: 44/)
-  assert.match(card, /width: 36, height: 36/, 'the close button is a real target')
+  // a BalancedCard (card-tokens.mjs): its close button a real target, inline on the title's first line
+  assert.match(card, /<BalancedCard ref=\{card\} kind="viewer-copy"/)
+  assert.ok(CARD.close >= 36, 'the close button is a real target')
   // the buttons stack (a grid), so neither label is cut at 390
   assert.match(card, /<Box sx=\{\{ display: 'grid', gap: 1/)
   // no press lands as it slides in; never printed

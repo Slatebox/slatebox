@@ -59,6 +59,19 @@ const roomFor = (n, fixed = false) => noteRoom({
   icon: Boolean(n.icon), linked: linkedNote(n), role: n.role, shape: shapeOf(n.shape), aspect: Number(n.icon?.aspect) || 1,
 })
 // The line types an edge may ask for (the engine's connector keys); the architecture views draw orthogonal lines.
+// A view that asks for it (graph.sameSizePerRole, How it ships) draws every box of one role and shape at one size: the
+// largest its words need (owner 2026-12-17: "consistent node sizes per role"; a row of triggers was ovals of four sizes).
+export function sameSizePerRole(graph, nodes) {
+  if (!graph?.sameSizePerRole || graph.layout !== 'c4') return nodes
+  const most = new Map()
+  const groupOf = (n) => `${n.role || ''}|${JSON.stringify(shapeOf(n.shape))}`
+  for (const n of nodes) {
+    if (!n.size) continue
+    const was = most.get(groupOf(n)) || { width: 0, height: 0 }
+    most.set(groupOf(n), { width: Math.max(was.width, n.size.width), height: Math.max(was.height, n.size.height) })
+  }
+  return nodes.map((n) => (n.size && most.has(groupOf(n)) ? { ...n, size: { ...most.get(groupOf(n)) }, minSize: { ...most.get(groupOf(n)) } } : n))
+}
 const LINE_TYPES = new Set(['bezier', 'orthogonal', 'straight', 'curved'])
 
 export const OPS_PER_PLAN = 50
@@ -638,7 +651,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // Places for new notes (below), and so the size a new note will have: a note drawn with an icon is
   // tall enough for the icon above its words.
   const c4 = graph.layout === 'c4'
-  const layout = layoutGraph({ ...graph, nodes: graph.nodes.map((n) => (n.icon || linkedNote(n) || c4 ? { ...n, ...(c4 && { size: roomFor(n, true) }), minSize: roomFor(n, c4) } : n)) })
+  const layout = layoutGraph({ ...graph, nodes: sameSizePerRole(graph, graph.nodes.map((n) => (n.icon || linkedNote(n) || c4 ? { ...n, ...(c4 && { size: roomFor(n, true) }), minSize: roomFor(n, c4) } : n))) })
   // A note gets its icon where the icon fits above its words: a new note has its role's size; one
   // already there keeps its size (an earlier run's smaller note with two lines gets no icon, and its
   // words go back to the middle; an icon a run put over its words goes).
@@ -785,17 +798,33 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // The legend card's top-left corner: where it is (its box on the slate), else beside the diagram at
   // its top left, clear of everything on the slate but the recipe's own notes this run removes.
   let cardAt = null
+  // The diagram's boxes as they will stand: the recipe's frames and graph notes on the slate, and the ones placed this
+  // run with the room a frame takes round them (its title above, its margin round), so the card never sits on a group's
+  // label (owner 2026-12-17, PROD "How it ships": the "Synced from …" card lay over the first workflow's title).
+  const diagramBoxes = () => {
+    const out = []
+    for (const item of items.values()) {
+      if (!(item.graphKey || item.frame) || item.icon) continue
+      const id = idFor(item.key)
+      const box = placed.get(item.key) || moved.get(item.key) || onSlate.get(id)
+      if (!box) continue
+      out.push(item.frame || !frameOf.has(item.graphKey) ? box : frameBox(box))
+    }
+    return out
+  }
   const cardAnchor = () => {
     if (cardAt) return cardAt
     const boxId = idFor('card:box')
     const there = onSlate.get(boxId)
-    if (there && !(relayout && movable(boxId))) return (cardAt = { x: there.x, y: there.y })
     const size = items.get('card:box').card
+    // where it is stays, unless the recipe may move it and the diagram has grown under it (a person's place is theirs)
+    const clashes = (box) => diagramBoxes().some((b) => overlaps(box, b, 0))
+    if (there && !(relayout && movable(boxId)) && !(movable(boxId) && clashes({ x: there.x, y: there.y, width: size.width, height: size.height }))) return (cardAt = { x: there.x, y: there.y })
     const around = want ? { x: want.x + shift.dx, y: want.y + shift.dy, width: want.width, height: want.height } : { x: shift.dx, y: shift.dy, width: 0, height: 0 }
     const spot = { x: Math.round(around.x - CARD.margin - size.width), y: Math.round(around.y), width: size.width, height: size.height }
     const leaving = (o) => o.id && owned.get(o.id)?.owner === 'recipe' && !items.has(owned.get(o.id).key)
     const mineCard = (o) => o.id && String(owned.get(o.id)?.key || '').startsWith('card:')
-    const others = [...obstacles.filter((o) => !leaving(o) && !mineCard(o)), ...[...placed].filter(([k]) => !k.startsWith('card:')).map(([, b]) => b)]
+    const others = [...obstacles.filter((o) => !leaving(o) && !mineCard(o)), ...[...placed].filter(([k]) => !k.startsWith('card:')).map(([, b]) => b), ...diagramBoxes()]
     const free = freeSpot(spot, others)
     return (cardAt = { x: free.x, y: free.y })
   }

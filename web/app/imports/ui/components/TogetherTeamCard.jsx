@@ -11,6 +11,8 @@ import { TOGETHER_COPY, doneWords, personLine } from '../../api/common/together-
 import { useSetAtom } from 'jotai'
 import { useTracker } from 'meteor/react-meteor-data'
 import { registrationDetails } from '../jotai/atoms'
+import { cardSurface } from './cards/BalancedCard'
+import { CARD } from '../../api/common/card-tokens.mjs'
 
 const errorWords = (error) => (typeof error?.reason === 'string' && error.reason) || (typeof error?.message === 'string' && error.message) || 'That did not work. Try again.'
 
@@ -113,5 +115,5 @@ export default function TogetherTeamCard({ shareId, data, focus = 'team', onDism
   </>
   if (!framed) return <Box data-together-card={data.view}>{inner}</Box>
   return <Paper elevation={elevation} role="region" aria-label={title} data-together-card={data.view}
-    sx={{ width: 340, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2 }}>{inner}</Paper>
+    sx={{ ...cardSurface, p: `${CARD.pad}px`, width: 340, maxWidth: 'min(100%, calc(100vw - 32px))' }}>{inner}</Paper>
 }

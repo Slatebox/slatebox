@@ -11,6 +11,7 @@ import { ARCH_BAR_ID as CLIENT_BAR_ID, dropServerArchBar, serverBarHolds, takeSe
 import { plainShellTitle, canvasShellTitle, CANVAS_SHELL_WORDS } from '../web/app/server/first-load/canvas-shell.mjs'
 import { ARCH_BAR_BOTTOM, CORNER_ROW_TOP, viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
 import { recipeInstallPath } from '../web/app/imports/api/common/login-return.mjs'
+import { CARD } from '../web/app/imports/api/common/card-tokens.mjs'
 import { SERVER_PAGES, SERVER_PARTS } from './boot-tbt-budget.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -19,11 +20,11 @@ test('the server paints the bar a visitor who is not signed in sees: the same wo
   const html = archBarShellHtml({ shareId: '4a3f28d306', repo: 'Slatebox/slatebox' })
   const words = viewerBarWords({ repo: 'Slatebox/slatebox', signedOut: true })
   assert.equal(ARCH_BAR_ID, CLIENT_BAR_ID)
-  assert.match(html, new RegExp(`<div id="${ARCH_BAR_ID}" role="region" aria-label="About this architecture" data-arch-viewer-bar="" data-share="4a3f28d306" hidden>`))
+  assert.match(html, new RegExp(`<div id="${ARCH_BAR_ID}" role="region" aria-label="About this architecture" data-arch-viewer-bar="" data-sb-card="arch-bar" data-sb-card-variant="bar" data-share="4a3f28d306" hidden>`))
   assert.ok(html.includes(`<p>${words.lead}</p>`), 'the lead')
   assert.ok(html.includes(`<a href="${recipeInstallPath(ARCH_BAR_RECIPE)}" data-arch-make="">${words.make}</a>`), 'make one')
   assert.ok(html.includes(`<a href="/signup" data-arch-try="">${words.try}</a>`), 'try')
-  assert.match(html, /<button type="button" aria-label="Close" data-arch-close="">/)
+  assert.match(html, /<button type="button" aria-label="Close" data-arch-close="" data-sb-card-close="">/)
   // never a team's name nor a join offer (the server does not know who is reading)
   assert.doesNotMatch(html, /join/i)
   // the repository is escaped; no slate id, no bar
@@ -36,14 +37,20 @@ test('the server\'s bar sits where the app draws it, in the app\'s sizes (Archit
   const html = archBarShellHtml({ shareId: 'a1', repo: 'a/b' })
   const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
   const theme = read('web/app/imports/ui/common/muiThemes.js')
-  assert.match(bar, /position: 'fixed', left: '50%', transform: 'translateX\(-50%\)', bottom: ARCH_BAR_BOTTOM, zIndex: 5,/)
-  assert.match(bar, /maxWidth: 'calc\(100vw - 24px\)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1,/)
-  assert.match(bar, /px: 1\.5, py: 0\.75, borderRadius: 3,/)
+  const card = read('web/app/imports/ui/components/cards/BalancedCard.jsx')
+  // the app's bar is the BalancedCard bar (card-tokens.mjs): one row, the X inline, never wrapped onto its own line
+  assert.match(bar, /<BalancedCard variant="bar" kind="arch-bar"/)
+  assert.match(bar, /sx=\{\{ position: 'fixed', left: '50%', transform: 'translateX\(-50%\)', bottom: ARCH_BAR_BOTTOM, zIndex: 5, width: 'max-content' \}\}/)
+  assert.match(card, /display: 'flex', alignItems: 'flex-start', gap: `\$\{CARD\.gap\}px`, px: `\$\{CARD\.barPadX\}px`, py: `\$\{CARD\.barPadY\}px`, maxWidth: `min\(\$\{CARD\.barMaxWidth\}px, calc\(100vw - 24px\)\)`/)
+  assert.match(card, /flex: '1 1 auto', minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: `\$\{CARD\.gap\}px`, rowGap: '6px', minHeight: CARD\.barLine/)
+  assert.match(card, /borderRadius: `\$\{CARD\.radius\}px`/)
   assert.match(bar, /<Typography variant="body2" sx=\{\{ fontWeight: 600 \}\}>\{words\.lead\}<\/Typography>/)
-  assert.match(theme, /shape: \{ borderRadius: 10 \}/)
   assert.match(theme, /fontSize: 14,/)
-  assert.match(html, new RegExp(`#sb-arch-bar\\{position:fixed;left:50%;transform:translateX\\(-50%\\);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;max-width:calc\\(100vw - 24px\\);`))
-  assert.match(html, /display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 12px;border-radius:30px;/)
+  assert.match(html, new RegExp(`#sb-arch-bar\\{position:fixed;left:50%;transform:translateX\\(-50%\\);bottom:${ARCH_BAR_BOTTOM}px;z-index:5;width:max-content;max-width:min\\(${CARD.barMaxWidth}px,calc\\(100vw - 24px\\)\\);`))
+  assert.match(html, new RegExp(`display:flex;align-items:flex-start;gap:${CARD.gap}px;padding:${CARD.barPadY}px ${CARD.barPadX}px;border-radius:${CARD.radius}px;`))
+  assert.match(html, new RegExp(`#sb-arch-bar>div\\{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:${CARD.gap}px;row-gap:6px;min-height:${CARD.barLine}px\\}`))
+  // the words and links in the row, the close button beside it (never inside the wrapping row)
+  assert.match(html, /<div data-sb-card-row=""><p>[^<]*<\/p><a [^>]*data-arch-make=""[^>]*>[^<]*<\/a><a [^>]*data-arch-try=""[^>]*>[^<]*<\/a><\/div><button type="button" aria-label="Close" data-arch-close="" data-sb-card-close="">/)
   // one place at every width: no wider window's own
   assert.doesNotMatch(html, /@media \(min-width:600px\)\{#sb-arch-bar\{bottom/)
   // body2: 14 px, line-height 1.43, semibold; in Manrope (the shell's own face of it)
@@ -164,7 +171,7 @@ test('wiring: the slate\'s page carries the bar; the app keeps it and draws none
   assert.match(startup, /async function architectureViewOf\(shareId\) \{[\s\S]*?projectAccess\.slatePublicView\(slate\)[\s\S]*?return found \? \{ repo: found\.repo, indexable: Boolean\(found\.indexable\), name: slate\.options\?\.name \?\? '' \} : null/)
   const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
   assert.match(bar, /const \[server, setServer\] = useState\(\(\) => takeServerArchBar\(shareId\)\)/)
-  assert.match(bar, /if \(serverHolds \|\| !view \|\| closed \|\| view\.member\) return null/)
+  assert.match(bar, /if \(serverHolds \|\| !view \|\| closed \|\| view\.member \|\| !turn\) return null/)
   assert.match(bar, /const serverHolds = Boolean\(server\) && serverBarHolds\(accountKnown \? view : undefined, \{ signedOut \}\)/)
   assert.match(bar, /const \[view, setView\] = useState\(undefined\)/)
   const main = read('web/app/client/main.jsx')

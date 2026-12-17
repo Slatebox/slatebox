@@ -23,7 +23,7 @@ import { requireCloudLicense } from '../cloud-lock-meteor'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthPay, growthStep } from '../growth/meteor'
 import { adoptGuestLearning } from '../learn/adopt-guest'
-import { businessCovers, nudgeArms, nudgeDue } from '../pro-nudge.mjs'
+import { businessCovers, checkoutTried, nudgeArms, nudgeDue } from '../pro-nudge.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, proMergeLink as proMergeLinkEmail } from '../email/templates.mjs'
 
@@ -454,9 +454,11 @@ Meteor.methods({
     return { url: session.url }
   },
 
-  // The Get Pro pane was closed without paying: the note may follow in a later session (pro-nudge.mjs). A member only.
-  async [CONSTANTS.methods.pro.sheetClosed]() {
-    if (!this.userId || !(await nudgeHere())) return false
+  // The Get Pro pane was closed without paying, at closeStage `stage`: a cancelled or refused checkout arms the note, which
+  // the same tab asks for right away (pro-nudge.mjs). A member only. → whether it is armed.
+  async [CONSTANTS.methods.pro.sheetClosed](options = {}) {
+    const stage = options && typeof options === 'object' ? options.stage : null
+    if (!this.userId || !checkoutTried(stage) || !(await nudgeHere())) return false
     const users = Meteor.users.rawCollection()
     const user = await users.findOne({ _id: this.userId }, NUDGE_FIELDS)
     if (!nudgeArms(user)) return false

@@ -138,12 +138,14 @@ person was doing (`draft`, `call`, `image`, …), or `other`. No card data, no e
 counted row. The card field reports only that it is no longer empty. The webhook counts a step only from the delivery
 that first records the event in `stripeEvents`, so a retried or concurrent delivery is never counted twice.
 
-### The note after a closed Get Pro sheet
+### The note after a cancelled checkout
 
-A signed-in person who closes Get Pro without paying may see one small note in a later session. It says what Pro adds,
-"Your card wasn't charged.", and offers **Get Pro** and **Not now**. **Not now** turns the note off for good. The note
-shows once per closed sheet, at most once in 7 days, and never sooner than 31 minutes after the close (by then the
-closed sheet's Checkout session has run out). The lead says what the pricing page says: Pro credits each month for your
+A signed-in person whose Pro checkout was cancelled or refused (they typed a card, or a payment was refused, and then
+closed Get Pro) sees one small note right after, in the same tab. It says "Your card wasn't charged.", what Pro adds, and
+offers **Get Pro** and **Not now**. **Not now** turns the note off for good. A sheet closed before a card was typed
+never shows it, and neither does a later page load: the server only answers within 2 minutes of the close. It shows at
+most once in 7 days. It takes the bottom of the screen first: while it shows, other bottom popups wait
+(`imports/api/common/bottom-popups.mjs`). The lead says what the pricing page says: Pro credits each month for your
 agent drafts and calls, $5 a month or $50 a year, plus tax where applicable. It never shows to guests, to Pro, to members whose team's
 Business covers them (an active or past-due Business membership), where Pro is not sold (self-host), on a call, over a presentation or over the sheet. It is never
 sent by email. The rules are in `web/app/server/pro-nudge.mjs`. They read `users.proNudge`, which is never published.

@@ -230,7 +230,9 @@ test('on a phone at most one growth card shows (guest save, then together, then 
   assert.deepEqual(visibleCards({ phone: false, cards: all }), all)
   assert.deepEqual(visibleCards({ phone: true }), [])
   const dock = readFileSync(new URL('../web/app/imports/ui/components/CanvasCornerDock.jsx', import.meta.url), 'utf8')
-  assert.match(dock, /const waiting = Boolean\(growth\) && !visibleCards\(\{ phone, cards: up \}\)\.includes\(growth\)/)
+  assert.match(dock, /const queued = Boolean\(growth\) && !visibleCards\(\{ phone, cards: up \}\)\.includes\(growth\)/)
+  // and the foot of the screen's turn (bottom-popups.mjs): a Pro offer first
+  assert.match(dock, /const turn = useBottomTurn\('saveCard', Boolean\(growth\) && !queued\)\n\s*const waiting = queued \|\| \(Boolean\(growth\) && !turn\)/)
   for (const [file, kind] of [['GuestSaveNudge.jsx', 'guestSave'], ['TeammateNudge.jsx', 'teammate'], ['TogetherCardDock.jsx', 'together'], ['OwnSlateCard.jsx', 'ownSlate']]) {
     const source = readFileSync(new URL(`../web/app/imports/ui/components/${file}`, import.meta.url), 'utf8')
     assert.match(source, new RegExp(`<CornerDockItem order=\\{DOCK_ORDER\\.${kind}\\} growth="${kind}"`), `${file} is a growth card`)

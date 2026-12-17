@@ -39,7 +39,10 @@ test('wiring: the server answers through viewerBarAnswer; the bar has no signed-
   assert.doesNotMatch(bar, /archJoinLoginPath/)
   assert.match(bar, /viewerBarWords\(\{ repo: view\.repo, teamName: view\.team\?\.name, signedOut \}\)/)
   assert.match(bar, /data-arch-try=""/)
-  assert.match(bar, /\{!signedOut && \(note \|\| JOIN_WORDS\[view\.join\]\)/)
+  // no standing join message (owner 2026-12-17): words about joining only after this person pressed Request to join
+  assert.match(bar, /\{!signedOut && note && \(/)
+  assert.doesNotMatch(bar, /JOIN_WORDS|view\.join\]/)
+  assert.match(bar, /setNote\(joinRefusalWords\(error\?\.error, view\.team\?\.name\)\)/)
 })
 
 function memoryStorage() {

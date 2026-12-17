@@ -298,7 +298,7 @@ test('4: How it ships counts publish and release workflows, names where they pub
   assert.equal(text('publish:npm'), 'npm registry\npublished to')
   assert.equal(text('publish:github-release'), 'GitHub Releases\npublished to')
   assert.equal(text('publish:mcp-registry'), 'MCP Registry\npublished to')
-  assert.equal(text(`wf:${INFRA}:.github/workflows/npm-publish.yml#on`), 'Publish to npm\nOn push of a acme-mcp@… version tag')
+  assert.equal(text(`wf:${INFRA}:.github/workflows/npm-publish.yml#on`), 'Publish to npm\nOn version tags')
   assert.equal(text(`wf:${INFRA}:.github/workflows/release.yml#on`), 'Release\nOn push of a v… tag')
   assert.ok(!ships.graph.nodes.some((n) => /\[0-9\]/.test(n.text)), 'no raw tag pattern')
   assert.ok(!ships.graph.frames.some((f) => /\.ya?ml$/.test(f.text)), 'workflows by name, not file')
