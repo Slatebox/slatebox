@@ -242,3 +242,15 @@ test("an account saved without its confirmation email still goes back to where i
   // the save's way back is unchanged: once saved, back to the page that sent the person (the consent page)
   assert.match(register, /const back = getRegistrationDetails\.returnAfterSave \? getRegistrationDetails\.loginReturn : null\n\s*if \(back && back !== `\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\) history\(back\)/);
 });
+
+// Review 2026-12-17: a passkey's claim saves the account before the confirmation email too (server/passkeys/core.mjs
+// returns sendVerification), so its 'verification-delivery' is the same saved account; and a member's own Send
+// verification email, when delivery fails, says so instead of "requires a mail server".
+test("a passkey save without its confirmation email goes on as saved, and a member's failed send says delivery failed", async () => {
+  const register = await read("imports/ui/common/Register.jsx");
+  const passkey = register.slice(register.indexOf("async function identifyWithPasskey()"), register.indexOf("async function identifyUser()"));
+  assert.match(passkey, /catch \(err\) \{[\s\S]*?const saved = savedWithoutEmail\(err\)\n\s*if \(saved\) return saved\n\s*const text = browserErrorText\(err\)/);
+  const send = register.slice(register.indexOf("async function sendVerificationEmail()"), register.indexOf("async function anyOtherUsersWithEmail("));
+  assert.match(send, /if \(identified\?\.deliveryFailed\) text = identified\.text/);
+  assert.match(send, /severity: identified\?\.deliveryFailed \? 'warning' : 'info'/);
+});
