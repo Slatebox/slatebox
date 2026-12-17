@@ -25,13 +25,14 @@ import { browserErrorText } from '../passkeys/passkey-copy.mjs'
 import { AFTER_SAVE_WORDS, afterGuestSave } from '../common/guestRegistration.mjs'
 import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
+import SaveCardPhone from './SaveCardPhone'
 import {
   AGENT_KEPT_EVENT, COPIED_ASK_MS, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, NUDGE_COPY, NUDGE_SESSION_KEY, ONE_CLICK_COPY,
   SAVE_CARD_ARM_MS, SAVE_CARD_IGNORE_MS, SAVE_PENDING_KEY, SHARE_ATTEMPT_EVENT, TYPING_QUIET_MS, agentKeptKey, cardSlateName,
   LEAVE_FRESH_MS, createLeaveWatch, editCounts, leaveAskedKey, editTally, isPersonEdit, leaveCounts, leavingByTop, nudgeMoment, nudgeReason, nudgeSeenKey, opensFilled,
   copiedCounts, freshCopy, pendingSave, quietNow, readPendingSave, saveCardWords, sessionShowing, slateNoteCount, viewerCopiedKey,
   RETURN_ASK_MS, RETURN_VISIT_KEY, madeEarlier, returnAskedKey, returnCounts, visitStart,
-  SAVE_MORE_KEY, googleEnd, moreSave, passkeyEnd, readMoreSave,
+  SAVE_MORE_KEY, googleEnd, moreSave, passkeyEnd, readMoreSave, noteInHand,
 } from '../../api/common/guest-save.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -60,6 +61,23 @@ const viewerCardUp = () => Boolean(document.querySelector('[data-viewer-copy-car
 const joinerCardUp = () => Boolean(document.querySelector('[data-joiner-keep-card]'))
 /** When the viewer card made this slate as a copy (ms), or 0 (guest-save.mjs viewerCopiedKey). */
 const copiedAtOf = (shareId) => Number(read(viewerCopiedKey(shareId))) || 0
+/**
+ * Whether a note is in hand on this page now (guest-save.mjs noteInHand: selected with its bar, a bar's sheet open, a
+ * text box focused), looked at only while `watching` (a guest's slate on a phone): on focus moving, and twice a second.
+ */
+function useNoteInHand(watching) {
+  const [inHand, setInHand] = useState(false)
+  useEffect(() => {
+    if (!watching || typeof document === 'undefined') { setInHand(false); return undefined }
+    const look = () => setInHand(noteInHand(document))
+    look()
+    const timer = setInterval(look, 500)
+    document.addEventListener('focusin', look)
+    document.addEventListener('focusout', look)
+    return () => { clearInterval(timer); document.removeEventListener('focusin', look); document.removeEventListener('focusout', look) }
+  }, [watching])
+  return watching && inHand
+}
 const looksLikeEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim())
 
 /**
@@ -294,9 +312,11 @@ export default function GuestSaveNudge() {
 
   const phone = matches('(max-width: 600px)')
   const screen = phone ? 'phone' : 'wide'
+  // on a phone the card steps aside while a note is in hand (its bar, its text sheet): never over the note being changed
+  const aside = useNoteInHand(guest && loaded && phone)
   // the Save your work dialog open (More ways, the account menu): one sign-up ask at a time
   // and any dialog open (dialog-open.mjs): the card is never drawn or armed under a backdrop
-  const covered = (open && !minimised && !matches('(min-width: 1000px)')) || listening() || registration?.registrationOpen === true || viewerCardUp() || joinerCardUp() || dialogUp
+  const covered = aside || (open && !minimised && !matches('(min-width: 1000px)')) || listening() || registration?.registrationOpen === true || viewerCardUp() || joinerCardUp() || dialogUp
   const thisSlate = opened.current.shareId === shareId
   const seen = loaded && Boolean(read(nudgeSeenKey(shareId)))
   const keptHere = loaded && guest && ((keptNow.current.shareId === shareId) || Boolean(read(agentKeptKey(shareId))))
@@ -381,9 +401,11 @@ export default function GuestSaveNudge() {
 
   // Armed a moment after it appears; folded once it has been on screen SAVE_CARD_IGNORE_MS untouched (ignored).
   // (a layout effect: unarmed before the card is painted, never left armed from the card before it)
+  // Stepped aside on a phone (a note in hand): neither armed nor ignored meanwhile; armed again a moment after it returns.
   useLayoutEffect(() => {
     if (!card) return undefined
     setArmed(false)
+    if (aside) return undefined
     const arm = setTimeout(() => setArmed(true), SAVE_CARD_ARM_MS)
     const ignore = setTimeout(() => {
       if (touched.current || cardNow.current !== card) return
@@ -391,7 +413,7 @@ export default function GuestSaveNudge() {
       setFolded(card); setCard(null); cardNow.current = null
     }, SAVE_CARD_IGNORE_MS)
     return () => { clearTimeout(arm); clearTimeout(ignore) }
-  }, [card])
+  }, [card, aside])
 
   // The one-click ways this card offers: Google where this server set it up, a passkey where browser and server can.
   const google = providers.find(p => p.service === 'google') || null
@@ -496,6 +518,28 @@ export default function GuestSaveNudge() {
   const moreWays = () => { clicked('sign-up'); outcome('more'); session.write(SAVE_MORE_KEY, moreSave(Date.now(), card.screen)); done(); saveYourWork() }
   const big = { textTransform: 'none', fontWeight: 600, minHeight: phone ? 44 : 36, justifyContent: 'center' }
   const touch = () => { touched.current = true }
+  // Save with a passkey's email step (the wide card and the phone card's)
+  const passkeyForm = <Box component="form" noValidate onSubmit={savePasskey} data-guest-save-passkey-form="" sx={{ display: 'grid', gap: 1 }}>
+    <TextField size="small" type="email" autoComplete="email" inputMode="email" autoFocus fullWidth
+      label={ONE_CLICK_COPY.passkeyEmail} value={email} onChange={(e) => { setEmail(e.target.value); setEmailBad(false) }}
+      error={emailBad} helperText={emailBad ? 'Enter a valid email address.' : undefined} />
+    <Button type="submit" variant="contained" fullWidth disabled={waitingKey} startIcon={<KeyIcon />} data-guest-save-passkey-go="" sx={big}>
+      {waitingKey ? ONE_CLICK_COPY.passkeyWaiting : ONE_CLICK_COPY.passkeyGo}</Button>
+  </Box>
+  // the card's data- attributes, the same as the wide card's below (the specs and walks read them)
+  const data = {
+    'data-guest-save-nudge': afterKeep ? 'kept' : '', 'data-guest-save-moment': moment || '', 'data-guest-save-reason': card.reason,
+    'data-guest-save-one-click': oneClick ? '' : undefined, 'data-guest-save-armed': armed ? '' : undefined,
+  }
+
+  // On a phone: the compact card (SaveCardPhone), with the same handlers and counts.
+  if (phone) {
+    return <CornerDockItem order={DOCK_ORDER.guestSave} growth="guestSave" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+      <SaveCardPhone title={words.title} body={words.body} google={Boolean(google)} passkey={passkeyHere} asking={asking} form={passkeyForm}
+        error={error} armed={armed} data={data} GoogleMark={GoogleMark}
+        onGoogle={continueWithGoogle} onPasskey={askPasskey} onMore={moreWays} onDismiss={fold} onTouch={touch} />
+    </CornerDockItem>
+  }
 
   // On a canvas it sits in the corner dock (CanvasCornerDock.jsx), nearest Undo/Redo, below Listen to a call;
   // elsewhere in its own fixed place. On a phone it is the one growth card shown (growth: CanvasCornerDock.jsx).
@@ -504,7 +548,7 @@ export default function GuestSaveNudge() {
     data-guest-save-reason={card.reason} data-guest-save-one-click={oneClick ? '' : undefined} data-guest-save-armed={armed ? '' : undefined}
     onPointerEnter={touch} onFocus={touch} onKeyDown={(event) => { if (event.key === 'Escape') fold() }}
     sx={{
-      width: phone ? 'calc(100vw - 32px)' : 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2,
+      width: 320, maxWidth: 'min(100%, calc(100vw - 32px))', p: 2, borderRadius: 2,
       borderLeft: 4, borderColor: 'primary.main',
       // no press lands until it is armed (SAVE_CARD_ARM_MS): a click aimed at the canvas as it slid in
       pointerEvents: armed ? 'auto' : 'none',
@@ -519,13 +563,7 @@ export default function GuestSaveNudge() {
         onClick={continueWithGoogle} sx={{ ...big, borderColor: 'divider', bgcolor: 'background.paper' }}>{ONE_CLICK_COPY.google}</Button>}
       {passkeyHere && !asking && <Button variant={google ? 'outlined' : 'contained'} fullWidth data-guest-save-passkey="" startIcon={<KeyIcon />}
         onClick={askPasskey} sx={big}>{ONE_CLICK_COPY.passkey}</Button>}
-      {passkeyHere && asking && <Box component="form" noValidate onSubmit={savePasskey} data-guest-save-passkey-form="" sx={{ display: 'grid', gap: 1 }}>
-        <TextField size="small" type="email" autoComplete="email" inputMode="email" autoFocus fullWidth
-          label={ONE_CLICK_COPY.passkeyEmail} value={email} onChange={(e) => { setEmail(e.target.value); setEmailBad(false) }}
-          error={emailBad} helperText={emailBad ? 'Enter a valid email address.' : undefined} />
-        <Button type="submit" variant="contained" fullWidth disabled={waitingKey} startIcon={<KeyIcon />} data-guest-save-passkey-go="" sx={big}>
-          {waitingKey ? ONE_CLICK_COPY.passkeyWaiting : ONE_CLICK_COPY.passkeyGo}</Button>
-      </Box>}
+      {passkeyHere && asking && passkeyForm}
       {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
       <Typography variant="caption" color="text.secondary" data-guest-save-footnote="">{ONE_CLICK_COPY.footnote}</Typography>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
