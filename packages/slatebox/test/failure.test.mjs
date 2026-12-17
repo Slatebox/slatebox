@@ -33,6 +33,12 @@ test('what Docker says maps to a code', () => {
     'Error response from daemon: Head "https://ghcr.io/v2/slatebox/slatebox/manifests/9.9.9": denied: denied': 'pull_denied',
     'Error response from daemon: toomanyrequests: retry later': 'pull_denied',
     'Error response from daemon: manifest unknown': 'pull_denied',
+    // ghcr's bare refusal, and a missing tag with the containerd image store (Docker 29's default).
+    'Error response from daemon: Head "https://ghcr.io/v2/slatebox/slatebox/manifests/9.9.9": denied': 'pull_denied',
+    'Error response from daemon: failed to resolve reference "ghcr.io/slatebox/slatebox:9.9.9": ghcr.io/slatebox/slatebox:9.9.9: not found': 'pull_denied',
+    'failed to resolve reference "ghcr.io/slatebox/slatebox:2.59.0": failed to do request: Head "https://ghcr.io/v2/": dial tcp: lookup ghcr.io: no such host': 'network',
+    'Error response from daemon: received unexpected HTTP status: 503 Service Unavailable': 'network',
+    'mkdir /var/lib/docker/tmp: permission denied': 'unknown',
     'no matching manifest for linux/386 in the manifest list entries': 'arch_unsupported',
     'exec /usr/bin/mongod: exec format error': 'arch_unsupported',
     'Illegal instruction (core dumped)': 'cpu_unsupported',
@@ -66,6 +72,10 @@ test('an error maps to a code: the one its thrower set, what it found, then what
   assert.equal(explains(new InstallError(EXIT.CANCELLED, 'Cancelled')), false)
   assert.equal(explains(precondition('x')), true)
   assert.equal(explains(new Error('x')), true)
+  // Only an install or upgrade: status, logs, backup... say what to do in their own message.
+  assert.equal(explains(precondition('x'), 'install'), true)
+  assert.equal(explains(precondition('x'), 'upgrade'), true)
+  for (const command of ['status', 'logs', 'backup', 'setup-link', 'restore']) assert.equal(explains(precondition('There is no install named "x"'), command), false, command)
 })
 
 test('the Docker version is major.minor and the disk a range; anything else is left out', () => {
@@ -125,7 +135,7 @@ test('the pull: layer progress, a retry with a pause for a dropped link, none fo
   assert.equal(steps.filter(([, status]) => status === 'warn').length, 2)
   assert.match(steps.find(([, status]) => status === 'warn')[2], /Trying again in 1s \(try 2 of 3\); the layers already downloaded are kept/)
   // A refusal and a full disk are not tried again.
-  for (const stderr of ['pull access denied for ghcr.io/x/y', 'write /var/lib/docker/x: no space left on device']) {
+  for (const stderr of ['pull access denied for ghcr.io/x/y', 'write /var/lib/docker/x: no space left on device', 'failed to copy: read tcp: connection reset by peer: write /var/lib/docker/x: no space left on device']) {
     run = script([{ code: 1, stdout: '', stderr }])
     assert.equal((await pullWithProgress(run.docker, 'ghcr.io/x/y:1', step, options)).code, 1)
     assert.equal(run.calls.length, 1, stderr)
@@ -155,4 +165,14 @@ test('the runner hands docker pull\'s lines over as they come (for the progress 
   assert.equal(result.stdout, seen.join(''))
   // A callback that throws never breaks the run.
   assert.equal((await run('sh', ['-c', 'echo hi'], { onStdout: () => { throw new Error('x') } })).stdout, 'hi\n')
+})
+
+test('a command that is not an install or upgrade prints no Next/Help lines', async () => {
+  const { cli, sandbox } = await import('./fakes.mjs')
+  for (const command of ['status', 'logs', 'backup']) {
+    const result = await cli([command], { home: sandbox(), env: { SLATEBOX_TELEMETRY: '0' } })
+    assert.equal(result.code, EXIT.PRECONDITION, result.stderr)
+    assert.match(result.stderr, /no install named/)
+    assert.doesNotMatch(result.stderr, /Next:|Help:/, command)
+  }
 })

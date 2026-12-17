@@ -436,7 +436,7 @@ export async function main(argv, io = {}) {
     await telemetryFailed(ctx, error)
     if (ctx.rich && error instanceof InstallError) {
       // The wizard closes with the message, then what to do and where to read more.
-      const reason = explains(error) ? failureReason(error) : null
+      const reason = explains(error, ctx.command) ? failureReason(error) : null
       ctx.prompt.fatal(reason ? Object.assign(Object.create(error), { message: `${error.message}\n${nextLines(reason).map(line => line.trim()).join('\n')}`, exitCode: error.exitCode }) : error)
     }
     ctx.prompt?.close()
@@ -451,7 +451,7 @@ export async function main(argv, io = {}) {
       return 1
     }
     const name = Object.entries(EXIT).find(([, code]) => code === error.exitCode)?.[0]?.toLowerCase().replace(/_/g, '-') || 'error'
-    const reason = explains(error) ? failureReason(error) : null
+    const reason = explains(error, ctx.command) ? failureReason(error) : null
     out.event({ event: 'error', id: name, status: 'failed', exitCode: error.exitCode, message: error.message, ...error.details, ...(reason ? { reason, next: NEXT_STEPS[reason], help: helpLink(reason) } : {}) })
     io.stderr.write(redactor.redact(`${error.exitCode === EXIT.NEEDS_INPUT ? '?' : '✗'} ${error.message}\n`))
     if (reason) io.stderr.write(redactor.redact(`${nextLines(reason).join('\n')}\n`))
