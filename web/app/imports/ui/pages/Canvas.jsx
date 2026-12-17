@@ -92,6 +92,7 @@ import { markGuestEdit } from '../components/GuestSaveNudge'
 import { madeAt } from '../../api/common/guest-save.mjs'
 import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
+import { readyPart } from '../common/ready-part.mjs'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => slicedImport(module, '../components/NativeCanvasConversation', () => import('../components/NativeCanvasConversation'))
 const nativeTalk = readyPart(loadNativeConversation, React.lazy)
@@ -118,7 +119,6 @@ import DrillHint from '../components/DrillHint'
 import { arrivalLineShows, arrivedByDrill, browserStorage, markWelcomeSeen, sharedWelcomeLine, welcomeDue } from '../../api/common/canvas-welcome.mjs'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
-import { readyPart } from '../common/ready-part.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
 // A slate opened from the person's own words on /new: Ask Slatebox is a conversation with the agent first (start/StartTalkPanel).
 const StartTalkPanel = React.lazy(() => import('../components/start/StartTalkPanel'))
