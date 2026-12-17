@@ -8,6 +8,7 @@ import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight
 import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
+import { callKept, watchLeave } from '../../../api/client/leaveSave'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
 
@@ -26,6 +27,8 @@ const kit = () => import('../../delight')
 //     learn.answer, learn.submit). The check strip (CheckBar) turns the questions and submits.
 // Every call is a learn.* action, the one tokens, exec and the MCP tools reach.
 const once = (method, input) => Meteor.callAsync(method, input, { idempotencyKey: Random.id(24) })
+// a course answer outlives the page: sent again over HTTP if the page goes before it is answered (leaveSave.js)
+const kept = (method, input) => callKept(method, input, { idempotencyKey: Random.id(24) })
 
 // The board's notes on the canvas (its main board).
 const names = workshopNodeIds.of()
@@ -202,7 +205,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       ? courseTransport({
         componentId: from.componentId, stopId: from.stopId, board: () => boardRef.current,
         // learn.respond, or the source's own (a quick recall: courses.recallAnswer)
-        respond: (input) => (fromRef.current.respond ? fromRef.current.respond(input) : once('learn.respond', { itemId: fromRef.current.itemId, ...input })),
+        respond: (input) => (fromRef.current.respond ? fromRef.current.respond(input) : kept('learn.respond', { itemId: fromRef.current.itemId, ...input })),
         onAnswered: (result, sent) => answered(result, sent),
       })
       : null
@@ -218,6 +221,17 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     }
   }
   const { sync, transport } = syncRef.current
+  // A course move queued behind the answer in flight goes too if the page is hidden first (leave-save.mjs): the one in
+  // flight is callKept's own. A recall's answers (its own respond) are not sent this way.
+  React.useEffect(() => {
+    if (!transport) return undefined
+    return watchLeave(`answer:${sourceKey}`, () => {
+      const now = fromRef.current
+      if (!now || now.respond) return null
+      const input = transport.waitingRequest(sync.waiting())
+      return input ? { method: 'learn.respond', input: { itemId: now.itemId, ...input } } : null
+    })
+  }, [transport, sync, sourceKey])
 
   // The learner's answer so far, or a new one: read when the component is first shown, and again after a refusal.
   const start = React.useCallback(async (fresh = false) => {
@@ -348,7 +362,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     setBusy(true)
     try {
       const input = { componentId: from.componentId, ...(from.stopId && { stepId: from.stopId }), answer: { text } }
-      const result = await (fromRef.current.respond ? fromRef.current.respond(input) : once('learn.respond', { itemId: from.itemId, ...input }))
+      const result = await (fromRef.current.respond ? fromRef.current.respond(input) : kept('learn.respond', { itemId: from.itemId, ...input }))
       answered(result)
       setSaid('')
       return true

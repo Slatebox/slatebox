@@ -249,6 +249,8 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
   // a round 2 board's own answer beside the placements (component-taking.mjs: { response, drawn }), sent with them
   let extra = null
   let flying = null
+  // the move send() was handed last, while it is on the way
+  let sentNow = null
   const sameAnswer = (a, ax, b, bx) => samePlacements(a, b) && JSON.stringify(ax?.response ?? null) === JSON.stringify(bx?.response ?? null)
   const current = () => (server && local ? { ...server, placements: local, ...(extra || {}) } : server)
   const pump = () => {
@@ -257,6 +259,7 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
       for (let tries = 0; local && server?.state === 'open'; tries++) {
         const sent = local
         const sentExtra = extra
+        sentNow = { placements: sent, extra: sentExtra }
         try {
           server = await send({ attemptId: server.attemptId, rev: server.rev, placements: sent, ...(sentExtra || {}) })
           if (sameAnswer(local, extra, sent, sentExtra)) { local = null; extra = null }
@@ -276,7 +279,7 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
           break
         }
       }
-    })().finally(() => { flying = null; if (local && server?.state === 'open') pump() })
+    })().finally(() => { flying = null; sentNow = null; if (local && server?.state === 'open') pump() })
     return flying
   }
   return {
@@ -297,6 +300,15 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
     },
     /** Whether an answer is on the way or waiting to go. */
     get pending() { return Boolean(flying || local) },
+    /**
+     * The move not yet handed to send(): made while another answer was in flight (or with none sent yet), or null.
+     * { placements, response?, drawn? }. What send() already has is the caller's own to keep (leaveSave.js callKept).
+     */
+    waiting() {
+      if (!local || !server || server.state !== 'open') return null
+      if (flying && sentNow && sameAnswer(local, extra, sentNow.placements, sentNow.extra)) return null
+      return { placements: local, ...(extra || {}) }
+    },
     /** Resolves once every move made so far has been answered (before a submit grades them). */
     async idle() { while (flying || (local && server?.state === 'open')) await (flying ?? pump()) },
   }

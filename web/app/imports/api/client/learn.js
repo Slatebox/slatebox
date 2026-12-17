@@ -1,6 +1,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import createAnonymousUser from './createAnonymousUser'
+import { callKept } from './leaveSave'
 
 // Courses from the browser (Slatebox Learn): one thin wrapper per learn.* course action
 // (server/actions/learn-courses.mjs), the same handlers and checks that tokens, exec, the MCP server and the CLI reach.
@@ -47,7 +48,8 @@ const learnApi = {
      */
     step: (input) => call('learn.courseStep', input),
     /** @param {{itemId: string, stepId: string, answer: any}} input */
-    respond: (input) => once('learn.respond', input),
+    // an answer outlives the page: sent again over HTTP if the page goes before it is answered (leaveSave.js)
+    respond: (input) => callKept('learn.respond', input, { idempotencyKey: Random.id(24) }),
     /** @param {{itemId: string}} input */
     results: (input) => call('learn.courseResults', input),
     /** @returns {Promise<{courses: object[]}>} */

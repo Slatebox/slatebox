@@ -402,24 +402,42 @@ export function courseTransport({ componentId, stopId, board, respond, onAnswere
   const boardNow = () => (typeof board === 'function' ? board() : board)
   // a round 2 board sends its own answer (QuizResponse); a board of columns its placements, as always. What was sent goes
   // with the result: the player keeps it with the score, so a stop shown again draws this answer
-  const answer = async (placements, own = {}) => {
-    const now = boardNow()
+  const requestOf = (now, placements, own = {}) => {
     const response = isRound2(now) ? own.response || responseOfBoard(own.drawn || now, placements) : null
     const sent = response || { placements }
-    const result = await respond({ componentId, ...(stopId && { stepId: stopId }), answer: sent })
+    return { response, sent, input: { componentId, ...(stopId && { stepId: stopId }), answer: sent } }
+  }
+  const answer = async (placements, own = {}) => {
+    const now = boardNow()
+    const { response, sent, input } = requestOf(now, placements, own)
+    const result = await respond(input)
     onAnswered(result, sent)
     return attemptAfterRespond(componentId, now, placements, result, { response, drawn: own.drawn })
   }
+  // whether a move answers now (send) or stays the learner's, drawn and not sent
+  const answersNow = (now, placements, response) =>
+    isRound2(now) ? answersWhenWhole(now) && responseComplete(now, response) : answersOnDrop(now) && everyQuestionAnswered(now, placements)
   return {
     async send({ placements, response = null, drawn = null }) {
       const now = boardNow()
       const own = { ...(response && { response }), ...(drawn && { drawn }) }
-      if (isRound2(now) ? answersWhenWhole(now) && responseComplete(now, response) : answersOnDrop(now) && everyQuestionAnswered(now, placements)) return answer(placements, own)
+      if (answersNow(now, placements, response)) return answer(placements, own)
       // nothing to grade yet (a chip back in the tray, a timeline half placed, a graded board of several parts or an era
       // check before Submit): theirs, drawn, not sent
       return { attemptId: componentId, rev: 1, state: 'open', placements, ...own, perQuestion: null }
     },
     submit: (placements, own = {}) => answer(placements, own),
+    /**
+     * The learn.respond input `send` would make for a move that waits behind the answer in flight (createAnswerSync
+     * waiting()), or null when that move answers nothing yet. The page sends it as it is hidden (leave-save.mjs).
+     */
+    waitingRequest(move) {
+      if (!move) return null
+      const now = boardNow()
+      const response = move.response ?? null
+      if (!now || !answersNow(now, move.placements, response)) return null
+      return requestOf(now, move.placements, { ...(response && { response }), ...(move.drawn && { drawn: move.drawn }) }).input
+    },
   }
 }
 

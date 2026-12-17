@@ -1,0 +1,56 @@
+// The leave save's door (POST /sb/leave-save, imports/api/common/leave-save.mjs): a write the page sent over its
+// connection and could not see answered before it went, sent once more as it was hidden. It runs the same Meteor method
+// as the connection would, as the same person (their login token, in a header or a beacon's body), so every check that
+// method makes is made. Only the methods leave-save.mjs names; a canvas save only as a patch of a slate that exists
+// (never a first save, which would make a slate from the trimmed body); never a guest's keep proof (it is bound to the
+// connection that admitted them). Pure: server/leave-save-meteor.js passes in the lookups.
+import { LEAVE_SAVE_MAX_BYTES, LEAVE_SAVE_METHODS } from '../imports/api/common/leave-save.mjs'
+
+const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+const answer = (status, text) => ({ status, text })
+
+/**
+ * request: { body (parsed JSON), headerToken, origin, host, size }
+ * deps: { userIdOfToken(token) -> id|null, slateExists(id) -> bool, run(method, userId, input, options) -> result,
+ *         allow(address) -> bool, address }
+ * -> { status, text }
+ */
+export async function handleLeaveSave(request, deps) {
+  const { body, headerToken = null, origin = null, host = null, size = 0 } = request
+  // a page of this app, or no Origin at all (some beacons): never another site's page
+  if (origin && host) {
+    let from = null
+    try { from = new URL(origin).host } catch { from = null }
+    if (from !== host) return answer(403, 'Not from this site.')
+  }
+  if (size > LEAVE_SAVE_MAX_BYTES + 512) return answer(413, 'Too large.')
+  if (!isObject(body) || !LEAVE_SAVE_METHODS.includes(body.method) || !isObject(body.input)) return answer(400, 'Not a leave save.')
+  if (deps.allow && !deps.allow(deps.address ?? null)) return answer(429, 'Too many.')
+  const token = typeof headerToken === 'string' && headerToken ? headerToken : typeof body.token === 'string' ? body.token : null
+  let userId = null
+  if (token) {
+    if (token.length < 20 || token.length > 200) return answer(401, 'Sign in again.')
+    userId = await deps.userIdOfToken(token)
+    // a token that does not sign anyone in is refused, never taken as a visitor
+    if (!userId) return answer(401, 'Sign in again.')
+  }
+  const options = typeof body.options?.idempotencyKey === 'string' && body.options.idempotencyKey.length <= 64
+    ? { idempotencyKey: body.options.idempotencyKey } : undefined
+  let input = body.input
+  if (body.method === 'slates.update') {
+    const id = input.slate?.options?.id
+    if (!isObject(input.patch) || typeof id !== 'string' || !id) return answer(400, 'A leave save is a patch.')
+    if (!await deps.slateExists(id)) return answer(404, 'No such slate.')
+    const { keepProof, ...rest } = input
+    input = { ...rest, slate: { options: { id }, ...(typeof input.slate.shareId === 'string' && { shareId: input.slate.shareId }), nodes: [] } }
+  } else if (!userId) {
+    return answer(401, 'Sign in again.')
+  }
+  try {
+    await deps.run(body.method, userId, input, options)
+    return answer(200, 'Saved.')
+  } catch (error) {
+    // the method said no (a teammate's newer save, no access): the page's own answer would have been the same
+    return answer(409, String(error?.reason || error?.message || 'Not saved.').slice(0, 200))
+  }
+}

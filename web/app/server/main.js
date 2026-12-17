@@ -156,6 +156,9 @@ import './permissions'
 // sbimages
 import './sbImages'
 
+// a write the page could not see answered, sent again as it was hidden (leave-save.mjs)
+import './leave-save-meteor'
+
 // the vendor icon files (AWS, Azure, Google Cloud, Kubernetes), served as they came: /sbimages/icons/<pack>/<key>.svg
 import './vendor-icons'
 
