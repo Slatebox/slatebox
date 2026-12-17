@@ -122,10 +122,17 @@ export function largestPaintReasons(entries, { serverPage = false, served = fals
 }
 
 /**
- * A slate's page runs the canvas and its engine too: its main-thread budget is the canvas's own (canvas-cold-budget.mjs
- * CANVAS_BUDGET, TBT 600 ms); its layout shift and largest paint are held as every page's.
+ * A slate's page runs the canvas and its engine too: its main-thread budget is its own; its layout shift and largest
+ * paint are held as every page's.
+ *
+ * 2026-12-17 (canvas boot TBT): 450 ms, down from the cold canvas's 600 (canvas-cold-budget.mjs CANVAS_BUDGET, which
+ * counts a slow 4G download too). The ship gate measures PROD's 54-note public slate from roscoe: r33 (v2.58.1) read
+ * 250/304/273 and 290/304/341 ms, ?srsltid 310/258/316 and 334/302/362 ms; r34 (v2.59.0) 235/263/269 and ?srsltid
+ * 274/261/247 ms. The canvas's chrome now renders in slices once the slate is drawn (useBoardLoaded.mjs) and the corner
+ * dock measures in the next frame (CanvasCornerDock.jsx). 450 keeps the slowest middle run seen (362 ms) inside, with
+ * room for roscoe's noise, and fails a page that is back near the old ceiling.
  */
-export const CANVAS_PAGE_BUDGET = Object.freeze({ ...BOOT_BUDGET, tbtMs: 600 })
+export const CANVAS_PAGE_BUDGET = Object.freeze({ ...BOOT_BUDGET, tbtMs: 450 })
 
 // 2026-12-15 (/library LCP): the library's index read Lighthouse mobile LCP 5.4 s on TEST and PROD: its largest paint
 // was the app's own lead (the line under its title, five 16 px lines on a phone), drawn once the whole app and the first

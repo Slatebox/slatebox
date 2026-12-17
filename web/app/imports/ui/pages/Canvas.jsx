@@ -200,6 +200,7 @@ import { cullView, editorCullOn, rectOfNote, uncullView } from '../common/viewCu
 import { composeCamera } from '../common/gpuCamera.mjs'
 import { noteIdsKey } from '../common/noteIdsKey.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
+import useBoardLoaded from './useBoardLoaded.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
 import { noAccessFor } from '../../api/common/no-access.mjs'
 import { agentMadeFor } from '../../api/common/agent-made.mjs'
@@ -1631,8 +1632,9 @@ export default function Canvas() {
     : { height: 'calc(100% - 64px)' }
 
   // A slate whose creative model is a workshop is an ordinary slate with the workshop drawn on
-  // its canvas. The other creative kinds still fill the page with their own board.
-  const boardLoaded = nativeBoard?.routeKey === id
+  // its canvas. The other creative kinds still fill the page with their own board. The chrome this turns on renders in
+  // slices once the slate is drawn (useBoardLoaded.mjs: it was one 0.13 s task of a phone's main thread).
+  const boardLoaded = useBoardLoaded(nativeBoard, id)
   // A public slate's link arrives with its name painted by the server (server/first-load/canvas-shell.mjs): that page
   // gives way once the slate itself is drawn here (page-drawn.mjs), never on the app's header or its loading mark alone.
   useEffect(() => { if (boardLoaded) markPageDrawn() }, [boardLoaded])

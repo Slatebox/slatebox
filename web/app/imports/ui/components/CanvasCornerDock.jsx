@@ -76,7 +76,10 @@ export default function CanvasCornerDock({ hidden = false }) {
       // their own size did not change (an item came or went under them, a huddle's tiles showed).
       canvasReserve.changed()
     }
-    place()
+    // Placed in the next frame, before it paints: measured here, in the commit that mounts the canvas's chrome, it forced
+    // the page's whole layout (the slate's drawing too) inside that commit's task (canvas boot TBT, 2026-12-17).
+    const frames = typeof requestAnimationFrame === 'function'
+    const first = frames ? requestAnimationFrame(place) : setTimeout(place, 0)
     // The zoom control is drawn by the engine after the board loads.
     const later = setTimeout(place, 1500)
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
@@ -85,6 +88,8 @@ export default function CanvasCornerDock({ hidden = false }) {
     // Moved without changing size (a huddle's tiles came or went under it, Undo/Redo became a column).
     window.addEventListener(DOCK_MOVE, place)
     return () => {
+      if (frames) cancelAnimationFrame(first)
+      else clearTimeout(first)
       clearTimeout(later)
       watch?.disconnect()
       window.removeEventListener('resize', place)
