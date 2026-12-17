@@ -24,12 +24,13 @@ import { CANVAS_SHELL_ID as CLIENT_SHELL_ID, canvasShareId, hasPrivacy, serverSh
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
 // Runs the bar's script with a page whose face is `face`: 'loaded' (already there), or a load that resolves with the
-// face, with nothing (no such face), or fails; timers run by hand.
-function runBar({ face = 'pending', fonts = true } = {}) {
+// face, with nothing (no such face), or fails; timers run by hand. A return visit by default (the cookie notice answered
+// by `cookie` or `stored`): on a first visit the bar waits for the notice (owner 2026-12-17).
+function runBar({ face = 'pending', fonts = true, cookie = 'CookieConsent=true', stored = null } = {}) {
   const script = /<script>([\s\S]*?)<\/script>/.exec(archBarShellHtml({ shareId: 'a1', repo: 'a/b' }))[1]
   const classes = new Set()
   const bar = { hidden: true, classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } }
-  const document = { getElementById: (id) => (id === ARCH_BAR_ID ? bar : null) }
+  const document = { cookie, getElementById: (id) => (id === ARCH_BAR_ID ? bar : null) }
   let settle = null
   const asked = []
   if (fonts) {
@@ -42,11 +43,22 @@ function runBar({ face = 'pending', fonts = true } = {}) {
   const window = {}
   window.top = window
   window.self = window
-  const localStorage = { getItem: () => null }
+  const localStorage = { getItem: (key) => (key === 'sb-cookie-notice' ? stored : null) }
   // eslint-disable-next-line no-new-func
   new Function('document', 'window', 'location', 'localStorage', 'setTimeout', script)(document, window, { search: '' }, localStorage, (fn, ms) => timers.push({ fn, ms }))
   return { bar, classes, asked, timers, settle: () => settle }
 }
+
+// Owner 2026-12-17: the cookie notice first; the bar is shown in its place but unseen (sb-wait-turn, visibility) until
+// the app gives it the foot, so a first visit never sees both and nothing moves when it comes.
+test('a first visit: the bar waits unseen for the cookie notice; a return visit shows it at once', () => {
+  assert.deepEqual([...runBar({ face: 'loaded', cookie: '' }).classes], ['sb-wait-turn'])
+  assert.deepEqual([...runBar({ face: 'loaded', cookie: 'a=1; other=2' }).classes], ['sb-wait-turn'])
+  assert.deepEqual([...runBar({ face: 'loaded', cookie: 'a=1; CookieConsent=true' }).classes], [])
+  assert.deepEqual([...runBar({ face: 'loaded', cookie: '', stored: 'answered' }).classes], [])
+  assert.equal(runBar({ face: 'loaded', cookie: '' }).bar.hidden, false, 'shown, keeping its place')
+  assert.ok(archBarShellHtml({ shareId: 'a1', repo: 'a/b' }).includes(`#${ARCH_BAR_ID}.sb-wait-turn{visibility:hidden}`))
+})
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 
 test('the viewer bar is never seen in a stand-in face: unseen (not moved) until its face has come', async () => {

@@ -82,6 +82,17 @@ async function footOf(page) {
   }, [BOTTOM, CORNER])
 }
 
+// Owner 2026-12-17: the cookie notice shows first for a first-time visitor, and the bar waits until it is answered.
+async function cookieFirst(page, who) {
+  const notice = page.locator('[data-cookie-notice]')
+  await expect(notice, `${who}: the cookie notice shows first`).toBeVisible({ timeout: 60000 })
+  await page.waitForTimeout(3000)
+  const foot = await footOf(page)
+  expect(foot.up, `${who}: the cookie notice alone at the foot`).toEqual(['[data-cookie-notice]'])
+  await page.locator('#rcc-confirm-button').click()
+  await expect(notice).toHaveCount(0)
+}
+
 async function checkFoot(page, who) {
   for (const width of FOOT_WIDTHS) {
     await page.setViewportSize({ width, height: 900 })
@@ -96,12 +107,14 @@ async function checkFoot(page, who) {
       expect(foot.bar.closeInBar, `${who} ${width}px: the X is the bar's own, beside its row`).toBe(true)
       expect(Math.abs(foot.bar.closeTop - foot.bar.rowTop), `${who} ${width}px: the X on the first line`).toBeLessThanOrEqual(8)
       if (width >= 1280) expect(foot.bar.rowHeight, `${who} ${width}px: one row`).toBeLessThanOrEqual(46)
+      // owner 2026-12-17: compact on a phone, one line plus an action, about 64 px at most
+      if (width < 600) expect(foot.bar.height, `${who} ${width}px: a compact bar on a phone`).toBeLessThanOrEqual(64)
     }
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `live-${who}-${width}.png`) })
   }
 }
 
-test('L guest: the public architecture slate\'s foot is one bar, one row, no join words, no Pro offer', async () => {
+test('L guest: the cookie notice first, then the public architecture slate\'s foot is one bar, one row, no join words, no Pro offer', async () => {
   test.skip(!live(), 'SLATEBOX_ORIGIN (local or test) and SLATEBOX_ARCH_SLATE name a public architecture slate.')
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
   const page = await context.newPage()
@@ -109,6 +122,7 @@ test('L guest: the public architecture slate\'s foot is one bar, one row, no joi
     await page.goto(`${ORIGIN}/canvas/${ARCH}?probe=1`)
     await page.waitForFunction(() => Boolean(window.Meteor), null, { timeout: 90000 })
     expect(await page.evaluate(() => window.Meteor.userId())).toBeNull()
+    await cookieFirst(page, 'guest')
     await expect(page.locator('[data-arch-viewer-bar]')).toBeVisible({ timeout: 60000 })
     await page.waitForTimeout(10000) // longer than any old page-load offer waited
     await checkFoot(page, 'guest')
@@ -131,6 +145,7 @@ test('L member in a team: no join words, no Pro offer, one bottom popup', async 
     await page.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })
     expect((await call('organizations.create', { name: `Probe cards ${randomBytes(3).toString('hex')}` }))?.thrown).toBeFalsy()
     await page.goto(`${ORIGIN}/canvas/${ARCH}?probe=1`)
+    await cookieFirst(page, 'member')
     await expect(page.locator('[data-arch-viewer-bar]')).toBeVisible({ timeout: 60000 })
     await page.waitForTimeout(10000)
     await checkFoot(page, 'member')

@@ -79,17 +79,30 @@ export const ARCH_BAR_BOTTOM = CORNER_ROW_TOP + 14
 // wrapped one, and at 1280 its right end lay over the zoom pill's Fit and zoom-out buttons. It sits above that row.
 export const CORNER_ROW_TOP_WIDE = 138
 export const ARCH_BAR_BOTTOM_WIDE = CORNER_ROW_TOP_WIDE + 8
+// The bar waits for the cookie notice (owner 2026-12-17: the notice first, the bar once it is answered; bottom-popups.mjs),
+// and an answered notice gives its room back (main.css --sb-cookie-room goes to 0), so the corner row drops by that room.
+// The bar keeps the same gap over the row either way: its lift over the window's foot with no notice, plus the notice's
+// room while one is on the page (archBarBottom). With the notice, the same 120 / 146 px as above.
+export const ARCH_BAR_LIFT = ARCH_BAR_BOTTOM - 56
+export const ARCH_BAR_LIFT_WIDE = ARCH_BAR_BOTTOM_WIDE - 80
+/** The bar's CSS bottom for a lift of `lift` px: over the corner row, with or without a cookie notice under it. */
+export const archBarBottom = (lift) => `calc(${lift}px + var(--sb-cookie-room, 0px))`
 // On a phone the zoom control is a column at the canvas's right edge (40 px wide, 12 px in), reaching up past the bar:
 // the bar starts at the corner row's left edge and stops this far from the window's right, never over the column's
-// zoom in and zoom out (review 2026-12-17: at 390 px the 366 px bar covered them).
+// zoom in and zoom out (review 2026-12-17: at 390 px the 366 px bar covered them), 12 px from it as from the left edge.
 export const ARCH_BAR_PHONE_LEFT = 12
 export const ARCH_BAR_PHONE_RIGHT = 64
+// And it is compact there (owner 2026-12-17: one line plus an action, about 64 px at most): the repository's name (two
+// short lines at most), "Make yours free" and the X in one row. "kept live by Slatebox" and "Try Slatebox free" are
+// for wider windows (the header has Sign in on a phone).
+export const ARCH_BAR_PHONE_MAX_HEIGHT = 64
 /**
  * Where a signed-in person's bar sits (the app's alone: the server paints the bar only for someone signed out): above
  * the corner dock and Undo/Redo too (--sb-corner-reserve, CanvasCornerDock.jsx), which stand higher for an editor (a
  * phone's Undo/Redo column, the toolbar under the canvas, Listen to a call): at 390 px the bar lay under them.
+ * `least`: a CSS length (archBarBottom).
  */
-export const archBarEditorBottom = (least) => `max(${least}px, calc(var(--sb-canvas-bottom, 0px) + var(--sb-corner-reserve, 67px) + 8px))`
+export const archBarEditorBottom = (least) => `max(${least}, calc(var(--sb-canvas-bottom, 0px) + var(--sb-corner-reserve, 67px) + 8px))`
 
 /** The Markdown line a GitHub page shows its slate with. */
 export function openInSlateboxLine(url) {
@@ -112,9 +125,14 @@ export function pageFooter({ site = SITE } = {}) {
  * your own, or try Slatebox.
  */
 export function viewerBarWords({ repo, teamName = null, signedOut = false }) {
+  const head = `Architecture of ${repo || 'this repository'}`
+  const tail = ', kept live by Slatebox'
   return {
-    lead: `Architecture of ${repo || 'this repository'}, kept live by Slatebox`,
+    lead: head + tail,
+    // the compact phone bar: the lead without its tail, and the short make
+    head, tail,
     make: 'Make one for your repo (free)',
+    makeShort: 'Make yours free',
     join: teamName && !signedOut ? `Request to join ${teamName}` : null,
     try: signedOut ? 'Try Slatebox free' : null,
   }
