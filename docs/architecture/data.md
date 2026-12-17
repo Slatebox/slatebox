@@ -31,7 +31,7 @@ flowchart LR
   ga_wkffgunmrhu3 ~~~ ga_yfd2wvu4v7rw ~~~ ga_zkyghb36e5jy
 ```
 
-As of Slatebox/slatebox @ 408fe48.
+As of Slatebox/slatebox @ 4b8df87.
 
 Collections by the part of the code that keeps them; each box links to that part's container.
 
