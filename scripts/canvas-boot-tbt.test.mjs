@@ -128,9 +128,13 @@ test('another slate\'s address turns the chrome off in the same commit', async (
   })
 })
 
-test('the canvas page takes its loaded state from useBoardLoaded', () => {
+test('the canvas page takes its loaded state from useBoardLoaded, and drops its loading mark once the slate is drawn', () => {
   const source = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
   assert.match(source, /^import useBoardLoaded from '\.\/useBoardLoaded\.mjs'$/m)
   assert.match(source, /^\s*const boardLoaded = useBoardLoaded\(nativeBoard, id\)$/m)
   assert.doesNotMatch(source, /const boardLoaded = nativeBoard\?\.routeKey === id/)
+  // the loading mark over the canvas goes as soon as the slate is drawn, never held up by the chrome's deferred render
+  assert.match(source, /^\s*const boardDrawn = nativeBoard\?\.routeKey === id$/m)
+  assert.match(source, /\{!boardDrawn && !asEmbed && <SlateLoading fill=\{false\} \/>\}/)
+  assert.doesNotMatch(source, /!boardLoaded && !asEmbed && <SlateLoading/)
 })
