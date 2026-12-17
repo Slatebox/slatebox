@@ -86,6 +86,7 @@ function serviceNow() {
     install: { label: Meteor.settings.public?.instanceName || host },
     // payment first (owner, 2026-12-16), unless the upgrade is switched off (settings.public.selfhostUpgrade false)
     paid: async () => (upgradeOn(Meteor.settings) ? upgradeNow().movePaid() : true),
+    spent: async () => (upgradeOn(Meteor.settings) ? upgradeNow().moveSpent() : undefined),
     log: (message, fields) => console.error('[selfhost]', message, JSON.stringify(fields)),
   })
   return service

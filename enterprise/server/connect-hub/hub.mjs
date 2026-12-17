@@ -39,6 +39,9 @@ export function createConnectHub({
   // a team whose paired server bought its upgrade (an on-prem license): Connect is open to it, and
   // the services Cloud offers at all (settings.cloudConnect.services) are on for it
   paidOrg = () => false,
+  // the server upgrade is on sale (licenses/server-upgrade.mjs onSale): any team may pair a server to
+  // buy it, even one not on settings.cloudConnect.orgs. Pairing alone turns no service on (servicesFor).
+  pairOpen = () => false,
   audit = () => {},
   alert = () => {},
   now = Date.now,
@@ -64,6 +67,7 @@ export function createConnectHub({
   return {
     verifier, installs, grants, handoffs, limits, meter, broker, relay, listen,
     orgAllowed: (orgId) => hubOrgAllowed(settings(), orgId) || paid(orgId),
+    pairAllowed: (orgId) => hubOrgAllowed(settings(), orgId) || paid(orgId) || (typeof orgId === 'string' && connectHubFlags(settings()).enabled && pairOpen() === true),
     serviceOn,
     servicesFor,
     flags: () => connectHubFlags(settings()),

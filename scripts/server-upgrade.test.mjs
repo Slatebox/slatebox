@@ -194,6 +194,10 @@ test('confirm: only Stripe\'s word, only for this server; a paid server upgrade 
   const row = w.licenses.rows.get('onprem_sub_srv1')
   assert.equal(row.source, 'purchase')
   assert.equal(row.installId, install._id)
+  // upgraded: a second server checkout (another tab, a stale sheet) is refused, never a second subscription
+  const sessionsBefore = w.stripe.calls.sessions.length
+  await assert.rejects(w.upgrade.checkout(install, { kind: 'server', interval: 'year', seats: 7, attemptId: '2b3f2c1e-8d4a-4f6b-9c2d-1e2f3a4b5c6d' }), (e) => e.status === 409 && e.code === 'already_upgraded')
+  assert.equal(w.stripe.calls.sessions.length, sessionsBefore)
   // a paid move answers paid and writes Business at once
   const move = await w.upgrade.checkout(install, { kind: 'move', interval: 'month', seats: 4, attemptId: '1b3f2c1e-8d4a-4f6b-9c2d-1e2f3a4b5c6d' })
   Object.assign(w.stripe.sessions.get(move.sessionId), { status: 'complete', payment_status: 'paid', subscription: 'sub_move1' })

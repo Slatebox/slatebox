@@ -45,7 +45,7 @@ export function quantityLine({ seats, unitAmount, currency, interval }) {
 export const UPGRADE_WORDS = Object.freeze({
   hereLead: 'One upgrade for everyone on this server. It keeps running here, on your own server and keys.',
   included: 'Included',
-  allowance: 'A shared agent and call allowance for the team from Slatebox Cloud, the same as Slatebox Business',
+  allowance: 'A shared agent allowance for the team from Slatebox Cloud, pooled per person like Slatebox Business',
   seats: (seats) => `For the ${seatsText(seats)} on this server`,
   moveSeats: (seats) => `For the ${seatsText(seats)} moving`,
   pair: 'First, approve this server on Slatebox Cloud. The payment opens right after.',

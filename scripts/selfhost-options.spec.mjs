@@ -176,7 +176,9 @@ if (PHASE === 'selfhost') {
     await button.click()
     await expect(sheet(page).getByTestId('path-here')).toContainText('Stay on this server')
     await expect(sheet(page).getByTestId('path-cloud')).toContainText('Move to Slatebox Cloud')
-    await expect(sheet(page).locator('[data-size="row"]')).toHaveCount(4)
+    // what the upgrade adds (2), then what is already free here: the three lead reasons first
+    await expect(sheet(page).locator('[data-size="row"]')).toHaveCount(2)
+    await expect(sheet(page).locator('[data-size="lead"]')).toHaveCount(3)
     await expect(sheet(page).getByTestId('path-here').getByTestId('reason-see')).toHaveCount(0)
     await expect(sheet(page).getByTestId('upgrade-server')).toHaveText('Upgrade this server')
     await expect(sheet(page).locator('.MuiButton-contained')).toHaveCount(1)

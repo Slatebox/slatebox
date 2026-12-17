@@ -109,6 +109,8 @@ export function startHub({ connectors }) {
     origin: () => new URL(Meteor.absoluteUrl()).origin,
     poolFor: teamPoolFor,
     paidOrg,
+    // a team may pair a server to buy its upgrade, allow-listed or not (no service comes with pairing)
+    pairOpen: () => Boolean(serverUpgradeNow()?.onSale()),
     async policy() {
       const settings = await meterSettings()
       const own = (value, fallback) => (Number.isInteger(value) && value >= 0 ? value : fallback)

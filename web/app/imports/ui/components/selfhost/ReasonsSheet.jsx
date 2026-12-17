@@ -1,7 +1,7 @@
 // The header's Do more sheet on a self-hosted install (owner, 2026-11-30; one offer, 2026-12-16), for
 // this server's administrator: two paths, said plainly. 1, stay on this server: ONE offer. What the
-// upgrade includes (the three lead reasons and a shared agent and call allowance) and what is already
-// free here, as compact lists, then ONE button, Upgrade this server, whose payment opens in the sheet
+// upgrade adds (a shared agent allowance and Slatebox's registered apps) and what is already free
+// here (the three lead reasons first, then the rest as chips), as compact lists, then ONE button, Upgrade this server, whose payment opens in the sheet
 // itself (the checkout node the host passes: UpgradeCheckout.jsx). Once upgraded, each reason's setup
 // link shows as How each one works. 2, move to Slatebox Cloud: only what Cloud adds; Move your team
 // opens the move, which takes the payment first (MoveToCloudPanel). The page for self-hosted teams on
@@ -32,7 +32,7 @@ import KeyOutlined from '@mui/icons-material/KeyOutlined'
 import VideocamOutlined from '@mui/icons-material/VideocamOutlined'
 import CloudDoneOutlined from '@mui/icons-material/CloudDoneOutlined'
 import {
-  ALREADY_FREE, CLOUD_ADDS, FREE_HEADING, HOW_IT_WORKS, INCLUDED, INCLUDED_HEADING, MORE_HERE, PATH_CLOUD, PATH_HERE, SHEET_LEAD, SHEET_TITLE, SITE_LABEL, SITE_URL, UPGRADED,
+  ALREADY_FREE, CLOUD_ADDS, FREE_HEADING, HOW_IT_WORKS, INCLUDED, INCLUDED_HEADING, LEAD_REASONS, MORE_HERE, PATH_CLOUD, PATH_HERE, SHEET_LEAD, SHEET_TITLE, SITE_LABEL, SITE_URL, UPGRADED,
 } from '../../../api/common/selfhost-reasons.mjs'
 
 const INK = '#193c2f'
@@ -76,9 +76,9 @@ function SeeIt({ see, onNavigate, title, text = null }) {
 
 // One line of what the upgrade includes: an icon, the headline and its proof (no link: the setup
 // links come after the upgrade, as How each one works).
-function IncludedRow({ reason, focused }) {
+function IncludedRow({ reason, focused, size = 'row' }) {
   return (
-    <Box component="li" id={`reason-${reason.id}`} data-testid={`reason-${reason.id}`} data-size="row" data-focused={focused ? 'true' : 'false'}
+    <Box component="li" id={`reason-${reason.id}`} data-testid={`reason-${reason.id}`} data-size={size} data-focused={focused ? 'true' : 'false'}
       sx={{ display: 'flex', gap: 1.25, alignItems: 'flex-start', borderRadius: 2, p: 0.75, ...(focused && focusSx) }}>
       <Tile icon={reason.icon} size={32} />
       <Box sx={{ minWidth: 0, display: 'grid', gap: 0.25 }}>
@@ -155,7 +155,7 @@ export function ReasonsSheetBody({ focus = null, onMove, onNavigate, onClose, on
       <Box component="section" aria-labelledby="path-here-title" data-testid="path-here" data-upgraded={upgraded ? 'true' : 'false'} sx={{ display: 'grid', gap: 1.5 }}>
         <PathHead n={1} path={PATH_HERE} />
         <Box data-testid="here-offer" sx={{ borderRadius: 3, border: '1px solid', borderColor: 'shell.border', bgcolor: 'background.paper', p: { xs: 1.75, sm: 2.25 }, display: 'grid', gap: 1.5 }}>
-          <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 3fr) minmax(0, 2fr)' } }}>
+          <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
             <Box>
               <Typography variant="overline" component="h4" sx={{ fontWeight: 800 }}>{INCLUDED_HEADING}</Typography>
               <Box component="ul" data-testid="here-included" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 0.5 }}>
@@ -164,6 +164,9 @@ export function ReasonsSheetBody({ focus = null, onMove, onNavigate, onClose, on
             </Box>
             <Box>
               <Typography variant="overline" component="h4" sx={{ fontWeight: 800 }}>{FREE_HEADING}</Typography>
+              <Box component="ul" data-testid="here-free-lead" sx={{ listStyle: 'none', p: 0, m: 0, mb: 1, display: 'grid', gap: 0.5 }}>
+                {LEAD_REASONS.map((reason) => <IncludedRow key={reason.id} reason={reason} focused={focus === reason.id} size="lead" />)}
+              </Box>
               <Box component="ul" id="more-here" data-testid="more-here" sx={{ listStyle: 'none', p: 0, m: 0, display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
                 {MORE_HERE.map((reason) => <FreeChip key={reason.id} reason={reason} focused={focus === reason.id} />)}
               </Box>
@@ -174,7 +177,7 @@ export function ReasonsSheetBody({ focus = null, onMove, onNavigate, onClose, on
               <Typography sx={{ fontWeight: 800, display: 'flex', gap: 0.75, alignItems: 'center' }}><CheckCircleOutlined sx={{ color: '#2f7a4f' }} aria-hidden="true" />{UPGRADED}</Typography>
               <Typography variant="overline" component="h4" sx={{ fontWeight: 800 }}>{HOW_IT_WORKS}</Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
-                {[...INCLUDED, ...MORE_HERE].filter((r) => r.see).map((r) => <SeeIt key={r.id} see={r.see} text={r.title} onNavigate={onNavigate} title={r.title} />)}
+                {[...INCLUDED, ...LEAD_REASONS, ...MORE_HERE].filter((r) => r.see).map((r) => <SeeIt key={r.id} see={r.see} text={r.title} onNavigate={onNavigate} title={r.title} />)}
               </Box>
             </Box>
           ) : checkout || (onUpgrade && (

@@ -43,6 +43,7 @@ export const UPGRADE_WORDS = Object.freeze({
   notYours: 'This payment is for another server.',
   noLicense: 'This server has no paid upgrade yet.',
   covered: 'Your team on Slatebox Cloud already has Slatebox Business.',
+  already: 'This server is already upgraded. Its number of people is kept in step each day.',
 })
 
 export class UpgradeError extends Error {
@@ -163,6 +164,11 @@ export function createServerUpgrade({ stripe, licenses, sign, settings, publisha
     const team = await teamOf(install.orgId)
     // A move into a team that already has Business needs no second payment.
     if (ask.kind === 'move' && team?.business && businessActive({ business: team.business }, now())) return { covered: true, message: UPGRADE_WORDS.covered }
+    // A server that already has a live upgrade is never sold a second subscription (two tabs, a stale sheet).
+    if (ask.kind === 'server') {
+      const held = await current(install)
+      if (held && HELD_STATUSES.has(held.status)) throw new UpgradeError(409, 'already_upgraded', UPGRADE_WORDS.already)
+    }
     const price = await priceFor(ask.interval)
     const params = upgradeCheckoutParams({ kind: ask.kind, install, priceId: price.id, seats: ask.seats, email: team?.email || null, userId: team?.userId || null, now: now() })
     const session = await stripe.checkout.sessions.create(params, { idempotencyKey: upgradeCheckoutKey({ installId: install._id, ...ask, now: now() }) })
