@@ -14,6 +14,7 @@
 // Run: node --test scripts/license-issuer.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { generateKeyPairSync } from 'node:crypto'
 import express from 'express'
 import { cleanHost, createLicenseIssuer, licenseIssuerConfigured, trialDaysFrom, TRIAL_DAYS } from '../web/app/server/licenses/issuer.mjs'
 import { mountLicenseRoutes } from '../web/app/server/licenses/routes.mjs'
@@ -67,7 +68,9 @@ function issuerWorld({ now = () => day('2026-11-25'), trialDays } = {}) {
 test('settings: Cloud offers keys only with its signing key; trial days are owner-adjustable', () => {
   assert.equal(licenseIssuerConfigured({}), false)
   assert.equal(licenseIssuerConfigured({ licenses: { signer: { kid: 'k' } } }), false)
-  assert.equal(licenseIssuerConfigured({ licenses: { signer: { kid: 'k', privateKey: '-----BEGIN PRIVATE KEY-----' } } }), true)
+  const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' })
+  assert.equal(licenseIssuerConfigured({ licenses: { signer: { kid: 'k', privateKey: pem } } }), true)
+  assert.equal(licenseIssuerConfigured({ licenses: { signer: { kid: 'k', privateKey: '-----BEGIN PRIVATE KEY-----' } } }), false, 'an unreadable signer signs nothing')
   assert.equal(TRIAL_DAYS, 30)
   assert.equal(trialDaysFrom({}), 30)
   assert.equal(trialDaysFrom({ licenses: { trialDays: 14 } }), 14)

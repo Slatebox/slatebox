@@ -82,7 +82,7 @@ export const device = createDeviceFlow({
   counter: createWindowCounter({ collection: OAuthDeviceCounters.rawCollection() }),
   // connect: Slatebox Cloud Connect, only while settings.cloudConnect.enabled (off by default)
   // diagrams: a coding agent's diagrams (`npx slatebox-mcp connect`), on every server, Cloud or self-host
-  enabled: (purpose) => purpose === 'diagrams' || (cloudOn() && (purpose === 'move' || (purpose === 'connect' ? connectHubFlags(Meteor.settings).enabled : purpose === 'license' ? licenseIssuerConfigured(Meteor.settings) : teamClaimsConfigured(Meteor.settings)))),
+  enabled: (purpose) => purpose === 'diagrams' || (cloudOn() && (purpose === 'move' || (purpose === 'connect' ? connectHubFlags(Meteor.settings).enabled : purpose === 'license' ? licenseIssuerConfigured(Meteor.settings, process.env) : teamClaimsConfigured(Meteor.settings)))),
   pepper: Meteor.settings.cloudflare?.teamClaims?.auditPepper || 'slatebox-device',
   // Cloud Connect's /device names the team the server will be paired with, and whether the person
   // approving can pair it (a team owner or admin), before they approve

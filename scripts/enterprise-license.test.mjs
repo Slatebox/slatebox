@@ -100,7 +100,7 @@ test('enterpriseAccess: Cloud by its Cloud key, every self-hosted install with n
   }
   assert.equal(LICENSE_WORDS.no_license, undefined, 'no self-hosted state asks for a license')
   // Exactly the states enterpriseAccess produces (a valid Cloud key reads 'cloud', never verifyLicense's 'license').
-  const states = ['self_host', 'cloud', 'cloud_no_key', 'wrong_kind', 'grace', 'malformed', 'unknown_key', 'bad_signature', 'wrong_product', 'not_yet', 'expired', 'wrong_host', 'unreadable_file']
+  const states = ['self_host', 'cloud', 'cloud_no_key', 'wrong_kind', 'grace', 'malformed', 'unknown_key', 'bad_signature', 'wrong_product', 'not_yet', 'expired', 'wrong_host', 'unreadable_file', 'revoked']
   assert.deepEqual(Object.keys(LICENSE_WORDS).sort(), [...states].sort())
   for (const reason of states) assert.ok(LICENSE_WORDS[reason], reason)
   // The words never name a price.

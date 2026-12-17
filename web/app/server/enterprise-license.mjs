@@ -26,7 +26,7 @@
 //   SLATEBOX_LICENSE                    the key itself, as an environment variable
 //   settings.enterprise.licenseFile     a file holding the key
 //   SLATEBOX_LICENSE_FILE               a file holding the key, as an environment variable
-import { createPublicKey, verify as verifySignature } from 'node:crypto'
+import { createPrivateKey, createPublicKey, verify as verifySignature } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
 export const LICENSE_FORMAT = 'sblic1'
@@ -41,6 +41,35 @@ const DAY = 86_400_000
 export const LICENSE_KEYS = Object.freeze({
   'slatebox-2026-11': 'MCowBQYDK2VwAyEATlrvAVQ/GDyVB5uHYwOwp3P8w9TytrSsyHt8u7rnMMU=',
 })
+
+// Slatebox Cloud's TEST deployment (test.slatebox.com) signs with its own key, kept only in TEST's
+// secrets, so a key TEST hands out (Stripe test cards pay there) never works on a real install. A
+// self-hosted install trusts these only when its environment says it is paired with TEST Cloud on
+// purpose (TEST_LICENSES_ENV=1); the published image never sets it. LICENSE_KEYS stays production only.
+export const TEST_LICENSE_KEYS = Object.freeze({
+  'slatebox-test-2026-12': 'MCowBQYDK2VwAyEA3z1ZmJ8qJUiFkdszVek+JzBgUh4nYoiScsvmrE/GSok=',
+})
+export const TEST_LICENSES_ENV = 'SLATEBOX_ACCEPT_TEST_LICENSES'
+
+// The only root URL that may sign with a production key (licenseSignerProblem).
+export const PRODUCTION_CLOUD_ORIGIN = 'https://app.slatebox.com'
+
+// Keys that are signed and in date but must not work: checked offline, here, by license id (a key
+// cannot be called back from an install that never asks Cloud). Shipped with the app; add, never remove
+// while the key could still be in its term or grace.
+//   onprem_sub_0Unijh0kGBdxtSKoFf7lQ3oI  issued by TEST Cloud on 2026-12-17 (Stripe test card) with the
+//                                        production key, bound to localhost, ends 2027-01-17
+export const REVOKED_LICENSE_IDS = Object.freeze([
+  'onprem_sub_0Unijh0kGBdxtSKoFf7lQ3oI',
+])
+const REVOKED = new Set(REVOKED_LICENSE_IDS)
+
+/**
+ * The keys a self-hosted install checks a bought license against: production only, plus TEST Cloud's
+ * when the install's environment (never its settings) sets TEST_LICENSES_ENV to 1.
+ */
+export const installLicenseKeys = ({ env = {} } = {}) =>
+  env?.[TEST_LICENSES_ENV] === '1' ? Object.freeze({ ...LICENSE_KEYS, ...TEST_LICENSE_KEYS }) : LICENSE_KEYS
 
 // What an administrator reads for each state (the admin page and the server log).
 export const LICENSE_WORDS = Object.freeze({
@@ -57,6 +86,7 @@ export const LICENSE_WORDS = Object.freeze({
   expired: 'The Slatebox Cloud key has ended. Renew it to turn integrations on again.',
   wrong_host: 'The license key is for another server.',
   unreadable_file: 'The license file could not be read.',
+  revoked: 'This license key was withdrawn by Slatebox. Write to us for a new one.',
 })
 
 const b64url = (text) => Buffer.from(text, 'base64url')
@@ -108,12 +138,13 @@ export const installHost = ({ settings, env = {} } = {}) => hostOf(settings?.pub
 /**
  * Checks a license key offline.
  * @param {string} text  the key
- * @param {{ keys?: Record<string, string>, now?: number, host?: string }} [options]
- *   keys: key id -> Ed25519 public key (SPKI DER, base64); Slatebox LLC's by default.
+ * @param {{ keys?: Record<string, string>, now?: number, host?: string, revoked?: Iterable<string> }} [options]
+ *   keys: key id -> Ed25519 public key (SPKI DER, base64); Slatebox LLC's production keys by default.
  *   host: this install's host name (installHost), checked when the key names hosts.
+ *   revoked: license ids refused even when signed (REVOKED_LICENSE_IDS by default; added to, never replaced).
  * @returns {{ valid: boolean, reason: string, license?: ReturnType<typeof licenseSummary>, endsAt?: number }}
  */
-export function verifyLicense(text, { keys = LICENSE_KEYS, now = Date.now(), host = '' } = {}) {
+export function verifyLicense(text, { keys = LICENSE_KEYS, now = Date.now(), host = '', revoked = [] } = {}) {
   const parsed = parseLicense(text)
   if (!parsed) return { valid: false, reason: 'malformed' }
   const spki = Object.hasOwn(keys, parsed.kid) ? keys[parsed.kid] : null
@@ -128,6 +159,7 @@ export function verifyLicense(text, { keys = LICENSE_KEYS, now = Date.now(), hos
   const { payload } = parsed
   if (payload.v !== 1 || payload.product !== LICENSE_PRODUCT) return { valid: false, reason: 'wrong_product' }
   const license = licenseSummary(payload)
+  if (REVOKED.has(license.id) || [...revoked].includes(license.id)) return { valid: false, reason: 'revoked', license }
   const from = day(payload.issuedAt)
   const to = day(payload.expiresAt)
   if (!Number.isFinite(from) || !Number.isFinite(to)) return { valid: false, reason: 'malformed' }
@@ -190,4 +222,43 @@ export async function signLicense(payload, { kid, privateKey }) {
   const signed = `${LICENSE_FORMAT}.${kid}.${body}`
   const key = typeof privateKey === 'string' ? createPrivateKey(privateKey) : privateKey
   return `${signed}.${sign(null, Buffer.from(signed, 'utf8'), key).toString('base64url')}`
+}
+
+const originOf = (url) => {
+  try {
+    return new URL(url).origin
+  } catch {
+    return ''
+  }
+}
+const spkiOf = (privateKey) => createPublicKey(createPrivateKey(privateKey)).export({ type: 'spki', format: 'der' }).toString('base64')
+
+/**
+ * Why this Cloud must not sign license keys with its settings.licenses.signer, or null when it may (or
+ * has no signer). Checked before Cloud issues anything (server/licenses/meteor.js), so a production key
+ * copied into TEST's (or any other non-production) settings signs nothing:
+ *   production_key_off_production  a production key (by key id or by its public half) on a root URL that
+ *                                  is not PRODUCTION_CLOUD_ORIGIN (settings.public.baseUrl and ROOT_URL
+ *                                  must both say it, when set)
+ *   test_key_on_production         a TEST key on production (no real install would accept its keys)
+ *   signer_mismatch                the key id names a known key, but the private key is another one
+ *   signer_unreadable              the private key cannot be read
+ */
+export function licenseSignerProblem({ settings, env = {}, productionKeys = LICENSE_KEYS, testKeys = TEST_LICENSE_KEYS } = {}) {
+  const signer = settings?.licenses?.signer
+  if (!signer || typeof signer !== 'object' || !signer.kid || !signer.privateKey) return null
+  const origins = [settings?.public?.baseUrl, env?.ROOT_URL].filter((value) => typeof value === 'string' && value)
+  const production = origins.length > 0 && origins.every((value) => originOf(value) === PRODUCTION_CLOUD_ORIGIN)
+  let spki
+  try {
+    spki = spkiOf(signer.privateKey)
+  } catch {
+    return 'signer_unreadable'
+  }
+  const productionKey = Object.hasOwn(productionKeys, signer.kid) || Object.values(productionKeys).includes(spki)
+  if (productionKey && !production) return 'production_key_off_production'
+  const known = { ...productionKeys, ...testKeys }
+  if (Object.hasOwn(known, signer.kid) && known[signer.kid] !== spki) return 'signer_mismatch'
+  if (production && !productionKey) return 'test_key_on_production'
+  return null
 }

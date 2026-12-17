@@ -15,7 +15,7 @@ import { Organizations, Permissions, SystemSettings } from '../../imports/api/co
 import CONSTANTS from '../../imports/api/common/constants'
 import { editionOf } from '../../imports/api/common/edition.mjs'
 import { CLOUD_ORIGIN } from '../../imports/api/common/selfhost-options.mjs'
-import { installHost } from '../enterprise-license.mjs'
+import { installHost, installLicenseKeys } from '../enterprise-license.mjs'
 import { teamTransfer } from '../team-export/meteor'
 import { createCloudClient } from './cloud-client.mjs'
 import { createMoveService, MoveError } from './service.mjs'
@@ -63,6 +63,8 @@ function upgradeNow() {
       set: (fields) => SystemSettings.upsertAsync({ _id: UPGRADE_ROW }, { $set: fields }),
     },
     host: installHost({ settings: Meteor.settings, env: process.env }),
+    // production keys only, unless this install's environment says it is paired with TEST Cloud on purpose
+    keys: installLicenseKeys({ env: process.env }),
     log: (message, fields) => console.error('[selfhost-upgrade]', message, JSON.stringify(fields || {})),
   })
   return upgrade

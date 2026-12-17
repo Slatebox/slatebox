@@ -18,6 +18,8 @@
 // The signing key is Slatebox LLC's private Ed25519 key, in Cloud's server-side settings only
 // (settings.licenses.signer { kid, privateKey }), never in the repository; without it nothing is
 // offered (the device purpose answers invalid_scope, and the route 404).
+import { licenseSignerProblem } from '../enterprise-license.mjs'
+
 export const TRIAL_DAYS = 30
 export const ASKS_PER_HOUR = 10
 const DAY = 86_400_000
@@ -32,9 +34,15 @@ export class LicenseIssueError extends Error {
   }
 }
 
-export const licenseIssuerConfigured = (settings) => {
+/**
+ * Whether this Cloud may issue keys: it has a signer, and the signer is allowed here
+ * (enterprise-license.mjs licenseSignerProblem: a production key signs only on the production root URL).
+ * env is the server's environment (ROOT_URL).
+ */
+export const licenseIssuerConfigured = (settings, env = {}) => {
   const signer = settings?.licenses?.signer
-  return Boolean(signer && typeof signer === 'object' && typeof signer.kid === 'string' && signer.kid && typeof signer.privateKey === 'string' && signer.privateKey)
+  const present = Boolean(signer && typeof signer === 'object' && typeof signer.kid === 'string' && signer.kid && typeof signer.privateKey === 'string' && signer.privateKey)
+  return present && !licenseSignerProblem({ settings, env })
 }
 
 export const trialDaysFrom = (settings) => {

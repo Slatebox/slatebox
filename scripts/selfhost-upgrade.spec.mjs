@@ -13,6 +13,9 @@
 //                            set before the first page, never a browser profile's cookies)
 //   SLATEBOX_UPGRADE_CLOUD   the Cloud it is paired with: https://test.slatebox.com (checked)
 // Without them every test is skipped and says so.
+// The self-hosted server itself must run with SLATEBOX_ACCEPT_TEST_LICENSES=1 in its environment: TEST signs
+// with its own key (slatebox-test-2026-12), which installs trust only then (web/app/server/enterprise-license.mjs).
+// Without it the paid upgrade ends in 'bad_license', which is exactly what a real install does with a TEST key.
 //   cd scripts && SLATEBOX_UPGRADE_ORIGIN=… SLATEBOX_UPGRADE_TOKEN=… SLATEBOX_UPGRADE_CLOUD=https://test.slatebox.com npx playwright test -c playwright.config.mjs selfhost-upgrade.spec.mjs
 // Run browser specs through the heavy lock (roscoe-k8s/scripts/heavy-lock.sh).
 import { expect, test } from '@playwright/test'

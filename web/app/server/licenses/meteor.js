@@ -9,7 +9,7 @@ import { createPrivateKey } from 'node:crypto'
 import { Audit, Organizations } from '../../imports/api/common/models'
 import apiTokenService from '../api-token-auth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
-import { signLicense } from '../enterprise-license.mjs'
+import { licenseSignerProblem, signLicense } from '../enterprise-license.mjs'
 import { createWindowCounter, LICENSE_SCOPE } from '../oauth/device.mjs'
 import { device } from '../oauth/meteor'
 import { createLicenseIssuer, ensureLicenseIndexes, licenseIssuerConfigured, trialDaysFrom } from './issuer.mjs'
@@ -23,7 +23,9 @@ import { afterBusinessSync, syncBusinessSubscription } from '../business-billing
 export const Licenses = new Mongo.Collection('enterpriseLicenses')
 const LicenseCounters = new Mongo.Collection('enterpriseLicenseCounters')
 
-const gate = () => cloudOn() && licenseIssuerConfigured(Meteor.settings)
+// licenseIssuerConfigured refuses a signer that is not allowed here (a production key off the production
+// root URL): then nothing is issued, neither trials nor bought keys, and startup says why.
+const gate = () => cloudOn() && licenseIssuerConfigured(Meteor.settings, process.env)
 
 let issuer = null
 const issuerNow = () => {
@@ -111,6 +113,8 @@ export function mountLicenses(app) {
 
 Meteor.startup(async () => {
   await LicenseCounters.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }).catch(() => {})
+  const refused = licenseSignerProblem({ settings: Meteor.settings, env: process.env })
+  if (refused) console.error(`[licenses] NOT issuing license keys: settings.licenses.signer is refused here (${refused}); a production key signs only on the production root URL`)
   if (!gate()) return
   await ensureLicenseIndexes(Licenses.rawCollection()).catch((error) => console.error('[licenses] indexes', error?.message))
   console.log(`[licenses] issuing enterprise license keys to self-hosted servers (trials ${trialDaysFrom(Meteor.settings)} days)`)
