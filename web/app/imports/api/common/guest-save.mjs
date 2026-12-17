@@ -368,6 +368,37 @@ export const SAVE_CARD_ARM_MS = 600
  */
 export const SAVE_CARD_IGNORE_MS = 45 * 1000
 
+// ---- the card on a phone (phone-save-card, 2026-12-17) -----------------------------------------------------------
+// r31/r32 walks at 390x844: the full card (heading, two lines, two buttons, footnote, two links) was 312x305, 29% of the
+// screen, over the middle of the canvas the guest had just made. On a phone it is one short line, the one-step save
+// (Google, else a passkey, else Save your work), a small More ways and an X: no taller than PHONE_CARD_MAX_SHARE of the
+// screen, in the corner dock above Undo/Redo (never over the toolbar), and out of the way while a note is in hand.
+/** The most of a phone screen's height the card may take (its line, its buttons and its padding). */
+export const PHONE_CARD_MAX_SHARE = 0.12
+/** A finger's least size for each control on the phone card, either way (px). */
+export const PHONE_TARGET_PX = 44
+/** How far down a finger drags the phone card before letting go puts it away, as the X does (px). */
+export const SWIPE_DISMISS_PX = 48
+/** Whether a drag that ended (dx, dy in px, down is positive) puts the phone card away: far enough, and mostly down. */
+export const swipeDismisses = ({ dx = 0, dy = 0 } = {}) =>
+  Number.isFinite(dx) && Number.isFinite(dy) && dy >= SWIPE_DISMISS_PX && dy > 2 * Math.abs(dx)
+/**
+ * A note in hand on a phone: selected with its bar up (StyleBar's anchor), one of the bar's sheets open (the text
+ * editor, colors), or a text box focused. The phone card steps aside meanwhile (not shown, not counted), so it never
+ * lies over the note being changed or its bar, and comes back when the note is put down.
+ */
+export const NOTE_IN_HAND_SELECTOR = '.sb-style-anchor, .sb-sheet'
+export function noteInHand(doc = globalThis.document) {
+  try {
+    if (doc?.querySelector?.(NOTE_IN_HAND_SELECTOR)) return true
+    const active = doc?.activeElement
+    return Boolean(active?.matches?.('textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])') &&
+      !active.closest?.('[data-guest-save-nudge]'))
+  } catch {
+    return false
+  }
+}
+
 /**
  * A save started from the card (Google: a popup, or a redirect and back; a passkey: in place), kept for this tab until
  * the account is a member, so the page can count it completed from the nudge (growth.prompt stage converted). Stale
