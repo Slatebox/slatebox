@@ -20,6 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **The first note lands after Join to edit.** When you join a shared slate to edit it, the + button now appears where
+  it stays, with Ask Slatebox already beside the slate, so it no longer slides out from under your pointer and the first
+  note you add lands.
+- **One card at a time at the foot of a shared slate.** The cookie notice comes first, then at most one card or bar.
+  On phones the bar is one short line and the save card is one line with Google, More ways and a close button. Words
+  about joining a team show only after you ask to join, and the Slatebox Pro note shows only right after you leave a
+  checkout. Cards share one size scale, and every dialog puts its main button last.
+- **Self-hosted installs say why they stopped.** When an install or an update stops, the `slatebox` installer says what
+  to do next and links the matching help entry. The anonymous failure count it sends now names the reason from a fixed
+  list, and the Installs admin page counts failures by reason.
+
 ## [2.60.0] - 2026-12-17
 
 ### Highlights
