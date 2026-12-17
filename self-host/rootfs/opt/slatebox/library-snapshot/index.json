@@ -1,7 +1,7 @@
 {
   "format": "slatebox-library-snapshot",
   "version": 1,
-  "builtAt": "2026-12-17T17:43:25.150Z",
+  "builtAt": "2026-12-17T17:48:17.900Z",
   "origin": "https://app.slatebox.com",
   "items": [
     {
@@ -629,7 +629,7 @@
       "author": "Slatebox",
       "license": "CC-BY-4.0",
       "version": 1,
-      "contentHash": "fc8fcf89ecd302b42673886645571584dbeb018235b3de19950b76421b0da6b8",
+      "contentHash": "fa62f8dc31a1398620debfa0349d1005079b910da9702ff7fe0931a7cbd1f732",
       "updatedAt": "2025-12-31T23:59:56.000Z",
       "url": "https://app.slatebox.com/library/okrs-vs-kpis",
       "packageUrl": "https://app.slatebox.com/api/v1/library/package/builtin-infographic-okrs-vs-kpis?version=1"

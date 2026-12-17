@@ -67,3 +67,21 @@ test('the vector planner estimate reflects its output without increasing the hol
   assert.equal(poster.mostMicros, standard.mostMicros)
   assert.equal(poster.typicalMicros - standard.typicalMicros, 1600 * 40)
 })
+
+test('all three stages use structured output on a JSON route and keep tool-only routes working', async () => {
+  const { factsRequest } = await import('../web/app/server/infographics/facts.mjs')
+  const { editRequest } = await import('../web/app/server/infographics/edit.mjs')
+  const { answersAsJson, answerShape } = await import('../web/app/server/methods/ai/answer-mode.mjs')
+  const { localWorkshopRequest } = await import('../web/app/server/methods/ai/workshop-provider.mjs')
+  const connection = { model: 'planner', capabilities: { json: true }, reasoningEffort: 'medium' }
+  for (const req of [factsRequest({ brief: 'Topic', sources: [], maxFacts: 10 }), planRequest({ brief: 'Topic', facts: [] }), editRequest({ content, instructions: 'Change the title' })]) {
+    const shape = answerShape(req, answersAsJson(connection, req))
+    const body = JSON.parse(localWorkshopRequest(connection, { ...req, ...shape }).body)
+    assert.equal(body.response_format.json_schema.name, req.function_call.name)
+    assert.deepEqual(body.response_format.json_schema.schema, req.functions[0].parameters)
+    assert.equal(body.tools, undefined)
+    const tools = answerShape(req, answersAsJson({ capabilities: { json: false } }, req))
+    assert.equal(tools.responseFormat, undefined)
+    assert.equal(tools.functionCall.name, req.function_call.name)
+  }
+})

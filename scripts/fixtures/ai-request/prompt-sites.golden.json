@@ -15832,6 +15832,89 @@
     "function_call": {
       "name": "record_facts"
     },
+    "responseFormat": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "record_facts",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "facts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "f1, f2 ..."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The claim in one short plain sentence."
+                  },
+                  "value": {
+                    "type": "number",
+                    "description": "The number as a plain number, when the fact is one."
+                  },
+                  "unit": {
+                    "type": "string",
+                    "description": "%, $, people, days ..."
+                  },
+                  "display": {
+                    "type": "string",
+                    "description": "Exactly what is printed: 62%, $4.2M, 1 in 4."
+                  },
+                  "source": {
+                    "type": "string",
+                    "description": "The id of the source that says it, or computed, or none."
+                  },
+                  "quote": {
+                    "type": "string",
+                    "description": "The exact words of that source that hold the number, or that say what it says about a named product."
+                  },
+                  "from": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "computed: the fact ids it is worked out from."
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "sum",
+                      "difference",
+                      "share",
+                      "ratio",
+                      "average",
+                      "product",
+                      "change"
+                    ],
+                    "description": "computed: how."
+                  }
+                },
+                "required": [
+                  "id",
+                  "text",
+                  "display",
+                  "source"
+                ]
+              }
+            },
+            "gaps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Up to three things asked about that no source answers."
+            }
+          },
+          "required": [
+            "facts"
+          ]
+        }
+      }
+    },
     "allowPlainText": true,
     "maxTokens": 4000,
     "capAnswer": true
@@ -18345,6 +18428,232 @@
     ],
     "function_call": {
       "name": "edit_infographic"
+    },
+    "responseFormat": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "edit_infographic",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "replace": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "stat",
+                      "bar",
+                      "ring",
+                      "segmented",
+                      "process",
+                      "timeline",
+                      "comparison",
+                      "funnel",
+                      "title",
+                      "callout",
+                      "legend",
+                      "footer",
+                      "hero"
+                    ]
+                  },
+                  "heading": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "icon": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "emphasis": {
+                    "type": "string",
+                    "enum": [
+                      "hero",
+                      "normal",
+                      "minor"
+                    ]
+                  },
+                  "data": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Whole sections to put in place of the ones with the same id."
+            },
+            "add": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "stat",
+                      "bar",
+                      "ring",
+                      "segmented",
+                      "process",
+                      "timeline",
+                      "comparison",
+                      "funnel",
+                      "title",
+                      "callout",
+                      "legend",
+                      "footer",
+                      "hero"
+                    ]
+                  },
+                  "heading": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "icon": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "emphasis": {
+                    "type": "string",
+                    "enum": [
+                      "hero",
+                      "normal",
+                      "minor"
+                    ]
+                  },
+                  "data": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              "description": "New sections, added before the footer."
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "description": "Ids of sections to take out."
+            },
+            "order": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "description": "Every section id, in the new order."
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 90
+            },
+            "subtitle": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "kicker": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "keyMessage": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "styleId": {
+              "type": "string",
+              "enum": [
+                "editorial",
+                "bold-navy",
+                "friendly",
+                "civic-serif"
+              ]
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "stack",
+                "bands",
+                "grid",
+                "road"
+              ]
+            },
+            "frame": {
+              "type": "string",
+              "enum": [
+                "portrait",
+                "wide",
+                "a4",
+                "story"
+              ]
+            },
+            "newFacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "display": {
+                    "type": "string"
+                  },
+                  "quote": {
+                    "type": "string",
+                    "description": "The person's exact words that give the number."
+                  }
+                },
+                "required": [
+                  "id",
+                  "text",
+                  "display"
+                ]
+              },
+              "description": "Numbers the person gave, each with their words as quote."
+            },
+            "summary": {
+              "type": "string",
+              "description": "One short sentence: what you changed."
+            }
+          },
+          "required": [
+            "summary"
+          ]
+        }
+      }
     },
     "allowPlainText": true,
     "maxTokens": 6000

@@ -2,6 +2,7 @@
 // searchable, cited and editable, including after a library fork or export.
 import { sanitizeArtwork } from 'slateboxjs/operations'
 import { LAYER, shapePart, textPart, luminance } from './components/parts.mjs'
+import { labelFacts } from './model.mjs'
 import { lineWidth } from './components/text.mjs'
 
 export function composePlate(plate, sections, base, footer) {
@@ -25,7 +26,10 @@ export function composePlate(plate, sections, base, footer) {
     if (ordinal) part.role = 'badge'
     drawing.parts.push(part)
   })
-  const ctx = { ...base, theme, scale: 0.92 }
+  // A secondary layout may drop an entire chart to fit its operation cap.
+  // Its facts can still appear in the poster and must keep their sources.
+  const usedFacts = [...new Set([...base.usedFacts, ...labelFacts(sections.hero.data)])]
+  const ctx = { ...base, theme, scale: 0.92, usedFacts }
   const data = sections.footer.data || {}
   const h = footer.measure(data, ctx).heightFor(984)
   const footerBox = { x: 48, y: Math.min(1348 - h, 1214 + (136 - h) / 2), w: 984, h }

@@ -51,6 +51,9 @@ export function editRequest({ content, instructions }) {
     prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('infographic.edit.request', { content: JSON.stringify(content).replace(/```/g, '``​`'), instructions: JSON.stringify(String(instructions).slice(0, 2000)) }) }] }],
     functions: [{ ...EDIT_TOOL, description: promptText('tool.edit_infographic') }],
     function_call: { name: EDIT_TOOL.name },
+    // Reasoning routes can accept structured data even when they cannot
+    // combine a forced function with reasoning. Other routes keep the tool.
+    responseFormat: { type: 'json_schema', json_schema: { name: EDIT_TOOL.name, schema: EDIT_TOOL.parameters } },
     allowPlainText: true,
     maxTokens: 6000,
   }

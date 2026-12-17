@@ -67,6 +67,9 @@ export function factsRequest({ brief, sources, maxFacts, maxTokens = CONFIG_DEFA
     prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('infographic.sources', { brief: JSON.stringify(String(brief || '').slice(0, FACT_LIMITS.briefChars)), sources: JSON.stringify(shown).replace(/```/g, '``​`') }) }] }],
     functions: [factsTool()],
     function_call: { name: FACTS_TOOL.name },
+    // Reasoning routes can accept structured data even when they cannot
+    // combine a forced function with reasoning. Other routes keep the tool.
+    responseFormat: { type: 'json_schema', json_schema: { name: FACTS_TOOL.name, schema: FACTS_TOOL.parameters } },
     allowPlainText: true,
     // the answer's cap (config.factsMaxTokens), on every route: cost.mjs prices the run from it
     maxTokens,

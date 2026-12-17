@@ -264,9 +264,16 @@ export async function planInfographic(context, input) {
   if (compiled.some((v) => (v.operations || []).length > PLAN_OPERATIONS)) {
     const fitted = fitOperations(content, deps.compileVariants, base, { checkContent: deps.checkContent, maxSections: config.maxSections, keep: keptCounts(content, input.brief) })
     content = fitted.content
-    leftOut = leftOutWords(fitted.leftOut)
-    if (fitted.fixed.length) warnings = [...warnings, ...fitted.fixed]
     compiled = deps.compileVariants(content, base)
+    const hero = content.sections.find(s => s.kind === 'hero' && s.data?.pieces)
+    const poster = hero && compiled[0]?.operations?.some(op => op.style?.part?.slot === 'key' && op.style.part.section === hero.id)
+    if (poster && fitted.leftOut.length) {
+      leftOut = `The other layouts have less room for ${fitted.leftOut.join(', ')}. Check the illustrated version for details.`
+      warnings = [...warnings, leftOut]
+    } else {
+      leftOut = leftOutWords(fitted.leftOut)
+      if (fitted.fixed.length) warnings = [...warnings, ...fitted.fixed]
+    }
   }
   const variants = []
   for (const [i, v] of compiled.entries()) {
