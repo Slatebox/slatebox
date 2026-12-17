@@ -64,6 +64,7 @@ export const ADMIN_SECTIONS = Object.freeze([
   Object.freeze({ id: 'library', to: '/admin/library', title: 'Library review', detail: 'Submissions waiting for review' }),
   Object.freeze({ id: 'audit', to: '/admin/audit', title: 'Activity log', detail: "What people did on this server's slates, team by team" }),
   Object.freeze({ id: 'feedback', to: '/admin/feedback', title: 'Feedback', detail: 'What people asked for and reported, and what became of it' }),
+  Object.freeze({ id: 'messages', to: '/admin/messages', title: 'Messages', detail: 'Send an important message that opens once for everyone, a team or one person' }),
   Object.freeze({ id: 'sign-in', to: '/admin/sign-in', title: 'Sign-in providers', detail: 'Continue with Google, GitHub and Microsoft: the OAuth clients people sign in with' }),
 ])
 

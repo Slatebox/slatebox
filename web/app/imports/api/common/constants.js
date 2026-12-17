@@ -654,6 +654,11 @@ const CONSTANTS = {
       markAllRead: 'messages.markAllRead',
       // A server administrator sends one person a priority message: a dialog they see once (priority-messages.mjs)
       sendPriority: 'messages.sendPriority',
+      // Admin › Messages: send one to everyone, a team or one person (confirm), and the sent list with read counts
+      priority: {
+        send: 'messages.priority.send',
+        sent: 'messages.priority.sent',
+      },
     },
     daily: {
       join: 'daily.join',

@@ -25,7 +25,7 @@ export const KNOWN_ROUTES = Object.freeze([
   '/lti/class/:classId', '/c/*', '/c', '/classes/signed-in', '/schools/sign-in',
   // imports/ui/SBRoutes.jsx
   '/', '/admin', '/admin/ai', '/admin/audit', '/admin/cloud-connect', '/admin/education', '/admin/feedback',
-  '/admin/growth', '/admin/installs', '/admin/library', '/admin/library/review/:itemId', '/admin/phones',
+  '/admin/growth', '/admin/installs', '/admin/library', '/admin/library/review/:itemId', '/admin/messages', '/admin/phones',
   '/admin/registration', '/admin/sign-in', '/admin/updates', '/ai/:prompt?', '/business',
   '/canvas/:id?/:nodeId?/:asEmbed?', '/classes', '/classroom', '/courses', '/courses/mine', '/courses/new', '/credits',
   '/education/verify', '/enroll-account/:token', '/i/:slug', '/infographics', '/integrations',

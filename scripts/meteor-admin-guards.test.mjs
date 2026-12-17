@@ -62,6 +62,8 @@ const ADMIN_METHODS = {
   'admin.unlinked.cancel': { args: [{ id: 'pro:sub_abc123' }], expect: 'denied' },
   'admin.unlinked.resolve': { args: [{ id: 'pro:sub_abc123' }], expect: 'denied' },
   'messages.sendPriority': { args: [{ to: VICTIM, title: 'Heads up', text: 'A priority message' }], expect: 403 },
+  'messages.priority.send': { args: [{ audience: { kind: 'everyone' }, title: 'Heads up', text: 'A priority message', confirm: true }], expect: 403 },
+  'messages.priority.sent': { args: [], expect: 403 },
   'meter.adminSummary': { args: [], expect: 'denied' },
   'meter.agentAllowanceAdmin': { args: [], expect: 'denied' },
   'meter.setAgentAllowance': { args: [{}], expect: 'denied' },
@@ -140,11 +142,14 @@ for (const [name, { args, expect }] of Object.entries(ADMIN_METHODS)) {
 test('messages.sendPriority: an administrator sends one person a priority message, checked and audited', async () => {
   const { messageId } = await call('messages.sendPriority', ADMIN, { to: VICTIM, title: ' Maintenance ', text: 'Back at 1 pm.', url: '/slates' })
   const row = await db.messages.findOne({ _id: messageId })
+  const audit = await db.audit.findOne({ type: 'priority-message', userId: ADMIN, to: VICTIM, messageId })
+  assert.ok(audit)
+  assert.equal(typeof audit.sendId, 'string')
   assert.deepEqual({ ...row, _id: undefined, timestamp: undefined }, {
     _id: undefined, timestamp: undefined, userId: VICTIM, title: 'Maintenance', text: 'Back at 1 pm.', read: false, priority: 10, type: 'system',
-    action: { type: 'link', url: '/slates' }, sentBy: ADMIN,
+    action: { type: 'link', url: '/slates' }, sentBy: ADMIN, sendId: audit.sendId,
   })
-  assert.ok(await db.audit.findOne({ type: 'priority-message', userId: ADMIN, to: VICTIM, messageId }))
+  assert.equal(audit.recipients, 1)
   // (by email: Accounts.findUserByEmail, which these stubs cannot match inside an array; priority-messages.spec.mjs sends by email)
   // no such person, no title, an outside link: refused, nothing written
   const before = meteor.snapshot()
@@ -152,6 +157,99 @@ test('messages.sendPriority: an administrator sends one person a priority messag
   await assert.rejects(call('messages.sendPriority', ADMIN, { to: VICTIM, title: ' ', text: 'Hello' }), { error: 'invalid' })
   await assert.rejects(call('messages.sendPriority', ADMIN, { to: VICTIM, title: 'Hi', text: 'Hello', url: 'https://evil.example' }), { error: 'invalid' })
   assert.equal(meteor.snapshot(), before)
+})
+
+// ---------------------------------------------------------------- Admin › Messages (messages.priority.send / .sent)
+const P = { title: 'Maintenance tonight', text: 'Back at 10 pm.' }
+async function world() {
+  await db.organizations.insertMany([{ _id: 'org-acme', name: 'Acme' }, { _id: 'org-other', name: 'Other' }])
+  await db.users.insertMany([
+    { _id: 'acme-1', orgId: 'org-acme', emails: [{ address: 'a1@example.com' }] },
+    { _id: 'acme-2', orgId: 'org-other', teams: [{ orgId: 'org-other' }, { orgId: 'org-acme' }], emails: [{ address: 'a2@example.com' }] },
+    { _id: 'acme-off', orgId: 'org-other', teams: [{ orgId: 'org-other' }, { orgId: 'org-acme', disabled: true }] },
+    { _id: 'acme-guest', orgId: 'org-acme', isAnonymous: true },
+    { _id: 'turned-off', isDisabled: true, emails: [{ address: 'off@example.com' }] },
+    { _id: 'guest', isAnonymous: true },
+  ])
+}
+const recipientsOf = async (sendId) => (await db.messages.find({ sendId }).toArray()).map((m) => m.userId).sort()
+
+test('messages.priority.send: without confirm it only counts who would get it; with confirm it sends to them, audited', async () => {
+  await world()
+  // a team: its active members with an account (a second team's member too); not a turned-off membership, not a guest
+  const before = meteor.snapshot()
+  assert.deepEqual(await call('messages.priority.send', ADMIN, { audience: { kind: 'team', id: 'org-acme' }, ...P }), { label: 'Team Acme', count: 2 })
+  assert.equal(meteor.snapshot(), before, 'the confirm step writes nothing')
+  const team = await call('messages.priority.send', ADMIN, { audience: { kind: 'team', id: 'org-acme' }, ...P, url: '/slates', confirm: true })
+  assert.deepEqual({ ...team, sendId: undefined }, { sendId: undefined, sent: 2, label: 'Team Acme' })
+  assert.deepEqual(await recipientsOf(team.sendId), ['acme-1', 'acme-2'])
+  const row = await db.messages.findOne({ sendId: team.sendId, userId: 'acme-1' })
+  assert.deepEqual({ ...row, _id: undefined, timestamp: undefined }, {
+    _id: undefined, timestamp: undefined, userId: 'acme-1', title: P.title, text: P.text, read: false, priority: 10, type: 'system',
+    action: { type: 'link', url: '/slates' }, sentBy: ADMIN, sendId: team.sendId,
+  })
+  const audit = await db.audit.findOne({ type: 'priority-message', sendId: team.sendId })
+  assert.deepEqual({ ...audit, _id: undefined, created: undefined }, {
+    _id: undefined, created: undefined, type: 'priority-message', userId: ADMIN, sendId: team.sendId, audience: { kind: 'team', id: 'org-acme' },
+    label: 'Team Acme', recipients: 2, title: P.title, url: '/slates',
+  })
+
+  // everyone: every account, never a guest or a turned-off account
+  const all = await call('messages.priority.send', ADMIN, { audience: { kind: 'everyone' }, ...P, confirm: true })
+  assert.deepEqual(await recipientsOf(all.sendId), [ADMIN, 'acme-1', 'acme-2', 'acme-off', 'member', VICTIM].sort())
+  assert.equal(all.sent, 6)
+
+  // one person, by id
+  const one = await call('messages.priority.send', ADMIN, { audience: { kind: 'person', id: VICTIM }, ...P, confirm: true })
+  assert.deepEqual(await recipientsOf(one.sendId), [VICTIM])
+  assert.equal((await db.audit.findOne({ sendId: one.sendId })).to, VICTIM)
+})
+
+test('messages.priority.send: a bad audience, no words or an outside link is refused and writes nothing', async () => {
+  await world()
+  const before = meteor.snapshot()
+  const refused = [
+    [{ audience: { kind: 'team', id: 'org-none' }, ...P, confirm: true }, 'not-found'],
+    [{ audience: { kind: 'person', id: 'nobody' }, ...P, confirm: true }, 'not-found'],
+    [{ audience: { kind: 'all' }, ...P, confirm: true }, 'invalid'],
+    [{ audience: { kind: 'team' }, ...P, confirm: true }, 'invalid'],
+    [{ audience: { kind: 'everyone' }, title: ' ', text: 'w', confirm: true }, 'invalid'],
+    [{ audience: { kind: 'everyone' }, title: 't', text: ' ', confirm: true }, 'invalid'],
+    [{ audience: { kind: 'everyone' }, ...P, url: 'https://evil.example', confirm: true }, 'invalid'],
+    [{ audience: { kind: 'everyone' }, ...P, url: '//evil.example', confirm: true }, 'invalid'],
+  ]
+  for (const [input, code] of refused) await assert.rejects(call('messages.priority.send', ADMIN, input), { error: code }, JSON.stringify(input))
+  // a team with nobody in it
+  await db.organizations.insertOne({ _id: 'org-empty', name: 'Empty' })
+  const emptyBefore = meteor.snapshot()
+  await assert.rejects(call('messages.priority.send', ADMIN, { audience: { kind: 'team', id: 'org-empty' }, ...P, confirm: true }), { error: 'nobody' })
+  assert.equal(meteor.snapshot(), emptyBefore)
+  await db.organizations.deleteOne({ _id: 'org-empty' })
+  assert.equal(meteor.snapshot(), before)
+})
+
+test('messages.priority.sent: the latest sends, newest first, each with how many have read it', async () => {
+  await world()
+  const team = await call('messages.priority.send', ADMIN, { audience: { kind: 'team', id: 'org-acme' }, ...P, confirm: true })
+  const { messageId } = await call('messages.sendPriority', ADMIN, { to: VICTIM, title: 'Just you', text: 'Hello' })
+  // a send from v2.60.0 (no sendId): read counted by its one message
+  await db.messages.insertOne({ _id: 'old-m', userId: 'member', read: true, title: 'Old', text: 'x', priority: 10, type: 'system' })
+  await db.audit.insertOne({ _id: 'old-a', type: 'priority-message', userId: ADMIN, to: 'member', messageId: 'old-m', title: 'Old', created: 1 })
+  // someone else's audit rows never show
+  await db.audit.insertOne({ _id: 'other', type: 'free-use-stopped', userId: ADMIN, created: Date.now() + 1 })
+  await db.messages.updateOne({ sendId: team.sendId, userId: 'acme-2' }, { $set: { read: true } })
+  // (both sends may land in one millisecond: the team's goes first)
+  await db.audit.updateOne({ sendId: team.sendId }, { $set: { created: 2 } })
+  let rows = await call('messages.priority.sent', ADMIN)
+  assert.deepEqual(rows.map((r) => [r.title, r.audience, r.read, r.recipients]), [
+    ['Just you', VICTIM, 0, 1],
+    [P.title, 'Team Acme', 1, 2],
+    ['Old', 'member', 1, 1],
+  ])
+  await db.messages.updateOne({ _id: messageId }, { $set: { read: true } })
+  rows = await call('messages.priority.sent', ADMIN)
+  assert.equal(rows.find((r) => r.title === 'Just you').read, 1)
+  assert.equal(rows.at(-1).title, 'Old', 'newest first')
 })
 
 test('meter.setFreeStopped, meter.setStaff and rooms.setGuests: an administrator\'s change is written; nobody else\'s', async () => {
