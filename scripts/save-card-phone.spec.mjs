@@ -1,10 +1,10 @@
 // The guest save card on a phone is small (phone-save-card, 2026-12-17: r31/r32 walks measured the old card at 312x305 on a
 // 390x844 phone, 29% of the screen, over the canvas the guest had just made). At 360x780 and 390x844, each a fresh guest:
-//   - two notes added with + Add bring the card (the edit rule), never while a note is in hand (its bar up);
+//   - two notes added with + Add bring the card (the edit rule);
 //   - the card is at most 12% of the screen's height, above the bar under the canvas and clear of the zoom column;
 //   - the canvas under it still pans with a finger, and its middle is canvas, not card;
 //   - every control on it is a finger's size (44px), the X last in focus order;
-//   - a tap on a note puts the card aside; putting the note down brings it back;
+//   - a note's text sheet open puts the card aside; closing it brings it back;
 //   - a swipe down puts it away into the small Save button; a share tried brings it back (the next save moment);
 //   - the funnel counts are the ones the wide card sends (growth.prompt shown, growth.saveCard shown/outcome);
 // and, in a narrow window without touch (where Google opens a popup): Continue with Google with the popup blocked says
@@ -32,25 +32,35 @@ const gotIt = async (page) => {
   await page.locator('[data-cookie-notice] button').click({ timeout: 2500 }).catch(() => {})
   for (const name of ['Got it', 'OK']) await page.getByRole('button', { name, exact: true }).click({ timeout: 1500 }).catch(() => {})
 }
-// growth.* calls the page makes (the funnel), recorded in the page
-const recordFunnel = page => page.evaluate(() => {
-  window.__funnel = []
-  const call = window.Meteor.callAsync.bind(window.Meteor)
-  window.Meteor.callAsync = (name, ...args) => {
-    if (/^growth\./.test(name)) window.__funnel.push([name, args[0]])
-    return call(name, ...args)
+// growth.* method calls the page sends over DDP (the funnel), read off its websocket
+const sentCalls = new WeakMap()
+const recordFunnel = (page) => {
+  const calls = []
+  sentCalls.set(page, calls)
+  const read = (payload) => {
+    let messages = []
+    try {
+      const text = String(payload).replace(/^a(?=\[)/, '')
+      const parsed = JSON.parse(text)
+      messages = Array.isArray(parsed) ? parsed.map((m) => (typeof m === 'string' ? JSON.parse(m) : m)) : [parsed]
+    } catch { return }
+    for (const m of messages) if (m?.msg === 'method' && /^growth\./.test(m.method || '')) calls.push([m.method, m.params?.[0] || {}])
   }
-})
-const funnel = page => page.evaluate(() => window.__funnel.map(([name, a]) => name === 'growth.prompt'
-  ? `prompt ${a.moment} ${a.stage}${a.offer ? ` ${a.offer}` : ''}` : `saveCard ${a.step} ${a.kind}`))
+  page.on('websocket', (ws) => ws.on('framesent', (frame) => read(frame.payload)))
+}
+const funnel = async (page) => (sentCalls.get(page) || []).map(([name, a]) => name === 'growth.prompt'
+  ? `prompt ${a.moment} ${a.stage}${a.offer ? ` ${a.offer}` : ''}` : `saveCard ${a.step} ${a.kind}`)
 
 async function newGuestSlate(page) {
+  recordFunnel(page)
   await page.goto(ORIGIN + '/new?empty=1&probe=1')
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
   await page.waitForFunction(() => window.Meteor?.userId?.() && window.slate?.v2, null, { timeout: 90000 })
   expect(await page.evaluate(() => window.Meteor.user()?.isAnonymous)).toBe(true)
+  // the page says what it counts only where the server counts (growth.on: Slatebox Cloud); elsewhere (a local or
+  // self-hosted app) it is told to, so its calls can be read here (that server records none of them)
+  await page.evaluate(() => { if (window.Meteor.settings.public.growth?.on !== true) window.Meteor.settings.public.growth = { on: true } })
   await gotIt(page)
-  await recordFunnel(page)
 }
 
 /** A point on empty canvas (no note, no chrome) in the canvas's middle band. */
@@ -91,16 +101,10 @@ for (const [width, height] of SIZES) {
       await bar.locator('.sb-add').tap()
       await page.locator('#sb-add-sheet').getByRole('button', { name: 'Note', exact: true }).tap()
       await expect.poll(count, { timeout: 15000 }).toBe(before + 1)
-      await page.waitForTimeout(300)
+      // apart, so each counts as its own change (guest-save.mjs EDIT_GROUP_MS)
+      await page.waitForTimeout(2300)
     }
-    // a new note may be in hand (its bar up): no card over it until it is put down
-    if (await page.locator('.sb-style-anchor').count()) {
-      await page.waitForTimeout(2500)
-      await expect(card(page), 'never shown while a note is in hand').toHaveCount(0)
-      const spot = await emptyCanvasPoint(page)
-      expect(spot, 'empty canvas to tap').not.toBeNull()
-      await page.touchscreen.tap(spot.x, spot.y)
-    }
+    // the new note is selected mid-screen (its bar up): not in the card's way, so the card still comes
     await expect(card(page)).toBeVisible({ timeout: 20000 })
     await expect(card(page)).toHaveAttribute('data-guest-save-reason', 'edit')
     await expect(card(page)).toHaveAttribute('data-guest-save-armed', '', { timeout: 3000 })
@@ -156,7 +160,7 @@ for (const [width, height] of SIZES) {
     expect(await canvasSvg(page).getAttribute('viewBox'), 'a finger pans the canvas while the card is up').not.toBe(before)
     await expect(card(page)).toBeVisible()
 
-    // A note in hand: the card steps aside; put down, it comes back.
+    // A note in hand: its text sheet open, the card steps aside; the sheet closed, it comes back.
     const note = await page.evaluate(() => {
       const area = document.querySelector('#slateCanvas').getBoundingClientRect()
       const cardBox = document.querySelector('[data-guest-save-nudge]').getBoundingClientRect()
@@ -167,17 +171,19 @@ for (const [width, height] of SIZES) {
       }
       return null
     })
-    if (note) {
-      await page.touchscreen.tap(note.x, note.y)
-      await expect(page.locator('.sb-style-anchor')).toHaveCount(1, { timeout: 5000 })
-      await expect(card(page), 'aside while a note is in hand').toHaveCount(0, { timeout: 3000 })
-      await shot('note-in-hand')
-      const spot = await emptyCanvasPoint(page)
-      await page.touchscreen.tap(spot.x, spot.y)
-      await expect(page.locator('.sb-style-anchor')).toHaveCount(0, { timeout: 5000 })
-      await expect(card(page), 'back once the note is put down').toBeVisible({ timeout: 5000 })
-      await expect(card(page)).toHaveAttribute('data-guest-save-armed', '', { timeout: 3000 })
-    }
+    expect(note, 'a note on screen above the card').not.toBeNull()
+    await page.touchscreen.tap(note.x, note.y)
+    const noteBar = page.locator('.sb-style-bar[data-mode="phone"]')
+    await expect(noteBar).toBeVisible({ timeout: 10000 })
+    await noteBar.getByRole('button', { name: 'Edit text' }).tap()
+    const textSheet = page.getByRole('dialog', { name: 'Edit text' })
+    await expect(textSheet).toBeVisible({ timeout: 10000 })
+    await expect(card(page), 'aside while the note\'s text is open').toHaveCount(0, { timeout: 3000 })
+    await shot('note-in-hand')
+    await textSheet.getByRole('button', { name: 'Close' }).tap()
+    await expect(textSheet).toHaveCount(0)
+    await expect(card(page), 'back once the note is put down').toBeVisible({ timeout: 5000 })
+    await expect(card(page)).toHaveAttribute('data-guest-save-armed', '', { timeout: 3000 })
 
     // A swipe down puts it away into the small Save button.
     const at = await card(page).boundingBox()
@@ -190,8 +196,8 @@ for (const [width, height] of SIZES) {
     // The next save moment (a share tried): it comes back.
     await page.getByRole('button', { name: 'Share', exact: true }).first().tap()
     await expect(page.locator('.MuiDialog-root, [role="dialog"]').first()).toBeVisible({ timeout: 15000 })
-    await page.keyboard.press('Escape')
-    await expect(page.locator('.MuiDialog-root')).toHaveCount(0, { timeout: 10000 })
+    await page.getByRole('dialog', { name: 'Share this slate' }).getByRole('button', { name: 'Done', exact: true }).tap()
+    await expect(page.getByRole('dialog', { name: 'Share this slate' })).toHaveCount(0, { timeout: 10000 })
     await expect(card(page), 'back at the next save moment').toBeVisible({ timeout: 15000 })
     await expect(card(page)).toHaveAttribute('data-guest-save-reason', 'share')
     await shot('back')
@@ -200,7 +206,8 @@ for (const [width, height] of SIZES) {
     await card(page).getByRole('button', { name: 'Not now' }).tap()
     await expect(card(page)).toHaveCount(0)
 
-    // The funnel: the same counts the wide card sends.
+    // The funnel: the same counts the wide card sends (the last one may be a moment behind the press).
+    await expect.poll(() => funnel(page), { timeout: 5000 }).toContain('saveCard outcome share-later-phone')
     const sent = await funnel(page)
     console.log(`${width}x${height} funnel: ${sent.join(' | ')}`)
     expect(sent).toContain('prompt save-after-edit shown')
@@ -220,6 +227,12 @@ for (const [width, height] of SIZES) {
     page.on('pageerror', e => errors.push(e.message))
     await newGuestSlate(page)
     const shareId = page.url().split('/canvas/')[1].split(/[?#]/)[0]
+    // a narrow window opens Ask Slatebox under the canvas, where the card never shows over it: closed first
+    const ask = page.locator('aside[aria-label="Ask Slatebox"]')
+    if (await ask.isVisible().catch(() => false)) {
+      await ask.getByRole('button', { name: 'Close conversation' }).click()
+      await expect(ask).toBeHidden({ timeout: 5000 })
+    }
     await page.waitForTimeout(3500)
     // the guest's own changes, as the canvas says them (Canvas.jsx markGuestEdit)
     await page.evaluate(async (id) => {
@@ -243,6 +256,7 @@ for (const [width, height] of SIZES) {
     expect(covered, 'the message is not under the card').toBe(false)
     expect(await page.evaluate(() => sessionStorage.getItem('slatebox:guest-save-nudge:pending')), 'no save under way').toBeNull()
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/save-card-${width}-blocked.png` })
+    await expect.poll(() => funnel(page), { timeout: 5000 }).toContain('saveCard method google-failed-phone')
     const sent = await funnel(page)
     console.log(`${width}x${height} blocked funnel: ${sent.join(' | ')}`)
     expect(sent).toContain('prompt save-after-edit clicked google')

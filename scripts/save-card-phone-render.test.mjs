@@ -25,7 +25,7 @@ const React = (await import('app:react')).default
 const { createRoot } = await import('app:react-dom/client')
 const { act } = await import('app:react')
 const { default: SaveCardPhone } = await import('../web/app/imports/ui/components/SaveCardPhone.jsx')
-const { PHONE_CARD_MAX_SHARE, PHONE_TARGET_PX, SWIPE_DISMISS_PX, swipeDismisses, noteInHand, NOTE_IN_HAND_SELECTOR, saveCardWords } =
+const { PHONE_CARD_MAX_SHARE, PHONE_TARGET_PX, SWIPE_DISMISS_PX, swipeDismisses, noteInHand, NOTE_REACH_PX, saveCardWords } =
   await import('../web/app/imports/api/common/guest-save.mjs')
 const h = React.createElement
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -188,22 +188,40 @@ test('swipeDismisses: far enough and mostly down', () => {
   assert.equal(swipeDismisses(), false)
 })
 
-test('noteInHand: a note\'s bar or sheet up, or a text box focused; never the card\'s own email box', async () => {
-  assert.equal(NOTE_IN_HAND_SELECTOR, '.sb-style-anchor, .sb-sheet')
-  const doc = new JSDOM('<!doctype html><body><div id="canvas"></div></body>').window.document
-  assert.equal(noteInHand(doc), false)
-  const anchor = doc.createElement('div'); anchor.className = 'sb-style-anchor'; doc.body.appendChild(anchor)
-  assert.equal(noteInHand(doc), true, 'a note selected with its bar')
-  anchor.remove()
+test('noteInHand: a sheet open, a text box focused, or a selected note near the card\'s place; never the card\'s own email box', async () => {
+  assert.equal(NOTE_REACH_PX, 96)
+  const page = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true }).window
+  Object.defineProperty(page, 'innerHeight', { value: 844, configurable: true })
+  const doc = page.document
+  const at = (el, top, bottom) => { el.getBoundingClientRect = () => ({ top, bottom, left: 10, right: 200, width: 190, height: bottom - top }) }
+  assert.equal(noteInHand(doc, page), false)
+  // the corner dock: its foot 110px off the screen's foot (above Undo/Redo); the card's place is the 12% above it
+  const dock = doc.createElement('div'); dock.setAttribute('data-corner-dock', ''); at(dock, 734, 734); doc.body.appendChild(dock)
+  const bar = doc.createElement('div'); bar.className = 'sb-style-anchor'; doc.body.appendChild(bar)
+  // a note selected mid-screen (right after + Add): not in the card's way
+  at(bar, 300, 344)
+  assert.equal(noteInHand(doc, page), false, 'a selected note far from the card')
+  // just above the card's place: its note reaches into it
+  at(bar, 734 - 844 * PHONE_CARD_MAX_SHARE - NOTE_REACH_PX - 40, 734 - 844 * PHONE_CARD_MAX_SHARE - NOTE_REACH_PX + 5)
+  assert.equal(noteInHand(doc, page), true, 'a selected note near the card')
+  at(bar, 690, 730)
+  assert.equal(noteInHand(doc, page), true, 'a selected note where the card would be')
+  // a bar parked off screen (StyleBar hides it at -9999 while placing) is not one
+  at(bar, -9999, -9955)
+  assert.equal(noteInHand(doc, page), false, 'a hidden bar')
+  // where the card would be is not known (no dock): out of the way of any selected note
+  dock.remove()
+  assert.equal(noteInHand(doc, page), true)
+  bar.remove()
   const sheet = doc.createElement('div'); sheet.className = 'sb-sheet'; doc.body.appendChild(sheet)
-  assert.equal(noteInHand(doc), true, 'the phone text sheet')
+  assert.equal(noteInHand(doc, page), true, 'the phone text sheet')
   sheet.remove()
   const box = doc.createElement('textarea'); doc.body.appendChild(box); box.focus()
-  assert.equal(noteInHand(doc), true, 'typing in a text box')
+  assert.equal(noteInHand(doc, page), true, 'typing in a text box (the keyboard is up)')
   box.blur()
   const card = doc.createElement('div'); card.setAttribute('data-guest-save-nudge', ''); const email = doc.createElement('input'); email.type = 'email'
   card.appendChild(email); doc.body.appendChild(card); email.focus()
-  assert.equal(noteInHand(doc), false, 'the card\'s own passkey email')
+  assert.equal(noteInHand(doc, page), false, 'the card\'s own passkey email')
   assert.equal(noteInHand(null), false)
 })
 
