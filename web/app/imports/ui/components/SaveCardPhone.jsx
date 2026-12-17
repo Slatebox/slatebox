@@ -10,7 +10,8 @@ import { NUDGE_COPY, ONE_CLICK_COPY, PHONE_TARGET_PX, swipeDismisses } from '../
 const DRAG_START_PX = 8
 // read by screen readers, not drawn (the card's longer words)
 const visuallyHidden = {
-  position: 'absolute', width: 1, height: 1, p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
+  // px, not MUI's sx numbers (width: 1 in sx is 100%: the words spilled past the card)
+  position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
 }
 
 /**

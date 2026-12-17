@@ -98,6 +98,8 @@ export async function cardBalancePage() {
   section[data-fixture] { margin: 0 0 24px; }
   /* each card in the flow, its docking place taken off */
   section[data-fixture] > [data-sb-card], section[data-fixture] > #sb-arch-bar { position: static !important; transform: none !important; left: auto !important; bottom: auto !important; }
+  /* the phone card keeps its own box as the containing block of its corner X (it never docks by position) */
+  section[data-fixture] > [data-sb-card-variant="tight"] { position: relative !important; }
   section[data-grid] { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: stretch; }
 </style></head><body>${host.innerHTML.replace('<section data-fixture="arch-bar"></section>', `<section data-fixture="arch-bar">${barAlone}</section>`)}<section data-fixture="arch-bar-server">${server}</section></body></html>`
   await act(async () => root.unmount())
