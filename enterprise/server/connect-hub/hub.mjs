@@ -36,6 +36,9 @@ export function createConnectHub({
   minuteMicros = () => 10_000,
   telemetry = () => {},
   toolNames = () => new Set(),
+  // a team whose paired server bought its upgrade (an on-prem license): Connect is open to it, and
+  // the services Cloud offers at all (settings.cloudConnect.services) are on for it
+  paidOrg = () => false,
   audit = () => {},
   alert = () => {},
   now = Date.now,
@@ -55,11 +58,13 @@ export function createConnectHub({
   })
   const relay = createModelRelay({ meter, limits, complete, estimate, priceOf, telemetry, toolNames, now })
   listen = openStt ? createListenRelay({ meter, openStt, minuteMicros, stillActive: async (installId) => (await installs.get(installId))?.status === 'active' }) : null
-  const servicesFor = (orgId) => Object.fromEntries(['models', 'listen', 'broker'].map((s) => [s, hubServiceOn(settings(), s, orgId)]))
+  const paid = (orgId) => typeof orgId === 'string' && connectHubFlags(settings()).enabled && paidOrg(orgId) === true
+  const serviceOn = (service, orgId) => hubServiceOn(settings(), service, orgId) || (paid(orgId) && connectHubFlags(settings()).services[service] === true)
+  const servicesFor = (orgId) => Object.fromEntries(['models', 'listen', 'broker'].map((s) => [s, serviceOn(s, orgId)]))
   return {
     verifier, installs, grants, handoffs, limits, meter, broker, relay, listen,
-    orgAllowed: (orgId) => hubOrgAllowed(settings(), orgId),
-    serviceOn: (service, orgId) => hubServiceOn(settings(), service, orgId),
+    orgAllowed: (orgId) => hubOrgAllowed(settings(), orgId) || paid(orgId),
+    serviceOn,
     servicesFor,
     flags: () => connectHubFlags(settings()),
     teamName,

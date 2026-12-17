@@ -207,8 +207,26 @@ export async function startBusinessCheckout({ stripe }, { orgId, userId, email, 
   return sessionAnswer(mode, await stripe.checkout.sessions.create(params, { idempotencyKey: key }))
 }
 
-/** Whether a subscription is Business: its metadata says so, or one of its prices is a configured Business price. */
+// A team moved in from a self-hosted server pays for everyone moving before the move starts
+// (licenses/server-upgrade.mjs): the seats bought stay the floor for this long while the moved people
+// accept their invitations, so the member count below does not cut them the minute the payment lands.
+export const MOVE_HOLD_DAYS = 14
+
+/** The seats a moved team's subscription keeps as a floor (moveSeats until moveHoldUntil), else 0. */
+export function moveSeatFloor(sub, now = Date.now()) {
+  const seats = Number.parseInt(sub?.metadata?.moveSeats, 10)
+  const until = Number.parseInt(sub?.metadata?.moveHoldUntil, 10)
+  if (!Number.isInteger(seats) || seats < 1 || !Number.isInteger(until) || until * 1000 <= now) return 0
+  return Math.min(seats, 10_000)
+}
+
+/**
+ * Whether a subscription is Business: its metadata says so, or one of its prices is a configured
+ * Business price. A self-hosted server's own upgrade (metadata product 'onprem', sold at the same
+ * prices) is never Business: it is an on-prem license (licenses/server-upgrade.mjs).
+ */
 export function isBusinessSubscription(sub, priceIds = {}) {
+  if (sub?.metadata?.product === 'onprem') return false
   if (sub?.metadata?.product === 'business') return true
   const ids = new Set(Object.values(priceIds).filter(Boolean))
   return (sub?.items?.data || []).some(item => ids.has(idOf(item.price)))
@@ -406,13 +424,15 @@ export async function matchBusinessMembers(deps, orgId, { sub: given = null, rec
   if (!business || business.source !== 'stripe' || !business.subscriptionId || !business.itemId) return { changed: false }
   // an ended subscription is not changed; a cancelled one keeps its quantity to the end
   if (!LIVE_STATUSES.has(business.stripeStatus) && business.stripeStatus !== 'past_due') return { changed: false }
-  const to = await store.countMembers(orgId)
+  let to = await store.countMembers(orgId)
   if (!Number.isInteger(to) || to < 1) return { changed: false }
   if (recordedFirst && to === business.members) return { changed: false }
   const sub = given?.id === business.subscriptionId ? given : await stripe.subscriptions.retrieve(business.subscriptionId, { expand: ['items.data.price'] })
   if (!LIVE_STATUSES.has(sub.status) && sub.status !== 'past_due') return { changed: false }
   const item = (sub.items?.data || []).find(i => i.id === business.itemId) || sub.items?.data?.[0]
   const from = Number.isInteger(item?.quantity) ? item.quantity : business.members
+  // a team just moved in keeps the seats it paid for while its people accept (moveSeatFloor)
+  to = Math.max(to, moveSeatFloor(sub, deps.now ? deps.now() : Date.now()))
   if (!item?.id || to === from) return { changed: false }
   const interval = item.price?.recurring?.interval ?? business.interval
   const changeId = deps.changeId ? deps.changeId() : randomUUID()
@@ -586,6 +606,7 @@ const subscriptionOfInvoice = invoice => idOf(invoice?.subscription) ?? idOf(inv
 // onto it, or a line at a configured Business price.
 function invoiceSaysBusiness(invoice, priceIds = {}) {
   const meta = invoice?.parent?.subscription_details?.metadata || invoice?.subscription_details?.metadata
+  if (meta?.product === 'onprem') return false
   if (meta?.product === 'business') return true
   const ids = new Set(Object.values(priceIds).filter(Boolean))
   return (invoice?.lines?.data || []).some(line => ids.has(idOf(line?.price)) || ids.has(idOf(line?.pricing?.price_details?.price)))

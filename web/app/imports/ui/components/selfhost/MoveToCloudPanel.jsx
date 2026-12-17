@@ -4,6 +4,10 @@
 // at any time), sends the team there with progress, compares the counts, and goes live only on
 // Make it live. This server keeps its copy; a banner pointing everyone at Cloud can be switched on
 // after. Staying is fine too: integrations and everything else are free here (owner, 2026-11-26).
+// Payment first (owner, 2026-12-16): where the upgrade is offered (status.upgrade), Move your team opens
+// the payment for everyone moving in place (UpgradeCheckout.jsx); only once Slatebox Cloud says it is
+// paid does the move start, and the server refuses a move before that (service.mjs payment_required).
+// A payment that fails or is canceled moves nothing.
 // The server does the work (server/selfhost-options).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -27,6 +31,9 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import { COMPARE_LABEL, COMPARE_URL, FLOW_WORDS, FREE_HERE, MOVE_LABEL, MOVE_WHAT_CHANGES, MOVE_WHAT_MOVES, MOVE_WHAT_YOU_GET } from '../../../api/common/selfhost-options.mjs'
 import { refreshSelfhostStatus } from './useSelfhostStatus'
+import { MOVE_ACTION, UPGRADE_WORDS } from '../../../api/common/selfhost-upgrade.mjs'
+
+const UpgradeCheckout = React.lazy(() => import('./UpgradeCheckout'))
 
 const INK = '#193c2f'
 const GOLD = '#f2cf87'
@@ -174,8 +181,12 @@ function Verified({ flow }) {
   )
 }
 
-function MoveCard({ status }) {
+function MoveCard({ status, pay = false }) {
   const [flow, setFlow] = useFlow(status?.move)
+  const upgrade = status?.upgrade || null
+  const [paidNow, setPaidNow] = React.useState(false)
+  const needsPay = Boolean(upgrade) && !upgrade.movePaid && !paidNow
+  const [paying, setPaying] = React.useState(Boolean(pay && needsPay && status?.teamAdmin && (!status?.move || status.move.state === 'cancelled')))
   const [problem, setProblem] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const [invite, setInvite] = React.useState(true)
@@ -274,19 +285,30 @@ function MoveCard({ status }) {
             </Alert>
           )}
           {problem && <Alert severity="warning">{problem}</Alert>}
-          {(!flow || ['cancelled'].includes(state)) && (
-            <Button variant="contained" size="large" disabled={busy} onClick={() => start()} data-testid="start-move" sx={primarySx}>
-              Move to Slatebox Cloud
+          {(!flow || ['cancelled'].includes(state)) && paying && (
+            <React.Suspense fallback={null}>
+              <UpgradeCheckout kind="move" paired={Boolean(upgrade?.paired)} seats={team?.members || 1}
+                onPaid={() => { setPaidNow(true); setPaying(false); refreshSelfhostStatus(); start() }}
+                onCancel={() => { setPaying(false); setProblem(UPGRADE_WORDS.canceled) }} />
+            </React.Suspense>
+          )}
+          {(!flow || ['cancelled'].includes(state)) && !paying && (
+            <Button variant="contained" size="large" disabled={busy} onClick={() => (needsPay ? (setProblem(''), setPaying(true)) : start())} data-testid="start-move" data-pay-first={needsPay ? 'true' : 'false'} sx={primarySx}>
+              {needsPay ? MOVE_ACTION : 'Move to Slatebox Cloud'}
             </Button>
           )}
-          {state !== 'moved' && <Typography variant="caption" sx={{ color: 'text.secondary' }}>Free to move. Signs this server in to Slatebox Cloud for an hour, for this move only.</Typography>}
+          {state !== 'moved' && (
+            <Typography variant="caption" sx={{ color: 'text.secondary' }} data-testid="move-fine">
+              {needsPay ? `${UPGRADE_WORDS.moveFirst} ` : upgrade ? '' : 'Free to move. '}Signs this server in to Slatebox Cloud for an hour, for this move only.
+            </Typography>
+          )}
         </Box>
       )}
     </Card>
   )
 }
 
-export default function MoveToCloudPanel({ open, onClose, status }) {
+export default function MoveToCloudPanel({ open, onClose, status, pay = false }) {
   const narrow = useMediaQuery('(max-width:820px)')
   return (
     <Dialog open={open} onClose={onClose} fullScreen={narrow} maxWidth="md" fullWidth aria-labelledby="selfhost-move-title" data-testid="move-to-cloud-panel">
@@ -298,7 +320,7 @@ export default function MoveToCloudPanel({ open, onClose, status }) {
           <IconButton aria-label="Close" onClick={onClose}><CloseIcon /></IconButton>
         </Box>
         <Box sx={{ display: 'grid', gap: 2 }}>
-          <MoveCard status={status} />
+          <MoveCard status={status} pay={pay} />
           <Typography variant="body2" data-testid="free-here" sx={{ color: 'text.secondary', px: 1 }}>
             {FREE_HERE}{' '}
             <Link href={COMPARE_URL} target="_blank" rel="noopener" data-testid="compare-link">{COMPARE_LABEL}</Link>

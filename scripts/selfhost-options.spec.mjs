@@ -3,6 +3,7 @@
 // (no cookies, no storage). Run by scripts/selfhost-options-e2e.mjs, which starts both and sets:
 //   SLATEBOX_ORIGIN    the self-hosted app       SLATEBOX_CLOUD   the stand-in Cloud
 //   SLATEBOX_PROMOTE   `<cmd> <userId> admin|member`: makes a guest a signed-in account in team Roscoe
+//   SLATEBOX_MARK_PAID `<cmd>`: records a confirmed move payment (the stand-in Cloud has no Stripe)
 //   SLATEBOX_HOST      the app's host name (roscoe.test), which this browser maps to this computer
 //   SLATEBOX_PHASE     selfhost (everything below) or cloud (the same app told it is Slatebox Cloud)
 //   SLATEBOX_SHOTS     a folder for screenshots
@@ -15,11 +16,12 @@
 //   2. a member sees no Move to Cloud (only an administrator can move a team);
 //   3. on phones (360 and 390 wide) the header never overflows: Do more is an icon with its name;
 //   4. an administrator sees Do more (keyboard: Enter opens the sheet, focus stays in it, Escape
-//      closes and returns focus); the sheet shows both paths and Move your team opens the panel; the
-//      panel offers the move and says staying is free; neither ever says a trial, a license, an
-//      upgrade or a price;
-//   5. the move: a sign-in cancelled, then signed in on Cloud, progress, the counts compared, Make it
-//      live, the Cloud link; the team is on Cloud and still here; the banner can be switched on;
+//      closes and returns focus); the sheet shows both paths, path 1 as ONE offer with ONE button
+//      (Upgrade this server, owner 2026-12-16), and Move your team opens the panel with its payment
+//      first; neither ever says a trial, a license or a price of its own;
+//   5. the move: payment first (nothing starts until it is paid; Cancel moves nothing), then, paid, a
+//      sign-in cancelled, then signed in on Cloud, progress, the counts compared, Make it live, the
+//      Cloud link; the team is on Cloud and still here; the banner can be switched on;
 // cloud: a signed-in administrator on Slatebox Cloud never sees Move to Cloud.
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
@@ -27,10 +29,11 @@ import { expect, test } from '@playwright/test'
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://localhost:3730'
 const CLOUD = process.env.SLATEBOX_CLOUD || 'http://127.0.0.1:3741'
 const PROMOTE = process.env.SLATEBOX_PROMOTE || ''
+const MARK_PAID = process.env.SLATEBOX_MARK_PAID || ''
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
 const PHASE = process.env.SLATEBOX_PHASE || 'selfhost'
 const HOST = process.env.SLATEBOX_HOST || 'roscoe.test'
-test.skip(!PROMOTE, 'needs SLATEBOX_PROMOTE (run scripts/selfhost-options-e2e.mjs)')
+test.skip(!PROMOTE || !MARK_PAID, 'needs SLATEBOX_PROMOTE and SLATEBOX_MARK_PAID (run scripts/selfhost-options-e2e.mjs)')
 test.setTimeout(300000)
 test.describe.configure({ mode: 'serial' })
 test.use({
@@ -38,8 +41,9 @@ test.use({
   launchOptions: { args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`], ...(process.env.SLATEBOX_CHROMIUM && { executablePath: process.env.SLATEBOX_CHROMIUM }) },
 })
 
-// What the panel never says on a self-hosted install.
-const NOT_SAID = /trial|licen[cs]e|unlock|upgrade|enterprise features|\bPro\b|\$\d|per month|per seat|price/i
+// What the sheet and the panel never say on a self-hosted install (Upgrade this server and the move's
+// payment are allowed since 2026-12-16; amounts show only in Stripe's own payment step).
+const NOT_SAID = /trial|licen[cs]e|unlock|enterprise features|\bPro\b|\$\d|per month|per seat|price/i
 
 const DESK = { width: 1440, height: 900 }
 const PHONES = [{ width: 360, height: 740 }, { width: 390, height: 844 }]
@@ -139,8 +143,10 @@ if (PHASE === 'selfhost') {
         await shot(page, '02b-phone-sheet')
         await page.keyboard.press('Escape')
         await openMove(page, button)
-        await panel(page).getByTestId('start-move').scrollIntoViewIfNeeded()
-        await expect(panel(page).getByTestId('start-move')).toBeVisible()
+        // the panel opens on the move's payment first (payment first, owner 2026-12-16)
+        const paying = panel(page).getByTestId('upgrade-pair').or(panel(page).getByTestId('upgrade-checkout'))
+        await paying.scrollIntoViewIfNeeded()
+        await expect(paying).toBeVisible({ timeout: 30000 })
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
         await shot(page, '03-phone-panel')
       }
@@ -148,7 +154,7 @@ if (PHASE === 'selfhost') {
     }
   })
 
-  test('an admin: Do more, by keyboard too; the sheet shows both paths, the panel offers the move, and neither sells anything', async ({ browser }) => {
+  test('an admin: Do more, by keyboard too; the sheet shows both paths, one offer with one button, the panel takes the payment first', async ({ browser }) => {
     const { page, context, errors } = await person(browser, 'admin')
     const button = page.getByTestId('header-move-to-cloud')
     await expect(button).toBeVisible({ timeout: 30000 })
@@ -165,20 +171,28 @@ if (PHASE === 'selfhost') {
     await page.keyboard.press('Escape')
     await expect(sheet(page)).toHaveCount(0)
     await expect(button).toBeFocused()
-    // The sheet: two paths, the three lead reasons large and first, Show all, one button to slatebox.com.
+    // The sheet: two paths; path 1 is one offer (what it includes, what is already free) with one
+    // button, Upgrade this server, and no per-card links; slatebox.com is a plain link.
     await button.click()
     await expect(sheet(page).getByTestId('path-here')).toContainText('Stay on this server')
     await expect(sheet(page).getByTestId('path-cloud')).toContainText('Move to Slatebox Cloud')
-    await expect(sheet(page).locator('[data-size="large"]')).toHaveCount(3)
+    await expect(sheet(page).locator('[data-size="row"]')).toHaveCount(4)
+    await expect(sheet(page).getByTestId('path-here').getByTestId('reason-see')).toHaveCount(0)
+    await expect(sheet(page).getByTestId('upgrade-server')).toHaveText('Upgrade this server')
+    await expect(sheet(page).locator('.MuiButton-contained')).toHaveCount(1)
     await expect(sheet(page).getByTestId('reasons-site')).toHaveAttribute('href', 'https://slatebox.com/enterprise/more/')
     await expect(sheet(page)).not.toContainText(NOT_SAID)
     await shot(page, '04b-sheet')
-    await sheet(page).getByTestId('reasons-show-all').click()
-    await expect(sheet(page).getByTestId('reasons-show-all')).toHaveCount(0)
     await sheet(page).getByTestId('sheet-move').click()
     await expect(panel(page)).toBeVisible()
     await expect(panel(page)).toContainText('Move to Cloud')
-    await expect(panel(page).getByTestId('start-move')).toHaveText('Move to Slatebox Cloud')
+    // payment first: the panel opens on the payment (this server is approved on Cloud first), and
+    // Cancel brings back one button, Move your team
+    await expect(panel(page).getByTestId('upgrade-pair').or(panel(page).getByTestId('upgrade-checkout'))).toBeVisible({ timeout: 30000 })
+    for (const popup of context.pages().filter((p) => p !== page)) await popup.close()
+    await panel(page).getByTestId('upgrade-cancel').first().click()
+    await expect(panel(page).getByTestId('start-move')).toHaveText('Move your team')
+    await expect(panel(page).getByTestId('start-move')).toHaveAttribute('data-pay-first', 'true')
     await expect(panel(page).getByTestId('free-here')).toContainText('integrations')
     await expect(panel(page).getByTestId('move-what-you-get')).toContainText('no Daily account to set up')
     await expect(panel(page).getByTestId('compare-link')).toHaveAttribute('href', 'https://slatebox.com/plans/#compare')
@@ -193,6 +207,21 @@ if (PHASE === 'selfhost') {
     const { page, context, errors } = await person(browser, 'admin')
     await openMove(page)
     await expect(panel(page).getByTestId('move-team')).toContainText('Roscoe')
+    // Payment first: nothing moves before it is paid, and Cancel moves nothing.
+    await expect(panel(page).getByTestId('upgrade-pair').or(panel(page).getByTestId('upgrade-checkout'))).toBeVisible({ timeout: 30000 })
+    await expect(panel(page).getByTestId('move-flow')).toHaveAttribute('data-state', 'idle')
+    for (const popup of context.pages().filter((p) => p !== page)) await popup.close()
+    await panel(page).getByTestId('upgrade-cancel').first().click()
+    await expect(panel(page)).toContainText('Canceled. Nothing was charged and nothing moved.')
+    await expect(panel(page).getByTestId('move-flow')).toHaveAttribute('data-state', 'idle')
+    // the server refuses a move before payment, whatever the browser does
+    const refused = await page.evaluate(() => window.Meteor.callAsync('selfhost.startMove', {}).then(() => 'started', (e) => e.error))
+    expect(refused).toBe('payment_required')
+    // Paid (recorded as a confirmed payment records it: the stand-in Cloud has no Stripe), the move starts.
+    execFileSync(MARK_PAID, [], { stdio: 'inherit' })
+    await page.reload()
+    await openMove(page)
+    await expect(panel(page).getByTestId('start-move')).toHaveText('Move to Slatebox Cloud')
     // Signed in to the wrong account, say: Cancel, and Move is there again.
     await panel(page).getByTestId('start-move').click()
     await expect(panel(page).getByTestId('cloud-sign-in')).toBeVisible()

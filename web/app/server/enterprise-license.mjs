@@ -17,7 +17,9 @@
 //            hosts?: ['slatebox.example.com'] }   (dates as YYYY-MM-DD, UTC; hosts binds it to installs,
 //            and a Cloud key must name them)
 //
-// (Cloud's license issuer, server/licenses, still signs on-prem keys; no install reads them any more.)
+// Cloud's license issuer (server/licenses) signs on-prem keys. A self-hosted server reads one only
+// for its paid upgrade (selfhost-options/upgrade.mjs planOf, owner 2026-12-16): integrations, single
+// sign-on, SCIM and the activity log never wait on a key there.
 //
 // Where Slatebox Cloud puts its key (the first one found wins):
 //   settings.enterprise.license        the key itself (private settings, never sent to browsers)

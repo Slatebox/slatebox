@@ -19,9 +19,15 @@ import { installHost } from '../enterprise-license.mjs'
 import { teamTransfer } from '../team-export/meteor'
 import { createCloudClient } from './cloud-client.mjs'
 import { createMoveService, MoveError } from './service.mjs'
+import { createUpgradeService, serverSeats, UpgradeError } from './upgrade.mjs'
+import { upgradeOn } from '../../imports/api/common/selfhost-upgrade.mjs'
+import { MEMBER_FIELDS } from '../business-billing.mjs'
+import { connectHost } from '../cloud-connect/host.mjs'
+import { singleton } from '../singleton'
 
 const MoveFlows = new Mongo.Collection('selfhostFlows')
 const MOVED_ROW = 'movedToCloud'
+const UPGRADE_ROW = 'serverUpgrade'
 
 const cloudOrigin = () => Meteor.settings.cloud?.origin || process.env.SLATEBOX_CLOUD_URL || CLOUD_ORIGIN
 const onCloud = () => editionOf(Meteor.settings) === 'cloud'
@@ -36,6 +42,30 @@ const flows = {
   get: (id) => MoveFlows.findOneAsync({ _id: id }),
   set: (id, fields) => MoveFlows.updateAsync({ _id: id }, { $set: fields }),
   latest: (kind) => MoveFlows.findOneAsync({ kind }, { sort: { createdAt: -1 } }),
+}
+
+// The one-click upgrade and the paid move (upgrade.mjs): every payment step goes to Slatebox Cloud
+// through this server's Cloud Connect pairing (signed with its own key); this server holds no payment keys.
+let upgrade = null
+function upgradeNow() {
+  if (upgrade) return upgrade
+  upgrade = createUpgradeService({
+    async connection() {
+      const pairing = connectHost.pairing()
+      if (!pairing) return null
+      return { paired: Boolean(await pairing.current()), client: pairing.client }
+    },
+    isServerAdmin,
+    countSeats: async () => serverSeats(await Meteor.users.find({ isAnonymous: { $ne: true }, isDisabled: { $ne: true } }, { fields: MEMBER_FIELDS }).fetchAsync()),
+    moveSeats: async (userId) => Math.max(1, Number((await teamTransfer.preflight(userId))?.members) || 1),
+    store: {
+      get: () => SystemSettings.findOneAsync({ _id: UPGRADE_ROW }),
+      set: (fields) => SystemSettings.upsertAsync({ _id: UPGRADE_ROW }, { $set: fields }),
+    },
+    host: installHost({ settings: Meteor.settings, env: process.env }),
+    log: (message, fields) => console.error('[selfhost-upgrade]', message, JSON.stringify(fields || {})),
+  })
+  return upgrade
 }
 
 let service = null
@@ -54,6 +84,8 @@ function serviceNow() {
       return stream
     },
     install: { label: Meteor.settings.public?.instanceName || host },
+    // payment first (owner, 2026-12-16), unless the upgrade is switched off (settings.public.selfhostUpgrade false)
+    paid: async () => (upgradeOn(Meteor.settings) ? upgradeNow().movePaid() : true),
     log: (message, fields) => console.error('[selfhost]', message, JSON.stringify(fields)),
   })
   return service
@@ -68,6 +100,9 @@ const signedIn = async () => {
 const selfHosted = () => {
   if (onCloud()) throw new Meteor.Error('cloud', 'This is Slatebox Cloud already.')
 }
+const upgradeSwitch = () => {
+  if (!upgradeOn(Meteor.settings)) throw new Meteor.Error('not_found', 'Upgrades are switched off on this server.')
+}
 // The service's refusals reach the panel with their own code and words.
 const asMeteor = (fn) =>
   async function wrapped(...args) {
@@ -75,7 +110,7 @@ const asMeteor = (fn) =>
       return await fn.apply(this, args)
     } catch (error) {
       if (error instanceof Meteor.Error) throw error
-      if (error instanceof MoveError || (typeof error?.code === 'string' && error?.status < 500)) throw new Meteor.Error(error.code, error.message)
+      if (error instanceof MoveError || error instanceof UpgradeError || (typeof error?.code === 'string' && error?.status < 500)) throw new Meteor.Error(error.code, error.message)
       console.error('[selfhost]', error?.stack || error)
       throw new Meteor.Error('failed', 'Something went wrong on this server. Try again.')
     }
@@ -102,6 +137,7 @@ Meteor.methods({
       team: team ? { name: team.team?.name || org?.name || '', members: team.members, slates: team.slates } : org ? { name: org.name || '' } : null,
       cloudOrigin: new URL(cloudOrigin()).origin,
       move: await serviceNow().latest(user._id),
+      upgrade: upgradeOn(Meteor.settings) ? await upgradeNow().status(user._id).catch(() => null) : null,
       movedSaved: moved ? { url: moved.url, banner: Boolean(moved.banner) } : null,
     }
   }),
@@ -142,6 +178,28 @@ Meteor.methods({
       await SystemSettings.upsertAsync({ _id: MOVED_ROW }, { $set: { url: flow.cloudUrl, teamName: flow.report?.team || flow.team?.name || null, at: new Date() }, $setOnInsert: { banner: false } })
     return flow
   }),
+  // The one-click upgrade and the paid move: Stripe's amounts, a checkout for the sheet, and whether
+  // it is paid (Slatebox Cloud says so; the browser's word is never taken).
+  'selfhost.upgradePrices': asMeteor(async function upgradePrices() {
+    selfHosted()
+    upgradeSwitch()
+    const user = await signedIn()
+    return upgradeNow().prices(user._id)
+  }),
+  'selfhost.upgradeCheckout': asMeteor(async function upgradeCheckout(options) {
+    check(options, { kind: Match.OneOf('server', 'move'), interval: Match.OneOf('month', 'year'), attemptId: String })
+    selfHosted()
+    upgradeSwitch()
+    const user = await signedIn()
+    return upgradeNow().checkout(user._id, options)
+  }),
+  'selfhost.upgradeConfirm': asMeteor(async function upgradeConfirm(options) {
+    check(options, { kind: Match.OneOf('server', 'move'), sessionId: String })
+    selfHosted()
+    upgradeSwitch()
+    const user = await signedIn()
+    return upgradeNow().confirm(user._id, options)
+  }),
   // After a move: a banner for everyone on this server, pointing at the team on Slatebox Cloud.
   // Nothing here is deleted or locked; the administrator switches it on and off.
   'selfhost.movedBanner': asMeteor(async function movedBanner(on) {
@@ -158,9 +216,18 @@ Meteor.methods({
 
 // The panel follows a move every second or two.
 DDPRateLimiter.addRule({ type: 'method', name: 'selfhost.follow', connectionId: () => true }, 90, 60 * 1000)
-for (const name of ['selfhost.startMove', 'selfhost.resumeMove', 'selfhost.confirmMove', 'selfhost.cancel', 'selfhost.movedBanner'])
+for (const name of ['selfhost.startMove', 'selfhost.resumeMove', 'selfhost.confirmMove', 'selfhost.cancel', 'selfhost.movedBanner', 'selfhost.upgradePrices', 'selfhost.upgradeCheckout', 'selfhost.upgradeConfirm'])
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 20, 60 * 1000)
 
 Meteor.startup(async () => {
   await MoveFlows.rawCollection().createIndex({ kind: 1, createdAt: -1 }).catch(() => {})
+  // An upgraded server keeps its license current (renewals) and its seats in step with its people, daily.
+  if (!onCloud() && upgradeOn(Meteor.settings)) {
+    singleton('selfhostUpgrade.refresh', 24 * 60 * 60_000, async () => {
+      const service = upgradeNow()
+      if (!(await service.plan())) return
+      await service.syncSeats().catch((error) => console.error('[selfhost-upgrade] seats', error?.code || error?.message))
+      await service.refresh().catch((error) => console.error('[selfhost-upgrade] refresh', error?.code || error?.message))
+    })
+  }
 })

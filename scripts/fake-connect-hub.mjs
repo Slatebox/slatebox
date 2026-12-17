@@ -146,6 +146,8 @@ export function mountFakeConnectHub({ app, origin, device, tokens, apiTokens, ac
       }
     },
     teamFor: async (userId) => (userId === account._id ? state.team : null),
+    // the server upgrade (web/app/server/licenses/server-upgrade.mjs), set by a test (scripts/selfhost-upgrade-connect.test.mjs)
+    upgrade: () => state.upgrade || null,
     log: (entry) => routeLog.push(entry),
   })) app[route.method.toLowerCase()](route.path, route.handler)
   // the registered callback: Connect states first (enterprise/server/routes.mjs connectCallback)

@@ -20,6 +20,8 @@
 //   - Cloud's writes carry Idempotency-Keys kept on the flow, so a retried confirm is one confirm.
 // Cancel stops a move at any step before it is done: a sign-in nobody wants to finish (a closed
 // window, the wrong account), or its export and upload (aborted, and discarded on Cloud).
+// Payment first (owner, 2026-12-16): a new move starts only once paid() says the team's seats on
+// Slatebox Cloud are paid (upgrade.mjs); until then startMove refuses with payment_required.
 // Refusals are MoveError with a code and words a person can act on.
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Transform } from 'node:stream'
@@ -75,6 +77,9 @@ export function memoryFlows() {
  *   the caller's team, or throws (not a team admin, no team): transfer.mjs startExport's checks
  * @param {(userId: string, passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} deps.exportStream
  * @param {{ label: string }} deps.install  how this server names itself on Cloud's sign-in page
+ * @param {(userId: string) => Promise<boolean>} [deps.paid]  whether the team's seats on Cloud are paid
+ *   (upgrade.mjs movePaid, owner 2026-12-16: payment first, then the move). A new move is refused
+ *   until it says yes, so a payment that failed or was canceled moves nothing.
  */
 export function createMoveService({
   cloud,
@@ -83,6 +88,7 @@ export function createMoveService({
   preflight,
   exportStream,
   install,
+  paid = async () => true,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = Date.now,
   newId = () => randomBytes(12).toString('hex'),
@@ -331,6 +337,8 @@ export function createMoveService({
     }
     if (latest && ACTIVE.includes(latest.state) && latest.userId !== userId)
       throw new MoveError('move_running', 'Another administrator is moving a team from this server right now.', 409)
+    // payment first: nothing is exported, signed in or sent before the seats are paid
+    if (!(await paid(userId))) throw new MoveError('payment_required', 'Pay for everyone moving first. Nothing has moved.', 402)
     const flow = { _id: newId(), kind: 'move', state: 'signing_in', userId, team: team.team, members: team.members, slates: team.slates, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, createdAt: now(), updatedAt: now() }
     await flows.insert(flow)
     try {
