@@ -1,5 +1,3 @@
-/* eslint-disable no-restricted-syntax */
-/* eslint-disable no-await-in-loop */
 /* eslint-disable no-underscore-dangle */
 import React, { useState, useEffect } from 'react'
 import cloneDeep from 'lodash.clonedeep'
@@ -26,20 +24,28 @@ import Box from '@mui/material/Box'
 import Grid from '@mui/material/Grid2'
 import Container from '@mui/material/Container'
 import Divider from '@mui/material/Divider'
-import { getExternalUserName, getUserName } from '../../api/common/getUserName'
+import { commentDisplayText, mentionedIds, mentionMembers, needsGuestNames } from './comment-members.mjs'
 import AuthManager from '../../api/common/AuthManager'
 import CONSTANTS from '../../api/common/constants'
-import { Messages, Comments } from '../../api/common/models'
-import promisify from '../../api/client/promisify'
+import { Comments } from '../../api/common/models'
 
 import { globalMessage } from '../jotai/atoms'
 
 const StyledSwipeableDrawer = styled(SwipeableDrawer)(({ theme }) => ({
   '& .MuiDrawer-paper': {
     backgroundColor: theme.palette.primary.main,
+    // the words on the drawer's own color, in light and dark (secondary text on primary was unreadable)
+    color: theme.palette.primary.contrastText,
     height: '100vh',
     width: '300px',
   },
+  '& .MuiDrawer-paper .MuiTypography-root': { color: 'inherit' },
+  '& .MuiDrawer-paper .MuiTypography-caption': { opacity: 0.8 },
+  // the switch, Go and Edit on the drawer's color too (a checked switch in primary vanished into it)
+  '& .MuiDrawer-paper .MuiSwitch-switchBase.Mui-checked': { color: theme.palette.primary.contrastText },
+  '& .MuiDrawer-paper .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: theme.palette.primary.contrastText, opacity: 0.6 },
+  '& .MuiDrawer-paper .MuiButton-outlined': { color: 'inherit', borderColor: 'currentColor' },
+  '& .MuiDrawer-paper .MuiIconButton-root': { color: 'inherit' },
 }))
 
 const StyledContent = styled('div')(({ theme }) => ({
@@ -63,7 +69,6 @@ export default function CommentDrawer({
   canComment = true,
   orgId,
   slateId,
-  slateName,
   nodeId,
   closeDrawer,
   open,
@@ -123,35 +128,8 @@ export default function CommentDrawer({
     },
   }
 
-  function attachedTeamMembers() {
-    const base = editableComment ? editableComment.text : comment
-    const userIds = Meteor.users
-      .find()
-      .fetch()
-      .map((m) => m._id)
-    // console.log("checking base filter ", base, userIds);
-    // console.log("returning attached userIds", userIds.filter(u => base.includes(u)));
-    return userIds.filter((u) => base.includes(u))
-  }
-
-  function cleanTextForDisplay(text) {
-    // console.log('text to clean is ', text);
-    const usersReg = /[(.*?)]/g
-    const idReg = new RegExp(
-      Meteor.users
-        .find()
-        .fetch()
-        .map((m) => m._id)
-        .join('|'),
-      'g'
-    )
-    return text
-      .split(usersReg)
-      .map((u) => u.replace('[', '').replace(']', '').replace(idReg, '').trim())
-      .join(' ')
-      .trim()
-    // hey @[Ada Lovelace](aB3dE5fG7hJ9kL1mN) and @[Alan Turing](pQ2rS4tU6vW8xY0zA) and @[Grace Hopper](cD4eF6gH8iJ0kL2mN) - let's do this
-  }
+  // the people the comment being written names (comment-members.mjs)
+  const attachedTeamMembers = () => mentionedIds(editableComment ? editableComment.text : comment)
 
   const updateComment = (e) => {
     const uc = cloneDeep(editableComment)
@@ -178,24 +156,13 @@ export default function CommentDrawer({
   )
   // return (<div>{entry}</div>);
 
-  const members = useTracker(async () => {
-    if (!Meteor.user() && orgId && slateId) {
-      Meteor.subscribe(CONSTANTS.publications.orgUsersForGuest, {
-        orgId,
-        slateId,
-      })
+  // Synchronous: a tracker must give back the list itself (comment-members.mjs).
+  const members = useTracker(() => {
+    if (needsGuestNames(Meteor.user(), orgId, slateId)) {
+      Meteor.subscribe(CONSTANTS.publications.orgUsersForGuest, { orgId, slateId })
     }
-    const commenters = []
-    for (const u of Meteor.users
-      .find({ _id: { $ne: Meteor.userId() } })
-      .fetch()) {
-      commenters.push({
-        id: u._id,
-        display: await getExternalUserName(u._id),
-      })
-    }
-    return commenters
-  })
+    return mentionMembers(Meteor.users.find({}).fetch(), Meteor.userId())
+  }, [orgId, slateId])
 
   const comments = useTracker(() =>
     Comments.find({ nodeId }, { sort: { timestamp: -1 } }).fetch()
@@ -228,31 +195,16 @@ export default function CommentDrawer({
       const posted = done.value
       const commId = posted.commentId
       const mentioned = attachedTeamMembers()
-      if (mentioned.length) await Comments.updateAsync({ _id: commId }, { $set: { mentionedTeamMembers: mentioned } })
       if (posted.agentNote) setMessage({ visible: true, text: posted.agentNote, severity: 'info' })
-      const note = `[${slateName}] from ${getUserName()}: ${cleanTextForDisplay(
-        comment
-      )}`
-
-      await Promise.all(
-        attachedTeamMembers().map((tm) =>
-          Messages.insertAsync({
-            timestamp: new Date().valueOf(),
-            commentId: commId,
-            userId: tm,
-            text: note,
-            read: false,
-            priority: 5,
-            slateId,
-            nodeId,
-            type: CONSTANTS.messageTypes.system,
-            action: {
-              type: CONSTANTS.messageActionTypes.slate,
-              toolTip: `Go to the slate to reply to this comment`,
-            },
-          })
-        )
-      )
+      if (mentioned.length) {
+        // the people it names are told on the server (messages.recreateMessagesForComment: mention-recipients.mjs)
+        try {
+          await Comments.updateAsync({ _id: commId }, { $set: { mentionedTeamMembers: mentioned } })
+          await Meteor.callAsync(CONSTANTS.methods.messages.recreateMessagesForComment, { commentId: commId, text: commentDisplayText(comment) })
+        } catch {
+          setMessage({ visible: true, text: 'The comment is posted, but the people it names could not be told.', severity: 'warning' })
+        }
+      }
 
       setComment('')
     } else {
@@ -286,7 +238,7 @@ export default function CommentDrawer({
       CONSTANTS.methods.messages.recreateMessagesForComment,
       {
         commentId: editableComment._id,
-        text: cleanTextForDisplay(editableComment.text),
+        text: commentDisplayText(editableComment.text),
         mentionedTeamMembers: attachedTeamMembers(),
         slateId,
         nodeId,
@@ -441,8 +393,8 @@ export default function CommentDrawer({
                       </StyledMentionsInput>
                     ) : (
                       <>
-                        <Typography color="secondary" variant="body2">
-                          {cleanTextForDisplay(c.text)}
+                        <Typography color="secondary" variant="body2" data-comment-text>
+                          {commentDisplayText(c.text)}
                         </Typography>
                         <Typography variant="caption">
                           {c.createdByUserName},{' '}

@@ -1,40 +1,11 @@
 import { Meteor } from 'meteor/meteor'
+import { shortName } from './short-name.mjs'
 
-// should be client only
-const getExternalUserName = async (userId) => {
-  const user = await Meteor.users.findOneAsync({ _id: userId })
-  let userName = ''
-  if (!user || user.isAnonymous === true) {
-    userName = 'Guest'
-  } else if (user?.profile?.firstName) {
-    userName = `${user?.profile?.firstName} ${user?.profile?.lastName}`.replace(
-      /undefined/gi,
-      ''
-    )
-  } else {
-    userName = user?.emails?.[0]?.address?.split('@')[0] || 'Guest'
-  }
+// Any person's short name, looked up by id (the server's comment and invite authors).
+const getExternalUserName = async (userId) => shortName(await Meteor.users.findOneAsync({ _id: userId }))
 
-  return userName.length > 10 ? `${userName.substring(0, 10)}...` : userName
-}
-
-// should be client only
-const getUserName = () => {
-  const user = Meteor.user()
-  let userName = ''
-  if (!user || user.isAnonymous === true) {
-    userName = 'Guest'
-  } else if (user?.profile?.firstName) {
-    userName = `${user?.profile?.firstName} ${user?.profile?.lastName}`.replace(
-      /undefined/gi,
-      ''
-    )
-  } else {
-    userName = user?.emails?.[0]?.address?.split('@')[0] || 'Guest'
-  }
-
-  return userName.length > 10 ? `${userName.substring(0, 10)}...` : userName
-}
+// should be client only: the signed-in person's short name (Guest for a guest account)
+const getUserName = () => shortName(Meteor.user())
 
 export { getUserName, getExternalUserName }
 export default getUserName

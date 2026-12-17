@@ -19,7 +19,6 @@ import {
   Transcripts,
   Permissions,
 } from '../imports/api/common/models'
-import { withMembers } from './teams/memberships.mjs'
 
 // No browser write stores a key minimongo refuses: such a document, once published, stops the
 // browser of everyone who receives it (server/common/document-keys.mjs).
@@ -67,8 +66,8 @@ Meteor.users.allow({
 
 // Browser writes to these collections are the ones the app makes, each to a row of the writer's
 // own: a comment by its author on a slate the author can read; a chat line or a note to oneself;
-// a mention of a teammate named in one's own comment; marking one's own message read. Audit rows
-// and icon packs are written by the server only.
+// marking one's own message read. Audit rows, icon packs and mention messages are written by the
+// server only.
 const onlyFields = (fieldNames, allowed) => fieldNames.every(field => allowed.includes(field))
 const signedIn = userId => typeof userId === 'string' && userId.length > 0
 
@@ -94,13 +93,8 @@ Messages.allow({
       return (doc.userId === userId || doc.userId === 'ai') &&
         canReadSlate(userId, await findSlate({ shareId: doc.slateShareId }))
     }
-    if (doc.userId === userId) return doc.type === CONSTANTS.messageTypes.system
-    // A mention: the recipient is a teammate named in the sender's own comment.
-    if (doc.type !== CONSTANTS.messageTypes.system || typeof doc.commentId !== 'string' || typeof doc.userId !== 'string') return false
-    const sender = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
-    return Boolean(sender?.orgId &&
-      await Comments.findOneAsync({ _id: doc.commentId, createdByUserId: userId, mentionedTeamMembers: doc.userId }, { fields: { _id: 1 } }) &&
-      await Meteor.users.findOneAsync(withMembers(sender.orgId, { _id: doc.userId }), { fields: { _id: 1 } }))
+    // A note to oneself. A mention is sent on the server (messages.recreateMessagesForComment), never from a browser.
+    return doc.userId === userId && doc.type === CONSTANTS.messageTypes.system
   },
   update(userId, doc, fieldNames) {
     return signedIn(userId) && doc.userId === userId && onlyFields(fieldNames, ['read'])
