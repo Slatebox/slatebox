@@ -178,7 +178,7 @@ test('#6 review: one spacing scale, theme type, and the loading moment wherever 
   assert.match(welcome, /variant=\{phone \? 'h6' : 'h5'\}/)
   // Opening a saved workshop, and reopening any slate, show the same calm moment as /new.
   assert.match(ui('pages/DecisionWorkshopPage.jsx'), /if \(loggingIn\) return <SlateLoading \/>/)
-  assert.match(ui('pages/Canvas.jsx'), /\{!boardLoaded && !asEmbed && <SlateLoading fill=\{false\} \/>\}/)
+  assert.match(ui('pages/Canvas.jsx'), /\{!boardDrawn && !asEmbed && <SlateLoading fill=\{false\} \/>\}/)
   // The loop starts part way in, so its first frame already shows a placed tile.
   assert.match(ui('components/SlateLoading.jsx'), /\(i \* \.18 - \.55\)\.toFixed\(2\)/)
 })

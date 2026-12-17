@@ -1635,6 +1635,9 @@ export default function Canvas() {
   // its canvas. The other creative kinds still fill the page with their own board. The chrome this turns on renders in
   // slices once the slate is drawn (useBoardLoaded.mjs: it was one 0.13 s task of a phone's main thread).
   const boardLoaded = useBoardLoaded(nativeBoard, id)
+  // The slate itself is drawn (no wait for its chrome): the loading mark over the canvas goes with this, as it did before
+  // the chrome was deferred, so it never sits over a drawn slate while the chrome renders.
+  const boardDrawn = nativeBoard?.routeKey === id
   // A public slate's link arrives with its name painted by the server (server/first-load/canvas-shell.mjs): that page
   // gives way once the slate itself is drawn here (page-drawn.mjs), never on the app's header or its loading mark alone.
   useEffect(() => { if (boardLoaded) markPageDrawn() }, [boardLoaded])
@@ -2324,7 +2327,7 @@ export default function Canvas() {
               onOpen={(target) => { setLinkSheet(null); openSlateRef.current?.(target.shareId, { noteId: target.noteId }) }} />}
             <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{trailSpoken}</div>
             {/* While the slate opens (a new one, or one reopened), the same calm moment as /new, over the canvas. */}
-            {!boardLoaded && !asEmbed && <SlateLoading fill={false} />}
+            {!boardDrawn && !asEmbed && <SlateLoading fill={false} />}
             {/* and a board still being drawn says so, until its lanes and cards land */}
             {boardSettling && !asEmbed && <SlateLoading fill={false} label={BOARD_SETTLING_LINE} />}
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on
