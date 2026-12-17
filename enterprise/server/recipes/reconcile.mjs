@@ -1116,7 +1116,9 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     const there = linesOnSlate.get(lineId)
     // c4: a labelled line's words at the views' size (routes.mjs ARCH_LABEL_SIZE), which the label places were measured at
     const sized = c4 && line.label ? { labelFontSize: ARCH_LABEL_SIZE } : null
-    const resize = sized && there && there.labelFontSize !== ARCH_LABEL_SIZE ? sized : null
+    // once, on a line drawn before the views named a size (none on it): a size on the line, a person's or an agent's
+    // (labelFontSize is not an ownership prop, so the line stays the recipe's), is kept, never reset every run
+    const resize = sized && there && !Number.isFinite(there.labelFontSize) ? sized : null
     const hash = contentHash([line.label, line.style, ...(line.lineType ? [line.lineType] : []), ...(line.both ? ['both'] : [])])
     if (!there) {
       if (mine && !mine.pending) continue // a person removed it
