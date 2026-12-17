@@ -20,7 +20,7 @@ import { installDir, listRecords, readRecord, slateboxHome, writeRecord } from '
 import { makeRunner } from './runner.mjs'
 import { Redactor } from './secrets.mjs'
 import { finishRename, releaseTeamAddress, renameTeamAddress, rotateTeamAddress, teamStatus } from './targets/address.mjs'
-import { applyDocker, syncServerRecord, backupDocker, defaultLocalPort, machineCheck, preflightTarget, execNode, LOG_SERVICES, logsDocker, readSecretDocker, restoreDocker, setupLinkDocker, statusDocker, uninstallDocker } from './targets/docker.mjs'
+import { applyDocker, syncServerRecord, backupDocker, defaultLocalPort, freeGb, machineCheck, preflightTarget, execNode, LOG_SERVICES, logsDocker, readSecretDocker, restoreDocker, setupLinkDocker, statusDocker, uninstallDocker } from './targets/docker.mjs'
 import { exportFiles } from './targets/export.mjs'
 import { applyK8s, backupK8s, execNodeK8s, preflightCluster, readSecretK8s, restoreK8s, setupLinkK8s, statusK8s, uninstallK8s } from './targets/k8s.mjs'
 import { setupLines } from './setup-link.mjs'
@@ -33,6 +33,7 @@ import { PHONES_USAGE, phoneLines, phonesCommand } from './phones.mjs'
 import { TUNNEL_USAGE, addressChange, tunnelCommand } from './tunnel.mjs'
 import { REGISTER_USAGE, readRegistration, refreshAfterUpgrade, registerCommand, registrationChoice, registrationStep } from './register.mjs'
 import { runAs, setRunAs } from './invocation.mjs'
+import { explains, failureReason, nextLines, NEXT_STEPS, helpLink } from './failure.mjs'
 import { flushPings, planLine, sendPing, slateboxVersionOf, telemetryChoice, installIdFor, previewInstallId, TELEMETRY_LINE } from './telemetry.mjs'
 
 const PKG = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -352,6 +353,7 @@ export async function main(argv, io = {}) {
     openBrowser: io.openBrowser, inContainer: io.inContainer, sleep: io.sleep, deviceLabel: io.deviceLabel, spawn: io.spawn,
     teamHealthAttempts: io.teamHealthAttempts, teamHealthDelay: io.teamHealthDelay,
     uid: io.uid, schedulerTimeout: io.schedulerTimeout, statfs: io.statfs, localPort: io.localPort, portFree: io.portFree, healthPoll: io.healthPoll, adminPoll: io.adminPoll,
+    pullOptions: io.pullOptions,
   }
   // The anonymous install count (telemetry.mjs): worked out again once the answers are known.
   ctx.fromNpm = io.fromNpm
@@ -432,7 +434,11 @@ export async function main(argv, io = {}) {
     return result ?? 0
   } catch (error) {
     await telemetryFailed(ctx, error)
-    if (ctx.rich && error instanceof InstallError) ctx.prompt.fatal(error)
+    if (ctx.rich && error instanceof InstallError) {
+      // The wizard closes with the message, then what to do and where to read more.
+      const reason = explains(error) ? failureReason(error) : null
+      ctx.prompt.fatal(reason ? Object.assign(Object.create(error), { message: `${error.message}\n${nextLines(reason).map(line => line.trim()).join('\n')}`, exitCode: error.exitCode }) : error)
+    }
     ctx.prompt?.close()
     if (ctx.rich && error instanceof InstallError) {
       out.event({ event: 'error', id: 'rich', status: 'failed', exitCode: error.exitCode, message: error.message })
@@ -441,11 +447,14 @@ export async function main(argv, io = {}) {
     if (!(error instanceof InstallError)) {
       out.event({ event: 'error', id: 'internal', status: 'failed', exitCode: 1, message: error.message })
       io.stderr.write(redactor.redact(`✗ ${error.message}\n${flags.debug ? `${error.stack}\n` : ''}`))
+      if (['install', 'upgrade'].includes(ctx.command)) io.stderr.write(`${nextLines(failureReason(error)).join('\n')}\n`)
       return 1
     }
     const name = Object.entries(EXIT).find(([, code]) => code === error.exitCode)?.[0]?.toLowerCase().replace(/_/g, '-') || 'error'
-    out.event({ event: 'error', id: name, status: 'failed', exitCode: error.exitCode, message: error.message, ...error.details })
+    const reason = explains(error) ? failureReason(error) : null
+    out.event({ event: 'error', id: name, status: 'failed', exitCode: error.exitCode, message: error.message, ...error.details, ...(reason ? { reason, next: NEXT_STEPS[reason], help: helpLink(reason) } : {}) })
     io.stderr.write(redactor.redact(`${error.exitCode === EXIT.NEEDS_INPUT ? '?' : '✗'} ${error.message}\n`))
+    if (reason) io.stderr.write(redactor.redact(`${nextLines(reason).join('\n')}\n`))
     if (error.details?.missing?.length && !json) {
       for (const item of error.details.missing) io.stderr.write(`  - ${item.field}: ${item.question}${item.flag ? `  (${item.flag})` : ''}\n`)
     }
@@ -665,15 +674,29 @@ async function showSecretOnce(ctx, record, name) {
  * An install or upgrade that failed after it began: the install count says which step (or
  * cancelled), then gives the ping a moment. Never throws.
  */
+/** Free GB where the install keeps its files, measured again now (a failed download may have filled it), else as preflight read it. */
+function freeDiskNow(ctx) {
+  const facts = ctx.installFacts
+  if (!facts) return undefined
+  if (facts.diskPath) {
+    const gb = freeGb(ctx, facts.diskPath)
+    if (gb !== null) return gb
+  }
+  return typeof facts.diskGb === 'number' ? facts.diskGb : undefined
+}
+
 async function telemetryFailed(ctx, error) {
   try {
-    const step = error instanceof InstallError && error.exitCode === EXIT.CANCELLED ? 'cancelled' : ctx.out.failedStep || ctx.out.lastStep || 'unknown'
+    const cancelled = error instanceof InstallError && error.exitCode === EXIT.CANCELLED
+    const step = cancelled ? 'cancelled' : ctx.out.failedStep || ctx.out.lastStep || 'unknown'
+    // Why, as a code from the fixed list, the Docker version and free disk as ranges (failure.mjs).
+    const why = cancelled ? {} : { reason: failureReason(error), docker: ctx.installFacts?.docker, disk: freeDiskNow(ctx) }
     if (ctx.telemetryStarted && !ctx.telemetryDone) {
       ctx.telemetryDone = true
-      sendPing(ctx, { event: 'install_completed', outcome: 'fail', step, version: ctx.telemetryVersion, installId: ctx.telemetryInstallId })
+      sendPing(ctx, { event: 'install_completed', outcome: 'fail', step, ...why, version: ctx.telemetryVersion, installId: ctx.telemetryInstallId })
     } else if (ctx.telemetryUpgrade && !ctx.telemetryDone) {
       ctx.telemetryDone = true
-      sendPing(ctx, { event: 'upgrade_completed', outcome: 'fail', step, version: ctx.telemetryUpgrade.version, installId: ctx.telemetryUpgrade.installId })
+      sendPing(ctx, { event: 'upgrade_completed', outcome: 'fail', step, ...why, version: ctx.telemetryUpgrade.version, installId: ctx.telemetryUpgrade.installId })
     }
     await flushPings(ctx)
   } catch { /* the install count never changes how a run ends */ }

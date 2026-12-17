@@ -13,6 +13,15 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- When an install or upgrade stops, the installer says what to do next and links that problem's
+  troubleshooting entry. The anonymous failure count now says why (one code from a fixed list, such as
+  `pull_timeout` or `disk_full`), with the Docker version as major.minor and the free disk as a range.
+  No paths, host names, addresses or user names.
+- The image download shows how many layers are done, tries again after a pause when the link drops
+  (Docker keeps the layers it finished), and takes `SLATEBOX_PULL_TIMEOUT_MINUTES` for slow links.
+
 ## [0.8.3] - 2026-12-17
 
 ### Highlights

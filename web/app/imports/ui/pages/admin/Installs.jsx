@@ -205,6 +205,7 @@ function InstallCount() {
             <Stat value={data.week.upgrades} label="Upgrades, 7 days" note={`${num(data.week.upgradeFailed)} failed`} />
           </Box>
           <Typography variant="body2" sx={{ mb: 1.5 }}>{`Failed at, 7 days: ${steps(data.week.failedSteps)}`}</Typography>
+          <Typography variant="body2" sx={{ mb: 1.5 }}>{`Why, 7 days: ${steps(data.week.failedReasons || [])}`}</Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, 1fr)' }, gap: 2 }}>
             <Tally title="Installed with" rows={data.byMethod} labels={PING_METHODS} />
             <Tally title="Version running" rows={data.byVersion} />

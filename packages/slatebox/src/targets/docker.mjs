@@ -127,6 +127,8 @@ async function preflightLocal(ctx, host, probe = (_label, fn) => fn()) {
     const [os = '', name = ''] = info.code === 0 ? info.stdout.trim().split('\t') : []
     const context = await host.docker(['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'])
     const runtime = dockerProvider({ os, name, endpoint: context.code === 0 ? context.stdout.trim() : String(ctx.env.DOCKER_HOST || '') })
+    // What the install count's failure ping may say: the version (as major.minor, failure.mjs).
+    ctx.installFacts = { ...ctx.installFacts, docker: version.stdout.trim() }
     return { docker: version.stdout.trim(), runtime }
   }, {
     done: found => `${found.docker}${found.runtime ? ` (${found.runtime})` : ''}`,
@@ -144,6 +146,7 @@ async function preflightLocal(ctx, host, probe = (_label, fn) => fn()) {
   }, { done: found => found || 'unknown', failed: error => ({ short: `${error.details.arch}: Slatebox needs amd64 or arm64` }) })
   await probe('Disk', async () => {
     const gb = freeGb(ctx, host.dir)
+    ctx.installFacts = { ...ctx.installFacts, diskGb: gb, diskPath: host.dir }
     if (gb !== null && gb < MIN_DISK_GB) {
       throw new InstallError(EXIT.PRECONDITION, `This computer has ${gb.toFixed(1)} GB free where Slatebox keeps its files (${host.dir}); Slatebox needs at least ${MIN_DISK_GB} GB. Free some space, then run this again.`, { diskGb: Number(gb.toFixed(1)) })
     }
@@ -271,6 +274,8 @@ async function preflightSsh(ctx, host, answers, publish = ports(answers).map(hos
     throw new InstallError(EXIT.PRECONDITION, `Docker on ${host.where} is the snap package, which cannot run Slatebox's volume and restart settings reliably. Remove it (snap remove docker) and install Docker Engine from docs.docker.com.`)
   }
   facts.needsDocker = !facts.docker_path || !facts.docker_server
+  // What the install count's failure ping may say: the version (as major.minor) and free disk (as a range).
+  ctx.installFacts = { docker: facts.docker_server || null, diskGb: facts.disk_kb ? Number(facts.disk_kb) / 1024 / 1024 : null }
   if (facts.needsDocker && !answers.ssh.installDocker) {
     throw new InstallError(EXIT.PRECONDITION,
       `Docker is not ${facts.docker_path ? 'running' : 'installed'} on ${host.where}. Nothing was changed. To let the installer install Docker Engine from get.docker.com, run again with --install-docker.`,
@@ -699,7 +704,7 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
   // An upgrade (a container runs now): room for the image and the backup first, before any pull.
   if (!dockerMissing && !planOnly && existing.container.exists && existing.container.running) await checkUpgradeSpace(ctx, host, answers, existing)
   if (!dockerMissing && !archive) {
-    if (refresh) await refreshTag(host.docker, wanted, out.step.bind(out))
+    if (refresh) await refreshTag(host.docker, wanted, out.step.bind(out), { env: ctx.env })
     const info = await inspectImage(host.docker, wanted)
     if (info) {
       image = pinImage(wanted, info)
@@ -823,7 +828,7 @@ async function applyOn(ctx, host, answers, { record, planOnly = false, imageRef,
   // The image first: nobody claims a name, and nothing is written, for an image that cannot be
   // had (offline) or that does not support what was asked for (render() refuses it now).
   if (!imageReady) {
-    image = await resolveImage(host.docker, { ref: imageRef || answers.image, archive, loadArchive: host.loadArchive, step: out.step.bind(out) })
+    image = await resolveImage(host.docker, { ref: imageRef || answers.image, archive, loadArchive: host.loadArchive, step: out.step.bind(out), env: ctx.env, pull: ctx.pullOptions })
     await ready()
     await render()
     imageChanged = changedFrom()

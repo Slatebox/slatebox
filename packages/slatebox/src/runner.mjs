@@ -5,10 +5,10 @@ import { spawn } from 'node:child_process'
 import { createReadStream, createWriteStream } from 'node:fs'
 
 /**
- * @returns {(cmd: string, args: string[], options?: {input?: string|Buffer, inputFile?: string, outputFile?: string, timeout?: number, env?: object, cwd?: string}) => Promise<{code: number, stdout: string, stderr: string}>}
+ * @returns {(cmd: string, args: string[], options?: {input?: string|Buffer, inputFile?: string, outputFile?: string, timeout?: number, env?: object, cwd?: string, onStdout?: (text: string) => void}) => Promise<{code: number, stdout: string, stderr: string}>}
  */
 export function makeRunner(out) {
-  return function run(cmd, args, { input, inputFile, outputFile, timeout = 15 * 60_000, env, cwd } = {}) {
+  return function run(cmd, args, { input, inputFile, outputFile, timeout = 15 * 60_000, env, cwd, onStdout } = {}) {
     out?.debug(`$ ${cmd} ${args.map(arg => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`)).join(' ')}${inputFile ? ` < ${inputFile}` : ''}${outputFile ? ` > ${outputFile}` : ''}`)
     return new Promise(resolve => {
       let child
@@ -25,7 +25,8 @@ export function makeRunner(out) {
         sink = createWriteStream(outputFile, { mode: 0o600 })
         child.stdout.pipe(sink)
       } else {
-        child.stdout.on('data', chunk => stdout.push(chunk))
+        // onStdout: each piece as it comes (docker pull's layer lines, for its progress line).
+        child.stdout.on('data', chunk => { stdout.push(chunk); try { onStdout?.(chunk.toString('utf8')) } catch { /* progress only */ } })
       }
       child.stderr.on('data', chunk => stderr.push(chunk))
       const timer = setTimeout(() => { failed = 'timed out'; child.kill('SIGKILL') }, timeout)

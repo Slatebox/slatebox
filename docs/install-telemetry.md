@@ -31,6 +31,9 @@ Every field, and nothing else (Slatebox Cloud refuses any other field):
 | `os`, `arch` | `linux`, `x64` | the operating system and processor type of what sent it |
 | `installId` | a UUID | random, made where it is sent from; never derived from the computer |
 | `outcome`, `step` | `fail`, `health` | `*_completed` only; `step` only with `fail` |
+| `reason` | `pull_timeout` | `fail` only: why, as one code from a fixed list (below); never the error's text |
+| `docker` | `29.4` | `fail` only: the Docker version, major and minor only |
+| `disk` | `5-20` | `fail` only: free disk in GB where the install keeps its files, as a range: `0-5`, `5-20`, `20-100`, `100+` |
 | `seats` | `2-10` | `active` only: people with an account, as a range: `1`, `2-10`, `11-50`, `51+` |
 
 The installer keeps its id in `~/.slatebox/installs/<name>/telemetry.json` (delete it for a new
@@ -41,6 +44,20 @@ An installer `install_started` looks like this:
 ```json
 {"event":"install_started","version":"2.17.12","installerVersion":"0.5.7","method":"npx","os":"darwin","arch":"arm64","installId":"0b7f3c4e-2d1a-4c5b-9e8f-1a2b3c4d5e6f"}
 ```
+
+an install that stopped while downloading the image like this:
+
+```json
+{"event":"install_completed","version":"2.59.0","installerVersion":"0.8.4","method":"npx","os":"linux","arch":"x64","installId":"0b7f3c4e-2d1a-4c5b-9e8f-1a2b3c4d5e6f","outcome":"fail","step":"image","reason":"pull_timeout","docker":"29.4","disk":"5-20"}
+```
+
+The reason codes are `docker_missing`, `docker_not_running`, `docker_permission`, `pull_timeout`,
+`pull_denied`, `disk_full`, `arch_unsupported`, `cpu_unsupported`, `network`, `port_in_use`,
+`image_invalid` and `unknown` (`packages/slatebox/src/failure.mjs`). The installer prints the same
+code's next step and a link to it in the
+[install guide's troubleshooting](https://docs.slatebox.com/installation/install-with-docker/#when-the-installer-stops).
+A check that fails before the plan is shown (no Docker, a port taken) sends nothing: nothing is sent
+before the Privacy line.
 
 and a server's weekly `active` like this:
 
@@ -55,7 +72,7 @@ request (the `CF-IPCountry` header), if any. The install count stores no IP addr
 it in memory only, to limit requests (30 an hour per address). Like any request to
 app.slatebox.com, it passes through Cloudflare and our web server on the way. Each ping is deleted after 180 days. Only
 counts are ever read out (Admin › Installs on Slatebox Cloud): installs started, finished and
-failed (by step), upgrades, and installs running in the last 7 days by version, method, people
+failed (by step and by reason), upgrades, and installs running in the last 7 days by version, method, people
 range and country. A second weekly ping from the same install within 6 days is dropped.
 
 ## Turning it off

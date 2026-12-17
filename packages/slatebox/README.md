@@ -193,7 +193,8 @@ The plan says: *Sends an anonymous install count (version, OS, a random id). Tur
 On by default, so we can tell whether anyone installs Slatebox and where installs fail. The
 installer sends `install_previewed` when it shows the plan of an install (not for `--dry-run` or
 `slatebox plan`), `install_started` once you approve the plan, `install_completed` when it ends (ok,
-or the name of the step that failed) and `upgrade_completed` after `npx slatebox upgrade`. A
+or the name of the step that failed, a reason code such as `pull_timeout`, the Docker version as
+major.minor and the free disk as a range) and `upgrade_completed` after `npx slatebox upgrade`. A
 running server sends `active` once a week. Each holds only: the event, the Slatebox version, the
 installer version (not from the server), how it was installed (`npx`, `docker` or `compose`), the
 operating system and processor type, a random install id (made here, kept in
