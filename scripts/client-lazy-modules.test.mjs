@@ -370,7 +370,8 @@ test("the first load carries no start-page plans, LMS pages, confirm dialog or v
   assert.match(main, /import\('\.\.\/imports\/ui\/lti\/lti'\)/, "the LMS pages load with their routes");
   for (const page of ["LtiDone", "LtiPick", "LtiClass"]) assert.match(main, new RegExp(`const ${page} = ltiPage\\('${page}'\\)`));
   assert.match(read("imports/ui/pages/NewCreativeSlate.jsx"), /import \{ briefTalkWords \} from '\.\.\/\.\.\/api\/common\/brief-talk\.mjs'/);
-  assert.match(read("imports/ui/components/MessageListener.jsx"), /await import\('\.\.\/common\/confirm'\)/, "a system message loads the confirm dialog");
+  assert.match(read("imports/ui/components/PriorityMessages.jsx"), /lazy\(\(\) => import\('\.\/PriorityMessageDialog\.jsx'\)\)/, "a priority message loads its dialog");
+  assert.doesNotMatch(read("imports/ui/components/MessageListener.jsx"), /@mui|import PriorityMessageDialog|common\/confirm/, "the listener carries no dialog into the first load");
   assert.match(read("imports/ui/components/MessagesMenu.jsx"), /import\('\.\.\/common\/confirm'\)\.then/, "a message's dialog loads when clicked");
   const paper = read("imports/ui/components/MainPaper.jsx");
   assert.match(paper, /const VideoHelpGuides = lazy\(\(\) => import\('\.\.\/common\/VideoHelpGuides'\)\)/);
