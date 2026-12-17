@@ -1,0 +1,164 @@
+// Joining a smart board is one step from the visitor's view: from the moment they may edit, the + dock is where it stays,
+// a press on it opens a dock that stays open, the first note reaches the owner live, and the page never leaves the slate.
+//
+// TEST suite reds 2026-12-14..17 (join-live-sync 'a note added the moment Join to edit lands', 6 of 60 runs): the + dock
+// showed in the window's corner, and Ask Slatebox took the canvas's right side about 0.3 s later (its first draw waited a
+// turn for its chunk, React.lazy): the dock, fixed to the canvas's corner, moved 344 px left with the pointer still where
+// it was, the pointer was no longer over it, and it shut. The Note click then timed out. Every red press was at the
+// window's corner, every green one at the canvas's. (The 'This slate is private' page in those reports was taken after
+// the spec's clean-up had deleted the owner, and with them the slate, not during the join.)
+//
+// For each way in, a smart board (the team board from the library) shared by an edit link, unlisted (shared link) and
+// public, opened at 1440 by a guest (who presses Join to edit) and by a member (signed in, who edits at once). The
+// visitor presses + the moment it shows and Note straight after, as a person does, and the test checks:
+//   - the + dock never moves once shown (each animation frame, from the first byte on);
+//   - the dock opened by that press stays open until Note is pressed;
+//   - the note reaches the owner's open page live;
+//   - the page stays on the slate: no other address, no 'This slate is private'.
+//
+//   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:18741 SLATEBOX_CLEANUP_LOG=<file> npx playwright test join-race.spec.mjs
+// Against test.slatebox.com, add ?probe=1 pages and the slatebox-probe user agent with SLATEBOX_PROBE=1.
+import { randomBytes } from 'node:crypto'
+import { expect, test } from '@playwright/test'
+import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+
+deleteDisposableAccounts(test)
+test.setTimeout(240000)
+test.use(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } } : {})
+
+const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
+const PROBE = process.env.SLATEBOX_PROBE === '1'
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36' + (PROBE ? ' slatebox-probe' : '')
+const desktop = { viewport: { width: 1440, height: 900 }, userAgent: UA }
+const withProbe = (url) => (PROBE ? url + (url.includes('?') ? '&' : '?') + 'probe=1' : url)
+// How long a note may take to reach the other screen. Live is well under a second; a reload never comes.
+const LIVE_MS = 15000
+const PLUS = /^Slatebox - quickly add a node$/
+
+// From the first byte: where the + dock is each frame (its own button's box), whether its actions are shown, and every
+// main-frame address and 'This slate is private' the page shows.
+function watchDock() {
+  const seen = window.__dock = { first: null, moves: [], closes: [], opened: 0, privateShown: false }
+  const sample = () => {
+    const fab = document.querySelector('.sb-add-dock .MuiSpeedDial-fab')
+    const box = fab?.getBoundingClientRect()
+    if (box && box.width) {
+      const at = { x: Math.round(box.x), y: Math.round(box.y) }
+      if (!seen.first) seen.first = at
+      else if (Math.abs(at.x - seen.first.x) > 1 || Math.abs(at.y - seen.first.y) > 1) {
+        if (seen.moves.length < 20) seen.moves.push({ ...at, t: Math.round(performance.now()) })
+      }
+      const actions = document.querySelector('.sb-add-dock .MuiSpeedDial-actions')
+      const open = Boolean(actions && !actions.classList.contains('MuiSpeedDial-actionsClosed'))
+      if (open && !seen.isOpen) seen.opened++
+      if (!open && seen.isOpen && !seen.picked) seen.closes.push(Math.round(performance.now()))
+      seen.isOpen = open
+    }
+    if (!seen.privateShown && [...document.querySelectorAll('[role=dialog] h2')].some((h) => /This slate is private/.test(h.textContent || ''))) seen.privateShown = true
+    requestAnimationFrame(sample)
+  }
+  requestAnimationFrame(sample)
+}
+
+async function ready(page) {
+  await page.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 90000 })
+  await page.locator('[data-cookie-notice] button').click({ timeout: 3000 }).catch(() => {})
+  await page.getByRole('dialog', { name: /welcome/i }).getByRole('button', { name: 'OK' }).click({ timeout: 2500 }).catch(() => {})
+  await page.getByRole('button', { name: 'Got it' }).click({ timeout: 1500 }).catch(() => {})
+}
+const noteIds = (page) => page.evaluate(() => (window.slate.v2.nodes.allNodes || []).map((node) => node.options?.id ?? node.id))
+const hasNote = (page, id) => page.evaluate((nid) => Boolean(window.slate.v2.nodes.one(nid)), id)
+
+/** A member: a throwaway account on the reserved .invalid domain, signed in on a fresh context. */
+async function member(browser, name) {
+  const context = await browser.newContext(desktop)
+  await context.addInitScript(watchDock)
+  const page = await context.newPage()
+  await page.goto(withProbe(ORIGIN + '/login'))
+  await page.waitForFunction(() => window.Accounts && window.Meteor.status().connected, null, { timeout: 90000 })
+  await page.evaluate((credentials) => new Promise((resolve, reject) => window.Accounts.createUser(credentials, (error) => (error ? reject(new Error(error.reason || error.message)) : resolve()))),
+    { email: `join-race-${name}-${randomBytes(6).toString('hex')}@slatebox.invalid`, password: randomBytes(20).toString('hex'), profile: { firstName: 'Join', lastName: 'Race' } })
+  await page.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })
+  return page
+}
+
+/** The owner's smart board, shared by an edit link of `kind` (unlisted: a shared link; public), open on the owner's page. */
+async function ownersBoard(browser, kind) {
+  const owner = await member(browser, 'owner')
+  const made = await owner.evaluate(() => window.Meteor.callAsync('library.fork', { itemId: 'builtin-team-board' }))
+  await owner.goto(withProbe(ORIGIN + '/canvas/' + made.shareId))
+  await ready(owner)
+  await owner.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+  const slateId = await owner.evaluate(() => window.slate.v2.options.id)
+  const { accessKey } = await owner.evaluate(([id, type]) => window.Meteor.callAsync('slateAccess.configureLink', { slateId: id, type, permission: 'EDIT' }), [slateId, kind])
+  expect(accessKey, `the ${kind} edit link's key`).toMatch(/^[A-Za-z0-9]+$/)
+  return { owner, link: withProbe(ORIGIN + '/canvas/' + accessKey), key: accessKey }
+}
+
+/** Press + the moment it shows, then Note straight away: the new note's id. */
+async function addNoteAtOnce(page) {
+  const before = new Set(await noteIds(page))
+  const plus = page.getByRole('button', { name: PLUS })
+  await plus.waitFor({ state: 'visible', timeout: 30000 })
+  await plus.click({ timeout: 5000 })
+  await page.evaluate(() => { window.__dock.pressedAt = Math.round(performance.now()) })
+  // A person reaches for Note at once: the dock their press opened is still open, Note under their pointer.
+  await page.locator('[aria-label="stickyNote"]').first().click({ timeout: 5000 })
+  await page.evaluate(() => { window.__dock.picked = true })
+  let made = null
+  await expect.poll(async () => { made = (await noteIds(page)).find((id) => !before.has(id)) ?? null; return made }, { timeout: 15000 }).not.toBeNull()
+  return made
+}
+
+async function checkOneStep({ owner, visitor, key, errors, left }) {
+  const fromVisitor = await addNoteAtOnce(visitor)
+  await expect.poll(() => hasNote(owner, fromVisitor), { timeout: LIVE_MS, message: "the visitor's first note reaches the owner live" }).toBe(true)
+  const dock = await visitor.evaluate(() => window.__dock)
+  expect(dock.moves, `the + dock stays where it first showed (${JSON.stringify(dock.first)})`).toEqual([])
+  expect(dock.closes, 'the dock the press opened stays open until Note').toEqual([])
+  expect(dock.privateShown, "no 'This slate is private'").toBe(false)
+  expect(left, 'the page stays on the slate').toEqual([])
+  expect(new URL(visitor.url()).pathname).toBe('/canvas/' + key)
+  expect(errors).toEqual([])
+}
+
+function watchPage(page, key) {
+  const errors = []
+  const left = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame() && !new URL(frame.url()).pathname.startsWith('/canvas/' + key)) left.push(frame.url())
+  })
+  return { errors, left }
+}
+
+for (const kind of ['unlisted', 'public']) {
+  const how = kind === 'unlisted' ? 'a shared edit link' : 'a public edit link'
+
+  test(`a guest who presses Join to edit on ${how} adds a note at once, with no move, no shut dock, no detour (1440)`, async ({ browser }) => {
+    const { owner, link, key } = await ownersBoard(browser, kind)
+    const context = await browser.newContext(desktop)
+    await context.addInitScript(watchDock)
+    const visitor = await context.newPage()
+    const { errors, left } = watchPage(visitor, key)
+    await visitor.goto(link)
+    await ready(visitor)
+    await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
+    expect(await visitor.evaluate(() => window.Meteor.userId())).toBeNull()
+    // View only until they join: no + dock yet.
+    await expect(visitor.getByRole('button', { name: PLUS })).toHaveCount(0)
+    await visitor.getByRole('button', { name: 'Join to edit' }).click({ timeout: 30000 })
+    await checkOneStep({ owner, visitor, key, errors, left })
+  })
+
+  test(`a member who opens ${how} adds a note at once, with no move, no shut dock, no detour (1440)`, async ({ browser }) => {
+    const { owner, link, key } = await ownersBoard(browser, kind)
+    const visitor = await member(browser, 'visitor')
+    const { errors, left } = watchPage(visitor, key)
+    await visitor.goto(link)
+    await ready(visitor)
+    // A member edits a board on its edit link at once: there is nothing to join.
+    await expect(visitor.getByRole('button', { name: 'Join to edit' })).toHaveCount(0)
+    await checkOneStep({ owner, visitor, key, errors, left })
+  })
+}

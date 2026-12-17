@@ -94,7 +94,7 @@ import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => slicedImport(module, '../components/NativeCanvasConversation', () => import('../components/NativeCanvasConversation'))
-const NativeCanvasConversation = React.lazy(loadNativeConversation)
+const nativeTalk = readyPart(loadNativeConversation, React.lazy)
 import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
@@ -118,12 +118,31 @@ import DrillHint from '../components/DrillHint'
 import { arrivalLineShows, arrivedByDrill, browserStorage, markWelcomeSeen, sharedWelcomeLine, welcomeDue } from '../../api/common/canvas-welcome.mjs'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
+import { readyPart } from '../common/ready-part.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
 // A slate opened from the person's own words on /new: Ask Slatebox is a conversation with the agent first (start/StartTalkPanel).
 const StartTalkPanel = React.lazy(() => import('../components/start/StartTalkPanel'))
 const StartTalkHistory = React.lazy(() => import('../components/start/StartTalkPanel').then((m) => ({ default: m.StartTalkHistory })))
 const loadWorkshopConversation = () => slicedImport(module, '../components/workshop/WorkshopConversation', () => import('../components/workshop/WorkshopConversation'))
-const WorkshopConversation = React.lazy(loadWorkshopConversation)
+const workshopTalk = readyPart(loadWorkshopConversation, React.lazy)
+// Ask Slatebox is drawn in the same paint as what turns it on (Join to edit, a board arriving) when its chunk is here
+// already (it is fetched early, below): the canvas takes its final width at once, and the + dock in the canvas's corner
+// shows where it stays (ready-part.mjs). Chosen once per mount, so the panel never remounts.
+function WorkshopConversation(props) {
+  const [Part] = React.useState(() => workshopTalk.now() ?? workshopTalk.lazy)
+  return <Part {...props} />
+}
+function NativeCanvasConversation(props) {
+  const [Part] = React.useState(() => nativeTalk.now() ?? nativeTalk.lazy)
+  return <Part {...props} />
+}
+// Where Ask Slatebox goes while its chunk is still on its way: its column on a wide screen (ConversationPanel's 344px at
+// 1000px and wider), so the canvas and the + dock in its corner are already where they stay. Under the canvas, on a
+// narrower screen, the panel is as tall as what it says: nothing is kept for it there.
+const CONVERSATION_ROOM_SX = { flexShrink: 0, '@media (min-width:1000px)': { width: 344 } }
+function ConversationRoom() {
+  return <Box aria-hidden="true" data-conversation-room="" sx={CONVERSATION_ROOM_SX} />
+}
 import { WorkshopOutcomes, WorkshopStatus } from '../components/workshop/WorkshopChrome'
 import GridPrintButton from '../components/workshop/GridPrintButton'
 import { workshopNamesSlate } from '../../api/common/workshop-notes.mjs'
@@ -328,7 +347,7 @@ export default function Canvas() {
   const [libraryRequest,setLibraryRequest] = React.useState(null)
   useEffect(() => { warmLiveLink() }, [])
   useEffect(() => {
-    const go = () => { loadNativeConversation().catch(() => { /* Fetched again when it opens. */ }) }
+    const go = () => { nativeTalk.load().catch(() => { /* Fetched again when it opens. */ }) }
     const idle = typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(go, { timeout: 3000 }) : setTimeout(go, 1500)
     return () => { if (typeof window.cancelIdleCallback === 'function') window.cancelIdleCallback(idle); else clearTimeout(idle) }
   }, [])
@@ -1645,7 +1664,7 @@ export default function Canvas() {
   useEffect(() => boardLoaded ? whenIdle(window, () => { loadComments().catch(() => { /* fetched again when a thread opens */ }) }) : undefined, [boardLoaded])
   const workshopSlate = boardLoaded && creativeKind === 'workshop'
   // Fetched as soon as the slate is known to hold a board, so its conversation opens at once.
-  useEffect(() => { if (workshopSlate) loadWorkshopConversation().catch(() => { /* Fetched again when the conversation opens. */ }) }, [workshopSlate])
+  useEffect(() => { if (workshopSlate) workshopTalk.load().catch(() => { /* Fetched again when the conversation opens. */ }) }, [workshopSlate])
   const overlayKind = creativeKind && creativeKind !== 'workshop'
   const workshopTitled = workshopSlate && workshopNamesSlate(nativeBoard)
   // Every board on the slate (boards S4a): its first ("main") and the further ones whose live records the
@@ -2414,7 +2433,7 @@ export default function Canvas() {
               // the plan's boards are on the slate now: drawn in place, and the drawing (if any) asked for at once (startBuilt)
               onBuilt={startBuilt} /></React.Suspense>
           : workshopSlate
-          ? <React.Suspense fallback={null}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
+          ? <React.Suspense fallback={<ConversationRoom />}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}
               onKept={kept => {
                 // an agent change kept by this person: no Make your own slate on this board (own-slate-step.mjs)
@@ -2428,7 +2447,7 @@ export default function Canvas() {
               }} onClose={()=>setNativeChatOpen(false)} onPreview={setDrawingPreview}
               canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
-          : <React.Suspense fallback={null}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
+          : <React.Suspense fallback={<ConversationRoom />}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
               canEdit={!viewOnly && !commentOnly}
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               mayEdit={Boolean(accessLevel.current.isEditable && phoneMode.offerEdit)}
