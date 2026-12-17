@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { Organizations, Permissions, SlateApiTokens } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { clientAddress } from '../actions/http.mjs'
-import { registry } from '../actions/mount'
+import { deps, registry } from '../actions/mount'
 import { cloudOn } from '../cloud-lock-meteor'
 import { createOAuthCore, REQUEST_ID } from './core.mjs'
 import { createDeviceFlow, createWindowCounter, DeviceError, teamClaimsConfigured } from './device.mjs'
@@ -23,6 +23,8 @@ import { integrationClients } from './integrations-meteor'
 import { licenseIssuerConfigured } from '../licenses/issuer.mjs'
 import { connectHubFlags } from '../../imports/api/common/connect-protocol.mjs'
 import { growthAgentDoor } from '../growth/meteor'
+import { singleton } from '../singleton'
+import { unusedClientDays } from './client-housekeeping.mjs'
 
 /* eslint-disable camelcase, no-undef */
 const load = createRequire(
@@ -62,7 +64,11 @@ export const oauth = createOAuthCore({
   offeredScopes: () => registry.neededScopes(),
   // an account made on the consent page to connect an agent is counted in the growth funnel (source agent)
   onConnect: growthAgentDoor,
+  // a registered client with no live connection is removed after this many days (settings.oauth.unusedClientDays, 30)
+  unusedClientDays: unusedClientDays(Meteor.settings),
 })
+// oauthClients.* (actions/oauth-clients.mjs): Admin's list of the registered agent apps, and removing an unused one
+deps.oauthClients = oauth.housekeeping
 
 // A coding agent's diagrams on every server. Offered only on Slatebox Cloud: team addresses where the claim service is set up, moves
 // (team:export and team:move for `slatebox migrate` / `import --from cloud`, and a self-hosted
@@ -130,7 +136,17 @@ Meteor.startup(async () => {
     SlateApiTokens.rawCollection().createIndex({ refreshHash: 1 }, { unique: true, partialFilterExpression: { refreshHash: { $type: 'string' } } }),
     SlateApiTokens.rawCollection().createIndex({ refreshHashPrev: 1 }, { partialFilterExpression: { refreshHashPrev: { $type: 'string' } } }),
     SlateApiTokens.rawCollection().createIndex({ codeHash: 1 }, { partialFilterExpression: { codeHash: { $type: 'string' } } }),
+    // the clean-up below asks for each registered client's connections and waiting sign-ins
+    SlateApiTokens.rawCollection().createIndex({ clientId: 1, kind: 1 }, { partialFilterExpression: { clientId: { $type: 'string' } } }),
+    OAuthRequests.rawCollection().createIndex({ clientId: 1 }),
+    OAuthCodes.rawCollection().createIndex({ clientId: 1 }),
+    OAuthClients.rawCollection().createIndex({ createdAt: 1 }),
   ]).catch((error) => console.error('oauth indexes', error)) // eslint-disable-line no-console
+  // Registered clients nobody uses (client-housekeeping.mjs): one server removes them every six hours, a batch at a time.
+  singleton('oauth.unusedClients', 6 * 60 * 60 * 1000, async () => {
+    const { removed } = await oauth.housekeeping.sweep()
+    if (removed.length) console.log('[oauth]', JSON.stringify({ kind: 'unusedClients.sweep', removed: removed.length, days: oauth.housekeeping.days, at: new Date().toISOString() })) // eslint-disable-line no-console
+  }, { firstAfterMs: 10 * 60 * 1000 })
 })
 
 const currentUser = (userId) => (userId ? Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }) : null)

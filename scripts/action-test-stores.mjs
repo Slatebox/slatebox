@@ -8,6 +8,9 @@ const matches = (doc, selector = {}) =>
   Object.entries(selector).every(([key, want]) => {
     const have = doc[key];
     if (want && typeof want === "object" && "$ne" in want) return have !== want.$ne;
+    if (want && typeof want === "object" && ["$lt", "$lte", "$gt", "$gte"].some((op) => op in want))
+      return Object.entries(want).every(([op, arg]) =>
+        have !== undefined && have !== null && (op === "$lt" ? have < arg : op === "$lte" ? have <= arg : op === "$gt" ? have > arg : op === "$gte" ? have >= arg : false));
     if (want === null) return have === null || have === undefined;
     return have === want;
   });
@@ -89,6 +92,11 @@ export function memoryMeteorCollection(prefix = "doc") {
       const found = docs.filter((doc) => matches(doc, selector));
       for (const doc of found) Object.assign(doc, modifier.$set);
       return found.length;
+    },
+    async removeAsync(selector) {
+      const before = docs.length;
+      for (let i = docs.length - 1; i >= 0; i -= 1) if (matches(docs[i], selector)) docs.splice(i, 1);
+      return before - docs.length;
     },
   };
 }

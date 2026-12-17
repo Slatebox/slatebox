@@ -135,7 +135,7 @@ test('a name that is no typed tool is unknown; an admin method is not a typed to
 })
 
 // The administrators' services, recorded: any method of any of them, called by an admin action.
-const ADMIN_SERVICES = ['aiBindings', 'aiCatalog', 'aiControl', 'aiControlOps', 'aiControlStore', 'aiControlWriteLimit', 'aiKeys', 'aiPrompts', 'lti', 'oauthIntegrations', 'publicCourseCaps']
+const ADMIN_SERVICES = ['aiBindings', 'aiCatalog', 'aiControl', 'aiControlOps', 'aiControlStore', 'aiControlWriteLimit', 'aiKeys', 'aiPrompts', 'lti', 'oauthClients', 'oauthIntegrations', 'publicCourseCaps']
 function recordAdminServices(world) {
   const used = []
   for (const name of ADMIN_SERVICES) {

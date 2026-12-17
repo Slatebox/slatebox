@@ -261,6 +261,54 @@ test("registration refuses redirect addresses a browser could be tricked with", 
   assert.equal((await register({ token_endpoint_auth_method: "private_key_jwt" })).status, 400);
 });
 
+// RFC 7592 §2.3: a client (a test walk, an agent that gives up) removes its own registration with the registration
+// access token registration gave it, while it has no live connection. Only the token's hash is kept.
+test("registration answers a registration access token; DELETE with it removes the client while it has no live connection", async (t) => {
+  const { register, stores, origin, grant, revokeRequest } = await setup(t);
+  const remove = async (uri, token) => {
+    const response = await fetch(uri, { method: "DELETE", ...(token !== undefined && { headers: { authorization: `Bearer ${token}` } }) });
+    return { status: response.status, challenge: response.headers.get("www-authenticate"), body: response.status === 204 ? null : await response.json() };
+  };
+  const made = (await register({ client_name: "r31 walk agent" })).body;
+  assert.match(made.registration_access_token, /^sbreg_[A-Za-z0-9_-]{40,}$/);
+  assert.equal(made.registration_client_uri, `${origin}/oauth/register/${encodeURIComponent(made.client_id)}`);
+  const stored = stores.clients.docs.find((doc) => doc._id === made.client_id);
+  assert.ok(stored.registrationTokenHash, "kept as its hash");
+  assert.ok(!JSON.stringify(stored).includes(made.registration_access_token), "never kept as sent");
+
+  // no token, a wrong token, another client's token, an unknown client: one answer, nothing removed
+  const other = (await register()).body;
+  for (const [uri, token] of [[made.registration_client_uri, undefined], [made.registration_client_uri, "sbreg_wrong"], [made.registration_client_uri, other.registration_access_token], [`${origin}/oauth/register/no-such-client`, made.registration_access_token]]) {
+    const refused = await remove(uri, token);
+    assert.equal(refused.status, 401, String(token));
+    assert.equal(refused.body.error, "invalid_token");
+    assert.match(refused.challenge, /invalid_token/);
+  }
+  assert.ok(stores.clients.docs.some((doc) => doc._id === made.client_id));
+
+  assert.equal((await remove(made.registration_client_uri, made.registration_access_token)).status, 204);
+  assert.ok(!stores.clients.docs.some((doc) => doc._id === made.client_id), "removed");
+  assert.equal((await remove(made.registration_client_uri, made.registration_access_token)).status, 401, "gone: its token goes with it");
+
+  // a client with a live connection is never removed; once its connection is revoked, it can go
+  const { client, tokens } = await grant();
+  const refused = await remove(client.registration_client_uri, client.registration_access_token);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error, "in_use");
+  assert.ok(stores.clients.docs.some((doc) => doc._id === client.client_id), "kept while connected");
+  assert.equal((await revokeRequest({ client_id: client.client_id, token: tokens.refresh_token })).status, 200);
+  assert.equal((await remove(client.registration_client_uri, client.registration_access_token)).status, 204);
+  assert.ok(!stores.clients.docs.some((doc) => doc._id === client.client_id));
+});
+
+test("a registered client's stored record never answers its registration token hash to the SDK", async (t) => {
+  const { register, core } = await setup(t);
+  const made = (await register()).body;
+  const read = await core.provider.clientsStore.getClient(made.client_id);
+  assert.equal(read.registrationTokenHash, undefined);
+  assert.equal(read.registration_access_token, undefined);
+});
+
 // ---- the authorization code flow ------------------------------------------------------------
 
 test("the whole flow: consent as the person, a code bound to the client, tokens bound to /mcp", async (t) => {
