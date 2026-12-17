@@ -63,10 +63,12 @@ test('the local presentation opens and closes on the whole slate, with one segme
   assert.match(plan.viewpoints[2].narrative, /Risks/)
 })
 
-test('a tiny slate is one overview', () => {
+test('an empty slate has no steps, one note has its overview, two get a stop each', () => {
   assert.equal(buildFallbackPresentation({ nodes: [note('only', 0, 0)] }, 'Tiny').viewpoints.length, 1)
   const two = buildFallbackPresentation({ nodes: [note('one', 0, 0), note('two', 2000, 2000)] }, 'Tiny')
-  assert.equal(two.viewpoints.length, 1)
+  assert.deepEqual(two.viewpoints.map(v => v.nodeIds), [['one', 'two'], ['one'], ['two'], ['one', 'two']])
+  const reverse = buildFallbackPresentation({ nodes: [note('last', 800, 0), note('first', 0, 0)] })
+  assert.deepEqual(reverse.viewpoints.slice(1, -1).map(v => v.nodeIds), [['first'], ['last']])
   assert.deepEqual(sorted(two.viewpoints[0].nodeIds), ['one', 'two'])
   // Restated 2026-11-22: a slate of three notes or more always has segments, even when its
   // notes are one cluster: the cluster's branches (see the next test).
@@ -114,8 +116,8 @@ test('an AI plan of overviews only gets the local segments: a plan of three note
   const segments = plan.viewpoints.slice(1, -1)
   assert.ok(segments.length >= 2, JSON.stringify(plan.viewpoints))
   assert.deepEqual(sorted(segments.flatMap((viewpoint) => viewpoint.nodeIds)), ['c1', 'c2', 'r'])
-  // Two notes: the overview is the whole presentation, as the local plan has it.
-  assert.equal(normalizePresentationPlan({ viewpoints: [{ nodeIds: ['one', 'two'], narrative: 'Both' }] }, { nodes: [note('one', 0, 0), note('two', 500, 0)] }).viewpoints.length, 1)
+  // An overview-only answer still gives the two notes their own steps.
+  assert.equal(normalizePresentationPlan({ viewpoints: [{ nodeIds: ['one', 'two'], narrative: 'Both' }] }, { nodes: [note('one', 0, 0), note('two', 500, 0)] }).viewpoints.length, 4)
 })
 
 test('a big cluster is split into a hub with its neighbours and then its branches, none larger than six', () => {
@@ -307,11 +309,11 @@ test('an AI plan is repaired: unknown and repeated notes go, overviews and missi
   assert.ok(repaired.viewpoints.every((viewpoint) => viewpoint.duration >= 1500 && viewpoint.duration <= 10000))
   // Every note is in some segment between the overviews.
   assert.deepEqual(sorted(new Set(repaired.viewpoints.slice(1, -1).flatMap((viewpoint) => viewpoint.nodeIds))), sorted(ALL))
-  // A tiny slate's plan is one overview, whatever the AI said.
+  // A two-note slate keeps the supplied captions on their own notes.
   const tiny = normalizePresentationPlan({ viewpoints: [{ nodeIds: ['one'], narrative: 'Hello', duration: 3000 }, { nodeIds: ['two'], narrative: 'Bye', duration: 3000 }] },
     { nodes: [note('one', 0, 0), note('two', 500, 0)] })
-  assert.equal(tiny.viewpoints.length, 1)
-  assert.equal(tiny.viewpoints[0].narrative, 'Hello')
+  assert.equal(tiny.viewpoints.length, 4)
+  assert.deepEqual(tiny.viewpoints.slice(1, -1).map(v => v.narrative), ['Hello', 'Bye'])
 })
 
 test('the AI is given the groups the local plan found', () => {

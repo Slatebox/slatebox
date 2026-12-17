@@ -76,7 +76,7 @@ test('planning stops at the time limit: the local plan is kept and the meter giv
   assert.ok(waits > PLAN_TIME_LIMIT_MS && waits > PLAN_RACING_LIMIT_MS && waits <= PLAN_RACING_LIMIT_MS + 3_000, String(waits))
 })
 
-test('a slate of one or two notes is not planned: nothing is sent or counted, and there is no planning', async () => {
+test('a slate of one or two notes plays locally without sending or charging a model request', async () => {
   for (const nodes of [[note('only', 0, 0)], [note('one', 0, 0), note('two', 500, 0)]]) {
     let ran = false
     let sent = false
@@ -89,7 +89,7 @@ test('a slate of one or two notes is not planned: nothing is sent or counted, an
     assert.equal(sent, false)
     assert.equal(out.trivial, true)
     assert.equal(out.automatic, true)
-    assert.equal(out.plan.viewpoints.length, 1)
+    assert.equal(out.plan.viewpoints.length, nodes.length === 1 ? 1 : 4)
     assert.deepEqual(sorted(out.plan.viewpoints[0].nodeIds), sorted(nodes.map((item) => item.nodeId)))
   }
   // Three notes are planned.

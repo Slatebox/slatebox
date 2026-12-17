@@ -13,6 +13,8 @@ import { showcasePresentations } from '../web/app/server/library/showcase/presen
 import { composeInfographicDeck } from '../web/app/imports/ui/components/presentations/presentationInfographic.mjs'
 import { libraryPlayRow, playerCanPlay, publishedLook } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
 
+import { isPagePlaceholder } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+
 const builtIns = LIBRARY_INFOGRAPHICS.map((entry) => ({ entry, content: infographicShowcaseContent(entry, applyPlanToJSON) }))
 
 test('every built-in infographic slate plays on /library/<slug>/play (was "Presentation unavailable")', () => {
@@ -65,4 +67,46 @@ test('a slate published with plain steps plays the camera over its notes; no dec
   assert.deepEqual(publishedLook(row).deck.steps.map((s) => s.nodeIds), [['a'], ['b']])
   assert.equal(libraryPlayRow({ kind: 'slate', slate }), null)
   assert.equal(libraryPlayRow(null), null)
+})
+
+test('page-only library copies get a live tour while edited, styled and published decks keep their steps', () => {
+  const placeholder = { ...builtIns[0].content.deck, libraryCopy: true }
+  assert.equal(isPagePlaceholder(placeholder), true)
+  for (const patch of [{ isPublished: true }, { libraryCopy: false }, { deck: {} }, { direction: { steps: [] } },
+    { viewpoints: [{}, {}] }, { viewpointsManuallyChanged: { updated: [{}] } }, { viewpointsManuallyChanged: { deleted: [{}] } }]) {
+    assert.equal(isPagePlaceholder({ ...placeholder, ...patch }), false)
+  }
+})
+
+test('each layered poster visits its live labels exactly once between the full-page views', () => {
+  for (const { entry, content } of builtIns) {
+    const { steps } = libraryPlayRow(content).deck
+    const labels = content.slate.nodes.map(n => n.options).filter(o => o.sbPart?.slot === 'key')
+    const details = steps.slice(1, -1)
+    assert.ok(details.length >= 2 && steps.length <= 16, entry.slug)
+    assert.deepEqual(details.flatMap(s => s.nodeIds).sort(), labels.map(o => o.id).sort(), entry.slug)
+    for (const step of details) {
+      assert.ok(step.box.height < steps[0].box.height && step.kicker, entry.slug)
+      for (const o of labels.filter(o => step.nodeIds.includes(o.id))) {
+        const b = step.box
+        assert.ok(b.x <= o.xPos && b.y <= o.yPos && b.x + b.width + 0.01 >= o.xPos + o.width && b.y + b.height + 0.01 >= o.yPos + o.height, entry.slug)
+      }
+    }
+  }
+})
+
+test('a rising staircase follows the lesson from Remember to Create and follows edits on the canvas', () => {
+  const slate = structuredClone(builtIns.find(({ entry }) => entry.slug === 'blooms-taxonomy-revised').content.slate)
+  const steps = composeInfographicDeck(null, slate).steps
+  const levels = ['Remember', 'Understand', 'Apply', 'Analyze', 'Evaluate', 'Create']
+  assert.deepEqual(steps.filter(s => levels.includes(s.kicker)).map(s => s.kicker), levels)
+  const first = steps.find(s => s.kicker === levels[0])
+  const label = slate.nodes.find(n => n.options.text === 'Remember').options
+  assert.equal(first.nodeIds.length, 2)
+  label.xPos += 168
+  label.text = 'Recall'
+  slate.nodes.reverse()
+  const changed = composeInfographicDeck(null, slate).steps.find(s => s.kicker === 'Recall')
+  assert.ok(changed && changed.nodeIds.includes(label.id))
+  assert.notDeepEqual(changed.box, first.box)
 })

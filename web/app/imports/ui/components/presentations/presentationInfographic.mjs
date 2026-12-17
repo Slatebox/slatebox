@@ -54,6 +54,85 @@ export function factLine(fact) {
 /** A group's section name from its id (`<prefix>-<sectionId>`): what follows the last dash. */
 const sectionOfGroupId = (groupId) => (/-{1,2}([A-Za-z0-9_]+)$/.exec(groupId)?.[1] ?? groupId)
 
+// A layered poster is one editable section. Its labels are separate notes, in the
+// illustrator's reading order (which can go up stairs or clockwise). Use their
+// current positions to keep a heading with its explanation. Never group the notes
+// on the actual slate or let a page-sized piece of art dictate the camera box.
+function posterStops(group, notes, factsOfNote) {
+  const art = notes.filter(o => o.sbPart?.slot === 'art')
+  const labels = notes.filter(o => o.sbPart?.slot === 'key' && String(o.text ?? '').trim() && o.width > 0 && o.height > 0)
+    .sort((a, b) => a.sbPart.index - b.sbPart.index)
+  // Native posters have up to 32 lines. Bound the proximity pass even for imports.
+  if (!art.length || labels.length < 2 || labels.length > 128) return [group]
+
+  const runs = []
+  const number = o => /^\d{1,2}[.)]?$/.test(String(o.text).trim())
+  const heading = o => o.fontWeight >= 600 && o.fontSize >= 30
+  const ordinal = (o, i) => number(o) && labels[i + 1] && Math.abs(boxOf(o).y - boxOf(labels[i + 1]).y) < o.height
+  labels.forEach((label, i) => {
+    const run = runs.at(-1)
+    const prev = run?.at(-1)
+    if (prev && run.length < 7 && !ordinal(label, i)) {
+      const a = boxOf(prev), b = boxOf(label)
+      const gap = b.y - a.y - a.height
+      const aligned = Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x)
+      const continues = aligned && gap >= -a.height * 0.5 && gap <= Math.max(25, a.height * 0.6)
+      const newHeading = heading(label) && (gap > 12 || prev.fontWeight < 600 || a.height > 48 && label.fontSize > prev.fontSize * 1.3)
+      if ((run.length === 1 && ordinal(prev, i - 1)) || (continues && !newHeading)) {
+        run.push(label)
+        return
+      }
+    }
+    runs.push([label])
+  })
+
+  // A chart can put all its values first, then their explanations. Attach
+  // loose values and headings to the closest block, even across columns.
+  const bounds = run => union(run.map(boxOf))
+  for (const run of [...runs]) {
+    if (runs.length <= 2 || run.length !== 1 || !runs.includes(run)) continue
+    const a = bounds(run)
+    let best, distance = Infinity
+    for (const other of runs) {
+      if (other === run || other.length >= 8) continue
+      const b = bounds(other)
+      const dx = Math.abs(a.x + a.width / 2 - b.x - b.width / 2)
+      const dy = Math.abs(a.y + a.height / 2 - b.y - b.height / 2)
+      const gapX = Math.max(0, dx - (a.width + b.width) / 2)
+      const gapY = Math.max(0, dy - (a.height + b.height) / 2)
+      if (gapY > 100 || (gapX > 220 && dy > 80) || (gapX > 15 && gapY > 38)) continue
+      // A large visual sample opposite its caption belongs on the same stop.
+      const sameRow = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+      const across = sameRow > 0.6 * Math.min(a.height, b.height)
+      const score = (across ? gapX * 0.25 : gapX) + gapY * 2 + (dx + dy) * 0.15
+      if (score < distance) { best = other; distance = score }
+    }
+    if (!best) continue
+    runs.splice(runs.indexOf(run), 1)
+    best.push(run[0])
+    best.sort((a, b) => a.sbPart.index - b.sbPart.index)
+  }
+
+  // Keep the supplied order for equally sized labels (e.g. stations on a loop).
+  runs.sort((a, b) => a[0].sbPart.index - b[0].sbPart.index)
+  return runs.map((run, index) => {
+    const ids = run.map(o => String(o.id))
+    const focus = bounds(run)
+    const lead = run.find(o => !number(o) && heading(o)) || run.find(o => !number(o)) || run[0]
+    const facts = ids.flatMap(id => factsOfNote.get(id) || [])
+    // Include a margin for the illustration on both sides of the label, and
+    // enough height to avoid a very deep zoom on a single short word.
+    const padX = Math.max(0, (group.box.width * 0.44 - focus.width) / 2, group.box.width * 0.08)
+    const padY = Math.max(0, (group.box.height * 0.2 - focus.height) / 2, group.box.height * 0.025)
+    const x = Math.max(group.box.x, focus.x - padX)
+    const y = Math.max(group.box.y, focus.y - padY)
+    const width = Math.min(group.box.x + group.box.width, focus.x + focus.width + padX) - x
+    const height = Math.min(group.box.y + group.box.height, focus.y + focus.height + padY) - y
+    return { ...group, key: group.key + '-' + index, ids, facts, box: { x, y, width, height },
+      heading: String(lead.text).trim().slice(0, 120), art: art.map(o => String(o.id)) }
+  })
+}
+
 /**
  * The slate's section groups as they are now: [{ key, section, ids, box, facts, heading }] in reading order (top to
  * bottom, then left to right), and the page: { ids, box } (every note, the backdrop too).
@@ -89,7 +168,9 @@ export function sectionGroups(slate) {
   })
   const list = [...groups.values()].map(({ boxes, ...g }) => ({ ...g, box: union(boxes) })).filter((g) => g.box)
   list.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x)
-  return { groups: list, page: { ids: all.map((o) => String(o.id)), box: union(all.map(boxOf)) } }
+  const byId = new Map(notes.map(o => [String(o.id), o]))
+  const stops = list.flatMap(g => posterStops(g, g.ids.map(id => byId.get(id)), factsOfNote))
+  return { groups: stops, page: { ids: all.map((o) => String(o.id)), box: union(all.map(boxOf)) } }
 }
 
 /**
@@ -130,7 +211,8 @@ export function composeInfographicDeck(_record, slate, options = {}) {
     sections[at - 1] = { ...into, ids: [...into.ids, ...gone.ids], box: union([into.box, gone.box]), facts: [...into.facts, ...gone.facts], heading: into.heading || gone.heading }
   }
   sections.forEach((g) => push({
-    layout: 'group', box: g.box, lit: g.ids, own: [], camera: { fill: 0.86, roll: 0 }, duration: 3400, reveal: 'fade',
+    layout: 'group', box: g.box, lit: g.art ? [...g.ids, ...g.art] : g.ids, own: [],
+    camera: { fill: 0.86, roll: 0 }, duration: g.art ? 4800 : 3400, reveal: 'fade',
     kicker: g.heading, narrative: g.heading, nodeIds: g.ids,
   }, g.facts.map(factLine).join(' ')))
 

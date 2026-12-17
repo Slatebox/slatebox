@@ -372,7 +372,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         const styledDeckOf = (saved) => (playsLook(saved, { boards: scenes.length > 0, trivial: isTrivialLayout(preziData) }) ? styledDeck(saved, preziData) : null)
         // The local sequence plays first; a kept deck that arrives says so (applyDeck).
         keptDeck.current = false
-        // A slate of one or two notes is its overview: there is nothing to plan or wait for.
+        // A pair of notes already has its local steps, so there is no model to wait for.
         const trivial = isTrivialLayout(preziData)
         setPlanning((authoring || livePlanning) && !resume && !trivial)
         setReadyPlan(null)
@@ -415,6 +415,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
               name: slate.options.name,
             },
             presentationData: JSON.stringify(preziData),
+            useInfographicSteps: Boolean(graphic),
           }
         ), PLAN_TIMEOUT_MS, 'Slatebox took too long to plan this slate.')
 

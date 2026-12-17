@@ -16,12 +16,13 @@ import {
   Slates,
   OrganizationSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, deckBehindSlate, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
 } from './presentationRequest.mjs'
 import { FIXED_PRICES, actionCeilingMicros, aiPrice } from '../metering/prices.mjs'
+import { composeInfographicDeck } from '../../imports/ui/components/presentations/presentationInfographic.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
 import req from './ai/req'
 import { keepActionOpen, runAIAction } from '../metering/context.mjs'
@@ -474,6 +475,9 @@ async function loadPresentation({ slate, selectVersion }) {
     name: existingPresentation.name || null,
     viewpoints: existingPresentation.viewpoints,
     automatic: existingPresentation.automatic === true,
+    // Keep the live sequence installed by Present, including in copies made before
+    // posters had steps. Keep the version and id for subsequent edits and publishing.
+    ...(isPagePlaceholder(existingPresentation) && { automatic: true, trivial: true }),
     // Its look: the art direction and style the presenter composes it in.
     direction: existingPresentation.direction ?? null,
     style: existingPresentation.style ?? null,
@@ -583,7 +587,17 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     userId: user._id,
     maxTokens: PLAN_OUTPUT_TOKENS,
   }
-  const planned = await planWithAI({
+  // A native infographic already has a reading order. Save the camera stops
+  // over the stored notes, never a client-supplied deck. Refine still plans
+  // from the person's instructions, and a missing saved slate can fall back.
+  let graphic = null
+  if (args.useInfographicSteps === true && !refining && !scenes.length && stored?.options?.infographic) {
+    const doc = await Slates.findOneAsync({ _id: stored._id }, { fields: { nodes: 1, options: 1 } })
+    if (doc?.nodes?.length) graphic = composeInfographicDeck(null, doc)
+  }
+  const planned = graphic ? {
+    plan: { name: slate.name, viewpoints: graphic.steps }, automatic: true, trivial: true,
+  } : await planWithAI({
     run: tooLong
       ? async () => { throw new Error(TOO_MANY_NOTES) }
       : counted(estimateMicros),
@@ -613,7 +627,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // slate's SVG. A workshop's plan gets the styled wrapper that keeps its lanes in the host's order
   // (workshopDeck: a title, a push-in per lane, a pull-back, an ending, the style the slate wears);
   // a slate of a note or two is kept as planned, with no style.
-  const styled = !scenes.length && !isTrivialLayout(layout)
+  const styled = !graphic && !scenes.length && !isTrivialLayout(layout)
   const wrapped = scenes.length && !isTrivialLayout(layout) ? workshopDeck(plan.viewpoints, layout, { name: slate.name, scenes, style: stored?.options?.style }) : null
   // The quality bar (presentation-quality.mjs): a styled deck that misses it is recomposed once with its failures as
   // feedback; what still fails is kept with the deck as coaching (Ask Slatebox offers each, Keep or Discard), never a
@@ -650,7 +664,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   }
   const { viewpoints, direction, style, quality } = record
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
-  const speakerNotes = automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
+  const speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
   const name = String(plan?.name || '').trim() || `${slate.name || 'Slate'} presentation`
   const description = String(plan?.description || '').trim()

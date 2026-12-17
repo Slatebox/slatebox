@@ -358,7 +358,7 @@ function refusalFields(error) {
  * `timeLimitMs`, or answering with no segment on the slate is a failure inside `run`, so the
  * meter gives the plan back; the person then gets the grouped automatic plan and the reason (a
  * refusal by the meter is said the same way). A refinement that fails is an error. A slate of
- * one or two notes is not planned: its overview is the whole presentation (`trivial`), and
+ * one or two notes is planned locally without a model request (`trivial`), and
  * nothing is sent or counted.
  * → { plan: { name?, description?, viewpoints }, automatic, trivial?, reason?, response?, toolUse? }
  */

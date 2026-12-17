@@ -275,12 +275,11 @@ const CLOSING = 'Back to the whole picture'
 const segmentDuration = (count) => Math.min(6000, 2600 + count * 400)
 
 /**
- * A slate of at most this many notes is presented as its overview alone: there is nothing to
- * plan, so the AI is not asked (see planWithAI) and the presenter shows no planning.
+ * A slate of at most this many notes can be presented locally. The AI is not asked (see planWithAI) and the presenter shows no planning.
  */
 export const TRIVIAL_NOTES = 2
 
-/** Whether a slate is too small to plan: its overview is the whole presentation. */
+/** Whether the local plan needs no model call. */
 export const isTrivialLayout = (layout) => layoutNotes(layout).size <= TRIVIAL_NOTES
 
 /**
@@ -296,8 +295,7 @@ function segmentGroups(layout, { exclude = new Set(), only = null, lanes = 0 } =
 
 /**
  * The local plan (see buildFallbackPresentation): overview, the workshop's lanes (scenes), the
- * groups of the other notes, closing overview. A slate of one or two notes, or of one group of
- * up to three, is one overview.
+ * groups of the other notes, closing overview. One note needs only the overview.
  */
 export function localPlan(layout, name, { scenes = [] } = {}) {
   const notes = layoutNotes(layout)
@@ -312,9 +310,18 @@ export function localPlan(layout, name, { scenes = [] } = {}) {
     }))
   const exclude = new Set(lanes.flatMap((lane) => lane.nodeIds.flatMap(presentationNodeParts)))
   const graph = noteGraph(layout, (id) => !exclude.has(id))
-  const groups = capGroups(segmentGroups(layout, { exclude, lanes: lanes.length }), Math.max(1, MAX_PLAN_SEGMENTS - lanes.length))
   const overview = { nodeIds: all, narrative: overviewNarrative(name), duration: 3500 }
-  if (isTrivialLayout(layout)) return [overview]
+  if (all.length === 1) return [overview]
+  // Small slates still have a sequence. Keep connected pairs in parent-first
+  // order and loose notes in reading order. Preserve an indivisible room card.
+  if (all.length === 2 && !lanes.length && !all.some(id => roomDrawingKey(id))) {
+    const ordered = graph.children.size ? [...all].sort((a, b) => Number(graph.children.has(a)) - Number(graph.children.has(b)))
+      : readingOrder(all, id => graph.notes.get(id).box)
+    return [overview, ...ordered.map(id => ({
+      nodeIds: [id], narrative: shorten(firstLine(graph.notes.get(id).text), 200), duration: 3000,
+    })), { nodeIds: all, narrative: CLOSING, duration: 3000 }]
+  }
+  const groups = capGroups(segmentGroups(layout, { exclude, lanes: lanes.length }), Math.max(1, MAX_PLAN_SEGMENTS - lanes.length))
   return [
     overview,
     ...lanes,
@@ -350,7 +357,14 @@ export function normalizePresentationPlan(plan, layout, { name = '', scenes = []
   const out = { name: String(plan?.name || '').trim(), description: String(plan?.description || '').trim() }
   if (!all.length) return { ...out, viewpoints: [] }
   const isOverview = (viewpoint) => viewpoint && all.every((id) => viewpoint.nodeIds.includes(id))
-  if (isTrivialLayout(layout)) {
+  if (all.length === 2) {
+    const sequence = localPlan(layout, name, { scenes })
+    return { ...out, viewpoints: sequence.map(step => {
+      const supplied = viewpoints.find(v => targetsKey(v.nodeIds) === targetsKey(step.nodeIds))
+      return supplied?.narrative ? { ...step, narrative: supplied.narrative, duration: supplied.duration } : step
+    }) }
+  }
+  if (all.length === 1) {
     return { ...out, viewpoints: [{ nodeIds: all, narrative: viewpoints[0]?.narrative || overviewNarrative(name), duration: viewpoints[0]?.duration || 3500 }] }
   }
   const opened = isOverview(viewpoints[0]) ? viewpoints.shift() : null
@@ -526,6 +540,14 @@ export function planKey(layout) {
   const text = parts.sort().join('\u0002')
   const hash = Array.from(text).reduce((value, char) => (value * 33 + char.codePointAt(0)) % 2 ** 47, 5381)
   return `${hash.toString(36)}.${parts.length}`
+}
+
+// Earlier library posters came with a single whole-page framing. Rebuild
+// that placeholder from the live slate without replacing an authored deck.
+export function isPagePlaceholder(deck) {
+  return Boolean(deck?.libraryCopy && !deck.isPublished && !changedByHand(deck) &&
+    !deck.direction && !deck.deck && deck.framings?.length === 1 && deck.framings[0]?.id === 'page' &&
+    deck.viewpoints?.length === 1 && !deck.framings[0].groupId)
 }
 
 /**
