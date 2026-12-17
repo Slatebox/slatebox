@@ -152,3 +152,15 @@ export function afterSavePlace(path = '') {
   const at = String(path || '').split(/[?#]/)[0]
   return /^\/library\/[^/]+\/play\/?$/.test(at) ? 'course' : null
 }
+
+/**
+ * A save whose account was made but whose confirmation email could not be sent (users.identify, passkeys: Meteor.Error
+ * 'verification-delivery'): the account is saved, so the save goes on as saved (the form closes, a page that sent the
+ * person to make an account gets them back), and the toast says the email failed. Before 2026-12-17 it ended as a
+ * failed save: someone who made an account from an agent's consent page stayed on My slates with the connection
+ * waiting. → { verificationEmailSent: false, deliveryFailed: true, text } for that error, else null.
+ */
+export function savedWithoutEmail(error) {
+  if (error?.error !== 'verification-delivery') return null
+  return { verificationEmailSent: false, deliveryFailed: true, text: String(error.reason || 'Your account is saved. Email delivery failed.') }
+}

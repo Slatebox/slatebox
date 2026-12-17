@@ -42,6 +42,7 @@ import {
   isValidEmail,
   markClaimFieldsInvalid,
   registrationLayout,
+  savedWithoutEmail,
   syncVerificationEmail,
   verificationAddress,
 } from './guestRegistration.mjs'
@@ -228,6 +229,9 @@ export default function Register({ user = null }) {
       if (identify?.verificationEmailSent === false) setMailAvailable(false)
       return identify
     } catch (err) {
+      // saved, only the confirmation email failed: go on as saved (savedWithoutEmail)
+      const saved = savedWithoutEmail(err)
+      if (saved) return saved
       showError(err)
       return false
     }
@@ -310,8 +314,8 @@ export default function Register({ user = null }) {
         const place = afterSavePlace(back || window.location.pathname)
         setGlobalMessage({
           visible: true,
-          text: after.text,
-          severity: 'info',
+          text: identified?.deliveryFailed ? identified.text : after.text,
+          severity: identified?.deliveryFailed ? 'warning' : 'info',
           autoHide: 60000,
           ...(place && { place }),
           ...(after.resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => resendVerification(email) } }),

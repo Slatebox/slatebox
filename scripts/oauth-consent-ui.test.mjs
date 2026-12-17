@@ -225,3 +225,20 @@ test("an account made from the consent page's Create an account says it goes bac
   const signup = await read("imports/ui/pages/SignUp.jsx");
   assert.match(signup, /registrationMessage: signupNote\(back\)/);
 });
+
+// Found by oauth-new-person.spec.mjs on a local app (2026-12-17): when the confirmation email could not be sent, the
+// account was saved but the save ended as a failure, so someone who made an account from an agent's consent page was
+// left on My slates with the connection waiting. It now goes on as saved, back to the consent page.
+test("an account saved without its confirmation email still goes back to where it was going", async () => {
+  const { savedWithoutEmail } = await import("../web/app/imports/ui/common/guestRegistration.mjs");
+  const reason = "Your account is saved. Email delivery failed. Request a new verification email from your profile.";
+  assert.deepEqual(savedWithoutEmail({ error: "verification-delivery", reason }), { verificationEmailSent: false, deliveryFailed: true, text: reason });
+  assert.equal(savedWithoutEmail({ error: "email-taken", reason: "taken" }), null);
+  assert.equal(savedWithoutEmail(null), null);
+  const register = await read("imports/ui/common/Register.jsx");
+  const identify = register.slice(register.indexOf("async function identifyUser()"), register.indexOf("async function sendVerificationEmail()"));
+  assert.match(identify, /const saved = savedWithoutEmail\(err\)\n\s*if \(saved\) return saved\n\s*showError\(err\)/);
+  assert.match(register, /text: identified\?\.deliveryFailed \? identified\.text : after\.text/);
+  // the save's way back is unchanged: once saved, back to the page that sent the person (the consent page)
+  assert.match(register, /const back = getRegistrationDetails\.returnAfterSave \? getRegistrationDetails\.loginReturn : null\n\s*if \(back && back !== `\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\) history\(back\)/);
+});

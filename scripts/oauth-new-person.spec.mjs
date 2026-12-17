@@ -179,10 +179,12 @@ const made = [] // pages signed in to accounts to remove
 const clients = [] // registrations to remove
 
 test.beforeAll(async ({ browser }) => {
+  // a local app's first page load also builds its client bundle
+  test.setTimeout(300000)
   const context = await browser.newContext()
   const page = await context.newPage()
   await page.goto(`${ORIGIN}/login?probe=1`)
-  await page.waitForFunction(() => Boolean(window.Meteor?.callAsync), null, { timeout: 60000 })
+  await page.waitForFunction(() => Boolean(window.Meteor?.callAsync), null, { timeout: 240000 })
   const check = await call(page, PROBE, { op: 'nothing' })
   probeIdp = !(check.error === 404 || /not found/i.test(check.reason || ''))
   // the sign-in buttons' own source (social-signin.js configuredProviders): once the configurations have arrived
@@ -192,8 +194,23 @@ test.beforeAll(async ({ browser }) => {
   await context.close()
 })
 
+// Back on the app (Allow left the page on Claude's callback), then the consent page is where it was: else say where.
+async function backOnConsent(page, requestId) {
+  const want = `${ORIGIN}/oauth/consent?request=${requestId}`
+  try {
+    await expect.poll(() => page.url(), { timeout: 60000 }).toBe(want)
+  } catch (error) {
+    console.log('not back on consent; at', page.url(), '|', (await page.evaluate(() => document.body.innerText.slice(0, 300)).catch(() => '')).replace(/\s+/g, ' '))
+    throw error
+  }
+}
+
 test.afterAll(async () => {
   for (const page of made) {
+    if (!page.url().startsWith(ORIGIN)) {
+      await page.goto(`${ORIGIN}/profile?probe=1`)
+      await page.waitForFunction(() => window.Meteor?.user()?.isAnonymous === false, null, { timeout: 60000 }).catch(() => {})
+    }
     const removed = await call(page, 'users.delete').catch(() => null)
     console.log('removed probe account:', removed?.ok && removed.value === true)
   }
@@ -251,7 +268,7 @@ test('signed out: Create an account with email goes back to consent, and the tok
   await page.getByRole('link', { name: 'Create an account' }).click()
   await createAccountWithEmail(page, 'consent-email')
   made.push(page)
-  await page.waitForURL(`${ORIGIN}/oauth/consent?request=${requestId}`, { timeout: 60000 })
+  await backOnConsent(page, requestId)
   const code = await allow(page, flow, seen)
   await firstToolCall((await tokenFor(flow, code)).access_token)
 })
@@ -273,7 +290,7 @@ test('a guest with a slate signs up from the consent page; the slate comes along
   await page.getByRole('link', { name: 'Create an account' }).click()
   await createAccountWithEmail(page, 'consent-guest')
   made.push(page)
-  await page.waitForURL(`${ORIGIN}/oauth/consent?request=${requestId}`, { timeout: 60000 })
+  await backOnConsent(page, requestId)
   const code = await allow(page, flow, seen)
   const listed = await firstToolCall((await tokenFor(flow, code)).access_token)
   expect(listed).toContain(shareId)
