@@ -74,6 +74,8 @@ const MUTATIONS = [
   ['meteor-admin-guards', 'server/methods/messages.js', 'const REAL = { isAnonymous: { $ne: true }, isDisabled: { $ne: true } }', 'const REAL = {}'],
   ['meteor-admin-guards', 'server/methods/messages.js', 'if (opts.confirm !== true) {', 'if (false) {'],
   ['meteor-admin-guards', 'server/methods/messages.js', 'await Messages.countDocuments({ ...which, read: true })', 'await Messages.countDocuments({ ...which })'],
+  ['meteor-admin-guards', 'server/methods/messages.js', 'if (sent) await auditSend(adminId, resolved, template, { sendId, sent, stopped: true })', ''],
+  ['meteor-admin-guards', 'server/methods/messages.js', 'if (page.length < SEND_BATCH) break', 'break'],
   ['meteor-admin-guards', 'server/growth/meteor.js', "if (!(await isInstanceAdmin(this.userId))) throw new Meteor.Error('denied',", 'if (false) throw new Meteor.Error(\'denied\','],
   ['meteor-admin-guards', 'server/upload-removal.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],
   ['meteor-admin-guards', 'server/installs/meteor.js', "if (!this.userId || (await isInstanceAdmin(this.userId)) !== true) throw", 'if (false) throw'],

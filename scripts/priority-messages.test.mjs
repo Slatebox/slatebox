@@ -136,11 +136,13 @@ test('Admin › Messages: who gets it (everyone, a team by id, one person by id 
 
 test('Admin › Messages: a sent row (from its audit row and its read count), read never above the recipients', () => {
   const audit = { _id: 'a1', type: 'priority-message', sendId: 's1', label: 'Team Acme', recipients: 3, title: 'Heads up', created: NOW }
-  assert.deepEqual(sentRow(audit, { read: 2 }), { id: 's1', title: 'Heads up', audience: 'Team Acme', sentAt: NOW, recipients: 3, read: 2 })
+  assert.deepEqual(sentRow(audit, { read: 2 }), { id: 's1', title: 'Heads up', audience: 'Team Acme', sentAt: NOW, recipients: 3, read: 2, stopped: false })
   assert.equal(sentRow(audit, { read: 9 }).read, 3)
+  // a send that stopped partway (a database error after some pages were written) says so
+  assert.equal(sentRow({ ...audit, stopped: true }).stopped, true)
   // a send from before Admin › Messages (v2.60.0: one person, no sendId, no label, no count)
   assert.deepEqual(sentRow({ _id: 'a0', messageId: 'm0', to: 'u9', title: 'Old', created: NOW }, { read: 1 }),
-    { id: 'm0', title: 'Old', audience: 'u9', sentAt: NOW, recipients: 1, read: 1 })
+    { id: 'm0', title: 'Old', audience: 'u9', sentAt: NOW, recipients: 1, read: 1, stopped: false })
 })
 
 test('Admin › Messages: a lazy admin page, its preview the members\' own card, a confirm step before it sends', () => {
