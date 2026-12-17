@@ -157,6 +157,27 @@ test('an infographic slate\'s item page: its share picture, CreativeWork structu
   assert.ok(!infographicHead({ ...item, title: '</script><script>x()' }, { appOrigin: 'https://x' }).includes('</script><script>x()'))
 })
 
+test('a built-in share picture loads the pinned artwork and labels through the version projection', async () => {
+  const slug = 'how-mcp-works'
+  const { slate } = infographicShowcaseContent(LIBRARY_INFOGRAPHICS.find(entry => entry.slug === slug), applyPlanToJSON)
+  const item = { _id: slug, title: 'How MCP works', origin: 'builtin', pinnedVersion: 3, publishedVersion: 4 }
+  const og = createInfographicOg({
+    items: { findOne: async () => item },
+    versions: { async findOne(query, { projection }) {
+      assert.deepEqual(query, { itemId: slug, n: 3 })
+      const projected = {}
+      if (projection['content.slate.options.infographic']) projected.options = slate.options
+      if (projection['content.slate.nodes.options']) projected.nodes = slate.nodes.map(({ options }) => ({ options }))
+      return { content: { slate: projected } }
+    } },
+    faces: {},
+    render: async svg => svg,
+  })
+  const result = await og.picture(slug)
+  assert.ok(ogCard(item, slate).plate?.length)
+  assert.equal(result.png, infographicOgSvg(ogCard(item, slate), { faces: {} }))
+})
+
 test('the share picture: the infographic\'s cover in its theme\'s colors with its hero scene, title and sources, once per version, none where the library has no infographics', async () => {
   const rec = record()
   const card = ogCard({ title: 'State of Remote Work', authorName: 'Ada', origin: 'user' }, { options: { infographic: rec } })

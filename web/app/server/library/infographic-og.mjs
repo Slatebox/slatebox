@@ -3,11 +3,8 @@
 // to it shows in a chat, a post or a search result. The route is the courses' (course-og.mjs mountCourseRoutes): a
 // course's picture first, then an infographic's.
 //
-// The infographic's own cover, drawn large: its theme's colors (themes.mjs), its hero's kit scene painted in them
-// (kit/scenes.mjs, the scene the record's hero section names, else the one its words pick, as the compiler's auto hero
-// does), its kicker, its title and how many sources it cites, words drawn as paths in the app's own faces (course-og.mjs
-// textPath, so the PNG renderer needs no font). A server drawing of the whole page would lose the art and the type
-// (words as outlines in flat colors), so the cover is drawn instead. Kept once per published version.
+// Built-in layered posters show the actual pinned page beside the title. Other infographics use their theme and
+// hero scene. Text is drawn as paths so the PNG renderer needs no fonts. Cache once per published version.
 import { createHash } from 'node:crypto'
 import { sanitizeArtwork } from 'slateboxjs/operations'
 import { recordView } from '../../imports/api/common/infographics/model.mjs'
@@ -153,7 +150,10 @@ export function createInfographicOg({ items, versions, render, on = () => true, 
       if (kept.has(key)) return kept.get(key)
       if (drawing.has(key)) return drawing.get(key)
       const job = (async () => {
-        const version = await versions.findOne({ itemId: item._id, n }, { projection: { 'content.slate.options.infographic': 1 } })
+        // Only built-in posters draw the positioned text and artwork of the pinned slate.
+        const projection = { 'content.slate.options.infographic': 1 }
+        if (item.origin === 'builtin') projection['content.slate.nodes.options'] = 1
+        const version = await versions.findOne({ itemId: item._id, n }, { projection })
         const card = ogCard(item, version?.content?.slate)
         if (!card) return null
         const svg = infographicOgSvg(card, { faces: (loaded ||= loadFaces()) })
