@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.59.3] - 2026-12-17
+
+### Changed
+
+- **licenses:** remember the signer's public half between gate checks ([725d6707](https://github.com/Slatebox/slatebox/commit/725d6707f04e607ba052eb5ba03b788ae7f54e53))
+
+### Fixed
+
+- **licenses:** TEST Cloud signs with its own key; installs trust production keys only ([1463bffc](https://github.com/Slatebox/slatebox/commit/1463bffc4e7f468993a315d1b57ca0d6c5781c5a))
+
 ## [2.59.2] - 2026-12-17
 
 ### Fixed
@@ -4585,7 +4595,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.59.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.59.3...HEAD
+[2.59.3]: https://github.com/Slatebox/slatebox/compare/v2.59.2...v2.59.3
 [2.59.2]: https://github.com/Slatebox/slatebox/compare/v2.59.1...v2.59.2
 [2.59.1]: https://github.com/Slatebox/slatebox/compare/v2.59.0...v2.59.1
 [2.59.0]: https://github.com/Slatebox/slatebox/compare/v2.58.1...v2.59.0
