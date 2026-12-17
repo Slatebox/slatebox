@@ -143,6 +143,21 @@ test('the door runs the method as the token\'s person, with its idempotency key'
   assert.equal(ran[1].userId, 'u1')
 })
 
+test('a course answer the connection already brought is not run again (a badge check would use up an attempt)', async () => {
+  const asked = []
+  const { ran, deps } = door({ alreadyAnswered: async (userId, key) => { asked.push([userId, key]); return key === 'done-key' } })
+  const body = (key) => ({ method: 'learn.respond', input: { itemId: 'c', componentId: 'b', answer: { placements: [] } }, options: { idempotencyKey: key } })
+  assert.deepEqual(await handleLeaveSave({ body: body('done-key'), headerToken: TOKEN }, deps), { status: 200, text: 'Saved.' })
+  assert.equal(ran.length, 0, 'the registry holds the key: not run a second time')
+  assert.deepEqual(asked, [['u1', 'done-key']])
+  assert.equal((await handleLeaveSave({ body: body('new-key'), headerToken: TOKEN }, deps)).status, 200)
+  assert.equal(ran.length, 1, 'a key the registry has never seen runs')
+  const keyless = await handleLeaveSave({ body: { method: 'learn.respond', input: { itemId: 'c' } }, headerToken: TOKEN }, deps)
+  assert.equal(keyless.status, 200)
+  assert.equal(ran.length, 2)
+  assert.equal(asked.length, 2, 'no key: nothing to look up')
+})
+
 test('the door refuses another site, other methods, a bad token, a course answer from no one, and floods', async () => {
   const { ran, deps } = door()
   assert.equal((await handleLeaveSave({ body: { method: 'learn.respond', input: {} }, headerToken: TOKEN, origin: 'https://evil.example', host: 'test.slatebox.com' }, deps)).status, 403)
@@ -271,6 +286,8 @@ test('course answers go through callKept, and the server mounts the door', () =>
   const glue = read('web/app/server/leave-save-meteor.js')
   assert.match(glue, /app\.post\(LEAVE_SAVE_PATH/)
   assert.match(glue, /DDP\._CurrentMethodInvocation\.withValue\(invocation/)
+  assert.match(glue, /async function alreadyAnswered\(userId, key\) \{[\s\S]*?idempotency\.get\(userId, key\)[\s\S]*?return record\?\.state === 'done'\n\}/)
+  assert.match(glue, /run, allow, address: clientAddress\(req, forwardedCount\),\s+alreadyAnswered \}\)/)
   const client = read('web/app/imports/api/client/leaveSave.js')
   assert.match(client, /keepalive: true/)
   assert.match(client, /'x-slatebox-login-token'/)

@@ -12,7 +12,7 @@ const answer = (status, text) => ({ status, text })
 /**
  * request: { body (parsed JSON), headerToken, origin, host, size }
  * deps: { userIdOfToken(token) -> id|null, slateExists(id) -> bool, run(method, userId, input, options) -> result,
- *         allow(address) -> bool, address }
+ *         allow(address) -> bool, address, alreadyAnswered(userId, idempotencyKey) -> bool }
  * -> { status, text }
  */
 export async function handleLeaveSave(request, deps) {
@@ -45,6 +45,10 @@ export async function handleLeaveSave(request, deps) {
     input = { ...rest, slate: { options: { id }, ...(typeof input.slate.shareId === 'string' && { shareId: input.slate.shareId }), nodes: [] } }
   } else if (!userId) {
     return answer(401, 'Sign in again.')
+  } else if (options && deps.alreadyAnswered && await deps.alreadyAnswered(userId, options.idempotencyKey)) {
+    // the connection got there first (the registry holds this key): learn.respond replays by running again
+    // (replay 'rerun'), and a badge check run twice would use up a second attempt, so it is not run again here
+    return answer(200, 'Saved.')
   }
   try {
     await deps.run(body.method, userId, input, options)
