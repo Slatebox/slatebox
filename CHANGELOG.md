@@ -20,12 +20,25 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.60.0] - 2026-12-17
+
+### Highlights
+
 - **A slate answers sooner once it is drawn.** The bars and buttons around a slate now render in small pieces after the
   slate draws, instead of in one long step, and the loading mark goes as soon as the slate is drawn. The canvas page's
   blocking-time budget is lowered from 600 to 450 ms.
 - **Important messages open once.** A message Slatebox marks important, such as "Email verified", now opens in a dialog
   the first time you see it and counts as read when you close it, so it does not come back after a reload. Older
   messages (a week or more) and alerts stay in the notifications menu. Before this, the dialog never opened.
+
+### Changed
+
+- **canvas:** the slate's chrome renders in slices after it draws; canvas boot TBT ceiling 600 -> 450 ms ([2c283f68](https://github.com/Slatebox/slatebox/commit/2c283f68ca0b0128c94b733f9c4b3985c970cc88))
+
+### Fixed
+
+- **canvas:** the loading mark goes once the slate is drawn, not after its deferred chrome ([cf612b93](https://github.com/Slatebox/slatebox/commit/cf612b930bc9e6c63853fc257dcd513407353e2c))
+- **messages:** a priority message opens its dialog once, read when closed ([782e956a](https://github.com/Slatebox/slatebox/commit/782e956a9c0fa59b870b891355ae82cdb2eda348))
 
 ## [2.59.3] - 2026-12-17
 
@@ -4602,7 +4615,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.59.3...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.60.0...HEAD
+[2.60.0]: https://github.com/Slatebox/slatebox/compare/v2.59.3...v2.60.0
 [2.59.3]: https://github.com/Slatebox/slatebox/compare/v2.59.2...v2.59.3
 [2.59.2]: https://github.com/Slatebox/slatebox/compare/v2.59.1...v2.59.2
 [2.59.1]: https://github.com/Slatebox/slatebox/compare/v2.59.0...v2.59.1
