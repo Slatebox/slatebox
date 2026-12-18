@@ -21,11 +21,12 @@ test('the bundle runs nothing of a repository: no shell, no file written, no eva
   assert.deepEqual([...hosts], ['GIT_HOST'])
 })
 
+// (macOS adds __CF..., its shell a count of shells, SHLVL: neither is the server's)
 test('the process has no environment, no files and no other programs, and what it answers comes back', async () => {
   process.env.SLATEBOX_TEST_SECRET = 'x'
   const got = await scanApart(says(`
     const tried = (fn) => { try { fn(); return 'allowed' } catch (e) { return e.code } }
-    answer({ ok: true, value: { map: {}, env: Object.keys(process.env).filter((k) => !k.startsWith('__CF')), at: repoMapJob.at.repo, deadline: repoMapJob.deadline > Date.now(),
+    answer({ ok: true, value: { map: {}, env: Object.keys(process.env).filter((k) => !k.startsWith('__CF') && k !== 'SHLVL'), at: repoMapJob.at.repo, deadline: repoMapJob.deadline > Date.now(),
       read: tried(() => require('node:fs').readFileSync('/etc/hosts')), write: tried(() => require('node:fs').writeFileSync('/tmp/repo-map-x', '1')),
       run: tried(() => require('node:child_process').spawnSync('true')), thread: tried(() => new (require('node:worker_threads').Worker)('1', { eval: true })) } })`), at)
   delete process.env.SLATEBOX_TEST_SECRET
