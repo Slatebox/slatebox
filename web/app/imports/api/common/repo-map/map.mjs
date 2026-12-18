@@ -349,7 +349,6 @@ function boxOf(part, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }) {
     out.at = [{ file: files[0], line: 1 }]
     return out
   }
-  const inner = (f) => f.split('/').length - (dir ? dir.split('/').length : 0) - 1
   const mains = files.filter((f) => starts.has(f) && !ASIDE.test(f))
   const served = mains.filter((f) => familyOf(f) !== 'js' || LISTENS.test(texts.get(f)))
   if (kind === 'file') {

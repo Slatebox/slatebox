@@ -314,8 +314,3 @@ export function createRepoMaps({ rows, head, scan, quota, addressKey = (a) => a,
   }
   return { get, peek, prepare, isOut, block, dropBlocked }
 }
-
-export async function ensureRepoMapIndexes(rows) {
-  await rows.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
-  await rows.createIndex({ key: 1 }, { sparse: true })
-}
