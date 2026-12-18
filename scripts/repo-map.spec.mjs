@@ -133,7 +133,8 @@ test('Edit a copy: a guest gets a slate of their own, with the map on it', async
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 90000 })
   await page.waitForFunction(() => Boolean(window.Meteor?.userId()), null, { timeout: 30000 })
   const shareId = new URL(page.url()).pathname.split('/')[2]
-  const svg = page.locator('svg').filter({ hasText: 'Not made or endorsed by its owners' }).first()
+  // (the words wrap on the note, so they are matched without their spaces)
+  const svg = page.locator('svg').filter({ hasText: /Not\s*made\s*or\s*endorsed\s*by\s*its\s*owners/ }).first()
   await expect(svg).toBeAttached({ timeout: 60000 })
   expect(shareId).toBeTruthy()
   expect(boxes).toBeGreaterThan(5)
