@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.62.0] - 2026-12-18
+
+### Highlights
+
 - **Connecting Slatebox to Claude works for someone new.** When you add Slatebox from Claude's connector directory
   and you are not signed in, the page now says you are connecting Slatebox to Claude and offers Google and GitHub right
   there. If you make an account on the way, you come back to finish connecting, even when the confirmation email could
@@ -34,6 +38,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Line labels have a size.** Agents and the API can give a line's label its own size, from 8 to 72 px, and the
   canvas, exports, Present and the slate view in your agent all draw it at that size. Architecture diagrams label their
   lines a little larger, so they are easier to read.
+
+### Added
+
+- **admin:** Admin › Messages, send a priority message from the admin area ([eb74f35b](https://github.com/Slatebox/slatebox/commit/eb74f35b665890b39fa452813acacad5232f50cf))
+- **lines:** every painter draws a line's label at its size; architecture views label at 15 px ([90c1c732](https://github.com/Slatebox/slatebox/commit/90c1c732b8e0903d2744a9656504ae9e3a94f0be))
+
+### Fixed
+
+- **oauth:** the sign-in step of an agent's connection says what is connected and offers Google / GitHub there ([0827eb60](https://github.com/Slatebox/slatebox/commit/0827eb60c52964c3e803df18503585d01d3d3530))
+- **signup:** an account saved without its confirmation email goes on as saved, back to the agent's consent ([fe44719a](https://github.com/Slatebox/slatebox/commit/fe44719a5c519ea744a75663735c49f918ee402b))
+- **signup:** a passkey save without its confirmation email also goes on as saved; a member's failed send says delivery failed ([212d3a70](https://github.com/Slatebox/slatebox/commit/212d3a707fb00feb5d4e154759d0b7d037764679))
+- **growth:** the phone save card steps aside only for a note near it; spec walked locally ([4ebebacc](https://github.com/Slatebox/slatebox/commit/4ebebaccaf5d6290db2dd2518abfc6f1dd0acfce))
+- **growth:** a touch's late click after a swipe on the phone save card is still the swipe's ([516c130a](https://github.com/Slatebox/slatebox/commit/516c130a8151a76bd949e400be12adb9fdfc47c8))
+- **admin-messages:** a send that stops partway is still audited; paging tested past one page ([d04a08cb](https://github.com/Slatebox/slatebox/commit/d04a08cbe460b9eadf8c17e33e0c5a60e762451b))
+- **comments:** the drawer's "@" offers names again, mentions reach people, no tracker returns a promise ([450e5d37](https://github.com/Slatebox/slatebox/commit/450e5d37bab7d2a4899b010bf6f9b6bcc382b05d))
+- **architecture:** resize only recipe lines that name no label size ([2fff4263](https://github.com/Slatebox/slatebox/commit/2fff4263b38ef8cadf21052ad85ef97a804a8bcd))
 
 ## [2.61.0] - 2026-12-17
 
@@ -4656,7 +4676,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.61.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.62.0...HEAD
+[2.62.0]: https://github.com/Slatebox/slatebox/compare/v2.61.0...v2.62.0
 [2.61.0]: https://github.com/Slatebox/slatebox/compare/v2.60.0...v2.61.0
 [2.60.0]: https://github.com/Slatebox/slatebox/compare/v2.59.3...v2.60.0
 [2.59.3]: https://github.com/Slatebox/slatebox/compare/v2.59.2...v2.59.3
