@@ -68,36 +68,45 @@ export function measure(card) {
   }
 }
 
+/** The cards `selector` finds, as they stand on the page, measured. */
+export const measureCards = (page, selector = '[data-sb-card]') =>
+  page.locator(selector).evaluateAll((els, fn) => els.map((el) => new Function(`return (${fn})`)()(el)), measure.toString())
 
-/** Every card on the page at this width, measured and checked. → problems (strings). */
+/** One measured card at this width, checked. → problems (strings). */
+export function cardProblems(c, width) {
+  const problems = []
+  const fail = (ok, what) => { if (!ok) problems.push(what) }
+  const at = `${c.kind} at ${width}px`
+  fail(!c.overflow, `${at}: something past its edges or the window`)
+  fail(c.pad.left === c.pad.right, `${at}: padding left ${c.pad.left} != right ${c.pad.right}`)
+  fail(Math.abs(c.pad.top - c.pad.bottom) <= 2, `${at}: padding top ${c.pad.top} vs bottom ${c.pad.bottom}`)
+  if (c.gaps.left !== null) fail(Math.abs(c.gaps.left - c.pad.left) <= 1, `${at}: words start ${c.gaps.left}px in, padding ${c.pad.left}`)
+  if (c.gaps.right !== null) fail(Math.abs(c.gaps.right - c.pad.right) <= 2, `${at}: the X's glyph ${c.gaps.right}px from the right, padding ${c.pad.right}`)
+  fail(Math.abs(c.gaps.top - c.gaps.bottom) <= 2, `${at}: room above ${c.gaps.top.toFixed(1)} vs below ${c.gaps.bottom.toFixed(1)}`)
+  fail(c.lefts.length > 0 && Math.max(...c.lefts) - Math.min(...c.lefts) <= 1, `${at}: not one left edge (${c.lefts})`)
+  if (c.close) {
+    fail(c.close.inRow, `${at}: the X is not in the title row`)
+    fail(Boolean(c.firstLine), `${at}: no title line`)
+    if (c.firstLine) {
+      fail(c.close.top < c.firstLine.bottom, `${at}: the X starts below the first line`)
+      const off = Math.abs(c.close.glyphMid - (c.firstLine.top + c.firstLine.bottom) / 2)
+      fail(off <= (c.variant === 'bar' ? 6 : 2), `${at}: the X ${off.toFixed(1)}px off the first line's middle`)
+    }
+  }
+  if (c.actions.length > 1) fail(c.actions[0].contained, `${at}: the main action not first (${c.actions.map((x) => x.text)})`)
+  if (c.variant === 'bar' && width >= BAR_ONE_ROW_FROM) fail(c.rowHeight <= 46, `${at}: more than one row (${c.rowHeight}px)`)
+  return problems
+}
+
+/** Every card on the card page at this width, measured and checked. → problems (strings). */
 export async function checkCards(page, width) {
   const problems = []
   const fail = (ok, what) => { if (!ok) problems.push(what) }
-  const cards = await page.locator('[data-sb-card]').evaluateAll((els, fn) => els.map((el) => new Function(`return (${fn})`)()(el)), measure.toString())
+  const cards = await measureCards(page)
   const kinds = cards.map((c) => c.kind)
   for (const k of CARD_KINDS) fail(kinds.includes(k), `the page draws ${k}`)
   fail(kinds.filter((k) => k === 'arch-bar').length === 3, 'the app\'s bar, the app\'s bar with Request to join, and the server\'s')
-  for (const c of cards) {
-    const at = `${c.kind}${c.variant === 'bar' && c.kind === 'arch-bar' ? '' : ''} at ${width}px`
-    fail(!c.overflow, `${at}: something past its edges or the window`)
-    fail(c.pad.left === c.pad.right, `${at}: padding left ${c.pad.left} != right ${c.pad.right}`)
-    fail(Math.abs(c.pad.top - c.pad.bottom) <= 2, `${at}: padding top ${c.pad.top} vs bottom ${c.pad.bottom}`)
-    if (c.gaps.left !== null) fail(Math.abs(c.gaps.left - c.pad.left) <= 1, `${at}: words start ${c.gaps.left}px in, padding ${c.pad.left}`)
-    if (c.gaps.right !== null) fail(Math.abs(c.gaps.right - c.pad.right) <= 2, `${at}: the X's glyph ${c.gaps.right}px from the right, padding ${c.pad.right}`)
-    fail(Math.abs(c.gaps.top - c.gaps.bottom) <= 2, `${at}: room above ${c.gaps.top.toFixed(1)} vs below ${c.gaps.bottom.toFixed(1)}`)
-    fail(c.lefts.length > 0 && Math.max(...c.lefts) - Math.min(...c.lefts) <= 1, `${at}: not one left edge (${c.lefts})`)
-    if (c.close) {
-      fail(c.close.inRow, `${at}: the X is not in the title row`)
-      fail(Boolean(c.firstLine), `${at}: no title line`)
-      if (c.firstLine) {
-        fail(c.close.top < c.firstLine.bottom, `${at}: the X starts below the first line`)
-        const off = Math.abs(c.close.glyphMid - (c.firstLine.top + c.firstLine.bottom) / 2)
-        fail(off <= (c.variant === 'bar' ? 6 : 2), `${at}: the X ${off.toFixed(1)}px off the first line's middle`)
-      }
-    }
-    if (c.actions.length > 1) fail(c.actions[0].contained, `${at}: the main action not first (${c.actions.map((x) => x.text)})`)
-    if (c.variant === 'bar' && width >= BAR_ONE_ROW_FROM) fail(c.rowHeight <= 46, `${at}: more than one row (${c.rowHeight}px)`)
-  }
+  for (const c of cards) problems.push(...cardProblems(c, width))
   const grid = await page.locator('[data-grid] [data-sb-card]').evaluateAll((els) => els.map((el) => {
     const b = el.getBoundingClientRect()
     const a = el.querySelector('[data-sb-card-actions]').getBoundingClientRect()
