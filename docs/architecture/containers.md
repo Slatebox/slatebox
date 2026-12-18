@@ -30,7 +30,7 @@ flowchart LR
   end
   ga_2bvxn4gkzayh -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_m7oufy5n25kc
-  ga_7raef7lcg7iv -->|"routes requests to"| ga_2bvxn4gkzayh
+  ga_7raef7lcg7iv -->|"routes requests to [HTTPS]"| ga_2bvxn4gkzayh
   ga_7raef7lcg7iv -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_7raef7lcg7iv -->|"uses 5 outside services"| ga_t5qgodsapgam
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_grdjte5oa7ao
@@ -39,7 +39,7 @@ flowchart LR
   ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
-  ga_zpvpufbcnhai -->|"sets up [MongoDB]"| ga_jhxn5tqfruyx
+  ga_zpvpufbcnhai -->|"sets up"| ga_jhxn5tqfruyx
 ```
 
 As of Slatebox/slatebox @ 4b8df87.
