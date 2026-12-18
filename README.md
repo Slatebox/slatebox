@@ -1,4 +1,4 @@
-**Slatebox is a free, open-source (MIT) team canvas for people and agents.**
+**<a href="https://slatebox.com">Slatebox</a> is a free, open-source (MIT) team canvas for people and agents.**
 
 <h1><a href="https://slatebox.com"><img src="https://app.slatebox.com/brand/slatebox.svg" alt="" width="36" height="33"></a> Slatebox</h1>
 
