@@ -179,6 +179,37 @@ test('users.search: an administrator finds people; anyone else gets nothing back
   assert.ok(Array.isArray(rows) && rows.some((row) => row._id === VICTIM), JSON.stringify(rows)?.slice(0, 200))
 })
 
+// ---------------------------------------------------------------- messages.recreateMessagesForComment
+test('messages.recreateMessagesForComment: a mention tells the named people on the author\'s or the slate\'s team, never anyone else', async () => {
+  // a visitor from another team comments on team1's slate and names its owner, a team1 member, a teammate,
+  // someone from nowhere and themselves
+  await db.users.insertMany([
+    { _id: 'visitor', orgId: 'team2', profile: { firstName: 'Val' }, emails: [{ address: 'val@example.com' }] },
+    { _id: 'mate', orgId: 'team2', profile: { firstName: 'Mat' } },
+    { _id: 'owner1', orgId: 'team1', profile: { firstName: 'Olu' } },
+    { _id: 'pal1', teams: [{ orgId: 'team1' }], profile: { firstName: 'Pal' } },
+    { _id: 'gone1', teams: [{ orgId: 'team1', disabled: true }], profile: { firstName: 'Gon' } },
+    { _id: 'eve', orgId: 'team3', profile: { firstName: 'Eve' } },
+  ])
+  await db.slates.insertOne({ _id: 's-team1', shareId: 'sh-team1', userId: 'owner1', orgId: 'team1', options: { name: 'Plan' } })
+  const named = ['owner1', 'pal1', 'gone1', 'mate', 'eve', 'visitor']
+  await db.comments.insertMany([
+    { _id: 'c1', slateId: 's-team1', createdByUserId: 'visitor', text: 'hi', mentionedTeamMembers: named },
+    { _id: 'c-other', slateId: 's-team1', createdByUserId: 'eve', text: 'hi', mentionedTeamMembers: ['owner1'] },
+  ])
+  await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c1', text: 'Look @Olu' })
+  const rows = await db.messages.find({ commentId: 'c1' }).toArray()
+  assert.deepEqual(rows.map((row) => row.userId).sort(), ['mate', 'owner1', 'pal1'])
+  for (const row of rows) assert.equal(row.text, '[Plan] from Val: Look @Olu')
+  // again (an edit): the old messages go, the same people are told once
+  await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c1', text: 'Look again' })
+  assert.equal(await db.messages.countDocuments({ commentId: 'c1' }), 3)
+  // someone else's comment tells no one
+  const before = meteor.snapshot()
+  assert.equal(await call('messages.recreateMessagesForComment', 'visitor', { commentId: 'c-other' }), null)
+  assert.equal(meteor.snapshot(), before)
+})
+
 // ---------------------------------------------------------------- users.delete
 test('users.delete: removes the caller\'s own slates, tokens and suggestions, and nobody else\'s', async () => {
   await db.users.insertOne({ _id: 'leaver', profile: { firstName: 'Lee' }, emails: [{ address: 'lee@example.com' }] })
