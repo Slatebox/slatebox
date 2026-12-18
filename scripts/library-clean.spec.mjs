@@ -143,7 +143,7 @@ test('a visitor adds Pros and cons to a new slate: Pros weigh against Cons, and 
     await shot(page, 'after-canvas-pros-cons-1440')
   } finally {
     if (guest) {
-      const deleted = await page.evaluate(() => window.Package.meteor.Meteor.callAsync('users.delete').then(() => true, () => false)).catch(() => false)
+      const deleted = await page.evaluate(() => window.Package.meteor.Meteor.callAsync('users.delete').then((answer) => answer === true, () => false)).catch(() => false)
       console.log('cleanup:', JSON.stringify({ guest, deleted }))
     }
     await context.close()

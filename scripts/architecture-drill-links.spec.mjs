@@ -162,7 +162,7 @@ test.afterAll(async () => {
   const gone = await page.evaluate(async () => {
     const M = window.Package.meteor.Meteor
     const call = M.__drillRealCall || M.callAsync
-    try { await call.call(M, 'users.delete'); return 'deleted' } catch (e) { return `not deleted: ${e?.reason || e?.message}` }
+    try { const answer = await call.call(M, 'users.delete'); return answer === true ? 'deleted' : `not deleted: users.delete answered ${answer}` } catch (e) { return `not deleted: ${e?.reason || e?.message}` }
   }).catch((e) => `not deleted: ${e.message}`)
   console.log(`cleanup: guest ${gone}`)
   await desktop.context.close()

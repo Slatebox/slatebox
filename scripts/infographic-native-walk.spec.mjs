@@ -63,7 +63,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   if (!shared) return
   const gone = await shared.page.evaluate(async () => {
-    try { await window.Package.meteor.Meteor.callAsync('users.delete'); return 'deleted' } catch (e) { return `not deleted: ${e?.reason || e?.message}` }
+    try { const answer = await window.Package.meteor.Meteor.callAsync('users.delete'); return answer === true ? 'deleted' : `not deleted: users.delete answered ${answer}` } catch (e) { return `not deleted: ${e?.reason || e?.message}` }
   }).catch((e) => `not deleted: ${e.message}`)
   console.log(`cleanup: guest ${gone}; page errors: ${shared.errors.length ? shared.errors.join(' | ') : 'none'}`)
   await shared.context.close()

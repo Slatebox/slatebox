@@ -7,6 +7,11 @@
 // account (users.delete) before it closes, and again after each test. Only a disposable account is
 // ever deleted: a guest (isAnonymous) or an address on the reserved .invalid top-level domain.
 // SLATEBOX_CLEANUP_LOG=<file> records each one, for a later check that none is left.
+//
+// users.delete answers false, not an error, for an account still in a team (server/methods/users.js): only its answer
+// true is a deletion. On false the account's teams go first (removeAccount): one it owns by organizations.delete, one
+// it is only a member of by teams.leave, and users.delete is asked again. On 2026-12-18 six comment-drawer owners were
+// left on test.slatebox.com with their teams while the log said deleted:true, because any answer counted.
 import { appendFileSync, writeFileSync } from 'node:fs'
 
 const cleaned = new WeakSet()
@@ -35,11 +40,18 @@ export function deleteDisposableAccounts(test) {
   })
 }
 
-/** Delete the disposable account signed in on `page`, if there is one. Never throws. */
+/** Delete the disposable account signed in on `page`, if there is one; its answer (null: none). Never throws. */
 export async function deleteAccountOn(page) {
-  if (page.isClosed() || cleaned.has(page)) return
+  if (page.isClosed() || cleaned.has(page)) return null
   cleaned.add(page)
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(inBrowser(removeAccount)).catch(() => null)
+  if (result && process.env.SLATEBOX_CLEANUP_LOG) appendFileSync(process.env.SLATEBOX_CLEANUP_LOG, JSON.stringify(result) + '\n')
+  return result
+}
+
+/** The page's script: find the signed-in account, and remove it only when it is disposable. */
+export function inBrowser(remove) {
+  return `(${async (removeFn) => {
     const meteor = window.Meteor
     if (!meteor?.userId?.()) return null
     const id = meteor.userId()
@@ -53,10 +65,50 @@ export async function deleteAccountOn(page) {
     if (!user) return { id, deleted: false, kept: 'no account (already deleted)' }
     const address = user?.emails?.[0]?.address || ''
     if (user?.isAnonymous !== true && !/\.invalid$/i.test(address)) return { id, deleted: false, kept: 'not disposable' }
-    const deleted = await meteor.callAsync('users.delete').then(() => true, () => false)
-    return { id, deleted }
-  }).catch(() => null)
-  if (result && process.env.SLATEBOX_CLEANUP_LOG) appendFileSync(process.env.SLATEBOX_CLEANUP_LOG, JSON.stringify(result) + '\n')
+    return { id, ...(await removeFn((name, ...args) => meteor.callAsync(name, ...args))) }
+  }})(${remove})`
+}
+
+/**
+ * Remove the signed-in account through `call(method, ...args)` (Meteor.callAsync). Deleted only when users.delete
+ * answers true, or when organizations.delete removed the account with its team (the server then signs the
+ * connection out: teams.mine refuses with not-signed-in). On false, each team goes first and users.delete is asked
+ * again. Runs in the page (inBrowser), so it uses nothing from this module. Never throws.
+ * @returns {Promise<{ deleted: boolean, via?: string, kept?: string, steps: string[] }>}
+ */
+export async function removeAccount(call) {
+  const steps = []
+  const answer = (promise) => promise.then((value) => ({ value }), (error) => ({ error: error?.error || error?.reason || error?.message || String(error) }))
+  const signedOut = async () => (await answer(call('teams.mine'))).error === 'not-signed-in'
+  // each pass deletes one team at most; a disposable account is in a few at most (MAX_TEAMS is 25)
+  for (let pass = 0; pass < 30; pass++) {
+    const asked = await answer(call('users.delete'))
+    if (asked.error) { steps.push(`users.delete refused: ${asked.error}`); return { deleted: false, kept: `users.delete refused: ${asked.error}`, steps } }
+    if (asked.value === true) { steps.push('users.delete: true'); return { deleted: true, via: 'users.delete', steps } }
+    steps.push(`users.delete: ${JSON.stringify(asked.value)}`)
+    const mine = await answer(call('teams.mine'))
+    const teams = mine.value?.teams || []
+    if (!teams.length) return { deleted: false, kept: `users.delete answered ${JSON.stringify(asked.value)} with no team to leave`, steps }
+    const owned = teams.find((team) => team.owner)
+    if (!owned) {
+      const team = teams[0]
+      const left = await answer(call('teams.leave', team.orgId))
+      steps.push(`teams.leave ${team.orgId}: ${left.error || 'left'}`)
+      if (left.error) return { deleted: false, kept: `still a member of ${team.orgId}: ${left.error}`, steps }
+      continue
+    }
+    if (!owned.current) {
+      const switched = await answer(call('teams.switch', owned.orgId))
+      steps.push(`teams.switch ${owned.orgId}: ${switched.error || 'current'}`)
+      if (switched.error) return { deleted: false, kept: `owns ${owned.orgId}, not switched to it: ${switched.error}`, steps }
+    }
+    const gone = await answer(call('organizations.delete'))
+    steps.push(`organizations.delete ${owned.orgId}: ${gone.error || JSON.stringify(gone.value)}`)
+    if (gone.error || gone.value?.success !== true) return { deleted: false, kept: `owns ${owned.orgId}: ${gone.error || gone.value?.reason || 'not deleted'}`, steps }
+    // the team only (the owner is in other teams too): ask again; otherwise the account went with it
+    if (!gone.value.teamOnly && await signedOut()) return { deleted: true, via: 'organizations.delete', steps }
+  }
+  return { deleted: false, kept: 'still in a team after 30 passes', steps }
 }
 
 function patchBrowser(browser) {
