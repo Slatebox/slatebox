@@ -52,6 +52,25 @@ test('a burst across 24 servers: a few start, the rest get places a steady step 
   assert.equal((await w.pods[9].get(at('a/r5'), { address: 'other', waitMs: 500 })).state, 'ready')
 })
 
+test('servers that ask in the same moment get places of their own, never the same one twice', async () => {
+  const rows = collection()
+  const time = 1_800_000_000_000
+  const paces = Array.from({ length: 5 }, () => createPace({ rows, now: () => time, perHour: () => 60 }))
+  await paces[0].place()
+  const got = await Promise.all(paces.map((p) => p.place()))
+  const waits = got.filter((g) => !g.full).map((g) => g.wait).sort((x, y) => x - y)
+  assert.deepEqual(waits, [0, 0, 0, 0, MIN])
+})
+
+test('while GitHub is left alone, asking costs a visitor nothing', async () => {
+  const w = cluster()
+  w.fail = new SourceError('busy')
+  await w.pods[0].get(at('a/one'), { address: 'x', waitMs: 500 })
+  const counts = JSON.stringify([...w.counts.docs.values()])
+  for (const r of ['a/two', 'a/three']) assert.equal((await w.pods[1].get(at(r), { address: 'y', waitMs: 500 })).code, 'busy')
+  assert.equal(JSON.stringify([...w.counts.docs.values()]), counts)
+})
+
 test('whatever is thrown at it, GitHub is asked no more than the rate in any hour', async () => {
   const w = cluster({ quotas: { perDay: 1e6 } })
   let n = 0
