@@ -127,7 +127,7 @@ export function mapPage(value, { origin, contact = CONTACT } = {}) {
   const list = map.boxes.map((b) => `<li><a href="${esc(boxUrl(map, b))}" rel="noopener nofollow">${esc(b.name)}</a> <span>${esc(b.kind === 'more' ? 'Also here' : (ROLE_LOOKS[b.role] || ROLE_LOOKS.library).label)}${b.about?.text ? `: ${esc(b.about.text)}` : ''}</span></li>`).join('')
   const copyBox = (id, label, text) => `<div class="code"><code id="${id}">${esc(text)}</code><button type="button" data-copy="${id}">${label}</button></div>`
   const body = bar(`<a class="primary" href="${esc(path)}/copy" rel="nofollow">Edit a copy</a>`, form())
-    + `<main><div class="intro"><div><h1><a href="https://github.com/${esc(owner)}" rel="noopener nofollow">${esc(owner)}</a><span>/</span><a href="https://github.com/${esc(map.repo)}" rel="noopener nofollow">${esc(name)}</a></h1><p class="about">${esc(map.about?.text || 'How this repository is put together.')}</p></div><ul class="chips">${chips}</ul></div>`
+    + `<main><div class="intro"><div><h1><a href="https://github.com/${esc(owner)}" rel="noopener nofollow">${esc(owner)}</a><span>/</span><wbr><a href="https://github.com/${esc(map.repo)}" rel="noopener nofollow">${esc(name)}</a></h1><p class="about">${esc(map.about?.text || 'How this repository is put together.')}</p></div><ul class="chips">${chips}</ul></div>`
     + (note ? `<p class="note">${esc(note)}</p>` : '')
     + stage(value)
     + `<section class="cards" aria-label="Share this map">`

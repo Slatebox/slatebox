@@ -21,8 +21,8 @@ export function pictureSvg({ map, layouts }, faces = {}) {
   // on the map, each line of words keeps its place: the middle is measured, not asked of the renderer
   const words = ({ text, x, y, size, weight, fill, anchor }) => say({ text, x: anchor === 'middle' ? x - wide(text, size, weight >= 600) / 2 : x, y, size, weight: weight || 400, fill })
   const drawn = layouts ? mapSvg(map, layouts.wide, { theme: 'light', text: words, inner: true }) : null
-  const title = cut(map.repo, (t) => wide(t, 40, true) <= 800)
-  const about = map.about?.text ? cut(map.about.text, (t) => wide(t, 21) <= 800) : 'How this repository is put together'
+  const title = cut(map.repo, (t) => wide(t, 40, true) <= 890)
+  const about = map.about?.text ? cut(map.about.text, (t) => wide(t, 21) <= 890) : 'How this repository is put together'
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><title>${esc(map.repo)}</title><rect width="1200" height="630" fill="#f8f7ef"/>`,
     say({ text: title, x: 40, y: 62, size: 40, weight: 800, fill: '#1d2b24' }),

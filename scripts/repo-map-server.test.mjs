@@ -251,7 +251,7 @@ test('the badge reads nothing and caches; the picture; the state; the copy goes 
 
 test('pasting an address, and addresses that are none', async () => {
   const w = await world()
-  const { open } = browser(w)
+  const { open } = browser(w, { examples: ['acme/example'] })
   assert.equal((await open('/map')).status, 200)
   const go = await open('/map?repo=https%3A%2F%2Fgithub.com%2Facme%2Fshop%2Ftree%2Fmain')
   assert.deepEqual([go.status, go.headers.location], [302, '/map/acme/shop'])
@@ -262,7 +262,7 @@ test('pasting an address, and addresses that are none', async () => {
     const page = await open(bad)
     assert.ok(page.next || [404, 400].includes(page.status) || page.status === 200 && page.body.includes('See how any repo'), `${bad} ${page.status}`)
   }
-  assert.equal(w.heads, 0)
+  assert.equal(w.heads, 1, 'the example made behind the page, and nothing for an address that is none')
 })
 
 test('while it is made, when it cannot be, and when it is off', async () => {
