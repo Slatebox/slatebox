@@ -1,0 +1,80 @@
+// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
+//
+// "Edit a copy": a map as ordinary notes and lines on a slate, in the places the picture has them. Each note opens the
+// file that shows it (its link), its icon moves with it, and a note at the foot says where the map came from. Plain
+// canvas operations, checked and applied by the engine as any edit is. Pure.
+import { ROLE_LOOKS, roleIcon } from '../architecture/roles.mjs'
+import { layoutOf } from './layout.mjs'
+import { mapShape } from './shapes.mjs'
+import { plain } from './svg.mjs'
+import { folderUrl, sourceUrl } from './address.mjs'
+
+const LINE = { uses: '#64748b', connects: '#2563eb', keeps: '#16a34a', calls: '#7c3aed' }
+const short = (sha) => String(sha).slice(0, 7)
+
+/** Where a box's proof is on GitHub: its folder when it is one, else the file and line that show it. */
+export function boxUrl(map, box) {
+  if (box.whole && box.dir) return folderUrl(map.repo, map.sha, box.dir)
+  const at = box.at?.[0]
+  return at ? sourceUrl(map.repo, map.sha, at.file, at.line > 1 ? at.line : null) : folderUrl(map.repo, map.sha, box.dir || '')
+}
+
+/** The operations that draw a map on an empty slate, and the slate's name. */
+export function slateOperations(map, { origin = 'https://app.slatebox.com', layout = layoutOf(map, 'wide') } = {}) {
+  const boxes = new Map(map.boxes.map((b) => [b.id, b]))
+  const ids = new Map()
+  const idOf = (id) => ids.get(id) || ids.set(id, `map-${ids.size + 1}`).get(id)
+  const ops = []
+  const links = []
+  const note = (id, { link, ...o }, style) => {
+    ops.push({ kind: 'add_nodes', count: 1, ids: [id], ...o, style })
+    if (link) links.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { link } })
+  }
+  // a frame's words are its title, top left: the frame is drawn first, so it lies under what it holds
+  for (const f of [...layout.frames].sort((a, b) => b.width * b.height - a.width * a.height)) {
+    note(idOf(f.id), { shape: 'roundedrectangle', text: plain(f.name), x: f.x, y: f.y, width: f.width, height: f.height, link: folderUrl(map.repo, map.sha, f.dir) },
+      { backgroundColor: '#f8fafc', borderColor: '#cbd5e1', foregroundColor: '#334155', borderWidth: 1.5, fontSize: 18, fontWeight: 600, textXAlign: 'left', textYAlign: 'top', textOffset: { x: 14, y: 8 } })
+  }
+  for (const s of layout.strips) {
+    const b = boxes.get(s.id)
+    note(idOf(s.id), { shape: 'roundedrectangle', text: plain(s.lines.join('\n')), x: s.x, y: s.y, width: s.width, height: s.height, link: boxUrl(map, b) },
+      { backgroundColor: '#ffffff', borderColor: '#cbd5e1', foregroundColor: '#475569', borderWidth: 1, borderStyle: 'dashed', fontSize: 17, textXAlign: 'left', textOffset: { x: 10, y: 0 } })
+  }
+  const icons = []
+  for (const p of layout.boxes) {
+    const b = boxes.get(p.id)
+    const look = ROLE_LOOKS[b.role] || ROLE_LOOKS.library
+    const id = idOf(p.id)
+    note(id, { shape: mapShape(b.role), text: plain(p.lines.join('\n')), x: p.x, y: p.y, width: p.width, height: p.height, link: boxUrl(map, b) },
+      { ...look.colors, borderWidth: 2, ...(look.dashed && { borderStyle: 'dashed' }), fontSize: p.font, fontWeight: 600, textXAlign: 'middle', textYAlign: 'middle', textOffset: p.offset, ...(p.icon && { groupId: id }) })
+    const icon = roleIcon(b.role)
+    if (icon && p.icon) {
+      // the engine's smallest note is 20 across: a narrow icon grows about its middle, keeping its shape
+      const { x, y, width, height } = p.icon
+      const grow = Math.max(1, 20.01 / Math.min(width, height))
+      const place = { x: x - (width * (grow - 1)) / 2, y: y - (height * (grow - 1)) / 2, width: width * grow, height: height * grow }
+      icons.push({ kind: 'add_nodes', count: 1, ids: [`${id}-icon`], text: '', shape: { name: icon.name, d: icon.d, fillRule: icon.fillRule === 'evenodd' ? 'evenodd' : 'nonzero' }, ...place, style: { backgroundColor: look.colors.borderColor, borderColor: look.colors.borderColor, borderWidth: 0, groupId: id } })
+    }
+  }
+  ops.push(...icons)
+  layout.lines.forEach((l, i) => {
+    ops.push({
+      kind: 'connect_nodes', from: { ids: [idOf(l.from)] }, to: { ids: [idOf(l.to)] }, ids: [`map-line-${i + 1}`],
+      style: { lineType: 'orthogonal', lineColor: LINE[l.kind] || LINE.uses, lineWidth: 2, lineOpacity: 0.75, showParentArrow: Boolean(l.both), showChildArrow: true, ...(l.kind === 'calls' && { lineDash: 'dashed' }) },
+    })
+  })
+  const foot = `Made from the public source of github.com/${map.repo} at ${short(map.sha)}. Not made or endorsed by its owners. Each note opens the code that shows it.`
+  note('map-source', { shape: 'roundedrectangle', text: foot, x: layout.x, y: layout.y + layout.height + 40, width: Math.max(560, Math.min(900, layout.width)), height: 64, link: `${origin}/map/${map.repo}` },
+    { backgroundColor: '#ffffff', borderColor: '#e2e8f0', foregroundColor: '#64748b', borderWidth: 1, fontSize: 15, textXAlign: 'left' })
+  return { name: `${map.repo} architecture`.slice(0, 100), operations: [...ops, ...links] }
+}
+
+/** The slate's content, its operations applied by the engine (apply: applyPlanToJSON) in plans it takes. */
+export function slateContent(map, { apply, origin, perPlan = 50 }) {
+  const { name, operations } = slateOperations(map, { origin })
+  let slate = { options: { name, description: `Architecture of github.com/${map.repo}, drawn from its source.` }, nodes: [] }
+  for (let i = 0; i < operations.length; i += perPlan) {
+    slate = apply(slate, { message: `Drew ${map.repo}.`, operations: operations.slice(i, i + perPlan) }, { requireMatches: true }).slate
+  }
+  return { options: slate.options, nodes: slate.nodes, nativeCanvasDrawing: true }
+}

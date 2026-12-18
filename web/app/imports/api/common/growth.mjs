@@ -251,6 +251,19 @@ export const ARCH_STEP_LABELS = Object.freeze({
   'arch-join-requested': 'Asked to join a team',
 })
 
+// Side steps too: maps of public GitHub repositories (/map; server/repo-map): a map looked at (kind 'page' or 'embed'), a
+// map made (a commit read for the first time), a copy made as a slate, and a README badge fetched. GitHub's picture proxy
+// fetches a badge for its readers and keeps it for hours, so 'map-badge' says badges are out there, not how many saw one.
+// Counted by the day with no account, never with the repository's name.
+export const MAP_STEPS = Object.freeze(['map-view', 'map-made', 'map-copy', 'map-badge'])
+export const MAP_STEP_LABELS = Object.freeze({
+  'map-view': 'Opened a map of a GitHub repository',
+  'map-made': 'Had a repository mapped',
+  'map-copy': 'Made a copy of a map',
+  'map-badge': 'README badge fetched',
+})
+export const MAP_VIEW_KINDS = Object.freeze(['page', 'embed'])
+
 // Side steps too: Slatebox Live (growth tick 31): listening to a call started (live.open handed out its ticket after every
 // check passed), once per account, so the funnel shows who tried the agent on a call, from which link (the row's source)
 // and from where in the app. kind '<entry>.<plan>': entry is where Start was pressed (LIVE_START_ENTRIES: the slate's
@@ -607,7 +620,7 @@ export function joinerStepKind(step, kind) {
 
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS, ...AGENT_SLATE_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...MAP_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS, ...AGENT_SLATE_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

@@ -1,0 +1,235 @@
+// Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
+//
+// What one file of code says about the others, with the line it says it on: the names it imports, the name it goes by
+// (a package, a namespace, a module) and its own first words about itself. Read a line at a time with short patterns and
+// lines capped in length, so no file, however it was written, can keep the reader busy. Pure.
+import { languageOf } from './select.mjs'
+
+export const LINE_CHARS = 600
+export const FILE_LINES = 40000
+
+const FAMILY = {
+  JavaScript: 'js', TypeScript: 'js', Vue: 'js', Svelte: 'js', Astro: 'js', Python: 'python', Go: 'go', Rust: 'rust', Java: 'jvm', Kotlin: 'jvm', Scala: 'jvm', Groovy: 'jvm',
+  Ruby: 'ruby', PHP: 'php', 'C#': 'dotnet', 'F#': 'dotnet', C: 'c', 'C++': 'c', 'Objective-C': 'c', Swift: 'swift', Dart: 'dart', Elixir: 'elixir', Zig: 'zig', Lua: 'lua', Solidity: 'sol',
+}
+/** The family a file's names are read and found by, or null for code whose imports are not read (it still counts as files). */
+export const familyOf = (path) => FAMILY[languageOf(path)] || null
+
+const READERS = {
+  js(line, n, s) {
+    if (/^\s*(?:\/\/|\*)/.test(line)) return
+    if (/^\s*(?:import|export)\b/.test(line)) s.open = true
+    let m = s.open && line.match(/\bfrom\s*['"]([^'"]+)['"]/)
+    if (!m) m = line.match(/^\s*import\s*['"]([^'"]+)['"]/)
+    if (m) {
+      s.add(m[1], n)
+      s.open = false
+    } else if (s.open && /;\s*$|[=(]/.test(line)) s.open = false
+    if (line.includes('require') || line.includes('import(')) for (const r of line.matchAll(/\b(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g)) s.add(r[1], n)
+  },
+  python(line, n, s) {
+    const marks = line.split(/"""|'''/).length - 1
+    const inside = s.doc
+    if (marks % 2) s.doc = !s.doc
+    if (inside || (marks && s.doc)) return
+    let m = line.match(/^\s*from\s+(\.*[\w.]*)\s+import\s+(.*)$/)
+    if (m) {
+      s.add(m[1], n)
+      for (const part of m[2].replace(/[()#].*$/, '').replace(/^\(/, '').split(',')) {
+        const name = part.trim().split(/\s+/)[0]
+        if (/^\w+$/.test(name)) s.add(`${m[1]}${m[1].endsWith('.') ? '' : '.'}${name}`, n, true)
+      }
+      return
+    }
+    m = line.match(/^\s*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)\s*(?:#.*)?$/)
+    if (m) for (const part of m[1].split(',')) s.add(part.trim().split(/\s+/)[0], n)
+  },
+  go(line, n, s) {
+    if (s.ended) return
+    let m = line.match(/^import\s+(?:[\w.]+\s+)?"([^"]+)"/)
+    if (m) return s.add(m[1], n)
+    if (/^import\s*\(/.test(line)) s.open = true
+    else if (s.open && /^\s*\)/.test(line)) s.open = false
+    else if (s.open) {
+      m = line.match(/^\s*(?:[\w.]+\s+)?"([^"]+)"/)
+      if (m) s.add(m[1], n)
+    } else if (/^(?:func|type|var|const)\b/.test(line)) s.ended = true
+  },
+  rust(line, n, s) {
+    let m = line.match(/^\s*(?:pub(?:\([\w ]+\))?\s+)?use\s+(?:::)?([\w:]+)/)
+    if (m) s.add(m[1].replace(/::$/, ''), n)
+    m = line.match(/^\s*(?:pub(?:\([\w ]+\))?\s+)?mod\s+(\w+)\s*;/)
+    if (m) s.add(`mod:${m[1]}`, n)
+  },
+  jvm(line, n, s) {
+    let m = !s.name && line.match(/^\s*package\s+([\w.]+)/)
+    if (m) s.name = m[1]
+    m = line.match(/^\s*import\s+(?:static\s+)?([\w.]+)/)
+    if (m) s.add(m[1].replace(/\.$/, ''), n)
+  },
+  ruby(line, n, s) {
+    if (/^\s*#/.test(line)) return
+    const m = line.match(/^\s*require(_relative)?\s*\(?\s*['"]([^'"]+)['"]/)
+    if (m) return s.add(m[1] ? `./${m[2]}` : m[2], n)
+    // a Rails app names no file: a constant is the file that holds it (Zeitwerk), so the names are what it uses
+    if (/[A-Z]/.test(line)) for (const c of line.replace(/(['"])(?:(?!\1).)*\1/g, '').matchAll(/(?<![\w:.@$])([A-Z]\w*(?:::[A-Z]\w*)*)/g)) s.add(`::${c[1]}`, n)
+  },
+  php(line, n, s) {
+    let m = !s.name && line.match(/^\s*(?:<\?php\s+)?namespace\s+([\w\\]+)/)
+    if (m) s.name = m[1]
+    m = line.match(/^use\s+(?:function\s+|const\s+)?\\?([\w\\]+)/)
+    if (m) s.add(m[1], n)
+    m = line.match(/\b(?:require|include)(?:_once)?\s*\(?\s*(?:__DIR__\s*\.\s*)?['"]([^'"$]+\.php)['"]/)
+    if (m) s.add(`./${m[1].replace(/^\.?\//, '')}`, n)
+  },
+  dotnet(line, n, s) {
+    let m = !s.name && line.match(/^\s*namespace\s+([\w.]+)/)
+    if (m) s.name = m[1]
+    m = line.match(/^\s*(?:global\s+)?using\s+(?:static\s+)?(?:\w+\s*=\s*)?([A-Z][\w.]+)\s*;/) || line.match(/^\s*open\s+([A-Z][\w.]+)/)
+    if (m) s.add(m[1], n)
+  },
+  c(line, n, s) {
+    const m = line.match(/^\s*#\s*(?:include|import)\s*([<"])([^>"]+)[>"]/)
+    // <name.h> is the system's own unless it names a folder
+    if (m && (m[1] === '"' || m[2].includes('/'))) s.add((m[1] === '"' ? './' : '') + m[2], n)
+  },
+  swift(line, n, s) {
+    const m = line.match(/^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public\s+|internal\s+)?import\s+(?:class\s+|struct\s+|func\s+|enum\s+)?(\w+)/)
+    if (m) s.add(m[1], n)
+  },
+  dart(line, n, s) {
+    const m = line.match(/^\s*(?:import|export|part)\s+['"]([^'"]+)['"]/)
+    if (m) s.add(m[1], n)
+  },
+  elixir(line, n, s) {
+    if (/^\s*#/.test(line)) return
+    let m = line.match(/^\s*defmodule\s+([\w.]+)/)
+    if (m) (s.names ||= []).push(m[1])
+    m = line.match(/^\s*(?:alias|import|use|require)\s+([A-Z][\w.]*?)(?:\.\{([^}]*)\}?|\s*(?:,|$))/)
+    if (!m) return
+    if (m[2] === undefined) return s.add(m[1], n)
+    for (const part of m[2].split(',')) if (/^\s*[A-Z][\w.]*\s*$/.test(part)) s.add(`${m[1]}.${part.trim()}`, n)
+  },
+  zig(line, n, s) {
+    for (const m of line.matchAll(/@import\(\s*"([^"]+)"\s*\)/g)) s.add(m[1], n)
+  },
+  lua(line, n, s) {
+    const m = line.match(/\brequire\s*\(?\s*['"]([\w./-]+)['"]/)
+    if (m) s.add(m[1], n)
+  },
+  sol(line, n, s) {
+    const m = line.match(/^\s*import\s+(?:[^'"]*\s+from\s+)?['"]([^'"]+)['"]/)
+    if (m) s.add(m[1], n)
+  },
+}
+
+/** One file's say: { family, name, names, imports: [{ spec, line, maybe }] } (each spec once, at its first line). */
+export function readCode(path, text) {
+  const family = familyOf(path)
+  const state = { name: null, names: null, seen: new Map(), add(spec, line, maybe = false) { if (spec && spec.length < 300 && !state.seen.has(spec)) state.seen.set(spec, { spec, line, maybe }) } }
+  const read = READERS[family]
+  if (read) {
+    let n = 0
+    for (let at = 0; at <= text.length && n < FILE_LINES;) {
+      let end = text.indexOf('\n', at)
+      if (end < 0) end = text.length
+      n += 1
+      if (end - at <= LINE_CHARS) read(text.slice(at, end).replace(/\r$/, ''), n, state)
+      at = end + 1
+    }
+  }
+  return { family, name: state.name, names: state.names, imports: [...state.seen.values()] }
+}
+
+/** Where a text first says something: its line number, or null. */
+export function lineOf(text, needle, from = 0) {
+  if (!text) return null
+  const at = typeof needle === 'string' ? text.indexOf(needle, from) : text.slice(from).search(needle) + from
+  if (at < from) return null
+  let n = 1
+  for (let i = text.indexOf('\n'); i >= 0 && i < at; i = text.indexOf('\n', i + 1)) n += 1
+  return n
+}
+
+// ─── A folder's own words ────────────────────────────────────────────────────────────────────────
+const MARKUP = /<[^>]{0,300}>|!\[[^\]]{0,200}\]\([^)]{0,400}\)|\[!\[[^\n]{0,600}/g
+/** Words as a person reads them: no markup, one line, the first sentence, at most `max` characters, cut at a word. */
+export function firstWords(text, max = 110) {
+  const plain = String(text || '').slice(0, 2000).replace(MARKUP, ' ').replace(/\[([^\]]{0,200})\]\([^)]{0,400}\)/g, '$1').replace(/\[([^\]]{0,200})\](?:\[[^\]]{0,80}\])?/g, '$1')
+    .replace(/[`*_]{1,3}(?=\S)|(?<=\S)[`*]{1,3}/g, '').replace(/&(?:nbsp|amp);/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const one = plain.match(/^.{12,}?[.!?](?=\s+[A-Z]|$)/)?.[0] || plain
+  const tidy = one.replace(/[\s:;,-]+$/, '')
+  if (tidy.length <= max) return tidy.replace(/\.$/, '')
+  const cut = tidy.slice(0, max - 1)
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max * 0.6)).replace(/[\s,;:.-]+$/, '')}…`
+}
+
+/** A README's first sentence of prose: { text, line } or null (titles, badges, menus, notices and lists are passed over). */
+export function readmeWords(text) {
+  const whole = String(text || '').slice(0, 20000)
+  // markup may run over lines: blanked in place, so every line keeps its number
+  const blank = (x) => x.replace(/[^\n]/g, ' ')
+  const lines = whole.replace(/<!--[\s\S]{0,4000}?-->/g, blank).replace(/<[a-z/][^<>]*>/gi, blank).split('\n').slice(0, 200)
+  let fence = false
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i].slice(0, 1200)
+    if (/^\s*(?:```|~~~)/.test(raw)) fence = !fence
+    if (fence || /^\s*(?:#|>|\||[-*+]\s|\d+\.\s|[=~^-]{3,}\s*$|\.\.|:\w+:|\[[^\]]+\]:)/.test(raw) || !raw.trim()) continue
+    let para = raw
+    let j = i + 1
+    for (; j < lines.length && lines[j].trim() && !/^\s*(?:#|>|[-*+]\s|[=~^-]{3,}\s*$|```)/.test(lines[j]) && para.length < 600; j++) para += ` ${lines[j]}`
+    // a title underlined on the next line (reStructuredText, setext) is a title
+    if (j < lines.length && j === i + 1 && /^\s*[=~^-]{3,}\s*$/.test(lines[j])) continue
+    const words = firstWords(para)
+    // a row of links is a menu: words joined by dots, bars or nothing but names
+    const menu = (words.match(/[·|•»→]/g) || []).length >= 2
+    if (!menu && words.length >= 18 && !/\s--\w/.test(words) && /\b[a-z]{2,}\s+[a-z]{2,}/.test(words) && !NOTICE.test(words)) return { text: words.replace(/^./, (c) => c.toUpperCase()), line: i + 1 }
+    i = j - 1
+  }
+  return null
+}
+const NOTICE = /^(?:we(?:'re| are) (?:excited|happy|proud|pleased|thrilled)\b|\/\/|https?:|note\b|important\b|warning\b|tip\b|please\b|see\b|click\b|run\b|to (?:run|install|build|get|use)\b|if you\b|for (?:more|the|full|docs)\b|read\b|check\b|join\b|visit\b|table of contents|documentation\b|licen[sc]e|copyright|this (?:document|readme|file|page|guide)\b|in this (?:document|readme)|we(?:'re| are) hiring|english\b)|\b(?:deprecated|has been moved|no longer maintained)\b/i
+
+/** What a file says of itself at its top (a Go package comment, a Rust //! line, a Python docstring): { text, line } or null. */
+export function docWords(path, text) {
+  const family = familyOf(path)
+  const head = String(text || '').slice(0, 12000)
+  let m
+  let words = null
+  let at = 0
+  if (family === 'go' && (m = head.match(/(?:^|\n)((?:\/\/[^\n]*\n)+)package \w+/))) {
+    const body = m[1].split('\n').map((l) => l.replace(/^\/\/ ?/, ''))
+    const from = body.findIndex((l) => /^Package \w+/.test(l))
+    if (from >= 0) {
+      const said = body.slice(from).join('\n').split('\n\n')[0]
+      // "Package scheduler runs pods": the folder's name is on the box already
+      words = said.replace(/^Package \w+\s+(?:(?:is|contains|provides|implements|has|defines|holds)\b)?/, (x) => (/\s(?:implements|provides|defines|contains|holds)$/.test(x) ? x.split(' ').pop() : ''))
+      at = head.indexOf(body[from])
+    }
+  } else if (family === 'rust' && (m = head.match(/(?:^|\n)(\/\/![^\n]*(?:\n\/\/![^\n]*)*)/))) {
+    const body = m[1].split('\n').map((l) => l.replace(/^\/\/! ?/, ''))
+    words = body.join('\n').split('\n\n').find((p) => !/^\s*(?:#|!?\[|<)/.test(p) && p.trim().length > 12) || null
+    at = words ? head.indexOf(words.split('\n')[0]) : 0
+  } else if (family === 'python' && (m = head.match(/^(?:\s*#[^\n]*\n|\s*\n)*\s*[rRuU]?("""|''')([\s\S]*?)\1/))) {
+    words = m[2].trim().split(/\n\s*\n/)[0]
+    at = head.indexOf(words.split('\n')[0])
+  } else if (family === 'c' || family === 'jvm' || family === 'php' || family === 'js' || family === 'dotnet') {
+    // the comment right above what the file declares, or in C the one above everything; never a license
+    const declared = family === 'c' ? head.search(/^\s*#\s*(?:include|import|define|if)/m) : head.search(/^[ \t]*(?:(?:public|export|default|abstract|final|sealed|static|internal|open|data|partial)\s+)*(?:class|interface|enum|record|trait|object|function|struct)\b/m)
+    const blocks = [...head.slice(0, declared < 0 ? 0 : declared).matchAll(/\/\*[*!]?([\s\S]{0,3000}?)\*\//g)].reverse()
+    for (const c of family === 'c' ? blocks.reverse() : blocks.slice(0, 1)) {
+      const body = c[1].split('\n').map((l) => l.replace(/^\s*\*? ?/, '').replace(/^[-=*\s]+$/, '')).join('\n').trim()
+      if (!body || /copyright|licen[sc]e|^@|eslint|module dependencies|@(?:private|api)\b/i.test(body)) continue
+      words = body.split(/\n\s*\n|\n\s*@/)[0].replace(/\{@\w+\s+([^}]{0,80})\}/g, '$1')
+      at = c.index + c[0].indexOf(body.split('\n')[0].slice(0, 40))
+      break
+    }
+  } else if (family === 'elixir' && (m = head.match(/@moduledoc\s+"""\s*\n([\s\S]*?)"""/))) {
+    words = m[1].trim().split(/\n\s*\n/)[0]
+    at = head.indexOf(words.split('\n')[0])
+  }
+  if (!words) return null
+  const said = firstWords(words.replace(/^\s*\S+\.(?:c|h|cc|cpp|hpp)\s*(?:--?|:|–)?\s+/, ''))
+  if (said.length < 12 || /^(?:\/\/|#)|[{};]\s*$|copyright|licen[sc]e|^todo|autogenerated|auto-generated/i.test(said)) return null
+  return { text: said.replace(/^./, (c) => c.toUpperCase()), line: lineOf(head, head.slice(at, at + 40)) }
+}

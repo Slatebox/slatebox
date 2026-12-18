@@ -99,6 +99,8 @@ const MyCourses = lazy(() => import('./pages/MyCourses'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
 const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
+// "Edit a copy" on a map of a GitHub repository (/map/<owner>/<repo>, server/repo-map: the map itself is the server's page)
+const MapCopy = lazy(() => import('./pages/MapCopy'))
 const Credits = lazy(() => import('./pages/Credits'))
 
 // /i/<slug>: an infographic's short share link. The server answers it with a 301 to /library/<slug>; inside the app, the
@@ -273,6 +275,7 @@ export default function SBRoutes() {
       <Route path="/link/:key" element={<LinkGate />} />
       <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />
       <Route path="/classes" element={<PrivateRoute><Classes /></PrivateRoute>} />
+      <Route path="/map/:owner/:repo/copy" element={<MapCopy />} />
       <Route path="/credits" element={<Credits />} />
       {/* Slatebox for schools: sign-in a school has not approved yet, sites to allow, student privacy (public) */}
       <Route path="/schools" element={<Schools />} />
