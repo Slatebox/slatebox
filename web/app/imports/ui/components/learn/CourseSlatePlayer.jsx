@@ -211,6 +211,14 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   }, [])
   // every board of every course slate read so far, by componentId (the slate's JSON names its own: boardsOf)
   const specs = useRef(new Map())
+  // How many slates' boards have come in: bumped as loadSlate puts them in `specs`, so the render that first finds the
+  // stop's board (useComponentTaking's source) is an update React commits. Read from the ref alone, a render React was
+  // already doing for a state set to the value it had (the bar's measure) found the board, and React kept that render's
+  // hook state but threw its effects away (a render with no change of its own is bailed out): useComponentTaking's
+  // start never ran for the stop, so a learner's saved answer was never drawn (the marker came back empty after a
+  // reload: r34/r35 TEST leave-save walks, 3 in 160; locally, every time the course slate was read before the
+  // enrollment came back).
+  const [, setSpecsRead] = useState(0)
   const boardsOf = useRef(new WeakMap())
   // the board kits loaded so far (slateboxjs/boards kitFor), for the axis and nested boards of the slates read
   const kitFor = useRef(null)
@@ -484,6 +492,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       // the kits its boards draw with (a timeline's axis, a tree's nest), before any is attached
       kitFor.current = await kitsFor(own, kitFor.current)
       for (const b of own) specs.current.set(b.id, b)
+      setSpecsRead((n) => n + 1)
       boardsOf.current.set(json, own)
       return json
     }
