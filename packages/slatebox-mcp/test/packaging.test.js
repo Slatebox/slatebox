@@ -166,13 +166,26 @@ test("npm pack would publish exactly the public files the release archive holds"
 // The repository's own README is the GitHub page, and directory listings (LobeHub, Glama, mcp.so)
 // summarize its first lines: line 1 is the slatebox.com positioning ("Free, open-source team canvas
 // with agents") and, wherever Miro is named, the not-affiliated line follows.
+// The line is compared as a reader sees it: a link around words (<a href>…</a> or […](…)) is the owner's to add
+// (README 2026-12-18 links Slatebox to slatebox.com); the words themselves, and any other markup, are exact.
+const withoutLinks = (line) => line.replace(/<a\s[^>]*>(.*?)<\/a>/g, "$1").replace(/(?<!!)\[([^\]]*)\]\([^)]*\)/g, "$1");
+const POSITIONING = "**Slatebox is a free, open-source (MIT) team canvas for people and agents.**";
+
 test("the repository README opens with the positioning line and the not-affiliated line", async () => {
   const root = await read("../../../README.md");
-  assert.equal(root.split("\n")[0], "**Slatebox is a free, open-source (MIT) team canvas for people and agents.**");
+  assert.equal(withoutLinks(root.split("\n")[0]), POSITIONING);
   const opening = root.split(/^## /m).slice(0, 2).join("## ");
   assert.match(opening, /A free, open-source alternative to whiteboard tools such as Miro, for teams and classrooms\./);
   assert.match(opening, /Not affiliated with or endorsed by Miro\. Miro is a trademark of its owner\./);
   assert.equal(root.match(/Miro/g).length, opening.match(/Miro/g).length, "Miro appears only in the opening");
+});
+
+test("the positioning line may carry a link, never other words", () => {
+  for (const same of [POSITIONING, POSITIONING.replace("Slatebox", '<a href="https://slatebox.com">Slatebox</a>'), POSITIONING.replace("Slatebox", "[Slatebox](https://slatebox.com)")]) assert.equal(withoutLinks(same), POSITIONING);
+  for (const other of [
+    POSITIONING.replace("Slatebox", '<a href="https://slatebox.com">Slate</a>'), POSITIONING.replace("Slatebox", "[Slatebox Cloud](https://slatebox.com)"),
+    POSITIONING.replace("free, ", ""), POSITIONING.replaceAll("**", ""), POSITIONING.replace("Slatebox", "<b>Slatebox</b>"), POSITIONING + ' <a href="https://slatebox.com">Try it</a>',
+  ]) assert.notEqual(withoutLinks(other), POSITIONING, other);
 });
 
 // agents A9: the registry, npm, both READMEs and the app's cards say the same thing, from one constant. The app's cards
