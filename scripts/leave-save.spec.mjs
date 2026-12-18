@@ -12,6 +12,14 @@
 // On TEST v2.57.0 (before the fix) every run of every case lost the change: 80 of 80. With the fix, on a local build:
 // 80 of 80 kept.
 //
+// And SLATEBOX_LEAVE_LOST_REPEAT times (10 by default), as a guest and as a member: a course stop where the request the
+// page sends as it goes is lost too (the network is down, not only the app's connection). r34/r35 TEST walks
+// 2026-12-17: 3 course drops in 160 came back empty after the reload: that request never got out, or reached the server
+// after the next page had read the course. The tab keeps the answer until it is answered, and the next course page
+// settles it before it reads the course (leave-save.mjs keptAnswers, settleKeptAnswers). Before that fix every run of
+// this lane lost the marker.
+//   npx playwright test -c scripts/playwright.config.mjs leave-save.spec.mjs -g "request is lost"
+//
 // Against a running app (local or TEST; every account it makes is deleted at the end of its run):
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test leave-save.spec.mjs --workers=1
 // SLATEBOX_LEAVE_COURSE names a library course with a scale on its quick run's first stop (security-awareness).
@@ -24,6 +32,7 @@ deleteDisposableAccounts(test)
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const COURSE = process.env.SLATEBOX_LEAVE_COURSE || 'security-awareness'
 const REPEAT = Number(process.env.SLATEBOX_LEAVE_REPEAT || 20)
+const LOST_REPEAT = Number(process.env.SLATEBOX_LEAVE_LOST_REPEAT || 10)
 const PHONE = { ...devices['iPhone 13'], viewport: { width: 390, height: 844 } }
 test.use({ ...(process.env.SLATEBOX_CHROMIUM && { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } }) })
 test.setTimeout(180000)
@@ -60,7 +69,7 @@ const findMarker = () => {
 }
 const valueOf = (text) => { const m = String(text ?? '').match(/(-?\d+(\.\d+)?)\s*%?\s*$/); return m ? Number(m[1]) : null }
 
-async function courseCase(browser, member) {
+async function courseCase(browser, member, { lost = false } = {}) {
   const context = await browser.newContext(PHONE)
   const page = await context.newPage()
   if (member) await signUp(page)
@@ -74,11 +83,28 @@ async function courseCase(browser, member) {
   const hi = m.ticks.reduce((p, t) => (t.v > p.v ? t : p), m.ticks[0])
   const toX = m.ticks.length >= 2 ? lo.x + (hi.x - lo.x) * (37 - lo.v) / (hi.v - lo.v) : m.col.x + m.col.w * 0.37
   const line = m.ticks.length ? Math.min(...m.ticks.map((t) => t.y)) : m.col.y + m.col.h / 2
+  // the network is down: the request the page sends as it goes never gets out (the next page has the network back)
+  if (lost) {
+    await page.evaluate(() => {
+      const real = window.fetch
+      window.__leaveLost = 0
+      window.fetch = (url, init) => {
+        if (String(url).includes('/sb/leave-save')) { window.__leaveLost += 1; return Promise.reject(new TypeError('Failed to fetch')) }
+        return real(url, init)
+      }
+      navigator.sendBeacon = () => { window.__leaveLost += 1; return false }
+    })
+  }
   // the connection drops (a pod replaced, a phone between networks), then the finger drops the marker
   await page.evaluate(() => window.Meteor.disconnect())
   await fingerDrag(page, { x: m.box.x + m.box.w / 2, y: m.box.y + m.box.h / 2 }, { x: toX, y: line - m.box.h / 2 - 6 })
   await expect.poll(async () => valueOf((await page.evaluate(findMarker))?.text), { timeout: 5000 }).not.toBe(null)
   const placed = valueOf((await page.evaluate(findMarker)).text)
+  if (lost) {
+    // the page is hidden (pagehide, as the reload fires it): its request goes, and is lost
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })))
+    expect(await page.evaluate(() => window.__leaveLost), 'the page sent its answer as it went, and it was lost').toBeGreaterThan(0)
+  }
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.waitForFunction(findMarker, null, { timeout: 90000 })
   await expect.poll(async () => valueOf((await page.evaluate(findMarker))?.text), { timeout: 15000, message: 'the dropped marker after the reload' }).toBe(placed)
@@ -128,6 +154,12 @@ async function slateCase(browser, member) {
 
 for (const member of [false, true]) {
   const who = member ? 'a member' : 'a guest'
+  for (let run = 1; run <= LOST_REPEAT; run++) {
+    test(`course stop, ${who}, phone: the marker dropped while the network is down is kept after a reload, though the request as the page goes is lost (${run}/${LOST_REPEAT})`, async ({ browser }) => {
+      const context = await courseCase(browser, member, { lost: true })
+      await context.close()
+    })
+  }
   for (let run = 1; run <= REPEAT; run++) {
     test(`course stop, ${who}, phone: the marker dropped as the connection drops is kept after a reload (${run}/${REPEAT})`, async ({ browser }) => {
       const context = await courseCase(browser, member)

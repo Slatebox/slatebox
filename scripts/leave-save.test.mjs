@@ -6,7 +6,7 @@ import { meteor } from './meteor-stubs.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { LEAVE_SAVE_MAX_BYTES, LEAVE_SAVE_METHODS, LEAVE_SAVE_PATH, createLeaveSaves, leaveSaveBody, listenForLeave } from '../web/app/imports/api/common/leave-save.mjs'
+import { KEPT_ANSWERS_KEY, KEPT_ANSWERS_MAX_AGE_MS, LEAVE_SAVE_MAX_BYTES, LEAVE_SAVE_METHODS, LEAVE_SAVE_PATH, createLeaveSaves, keptAnswers, leaveSaveBody, listenForLeave, settleKeptAnswers } from '../web/app/imports/api/common/leave-save.mjs'
 import { handleLeaveSave } from '../web/app/server/leave-save-server.mjs'
 import { createAnswerSync } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { applySavePatch, saveBaseOf } from '../web/app/imports/api/common/slate-save-patch.mjs'
@@ -131,6 +131,134 @@ const door = (over = {}) => {
 }
 const TOKEN = 'tok-'.padEnd(24, 'x')
 const patchBody = (extra = {}) => ({ method: 'slates.update', input: { slate: { options: { id: 's1', name: 'big' }, shareId: 'sh1', nodes: [{ options: { id: 'n' } }] }, patch: { v: 1, changed: [], added: [], removed: [], order: null, options: {} }, keepProof: 'proof', guestCollaboratorId: 'g', nativeConversationRevision: 2, ...extra } })
+
+// ---------------------------------------------------------------- course answers kept in the tab (r34/r35 TEST walks)
+// 3 course drops in 160 made while the connection was down came back empty after an immediate reload: the request the
+// page sent as it went was lost (a phone between networks) or reached the server after the next page had read the
+// course. The tab keeps the answer until Meteor answers it; the next course page settles it before it reads the course.
+const sessionStore = () => {
+  const items = new Map()
+  return { items, getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => { items.set(k, String(v)) }, removeItem: (k) => { items.delete(k) } }
+}
+const answerBody = (me, key) => ({ method: 'learn.respond', input: { itemId: 'c', componentId: 'b', stepId: 's', answer: { t: 'values', at: { me } } }, ...(key && { options: { idempotencyKey: key } }) })
+
+test('a course answer is kept in the tab from the moment it is sent until Meteor answers it', () => {
+  const store = sessionStore()
+  let who = 'u1'
+  const kept = keptAnswers(store, { user: () => who })
+  const sent = []
+  const saves = createLeaveSaves({ post: (text) => sent.push(text), keep: (t) => kept.keep(t), forget: (t) => kept.forget(t) })
+  const done = saves.inFlight(answerBody(35, 'k1'))
+  // kept before any hide: a page that goes without one (or whose request is lost) still has it
+  assert.deepEqual(kept.mine().map((t) => JSON.parse(t).input.answer.at.me), [35])
+  assert.equal(saves.leave(), 1)
+  assert.equal(kept.mine().length, 1, 'the same key is kept once')
+  done()
+  assert.deepEqual(kept.mine(), [], 'answered on the connection: nothing to settle')
+  assert.equal(store.getItem(KEPT_ANSWERS_KEY), null)
+  // only a course answer with its key: a canvas patch or a keyless answer is never kept
+  saves.inFlight({ method: 'slates.update', input: { slate: { options: { id: 's1' } }, patch: { v: 1 } } })
+  saves.inFlight(answerBody(40, null))
+  assert.deepEqual(kept.mine(), [])
+  // another person signed in on this tab never settles the first one's answer
+  saves.inFlight(answerBody(50, 'k2'))
+  who = 'u2'
+  assert.deepEqual(kept.mine(), [])
+  who = 'u1'
+  assert.equal(kept.mine().length, 1)
+})
+
+test('a course move queued behind the one in flight is kept as it goes at the hide', () => {
+  const store = sessionStore()
+  const kept = keptAnswers(store, { user: () => 'u1' })
+  const saves = createLeaveSaves({ post: () => {}, keep: (t) => kept.keep(t), forget: (t) => kept.forget(t) })
+  let body = null
+  saves.watch('answer:b', () => body)
+  body = answerBody(45, 'k-w')
+  assert.equal(saves.leave(), 1)
+  assert.deepEqual(kept.mine().map((t) => JSON.parse(t).options.idempotencyKey), ['k-w'])
+})
+
+test('kept answers age out, a broken or missing store keeps nothing and never throws', () => {
+  let clock = 1000
+  const store = sessionStore()
+  const kept = keptAnswers(store, { user: () => 'u1', now: () => clock })
+  assert.equal(kept.keep(JSON.stringify(answerBody(35, 'k1'))), true)
+  clock += KEPT_ANSWERS_MAX_AGE_MS
+  assert.deepEqual(kept.mine(), [], 'too old to send again')
+  store.setItem(KEPT_ANSWERS_KEY, '{not json')
+  assert.deepEqual(kept.mine(), [])
+  const none = keptAnswers(null, { user: () => 'u1' })
+  assert.equal(none.keep(JSON.stringify(answerBody(35, 'k1'))), false)
+  assert.deepEqual(none.mine(), [])
+  const full = keptAnswers({ getItem: () => null, setItem: () => { throw new Error('QuotaExceededError') }, removeItem: () => {} }, { user: () => 'u1' })
+  assert.equal(full.keep(JSON.stringify(answerBody(35, 'k1'))), false)
+})
+
+test('the next page settles what the tab kept before it reads: the read has the answer even when the hide request was lost', async () => {
+  // the server, as the door runs learn.respond: a key runs once (alreadyAnswered), answers are kept per component
+  const server = { answers: new Map(), keys: new Set(), runs: 0 }
+  const door = async (text) => {
+    const answer = await handleLeaveSave({ body: JSON.parse(text), headerToken: TOKEN }, {
+      userIdOfToken: async () => 'u1', slateExists: async () => true, allow: () => true,
+      alreadyAnswered: async (_u, key) => server.keys.has(key),
+      run: async (_m, _u, input, options) => { server.runs += 1; server.keys.add(options.idempotencyKey); server.answers.set(input.componentId, input.answer.at.me) },
+    })
+    return answer.status
+  }
+  const store = sessionStore()
+  // page 1: the connection is down; the marker is dropped at 35, then moved to 37 behind it; the page reloads and the
+  // request it sends as it goes is lost
+  const page1 = keptAnswers(store, { user: () => 'u1' })
+  const saves = createLeaveSaves({ post: () => { throw new TypeError('Failed to fetch') }, keep: (t) => page1.keep(t), forget: (t) => page1.forget(t) })
+  saves.inFlight(answerBody(35, 'k1'))
+  let waiting = answerBody(37, 'k2')
+  saves.watch('answer:b', () => waiting)
+  saves.leave()
+  waiting = null
+  assert.equal(server.answers.size, 0, 'nothing reached the server')
+  // page 2 (the same tab), before learn.enroll reads the course
+  const page2 = keptAnswers(store, { user: () => 'u1' })
+  assert.deepEqual(await settleKeptAnswers({ kept: page2, send: door }), { settled: 2, left: 0 })
+  assert.equal(server.answers.get('b'), 37, 'the read that follows has the last answer')
+  assert.deepEqual(page2.mine(), [])
+  // the hide request got there after all, later: the door runs neither key again
+  await door(JSON.stringify(answerBody(35, 'k1')))
+  assert.equal(server.runs, 2)
+})
+
+test('settling: a first request still running is waited for (503), one not through or refused for floods stays kept', async () => {
+  const store = sessionStore()
+  const kept = keptAnswers(store, { user: () => 'u1' })
+  kept.keep(JSON.stringify(answerBody(35, 'running')))
+  kept.keep(JSON.stringify(answerBody(36, 'offline')))
+  kept.keep(JSON.stringify(answerBody(37, 'flood')))
+  kept.keep(JSON.stringify(answerBody(38, 'refused')))
+  const asked = []
+  let running = 2
+  const send = async (text) => {
+    const key = JSON.parse(text).options.idempotencyKey
+    asked.push(key)
+    if (key === 'running') return running-- > 0 ? 503 : 200
+    if (key === 'offline') throw new TypeError('Failed to fetch')
+    if (key === 'flood') return 429
+    return 409
+  }
+  const waits = []
+  const result = await settleKeptAnswers({ kept, send, wait: async (ms) => { waits.push(ms) } })
+  assert.deepEqual(result, { settled: 2, left: 2 })
+  assert.deepEqual(asked, ['running', 'running', 'running', 'offline', 'flood', 'refused'], 'oldest first; a running key asked again until answered')
+  assert.equal(waits.length, 2)
+  assert.deepEqual(kept.mine().map((t) => JSON.parse(t).options.idempotencyKey), ['offline', 'flood'], 'kept for the next page')
+  // nothing kept: nothing sent
+  const empty = keptAnswers(sessionStore(), { user: () => 'u1' })
+  assert.deepEqual(await settleKeptAnswers({ kept: empty, send: async () => { throw new Error('never') } }), { settled: 0, left: 0 })
+})
+
+test('the door says 503 while a first request with the same key is still running', async () => {
+  const { deps } = door({ run: async () => { throw Object.assign(new Error('The first request with this key is still running.'), { error: 'request_in_progress' }) } })
+  assert.deepEqual(await handleLeaveSave({ body: { method: 'learn.respond', input: { itemId: 'c' }, options: { idempotencyKey: 'k' } }, headerToken: TOKEN }, deps), { status: 503, text: 'Still running.' })
+})
 
 test('the door runs the method as the token\'s person, with its idempotency key', async () => {
   const { ran, deps } = door()
@@ -281,6 +409,12 @@ test('course answers go through callKept, and the server mounts the door', () =>
   assert.doesNotMatch(taking, /once\('learn\.respond'/)
   assert.equal((taking.match(/kept\('learn\.respond'/g) || []).length, 2)
   assert.match(taking, /watchLeave\(`answer:\$\{sourceKey\}`/)
+  // the move queued behind carries its own key (kept in the tab, settled once by the next page)
+  assert.match(taking, /return \{ method: 'learn\.respond', input: body, options: \{ idempotencyKey: keyed\.key \} \}/)
+  // the course is read only once what the tab kept is settled
+  const player = read('web/app/imports/ui/pages/CoursePlayer.jsx')
+  const settle = player.indexOf('await settleKeptCourseAnswers()')
+  assert.ok(settle > 0 && settle < player.indexOf('await learnApi.player.enroll('), 'settled before learn.enroll reads the answers')
   assert.match(read('web/app/imports/api/client/learn.js'), /respond: \(input\) => callKept\('learn\.respond', input, \{ idempotencyKey: Random\.id\(24\) \}\)/)
   assert.match(read('web/app/server/main.js'), /import '\.\/leave-save-meteor'/)
   const glue = read('web/app/server/leave-save-meteor.js')
@@ -292,4 +426,7 @@ test('course answers go through callKept, and the server mounts the door', () =>
   assert.match(client, /keepalive: true/)
   assert.match(client, /'x-slatebox-login-token'/)
   assert.match(client, /credentials: 'omit'/)
+  assert.match(client, /createLeaveSaves\(\{ post, keep: \(text\) => kept\.keep\(text\), forget: \(text\) => kept\.forget\(text\) \}\)/)
+  assert.match(client, /keptAnswers\(session\(\), \{ user: signedIn \}\)/)
+  assert.match(client, /window\.sessionStorage/)
 })

@@ -3,7 +3,7 @@
 // Meteor login token goes in a header (never a cookie: another site cannot make this request as them).
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
-import { LEAVE_SAVE_PATH, createLeaveSaves, listenForLeave } from '../common/leave-save.mjs'
+import { LEAVE_SAVE_PATH, createLeaveSaves, keptAnswers, listenForLeave, settleKeptAnswers } from '../common/leave-save.mjs'
 
 const loginToken = () => {
   try { return Accounts._storedLoginToken?.() || null } catch { return null }
@@ -28,7 +28,49 @@ function post(text) {
   }
 }
 
-export const leaveSaves = createLeaveSaves({ post })
+// who is signed in (before the login has resumed on a page just loaded: the stored id)
+const signedIn = () => {
+  // eslint-disable-next-line no-underscore-dangle
+  try { return Meteor.userId() || Accounts._storedUserId?.() || null } catch { return null }
+}
+// the tab's session store: a reload keeps it, another tab never sees it
+const session = () => {
+  try { return typeof window === 'undefined' ? null : window.sessionStorage } catch { return null }
+}
+const kept = keptAnswers(session(), { user: signedIn })
+
+export const leaveSaves = createLeaveSaves({ post, keep: (text) => kept.keep(text), forget: (text) => kept.forget(text) })
+
+// one settle per page at a time, shared by every course read that asks for it
+let settling = null
+// the door waits up to 5 s for a first request still running; the course is read after this at the latest
+const SETTLE_CAP_MS = 9000
+
+/**
+ * Before a course reads its answers (learn.enroll): the course answers this tab kept (sent while the connection was
+ * down, the page gone before Meteor answered) go through the door and are waited for, so the read has them
+ * (leave-save.mjs). Resolves at once when nothing waits; never rejects; never waits longer than SETTLE_CAP_MS.
+ */
+export function settleKeptCourseAnswers() {
+  if (!kept.mine().length) return Promise.resolve()
+  if (settling) return settling
+  const send = async (text) => {
+    const token = loginToken()
+    const response = await fetch(LEAVE_SAVE_PATH, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'content-type': 'application/json', ...(token && { 'x-slatebox-login-token': token }) },
+      body: text,
+    })
+    return response.status
+  }
+  let cap = null
+  settling = Promise.race([
+    settleKeptAnswers({ kept, send }).catch(() => null),
+    new Promise((resolve) => { cap = setTimeout(resolve, SETTLE_CAP_MS) }),
+  ]).finally(() => { clearTimeout(cap); settling = null })
+  return settling
+}
 
 let listening = false
 function listen() {

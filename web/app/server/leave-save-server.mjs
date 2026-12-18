@@ -54,6 +54,9 @@ export async function handleLeaveSave(request, deps) {
     await deps.run(body.method, userId, input, options)
     return answer(200, 'Saved.')
   } catch (error) {
+    // a first request with this key is still running (the request the page sent as it went): ask again shortly (the
+    // next page waits for it before it reads the course, leave-save.mjs settleKeptAnswers)
+    if (error?.error === 'request_in_progress' || error?.code === 'request_in_progress') return answer(503, 'Still running.')
     // the method said no (a teammate's newer save, no access): the page's own answer would have been the same
     return answer(409, String(error?.reason || error?.message || 'Not saved.').slice(0, 200))
   }
