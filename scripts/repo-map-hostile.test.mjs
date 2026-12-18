@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks'
 import { deflateSync } from 'node:zlib'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { planMap } from '../web/app/imports/api/common/repo-map/map.mjs'
+import { cardOf } from '../web/app/imports/api/common/repo-map/layout.mjs'
 import { holdsSecret, pathHoldsSecret } from '../web/app/imports/api/common/repo-map/secrets.mjs'
 import { slateContent } from '../web/app/imports/api/common/repo-map/slate.mjs'
 import { GIT_LIMITS, listFiles, openRepo, readPack } from '../web/app/server/repo-map/git-source.mjs'
@@ -71,6 +72,14 @@ test('a folder of screens is an interface, whatever its name says', () => {
   }
   assert.equal(roleIn('tsx'), 'ui')
   assert.equal(roleIn('ts'), 'observability')
+})
+
+test('with no path, the share picture still joins its boxes', () => {
+  const files = {}
+  for (const d of ['alpha', 'beta', 'gamma', 'delta']) for (const n of ['a', 'b', 'c']) files[`src/${d}/${n}.js`] = d === 'alpha' ? 'export const x = 1\n' : `import { x } from '../alpha/${n}.js'\nexport const y = x\n`
+  const map = mapOf(files)
+  assert.deepEqual(map.way, [])
+  assert.ok(cardOf(map).lines.length >= 3, String(cardOf(map).lines.length))
 })
 
 test('a list of databases to look for is not a use of them', () => {
