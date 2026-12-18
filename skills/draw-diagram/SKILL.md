@@ -34,7 +34,7 @@ Pick the kind that fits the question:
 | classes or types | `classDiagram` |
 | a plan with dates, a Gantt chart, a roadmap | `flowchart LR`: a `subgraph` per phase, the dates on each step's second line (`[Wireframes<br/>Jan 26 to Feb 6]`) |
 
-A `gantt` opens, but as groups of tasks with no time axis, so prefer the flowchart above. Sequence diagrams, pie charts, timelines, journeys, git graphs, kanban boards and quadrant charts do not open from a link. Draw a sequence (who calls whom, in what order) as a `flowchart TD` with one box per step, in order: who acts on the first line, what they do on the second, and that actor's role, so each actor keeps one color: `s1[Browser<br/>Opens the sign-in page]:::web-app --> s2[App server<br/>Sends it to Google]:::server`.
+A `gantt` opens, but as groups of tasks with no time axis, so prefer the flowchart above. Sequence diagrams, pie charts, timelines, journeys, git graphs, kanban boards and quadrant charts do not open from a link. Draw a sequence (who calls whom, in what order) as a `flowchart TD` with one box per step, in order: who acts on the first line, what they do on the second, and that actor's role, so each actor keeps one color. Keep it to 8 steps or fewer, and leave the lines without words: `s1[Browser<br/>Opens the sign-in page]:::web-app --> s2[App server<br/>Sends it to Google]:::server`.
 
 **Give every part of a system a role.** A role sets the box's shape, color and icon. Put it after the box: `api[Orders API]:::api`.
 
