@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.63.0] - 2026-12-18
+
+### Highlights
+
 - **Course answers are kept through a reload.** A card you drop on a course stop, even while you are offline, is still
   there after a reload, and an answer you change later is never put back to an earlier one.
 - **Undo takes a line's label size and position back off.** When an agent gives a label size or position to a line that
@@ -28,6 +32,23 @@ shipped early. The next release is 2.0.0, which is above both lines.
   "Request to join" a team with a long name ends in "…" with the full name on hover.
 - **Pages start lighter.** The single sign-on form, the Connect your agent sheet and a few account screens now load
   when you first open them, so every page downloads about 24 KB less before it starts.
+
+### Changed
+
+- **bundle:** Admin › Messages' audience and sent-list helpers live in their own module, off the eager bundle ([cfc326ff](https://github.com/Slatebox/slatebox/commit/cfc326ffe56a75a085fdc0d3cd87568796179ac2))
+- **client:** make eager-bundle headroom by loading the SSO form, account parts, agent sheet and helper rules on use ([bb920bd2](https://github.com/Slatebox/slatebox/commit/bb920bd27d274752d93f580fb7ab9958b3351d1d))
+
+### Fixed
+
+- **slatebox:** install the signed 2.62.0 image ([19583c5e](https://github.com/Slatebox/slatebox/commit/19583c5ec6ad66869116db6b6b3ede7ed8f8f261))
+- **learn:** a course drop made while disconnected survives a reload ([513fd203](https://github.com/Slatebox/slatebox/commit/513fd2033e1dccf3861fbd36d1bb4b5f205c7c1f))
+- **learn:** a saved course answer is drawn after a reload, every time ([0f16d25e](https://github.com/Slatebox/slatebox/commit/0f16d25e059722a868265cd906d42999feaaa845))
+- **learn:** a kept course move is never settled over the learner's later answer ([f839cc17](https://github.com/Slatebox/slatebox/commit/f839cc1743f25d1d1c917d0e5983908df14beb6a))
+- **specs:** a disposable account counts as deleted only when it is gone ([5ffcdd85](https://github.com/Slatebox/slatebox/commit/5ffcdd851e3fdf3986f178fce20f304df9c68316))
+- **specs:** comment-drawer deletes its owner after a passing run only, so a failure keeps its evidence ([51b8f152](https://github.com/Slatebox/slatebox/commit/51b8f1529dfa6d2a26283602e1ff161e786b8b14))
+- **arch-bar:** one balanced row on a tablet (768 px wrapped onto two lines) ([49f31010](https://github.com/Slatebox/slatebox/commit/49f31010f3abe821bf27ab6a9cb50a1a8f0697b9))
+- **undo:** undo_my_edit takes a label size or position off a line that had none ([e18ae04b](https://github.com/Slatebox/slatebox/commit/e18ae04b09ea9821927f2cf1eda8e4e99c21a787))
+- **arch-bar:** Request to join a long-named team keeps the bar one balanced row ([f1f83e90](https://github.com/Slatebox/slatebox/commit/f1f83e9001f8e6b95cf9d3ec6dad87f3e06ed82b))
 
 ## [2.62.0] - 2026-12-18
 
@@ -4685,7 +4706,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.62.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.63.0...HEAD
+[2.63.0]: https://github.com/Slatebox/slatebox/compare/v2.62.0...v2.63.0
 [2.62.0]: https://github.com/Slatebox/slatebox/compare/v2.61.0...v2.62.0
 [2.61.0]: https://github.com/Slatebox/slatebox/compare/v2.60.0...v2.61.0
 [2.60.0]: https://github.com/Slatebox/slatebox/compare/v2.59.3...v2.60.0
