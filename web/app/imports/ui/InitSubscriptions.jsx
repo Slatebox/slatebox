@@ -9,13 +9,13 @@ import { TEAM_PEOPLE } from '../api/common/team-people.mjs'
 export default function InitSubscriptions({ children }) {
   const orgId = useTracker(() => Meteor.user()?.orgId, [])
   const userId = useTracker(() => Meteor.userId(), [])
-  // the account's team field comes with users.me: read only while this page's subscription is ready
+  // the account's team field comes with users.me: no team counts only while this page's subscription is ready
   const meReady = useTracker(() => Meteor.subscribe(CONSTANTS.publications.users.me).ready(), [])
   const seen = React.useRef({ userId: null, orgId: undefined })
 
   // The current team changed (a switch here or in another tab, a team left or lost): reload, so the
   // page shows only the new team (common/team-reload.js). Not while signing out, nor for a first team,
-  // nor while users.me is not ready (its fields are away for a moment while subscriptions change hands).
+  // nor for a team missing while users.me is not ready (its fields are away for a moment while subscriptions change hands).
   React.useEffect(() => {
     const user = Meteor.user()
     const step = teamWatch(seen.current, { userId, orgId, userLoaded: user !== null && user !== undefined, meReady, loggingOut: Meteor.loggingOut() })

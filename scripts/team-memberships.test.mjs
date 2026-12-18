@@ -619,7 +619,7 @@ const replay = (steps) => {
   return { seen, reloads }
 }
 
-test('a first team arriving while users.me changes hands never reloads the page: the team is read once users.me is ready', () => {
+test('a first team arriving while users.me changes hands never reloads the page: no team counts only once users.me is ready', () => {
   assert.deepEqual(replay(SWAP), { seen: { userId: 'u', orgId: 'S' }, reloads: [] })
   // the old reading (the field whenever the account was loaded) reloaded on that blink
   assert.deepEqual(replay(SWAP.map((step) => ({ ...step, meReady: true }))).reloads, [2])
@@ -635,5 +635,12 @@ test('with users.me ready, a team that changes or goes still reloads the page (u
   assert.deepEqual(look({ orgId: null, loggingOut: true }), { seen: at, reload: false }, 'signing out')
   assert.deepEqual(look({ userId: null, orgId: null }), { seen: at, reload: false }, 'signed out')
   assert.deepEqual(look({ orgId: 'B', userLoaded: false }), { seen: at, reload: false }, 'the account not loaded yet')
-  assert.deepEqual(look({ orgId: null, meReady: false }), { seen: at, reload: false }, 'users.me not ready: not read at all')
+  assert.deepEqual(look({ orgId: null, meReady: false }), { seen: at, reload: false }, 'users.me not ready: no team is not read')
+})
+
+test('a team changed or lost before users.me is ready still reloads the page: the old team never stays on screen', () => {
+  // removed from A while this page waits for users.me, with another team to go to: at once, ready or not
+  assert.deepEqual(replay([{ orgId: 'A', meReady: false }, { orgId: 'B', meReady: false }]).reloads, [1])
+  // lost, with no other team: as soon as users.me is ready
+  assert.deepEqual(replay([{ orgId: 'A', meReady: false }, { orgId: undefined, meReady: false }, { orgId: undefined, meReady: true }]).reloads, [2])
 })
