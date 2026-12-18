@@ -6,7 +6,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import { keyframes } from '@mui/material/styles'
 import { TILES, AMBER } from './EmptyState'
-import { SPACE } from '../common/AccountLayout'
+import { SPACE } from '../common/account-space.mjs'
 
 // Each tile fades in amber in turn, holds, and the loop starts again.
 const settle = keyframes`0%, 8% { fill-opacity: 0 } 22%, 78% { fill-opacity: 1 } 92%, 100% { fill-opacity: 0 }`

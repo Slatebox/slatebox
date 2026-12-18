@@ -235,7 +235,7 @@ test('/new\'s question stays the largest paint: laid out as the page\'s heading,
   assert.match(css, /#sb-new h1\{margin:0;font-family:sb-new-title,Manrope,system-ui,sans-serif;font-weight:800;letter-spacing:-\.035em;line-height:1\.05\}/)
   // the same width as the heading: the page's side margins (space.group, block, page = 16, 24, 48) and its column
   assert.match(page, /px: \{ xs: space\.group, sm: space\.block, md: space\.page \}, py: \{ xs: space\.block, md: space\.page \}/)
-  assert.match(read('imports/ui/common/AccountLayout.jsx'), /group: 2,[\s\S]*block: 3,[\s\S]*page: 6,/)
+  assert.match(read('imports/ui/common/account-space.mjs'), /group: 2,[\s\S]*block: 3,[\s\S]*page: 6,/)
   assert.deepEqual(NEW_SHELL_LAYOUT.side, [16, 24, 48])
   assert.match(page, /const column = \{ maxWidth: (\d+), mx: 'auto' \}/)
   assert.equal(NEW_SHELL_LAYOUT.column, Number(/const column = \{ maxWidth: (\d+), mx: 'auto' \}/.exec(page)[1]))

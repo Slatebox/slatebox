@@ -45,22 +45,9 @@ export function teamSettingsSections({ inTeam, admin, owner, billing }) {
   return SECTIONS.filter((s) => show[s.id])
 }
 
-// The brand kit lives in Team settings > Branding (owner, 2026-12-07: "we can just put the brand kit
-// here, no need for its own sidebar link").
-export const BRANDING_SECTION_PATH = '/team/settings?section=branding'
-
-/**
- * Where the old brand kit page (/team/branding) sends a link to it: Team settings > Branding, with
- * the link's own query parameters (any `section` it carried gives way) and its #anchor kept.
- *   brandingRedirectPath('?from=chat', '#colors') → '/team/settings?section=branding&from=chat#colors'
- */
-export function brandingRedirectPath(search = '', hash = '') {
-  const params = new URLSearchParams(search || '')
-  params.delete('section')
-  const rest = params.toString()
-  const anchor = hash && hash !== '#' ? (hash.startsWith('#') ? hash : `#${hash}`) : ''
-  return `${BRANDING_SECTION_PATH}${rest ? `&${rest}` : ''}${anchor}`
-}
+// The brand kit's place (Team settings > Branding) and where /team/branding sends a link: branding-path.mjs, which the
+// app's routes read in the first load without the rest of this model (perf/eager-headroom-1218).
+export { BRANDING_SECTION_PATH, brandingRedirectPath } from './branding-path.mjs'
 
 /** The section to open: the one asked for when this person sees it, else the first. */
 export function pickSection(sections, asked) {

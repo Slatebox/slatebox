@@ -17,7 +17,7 @@ import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { rememberLoginReturn } from '../../../api/common/login-return.mjs'
 import { rememberSignedIn } from '../../common/accountCopy.mjs'
 import { registrationDetails } from '../../jotai/atoms'
-import { SsoSignIn } from '../../sso/sso'
+import { SsoSignIn } from '../../sso/sso-sign-in'
 
 export default function InstallAccount({ returnTo }) {
   const setRegistration = useSetAtom(registrationDetails)

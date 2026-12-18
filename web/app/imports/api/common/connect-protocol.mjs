@@ -9,7 +9,6 @@
 // (enterprise/server/connect-hub), and tested without Meteor (scripts/connect-*.test.mjs).
 //
 // Phase 1 ships dark: every flag is off unless a setting says otherwise, on Cloud and on the install.
-import { editionOf } from './edition.mjs'
 
 export const CONNECT_NAME = 'Slatebox Cloud Connect'
 // The device sign-in's scope (client 'slatebox-server', purpose 'connect'; server/oauth/device.mjs).
@@ -247,8 +246,8 @@ export const hubOrgAllowed = (settings, orgId) => {
 export const hubServiceOn = (settings, service, orgId) => hubOrgAllowed(settings, orgId) && connectHubFlags(settings).services[service] === true
 export const hubVendorOn = (settings, vendor, orgId) => hubServiceOn(settings, 'broker', orgId) && connectHubFlags(settings).vendors[vendor] === true
 
-/** The install's flag (settings.public.selfhost.cloudConnect): shows the admin page and the Path 1 card. Never on Cloud. */
-export const installConnectOn = (settings) => editionOf(settings) !== 'cloud' && settings?.public?.selfhost?.cloudConnect === true
+// The install's flag: connect-on.mjs (the app's routes read it in the first load, without the rest of the protocol).
+export { installConnectOn } from './connect-on.mjs'
 
 // Pairing states (install side, one connectState row) and install states (Cloud side).
 export const PAIRING_STATES = Object.freeze(['unpaired', 'signing_in', 'paired', 'revoked', 'failed', 'needs_sign_in'])

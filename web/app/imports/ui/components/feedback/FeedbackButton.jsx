@@ -10,7 +10,7 @@ import Tooltip from '@mui/material/Tooltip'
 import RateReviewOutlinedIcon from '@mui/icons-material/RateReviewOutlined'
 import { feedbackOpenAtom } from '../../jotai/atoms'
 import { FEEDBACK_SIGNED_OUT } from '../../common/supportLinks.mjs'
-import { FEEDBACK_WORDS } from '../../../api/common/feedback.mjs'
+import { FEEDBACK_WORDS } from '../../../api/common/feedback-words.mjs'
 
 export default function FeedbackButton({ size = 'medium' }) {
   const signedIn = useTracker(() => Boolean(Meteor.userId()), [])

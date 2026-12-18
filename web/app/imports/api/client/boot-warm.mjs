@@ -14,6 +14,9 @@
 // 2026-12-15: React Router's whole production build left the first load for a copy of what the app imports.
 // 2026-12-17: the start page's jobs and plans (first-slate.mjs), the LMS launch pages (lti.jsx), the confirm dialog and the
 // video guides (with the MUI parts only they used: Checkbox, Chip, FormControlLabel) left the first load.
+// 2026-12-18 (perf/eager-headroom-1218): the sign-in page's single sign-on form (with the text field and its inputs) and
+// the account pages' parts (with the tabs) left the first load, and with them their entries here; the routes read Cloud
+// Connect's flag from connect-on.mjs, without the protocol.
 // eslint-disable-next-line import/prefer-default-export
 export const BOOT_WARM = Object.freeze([
   '/node_modules/react-dom/client.js',
@@ -69,23 +72,12 @@ export const BOOT_WARM = Object.freeze([
   '/node_modules/@mui/material/Popover/Popover.js',
   '/node_modules/@mui/material/MenuItem/MenuItem.js',
   '/imports/ui/jotai/atoms.js',
-  '/node_modules/@mui/material/InputBase/InputBase.js',
-  '/node_modules/@mui/material/TextareaAutosize/TextareaAutosize.js',
-  '/node_modules/@mui/material/OutlinedInput/OutlinedInput.js',
-  '/node_modules/@mui/material/FormLabel/FormLabel.js',
-  '/node_modules/@mui/material/Select/SelectInput.js',
-  '/node_modules/@mui/material/NativeSelect/NativeSelectInput.js',
   '/imports/ui/components/MessageListener.jsx',
   '/imports/api/common/models.js',
   '/imports/api/client/signOut.js',
   '/imports/ui/social/SocialSignIn.jsx',
   '/imports/ui/components/teams/TeamSwitcher.jsx',
-  '/imports/api/common/connect-protocol.mjs',
   '/imports/ui/components/MessagesMenu.jsx',
   '/imports/ui/pages/GetStarted.jsx',
-  '/imports/ui/common/AccountLayout.jsx',
-  '/node_modules/@mui/material/Tabs/index.js',
-  '/node_modules/@mui/material/Tabs/Tabs.js',
-  '/node_modules/@mui/material/internal/svg-icons/KeyboardArrowLeft.js',
   '/imports/api/common/first-slate-route.mjs',
 ])
