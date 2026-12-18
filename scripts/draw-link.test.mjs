@@ -174,3 +174,60 @@ test('the page sends nothing until the diagram is kept, and the server takes onl
   assert.match(method, /slateOfDraw\(draw\)/)
   assert.equal(method.match(/DDPRateLimiter\.addRule/g).length, 3)
 })
+
+const box = (slate, words) => { const o = note(slate, words); return { x: +o.xPos, y: +o.yPos, width: +o.width, height: +o.height } }
+
+test('a system is laid out close together in layers, its groups around their own parts', () => {
+  const shop = draws(`flowchart LR
+  shopper[Shoppers]:::actor --> web[Storefront]:::web-app
+  subgraph backend[Backend]
+    api[Orders API]:::api
+    queue[Order queue]:::queue
+    worker[Invoice worker]:::worker
+    cache[(Cache<br/>Redis)]:::cache
+  end
+  web --> api
+  api --> cache
+  api -->|order placed| queue --> worker
+  api -->|charge| pay[Stripe]:::external
+  api --> db[(Postgres)]:::database
+  worker --> db
+  web -.-> logs[Datadog]:::observability
+  api -.-> logs
+  worker -.-> logs`)
+  const at = ['Shoppers', 'Storefront', 'Orders API', 'Order queue', 'Invoice worker'].map((name) => box(shop, name))
+  for (let i = 1; i < at.length; i += 1) assert.ok(at[i].x > at[i - 1].x + at[i - 1].width, 'each step starts right of the one before it')
+  const all = shop.nodes.map((n) => n.options).filter((o) => o.id !== 'vendor-icon-credits')
+  const width = Math.max(...all.map((o) => +o.xPos + +o.width)) - Math.min(...all.map((o) => +o.xPos))
+  assert.ok(width < 2600, `${width} wide: the importer's own layout spreads this past 2,600`)
+  const frame = box(shop, 'Backend')
+  const inside = (b) => b.x >= frame.x && b.y >= frame.y && b.x + b.width <= frame.x + frame.width && b.y + b.height <= frame.y + frame.height
+  for (const name of ['Orders API', 'Order queue', 'Invoice worker', 'Cache']) assert.ok(inside(box(shop, name)), `${name} is in its group`)
+  for (const name of ['Shoppers', 'Storefront', 'Stripe', 'Postgres', 'Datadog']) assert.ok(!inside(box(shop, name)), `${name} is not`)
+})
+
+test('an icon sits under the lid of a drum or a window, and no shape rules a line through the words', () => {
+  const slate = draws('flowchart LR\n  a[(Orders)]:::database --> b[App server]:::server\n  b --> c[Card payments]:::billing\n  c --> d[Dashboard]:::web-app')
+  const db = note(slate, 'Orders')
+  const icon = slate.nodes.find((n) => n.options.id === `${db.id}-icon`).options
+  assert.ok(+icon.yPos > +db.yPos + 0.25 * +db.height, 'below the lid')
+  for (const words of ['App server', 'Card payments']) assert.equal(note(slate, words).vectorPath, 'roundedrectangle', words)
+})
+
+test('a table is a blue card with its name in bold, not a plain box', () => {
+  const book = note(draws('erDiagram\n  BOOK {\n    int id PK\n  }\n  BOOK ||--o{ COPY : has'), 'BOOK')
+  assert.equal(book.backgroundColor, '#eef4fe')
+  assert.equal(book.textLines[0].weight, 'bold')
+})
+
+test('a line back and a line on never share a stretch: the one back goes round a side', async () => {
+  const { arrange } = await import('../web/app/imports/api/common/draw-link/arrange.mjs')
+  const at = (name) => ({ name, text: name, width: 160, height: 80, style: {} })
+  const go = (from, to, label) => ({ from, to, style: label ? { label } : {} })
+  const drawing = { direction: 'TB', frames: [], notes: ['a', 'b', 'c', 'd', 'e'].map(at), lines: [go('a', 'b'), go('b', 'c', 'yes'), go('c', 'd', 'yes'), go('d', 'e'), go('b', 'e', 'no'), go('d', 'a', 'no, again')] }
+  const placed = arrange(drawing)
+  assert.deepEqual([...placed.sides], [[5, ['right', 'left']]])
+  // what it cannot lay out well is left to the importer's own layout
+  assert.equal(arrange({ ...drawing, direction: 'RL' }), null)
+  assert.equal(arrange({ ...drawing, notes: Array.from({ length: 41 }, (_, i) => at(`n${i}`)), lines: [] }), null)
+})

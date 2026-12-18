@@ -8,6 +8,7 @@ import { diagramPlans, OPERATIONS_PER_PLAN } from '../mermaid/plan.mjs'
 import { sha1Hex } from '../mermaid/canonical.mjs'
 import { DrawLinkError } from './read.mjs'
 import { readDiagram } from './diagram.mjs'
+import { arrange, FRAME_TITLE } from './arrange.mjs'
 import { dressModel, iconsOf } from './look.mjs'
 
 const ORIGIN = { x: 5000, y: 5000 }
@@ -18,12 +19,14 @@ export function slateOfDraw(draw) {
   const { model: dressed, parts } = dressModel(model)
   let slate
   try {
-    const drawn = diagramPlans(dressed, { origin: ORIGIN })
+    const drawn = diagramPlans(dressed, { origin: ORIGIN, ...(parts.length && { arrange }) })
     const apply = (at, plan) => applyPlanToJSON(at, plan, { requireMatches: true }).slate
     slate = drawn.plans.reduce(apply, { options: { name, description: '', ...(drawn.mindMap && { mindMapMode: true }) }, nodes: [] })
     // a note's id is made from its name, frames first then notes (mermaid/plan.mjs `created`)
     const ids = new Map((dressed.nodes ?? []).map((node, k) => [node.id, drawn.created[drawn.frames + k]]))
+    const frames = parts.length && drawn.frames ? [{ kind: 'update_nodes', target: { ids: drawn.created.slice(0, drawn.frames) }, changes: { fontSize: FRAME_TITLE, shape: 'roundedrectangle' } }] : []
     const icons = parts.length ? iconsOf(parts, slate.nodes, (part) => ids.get(part)) : []
+    icons.unshift(...frames)
     for (let at = 0; at < icons.length; at += OPERATIONS_PER_PLAN) slate = apply(slate, { message: 'Icons', operations: icons.slice(at, at + OPERATIONS_PER_PLAN) })
   } catch (error) {
     if (error instanceof DrawLinkError) throw error

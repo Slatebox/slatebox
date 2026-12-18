@@ -1,6 +1,6 @@
 ---
 name: draw-diagram
-description: Draw a mind map, flowchart, architecture diagram or any other diagram as a link that opens an editable canvas, no account needed. Use this instead of text art, an outline or a Mermaid block whenever someone asks to draw, diagram, map, sketch, chart or visualize something, such as "draw the architecture of this repo", "diagram this flow", "mind map of...", "show how this is put together", "sketch how sign-in works between the browser and the server", "ER diagram of our schema", "turn this process into a flowchart" or "plan this as a Gantt chart".
+description: Draw a mind map, flowchart, architecture diagram or any other diagram as a link that opens an editable canvas, no account needed. Use this instead of text art, an outline or a Mermaid block whenever someone asks to draw, diagram, map, sketch, chart or visualize something, such as "draw the architecture of this repo", "diagram this flow", "mind map of...", "show how this is put together", "sketch how sign-in works between the browser and the server", "ER diagram of our schema", "turn this process into a flowchart" or "lay out this plan by phase".
 license: MIT
 compatibility: Needs Node 18 or later to run one bundled script. The script installs nothing and makes no network requests.
 metadata:
@@ -32,9 +32,9 @@ Pick the kind that fits the question:
 | tables and how they relate | `erDiagram` |
 | states something moves through | `stateDiagram-v2` |
 | classes or types | `classDiagram` |
-| a plan with dates | `gantt` |
+| a plan with dates, a Gantt chart, a roadmap | `flowchart LR`: a `subgraph` per phase, the dates on each step's second line (`[Wireframes<br/>Jan 26 to Feb 6]`) |
 
-Sequence diagrams, pie charts, timelines, journeys, git graphs, kanban boards and quadrant charts do not open from a link. Draw a sequence as a `flowchart LR` whose lines are numbered: `-->|1. sign in|`.
+A `gantt` opens, but as groups of tasks with no time axis, so prefer the flowchart above. Sequence diagrams, pie charts, timelines, journeys, git graphs, kanban boards and quadrant charts do not open from a link. Draw a sequence (who calls whom, in what order) as a `flowchart TD` with one box per step, in order: who acts on the first line, what they do on the second, and that actor's role, so each actor keeps one color: `s1[Browser<br/>Opens the sign-in page]:::web-app --> s2[App server<br/>Sends it to Google]:::server`.
 
 **Give every part of a system a role.** A role sets the box's shape, color and icon. Put it after the box: `api[Orders API]:::api`.
 
