@@ -6,7 +6,7 @@
 // plan that puts back the "before" of each of those that still holds the "after"; a part someone else
 // has changed since is left as it is and listed in `left`. It is saved as any canvas plan is (the save
 // core, a receipt, drawn live on every open canvas), so a person watching sees it happen.
-import { NODE_KEYS, NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, SLATE_KEYS, backgroundOf, readConnector } from 'slateboxjs/operations'
+import { NODE_KEYS, NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, CONNECTOR_UNSET_KEYS, SLATE_KEYS, backgroundOf, readConnector } from 'slateboxjs/operations'
 import { readWritableNote, writableValue } from './note-write.mjs'
 
 const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
@@ -151,8 +151,12 @@ export function stepPlan(record, current, direction) {
       for (const key of CONNECTOR_STYLE_KEYS) {
         if (same(from[key], to[key])) continue
         if (!same(now[key], from[key])) { if (!same(now[key], to[key])) changedSince('connection', id, key); continue }
-        if (to[key] === null || to[key] === undefined) left.push({ kind: 'connection', id, key, reason: 'had no value of its own to put back' })
-        else changes[key] = to[key]
+        // A label position or size the line did not have before is taken off again (the canvas then draws its
+        // default); any other key a plan cannot take away is said, and left as it is.
+        if (to[key] === null || to[key] === undefined) {
+          if (CONNECTOR_UNSET_KEYS.includes(key)) changes[key] = null
+          else left.push({ kind: 'connection', id, key, reason: 'had no value of its own to put back' })
+        } else changes[key] = to[key]
       }
       if (Object.keys(changes).length) lineUpdates.push({ kind: 'update_connections', connectionIds: [id], changes })
     }
