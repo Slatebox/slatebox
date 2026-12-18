@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **Connecting Slatebox to Claude works for someone new.** When you add Slatebox from Claude's connector directory
+  and you are not signed in, the page now says you are connecting Slatebox to Claude and offers Google and GitHub right
+  there. If you make an account on the way, you come back to finish connecting, even when the confirmation email could
+  not be sent.
+- **The phone save card stays out of your way.** It steps aside only when the note you are working on is near it, and
+  a swipe that puts it away no longer presses the button under your finger.
+- **Admins can send an important message.** Admin › Messages sends a short message to everyone, one team or one
+  person. You see a preview and who gets it before it goes, it opens once for each person, and the sent list counts who
+  has read it.
+
 ## [2.61.0] - 2026-12-17
 
 ### Highlights
