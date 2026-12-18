@@ -29,7 +29,8 @@ export const cardSurface = {
   textWrap: 'pretty',
 }
 
-function Close({ label, onClose, line, closeProps }) {
+/** The close X, centered on a title line `line` px tall, its glyph as far from the edge as the words: for a card or a dialog's title row. */
+export function CardClose({ label, onClose, line, closeProps }) {
   return (
     <IconButton size="small" aria-label={label} onClick={onClose} data-sb-card-close="" {...closeProps}
       sx={{ flexShrink: 0, width: CARD.close, height: CARD.close, p: `${CLOSE_HANG}px`, mt: `${closeTopMargin(line)}px`, mb: `${closeTopMargin(line)}px`, mr: `${-CLOSE_HANG}px`,
@@ -74,7 +75,7 @@ const BalancedCard = forwardRef(function BalancedCard({
           {actions}
           {children}
         </Box>
-        {onClose && <Close label={closeLabel} onClose={onClose} line={CARD.barLine} closeProps={closeProps} />}
+        {onClose && <CardClose label={closeLabel} onClose={onClose} line={CARD.barLine} closeProps={closeProps} />}
       </Box>
     )
   }
@@ -85,7 +86,7 @@ const BalancedCard = forwardRef(function BalancedCard({
       {(title || onClose) && (
         <Box data-sb-card-head="" sx={{ display: 'flex', alignItems: 'flex-start', gap: `${CARD.gap}px` }}>
           <Box data-sb-card-title="" sx={{ flex: '1 1 auto', minWidth: 0, fontSize: titleSize, fontWeight: 650, lineHeight: `${line}px` }}>{title}</Box>
-          {onClose && <Close label={closeLabel} onClose={onClose} line={line} closeProps={closeProps} />}
+          {onClose && <CardClose label={closeLabel} onClose={onClose} line={line} closeProps={closeProps} />}
         </Box>
       )}
       {children && (

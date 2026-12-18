@@ -5,10 +5,13 @@ same on Slatebox Cloud (app.slatebox.com) and on every self-hosted install.
 
 ## Where people find it
 
-- **The Feedback button** in the header of every page and on the canvas toolbar: one click. Someone
-  not signed in (a sign-in page, a viewer of a shared slate) gets the contact form on slatebox.com.
+- **The Feedback button** in the header of every page and on the canvas toolbar: one click,
+  signed in or not (a viewer of a public slate, a sign-in page). Someone not signed in becomes a guest
+  when they press Send, not before, so a guest's limits (below) and the limit on new guests from one
+  address apply. On a server that takes no guests (single sign-on only, or by invitation) the dialog
+  says so and links the contact form on slatebox.com.
 - **Help and support › Send feedback**, in the navigation of every page. It is first after the
-  support chat (when that is loaded). Anyone signed in can use it, guests too.
+  support chat (when that is loaded). Everyone can use it, signed in or not.
 - **Ask Slatebox** (and a workshop's chat), in plain words. Only clear openers are feedback:
   - `send feedback: …`, `feedback for Slatebox: …`, `feature request: …`, `bug report: …`
   - `report a bug …`, `report a problem …`

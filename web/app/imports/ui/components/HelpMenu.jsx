@@ -2,13 +2,12 @@
 // community, a bug report filled in with the app version and browser, the contact form, and last a quiet link to the
 // source on GitHub. When the support chat is
 // loaded on this deployment, it is offered first. What's new (common/whatsNew.mjs) opens slatebox.com/changelog at this
-// release line, with a dot on it and on the row until it has been opened on this line. Send feedback (signed in,
-// guests too) opens the feedback dialog (components/feedback/FeedbackDialog.jsx), first after the support chat.
+// release line, with a dot on it and on the row until it has been opened on this line. Send feedback
+// (everyone, signed in or not) opens the feedback dialog (components/feedback/FeedbackDialog.jsx), first after the support chat.
 // Install app (api/common/install-app.mjs) is listed only where the browser can install Slatebox right now, and is
 // the only place the app mentions installing: Slatebox never offers it by itself.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
 import Tooltip from '@mui/material/Tooltip'
 import ListItemButton from '@mui/material/ListItemButton'
@@ -54,9 +53,8 @@ export default function HelpMenu({ collapsed = false, onDone }) {
   const openWhatsNew = () => { markSeen(storage(), release.version); setUnread(false); done() }
   const links = anchor ? helpLinks({ commit: Meteor.gitCommitHash, userAgent: navigator.userAgent, host: window.location.hostname }) : []
   const openFeedback = useSetAtom(feedbackOpenAtom)
-  // Read reactively: the item appears as soon as someone signs in (guests too).
-  const signedIn = useTracker(() => Boolean(Meteor.userId()), [])
-  const feedback = signedIn ? feedbackItem({ host: typeof window === 'undefined' ? '' : window.location.hostname }) : null
+  // For everyone: on a phone a public slate's header has no room for the Feedback button, so this is a visitor's way to it.
+  const feedback = feedbackItem({ host: typeof window === 'undefined' ? '' : window.location.hostname })
   // The browser's install offer, held by offlineDevice.js; the item goes once it is used or the app is installed.
   const [offered, setOffered] = useState(false)
   useEffect(() => onInstallOffer(event => setOffered(Boolean(event))), [])
@@ -82,10 +80,10 @@ export default function HelpMenu({ collapsed = false, onDone }) {
         <ListItemIcon><ChatBubbleOutlineIcon fontSize="small" /></ListItemIcon>
         <ListItemText primary="Chat with us" secondary="Talk to a person now" />
       </MenuItem>}
-      {feedback && <MenuItem onClick={() => { done(); openFeedback({ via: 'app' }) }} data-help={feedback.id}>
+      <MenuItem onClick={() => { done(); openFeedback({ via: 'app' }) }} data-help={feedback.id}>
         <ListItemIcon><RateReviewOutlinedIcon fontSize="small" /></ListItemIcon>
         <ListItemText primary={feedback.label} secondary={feedback.detail} />
-      </MenuItem>}
+      </MenuItem>
       <MenuItem component="a" href={whatsNewUrl(release.version)} target="_blank" rel="noopener noreferrer" onClick={openWhatsNew}
         data-help="whats-new" data-unread={unread ? 'true' : 'false'} aria-label={unread ? "What's new, unread" : undefined}>
         <ListItemIcon><NewReleasesOutlinedIcon fontSize="small" /></ListItemIcon>

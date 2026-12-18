@@ -57,6 +57,17 @@ export const SHOT_RETENTION_MS = SHOT_RETENTION_MONTHS * 30.4375 * DAY
 // The words the dialog and the admin page use: feedback-words.mjs, so the header's button reads its title without the
 // rules below in the first load (perf/eager-headroom-1218).
 export { FEEDBACK_WORDS } from './feedback-words.mjs'
+// Only for someone not signed in on a server that takes no guests (single sign-on only, or by invitation).
+export const FEEDBACK_NO_GUESTS = Object.freeze({
+  text: 'This Slatebox takes feedback from people with an account. Sign in to send yours here, or write to the Slatebox team with the form on slatebox.com.',
+  form: 'Open the contact form',
+})
+
+/**
+ * Whether someone not signed in may send feedback here. They send it as a guest (users.createAnonymous, then
+ * feedback.send), so it is open exactly where guests are: not under "SSO only", nor on an invite-only server.
+ */
+export const guestsMaySend = ({ ssoOnly = false, signup = 'open' } = {}) => !ssoOnly && signup !== 'invite'
 
 // ------------------------------------------------------------------ text rules
 
