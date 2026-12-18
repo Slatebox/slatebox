@@ -11,8 +11,9 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   DIALOG_FRESH_MS, PRIORITY_DIALOG, TEXT_MAX, TITLE_MAX,
-  audienceLabel, audienceOf, nextPriorityMessage, opensDialog, peopleCount, priorityDialog, priorityMessageOf, priorityQuery, sentRow,
+  nextPriorityMessage, opensDialog, priorityDialog, priorityMessageOf, priorityQuery,
 } from '../web/app/imports/api/common/priority-messages.mjs'
+import { audienceLabel, audienceOf, peopleCount, sentRow } from '../web/app/imports/api/common/priority-messages-admin.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const NOW = Date.UTC(2026, 11, 17, 12)
@@ -156,4 +157,9 @@ test('Admin › Messages: a lazy admin page, its preview the members\' own card,
   // nothing is sent until the confirm step's Send (confirm: true)
   assert.equal((view.match(/confirm: true/g) || []).length, 1)
   assert.match(view, /const send = async \(\) => \{[\s\S]*?call\(METHODS\.send, \{ \.\.\.input, confirm: true \}\)/)
+})
+
+test('the admin helpers stay out of priority-messages.mjs, which every page loads (MessageListener: the eager bundle)', async () => {
+  const everyPage = await import('../web/app/imports/api/common/priority-messages.mjs')
+  for (const name of ['AUDIENCES', 'AUDIENCE_ID_MAX', 'audienceOf', 'audienceLabel', 'peopleCount', 'sentRow']) assert.equal(everyPage[name], undefined, name)
 })

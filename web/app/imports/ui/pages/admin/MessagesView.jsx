@@ -15,9 +15,8 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountSection, FinePrint } from '../../common/AccountLayout'
 import { CARD_SX, PriorityMessageCard } from '../../components/PriorityMessageDialog.jsx'
-import {
-  TEXT_MAX, TITLE_MAX, audienceOf, peopleCount, priorityMessageOf,
-} from '../../../api/common/priority-messages.mjs'
+import { TEXT_MAX, TITLE_MAX, priorityMessageOf } from '../../../api/common/priority-messages.mjs'
+import { audienceOf, peopleCount } from '../../../api/common/priority-messages-admin.mjs'
 
 export const METHODS = Object.freeze({ send: 'messages.priority.send', sent: 'messages.priority.sent' })
 
