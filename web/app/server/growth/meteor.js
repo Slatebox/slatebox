@@ -11,7 +11,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
 import { activatedRead, createActivation, createAgentSlates, ensureAgentSlateIndexes } from './adoption-core.mjs'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
-import { SAVE_CARD_STEPS, readSaveCardKind, saveCardMethodDone, VIEWER_ANONYMOUS_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, joinerStepKind, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
+import { SAVE_CARD_STEPS, readSaveCardKind, saveCardMethodDone, VIEWER_ANONYMOUS_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, joinerStepKind, DRAW_STEPS, LIBRARY_STEPS, LIVE_ENTRY_STEPS, PAY_CLOSE_STAGES, libraryStepKind, PAY_PLANS, STARTER_STEPS, cleanLabel, liveEntryKind, growthOn, paySurface, probeFromHeaders, teammateReasonKind } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -312,6 +312,16 @@ Meteor.methods({
     if (this.userId) return growth.step({ userId: this.userId, step, kind })
     return growth.anonymousStep({ step, kind, source: cleanLabel(input.source), campaign: cleanLabel(input.campaign ?? ''), probe: input.probe === true, headers: this.connection?.httpHeaders || {} })
   },
+  // A diagram link opened ({ step: 'open' }), and Edit or Share pressed on it ('edit', 'share'): growth.mjs DRAW_STEPS. The
+  // step and where the browser first came from, never anything of the diagram. An account's once per step; a visitor with
+  // no account by the day.
+  async [CONSTANTS.methods.growth.drawLink](input) {
+    if (!on() || !input || typeof input !== 'object') return false
+    const step = { open: 'draw-open', edit: 'draw-edit', share: 'draw-share' }[input.step]
+    if (!DRAW_STEPS.includes(step)) return false
+    if (this.userId) return growth.step({ userId: this.userId, step })
+    return growth.anonymousStep({ step, source: cleanLabel(input.source), campaign: cleanLabel(input.campaign ?? ''), probe: input.probe === true, headers: this.connection?.httpHeaders || {} })
+  },
   // The viewer card on someone else's slate (viewer-copy.mjs, growth.mjs VIEWER_STEPS): { step, kind }. shown, clicked and
   // dismissed by a guest or a visitor with no account (by the day, under the source their browser remembers); copy (a copy
   // made: the guest account the copy made) and signup (a saved account, after a copy or a Start) by an account only. An
@@ -433,6 +443,9 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.saveCard
 // a library item opened and a copy made: a few a minute per connection, and per address so many connections do not multiply it
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.library, clientAddress: () => true }, 60, 60000)
+// a diagram link opened, and Edit or Share pressed: the same few a minute
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.drawLink, connectionId: () => true }, 10, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.drawLink, clientAddress: () => true }, 60, 60000)
 // the viewer card shown, pressed, put away, a copy, a sign-up: a few a minute per connection and per address
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.viewer, connectionId: () => true }, 10, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.viewer, clientAddress: () => true }, 60, 60000)

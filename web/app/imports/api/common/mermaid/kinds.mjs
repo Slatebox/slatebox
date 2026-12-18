@@ -510,7 +510,7 @@ function parseC4(lines, head) {
         const frame = d.frame({ id, title: [words(label || id), type && `[${words(type)}]`].filter(Boolean).join('\n'), nodes: [], line: at })
         place(id)
         stack.push(frame)
-      } else if (C4_ELEMENTS[base]) {
+      } else if (Object.hasOwn(C4_ELEMENTS, base)) {
         const [role, withTech] = C4_ELEMENTS[base]
         const [id, label, third, fourth] = args
         if (!id) throw invalid(`${macro} needs a name.`, at)

@@ -33,8 +33,9 @@ const OTHER_KINDS = [
  */
 export function extractMermaid(text) {
   const source = `${text ?? ''}`.replace(/^﻿/, '').replace(/\r\n?/g, '\n')
-  const fence = source.match(/^(\s*)(```|~~~)\s*mermaid[^\n]*\n([\s\S]*?)\n\s*\2\s*$/m)
-  if (fence) return fence[3]
+  // (spaces and tabs only beside a fence: \s also takes line breaks, and a text of nothing but them took seconds)
+  const fence = source.match(/^[ \t]*(```|~~~)\s*mermaid[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/m)
+  if (fence) return fence[2]
   return source
 }
 
@@ -285,7 +286,8 @@ function parseFlowchart(text, headLine) {
     const shape = inside.match(/\bshape\s*:\s*([A-Za-z-]+)/)
     const label = inside.match(/\blabel\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,}]+)/)
     if (shape) {
-      const known = NAMED_SHAPES[shape[1].toLowerCase()]
+      const name = shape[1].toLowerCase()
+      const known = Object.hasOwn(NAMED_SHAPES, name) ? NAMED_SHAPES[name] : null
       if (!known) warnings.push(`The shape ${shape[1]} is drawn as a rectangle.`)
       target.shape = known || 'square'
     }

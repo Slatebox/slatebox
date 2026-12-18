@@ -434,6 +434,16 @@ export function libraryStepKind(value) {
   return more === undefined && LIBRARY_SCREENS.includes(screen) && LIBRARY_ITEM_KINDS.includes(kind) ? `${screen}-${kind}` : null
 }
 
+// Side steps too: a diagram opened from a link (/draw, pages/DrawLink.jsx), and Edit or Share pressed on it, so a read can
+// tell whether links people pass around bring anyone in. No kind: nothing about the diagram, its size or its kind is sent.
+// Reported by the page (growth.drawLink); an account's once per step, a visitor with no account by the day (anonymousStep).
+export const DRAW_STEPS = Object.freeze(['draw-open', 'draw-edit', 'draw-share'])
+export const DRAW_STEP_LABELS = Object.freeze({
+  'draw-open': 'Opened a diagram link',
+  'draw-edit': 'Edited a diagram from a link',
+  'draw-share': 'Shared a diagram from a link',
+})
+
 // A side step too (growth tick 69): 'together', a slate a second, different person joined live (their canvas took the
 // slate's room token while the first person's was still live; server/growth/together-core.mjs). Recorded once per slate,
 // counted under the slate owner's source; its kind who made it two: 'member' (an account) or 'guest'. No ids, no names.
@@ -607,7 +617,7 @@ export function joinerStepKind(step, kind) {
 
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS, ...AGENT_SLATE_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...DRAW_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS, ...AGENT_SLATE_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

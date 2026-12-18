@@ -71,9 +71,9 @@ const GrowthBeacon = lazy(() => import('../imports/ui/components/GrowthBeacon'))
 // The start page's question (/new for a first-time visitor): the server sends its words and jobs in the page itself
 // (server/first-load/new-shell.mjs), so it reads at once while this loads (prefetched at start on /new).
 const FirstSlate = lazy(() => import('../imports/ui/pages/FirstSlate'))
-// Sign in: its own page, loaded when opened (the library, a course and /new never need it first).
-// a diagram carried in a link's fragment, drawn with no sign-up (skills/draw-diagram)
+// A diagram carried in a link's fragment, drawn with no sign-up (skills/draw-diagram)
 const DrawLink = lazy(() => import('../imports/ui/pages/DrawLink'))
+// Sign in: its own page, loaded when opened (the library, a course and /new never need it first).
 const Login = lazy(() => import('../imports/ui/pages/Login'))
 // Pages a first visit to a slate never opens: each loads when its route is first opened.
 const Present = lazy(() => import('../imports/ui/pages/Present'))

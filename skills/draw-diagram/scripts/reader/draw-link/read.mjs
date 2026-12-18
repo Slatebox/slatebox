@@ -13,8 +13,10 @@ export const DRAW_LIMITS = Object.freeze({
   text: 60000, // characters of diagram
   bytes: 200000, // bytes unpacked
   title: 120,
-  notes: 300,
-  lines: 600,
+  // what a page (and the server, when it is kept) lays out in well under a second: the time grows faster than the lines
+  notes: 200,
+  lines: 250,
+  words: 1500, // characters on one note or line: an endless one takes a browser minutes to fit
 })
 
 /** code: empty | broken | version | too-big | kind | diagram | browser. message: a sentence for the person. */
@@ -30,7 +32,9 @@ const tooBig = () => new DrawLinkError('too-big', 'This link holds more than a d
 
 // Control characters (but tab and line breaks), and the marks that hide or reorder text.
 // eslint-disable-next-line no-control-regex
-const HIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/
+const HIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/
+/** Whether a text holds a character that hides or reorders what it says. */
+export const hidesText = (text) => HIDDEN.test(text)
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 
 /** { mermaid, title } checked: exactly these keys, strings, within the limits. Throws DrawLinkError. */
@@ -41,7 +45,7 @@ export function checkDraw(value) {
   if (typeof mermaid !== 'string' || typeof title !== 'string') throw broken()
   if (!mermaid.trim()) throw new DrawLinkError('empty', 'This link has no diagram in it.')
   if (mermaid.length > DRAW_LIMITS.text || title.length > DRAW_LIMITS.title) throw tooBig()
-  if (HIDDEN.test(mermaid) || HIDDEN.test(title)) throw broken()
+  if (hidesText(mermaid) || hidesText(title)) throw broken()
   return { mermaid, title: title.trim() }
 }
 

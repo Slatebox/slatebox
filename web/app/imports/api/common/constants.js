@@ -329,6 +329,8 @@ const CONSTANTS = {
       teammate: 'growth.teammate',
       // a library item opened or copied, on a phone or a wide screen (imports/api/common/growth.mjs LIBRARY_STEPS)
       library: 'growth.library',
+      // a diagram link opened, and Edit or Share pressed on it (imports/api/common/growth.mjs DRAW_STEPS)
+      drawLink: 'growth.drawLink',
       // the guest save card's context and outcome (imports/api/common/growth.mjs SAVE_CARD_STEPS)
       saveCard: 'growth.saveCard',
       // the viewer card on someone else's slate: shown, pressed, put away, a copy made, a sign-up (imports/api/common/growth.mjs VIEWER_STEPS)
