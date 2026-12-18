@@ -8,7 +8,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { createConnectionMetrics, WINDOW_MS } from './connection-metrics.mjs'
 import { isStopping, onTerminate, ROLLOUT } from '../shutdown.mjs'
 
-const metrics = createConnectionMetrics()
+const metrics = createConnectionMetrics({ isMethod: (name) => Object.hasOwn(Meteor.server.method_handlers, name) })
 
 Meteor.onConnection((connection) => {
   metrics.opened()
@@ -17,7 +17,8 @@ Meteor.onConnection((connection) => {
 
 Meteor.methods({
   // A browser, once connected again: how its disconnect went (imports/api/client/connectionWatch.js).
-  // Guests and people signed in alike; nothing about who is kept.
+  // Guests and people signed in alike; nothing about who is kept. Or { start }: a slate's opening that stalled, which
+  // step and what was unanswered (imports/api/client/startWait.js).
   async [CONSTANTS.methods.connection.report](report) {
     metrics.report(report)
     return null

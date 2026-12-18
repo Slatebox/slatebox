@@ -1,0 +1,110 @@
+// A new guest's start in a running app, with one answer lost (a guest's page on TEST, 2026-12-18 08:13Z, waited forever
+// after its account was made). The page's own socket is held here: from the answer named on, nothing the server sends on
+// that socket reaches the page, as when a connection stops without closing. The page must connect afresh by itself and
+// open the slate, as the same guest. scripts/guest-start.test.mjs has the same on a stand-in, with the second loss.
+//   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test guest-start.spec.mjs
+import { expect, test } from '@playwright/test'
+import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+
+const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
+test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(new URL(ORIGIN).hostname), 'Disposable guests: a local app or test only.')
+test.use({ ...(process.env.SLATEBOX_CHROMIUM && { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } }), viewport: { width: 1280, height: 800 } })
+test.setTimeout(120000)
+deleteDisposableAccounts(test)
+
+// SockJS frames: the page sends ["<ddp>", …], the server a["<ddp>", …].
+const ddp = (frame) => {
+  const text = String(frame)
+  if (text[0] !== 'a' && text[0] !== '[') return []
+  try { return JSON.parse(text[0] === 'a' ? text.slice(1) : text).map(each => JSON.parse(each)) } catch { return [] }
+}
+
+/** Hold the page's sockets: on the first `losses` of them, nothing arrives from the answer to `method` on. */
+async function hold(page, method, losses = 1) {
+  const seen = { sockets: 0, lost: 0, guests: new Set(), asked: [] }
+  await page.routeWebSocket(/\/websocket$/, (socket) => {
+    const server = socket.connectToServer()
+    if (!/sockjs/.test(socket.url())) return
+    const nth = seen.sockets += 1
+    const names = new Map()
+    let stuck = false
+    socket.onMessage((frame) => {
+      for (const message of ddp(frame)) if (message.msg === 'method') { names.set(message.id, message.method); seen.asked.push(message.method) }
+      server.send(frame)
+    })
+    server.onMessage((frame) => {
+      for (const message of ddp(frame)) {
+        if (message.msg !== 'result') continue
+        const name = names.get(message.id)
+        if (name === 'users.createAnonymous' && message.result) seen.guests.add(message.result.email)
+        if (name === method && nth <= losses) { if (!stuck) seen.lost += 1; stuck = true }
+      }
+      if (!stuck) socket.send(frame)
+    })
+  })
+  return seen
+}
+const opened = (page) => page.waitForFunction(() => /^\/canvas\/[A-Za-z0-9]+$/.test(location.pathname) && Boolean(window.slate?.shareId), null, { timeout: 60000 })
+
+test('nothing lost: the slate opens on the first connection, well inside the limit', async ({ page }) => {
+  const seen = await hold(page, null)
+  const from = Date.now()
+  await page.goto(ORIGIN + '/new?empty=1&probe=1')
+  await opened(page)
+  expect(Date.now() - from).toBeLessThan(15000)
+  expect(seen.sockets).toBe(1)
+  expect(seen.guests.size).toBe(1)
+  expect(seen.asked).not.toContain('connection.report')
+})
+
+// (collaborators.init is asked once the slate is drawn: it holds nothing back)
+for (const method of ['users.createAnonymous', 'login', 'slates.generateShareId', 'slates.open']) {
+  test(`the answer to ${method} is lost: the page connects afresh by itself and the slate opens, one guest`, async ({ page }) => {
+    const seen = await hold(page, method)
+    await page.goto(ORIGIN + '/new?empty=1&probe=1')
+    await opened(page)
+    expect(seen.lost).toBe(1)
+    expect(seen.sockets).toBe(2)
+    expect(seen.guests.size, 'asked twice, the same guest').toBe(1)
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+    await expect.poll(() => seen.asked.filter(name => name === 'connection.report').length).toBeGreaterThan(0)
+  })
+}
+
+test('lost twice: Try again, in plain words; pressed, the page starts over as the same guest', async ({ page }) => {
+  const seen = await hold(page, 'users.createAnonymous', 2)
+  await page.goto(ORIGIN + '/new?empty=1&probe=1')
+  const again = page.getByRole('button', { name: 'Try again' })
+  await expect(again).toBeVisible({ timeout: 60000 })
+  await expect(page.getByRole('alert')).toHaveText('Slatebox is taking too long to answer. Check your connection and try again.')
+  await again.click()
+  await opened(page)
+  expect(seen.lost).toBe(2)
+  expect(seen.guests.size).toBe(1)
+})
+
+test('a returning guest whose saved login is never answered: the page connects afresh and opens a new slate', async ({ page }) => {
+  await page.goto(ORIGIN + '/new?empty=1&probe=1')
+  await opened(page)
+  const guest = await page.evaluate(() => window.Meteor.userId())
+  const seen = await hold(page, 'login')
+  await page.goto(ORIGIN + '/new?empty=1&probe=1')
+  await opened(page)
+  expect(seen.lost).toBe(1)
+  expect(await page.evaluate(() => window.Meteor.userId())).toBe(guest)
+  expect(seen.guests.size).toBe(0)
+})
+
+test('the canvas\'s code is never answered: asked once more, and the slate opens', async ({ page }) => {
+  let held = 0
+  let first = null
+  await page.route('**/__meteor__/dynamic-import/fetch**', (route) => {
+    const body = route.request().postData() || ''
+    if (body.includes('"Canvas.jsx"') && !held) { held += 1; first = route; return undefined }
+    return route.continue()
+  })
+  await page.goto(ORIGIN + '/new?empty=1&probe=1')
+  await opened(page)
+  expect(held).toBe(1)
+  await first.abort().catch(() => null)
+})

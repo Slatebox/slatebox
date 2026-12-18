@@ -10,10 +10,15 @@
 // "other" otherwise (a browser left, a network dropped, a heartbeat ran out).
 // reports: the browsers' own line once they were connected again (imports/api/client/connectionWatch.js):
 // the cause they saw (offline, asleep, a hidden tab, else the server), the most they were shown, and the
-// p50 / p95 of how long and how many tries. Never a user id, an address, a slate or a page.
+// p50 / p95 of how long and how many tries.
+// starts (only when there were any): openings of a slate that went past a step's limit (imports/api/common/start-wait.mjs),
+//   {"n":1,"rows":[{"step":"login","how":"recovered","waitedMs":15210,"connected":true,"state":"queued","behind":["slates.open"]}]}
+// how: the answer came after the page connected afresh ("recovered"), or Try again was shown ("stalled"). state and behind:
+// where Meteor's queue held the step's own method when the page gave up waiting (methodWait). Never a user id, an address, a slate or a page.
 // Plain Node, no Meteor (server/metrics/connection.js wires it).
 
 import { percentile, WINDOW_MS } from './method-timing.mjs'
+import { STEPS } from '../../imports/api/common/start-wait.mjs'
 
 export { WINDOW_MS }
 export const CAUSES = Object.freeze(['server', 'hidden', 'asleep', 'offline'])
@@ -38,7 +43,25 @@ export function cleanReport(report) {
   }
 }
 
-export function createConnectionMetrics({ now = () => Date.now(), log = console.log, random = Math.random } = {}) {
+const ENDS = Object.freeze(['recovered', 'stalled'])
+const STATES = Object.freeze(['none', 'queued', 'sent', 'answered'])
+// Stalled starts written out per window; past this they are only counted.
+export const START_ROWS = 20
+
+/** A browser's stalled start, checked: the fields below and nothing else, or null. Only names of this server's own methods. */
+export function cleanStart(start, isMethod) {
+  if (!start || typeof start !== 'object' || Array.isArray(start)) return null
+  const { step, how, waitedMs, connected, state, behind } = start
+  if (!STEPS.includes(step) || !ENDS.includes(how) || !STATES.includes(state)) return null
+  if (!Number.isFinite(waitedMs) || waitedMs < 0) return null
+  if (!Array.isArray(behind) || behind.length > 5) return null
+  return {
+    step, how, waitedMs: Math.min(Math.round(waitedMs), MAX_DOWN_MS), connected: connected === true, state,
+    behind: behind.map((name) => (typeof name === 'string' && isMethod(name) ? name : 'other')),
+  }
+}
+
+export function createConnectionMetrics({ now = () => Date.now(), log = console.log, random = Math.random, isMethod = () => false } = {}) {
   let win = null
   const fresh = () => ({
     start: now(),
@@ -50,6 +73,7 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
     unreachable: 0,
     downMs: [],
     retries: [],
+    starts: { n: 0, rows: [] },
   })
   const current = () => {
     if (!win) win = fresh()
@@ -70,6 +94,14 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
     closed(stopping) { current().closed[stopping ? 'shutdown' : 'other'] += 1 },
     /** A browser's report; answers whether it was taken. */
     report(raw) {
+      if (raw?.start) {
+        const start = cleanStart(raw.start, isMethod)
+        if (!start) return false
+        const { starts } = current()
+        starts.n += 1
+        if (starts.rows.length < START_ROWS) starts.rows.push(start)
+        return true
+      }
       const report = cleanReport(raw)
       if (!report) return false
       const w = current()
@@ -85,7 +117,7 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
     flush() {
       const w = win
       win = null
-      if (!w || (!w.open && !w.closed.shutdown && !w.closed.other && !w.n)) return null
+      if (!w || (!w.open && !w.closed.shutdown && !w.closed.other && !w.n && !w.starts.n)) return null
       const p = (list) => {
         const sorted = [...list].sort((a, b) => a - b)
         return [percentile(sorted, 50), percentile(sorted, 95)]
@@ -96,6 +128,7 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
         open: w.open,
         closed: w.closed,
         reports: { n: w.n, cause: w.cause, notice: w.notice, unreachable: w.unreachable, downMs: p(w.downMs), retries: p(w.retries) },
+        ...(w.starts.n && { starts: w.starts }),
       }
       log(`[connections] ${JSON.stringify(line)}`)
       return line

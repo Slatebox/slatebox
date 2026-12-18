@@ -18,7 +18,7 @@ import { mergeLinkLive } from '../pro-claim.mjs'
 import { Accounts } from 'meteor/accounts-base'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
-import { createGuestAccount, createTrustedUser, guestLoginToken } from '../common/accounts'
+import { createGuestAccount, createTrustedUser, guestLoginToken, isStartKey } from '../common/accounts'
 import { resolveSlateRole, slateVisibility } from './slate-role.mjs'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { projectsCore } from '../projects/meteor'
@@ -93,9 +93,10 @@ method[CONSTANTS.methods.users.sendVerification] = async function resendVerifica
 // A guest is never placed in a team: whoever asks gets a plain guest, signed in with the resume
 // token returned (a guest has no password anyone knows).
 method[CONSTANTS.methods.users.createAnonymous] = async function createAnonymous(opts) {
-  check(opts, Match.Maybe(Match.ObjectIncluding({ referralCode: Match.Maybe(String) })))
+  // startKey: the page's own secret for this start, so a start asked again answers the same guest (common/guest-start.mjs)
+  check(opts, Match.Maybe(Match.ObjectIncluding({ referralCode: Match.Maybe(String), startKey: Match.Maybe(Match.Where(isStartKey)) })))
   if (this.userId) throw new Meteor.Error('signed-in', 'You are already signed in.')
-  const { userId, email } = await createGuestAccount({ referralCode: opts?.referralCode })
+  const { userId, email } = await createGuestAccount({ referralCode: opts?.referralCode, startKey: opts?.startKey })
   // A crawler or headless browser that runs the page (growth tick 42) still gets its guest, so the page works for it,
   // but the account says so (server only), and reads of guests leave it out.
   if (automatedFromHeaders(this.connection?.httpHeaders)) await Meteor.users.updateAsync({ _id: userId }, { $set: { automated: true } })

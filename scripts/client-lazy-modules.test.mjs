@@ -105,9 +105,10 @@ test("the canvas, My Slates, the toolbar and a brief's slate load with import(),
   assert.match(entry, /^const NewCreativeSlate = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/NewCreativeSlate'\)\)$/m);
   assert.match(entry, /^const FirstSlate = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/FirstSlate'\)\)$/m);
   assert.match(entry, /^const Login = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/Login'\)\)$/m);
-  // routes are drawn inside a Suspense boundary (the page waits under the boot splash, which hides once something draws)
-  assert.match(entry, /<Suspense fallback=\{null\}>\s*<Routes>/);
-  assert.match(routes, /<Suspense fallback=\{null\}>\s*<Routes>/);
+  // routes are drawn inside a Suspense boundary (the page waits under the boot splash, which hides once something draws:
+  // RouteLoading draws nothing until its limit, scripts/guest-start.test.mjs)
+  assert.match(entry, /<Suspense fallback=\{<RouteLoading \/>\}>\s*<Routes>/);
+  assert.match(routes, /<Suspense fallback=\{<RouteLoading \/>\}>\s*<Routes>/);
   const prefetch = readFileSync(join(app, "client/canvas-prefetch.js"), "utf8");
   for (const id of ["../imports/ui/pages/FirstSlate", "../imports/ui/pages/Canvas", "../imports/ui/components/CanvasToolbar", "../imports/ui/pages/NewCreativeSlate", "../imports/ui/pages/MySlates"]) {
     assert.ok(prefetch.includes(`'${id}': () => import('${id}')`), id + " is prefetched by name");

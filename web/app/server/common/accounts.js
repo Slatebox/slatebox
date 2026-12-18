@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Accounts } from 'meteor/accounts-base'
 import { attemptedPassword, isSharedGuestPassword } from './shared-guest-password.mjs'
+import { guestStart, START_KEY } from './guest-start.mjs'
 import { socialAccountFields } from '../../imports/api/common/social-signin.mjs'
 
 const trusted = new Meteor.EnvironmentVariable()
@@ -33,6 +34,8 @@ export function onCreateUser(suggested, user) {
   muser.referredBy = typeof suggested.referredBy === 'string' ? suggested.referredBy.slice(0, 64) : 'slatebox'
   muser.whiteListedIPs = ['*']
   if (typeof fields.orgId === 'string' && fields.orgId) muser.orgId = fields.orgId
+  // a guest named by the page's start key (guest-start.mjs)
+  if (fields.isAnonymous === true && typeof fields.userId === 'string') muser._id = fields.userId
   const profile = suggested.profile && typeof suggested.profile === 'object' ? suggested.profile : {}
   muser.profile = {
     firstName: typeof profile.firstName === 'string' ? profile.firstName.slice(0, 100) : '',
@@ -52,16 +55,24 @@ export function onCreateUser(suggested, user) {
 }
 
 // A guest has no password anyone knows: the caller signs in with the resume token returned.
-export async function createGuestAccount({ referralCode } = {}) {
-  const email = `guest-${Random.id()}@anonymous.slatebox.invalid`
+// `startKey`: the page's secret name for this start; asked again with it, the same guest is answered (guest-start.mjs).
+const makeGuest = async (id, { referralCode } = {}) => {
+  const email = `guest-${id}@anonymous.slatebox.invalid`
   const userId = await createTrustedUser({
     email,
     password: Random.secret(),
     profile: { firstName: '', lastName: '', transcribeOnStart: true, audioMutedOnStart: false },
     referredBy: typeof referralCode === 'string' ? referralCode : undefined,
-  }, { isAnonymous: true })
+  }, { isAnonymous: true, userId: id })
   return { userId, email }
 }
+const startGuest = guestStart({
+  find: (id) => Meteor.users.findOneAsync(id, { fields: { isAnonymous: 1, createdAt: 1, emails: 1, handedOverTo: 1 } }),
+  make: makeGuest,
+  freshId: () => Random.id(),
+})
+export const isStartKey = (value) => typeof value === 'string' && START_KEY.test(value)
+export const createGuestAccount = ({ referralCode, startKey } = {}) => startGuest(isStartKey(startKey) ? startKey : null, { referralCode })
 
 export async function guestLoginToken(userId) {
   const stamped = Accounts._generateStampedLoginToken()

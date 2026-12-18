@@ -108,7 +108,7 @@ test('GET answers the running build\'s tree for its key, cached for a year; any 
 
 // Runs the package's client modules in a sandbox: Meteor as the page sees it, the server answering GET versions from
 // the running build, and an IndexedDB stand-in that records what is read and stored.
-function page({ key, running = manifestB, isProduction = true, isCordova = false, failFirst = false, hold = false } = {}) {
+function page({ key, running = manifestB, isProduction = true, isCordova = false, failFirst = false, hold = false, silent = 0, storeSilent = false, timers = setTimeout } = {}) {
   const calls = { versions: [], posts: [], checked: [], stored: [] }
   const builds = [manifestLib.versionsOf(running)]
   const sources = Object.fromEntries(running.filter(i => i.type === 'dynamic js').map(i => [`/${i.path.slice('dynamic/'.length)}`, `function(){/*${i.hash}*/}`]))
@@ -117,6 +117,8 @@ function page({ key, running = manifestB, isProduction = true, isCordova = false
   const fetch = (url, options) => {
     if (options && options.method === 'POST') {
       calls.posts.push(url)
+      // silent: the first requests are never answered (dropped only when the page drops them).
+      if (silent > 0) { silent -= 1; return new Promise((resolve, reject) => { options.signal?.addEventListener('abort', () => reject(new Error('aborted'))) }) }
       const asked = JSON.parse(options.body)
       const out = {}
       const walk = (node, path) => { for (const [k, v] of Object.entries(node)) { const p = `${path}/${k}`; if (v === 1) { let t = out; const parts = p.split('/').filter(Boolean); parts.forEach((part, i) => { t = t[part] = i === parts.length - 1 ? sources[p] : (t[part] || {}) }) } else walk(v, p) } }
@@ -134,13 +136,13 @@ function page({ key, running = manifestB, isProduction = true, isCordova = false
   const Meteor = { isClient: true, isServer: false, isProduction, isCordova, settings: { public: {} }, absoluteUrl: p => `http://localhost:3000/${String(p).replace(/^\//, '')}` }
   const runtime = key === undefined ? {} : { dynamicImportVersions: key }
   const cache = {
-    checkMany: (versions) => { calls.checked.push({ ...versions }); return Promise.resolve(Object.fromEntries(Object.keys(versions).map(id => [id, null]))) },
+    checkMany: (versions) => { calls.checked.push({ ...versions }); return storeSilent ? new Promise(() => {}) : Promise.resolve(Object.fromEntries(Object.keys(versions).map(id => [id, null]))) },
     setMany: (byId) => { calls.stored.push(Object.fromEntries(Object.entries(byId).map(([id, v]) => [id, v.version]))) },
   }
   function Module() {}
   const meteorInstall = {}
   const modules = {}
-  const context = vm.createContext({ Meteor, Package: {}, __meteor_runtime_config__: runtime, fetch, Promise, Object, JSON, setTimeout, console })
+  const context = vm.createContext({ Meteor, Package: {}, __meteor_runtime_config__: runtime, fetch, Promise, Object, JSON, setTimeout: timers, clearTimeout, AbortController, console })
   context.global = context
   const load = (name, extra = {}) => {
     if (modules[name]) return modules[name].exports
@@ -182,6 +184,27 @@ test('the first import fetches its build\'s versions once, then looks modules up
   assert.equal(p.versions().get('/node_modules/meteor/some:pkg/x.js'), 'c'.repeat(40))
   await p.meteorInstall.fetch(idsOf('/imports/ui/pages/Canvas.jsx'))
   assert.equal(p.calls.versions.length, 1, 'later imports reuse the tree')
+})
+
+test('a request never answered, or a browser store that never answers, does not hold a page\'s code forever', { timeout: 10000 }, async () => {
+  // every limit passes at once here; each is checked to be the one meant
+  const limits = []
+  const timers = (fn, ms) => { limits.push(ms); return setTimeout(fn, 5) }
+  const running = manifestB
+  const { key } = manifestLib.versionsOf(running)
+  const id = '/imports/ui/pages/Canvas.jsx'
+  const request = page({ key, running, silent: 1, timers })
+  const tree = await request.meteorInstall.fetch(idsOf(id))
+  assert.equal(typeof tree.imports.ui.pages['Canvas.jsx'], 'function')
+  assert.equal(request.calls.posts.length, 2, 'asked once more')
+  assert.ok(limits.includes(20000))
+  const store = page({ key, running, storeSilent: true, timers })
+  assert.equal(typeof (await store.meteorInstall.fetch(idsOf(id))).imports.ui.pages['Canvas.jsx'], 'function', 'fetched, as on a miss')
+  assert.ok(limits.includes(3000))
+  // answered in time: one request, and it is never dropped
+  const usual = page({ key, running })
+  await usual.meteorInstall.fetch(idsOf(id))
+  assert.equal(usual.calls.posts.length, 1)
 })
 
 test('after a deploy, a page of the earlier build gets no tree, so it reads and stores nothing in the cache', async () => {
