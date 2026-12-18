@@ -113,6 +113,9 @@ async function cookieFirst(page, who) {
 // before the bar (bottom-popups.mjs saveCard): it is alone at the foot, balanced, and the bar is back once it is put away.
 async function putCopyOfferAway(page, who) {
   const offer = page.locator('[data-viewer-copy-card]')
+  // on Slatebox Cloud a visitor always gets it, so this check is never skipped there unsaid
+  const cloud = await page.evaluate(() => window.Meteor.settings.public.edition === 'cloud')
+  if (cloud && who === 'guest') await expect(offer, `${who}: the offer of a copy comes up`).toBeVisible({ timeout: 30000 })
   if (!await offer.isVisible()) return
   const foot = await footOf(page)
   expect(foot.up, `${who}: the offer of a copy alone at the foot`).toEqual([BOTTOM.find((sel) => sel.startsWith('[data-growth-card]'))])
