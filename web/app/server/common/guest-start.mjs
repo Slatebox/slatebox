@@ -5,7 +5,7 @@
 //
 // The key is as good as the guest's session for KEEP_MS, so it is a secret of 32 characters or more, never stored and
 // never logged; the id does not give it away (SHA-256). It opens nothing else: only a guest, only one made moments ago,
-// never one whose slates went to an account.
+// never one who has an account or a team by now, or whose slates went to an account.
 // Plain Node, no Meteor (common/accounts.js wires it).
 import { createHash } from 'node:crypto'
 
@@ -30,7 +30,7 @@ export function guestStart({ find, make, freshId, now = () => Date.now() }) {
     const made = async () => {
       const user = await find(id)
       if (!user) return null
-      const own = user.isAnonymous === true && !user.handedOverTo && now() - new Date(user.createdAt).getTime() < KEEP_MS
+      const own = user.isAnonymous === true && !user.orgId && !user.handedOverTo && now() - new Date(user.createdAt).getTime() < KEEP_MS
       return { own, guest: { userId: id, email: user.emails?.[0]?.address } }
     }
     const before = await made()

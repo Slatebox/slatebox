@@ -7,7 +7,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import SlateLoading from './SlateLoading'
 import { SLOW_LINE, STEP_MS } from '../../api/common/start-wait.mjs'
-import { startWait } from '../../api/client/startWait'
+import { keepShellWords, startWait } from '../../api/client/startWait'
 
 /** `onRetry`: what Try again does (a step that was refused); without it, the page starts over, as the same guest. */
 export default function StartStalled({ line = SLOW_LINE, onRetry = null, fill = true }) {
@@ -20,7 +20,7 @@ export default function StartStalled({ line = SLOW_LINE, onRetry = null, fill = 
   // With a connection, a reload clears whatever was stuck. With none, a reload would only show the browser's own error:
   // connect again, and what waits is answered then.
   const again = onRetry ?? (() => {
-    if (Meteor.status().connected) { window.location.reload(); return }
+    if (Meteor.status().connected) { keepShellWords(); window.location.reload(); return }
     Meteor.reconnect()
     setTrying(true)
   })

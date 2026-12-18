@@ -4,7 +4,8 @@
 // token were made, and nothing followed; why is not known). So each of these waits has a limit here:
 //
 //   1. at the limit, recover once: the connection is made afresh and Meteor asks again, under the same names, for
-//      everything still unanswered (startWait.js). The server answers the same guest again (guest-start.mjs);
+//      everything still unanswered (startWait.js), unless something else the page asked for is not safe to ask twice
+//      (mayAskAgain). The server answers the same guest again (guest-start.mjs);
 //   2. at the limit again, say so, with Try again.
 //
 // The first wait is never given up: its answer, however late, opens the slate, also while Try again shows. Nothing is
@@ -23,7 +24,7 @@ export const DATA_MS = 45000
 // could have arrived: the limit starts again.
 export const ASLEEP_MS = 2000
 
-export const STEPS = Object.freeze(['resume', 'create', 'login', 'share', 'account', 'open', 'draw', 'code'])
+export const STEPS = Object.freeze(['resume', 'create', 'login', 'share', 'first', 'talk', 'account', 'open', 'draw', 'code'])
 export const SLOW_LINE = 'Slatebox is taking too long to answer. Check your connection and try again.'
 
 /**
@@ -96,4 +97,26 @@ export function methodWait(blocks, method) {
     }
   }
   return { state: 'none', behind: behind.slice(0, 5) }
+}
+
+// A fresh connection makes Meteor ask every unanswered method again, the page's other ones too. These may be: they only
+// read, or the server does them once however often they are asked (a guest by its start key, a first slate by its
+// requestId, a save by the slate's id and revision). Only growth.visit may count one visit twice.
+const REPEATABLE = Object.freeze([
+  'login', 'users.createAnonymous', 'slates.generateShareId', 'slates.open', 'slates.update', 'firstSlate.create', 'firstSlate.open',
+  'collaborators.init', 'connection.report', 'growth.visit', 'universe.i18n.setServerLocaleForConnection',
+  'architecturePublic.view', 'courses.catalog', 'google.status', 'invites.pendingEmail', 'live.zoom.importReady', 'madeWith.status',
+  'organizationSettings.getByQuery', 'places.pending', 'places.suggested', 'recipes.notesOn', 'recipes.syncedOn',
+  'start.tiles.list', 'trail.get', 'walkthroughs.list', 'workshops.account',
+])
+
+/**
+ * Whether the page may connect afresh by itself: nothing the server may already be doing would be done twice by it (an
+ * agent's answer, a payment, a copy: whatever REPEATABLE does not name). What was never sent, or is answered, is no risk.
+ */
+export function mayAskAgain(blocks) {
+  /* eslint-disable no-underscore-dangle */
+  return (Array.isArray(blocks) ? blocks : []).every((block) => (block?.methods ?? []).every((invoker) => (
+    !invoker?.sentMessage || Boolean(invoker._methodResult) || (!invoker.noRetry && REPEATABLE.includes(invoker._message?.method)))))
+  /* eslint-enable no-underscore-dangle */
 }

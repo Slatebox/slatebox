@@ -67,7 +67,7 @@ const makeGuest = async (id, { referralCode } = {}) => {
   return { userId, email }
 }
 const startGuest = guestStart({
-  find: (id) => Meteor.users.findOneAsync(id, { fields: { isAnonymous: 1, createdAt: 1, emails: 1, handedOverTo: 1 } }),
+  find: (id) => Meteor.users.findOneAsync(id, { fields: { isAnonymous: 1, orgId: 1, createdAt: 1, emails: 1, handedOverTo: 1 } }),
   make: makeGuest,
   freshId: () => Random.id(),
 })
