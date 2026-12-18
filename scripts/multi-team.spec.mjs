@@ -35,7 +35,21 @@ const call = (page, name, ...args) => page.evaluate(([n, a]) => window.Meteor.ca
 const refused = (page, name, ...args) => page.evaluate(async ([n, a]) => {
   try { await window.Meteor.callAsync(n, ...a); return null } catch (error) { return error?.error || error?.message || 'refused' }
 }, [name, args])
-const me = (page) => page.evaluate(() => ({ id: window.Meteor.userId(), orgId: window.Meteor.user()?.orgId ?? null }))
+// Who is signed in and their current team. The team comes with users.me, after the login itself, so it is read once this
+// page's own subscription to it is ready and before that is let go: never in the moment before, or between two others.
+const me = (page) => page.evaluate(() => new Promise((resolve, reject) => {
+  const handle = window.Meteor.subscribe('me', {
+    onReady: () => {
+      const user = window.Meteor.user()
+      resolve({ id: window.Meteor.userId(), orgId: user?.orgId ?? null })
+      setTimeout(() => handle.stop(), 0)
+    },
+    onStop: (error) => { if (error) reject(new Error(error.reason || error.message)) },
+  })
+}))
+
+// An id that is never the one given: its last character changed (a fixed one is now and then the real one).
+const otherId = (id) => id.slice(0, -1) + (id.endsWith('x') ? 'y' : 'x')
 
 async function ready(page, path) {
   await page.goto(ORIGIN + path)
@@ -177,7 +191,7 @@ test('refused from the console: a team you are not in, someone else\'s invitatio
   const { a, b } = people
   expect(await refused(a.page, 'teams.switch', 'not-a-team-' + run)).toBe('not-in-team')
   expect(await refused(a.page, 'teams.switch', { $ne: null })).toBeTruthy()
-  expect(await refused(a.page, 'teams.leave', b.orgId.replace(/.$/, 'x'))).toBe('not-in-team')
+  expect(await refused(a.page, 'teams.leave', otherId(b.orgId))).toBe('not-in-team')
   // an invitation id that is not B's owner's own: refused, whatever it names
   expect(await refused(b.page, 'teams.accept', 'not-an-invitation')).toBe('invitation-gone')
   expect(await refused(b.page, 'teams.accept', { $ne: null })).toBeTruthy()
