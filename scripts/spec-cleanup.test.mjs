@@ -117,7 +117,7 @@ test('the page script is self-contained: a guest is removed through Meteor.callA
     const { state, call } = server({ teams: user.teams || [] })
     const meteor = {
       userId: () => (state.signedIn ? 'u1' : null),
-      user: () => (state.exists ? user : null),
+      user: () => (state.exists ? (user.late ? { ...user, emails: user.late() } : user) : null),
       subscribe: (_name, { onReady }) => { setTimeout(onReady, 0); return { stop() {} } },
       callAsync: call,
     }
@@ -129,6 +129,12 @@ test('the page script is self-contained: a guest is removed through Meteor.callA
   assert.equal(guest.out.deleted, true, JSON.stringify(guest.out))
   assert.equal(guest.out.id, 'u1')
   assert.equal(guest.state.exists, false)
+  // a page just opened: the sign-in, then the address, arrive after 'me' is ready (2026-12-18: left behind as 'not disposable')
+  let asked = 0
+  const late = await run({ late: () => { asked += 1; return asked > 4 ? [{ address: 'probe@slatebox.invalid' }] : undefined } })
+  assert.equal(late.out.deleted, true, JSON.stringify(late.out))
+  const unnamed = await run({})
+  assert.deepEqual(unnamed.out, { id: 'u1', deleted: false, kept: 'not disposable' }, 'no address ever: kept')
   const real = await run({ emails: [{ address: 'person@example.com' }] })
   assert.deepEqual(real.out, { id: 'u1', deleted: false, kept: 'not disposable' })
   assert.equal(real.state.calls.length, 0, 'nothing is called for a kept account')

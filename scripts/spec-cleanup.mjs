@@ -60,6 +60,10 @@ export function inBrowser(remove) {
       const handle = meteor.subscribe('me', { onReady: () => resolve(handle), onStop: () => resolve(null) })
       setTimeout(() => resolve(handle), 5000)
     })
+    // The address comes with the sign-in itself: on a page just opened, 'me' can be ready before it, and an account with
+    // no address yet looks like a person's ('not disposable', left behind: 2026-12-18). 5 s at most, then it is kept.
+    const known = (user) => user?.isAnonymous === true || Boolean(user?.emails?.length)
+    for (let i = 0; i < 50 && (meteor.loggingIn?.() || (meteor.user?.() && !known(meteor.user()))); i++) await new Promise(resolve => { setTimeout(resolve, 100) })
     const user = meteor.user?.()
     me?.stop()
     if (!user) return { id, deleted: false, kept: 'no account (already deleted)' }
