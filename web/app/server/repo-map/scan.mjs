@@ -9,13 +9,20 @@
 // files, no other process (Node's permission model), a lower priority than the app, the kernel's first pick when memory
 // runs out, a limit on all its memory together, and a hard end. It gives back one JSON answer, capped.
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { SourceError } from './git-source.mjs'
 
-export const SCAN = Object.freeze({ softMs: 25000, hardMs: 32000, heapMb: 256, rssMb: 600, answerBytes: 4 * 1024 * 1024 })
+export const SCAN = Object.freeze({ softMs: 25000, hardMs: 32000, cpuSeconds: 45, heapMb: 256, rssMb: 600, answerBytes: 4 * 1024 * 1024 })
 
 const flags = ({ heapMb }) => ['--permission', '--allow-net', '--no-warnings', `--max-old-space-size=${heapMb}`, '--max-semi-space-size=16', '-']
+
+// The kernel's own limit on its processor time, which holds even when this server is killed and nobody is left to end it
+// (exec: the reader takes the shell's place, so it is the one child)
+const SHELL = '/bin/sh'
+const command = (limits) => (process.platform !== 'win32' && existsSync(SHELL)
+  ? [SHELL, ['-c', `ulimit -t ${Math.ceil(limits.cpuSeconds)}; unset PWD OLDPWD SHLVL; exec "$0" "$@"`, process.execPath, ...flags(limits)]]
+  : [process.execPath, flags(limits)])
 
 /** All the memory a process holds, in MB, where the system says (Linux), else 0. */
 function rssOf(pid) {
@@ -36,12 +43,12 @@ const watchExit = () => {
 }
 
 /** source: the bundle's text. at: { owner, name, repo, sha, branch }. → { map, layouts, ms }, or a SourceError */
-export function scanApart(source, at, { softMs = SCAN.softMs, hardMs = SCAN.hardMs, heapMb = SCAN.heapMb, rssMb = SCAN.rssMb, answerBytes = SCAN.answerBytes, memoryOf = rssOf } = {}) {
+export function scanApart(source, at, { softMs = SCAN.softMs, hardMs = SCAN.hardMs, cpuSeconds = SCAN.cpuSeconds, heapMb = SCAN.heapMb, rssMb = SCAN.rssMb, answerBytes = SCAN.answerBytes, memoryOf = rssOf } = {}) {
   return new Promise((resolve, reject) => {
     watchExit()
     // (a company's own certificate authority, where the server is given one, is needed to reach github.com at all)
     const own = process.env.NODE_EXTRA_CA_CERTS ? { NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS } : {}
-    const child = spawn(process.execPath, flags({ heapMb }), { env: own, cwd: '/', stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    const child = spawn(...command({ heapMb, cpuSeconds }), { env: own, cwd: '/', stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
     going.add(child)
     let done = false
     const finish = (fn, value) => {
@@ -76,6 +83,7 @@ export function scanApart(source, at, { softMs = SCAN.softMs, hardMs = SCAN.hard
       try { reply = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { /* it ended before it answered */ }
       if (reply?.ok && reply.value?.map) return finish(resolve, reply.value)
       if (reply && !reply.ok) return fail(String(reply.code || 'failed'), String(reply.message || ''), { retryAfter: Number(reply.retryAfter) || 0, refused: reply.refused === true })
+      if (signal === 'SIGXCPU') return fail('too_large', 'out of time')
       // V8 out of memory ends with an abort; the kernel's own choice is a kill
       return ['SIGABRT', 'SIGKILL', 'SIGTRAP', 'SIGILL'].includes(signal) || [133, 134, 137].includes(code) ? fail('too_large', 'out of memory') : fail('failed', 'the reader stopped')
     })
