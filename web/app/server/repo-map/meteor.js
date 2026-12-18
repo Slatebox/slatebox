@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
 //
 // Maps of public GitHub repositories (/map), the Meteor side: the kept maps' collection, the reader's process, the
-// counters, the pages' routes (mounted by ../apiHooks.js, ahead of the app's page) "Edit a copy" (repoMap.copy) and an
-// administrator's removals (repoMap.admin.*).
+// counters, the pages' routes (mounted by ../apiHooks.js, ahead of the app's page), "Edit a copy" (repoMap.copy) and an
+// administrator's removals (repoMap.admin.*). Its indexes are declared in server/indexes/repo-maps.mjs.
 // Off on Slatebox Cloud until settings.repoMap.on (imports/api/common/repo-map/setting.mjs); docs/repo-maps.md.
 /* global Assets */
 import { createHash } from 'node:crypto'
@@ -26,7 +26,7 @@ import { addressBucket, isProxyAddress, resolveClientAddress } from '../metering
 import { isInstanceAdmin } from '../permissions'
 import { loadFaces } from '../learn/course-og.mjs'
 import { createWorkshopSlate } from '../methods/creative-slates'
-import { createRepoMaps, ensureRepoMapIndexes } from './core.mjs'
+import { createRepoMaps } from './core.mjs'
 import { headOf } from './git-source.mjs'
 import { CONTACT, problemWords } from './page.mjs'
 import { pictureSvg } from './picture.mjs'
@@ -159,7 +159,6 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.repoMap.copy, c
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.repoMap.copy, userId: (userId) => Boolean(userId) }, 10, 60000)
 
 Meteor.startup(async () => {
-  await ensureRepoMapIndexes(rows)
   await maps.dropBlocked()
   // well-known repositories, one at a time and only in a quiet moment; each server asks now and then, the pace is shared
   const list = preparedOf(Meteor.settings, { cloud })
