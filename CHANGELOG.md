@@ -31,6 +31,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   has read it.
 - **Mentions in comments work again.** Typing "@" in a comment offers your teammates' names again, and the people you
   name are told about the comment.
+- **Line labels have a size.** Agents and the API can give a line's label its own size, from 8 to 72 px, and the
+  canvas, exports, Present and the slate view in your agent all draw it at that size. Architecture diagrams label their
+  lines a little larger, so they are easier to read.
 
 ## [2.61.0] - 2026-12-17
 
