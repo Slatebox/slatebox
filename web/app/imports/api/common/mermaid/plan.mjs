@@ -280,8 +280,10 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
  * options.sync: { current, base?, touched?, idMap? }: read the diagram back onto the slate
  * current instead (adds, text and shape changes, line changes, deletions of what base held;
  * never a move). See sync.mjs.
+ * options.arrange: a caller's own layout (draw-link/arrange.mjs): the drawing → what layoutDiagram returns, with
+ * lineStyles (a line's place in the drawing → its style), or null to use this module's.
  */
-export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: last, preset, sync = null } = {}) {
+export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: last, preset, sync = null, arrange = null } = {}) {
   // Sync: the diagram read back onto the slate it came from, changing only what it changed (sync.mjs).
   if (sync) return syncModelPlans(model, sync)
   // A kanban or quadrant chart is a smart component's board, saved as the library adds one; past a board's limits, frames of notes.
@@ -317,7 +319,7 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
   const endId = (name) => noteId.get(name) ?? frameIds.get(name)
 
   // A mind map is laid out around its root, on two sides (layoutMindMap); every other drawing in layers.
-  const layout = drawing.tree ? layoutMindMap({
+  const layout = (!drawing.tree && arrange?.(drawing)) || (drawing.tree ? layoutMindMap({
     nodes: drawing.notes.map((note) => ({ id: note.name, width: note.width, height: note.height })),
     children: drawing.tree.children,
     root: drawing.tree.root,
@@ -328,7 +330,7 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
       id: frame.name, title: frame.title, members: frame.members, direction: frame.direction, order: frame.order,
     })),
     direction: drawing.direction,
-  })
+  }))
   const round = (value) => Math.round(value)
   const operations = []
   // Frames first, outer ones before inner ones, so each is drawn behind what it holds.
@@ -392,6 +394,7 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
     if (layout.labelAt.has(index)) line.style = { ...line.style, labelPosition: Math.round(layout.labelAt.get(index) * 100) / 100 }
   })
   const sides = sideRoutes(drawing, layout, frameOf)
+  for (const [index, style] of layout.lineStyles ?? []) if (!sides.has(index)) drawing.lines[index].style = { ...drawing.lines[index].style, ...style }
   const routed = []
   // A mind map's own lines run from the side of an idea that faces its child to the child's facing side,
   // as mind-map apps draw them: the right side to the left one on the right of the root, mirrored on its left.
@@ -525,21 +528,28 @@ function sideRoutes(drawing, layout, frameOf) {
     chips.set(l.index, chipAt({ x: p[0] + (q[0] - p[0]) * at, y: p[1] + (q[1] - p[1]) * at }, l.line.style.label))
   }
   const context = { names, boxOf, holds, centre, titles, frameNames, chips, chipAt }
+  const take = (l, route) => {
+    if (route?.chip) context.chips.set(l.index, route.chip)
+    else if (route) context.chips.delete(l.index)
+    if (route) routes.set(l.index, route)
+  }
   for (const a of lines) {
     if (routes.has(a.index)) continue
     const b = lines.find((o) => o.index !== a.index && !routes.has(o.index) && meets(a.line.from, o.line.to) && meets(a.line.to, o.line.from))
     if (!b) continue
     // The one running back is routed; when both or neither run back, the one written later.
     const routedLine = back(a) !== back(b) ? (back(a) ? a : b) : (a.index > b.index ? a : b)
-    const route = sideRoute(routedLine, context)
-    if (route?.chip) context.chips.set(routedLine.index, route.chip)
-    else if (route) context.chips.delete(routedLine.index)
-    if (route) routes.set(routedLine.index, route)
+    take(routedLine, sideRoute(routedLine, context))
+  }
+  // A caller's own layout may ask for more of its lines to go round a side (draw-link/arrange.mjs), the sides it names.
+  for (const [index, only] of layout.sides ?? []) {
+    const l = lines.find((line) => line.index === index)
+    if (l && !routes.has(index)) take(l, sideRoute(l, context, only))
   }
   return routes
 }
 
-function sideRoute(l, { names, boxOf, holds, centre, titles, frameNames, chips, chipAt }) {
+function sideRoute(l, { names, boxOf, holds, centre, titles, frameNames, chips, chipAt }, only = null) {
   const [fx, fy] = centre(l.from)
   const [tx, ty] = centre(l.to)
   const upright = Math.abs(ty - fy) >= Math.abs(tx - fx)
@@ -556,7 +566,7 @@ function sideRoute(l, { names, boxOf, holds, centre, titles, frameNames, chips, 
     .filter((name) => !ends.some((end) => holds(end, name) || holds(name, end)))
     .map(boxOf)
     .filter(Boolean)
-  for (const name of upright ? ['right', 'left'] : ['bottom', 'top']) {
+  for (const name of only ?? (upright ? ['right', 'left'] : ['bottom', 'top'])) {
     const p1 = port(l.from, name)
     const p2 = port(l.to, name)
     const [nx, ny] = SIDE_NORMAL[name]

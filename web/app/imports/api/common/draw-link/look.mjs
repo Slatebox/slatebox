@@ -7,7 +7,7 @@
 //   - a box naming a product Slatebox carries a mark for (Stripe, MongoDB) or a cloud service (Amazon S3, Cloud Run):
 //     that product's own mark in place of the role's icon
 //   - any other flowchart step by its Mermaid shape: a decision, a start or an end, a step, each with its own color
-//   - a mind map's ideas in their branch's color
+//   - a mind map's ideas in their branch's color; a table or class in blue with its name in bold; a state in blue
 // The diagram's own classDef and style always win. Plain data in, plain data out: the model is changed before it is
 // laid out (so the layout has room for the icons), and the icons are added where the notes landed.
 import { ROLE_LOOKS, roleIcon, roleShape } from '../architecture/roles.mjs'
@@ -19,6 +19,9 @@ import { cardEdge, DARK_TEXT } from '../note-look.mjs'
 import { MARKS } from './marks.mjs'
 
 const FONT = 20
+const TABLES = new Set(['er', 'class'])
+const TABLE = { backgroundColor: '#eef4fe', borderColor: '#3b6fb6', foregroundColor: DARK_TEXT, borderWidth: 2 }
+const STATE = '#dcebfd'
 const DRAWN = new Set(['flowchart', 'c4', 'architecture'])
 
 // A flowchart's steps with no role, by their Mermaid shape. First and last: a start or an end by where it sits.
@@ -49,19 +52,29 @@ export function markNamed(text) {
 /** The role a step's classes name (the last one wins, as Mermaid's classes do), or null. */
 const classRole = (classes = []) => [...classes].reverse().find((name) => Object.hasOwn(ROLE_LOOKS, name)) ?? null
 
+// Shapes whose own lines would run through the words of a note with an icon (a rack's shelves, a card's stripe), or whose
+// edge stands well inside its box, where a square line ends (a gateway's arrow): drawn as a rounded box, its role told by
+// its color and icon.
+const PLAINER = new Set(['rack', 'card', 'gateway', 'relay'])
+// Shapes with a line across their top (a window's bar, a drum's lid): this much taller, the icon and words under it.
+const LIDS = { window: 28, cylinder: 44, bucket: 32, disk: 64 }
+const lidOf = (shape) => LIDS[outlineOf(shape)] ?? 0
+const outlineOf = (shape) => (typeof shape === 'object' ? shape?.name : null)
+
 function dressPart(node, role, { product, service }) {
   const look = ROLE_LOOKS[role]
   const vendor = service?.icon ? vendorIcon(service.icon) : null
   const mark = !vendor && product ? MARKS[product] : null
   const icon = vendor ?? mark ?? roleIcon(role)
-  const shape = node.slateShape && node.role === role ? node.slateShape : roleShape(role)
+  const own = node.slateShape && node.role === role ? node.slateShape : roleShape(role)
+  const shape = PLAINER.has(outlineOf(own)) ? 'roundedrectangle' : own
   const width = fixedWidth({ minSize: look.size, shape, text: node.text, fontSize: FONT })
   const aspect = icon?.aspect || 1
   const size = noteRoom({ text: node.text, minSize: look.size, width, icon: Boolean(icon), fontSize: FONT, role, shape, aspect })
-  const own = node.slateStyle ?? {}
+  if (icon) size.height += lidOf(shape)
   node.slateShape = shape
   node.size = size
-  node.slateStyle = { ...look.colors, ...(look.dashed && { borderStyle: 'dashed' }), ...own, ...ownLook(node.style), borderWidth: 2, textYAlign: 'middle' }
+  node.slateStyle = { ...look.colors, ...(look.dashed && { borderStyle: 'dashed' }), ...node.slateStyle, ...ownLook(node.style), borderWidth: 2, textYAlign: 'middle' }
   return { name: node.id, role, shape, text: node.text, vendor, mark, outline: !vendor && !mark ? icon : null, aspect, edge: node.slateStyle.borderColor }
 }
 
@@ -94,6 +107,17 @@ export function dressModel(source) {
       item.children.forEach((child) => paint(child, fill, depth + 1))
     }
     model.root.children.forEach((branch, k) => paint(branch, BRANCHES[k % BRANCHES.length], 0))
+    return { model, parts }
+  }
+  if (TABLES.has(model.type)) {
+    for (const node of model.nodes) node.slateShape = 'roundedrectangle'
+    for (const node of model.nodes) node.slateStyle = { ...TABLE, textLines: [{ weight: 'bold' }], ...node.slateStyle, ...ownLook(node.style) }
+    return { model, parts }
+  }
+  if (model.type === 'state') {
+    for (const node of model.nodes) {
+      if (`${node.text ?? ''}`.trim() && !node.slateStyle?.backgroundColor && !['diamond', 'circle'].includes(node.shape)) node.slateStyle = { backgroundColor: STATE, borderColor: cardEdge(STATE), foregroundColor: DARK_TEXT, ...node.slateStyle, ...ownLook(node.style) }
+    }
     return { model, parts }
   }
   if (!DRAWN.has(model.type)) return { model, parts }
@@ -129,7 +153,9 @@ export function iconsOf(parts, nodes, idOf) {
     const note = at.get(id)
     const spot = note && iconSpot(part.role, note, part.text, part.aspect, FONT, { shape: part.shape })
     if (!spot || at.has(iconId(id))) continue
-    const { x, y, width, height } = spot
+    const { x, width, height } = spot
+    const under = lidOf(part.shape) / 2
+    const y = spot.y + under
     const base = { kind: 'add_nodes', count: 1, ids: [iconId(id)], x, y, width, height }
     if (part.vendor) {
       packs.add(part.vendor.pack)
@@ -139,7 +165,7 @@ export function iconsOf(parts, nodes, idOf) {
       const color = part.mark?.color ?? part.edge
       icons.push({ ...base, text: '', shape: { name, d, fillRule: fillRule === 'evenodd' ? 'evenodd' : 'nonzero' }, style: { backgroundColor: color, borderColor: color, borderWidth: 0, groupId: id } })
     }
-    moved.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { groupId: id, textOffset: { x: 0, y: wordsOffset(height) } } })
+    moved.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { groupId: id, textOffset: { x: 0, y: wordsOffset(height) + under } } })
   }
   const legend = packs.size ? creditLegend({ nodes, add: [...packs] }) : null
   return [...moved, ...icons, ...(legend ? creditOperations(legend) : [])]

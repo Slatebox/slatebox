@@ -84,6 +84,7 @@ test('advice on what would look weak', () => {
   assert.match(said('flowchart LR\n a[A]:::api --> b[B]'), /No role.*: b\./)
   assert.match(said('flowchart LR\n a[A] --> b[B] --> c[C] --> d[D] --> e[E] --> f[F]'), /Every box is the same/)
   assert.match(said(`flowchart LR\n a[${'word '.repeat(12)}]:::api`), /Long labels: a/)
+  assert.match(said('gantt\n  dateFormat YYYY-MM-DD\n  section One\n  Plan :a, 2026-01-12, 5d'), /no time axis/)
 })
 
 test('it installs nothing and reaches no network: only Node\'s own modules and its own files', () => {

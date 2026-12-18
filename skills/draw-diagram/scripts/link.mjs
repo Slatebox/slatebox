@@ -55,6 +55,7 @@ function advice(model, link) {
   const { notes } = sizeOf(model)
   const nodes = model.nodes ?? []
   if (notes > 40) said.push(`${notes} notes is a lot to read at once. Split it, or leave out what the question does not need.`)
+  if (model.type === 'gantt') said.push('A Gantt chart is drawn as groups of tasks, with no time axis or dates. A flowchart LR with a subgraph per phase and the dates on each step reads better.')
   const unknown = [...new Set(nodes.flatMap((node) => node.classes ?? []))].filter((name) => !Object.hasOwn(ROLE_LOOKS, name))
   if (unknown.length) said.push(`Not roles, so they change nothing: ${unknown.join(', ')}. Run with --roles for the list.`)
   if (model.type === 'flowchart') {
