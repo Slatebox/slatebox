@@ -61,7 +61,7 @@ test('the server going away takes a reading with it', async () => {
   const code = `import { scanApart } from ${JSON.stringify(new URL('../web/app/server/repo-map/scan.mjs', import.meta.url).href)}
     scanApart('for(;;){}', {}, { hardMs: 30000, memoryOf: (p) => { if (!globalThis.said) { globalThis.said = 1; console.log(p); setTimeout(() => process.exit(0), 50) } return 0 } }).catch(() => {})`
   const server = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] })
-  const pid = Number(await new Promise((r) => { server.stdout.once('data', (d) => r(String(d))) }))
+  const pid = Number(await new Promise((r) => { server.stdout.once('data', (d) => r(String(d))); server.once('exit', () => r(0)) }))
   assert.ok(pid > 1)
   assert.ok(await gone(pid), 'the reader went too')
 })
