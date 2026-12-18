@@ -1,10 +1,12 @@
 import { Meteor } from 'meteor/meteor'
+import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '/imports/api/common/constants'
+import { freshConnection, startWait } from './startWait'
 
 // A sign-in already under way (a saved session resuming, a password or passkey sign-in) finishes
 // first: a guest is never made over it, and none at all when it ends signed in.
-const signInSettled = () => new Promise((resolve) => {
+const settled = () => new Promise((resolve) => {
   Tracker.autorun((computation) => {
     if (Meteor.loggingIn()) return
     computation.stop()
@@ -12,22 +14,56 @@ const signInSettled = () => new Promise((resolve) => {
   })
 })
 
-const createAnonymousUser = async ({ referralCode, creativeEditLink } = {}) => {
-  if (await signInSettled()) return undefined
-  return new Promise(async (resolve, reject) => {
-    try {
-      // The server makes the guest and hands back a session token: a guest has no password.
-      const { token } = creativeEditLink
-        ? await Meteor.callAsync('creativeSlates.createGuest', creativeEditLink)
-        : await Meteor.callAsync(CONSTANTS.methods.users.createAnonymous, referralCode ? { referralCode } : {})
-      Meteor.loginWithToken(token, (err) => {
-        if (err) reject(err)
-        else resolve()
-      })
-    } catch (err) {
-      console.error('error creating user', err)
-      reject(err)
-    }
+// This tab's name for the guest it is making, a secret only it holds: asked again with it (a connection made afresh, Try
+// again, a reload), the server answers the same guest (server/common/guest-start.mjs). Forgotten once it is signed in.
+const KEY = 'sb.guestStart'
+let startKey = null
+function guestKey() {
+  try { startKey ||= window.sessionStorage.getItem(KEY) } catch { /* no storage: this page only */ }
+  startKey ||= Random.secret()
+  try { window.sessionStorage.setItem(KEY, startKey) } catch { /* as above */ }
+  return startKey
+}
+function forgetGuestKey() {
+  startKey = null
+  try { window.sessionStorage.removeItem(KEY) } catch { /* as above */ }
+}
+
+const login = token => new Promise((resolve, reject) => {
+  Meteor.loginWithToken(token, (err) => (err ? reject(err) : resolve()))
+})
+// Signed in after all, when the answer to login itself was what got lost.
+const signedIn = async () => {
+  freshConnection()
+  await new Promise((resolve) => {
+    Tracker.autorun((computation) => {
+      if (Meteor.loggingIn() || !Meteor.userId()) return
+      computation.stop()
+      resolve()
+    })
   })
+  return { done: true }
+}
+
+/**
+ * A guest for a visitor with no account, signed in here. Every step has a limit (start-wait.mjs): past it the connection
+ * is made afresh once, and past that the call throws, or with onStalled tells it and goes on waiting.
+ */
+const createAnonymousUser = async ({ referralCode, creativeEditLink, onStalled } = {}) => {
+  const signInSettled = () => startWait('resume', settled, { onStalled })
+  if (await signInSettled()) return undefined
+  try {
+    // The server makes the guest and hands back a session token: a guest has no password.
+    // (a guest who joins by an edit link is admitted on this connection, so it is not made afresh for them)
+    const { token } = creativeEditLink
+      ? await startWait('create', () => Meteor.callAsync('creativeSlates.createGuest', creativeEditLink), { onStalled, recover: null, limitMs: 30000 })
+      : await startWait('create', () => Meteor.callAsync(CONSTANTS.methods.users.createAnonymous, { startKey: guestKey(), ...(referralCode && { referralCode }) }), { onStalled })
+    await startWait('login', () => login(token), { onStalled, recover: signedIn })
+    forgetGuestKey()
+    return undefined
+  } catch (err) {
+    console.error('error creating user', err)
+    throw err
+  }
 }
 export default createAnonymousUser

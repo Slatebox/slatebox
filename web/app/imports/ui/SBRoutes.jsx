@@ -21,6 +21,7 @@ import { signedOutTarget } from '../api/client/signOut'
 import EnterpriseSlot from './common/EnterpriseSlot'
 import { brandingRedirectPath } from './components/teams/branding-path.mjs'
 import { slicedImport } from '../api/client/sliced-import-meteor'
+import RouteLoading from './components/RouteLoading'
 
 // Every page loads when its route is first opened. The canvas and My Slates too (public routes, 2026-12-11): the
 // library, the course catalog and sign-in never download the canvas; where a slate opens (/new, /canvas/<id>) its
@@ -250,7 +251,7 @@ function GetBusiness() {
 
 export default function SBRoutes() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<RouteLoading />}>
     <Routes>
       <Route
         path="/"

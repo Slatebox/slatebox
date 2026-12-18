@@ -25,6 +25,8 @@ import App from '../imports/ui/App'
 import GetStarted from '../imports/ui/pages/GetStarted'
 import StartSaveReturn from '../imports/ui/pages/StartSaveReturn'
 import SlateLoading from '../imports/ui/components/SlateLoading'
+import StartStalled, { useStartWait } from '../imports/ui/components/StartStalled'
+import RouteLoading from '../imports/ui/components/RouteLoading'
 import { useTracker } from 'meteor/react-meteor-data'
 import { WELCOMED_KEY, creationRoute, hasStartSave } from '../imports/api/common/first-slate-route.mjs'
 import { STORAGE_KEY } from '../imports/api/common/first-slate-stored.mjs'
@@ -123,6 +125,8 @@ function CreationEntry({ alias = false }) {
     if (alias) return
     try { rememberProjectForNew(window.sessionStorage, new URLSearchParams(search).get('projectId')) } catch { /* no storage */ }
   }, [alias, search])
+  // (only while it holds the page back: once the start page is chosen, its own steps have their limits)
+  const stalled = useStartWait(Boolean(account.loading) && !alias && !decided.current, 'account')
   if (alias) return <Navigate replace to={'/new' + search + hash} />
   if (decided.current?.at !== search + hash) decided.current = null
   const route = decided.current?.route ?? creationRoute({ ...arrival(), hash, search, profileStart: account.profileStart, member: account.member, startSave: savingFromStart(), stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
@@ -133,7 +137,7 @@ function CreationEntry({ alias = false }) {
   if (route === 'brief' && readBuildHash(hash)) return <PhoneViewGate><GuestStartGate><NewCreativeSlate fromBrief /></GuestStartGate></PhoneViewGate>
   if (route === 'brief') return <GuestStartGate><NewCreativeSlate fromBrief /></GuestStartGate>
   // A session resuming: its answer is read before choosing.
-  if (account.loading && !decided.current) return <Box component="main"><SlateLoading /></Box>
+  if (account.loading && !decided.current) return <Box component="main">{stalled ? <StartStalled /> : <SlateLoading />}</Box>
   // a guest who just saved their account from the start page, with no tile: their last slate, or the start page
   if (route === 'saved') return <StartSaveReturn />
   return <GuestStartGate>{route === 'first' ? <FirstSlate /> : <GetStarted />}</GuestStartGate>
@@ -236,7 +240,7 @@ function AppWrapper() {
         <Suspense fallback={null}><GrowthBeacon /></Suspense>
         <SocialSignInReturn />
         <HomeStart>
-        <Suspense fallback={null}>
+        <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route path="/workshops" element={<Workshops />} />
           <Route path="/present/:slateShareId" element={<Present />} />

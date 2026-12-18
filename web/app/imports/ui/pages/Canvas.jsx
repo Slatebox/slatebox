@@ -192,6 +192,9 @@ import { sidePanels } from '../../api/common/side-panels.mjs'
 import SlateOutputDialog from '../components/slate/SlateOutputDialog'
 import SlateWelcome from '../components/SlateWelcome'
 import SlateLoading from '../components/SlateLoading'
+import StartStalled from '../components/StartStalled'
+import { startWait, wasMadeHere } from '../../api/client/startWait'
+import { DATA_MS } from '../../api/common/start-wait.mjs'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
 import { mergeNoteLimits, roleNoteLimits } from '../../api/common/group-edit.mjs'
@@ -324,6 +327,8 @@ export default function Canvas() {
   factsHereRef.current = factsHere
   const [factsVersion, setFactsVersion] = React.useState(0)
   const [nativeBoard,setNativeBoard] = React.useState(null)
+  // the slate is taking too long to open (start-wait.mjs): Try again in place of the loading mark
+  const [openStalled, setOpenStalled] = React.useState(false)
   // A start conversation's plan just built (StartTalkPanel's Build it, no reload): its drawing is asked of Ask Slatebox
   // once, in memory, as a starter is, so the person sees the dashed preview and keeps it or not.
   const setStartDraw = useSetAtom(agentStarterRun)
@@ -1384,13 +1389,17 @@ export default function Canvas() {
     let active = true
     // Opened once: from the server, or (with no connection) from the copy kept on this device.
     let started = false
+    // Each wait until the slate is drawn has a limit (start-wait.mjs); past it, Try again shows while it goes on. A slate
+    // this page just made (/new) is small: it is asked for again by itself first. Any other may be a large download.
+    const opening = { gone: () => !active, onStalled: () => setOpenStalled(true), ...(!wasMadeHere(id) && { limitMs: DATA_MS, recover: null }) }
     async function prep() {
       let isNew = false
       let slateBase = null
-      let getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({
+      let getSlate = await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({
         shareId: id,
-      }))
+      })), opening)
       if (!active) return
+      setOpenStalled(false)
       // Edits made here while offline and not saved yet are saved first, as this person's changes on the
       // slate as it is stored now (others' work made meanwhile stays), then the slate is read again.
       if (getSlate?.slateBase && !asEmbed) {
@@ -1476,7 +1485,9 @@ export default function Canvas() {
       setPlainCards(cardsPredateLook(slateBase))
       // Kept on this device as the server holds it, so it opens offline next time (offline-slates.mjs says which).
       if (!isNew) rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed })
-      await loadSlate(slateBase, isNew, requiresTracking)
+      // (a slate opened from a link may wait for its reader in a dialog meanwhile: only a new one has the limit)
+      if (wasMadeHere(id)) await startWait('draw', () => loadSlate(slateBase, isNew, requiresTracking), opening)
+      else await loadSlate(slateBase, isNew, requiresTracking)
     } // prep
 
     // No connection: the slate opens from the copy kept on this device, if there is one. Sharing and
@@ -1486,6 +1497,7 @@ export default function Canvas() {
       if (!active || started || !kept || Meteor.status().connected) return
       // (the autorun below sees it started and stops)
       started = true
+      accountHere()
       accessLevel.current = { isEditable: kept.access === 'edit', isCommentOnly: kept.access === 'comment', isReadOnly: kept.access === 'read' }
       grantedReadOnly.current = kept.access === 'read'
       setCanManageSlate(false)
@@ -1496,13 +1508,21 @@ export default function Canvas() {
     }
 
     // A private deep link can mount before the stored account has resumed on DDP.
+    let accountHere
+    const account = new Promise((resolve) => { accountHere = resolve })
     const ready = Tracker.autorun(computation => {
       if (started) { computation.stop(); return }
       if (!Meteor.status().connected || Meteor.loggingIn() || (Meteor.userId() && !Meteor.user())) return
       computation.stop()
       started = true
-      prep()
+      accountHere()
+      prep().catch((error) => {
+        // (refused, or it broke before the slate was drawn: the loader would stay forever)
+        console.error('could not open the slate', error) // eslint-disable-line no-console
+        if (active) setOpenStalled(true)
+      })
     })
+    startWait('account', () => account, { gone: () => !active, onStalled: () => setOpenStalled(true) }).then(() => { if (active) setOpenStalled(false) })
     const offlineOpen = asEmbed ? null : setTimeout(() => { if (!started && !Meteor.status().connected) prepKept() },
       navigator.onLine === false ? 0 : OPEN_KEPT_AFTER_MS)
 
@@ -2347,6 +2367,8 @@ export default function Canvas() {
             <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{trailSpoken}</div>
             {/* While the slate opens (a new one, or one reopened), the same calm moment as /new, over the canvas. */}
             {!boardDrawn && !asEmbed && <SlateLoading fill={false} />}
+            {/* and past its limit (start-wait.mjs), over the loading mark: what happened, and Try again */}
+            {!boardDrawn && !asEmbed && openStalled && <StartStalled fill={false} />}
             {/* and a board still being drawn says so, until its lanes and cards land */}
             {boardSettling && !asEmbed && <SlateLoading fill={false} label={BOARD_SETTLING_LINE} />}
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on

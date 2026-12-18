@@ -1,15 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from '../router'
-import { useTracker } from 'meteor/react-meteor-data'
 import { Meteor } from 'meteor/meteor'
 import { useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
+import StartStalled from '../components/StartStalled'
+import { madeHere, startWait } from '../../api/client/startWait'
 import { goalLink, liveLink } from '../../api/common/first-slate-route.mjs'
 
 // A blank slate: "Create slate" for someone who has answered the first run (or a member), and the first
@@ -25,18 +24,21 @@ export default function GetStarted() {
   const goal = goalLink(`?${params.toString()}`)
   const setPrompt = useSetAtom(initialPrompt)
   const setAIContext = useSetAtom(createSlateWithAIContent)
-  const loggingIn = useTracker(() => Meteor.loggingIn(), [])
   const creation = useRef(null)
   const [retry, setRetry] = useState(0)
   const [error, setError] = useState('')
+  // a step took too long, twice (start-wait.mjs): Try again shows, and the start goes on waiting under it
+  const [stalled, setStalled] = useState(false)
 
   useEffect(() => {
-    if (loggingIn) return undefined
     let active = true
+    const onStalled = () => setStalled(true)
+    // (a sign-in under way is waited for first, in createAnonymousUser)
     creation.current ||= (async () => {
-      if (!Meteor.userId()) await createAnonymousUser()
-      const shareId = await Meteor.callAsync(CONSTANTS.methods.slates.generateShareId)
+      if (!Meteor.userId()) await createAnonymousUser({ onStalled })
+      const shareId = await startWait('share', () => Meteor.callAsync(CONSTANTS.methods.slates.generateShareId), { onStalled })
       if (!shareId) throw new Error('Missing share ID')
+      madeHere(shareId)
       return shareId
     })()
     creation.current.then(shareId => {
@@ -47,17 +49,13 @@ export default function GetStarted() {
       navigate(`/canvas/${shareId}${live ? `?live=${live}` : ''}`, { replace: true, ...(state && { state }) })
     }).catch(() => { if (active) setError('Could not open the board. Try again.') })
     return () => { active = false }
-  }, [loggingIn, navigate, retry, setPrompt, setAIContext, library, live, goal])
+  }, [navigate, retry, setPrompt, setAIContext, library, live, goal])
 
-  if (!error) return <Box component="main"><SlateLoading /></Box>
-  return <Box component="main" sx={{ minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', p: 3,
-    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textAlign: 'center' }}>
-    <Typography role="alert" sx={{ fontSize: 17 }}>{error}</Typography>
-    <Button variant="contained" disableElevation sx={{ borderRadius: 6, px: 3 }} onClick={() => {
-      creation.current = null
-      setError('')
-      setRetry(attempt => attempt + 1)
-    }}>Try again</Button>
-  </Box>
-
+  if (error) return <Box component="main"><StartStalled line={error} onRetry={() => {
+    creation.current = null
+    setError('')
+    setStalled(false)
+    setRetry(attempt => attempt + 1)
+  }} /></Box>
+  return <Box component="main">{stalled ? <StartStalled /> : <SlateLoading />}</Box>
 }

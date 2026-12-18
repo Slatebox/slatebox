@@ -18,7 +18,7 @@ const STAND_IN = `guest-AbC123@${GUEST_PLACEHOLDER_DOMAIN}`
 const NEW = 'vemail+probe-x1@slatebox.invalid'
 
 test('the stand-in address is the one createGuestAccount makes', () => {
-  assert.match(read('web/app/server/common/accounts.js'), new RegExp(`guest-\\$\\{Random\\.id\\(\\)\\}@${GUEST_PLACEHOLDER_DOMAIN.replace(/\./g, '\\.')}`))
+  assert.match(read('web/app/server/common/accounts.js'), new RegExp(`guest-\\$\\{id\\}@${GUEST_PLACEHOLDER_DOMAIN.replace(/\./g, '\\.')}`))
   assert.equal(isGuestPlaceholderEmail(STAND_IN), true)
   assert.equal(isGuestPlaceholderEmail(` GUEST-1@Anonymous.Slatebox.Invalid `), true)
   assert.equal(isGuestPlaceholderEmail(NEW), false)

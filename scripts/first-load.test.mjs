@@ -372,7 +372,7 @@ test('/ shows the question only where the app would send the visit to /new, and 
   assert.match(entry, /if \(start\.current === undefined\) start\.current = homeStart\(document, pathname\)/)
   assert.match(entry, /useEffect\(\(\) => \{ if \(pathname !== '\/'\) start\.current = null \}, \[pathname\]\)/)
   assert.match(entry, /if \(start\.current && pathname === '\/'\) return <Navigate replace to=\{start\.current\} \/>/)
-  assert.match(entry, /<HomeStart>\s*<Suspense fallback=\{null\}>\s*<Routes>/)
+  assert.match(entry, /<HomeStart>\s*<Suspense fallback=\{<RouteLoading \/>\}>\s*<Routes>/)
   assert.match(read('client/canvas-prefetch.js'), /if \(opensSlate\(window\.location\.pathname\) \|\| homeStart\(document, window\.location\.pathname\)\) prefetchSlateChunks\(module, SLATE_CHUNKS\)/)
   assert.doesNotMatch(newShellScript({ home: true }), /replaceState|pushState/, 'the page never moves the address itself')
   // the server's page reads it from common/ (Meteor leaves every client/ folder out of the server's bundle: a server

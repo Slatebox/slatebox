@@ -11,7 +11,8 @@
 // a year, so later visits read it from disk). A page from an earlier deploy finds no tree under its
 // key and keeps no module in its cache, so no module is ever stored under a version it does not have.
 //
-// Every other file is upstream's, byte for byte, except client.js (fetch waits for the versions;
+// Every other file is upstream's, byte for byte, except client.js (fetch waits for the versions,
+// and neither the browser's store nor a request that is never answered holds it forever;
 // the URL logic moved to urls.js unchanged) and server.js (the versions route and the runtime
 // config hook). FORK.json records the upstream files' hashes; scripts/dynamic-versions-lazy.test.mjs
 // fails when Meteor's release or this package's pinned version moves, so the copy is redone from the

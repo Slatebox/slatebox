@@ -41,6 +41,25 @@ test('one line per window: closes by cause, reports by cause and notice, p50/p95
   assert.equal(metrics.flush(), null, 'the next window starts empty')
 })
 
+test('a slate\'s stalled start: which step and what was unanswered, names of this server\'s methods only', () => {
+  let clock = Date.parse('2026-12-18T08:10:00Z')
+  const metrics = createConnectionMetrics({ now: () => clock, log: () => {}, isMethod: name => ['login', 'slates.open'].includes(name) })
+  const start = { step: 'login', how: 'recovered', waitedMs: 15210.4, connected: true, state: 'queued', behind: ['slates.open', 'someone@example.com'], userId: 'u1', token: 't' }
+  assert.equal(metrics.report({ start }), true)
+  for (const bad of [{ step: 'me' }, { how: 'x' }, { waitedMs: -1 }, { state: '<b>' }, { behind: 'slates.open' }, { behind: Array(6).fill('login') }]) {
+    assert.equal(metrics.report({ start: { ...start, ...bad } }), false, JSON.stringify(bad))
+  }
+  clock += 300_000
+  const line = metrics.flush()
+  assert.deepEqual(line.starts, { n: 1, rows: [{ step: 'login', how: 'recovered', waitedMs: 15210, connected: true, state: 'queued', behind: ['slates.open', 'other'] }] })
+  for (let i = 0; i < 50; i++) metrics.report({ start })
+  const many = metrics.flush()
+  assert.equal(many.starts.n, 50)
+  assert.equal(many.starts.rows.length, 20)
+  metrics.opened()
+  assert.equal('starts' in metrics.flush(), false, 'nothing said when nothing stalled')
+})
+
 test('wired: every connection counted, closes while stopping are "shutdown", reports rate-limited, the last window written as it stops', () => {
   const wiring = read('server/metrics/connection.js')
   assert.match(wiring, /Meteor\.onConnection\(\(connection\) => \{\n\s+metrics\.opened\(\)\n\s+connection\.onClose\(\(\) => metrics\.closed\(isStopping\(\)\)\)/)

@@ -26,6 +26,52 @@ meteorInstall.fetch = function (ids) {
   });
 };
 
+// Slatebox fork: how long the browser's own store may take to answer. It reads in a few ms; a store that never answers
+// (a WebKit fault, or another tab holding it) held the page's code forever. Then the modules are fetched, as on a miss.
+var CACHE_MS = 3000;
+function cachedWithin(ms, versions) {
+  return new Promise(function (resolve, reject) {
+    var timer = setTimeout(function () {
+      var none = Object.create(null);
+      Object.keys(versions).forEach(function (id) { none[id] = null; });
+      resolve(none);
+    }, ms);
+    cache.checkMany(versions).then(function (sources) {
+      clearTimeout(timer);
+      resolve(sources);
+    }, function (error) {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+}
+
+// Slatebox fork: a request the server has not begun to answer after this long is dropped and asked once more; the second
+// is left to take as long as it takes. The server answers in well under a second, and the request is small, so 20 s is
+// generous to a slow phone. Once the answer has begun, it is never cut off, however slow.
+var ANSWER_MS = 20000;
+function post(url, body) {
+  var options = { method: "POST", body: body };
+  if (typeof AbortController !== "function") {
+    return fetch(url, options);
+  }
+  var controller = new AbortController();
+  var late = false;
+  var timer = setTimeout(function () {
+    late = true;
+    controller.abort();
+  }, ANSWER_MS);
+  options.signal = controller.signal;
+  return fetch(url, options).then(function (res) {
+    clearTimeout(timer);
+    return res;
+  }, function (error) {
+    clearTimeout(timer);
+    if (! late) throw error;
+    return fetch(url, { method: "POST", body: body });
+  });
+}
+
 function fetchWithVersions(ids) {
   var tree = Object.create(null);
   var versions = Object.create(null);
@@ -48,7 +94,7 @@ function fetchWithVersions(ids) {
     }
   });
 
-  return cache.checkMany(versions).then(function (sources) {
+  return cachedWithin(CACHE_MS, versions).then(function (sources) {
     Object.keys(sources).forEach(function (id) {
       var source = sources[id];
       if (source) {
@@ -150,7 +196,7 @@ function fetchMissing(missingTree) {
   // response only after all batches succeed, preserving normal cache behavior.
   return bodies.reduce(function (previous, body) {
     return previous.then(function () {
-      return fetch(url, { method: "POST", body: body });
+      return post(url, body);
     }).then(function (res) {
       if (!res.ok) throw res;
       return res.json();
