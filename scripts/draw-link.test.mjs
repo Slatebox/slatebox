@@ -198,8 +198,10 @@ test('a system is laid out close together in layers, its groups around their own
   const at = ['Shoppers', 'Storefront', 'Orders API', 'Order queue', 'Invoice worker'].map((name) => box(shop, name))
   for (let i = 1; i < at.length; i += 1) assert.ok(at[i].x > at[i - 1].x + at[i - 1].width, 'each step starts right of the one before it')
   const all = shop.nodes.map((n) => n.options).filter((o) => o.id !== 'vendor-icon-credits')
-  const width = Math.max(...all.map((o) => +o.xPos + +o.width)) - Math.min(...all.map((o) => +o.xPos))
-  assert.ok(width < 2600, `${width} wide: the importer's own layout spreads this past 2,600`)
+  const span = (at, size) => Math.max(...all.map((o) => +o[at] + +o[size])) - Math.min(...all.map((o) => +o[at]))
+  assert.ok(span('xPos', 'width') * span('yPos', 'height') < 2400 * 800, `${span('xPos', 'width')} by ${span('yPos', 'height')}: too spread out to read`)
+  const lines = shop.nodes.flatMap((n) => n.relationships.associations)
+  assert.ok(lines.length >= 10 && lines.every((line) => line.lineType === 'orthogonal'), 'square lines, which go around the boxes')
   const frame = box(shop, 'Backend')
   const inside = (b) => b.x >= frame.x && b.y >= frame.y && b.x + b.width <= frame.x + frame.width && b.y + b.height <= frame.y + frame.height
   for (const name of ['Orders API', 'Order queue', 'Invoice worker', 'Cache']) assert.ok(inside(box(shop, name)), `${name} is in its group`)
@@ -211,6 +213,7 @@ test('an icon sits under the lid of a drum or a window, and no shape rules a lin
   const db = note(slate, 'Orders')
   const icon = slate.nodes.find((n) => n.options.id === `${db.id}-icon`).options
   assert.ok(+icon.yPos > +db.yPos + 0.25 * +db.height, 'below the lid')
+  assert.ok(+db.height >= 160, `${db.height} tall: room for the lid, the icon and the words`)
   for (const words of ['App server', 'Card payments']) assert.equal(note(slate, words).vectorPath, 'roundedrectangle', words)
 })
 
