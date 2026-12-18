@@ -20,13 +20,13 @@ export const languageOf = (path) => (/\.d\.[cm]?ts$|(?:^|\/)(?:package|module)-i
 const seg = (words) => new RegExp(`(?:^|/)(?:${words})(?:/|$)`, 'i')
 // What is left out, by the kind it is counted as, the first that fits. The kinds are the words the map says.
 const LEFT_OUT = [
-  ['vendored', seg('node_modules|vendor|vendors|vendored|third[_-]?party|thirdparty|bower_components|Pods|\\.yarn|external[_-]libs|deps')],
-  ['generated', new RegExp(`${seg('dist|build|out|target|\\.next|coverage|generated|__generated__|gen|_gen|zz_generated').source}|\\.(?:min|bundle|generated|gen|pb|g)\\.[a-z]+$|_pb2?(?:_grpc)?\\.(?:py|js|ts)$|\\.pb\\.(?:go|cc|h)$|zz_generated|_generated\\.`, 'i')],
+  ['vendored', seg('node_modules|vendor|vendors|vendored|third[_-]?party|thirdparty|bower_components|Pods|\\.yarn|external[_-]libs|deps|flow-typed')],
+  ['generated', new RegExp(`${seg('dist|build|out|target|\\.next|coverage|generated|__generated__|compiled|precompiled|gen|_gen|zz_generated').source}|\\.(?:min|bundle|generated|gen|pb|g)\\.[a-z]+$|_pb2?(?:_grpc)?\\.(?:py|js|ts)$|\\.pb\\.(?:go|cc|h)$|zz_generated|_generated\\.`, 'i')],
   ['migrations', /(?:^|\/)db\/(?:post_)?migrate\/|(?:^|\/)(?:migrations?|alembic\/versions)\/(?:[^/]+\/)*[^/]*\d{3,}[^/]*\.[a-z]+$/i],
-  ['tests', new RegExp(`${seg('tests?|tests?[_-][\\w-]+|__tests__|testing|specs?|e2e|__mocks__|mocks?|fixtures?|testdata|test[_-]?(?:utils?|helpers?|support|data|fixtures|resources)|cypress|playwright|integration[_-]?tests?|[\\w.-]*[.-]tests?|[\\w.-]*[_-]spec|(?:unit|functional|api|ui|bench)[_-]?tests?|benchmarks?|benches?|fuzz').source}|[._-](?:test|tests|spec|e2e|stories|bench|fixture|cy)\\.[a-z]+$|(?:^|/)test_[^/]*\\.py$|(?:^|/)(?:conftest\\.py|setup-?tests?\\.[a-z]+)$|[a-z0-9]Tests?\\.(?:java|kt|cs|swift|php|scala|groovy)$`, 'i')],
+  ['tests', new RegExp(`${seg('tests?|tests?[_-][\\w-]+|__tests__|testing|specs?|e2e|__mocks__|mocks?|fixtures?|testdata|test[_-]?(?:utils?|helpers?|support|data|fixtures|resources)|cypress|playwright|integration[_-]?tests?|[\\w.-]*[.-]tests?|[\\w.-]*[_-]spec|(?:unit|functional|api|ui|bench)[_-]?tests?|benchmarks?|bench(?:es)?|evals?|e2e[_-][\\w-]+|fuzz').source}|[._-](?:test|tests|spec|e2e|stories|bench|fixture|cy)\\.[a-z]+$|(?:^|/)test_[^/]*\\.py$|(?:^|/)(?:conftest\\.py|setup-?tests?\\.[a-z]+)$|[a-z0-9]Tests?\\.(?:java|kt|cs|swift|php|scala|groovy)$`, 'i')],
   ['examples', seg('examples?|samples?|demos?|playgrounds?|tutorials?|templates?/[^/]+-template|starters?|docs_src|boilerplates?')],
   ['docs', seg('docs?|documentation|website|www-docs|site-docs|dev-docs|docusaurus|changelogs?|\\.changeset|locales?|i18n|translations?')],
-  ['tooling', new RegExp(`${seg('scripts?|tools?|hack|\\.github|\\.circleci|\\.husky|\\.vscode|\\.devcontainer|\\.storybook|ci|build-tools|buildSrc|devenv|\\.[a-z][\\w-]*').source}|(?:^|/)(?:\\.[\\w.-]+|[\\w.-]+\\.config|[\\w-]*\\.conf|gulpfile|gruntfile|jakefile|rakefile|setup|noxfile|tasks|fabfile|jest[\\w.-]*|babel[\\w.-]*)\\.(?:[cm]?[jt]s|py|rb)$|(?:^|/)build\\.(?:rs|zig)$|\\.gradle(?:\\.kts)?$`, 'i')],
+  ['tooling', new RegExp(`${seg('scripts?|tools?|hack|\\.github|\\.circleci|\\.husky|\\.vscode|\\.devcontainer|\\.storybook|ci|build-tools|buildSrc|devenv|\\.[a-z][\\w-]*').source}|(?:^|/)(?:\\.[\\w.-]+|[\\w.-]+\\.config|[\\w-]*\\.conf|gulpfile|gruntfile|jakefile|rakefile|setup|noxfile|tasks|fabfile|jest[\\w.-]*|babel[\\w.-]*|vitest[\\w.-]*|knip|rector|mockServiceWorker)\\.(?:[cm]?[jt]s|py|rb|php|exs)$|(?:^|/)build\\.(?:rs|zig)$|\\.gradle(?:\\.kts)?$`, 'i')],
 ]
 /** Why a path is not drawn (vendored, generated, tests, examples, docs, tooling), or null for the program's own. */
 export function leftOut(path, { keep = new Set() } = {}) {
@@ -59,8 +59,8 @@ export function choose(paths, { files = MAP_READ.files, perFolder = MAP_READ.per
   let code = all.filter((p) => !leftOut(p))
   // tooling first (a command-line tool kept in tools/), then examples, then docs: never tests or somebody else's code
   for (const kind of ['tooling', 'examples', 'docs']) {
-    const own = all.filter((p) => !['vendored', 'generated', 'migrations', 'tests'].includes(leftOut(p)))
-    if (code.length >= 3 && code.length >= own.length * 0.1) break
+    const aside = all.filter((p) => leftOut(p) === kind).length
+    if (code.length >= 3 && code.length >= aside * (code.length >= 30 ? 0.02 : 0.1)) continue
     keep.add(kind)
     code = all.filter((p) => !leftOut(p, { keep }))
   }

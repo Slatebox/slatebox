@@ -80,7 +80,7 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   const rootManifests = manifests.filter((m) => m.dir === '')
   const rootReadme = paths.find((p) => /^readme(?:\.(?:md|mdx|rst|txt))?$/i.test(p) && texts.has(p))
   const readmeSays = rootReadme ? readmeWords(texts.get(rootReadme)) : null
-  const about = rootManifests.map((m) => m.about && { ...m.about, file: m.file }).find(Boolean) || (readmeSays ? { ...readmeSays, file: rootReadme } : null)
+  const about = rootManifests.map((m) => m.about && { ...m.about, file: m.file }).find(Boolean) || (readmeSays ? { ...readmeSays, file: rootReadme } : null) || namesake(manifests, texts, name)
   const result = { v: MAP_VERSION, repo, sha, branch, name: cleanName(name, 60), about, boxes: [], lines: [], frames: [], left, files: { all: paths.length, code: code.length, read: code.filter((p) => texts.has(p)).length }, languages: code.length ? topLanguages(code).slice(0, 4) : [], truncated }
   if (!code.length) return result
 
@@ -213,6 +213,16 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
 
 // a framework's setting (config/database.yml, schema.prisma) belongs to the part that holds the models
 const dataPart = (parts, boxById) => parts.find((p) => p.files.some((f) => /(?:^|\/)app\/models\//.test(f))) || parts.find((p) => boxById.get(p.id)?.role === 'model') || null
+/** What the package that goes by the repository's name says of itself, when the root says nothing (a monorepo's main package). */
+function namesake(manifests, texts, name) {
+  const want = new Set([squash(name), squash(name.replace(/[.-]js$/i, ''))])
+  const m = manifests.find((x) => x.dir && x.name && want.has(squash(x.name)))
+  if (!m) return null
+  const readme = texts.get(`${m.dir}/README.md`)
+  const said = readme ? readmeWords(readme) : null
+  return said ? { ...said, file: `${m.dir}/README.md` } : m.about ? { ...m.about, file: m.file } : null
+}
+
 const frameName = (dir, manifests) => cleanName(manifests.find((m) => m.dir === dir && m.name && ownsFolder(m))?.name || dir, 60)
 
 // ─── One part as a box ───────────────────────────────────────────────────────────────────────────
@@ -234,7 +244,8 @@ function boxOf(part, { texts, ownDirs, name }) {
   }
   if (kind === 'file') {
     const file = part.lead
-    out.name = cleanName(base(file))
+    // a class is known by its name; the file it is in has the same one
+    out.name = cleanName(base(file).replace(/\.(?:java|kts?|cs|scala|swift|php|groovy)$/, ''))
     out.role = roleOfName(base(file)) || 'library'
     const words = texts.has(file) ? docWords(file, texts.get(file)) : null
     if (words) out.about = { ...words, file }
