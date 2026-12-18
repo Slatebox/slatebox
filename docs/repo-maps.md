@@ -48,6 +48,7 @@ a map needs. It uses none of GitHub's API quota (60 calls an hour for an address
 
 - Only `https://github.com/<owner>/<repo>.git/git-upload-pack` is ever asked. Both names must follow GitHub's own rules, and a redirect is followed only to another repository on github.com (a renamed one).
 - It runs in a thread of its own, with a memory limit, none of the server's environment, and a hard end at 32 seconds. Nothing of the repository is run or written to disk.
+- A connection that GitHub turns away before any answer is tried again, at most twice and within the same time limit.
 - Limits: 150,000 files listed, 24 MB of folder lists, 60 MB of contents, 1 MB for one file, 220 MB unpacked.
 - One map is kept for each repository, for its newest commit. A visit stores nothing. Ten minutes after the last check, a visit asks GitHub behind the page whether there is a new commit. A map nobody opens is deleted after 21 days.
 - A repository that is deleted or made private loses its map at the next check, and no map is shown past seven days without an answer from GitHub.

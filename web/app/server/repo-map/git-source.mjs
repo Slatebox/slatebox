@@ -252,12 +252,26 @@ export function listFiles(objects, rootTree, limits = GIT_LIMITS) {
 }
 
 // ─── The requests ────────────────────────────────────────────────────────────────────────────────
+// a connection turned away or dropped before any answer is tried again, twice and within the same deadline: GitHub's front
+// doors do that now and then, and nothing has been read yet
+const AGAIN = Object.freeze([250, 700])
 /** One POST to a repository's git address. → { status, location, body, cut } (cut: the body was longer than maxBytes) */
-export function gitPost({ owner, name }, body, { maxBytes, deadline, lookup = publicLookup(), request = https.request }) {
+export async function gitPost(at, body, { waits = AGAIN, ...how }) {
+  for (let n = 0; ; n++) {
+    try {
+      return await postOnce(at, body, how)
+    } catch (error) {
+      if (!error?.again || n >= waits.length || Date.now() + waits[n] >= how.deadline) throw error
+      await new Promise((resolve) => { setTimeout(resolve, waits[n]) })
+    }
+  }
+}
+function postOnce({ owner, name }, body, { maxBytes, deadline, lookup = publicLookup(), request = https.request }) {
   return new Promise((resolve, reject) => {
     const left = deadline - Date.now()
     if (left <= 0) return reject(new SourceError('too_large', 'Out of time.'))
     let timer = null
+    let answered = false
     const done = (fn, value) => {
       clearTimeout(timer)
       fn(value)
@@ -269,6 +283,7 @@ export function gitPost({ owner, name }, body, { maxBytes, deadline, lookup = pu
         accept: 'application/x-git-upload-pack-result', 'content-length': Buffer.byteLength(body),
       },
     }, (res) => {
+      answered = true
       if (res.statusCode !== 200) {
         res.resume()
         return done(resolve, { status: res.statusCode, location: res.headers.location || null, body: Buffer.alloc(0), cut: false })
@@ -294,7 +309,11 @@ export function gitPost({ owner, name }, body, { maxBytes, deadline, lookup = pu
       done(reject, new SourceError('too_large', 'Out of time.'))
       req.destroy()
     }, left)
-    req.on('error', (error) => done(reject, new SourceError(/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT/.test(error?.code || '') ? 'offline' : 'failed', error?.message)))
+    req.on('error', (error) => {
+      const said = new SourceError(/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT/.test(error?.code || '') ? 'offline' : 'failed', error?.message)
+      said.again = !answered && /^(?:ECONNREFUSED|ECONNRESET|EPIPE)$/.test(error?.code || '')
+      done(reject, said)
+    })
     req.end(body)
   })
 }
