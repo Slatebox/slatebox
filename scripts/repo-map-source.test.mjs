@@ -52,6 +52,34 @@ test('one request: github.com over https, a git address, no redirect followed, t
   await assert.rejects(gitPost(at, 'x', { maxBytes: 10, deadline: Date.now() + 1000, request: dead }), code('offline'))
 })
 
+test('a connection turned away is tried again, at most twice and never past the deadline; an answer never is', async () => {
+  const at = repoOf('a', 'b')
+  let asked = 0
+  const turnedAway = (times, code) => (_, answer) => {
+    const req = new EventEmitter()
+    req.destroy = () => {}
+    req.end = () => {
+      asked += 1
+      if (asked <= times) return req.emit('error', Object.assign(new Error('x'), { code }))
+      const res = new EventEmitter()
+      Object.assign(res, { statusCode: 200, headers: {}, resume() {}, destroy() {} })
+      answer(res)
+      res.emit('data', Buffer.alloc(3))
+      return res.emit('end')
+    }
+    return req
+  }
+  const ask = (request, more) => { asked = 0; return gitPost(at, 'x', { maxBytes: 10, deadline: Date.now() + 1000, waits: [1, 1], request, ...more }) }
+  assert.equal((await ask(turnedAway(2, 'ECONNREFUSED'))).body.length, 3)
+  assert.equal(asked, 3)
+  await assert.rejects(ask(turnedAway(9, 'ECONNREFUSED')), code('offline'))
+  assert.equal(asked, 3)
+  await assert.rejects(ask(turnedAway(9, 'ENOTFOUND')), code('offline'))
+  assert.equal(asked, 1, 'a name that is not found is not asked for again')
+  await assert.rejects(ask(turnedAway(9, 'ECONNREFUSED'), { deadline: Date.now() + 100, waits: [5000] }), code('offline'))
+  assert.equal(asked, 1)
+})
+
 test('a redirect is followed only to another repository of github.com', async () => {
   assert.equal(renamedTo('https://github.com/new/name.git/git-upload-pack')?.repo, 'new/name')
   for (const bad of ['http://github.com/new/name.git/git-upload-pack', 'https://evil.test/new/name.git/git-upload-pack', 'https://github.com:444/a/b.git/git-upload-pack', 'https://github.com/login', 'https://x@github.com/a/b.git/git-upload-pack', '//evil.test/a/b/git-upload-pack', '']) assert.equal(renamedTo(bad), null, bad)
