@@ -158,7 +158,8 @@ export async function showAgent(principal, slate, body, deps) {
 // changed after that revision.
 export const EXPECTED_REVISION_REQUIRED =
   'expectedRevision is required: send the revision slates.get returned (GET /api/v1/slates/{shareId}). A workshop or map edit carries it in its plan operation instead.'
-function applyPlanTo(deps, target, plan, userMessage, requireMatches) {
+// unset: an undo or redo (stepOf) may take a line's label position or size off again (CONNECTOR_UNSET_KEYS).
+function applyPlanTo(deps, target, plan, userMessage, requireMatches, unset = false) {
   // A video note's poster must be a picture this app stored: never another host's address (every
   // viewer's browser would fetch it) nor another path on the app.
   if (deps.posterAllowed && postersIn(plan).some((poster) => !deps.posterAllowed(poster)))
@@ -174,7 +175,7 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches) {
     throw problem(400, 'invalid_operation_plan', 'A background picture is an https address or a picture a person uploaded to Slatebox (/files/...).')
   try {
     // A save refuses an operation that matched nothing (409 no_match); a preview reports it.
-    return deps.applySlateOperationPlanToJSON(target, plan, { userMessage, requireMatches })
+    return deps.applySlateOperationPlanToJSON(target, plan, { userMessage, requireMatches, ...(unset && { unset: true }) })
   } catch (error) {
     // The engine's own refusals (no_match, id_taken, connector_limit, ambiguous_selector)
     // carry a status, a code and details; the caller reads them as sent.
@@ -244,7 +245,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
   // update_slate never writes it (it could approve its own numbers or reset the hero count).
   if (principal.kind === 'agent' && !recordWrite && !attribution?.kept && !stepOf && (plan?.operations || []).some((op) => op?.kind === 'update_slate' && op.changes && Object.hasOwn(op.changes, 'infographic')))
     throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
-  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview')
+  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', Boolean(stepOf))
   // built: the revision the plan was applied on, when newer than the one the caller read.
   const respond = (result, revision, built = expectedRevision) => ({
     ok: true,

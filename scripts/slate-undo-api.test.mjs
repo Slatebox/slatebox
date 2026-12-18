@@ -181,6 +181,41 @@ test("undo brings back notes and lines an edit removed, and removes notes and li
   assert.deepEqual(a2.relationships.associations, []);
 });
 
+// 2026-12-18: an agent set labelFontSize (v2.62.0) or labelPosition on a line that had none, then undid it: the undo
+// said the line "had no value of its own to put back" and the label stayed resized and moved. Those two come off again
+// (the canvas then draws the label at the middle, 13 px); redo sets them back; a key a plan cannot take away still says so.
+test("undo takes a label size or position off a line that had none; redo puts them back", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "owner", { kind: "connect_nodes", from: { ids: ["a"] }, to: { ids: ["b"] }, ids: ["a->b"], style: { label: "ships" } });
+  await edit(env, "owner", { kind: "update_connections", connectionIds: ["a->b"], changes: { labelFontSize: 20, labelPosition: 0.25 } });
+  const line = async () => (await stored(env)).find((n) => n.options.id === "a").relationships.associations.find((l) => l.id === "a->b");
+  assert.equal((await line()).labelFontSize, 20);
+  const undone = await undo(env, "owner");
+  assert.equal(undone.status, 200, JSON.stringify(undone.body));
+  assert.deepEqual(undone.body.left, []);
+  assert.equal("labelFontSize" in (await line()), false);
+  assert.equal("labelPosition" in (await line()), false);
+  assert.equal((await line()).label, "ships");
+  // every open canvas draws the undo from its run: the line's two keys back to none
+  assert.deepEqual(env.runs.docs().at(-1).plan.operations, [{ kind: "update_connections", connectionIds: ["a->b"], changes: { labelFontSize: null, labelPosition: null } }]);
+  const redone = await redo(env, "owner");
+  assert.equal(redone.status, 200, JSON.stringify(redone.body));
+  assert.equal((await line()).labelFontSize, 20);
+  assert.equal((await line()).labelPosition, 0.25);
+  // the line itself: undone again, it goes (the edit that drew it is the caller's next)
+  assert.equal((await undo(env, "owner")).status, 200);
+  assert.equal((await undo(env, "owner")).status, 200);
+  assert.deepEqual((await stored(env)).find((n) => n.options.id === "a").relationships.associations, []);
+});
+
+test("an agent still cannot send null for a label key: only an undo takes it off", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "owner", { kind: "connect_nodes", from: { ids: ["a"] }, to: { ids: ["b"] }, ids: ["a->b"], style: { label: "ships", labelFontSize: 20 } });
+  const refused = await env.call("/api/v1/slates/share1/operations", { token: "owner", method: "POST", body: { plan: plan({ kind: "update_connections", connectionIds: ["a->b"], changes: { labelFontSize: null } }), expectedRevision: await revision(env) } });
+  assert.equal(refused.status, 400, JSON.stringify(refused.body));
+  assert.match(JSON.stringify(refused.body), /labelFontSize must be a number/);
+});
+
 test("an agent's work kept or undone through its suggestions is never slates.undo's: it skips to the caller's own applyOperations edit", async (t) => {
   const env = await seeded(t);
   await edit(env, "owner", { kind: "update_nodes", target: { ids: ["a"] }, changes: { text: "Alpha by the agent" } });
