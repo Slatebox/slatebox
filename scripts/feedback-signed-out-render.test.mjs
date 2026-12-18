@@ -110,6 +110,41 @@ test('a refused send keeps the words and is tried again as the same guest; too m
   assert.ok($('[data-feedback-sent]'))
 })
 
+// feedback.send has its own DDP limit, with the same error code as the guest limit (server/feedback/meteor.js): its
+// refusal is about sending, for a guest just made and for a member, and never says new guests were the trouble.
+test('feedback.send refused for sending too fast says that, not that too many guests were started', async (t) => {
+  const reason = 'Error, too many requests. Please slow down. You must wait 43 seconds before trying again.'
+  for (const who of [null, 'member1']) {
+    await signedOut(t)
+    userId = who
+    await type('Keep me')
+    refuse = { 'feedback.send': { error: 'too-many-requests', reason, details: { timeToReset: 42_500 } } }
+    await click($('[data-feedback-send="slatebox"]'))
+    assert.equal($('[role="alert"]').textContent, reason)
+    assert.equal($('[data-feedback-text]').value, 'Keep me')
+    await click($('[data-feedback-close]'))
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)) }) // the dialog's fade
+  }
+})
+
+test('someone with an account, guest or member, sends as themselves: no guest is made over them', async (t) => {
+  await signedOut(t)
+  userId = 'member1'
+  await type('As me')
+  await click($('[data-feedback-send="slatebox"]'))
+  assert.deepEqual(names(), ['feedback.options', 'feedback.send'])
+  assert.equal(calls.at(-1)[2], 'member1')
+})
+
+test('a double click sends once, as one guest', async (t) => {
+  await signedOut(t)
+  await type('Once')
+  const send = $('[data-feedback-send="slatebox"]')
+  await act(async () => { for (let i = 0; i < 2; i += 1) send.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true })) })
+  await settle()
+  assert.deepEqual(names(), ['feedback.options', 'users.createAnonymous', 'login', 'feedback.send'])
+})
+
 test('a server that takes no guests says so and links the contact form: no form that could only fail', async (t) => {
   await signedOut(t, { ...CLOUD, cloud: false, guests: false })
   assert.equal($('[data-feedback-no-guests]').textContent, FEEDBACK_NO_GUESTS.text)
