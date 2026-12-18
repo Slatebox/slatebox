@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+- **Lines look the same at every zoom.** A right-angled line takes one route on the canvas, in Present and in an
+  export, so it no longer shifts to another path as you zoom.
+- **Send feedback works before you sign in.** On a shared slate the feedback button now opens the form for a visitor,
+  on a phone too.
+- **The "Make this slate your own" card goes away when you close it.** Its X works, and a second copy no longer stacks
+  on top.
+- **Making your first team no longer reloads the page.** What you were doing stays open while the team is set up.
+
 ## [2.63.0] - 2026-12-18
 
 ### Highlights
