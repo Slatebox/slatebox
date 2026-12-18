@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { ARCH_BAR_ID, ARCH_BAR_RECIPE, archBarShellHtml } from '../web/app/server/first-load/arch-bar-shell.mjs'
 import { ARCH_BAR_ID as CLIENT_BAR_ID, dropServerArchBar, serverBarHolds, takeServerArchBar, wireServerArchBar } from '../web/app/imports/api/client/arch-bar-hand-off.mjs'
 import { plainShellTitle, canvasShellTitle, CANVAS_SHELL_WORDS } from '../web/app/server/first-load/canvas-shell.mjs'
-import { ARCH_BAR_BOTTOM, ARCH_BAR_BOTTOM_WIDE, ARCH_BAR_LIFT, ARCH_BAR_LIFT_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, CORNER_ROW_TOP, CORNER_ROW_TOP_WIDE, archBarBottom, viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
+import { ARCH_BAR_BOTTOM, ARCH_BAR_BOTTOM_WIDE, ARCH_BAR_LIFT, ARCH_BAR_LIFT_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, ARCH_BAR_TABLET_QUERY, CORNER_ROW_TOP, CORNER_ROW_TOP_WIDE, archBarBottom, viewerBarWords } from '../web/app/imports/api/common/architecture-public.mjs'
 import { recipeInstallPath } from '../web/app/imports/api/common/login-return.mjs'
 import { CARD } from '../web/app/imports/api/common/card-tokens.mjs'
 import { SERVER_PAGES, SERVER_PARTS } from './boot-tbt-budget.mjs'
@@ -236,6 +236,26 @@ test('on a phone the bar is one compact row: the name, one action, the X', () =>
   assert.match(bar, /'& \[data-sb-card-row\]': \{ flexWrap: 'nowrap' \}/)
   assert.match(bar, /'& \[data-arch-tail\], & \[data-arch-long\], & \[data-arch-try\], & \[data-arch-join\]': \{ display: 'none' \}/)
   assert.match(bar, /<span data-arch-long="">\{words\.make\}<\/span><span data-arch-short="">\{words\.makeShort\}<\/span>/)
+})
+
+// 2026-12-18: at 768 px (a tablet) the bar wrapped onto two lines (86 px tall: the name, Make one and Try Slatebox free
+// did not fit 744 px). From 600 px to where it all fits it is one row too: the name on one line without "kept live by
+// Slatebox" (a long name ends in an ellipsis), the buttons whole. The server's and the app's alike; the browser check
+// (card-balance.spec.mjs, 768 px) measures it.
+test('on a tablet the bar is one row: the name on one line, the buttons whole', () => {
+  assert.equal(ARCH_BAR_TABLET_QUERY, '(min-width:600px) and (max-width:959.95px)')
+  const html = archBarShellHtml({ shareId: 'a1', repo: 'a/b' })
+  const start = html.indexOf(`@media ${ARCH_BAR_TABLET_QUERY}{`)
+  assert.ok(start > 0, 'the server\'s bar has a tablet rule')
+  const tablet = html.slice(start, html.indexOf('@media', start + 1))
+  assert.match(tablet, /#sb-arch-bar>div\{flex-wrap:nowrap\}/)
+  assert.match(tablet, /#sb-arch-bar p\{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/)
+  assert.match(tablet, /#sb-arch-bar a\{flex-shrink:0;white-space:nowrap\}#sb-arch-bar \[data-arch-tail\]\{display:none\}\}$/)
+  const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
+  const at = bar.indexOf('[`@media ${ARCH_BAR_TABLET_QUERY}`]: {')
+  assert.ok(at > 0, 'the app\'s bar has the same tablet rule')
+  const app = bar.slice(at)
+  assert.match(app, /^[^]*?'& \[data-sb-card-row\]': \{ flexWrap: 'nowrap' \},\s*'& \[data-arch-lead\]': \{ flex: '0 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' \},\s*'& \[data-sb-card-row\] > a, & \[data-sb-card-row\] > button': \{ flexShrink: 0, whiteSpace: 'nowrap' \},\s*'& \[data-arch-tail\]': \{ display: 'none' \},/)
 })
 
 // Owner 2026-12-17: the cookie notice shows first for a first-time visitor and the bar waits until it is answered. The

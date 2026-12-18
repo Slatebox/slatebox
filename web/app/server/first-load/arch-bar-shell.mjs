@@ -13,7 +13,7 @@
 // join, so the bar stays hidden for them and the app draws theirs as before. Hidden in a frame or an embed too.
 //
 // MIT, runs without Meteor; server/startup.js appends it after the canvas shell.
-import { ARCH_BAR_LIFT, ARCH_BAR_LIFT_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, archBarBottom, viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
+import { ARCH_BAR_LIFT, ARCH_BAR_LIFT_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, ARCH_BAR_TABLET_QUERY, archBarBottom, viewerBarWords } from '../../imports/api/common/architecture-public.mjs'
 import { COOKIE_NOTICE_COOKIE, COOKIE_NOTICE_KEY } from '../../imports/api/common/cookie-notice.mjs'
 import { recipeInstallPath } from '../../imports/api/common/login-return.mjs'
 import { CARD, CLOSE_HANG, TAP_HANG, closeTopMargin } from '../../imports/api/common/card-tokens.mjs'
@@ -68,6 +68,11 @@ const STYLE = '<style>'
   + `${ID} p{flex:0 1 auto;min-width:0;font-size:13px;line-height:18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}`
   + `${ID} a{flex-shrink:0;white-space:nowrap}`
   + `${ID} [data-arch-tail],${ID} [data-arch-long],${ID} a[data-arch-try]{display:none}${ID} [data-arch-short]{display:inline}}`
+  // a tablet: one row as well (architecture-public.mjs ARCH_BAR_TABLET_QUERY): the name on one line without its tail,
+  // the buttons whole
+  + `@media ${ARCH_BAR_TABLET_QUERY}{${ID}>div{flex-wrap:nowrap}`
+  + `${ID} p{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
+  + `${ID} a{flex-shrink:0;white-space:nowrap}${ID} [data-arch-tail]{display:none}}`
   + `@media (pointer: coarse) and (max-width:599.95px){${ID} a{min-height:44px}${ID} button{min-width:44px;min-height:44px;margin:0 -${TAP_HANG}px 0 0}}`
   + `${ID}.sb-dark{background:#23362d;color:#f5f3e9;border-color:rgba(255,255,255,.16)}`
   + `${ID}.sb-dark a[data-arch-make]{background:#f2ce8b;color:#17251f}`

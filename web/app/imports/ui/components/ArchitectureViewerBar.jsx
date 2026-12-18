@@ -21,7 +21,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { Link as RouterLink, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
-import { ARCH_BAR_LIFT, ARCH_BAR_LIFT_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, archBarBottom, archBarEditorBottom, joinRefusalWords, viewerBarWords } from '../../api/common/architecture-public.mjs'
+import { ARCH_BAR_LIFT, ARCH_BAR_LIFT_WIDE, ARCH_BAR_PHONE_LEFT, ARCH_BAR_PHONE_RIGHT, ARCH_BAR_TABLET_QUERY, archBarBottom, archBarEditorBottom, joinRefusalWords, viewerBarWords } from '../../api/common/architecture-public.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 import BalancedCard from './cards/BalancedCard'
 import { CARD } from '../../api/common/card-tokens.mjs'
@@ -135,6 +135,13 @@ export default function ArchitectureViewerBar({ shareId }) {
       '& [data-sb-card-row] > a, & [data-sb-card-row] > button': { flexShrink: 0, whiteSpace: 'nowrap' },
       '& [data-arch-tail], & [data-arch-long], & [data-arch-try], & [data-arch-join]': { display: 'none' },
       '& [data-arch-short]': { display: 'inline' },
+    },
+    // a tablet: one row too (architecture-public.mjs ARCH_BAR_TABLET_QUERY), as the server's bar
+    [`@media ${ARCH_BAR_TABLET_QUERY}`]: {
+      '& [data-sb-card-row]': { flexWrap: 'nowrap' },
+      '& [data-arch-lead]': { flex: '0 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+      '& [data-sb-card-row] > a, & [data-sb-card-row] > button': { flexShrink: 0, whiteSpace: 'nowrap' },
+      '& [data-arch-tail]': { display: 'none' },
     },
   }
   return (
