@@ -378,3 +378,42 @@ test("the first load carries no start-page plans, LMS pages, confirm dialog or v
   assert.match(paper, /if \(useAtomValue\(videoGuideOpen\)\) guiding\.current = true/, "the guides mount once opened, and stay for the closing slide");
   assert.match(paper, /\{guiding\.current && \(/);
 });
+
+// Eager headroom (perf/eager-headroom-1218): v2.62.0 left 370 B brotli under the bundle gate. What no first paint of /new,
+// /library, a slate or the passkeys page shows left the first load: the sign-in page's single sign-on form (with Material
+// UI's text field, its inputs and its select, about 10 KB brotli: sso-sign-in.jsx, loaded with Login and a recipe's
+// install account step), the account pages' parts and their tabs (the loading screen reads only the spacing scale,
+// account-space.mjs), Connect your agent's sheet and its dialog (mounted the first time it is opened; the menus' row reads
+// only its words), the feedback rules (the header's button reads only its title), and the rules behind three of the
+// routes' helpers (the recipe wizard's address, the brand kit's old link, Cloud Connect's flag), each now its own module.
+test("the first load carries no single sign-on form, text field, tabs, account parts, agent sheet or the rules behind the routes' helpers", () => {
+  for (const path of ["imports/ui/sso/sso-sign-in.jsx", "imports/ui/common/AccountLayout.jsx", "imports/ui/components/ConnectAgentSheet.jsx",
+    "imports/api/common/connect-agent-sheet.mjs", "imports/api/common/chat-intents/agent-connect.mjs", "imports/api/common/mcp-install-links.mjs",
+    "imports/api/common/feedback.mjs", "imports/api/common/login-return.mjs", "imports/ui/components/teams/team-settings-model.mjs",
+    "imports/api/common/connect-protocol.mjs"]) {
+    assert.ok(existsSync(join(app, path)), path + " exists");
+    assert.ok(!shell.files.has(join(app, path)), path + " is in the first load");
+  }
+  for (const spec of ["@mui/material/TextField", "@mui/material/Tabs", "@mui/material/Dialog", "@mui/material/DialogContent", "@mui/material/DialogTitle",
+    "@mui/material/Select", "@mui/material/InputBase", "@mui/material/OutlinedInput"]) {
+    assert.ok(!shell.specs.has(spec), spec + " is in the first load");
+  }
+  // what stayed: the gate and /sso/done, the spacing scale, the sheet's words, the button's words and the routes' helpers
+  for (const path of ["imports/ui/sso/sso.jsx", "imports/ui/common/account-space.mjs", "imports/api/common/connect-agent-words.mjs",
+    "imports/api/common/feedback-words.mjs", "imports/api/common/recipe-install-path.mjs", "imports/ui/components/teams/branding-path.mjs",
+    "imports/api/common/connect-on.mjs"]) assert.ok(shell.files.has(join(app, path)), path + " is in the first load");
+  const read = (path) => readFileSync(join(app, path), "utf8");
+  // each loads where it is used, and the old modules still say the same (they re-export what moved)
+  assert.match(read("imports/ui/pages/Login.jsx"), /^import \{ SsoForAddress, SsoSignIn \} from '\.\.\/sso\/sso-sign-in'$/m);
+  assert.match(read("imports/ui/components/recipes/InstallAccount.jsx"), /^import \{ SsoSignIn \} from '\.\.\/\.\.\/sso\/sso-sign-in'$/m);
+  const main = read("imports/ui/Main.jsx");
+  assert.match(main, /^const ConnectAgentSheetChunk = lazy\(\(\) => import\('\.\/components\/ConnectAgentSheet'\)\)$/m);
+  assert.match(main, /const opened = useAtomValue\(connectAgentOpen\)[\s\S]*?return wanted \|\| opened \? <Suspense fallback=\{null\}><ConnectAgentSheetChunk \/><\/Suspense> : null/, "the sheet mounts once opened, and stays for its closing");
+  assert.doesNotMatch(main, /^import ConnectAgentSheet/m);
+  assert.match(read("imports/ui/common/AccountLayout.jsx"), /^export \{ COLUMN_WIDTH, MONO, SECTION_HEADING, SPACE, sectionHeading, space \} from '\.\/account-space\.mjs'$/m);
+  assert.match(read("imports/api/common/connect-agent-sheet.mjs"), /^export \{ CONNECT_AGENT_WORDS \}$/m);
+  assert.match(read("imports/api/common/feedback.mjs"), /^export \{ FEEDBACK_WORDS \} from '\.\/feedback-words\.mjs'$/m);
+  assert.match(read("imports/api/common/login-return.mjs"), /^export \{ recipeInstallPath \}$/m);
+  assert.match(read("imports/ui/components/teams/team-settings-model.mjs"), /^export \{ BRANDING_SECTION_PATH, brandingRedirectPath \} from '\.\/branding-path\.mjs'$/m);
+  assert.match(read("imports/api/common/connect-protocol.mjs"), /^export \{ installConnectOn \} from '\.\/connect-on\.mjs'$/m);
+});

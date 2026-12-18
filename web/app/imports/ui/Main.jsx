@@ -47,8 +47,7 @@ import CookieNotice from './components/CookieNotice'
 import { CARD } from '../api/common/card-tokens.mjs'
 import ChatWootConfig from './components/ChatWootConfig'
 import HelpMenu from './components/HelpMenu'
-import ConnectAgentSheet from './components/ConnectAgentSheet'
-import { CONNECT_AGENT_WORDS } from '../api/common/connect-agent-sheet.mjs'
+import { CONNECT_AGENT_WORDS } from '../api/common/connect-agent-words.mjs'
 import FeedbackButton from './components/feedback/FeedbackButton'
 import ConnectionStatus from './components/ConnectionStatus'
 import MessageListener from './components/MessageListener'
@@ -114,6 +113,16 @@ function FeedbackDialog() {
   const [wanted, setWanted] = useState(false)
   useEffect(() => { if (opened) setWanted(true) }, [opened])
   return wanted || opened ? <Suspense fallback={null}><FeedbackDialogChunk /></Suspense> : null
+}
+// Connect your agent (MCP): loaded the first time it is opened (the slate menu, the canvas menu: connectAgentOpen), then
+// kept mounted so it closes as a dialog does. The sheet, its dialog and the install steps it reads were in every page's
+// first load (perf/eager-headroom-1218); the menus' row needs only its words (connect-agent-words.mjs).
+const ConnectAgentSheetChunk = lazy(() => import('./components/ConnectAgentSheet'))
+function ConnectAgentSheet() {
+  const opened = useAtomValue(connectAgentOpen)
+  const [wanted, setWanted] = useState(false)
+  useEffect(() => { if (opened) setWanted(true) }, [opened])
+  return wanted || opened ? <Suspense fallback={null}><ConnectAgentSheetChunk /></Suspense> : null
 }
 // A self-hosted server's Move to Cloud button, its reasons sheet and its moved banner: each draws nothing on Slatebox
 // Cloud, so they load after the page instead of with it.

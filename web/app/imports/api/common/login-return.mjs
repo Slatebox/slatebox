@@ -11,6 +11,9 @@
 // asked for (Login.jsx adds billing/pay/pay-url.mjs loginReturn), otherwise home. A login
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
 // these shapes of address are ever returned; anything else goes home.
+import { INSTALL_KEY, recipeInstallPath } from './recipe-install-path.mjs'
+
+export { recipeInstallPath }
 const ROOM = /^[a-f0-9]{10}$/
 const REQUEST = /^[0-9a-f]{32}$/
 // A device code as /device shows it (server/oauth/device.mjs alphabet).
@@ -31,19 +34,8 @@ export const outsideApp = (path) => typeof path === 'string' && PHONE_PAGE.test(
 // A recipe being set up, as the install wizard takes it: /recipes/install/<key> (a built-in recipe, a library
 // item, new or pick), with the setup under way (i), the project it goes in, or its words (URL-encoded, at most
 // 2,000 characters). Nothing else rides along.
-const INSTALL_KEY = /^[A-Za-z0-9_-]{1,120}$/
 const INSTALL_PART = "(i=[A-Za-z0-9_-]{22,64}|project=[A-Za-z0-9]{1,40}|words=[A-Za-z0-9%._~+!*'()-]{1,6000})"
 const RECIPE_INSTALL = new RegExp(`^/recipes/install/[A-Za-z0-9_-]{1,120}(\\?${INSTALL_PART}(&${INSTALL_PART}){0,2})?$`)
-/** The install wizard's address for a key, with the setup under way, a project or words; null for a key it does not take. */
-export function recipeInstallPath(key, { i = null, project = null, words = null } = {}) {
-  if (!INSTALL_KEY.test(String(key || ''))) return null
-  const query = [
-    /^[A-Za-z0-9_-]{22,64}$/.test(i || '') && `i=${i}`,
-    /^[A-Za-z0-9]{1,40}$/.test(project || '') && `project=${project}`,
-    words && `words=${encodeURIComponent(String(words).slice(0, 2000))}`,
-  ].filter(Boolean).join('&')
-  return `/recipes/install/${key}${query ? `?${query}` : ''}`
-}
 const LIFETIME_MS = 30 * 60 * 1000
 // A Living architecture slate opened from GitHub whose viewer asked to join its team (?arch=<share id>):
 // back to the slate, where the request is sent (imports/ui/components/ArchitectureViewerBar.jsx).

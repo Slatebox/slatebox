@@ -6,19 +6,9 @@
 // self-hosted server shows its own address. Pure: scripts/arrival-connect-agent.test.mjs.
 import { agentConnectReply } from './chat-intents/agent-connect.mjs'
 import { mcpInstallLinks, oneClickInstalls } from './mcp-install-links.mjs'
+import { CONNECT_AGENT_WORDS } from './connect-agent-words.mjs'
 
-export const CONNECT_AGENT_WORDS = Object.freeze({
-  label: 'Connect your agent (MCP)',
-  hint: 'Claude, ChatGPT, Cursor and more',
-  title: 'Connect your agent',
-  address: 'MCP server address',
-  copy: 'Copy',
-  copied: 'Copied',
-  more: 'Every step, VS Code too',
-  oneClick: 'One click',
-  oneClickHint: 'Opens the editor and adds Slatebox; you sign in when it first connects.',
-  claudeDirectory: 'Open Claude’s connector directory',
-})
+export { CONNECT_AGENT_WORDS }
 
 // What each step's copy button takes from its line: the command, the JSON, or the address.
 const COPY_OF = Object.freeze({

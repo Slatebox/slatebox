@@ -3,7 +3,7 @@
 /* eslint-disable no-underscore-dangle */
 import React, { Suspense, lazy, useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { recipeInstallPath } from '../api/common/login-return.mjs'
+import { recipeInstallPath } from '../api/common/recipe-install-path.mjs'
 import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from './router'
 import { infographicsPath } from './components/library/gallery/infographics-path.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
@@ -15,11 +15,11 @@ import { growthOn } from '../api/common/growth-on.mjs'
 import useServerAdmin from './common/useServerAdmin'
 import CONSTANTS from '../api/common/constants'
 import { enterpriseState } from '../api/common/edition.mjs'
-import { installConnectOn } from '../api/common/connect-protocol.mjs'
+import { installConnectOn } from '../api/common/connect-on.mjs'
 import { upgradeOn } from '../api/common/selfhost-upgrade.mjs'
 import { signedOutTarget } from '../api/client/signOut'
 import EnterpriseSlot from './common/EnterpriseSlot'
-import { brandingRedirectPath } from './components/teams/team-settings-model.mjs'
+import { brandingRedirectPath } from './components/teams/branding-path.mjs'
 import { slicedImport } from '../api/client/sliced-import-meteor'
 
 // Every page loads when its route is first opened. The canvas and My Slates too (public routes, 2026-12-11): the
