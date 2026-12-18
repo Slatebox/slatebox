@@ -507,6 +507,10 @@ const CONSTANTS = {
       open: 'firstSlate.open',
       shareSeen: 'firstSlate.shareSeen',
     },
+    // A diagram opened from a link, kept (pages/DrawLink.jsx, server/methods/draw-link.js).
+    drawLink: {
+      keep: 'drawLink.keep',
+    },
     // A teacher's first run (pages/EducatorStart.jsx, server/methods/educator-start.js): a class poll or a lesson slate.
     educatorStart: {
       create: 'educatorStart.create',

@@ -550,12 +550,16 @@ function parseFlowchart(text, headLine) {
     Object.assign(look, styleOf.get(id) || {})
     if (Object.keys(look).length) item.style = look
     if (links.has(id)) item.link = links.get(id)
+    // The classes a step names that the diagram gives no look of its own (:::database): draw-link/look.mjs reads
+    // a role from them. One with a classDef is the diagram's own style, above.
+    const named = (classOf.get(id) || []).filter((cls) => !classDefs.has(cls))
+    if (named.length) item.classes = named
   }
   return {
     type: 'flowchart',
     direction,
-    nodes: [...nodes.values()].map(({ id, text, shape, style, link, line }) => ({
-      id, text, shape, ...(style && { style }), ...(link && { link }), line,
+    nodes: [...nodes.values()].map(({ id, text, shape, style, link, classes, line }) => ({
+      id, text, shape, ...(style && { style }), ...(link && { link }), ...(classes && { classes }), line,
     })),
     edges,
     subgraphs,
