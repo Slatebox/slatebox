@@ -26,19 +26,22 @@ export function teamChanged(before, after) {
 }
 
 /**
- * One look at the account from the page's watch (InitSubscriptions): → { seen, reload }. The team
- * field is read only while this page's own users.me subscription is ready. Without that, a moment
+ * One look at the account from the page's watch (InitSubscriptions): → { seen, reload }. No team
+ * counts only while this page's own users.me subscription is ready. Without that, a moment
  * when no users.me subscription is live on the server reads as "no team": the server clears the
  * subscription's fields (orgId with them) and sends them again once the next one is ready. That
  * happens when the subscriptions change hands as a page changes (the sign-in page's for the app's)
  * while a method that changed the team was still running: the team arrived, went for a moment and
  * came back, and the page reloaded as if the team had been lost (2026-12-18, the comment-drawer
- * spec's page.goto ERR_ABORTED right after organizations.create). Pure, for the tests.
+ * spec's page.goto ERR_ABORTED right after organizations.create). A team that is there is always
+ * read, ready or not: another team reloads the page at once, and one seen before users.me was ready
+ * and gone once it is was lost. Pure, for the tests.
  * @param {{ userId: string|null, orgId: string|null }} seen the last account and team read
  * @param {{ userId?: string|null, orgId?: string|null, userLoaded?: boolean, meReady?: boolean, loggingOut?: boolean, holding?: () => boolean }} now
  */
 export function teamWatch(seen, { userId = null, orgId = null, userLoaded = false, meReady = false, loggingOut = false, holding = teamReloadHeld } = {}) {
-  if (!userId || !userLoaded || !meReady || loggingOut) return { seen, reload: false }
+  if (!userId || !userLoaded || loggingOut) return { seen, reload: false }
+  if (!orgId && !meReady) return { seen, reload: false }
   const next = { userId, orgId: orgId || null }
   if (teamChanged(seen, next) && !holding()) return { seen, reload: true }
   return { seen: next, reload: false }
