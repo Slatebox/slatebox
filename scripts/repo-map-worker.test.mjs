@@ -32,6 +32,12 @@ test('the process has no environment, no files and no other programs, and what i
   assert.deepEqual(got, { map: {}, env: [], at: 'a/b', deadline: true, read: 'ERR_ACCESS_DENIED', write: 'ERR_ACCESS_DENIED', run: 'ERR_ACCESS_DENIED', thread: 'ERR_ACCESS_DENIED' })
 })
 
+test('its processor time is the system\'s own limit, so one left behind by a killed server still ends', { skip: process.platform === 'win32' }, async () => {
+  const t = Date.now()
+  await assert.rejects(scanApart(says('for(;;){}'), at, { cpuSeconds: 1, hardMs: 20000 }), (e) => e.code === 'too_large' && e.message === 'out of time')
+  assert.ok(Date.now() - t < 15000)
+})
+
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch { return false } }
 const gone = async (pid) => { for (let i = 0; i < 100 && alive(pid); i++) await new Promise((r) => setTimeout(r, 20)); return !alive(pid) }
 
