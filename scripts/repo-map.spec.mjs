@@ -79,6 +79,16 @@ for (const [width, height] of [[390, 844], [768, 1024], [1280, 800]]) {
   }
 }
 
+test('a first look: the main path is numbered from 1, and a box says what it is in the repository\'s words, with the place', async () => {
+  const { context, page } = await open(`/map/${REPO}`)
+  const steps = await map(page).locator('.rm-step text').allTextContents()
+  expect(steps.length).toBeGreaterThan(1)
+  expect([...steps].sort()).toEqual(steps.map((_, i) => String(i + 1)))
+  await map(page).locator('.rm-box', { has: page.locator('.rm-step') }).first().click()
+  await expect(page.locator('#card .proof .why').first()).toBeVisible()
+  await context.close()
+})
+
 test('zoom, pan and fit; a drag is not a press; the keyboard opens a box', async () => {
   const { context, page } = await open(`/map/${REPO}`)
   const svg = map(page).locator('svg').first()
@@ -138,6 +148,12 @@ test('Edit a copy: a guest gets a slate of their own, with the map on it', async
   await expect(svg).toBeAttached({ timeout: 60000 })
   expect(shareId).toBeTruthy()
   expect(boxes).toBeGreaterThan(5)
+  // the first look is the map's: the agent's card beside the canvas waits until the person does something
+  const starters = page.locator('[data-agent-starters=chip]')
+  await page.waitForTimeout(6000)
+  await expect(starters).toHaveCount(0)
+  await page.keyboard.press('Shift')
+  await expect(starters).toBeVisible({ timeout: 10000 })
   await page.evaluate(() => window.Meteor.callAsync('users.delete', {})).catch(() => {})
   await context.close()
 })
