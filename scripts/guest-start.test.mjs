@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import { boundedWait, mayAskAgain, methodWait, ASLEEP_MS, DATA_MS, SLOW_LINE, STEP_MS } from '../web/app/imports/api/common/start-wait.mjs'
+import { boundedWait, mayAskAgain, methodWait, ASLEEP_MS, CODE_MS, SLOW_LINE, STEP_MS } from '../web/app/imports/api/common/start-wait.mjs'
 import { guestIdOf, guestStart, KEEP_MS, START_KEY } from '../web/app/server/common/guest-start.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
@@ -268,7 +268,7 @@ test('Try again with a connection starts the page over, and the same guest comes
 
 test('a page\'s code that does not arrive: nothing shown while it may still come, then Try again', async (t) => {
   const page = await start(t, {}, RouteLoading)
-  await pass(DATA_MS - 100)
+  await pass(CODE_MS - 100)
   assert.equal(page.host.innerHTML, '', 'the boot splash stays, as before')
   await pass(200)
   assert.match(page.text(), /Try again/)
@@ -279,7 +279,7 @@ test('a page\'s code that does not arrive: nothing shown while it may still come
 test('leaving the page ends the wait without a word', async (t) => {
   const page = await start(t, {}, RouteLoading)
   await page.end()
-  await pass(2 * DATA_MS)
+  await pass(2 * CODE_MS)
   assert.deepEqual(page.reports, [])
 })
 

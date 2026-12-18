@@ -17,9 +17,12 @@
 // the slowest whole start: room for a phone on a 2G connection (round trips of 1 to 3 s) that is also making its first
 // connection. Meteor itself needs about 32 s to notice a connection that died without saying so.
 export const STEP_MS = 15000
-// What carries a lot of data: the canvas's code and a slate that may be large. At 400 kbit/s, 45 s is 2 MB. These are
+// What carries a lot of data: a slate that may be large, and a page's code. At 400 kbit/s, 45 s is 2 MB. These are
 // never asked again by themselves (a slow download that works would start over): only Try again is offered.
 export const DATA_MS = 45000
+// The canvas's code took 30 to 39 s at 400 kbit/s (2026-12-18), and Try again would fetch all of it from the start: room
+// for half that speed. (A request for it that is never answered is asked again after 20 s: packages/dynamic-import.)
+export const CODE_MS = 90000
 // A timer this late ran on a page that was asleep or frozen (a closed laptop, a tab in the background), where nothing
 // could have arrived: the limit starts again.
 export const ASLEEP_MS = 2000
