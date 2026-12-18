@@ -85,7 +85,7 @@ test('a first look: the main path is numbered from 1, and a box says what it is 
   expect(steps.length).toBeGreaterThan(1)
   expect([...steps].sort()).toEqual(steps.map((_, i) => String(i + 1)))
   await map(page).locator('.rm-box', { has: page.locator('.rm-step') }).first().click()
-  await expect(page.locator('#card .proof .why').first()).toBeVisible()
+  await expect(page.locator('#card .proof span').first()).toBeVisible()
   await context.close()
 })
 

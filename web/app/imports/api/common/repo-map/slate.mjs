@@ -5,7 +5,7 @@
 // canvas operations, checked and applied by the engine as any edit is. Pure.
 import { ROLE_LOOKS, roleIcon } from '../architecture/roles.mjs'
 import { MAP_SIGNATURE } from '../agent-starters.mjs'
-import { layoutOf } from './layout.mjs'
+import { cutTo, layoutOf, widthOf } from './layout.mjs'
 import { WAY, colorsOf, engineRoomOf, mapShape } from './shapes.mjs'
 import { plain } from './svg.mjs'
 import { folderUrl, sourceUrl } from './address.mjs'
@@ -13,6 +13,11 @@ import { folderUrl, sourceUrl } from './address.mjs'
 const LINE = { uses: '#64748b', connects: '#2563eb', keeps: '#16a34a', calls: '#7c3aed' }
 // a note that is only its words: what is under it shows
 const CLEAR = { backgroundColor: 'transparent', opacity: 0, borderWidth: 0, borderOpacity: 0 }
+// a linked note shows its link's mark top right, and the slate's face is a little wider than the picture's: the words stop
+// before both
+const LINK_ROOM = 44
+const FACE = 1.06
+const clear = (p) => Math.max(0.8, Math.min(1, (p.x + p.width - LINK_ROOM - p.title.x) / Math.max(1, ...p.title.lines.map((l) => widthOf(l, p.title.font, true) * FACE))))
 const short = (sha) => String(sha).slice(0, 7)
 
 /** Where a box's proof is on GitHub: its folder when it is one, else the file and line that show it. */
@@ -40,7 +45,7 @@ export function slateOperations(map, { origin = 'https://app.slatebox.com', layo
   }
   for (const s of layout.strips) {
     const b = boxes.get(s.id)
-    note(idOf(s.id), { shape: 'roundedrectangle', text: plain(s.lines.join('\n')), x: s.x - (s.inFrame ? 5 : 0), y: s.y, width: s.width + (s.inFrame ? 5 : 0), height: s.height, link: boxUrl(map, b) }, s.inFrame
+    note(idOf(s.id), { shape: 'roundedrectangle', text: plain(s.lines.map((l) => cutTo(l.replace(/…$/, ''), s.font * FACE, s.width - (s.inFrame ? 16 : LINK_ROOM + 10), l.endsWith('…'))).join('\n')), x: s.x - (s.inFrame ? 5 : 0), y: s.y, width: s.width + (s.inFrame ? 5 : 0), height: s.height, ...(!s.inFrame && { link: boxUrl(map, b) }) }, s.inFrame
       ? { ...CLEAR, backgroundColor: '#f8fafc', foregroundColor: '#475569', fontSize: s.font, textXAlign: 'left' }
       : { backgroundColor: '#ffffff', borderColor: '#cbd5e1', foregroundColor: '#475569', borderWidth: 1, borderStyle: 'dashed', fontSize: s.font, textXAlign: 'left', textOffset: { x: 10, y: 0 } })
   }
@@ -53,7 +58,7 @@ export function slateOperations(map, { origin = 'https://app.slatebox.com', layo
     const id = idOf(p.id)
     const start = engineRoomOf(b.role, p)
     note(id, { shape: mapShape(b.role), text: plain(p.title.lines.join('\n')), x: p.x, y: p.y, width: p.width, height: p.height, link: boxUrl(map, b) },
-      { ...colors, ...(p.step && { borderColor: WAY.line }), borderWidth: p.step ? 3 : 2, ...(look.dashed && { borderStyle: 'dashed' }), fontSize: p.title.font, fontWeight: 600, textXAlign: 'left', textYAlign: 'top', textOffset: { x: Math.round(p.title.x - start.x - 5), y: Math.round(p.title.y - start.y - 5) }, groupId: id })
+      { ...colors, ...(p.step && { borderColor: WAY.line }), borderWidth: p.step ? 3 : 2, ...(look.dashed && { borderStyle: 'dashed' }), fontSize: Math.round(p.title.font * clear(p) * 10) / 10, fontWeight: 600, textXAlign: 'left', textYAlign: 'top', textOffset: { x: Math.round(p.title.x - start.x - 5), y: Math.round(p.title.y - start.y - 5) }, groupId: id })
     const icon = roleIcon(b.role)
     // the engine's smallest note is 20 across: a narrow icon grows about its middle, keeping its shape
     const { x, y, width, height } = p.icon
@@ -62,7 +67,7 @@ export function slateOperations(map, { origin = 'https://app.slatebox.com', layo
     icons.push({ kind: 'add_nodes', count: 1, ids: [`${id}-icon`], text: '', shape: { name: icon.name, d: icon.d, fillRule: icon.fillRule === 'evenodd' ? 'evenodd' : 'nonzero' }, ...place, style: { backgroundColor: b.role === 'library' ? '#64748b' : look.colors.borderColor, borderColor: look.colors.borderColor, borderWidth: 0, groupId: id } })
     icons.push({ kind: 'add_nodes', count: 1, ids: [`${id}-about`], text: plain(p.under.lines.join('\n')), shape: 'rectangle', x: p.under.x - 5, y: p.under.y - 5, width: Math.max(60, p.x + p.width * 0.97 - p.under.x + 5), height: Math.max(24, Math.ceil(p.under.lines.length * p.under.lead + 10)),
       style: { ...CLEAR, foregroundColor: '#475569', fontSize: p.under.font, textXAlign: 'left', textYAlign: 'top', groupId: id } })
-    if (p.step) icons.push({ kind: 'add_nodes', count: 1, ids: [`${id}-step`], text: String(p.step), shape: 'ellipse', x: p.x - 10, y: p.y - 10, width: 28, height: 28, style: { backgroundColor: WAY.line, borderColor: '#ffffff', foregroundColor: WAY.ink, borderWidth: 2, fontSize: 15, fontWeight: 700, textXAlign: 'middle', textYAlign: 'middle', groupId: id } })
+    if (p.step) icons.push({ kind: 'add_nodes', count: 1, ids: [`${id}-step`], text: String(p.step), shape: 'ellipse', x: p.x - 13, y: p.y - 13, width: 34, height: 34, style: { backgroundColor: WAY.line, borderColor: '#ffffff', foregroundColor: WAY.ink, borderWidth: 2, fontSize: 15, fontWeight: 700, textXAlign: 'middle', textYAlign: 'middle', groupId: id } })
   }
   ops.push(...icons)
   layout.lines.forEach((l, i) => {
