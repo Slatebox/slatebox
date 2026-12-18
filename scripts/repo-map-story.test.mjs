@@ -66,7 +66,7 @@ test('few lines: the path, then the strongest', () => {
   const dirs = Array.from({ length: 13 }, (_, i) => `p${i}`)
   const map = mapOf({ 'go.mod': 'module x.test/shop\n', ...Object.fromEntries(dirs.map((d) => [`${d}/${d}.go`, use(...dirs.filter((o) => o !== d).map((o) => `x.test/shop/${o}`))])) })
   assert.ok(map.boxes.length >= 13)
-  assert.ok(map.lines.length <= 16, String(map.lines.length))
+  assert.ok(map.lines.length <= Math.min(16, Math.round(map.boxes.length * 1.15)), String(map.lines.length))
 })
 
 test('what a part is goes on its box only where it can be read there, else it is left to the card', () => {
