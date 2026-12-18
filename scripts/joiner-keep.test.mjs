@@ -214,7 +214,7 @@ test('the canvas: the joiner card replaces the Keep bar; a saved change of their
   assert.doesNotMatch(canvas, /KeepNativeSlate/, 'the slim bar is gone')
   assert.match(canvas, /^import JoinerKeepCard, \{ markJoinerEdit \} from '\.\.\/components\/JoinerKeepCard'$/m)
   const mount = canvas.slice(canvas.indexOf('<JoinerKeepCard'), canvas.indexOf('/>', canvas.indexOf('<JoinerKeepCard')))
-  assert.match(mount, /key=\{id\} shareId=\{id\}/)
+  assert.match(mount, /key=\{`joiner-keep-\$\{id\}`\} shareId=\{id\}/, 'a fresh card per slate, under a key of its own')
   assert.match(mount, /keep=\{keepOffer\?\.key === id \? keepOffer : null\}/)
   assert.match(mount, /isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}/)
   assert.match(mount, /editor=\{!grantedReadOnly\.current && !accessLevel\.current\.isCommentOnly\}/)
