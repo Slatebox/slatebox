@@ -3,26 +3,28 @@ import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../api/common/constants'
-import { teamChanged, teamReloadHeld } from './common/team-reload'
+import { teamWatch } from './common/team-reload'
 import { TEAM_PEOPLE } from '../api/common/team-people.mjs'
 
 export default function InitSubscriptions({ children }) {
   const orgId = useTracker(() => Meteor.user()?.orgId, [])
   const userId = useTracker(() => Meteor.userId(), [])
+  // the account's team field comes with users.me: read only while this page's subscription is ready
+  const meReady = useTracker(() => Meteor.subscribe(CONSTANTS.publications.users.me).ready(), [])
   const seen = React.useRef({ userId: null, orgId: undefined })
 
   // The current team changed (a switch here or in another tab, a team left or lost): reload, so the
-  // page shows only the new team (common/team-reload.js). Not while signing out, nor for a first team.
+  // page shows only the new team (common/team-reload.js). Not while signing out, nor for a first team,
+  // nor while users.me is not ready (its fields are away for a moment while subscriptions change hands).
   React.useEffect(() => {
-    const ready = Boolean(userId) && Meteor.user() !== null && Meteor.user() !== undefined && !Meteor.loggingOut()
-    if (!ready) return
-    const next = { userId, orgId: orgId || null }
-    if (teamChanged(seen.current, next) && !teamReloadHeld()) {
+    const user = Meteor.user()
+    const step = teamWatch(seen.current, { userId, orgId, userLoaded: user !== null && user !== undefined, meReady, loggingOut: Meteor.loggingOut() })
+    if (step.reload) {
       window.location.reload()
       return
     }
-    seen.current = next
-  }, [userId, orgId])
+    seen.current = step.seen
+  }, [userId, orgId, meReady])
 
   useTracker(() => {
     if (orgId) {
@@ -34,10 +36,6 @@ export default function InitSubscriptions({ children }) {
       Meteor.subscribe(CONSTANTS.publications.claims)
     }
   }, [orgId])
-
-  useTracker(() => {
-    Meteor.subscribe(CONSTANTS.publications.users.me)
-  }, [])
 
   return children
 }

@@ -21,7 +21,7 @@ import * as policy from '../web/app/server/sso/policy.mjs'
 import { createApiTokenService, hashApiToken } from '../web/app/server/api-token-core.mjs'
 import { afterSwitchPath, teamsMenuModel } from '../web/app/imports/ui/components/teams/team-switcher-model.mjs'
 import { deleteTeamState } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
-import { teamChanged } from '../web/app/imports/ui/common/team-reload.js'
+import { teamChanged, teamWatch } from '../web/app/imports/ui/common/team-reload.js'
 import { teamMembersOf } from '../web/app/imports/api/common/team-people.mjs'
 
 const app = new URL('../web/app/', import.meta.url).pathname
@@ -590,5 +590,50 @@ test('what a team sees of its people follows membership: seats, member lists, re
   assert.match(methods, /teamsCore\.switchTo\(this\.userId, orgId, \{ connectionId: this\.connection\?\.id \}\)/)
   assert.match(read('server/main.js'), /import '\.\/teams\/meteor'/)
   // a page shows one team: it reloads when the current team changes
-  assert.match(read('imports/ui/InitSubscriptions.jsx'), /teamChanged\(seen\.current, next\) && !teamReloadHeld\(\)/)
+  const watch = read('imports/ui/InitSubscriptions.jsx')
+  assert.match(watch, /const meReady = useTracker\(\(\) => Meteor\.subscribe\(CONSTANTS\.publications\.users\.me\)\.ready\(\), \[\]\)/)
+  assert.match(watch, /teamWatch\(seen\.current, \{ userId, orgId, userLoaded: [^}]*meReady, loggingOut: Meteor\.loggingOut\(\) \}\)/)
+  assert.match(watch, /\}, \[userId, orgId, meReady\]\)/, 'the watch looks again once users.me is ready')
+  assert.doesNotMatch(watch, /teamChanged\(/, 'the page reads the team only through teamWatch')
+})
+
+// What InitSubscriptions saw on test.slatebox.com (2026-12-18, the comment-drawer spec's run 1 of 6 that failed at
+// page.goto ERR_ABORTED): a new account made a first team while the sign-in page's users.me subscriptions were being
+// swapped for the app's. organizations.create blocked the unsubscribes behind it, so the old subscriptions sent the
+// team (orgId S), then their end cleared it ("changed ... cleared: [clientId, createdAt, isOrgOwner, orgId]") and
+// the app's new subscription sent it again 9 ms later. The page reloaded in between, as if the team were lost.
+const SWAP = [
+  { orgId: undefined, meReady: false }, // signed in, the app's users.me sent, not ready yet
+  { orgId: 'S', meReady: false }, // the team, from the sign-in page's subscriptions still on the server
+  { orgId: undefined, meReady: false }, // their end clears the fields: no users.me live on the server
+  { orgId: 'S', meReady: true }, // the app's subscription: the fields again, then ready
+]
+const replay = (steps) => {
+  let seen = { userId: null, orgId: undefined }
+  const reloads = []
+  for (const [i, step] of steps.entries()) {
+    const out = teamWatch(seen, { userId: 'u', userLoaded: true, loggingOut: false, holding: () => false, ...step })
+    if (out.reload) reloads.push(i)
+    else seen = out.seen
+  }
+  return { seen, reloads }
+}
+
+test('a first team arriving while users.me changes hands never reloads the page: the team is read once users.me is ready', () => {
+  assert.deepEqual(replay(SWAP), { seen: { userId: 'u', orgId: 'S' }, reloads: [] })
+  // the old reading (the field whenever the account was loaded) reloaded on that blink
+  assert.deepEqual(replay(SWAP.map((step) => ({ ...step, meReady: true }))).reloads, [2])
+})
+
+test('with users.me ready, a team that changes or goes still reloads the page (unless a flow holds it); signing out does not', () => {
+  const at = { userId: 'u', orgId: 'A' }
+  const look = (now) => teamWatch(at, { userId: 'u', userLoaded: true, meReady: true, holding: () => false, ...now })
+  assert.deepEqual(look({ orgId: 'B' }), { seen: at, reload: true }, 'switched team')
+  assert.deepEqual(look({ orgId: null }), { seen: at, reload: true }, 'left or lost the team')
+  assert.deepEqual(look({ orgId: 'A' }), { seen: at, reload: false })
+  assert.deepEqual(look({ orgId: 'B', holding: () => true }), { seen: { userId: 'u', orgId: 'B' }, reload: false }, 'making another team holds the reload')
+  assert.deepEqual(look({ orgId: null, loggingOut: true }), { seen: at, reload: false }, 'signing out')
+  assert.deepEqual(look({ userId: null, orgId: null }), { seen: at, reload: false }, 'signed out')
+  assert.deepEqual(look({ orgId: 'B', userLoaded: false }), { seen: at, reload: false }, 'the account not loaded yet')
+  assert.deepEqual(look({ orgId: null, meReady: false }), { seen: at, reload: false }, 'users.me not ready: not read at all')
 })
