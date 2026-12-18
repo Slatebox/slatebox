@@ -1,7 +1,7 @@
 // The card-balance checks (owner 2026-12-17: "ensure all cards are well balanced"), shared by
 // scripts/card-balance.spec.mjs and this file's own runner (the Mac's Playwright test runner hangs on Node 26 at
 // 1.51; the library does not):
-//   node scripts/card-balance-check.mjs [shots dir]      the card page at 390, 1280 and 1550 px, in Chromium
+//   node scripts/card-balance-check.mjs [shots dir]      the card page at 390, 768, 1280 and 1550 px, in Chromium
 // Each check answers a list of problems, empty when every card is balanced.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
@@ -9,7 +9,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const WIDTHS = [390, 1280, 1550]
+// 768: a tablet (2026-12-18: the architecture bar wrapped onto two lines there, 86 px)
+export const WIDTHS = [390, 768, 1280, 1550]
+/** From this width up a bar is one row (a tablet's too: architecture-public.mjs ARCH_BAR_TABLET_QUERY). */
+export const BAR_ONE_ROW_FROM = 600
 export const CARD_KINDS = ['arch-bar', 'pro-offer', 'own-slate', 'joiner-keep', 'save-phone', 'grid-card']
 
 /** The card page's HTML (scripts/card-balance-page.mjs, in its own process: it hooks the module loader). */
@@ -92,7 +95,7 @@ export async function checkCards(page, width) {
       }
     }
     if (c.actions.length > 1) fail(c.actions[0].contained, `${at}: the main action not first (${c.actions.map((x) => x.text)})`)
-    if (c.variant === 'bar' && width >= 1280) fail(c.rowHeight <= 46, `${at}: more than one row (${c.rowHeight}px)`)
+    if (c.variant === 'bar' && width >= BAR_ONE_ROW_FROM) fail(c.rowHeight <= 46, `${at}: more than one row (${c.rowHeight}px)`)
   }
   const grid = await page.locator('[data-grid] [data-sb-card]').evaluateAll((els) => els.map((el) => {
     const b = el.getBoundingClientRect()

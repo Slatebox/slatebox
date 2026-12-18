@@ -1,6 +1,6 @@
 // The card-balance page (owner 2026-12-17: "ensure all cards are well balanced"): every card type drawn by the app's
 // own components (React, MUI, the app's theme, under jsdom, as the render tests draw them), written out as one static
-// page with their styles, for scripts/card-balance.spec.mjs to measure in a real browser at 390, 1280 and 1550 px.
+// page with their styles, for scripts/card-balance.spec.mjs to measure in a real browser at 390, 768, 1280 and 1550 px.
 // Each card sits in a <section data-fixture="…">, in the flow (its fixed place on the canvas taken off), so the check
 // measures the card, not where it docks.
 // Run: node scripts/card-balance-page.mjs <out.html>

@@ -96,6 +96,11 @@ export const ARCH_BAR_PHONE_RIGHT = 64
 // short lines at most), "Make yours free" and the X in one row. "kept live by Slatebox" and "Try Slatebox free" are
 // for wider windows (the header has Sign in on a phone).
 export const ARCH_BAR_PHONE_MAX_HEIGHT = 64
+// On a tablet (600 px up to the width the whole bar fits: its widest words, "Architecture of <repo>, kept live by
+// Slatebox", "Make one for your repo (free)" and "Try Slatebox free", are about 790 px) the bar wrapped onto two lines
+// (2026-12-18: 86 px at 768). There it is one row too: "kept live by Slatebox" goes, the name keeps one line (a long one
+// ends in an ellipsis) and the buttons never wrap, so the row, the X and the padding stay balanced.
+export const ARCH_BAR_TABLET_QUERY = '(min-width:600px) and (max-width:959.95px)'
 /**
  * Where a signed-in person's bar sits (the app's alone: the server paints the bar only for someone signed out): above
  * the corner dock and Undo/Redo too (--sb-corner-reserve, CanvasCornerDock.jsx), which stand higher for an editor (a

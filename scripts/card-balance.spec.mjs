@@ -2,12 +2,12 @@
 // /canvas/4a3f28d306 showed a bar whose X wrapped onto a line of its own, a standing team-join error and a Pro offer over
 // the Made with mark).
 //   H  The card page (scripts/card-balance-page.mjs: the app's own card components, drawn under jsdom with the app's theme)
-//      in a real browser at 390, 1280 and 1550 px: for each card, the same padding left and right and top and bottom
+//      in a real browser at 390, 768, 1280 and 1550 px: for each card, the same padding left and right and top and bottom
 //      (within 2 px), the close X inline on the title's first line and its glyph as far from the edge as the words are
 //      from the other, title, words and actions on one left edge, the main action first, nothing overflowing, a bar one
-//      row from 1280 px up, and equal heights in a grid with the actions pinned to the bottom. Needs no app.
+//      row from 600 px up (a tablet's too), and equal heights in a grid with the actions pinned to the bottom. Needs no app.
 //   L  On a deployed app (SLATEBOX_ORIGIN, SLATEBOX_ARCH_SLATE: a public architecture slate's share id), a guest and a
-//      signed-in member who is in a team: the bar one row with its X inline (1280, 1550), no team-join words, no Pro
+//      signed-in member who is in a team: the bar one row with its X inline (768, 1280, 1550), no team-join words, no Pro
 //      offer (no checkout was cancelled), and at most one bottom popup at 390, 1280 and 1550. The member is a disposable
 //      account, deleted at the end.
 //   cd scripts && npx playwright test -c playwright.config.mjs card-balance.spec.mjs
@@ -16,7 +16,7 @@
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { chromium, expect, test } from '@playwright/test'
-import { WIDTHS, cardPageHtml, checkCards } from './card-balance-check.mjs'
+import { BAR_ONE_ROW_FROM, WIDTHS, cardPageHtml, checkCards } from './card-balance-check.mjs'
 
 const ORIGIN = (process.env.SLATEBOX_ORIGIN || '').replace(/\/$/, '')
 const ARCH = process.env.SLATEBOX_ARCH_SLATE || ''
@@ -106,7 +106,7 @@ async function checkFoot(page, who) {
     if (foot.bar) {
       expect(foot.bar.closeInBar, `${who} ${width}px: the X is the bar's own, beside its row`).toBe(true)
       expect(Math.abs(foot.bar.closeTop - foot.bar.rowTop), `${who} ${width}px: the X on the first line`).toBeLessThanOrEqual(8)
-      if (width >= 1280) expect(foot.bar.rowHeight, `${who} ${width}px: one row`).toBeLessThanOrEqual(46)
+      if (width >= BAR_ONE_ROW_FROM) expect(foot.bar.rowHeight, `${who} ${width}px: one row`).toBeLessThanOrEqual(46)
       // owner 2026-12-17: compact on a phone, one line plus an action, about 64 px at most
       if (width < 600) expect(foot.bar.height, `${who} ${width}px: a compact bar on a phone`).toBeLessThanOrEqual(64)
     }
