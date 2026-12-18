@@ -7,6 +7,9 @@ export const PREVIEW_WAIT_MS = 15000
 
 const UNREAD = 'We could not check what is deleted with them, so you can\'t remove them yet.'
 
+/** Said over the new answer when the server refused because more would go than the dialog had said. */
+export const CHANGED = 'This changed while the dialog was open, so nothing was removed. Read it again before you remove them.'
+
 /** The dialog's state from the answer or the error: ready with what goes, or failed with why. */
 export function removalPlan(answer, error) {
   const { slateCount, account } = answer || {}

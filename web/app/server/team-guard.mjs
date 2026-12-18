@@ -27,6 +27,14 @@ export function removalRefusal(caller, member) {
 }
 
 /**
+ * Whether removing the member now would take more than the person confirming was shown: the account is
+ * deleted where the dialog said kept, or more slates go. Removal then refuses before it deletes anything
+ * and the dialog asks again. shown: what they confirmed, or nothing (an older page, a script: no check);
+ * now: the same two facts as removal is about to act on them.
+ */
+export const removalGrew = (shown, now) => Boolean(shown) && ((now.account === 'deleted' && shown.account !== 'deleted') || now.slateCount > shown.slateCount)
+
+/**
  * Why the caller may not make this claim change, or null when they may.
  * caller: { _id, isAdmin }; member: { _id, isOrgOwner, isAdmin }; change: { claimIds, action }.
  */
