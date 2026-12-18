@@ -95,6 +95,19 @@ test('plain libraries are quiet, so the parts that say something stand out', () 
   assert.equal(colorsOf('storage'), ROLE_LOOKS.storage.colors)
 })
 
+test('on a slate the words stop before the mark of the note\'s link, and one frame has one link', () => {
+  const map = mapOf({ ...SHOP, 'orders/orders.go': `${SHOP['orders/orders.go']}`, ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`paymentgateway/f${i}.go`, 'package x\n'])) })
+  const layout = layoutOf(map, 'wide')
+  const { operations } = slateOperations(map, { layout })
+  const drawn = new Map(operations.filter((o) => o.kind === 'add_nodes').map((o) => [o.ids[0], o]))
+  for (const p of layout.boxes) {
+    const note = [...drawn.values()].find((o) => o.x === p.x && o.y === p.y && o.text === p.title.lines.join('\n'))
+    for (const l of p.title.lines) assert.ok(p.title.x + widthOf(l, note.style.fontSize, true) * 1.06 <= p.x + p.width - 43 || note.style.fontSize <= p.title.font * 0.81, l)
+  }
+  const linked = new Set(operations.filter((o) => o.kind === 'update_nodes').flatMap((o) => o.target.ids))
+  for (const s of layout.strips.filter((x) => x.inFrame)) assert.ok(![...drawn].some(([id, o]) => o.y === s.y && o.x === s.x - 5 && linked.has(id)))
+})
+
 test('the share picture: six boxes whose words can be read where a feed shows it 600 wide', () => {
   const map = mapOf(SHOP)
   const card = cardOf(map)

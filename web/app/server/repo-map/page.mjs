@@ -73,7 +73,7 @@ export function factsOf(map, layout) {
   for (const b of map.boxes) {
     const facts = [b.language, b.files ? count(b.files, 'code file') : null, b.users ? `used by ${count(b.users, 'part')} here` : null].filter(Boolean).join(' · ')
     const step = (map.way || []).indexOf(b.id) + 1
-    const why = [step ? `Step ${step} of the main path.` : '', b.kind === 'part' && b.by && b.role !== 'library' ? `Shown as ${labelOf(b)}: ${b.by.words}.` : ''].filter(Boolean).join(' ')
+    const why = [step ? `Step ${step} of the main path.` : '', b.kind === 'part' && b.by && b.role !== 'library' ? `Shown as ${labelOf(b)} because ${/^its (?:name|own words)$/.test(b.by.words) ? 'of ' : ''}${b.by.words}.` : ''].filter(Boolean).join(' ')
     boxes[b.id] = { t: plain(b.name), k: labelOf(b), n: facts, r: plain(why), a: plain(b.about?.text || b.words || (b.kind === 'more' ? b.names.join(', ') : '')), u: boxUrl(map, b), d: plain(b.dir || ''), e: evidence(map, b.at) }
   }
   const lines = layout.lines.map((l) => ({ t: plain(`${names.get(l.from)} ${VERB[l.kind]} ${names.get(l.to)}${l.both ? ', and the other way' : ''}`), k: 'Connection', n: l.kind === 'uses' ? count(l.weight, 'place') + ' in the code' : '', e: evidence(map, [...(l.at || []), ...(l.back?.at || (Array.isArray(l.back) ? l.back : []))]) }))
