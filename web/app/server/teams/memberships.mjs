@@ -57,6 +57,13 @@ export function membershipIn(user, orgId) {
   return (id && activeMemberships(user).find((m) => m.orgId === id)) || null
 }
 
+/**
+ * Whether the account stays when team orgId removes the person: only while they are in another team
+ * (active) too; else removal deletes the account. The one rule organizations.removeMember acts on
+ * and organizations.removalPreview answers with (server/methods/team-member-slates.js).
+ */
+export const keepsAccountWithout = (user, orgId) => activeMemberships(user).some((m) => m.orgId !== orgId)
+
 export const isMemberOf = (user, orgId) => Boolean(membershipIn(user, orgId))
 
 /** Whether the account owns orgId (an owner membership). */
