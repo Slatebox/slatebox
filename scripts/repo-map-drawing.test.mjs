@@ -96,7 +96,7 @@ test('the same files make the same map, whatever order they come in', () => {
 test('how many files are read has a ceiling, and the choice leaves tests and copies out', () => {
   const paths = Array.from({ length: 60000 }, (_, i) => `src/m${i % 300}/f${i}.ts`).concat('node_modules/a/index.js', 'vendor/x/y.go', 'README.md', 'package.json')
   const { read } = choose(paths)
-  assert.ok(read.length < 12000, String(read.length))
+  assert.ok(read.length <= 7000, String(read.length))
   assert.ok(read.includes('README.md') && read.includes('package.json') && !read.some((p) => /node_modules|vendor\//.test(p)))
 })
 
