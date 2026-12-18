@@ -185,6 +185,7 @@ test('a blocked repository: no reading, no page, no badge, no copy, under its ol
   assert.equal(w.scans, 1)
   const owner = await world({ blocked: ['acme'] })
   assert.equal((await owner.maps.get(at('acme/anything'), { waitMs: 100 })).code, 'blocked')
+  assert.equal(owner.heads, 0, 'GitHub is not asked about it')
 })
 
 function browser(w, options = {}) {

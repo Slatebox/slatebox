@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EventEmitter } from 'node:events'
+import { constants, createDeflate } from 'node:zlib'
 import { parseRepo, repoOf, sourceUrl } from '../web/app/imports/api/common/repo-map/address.mjs'
 import { GIT_LIMITS, SourceError, applyDelta, gitPost, headOf, listFiles, openRepo, packOf, plainName, readPack, renamedTo } from '../web/app/server/repo-map/git-source.mjs'
 import { answer, fakeGitHub, oid, pack, pkt, repository, treeOf } from './lib/fake-git.mjs'
@@ -103,6 +104,24 @@ test('a pack that lies about sizes, or inflates without end, stops at its limits
   assert.equal(readPack(whole, { deadline: Date.now() - 1 }).size, 0, 'out of time')
 })
 
+test('what inflates to more than it says is stopped while it inflates, not after', async () => {
+  // 600 MB in half a megabyte, made a piece at a time so the test itself never holds it
+  const squeeze = createDeflate({ level: constants.Z_BEST_SPEED })
+  const squeezed = []
+  squeeze.on('data', (d) => squeezed.push(d))
+  const piece = Buffer.alloc(1024 * 1024)
+  for (let i = 0; i < 600; i++) if (!squeeze.write(piece)) await new Promise((done) => { squeeze.once('drain', done) })
+  await new Promise((done) => { squeeze.end(done) })
+  const head = Buffer.alloc(13)
+  head.write('PACK', 0, 'latin1')
+  head.writeUInt32BE(2, 4)
+  head.writeUInt32BE(1, 8)
+  head[12] = (3 << 4) | 10 // a file of ten bytes
+  const before = process.resourceUsage().maxRSS
+  assert.equal(readPack(Buffer.concat([head, ...squeezed])).size, 0)
+  assert.ok(process.resourceUsage().maxRSS - before < 150 * 1024, 'held what it inflated')
+})
+
 test('a delta stays inside its base and its size', () => {
   const base = Buffer.from('hello world')
   const good = Buffer.from([11, 5, 0x90, 5])
@@ -110,6 +129,7 @@ test('a delta stays inside its base and its size', () => {
   assert.equal(applyDelta(base, Buffer.from([11, 5, 0x91, 200, 5]), 100), null, 'past the end of its base')
   assert.equal(applyDelta(base, Buffer.from([10, 5, 0x90, 5]), 100), null, 'another base')
   assert.equal(applyDelta(base, Buffer.from([11, 0xff, 0xff, 0xff, 0x7f, 0x90, 5]), 1000), null, 'larger than a file may be')
+  assert.equal(applyDelta(base, good, 4), null, 'one byte more than a file may be')
   assert.equal(applyDelta(base, Buffer.from([11, 5, 0]), 100), null)
   assert.equal(applyDelta(base, Buffer.from([11, 9, 0x90, 5]), 100), null, 'fewer bytes than it says')
   const id = oid('blob', base)
@@ -149,6 +169,11 @@ test('a tree bomb, a folder inside itself and a very deep tree end at the limits
   const got = listFiles(objects, oid('tree', at), { ...GIT_LIMITS, paths: 5000 })
   assert.ok(got.paths.size <= 5000 && got.truncated)
   assert.ok(Date.now() - t < 2000)
+  // one folder of many files
+  const wide = treeOf(Array.from({ length: 20 }, (_, i) => ['100644', `f${i}`, blob]))
+  const some = listFiles(new Map([[oid('tree', wide), { type: 'tree', data: wide }]]), oid('tree', wide), { ...GIT_LIMITS, paths: 5 })
+  assert.equal(some.paths.size, 5)
+  assert.equal(some.truncated, true)
   // and with no file in any of them, so the count of files never ends it
   at = Buffer.alloc(0)
   objects.set(oid('tree', at), { type: 'tree', data: at })
