@@ -1,8 +1,8 @@
 // Lets a node:test render the pay sheet's real components (MIT, test support): JSX in web/app/imports
 // is compiled with the app's own @babel/core and the small JSX transform below (React.createElement,
 // the classic runtime the sheet's files use), Meteor's extensionless relative imports resolve as the
-// app's bundler resolves them, MUI's CommonJS builds load with their default exports, and six
-// modules are stand-ins the test drives: meteor/meteor, meteor/react-meteor-data, meteor/tracker, meteor/mongo, the payment SDK
+// app's bundler resolves them, MUI's CommonJS builds load with their default exports, and seven
+// modules are stand-ins the test drives: meteor/meteor, meteor/react-meteor-data, meteor/tracker, meteor/random, meteor/mongo, the payment SDK
 // loader (@stripe/stripe-js/pure) and the account step's sign-in (account-signin.js). The real @stripe/react-stripe-js provider and elements run.
 // Used by scripts/pay-sheet-mount.test.mjs (registered from there, before anything is imported).
 import { registerHooks, createRequire } from 'node:module'
@@ -21,7 +21,7 @@ const appRequire = createRequire(appParent)
 const babel = appRequire('@babel/core')
 // './account-signin': the pay sheet's account step's way to the app's sign-in (providers, passkeys, the account form)
 // meteor/mongo: a client collection whose findOne the test answers (globalThis.__paySheetTest.collections[name]).
-const STUBS = { 'meteor/meteor': 'meteor', 'meteor/react-meteor-data': 'tracker', 'meteor/mongo': 'mongo', 'meteor/tracker': 'autorun', '@stripe/stripe-js/pure': 'stripe', './account-signin': 'signin' }
+const STUBS = { 'meteor/meteor': 'meteor', 'meteor/react-meteor-data': 'tracker', 'meteor/mongo': 'mongo', 'meteor/tracker': 'autorun', 'meteor/random': 'random', '@stripe/stripe-js/pure': 'stripe', './account-signin': 'signin' }
 const STUB_URL = 'pay-sheet-stub:'
 const MUI_WRAP = '?mui-default'
 const EXTS = ['', '.jsx', '.js', '.mjs', '/index.jsx', '/index.js']
@@ -111,6 +111,7 @@ registerHooks({
         tracker: "import React from 'react'; export const useTracker = fn => { const [, bump] = React.useState(0); React.useEffect(() => globalThis.__paySheetTest.watch(() => bump(n => n + 1)), []); return fn() }",
         mongo: 'const rows = n => (globalThis.__paySheetTest.collections || {})[n]; export const Mongo = { Collection: class { constructor(name) { this._name = name } findOne(selector) { const f = rows(this._name); return typeof f === "function" ? f(selector) : null } find(selector) { const f = rows(this._name); const all = typeof f === "function" ? [].concat(f(selector) ?? []) : []; return { fetch: () => all, count: () => all.length } } } }',
         autorun: 'export const Tracker = { autorun: fn => { const c = { stop() {} }; fn(c); return c } }',
+        random: "import { randomBytes } from 'node:crypto'; export const Random = { secret: () => randomBytes(32).toString('base64url'), id: () => randomBytes(9).toString('hex').slice(0, 17) }",
         stripe: 'export const loadStripe = key => globalThis.__paySheetTest.loadStripe(key)',
         signin: 'const s = () => globalThis.__paySheetTest.signin || {}; export const useSignInProviders = () => s().providers || []; export const usePasskeysHere = () => Boolean(s().passkeys); export const startProvider = (p, o) => s().startProvider?.(p, o); export const useAccountActions = () => ({ passkey: e => s().passkey?.(e) ?? false, email: m => s().email?.(m) })',
       }[name]

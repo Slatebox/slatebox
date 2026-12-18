@@ -77,8 +77,10 @@ for (const [method, job] of [['firstSlate.create', true], ['users.createAnonymou
     await page.goto(ORIGIN + '/new?probe=1')
     if (job) await page.locator('[data-start-example]').click()
     else {
-      await page.getByRole('main').getByRole('textbox').first().fill('columns: to do, doing, done')
-      await page.getByRole('main').getByRole('textbox').first().press('Enter')
+      // the app's own field and button, not the served page's (it shows the same question first)
+      const app = page.locator('#react-target')
+      await app.getByRole('textbox', { name: 'Tell Slatebox what you need' }).fill('columns: to do, doing, done')
+      await app.getByRole('button', { name: 'Make it' }).click()
     }
     await opened(page)
     expect(seen.lost).toBe(1)
