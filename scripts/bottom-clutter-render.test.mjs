@@ -13,7 +13,7 @@ import './pay-sheet-render-hooks.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire, registerHooks } from 'node:module'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BOTTOM_POPUPS, bottomTurn, mayShow } from '../web/app/imports/api/common/bottom-popups.mjs'
 
@@ -284,4 +284,41 @@ test('a signed-in viewer\'s own bar waits for the cookie notice too', async () =
     document.cookie = 'CookieConsent=; max-age=0; path=/'
     localStorage.removeItem('sb-cookie-notice')
   }
+})
+
+// 2026-12-18, on TEST: the "Make this slate your own" card and the keep card sat side by side in Canvas.jsx with one key
+// (the slate's id). React lost the first one when it matched them up again: its X did nothing, a second copy of the card
+// came up over it, and the architecture bar, waiting for both, never came back.
+test('no two pieces side by side have one key: React would lose one, on screen for good with a dead X', () => {
+  const { parse } = appRequire('@babel/parser')
+  const pieces = (node) => {
+    if (node?.type === 'JSXExpressionContainer') return pieces(node.expression)
+    if (node?.type === 'LogicalExpression') return pieces(node.right)
+    if (node?.type === 'ConditionalExpression') return [...pieces(node.consequent), ...pieces(node.alternate)].slice(0, 1)
+    return node?.type === 'JSXElement' ? [node] : []
+  }
+  const keyOf = (el, code) => {
+    const key = el.openingElement.attributes.find((a) => a.name?.name === 'key')?.value
+    return key ? code.slice(key.start, key.end) : null
+  }
+  const twice = (code) => {
+    const found = []
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return
+      if (Array.isArray(node)) { node.forEach(walk); return }
+      if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
+        const keys = node.children.flatMap(pieces).map((el) => keyOf(el, code)).filter(Boolean)
+        for (const key of new Set(keys)) if (keys.filter((k) => k === key).length > 1) found.push(`${key} at line ${node.loc.start.line}`)
+      }
+      for (const name of Object.keys(node)) if (name !== 'loc') walk(node[name])
+    }
+    walk(parse(code, { sourceType: 'module', plugins: ['jsx'] }).program)
+    return found
+  }
+  assert.deepEqual(twice('const a = <p>{x && <B key={id} />}<i /><C key={id} /></p>'), ['{id} at line 1'], 'the check sees one')
+  const files = readdirSync(new URL('../web/app/imports/ui/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.jsx'))
+  assert.ok(files.length > 200, 'every screen is read')
+  const found = files.flatMap((file) => twice(readFileSync(new URL(`../web/app/imports/ui/${file}`, import.meta.url), 'utf8')).map((where) => `${file}: ${where}`))
+  // Confirm.jsx: a text field or a text area, by the question's type, never both
+  assert.deepEqual(found.filter((where) => !where.startsWith('common/confirm/Confirm.jsx: {a.key}')), [])
 })
