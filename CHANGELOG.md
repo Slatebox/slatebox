@@ -29,6 +29,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Admins can send an important message.** Admin › Messages sends a short message to everyone, one team or one
   person. You see a preview and who gets it before it goes, it opens once for each person, and the sent list counts who
   has read it.
+- **Mentions in comments work again.** Typing "@" in a comment offers your teammates' names again, and the people you
+  name are told about the comment.
 
 ## [2.61.0] - 2026-12-17
 
