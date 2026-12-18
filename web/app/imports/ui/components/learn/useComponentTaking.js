@@ -223,13 +223,19 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const { sync, transport } = syncRef.current
   // A course move queued behind the answer in flight goes too if the page is hidden first (leave-save.mjs): the one in
   // flight is callKept's own. A recall's answers (its own respond) are not sent this way.
+  // It carries a key of its own (the same move, the same key), so the tab can keep it and the next page settle it once.
   React.useEffect(() => {
     if (!transport) return undefined
+    let keyed = { text: null, key: null }
     return watchLeave(`answer:${sourceKey}`, () => {
       const now = fromRef.current
       if (!now || now.respond) return null
       const input = transport.waitingRequest(sync.waiting())
-      return input ? { method: 'learn.respond', input: { itemId: now.itemId, ...input } } : null
+      if (!input) return null
+      const body = { itemId: now.itemId, ...input }
+      const text = JSON.stringify(body)
+      if (keyed.text !== text) keyed = { text, key: Random.id(24) }
+      return { method: 'learn.respond', input: body, options: { idempotencyKey: keyed.key } }
     })
   }, [transport, sync, sourceKey])
 

@@ -19,6 +19,15 @@
 //   (the canvas: its slate as it is now against what the server last answered; a course move queued behind another).
 //   Asked at every hide; the same body is never sent twice.
 //
+// A course answer is also kept in the tab (its session store) from the moment it is sent until Meteor answers it. r34
+// and r35 TEST walks (2026-12-17): a marker dropped on a course stop while the connection was down, then a reload at
+// once, came back empty 3 times in 160. The request the page sends as it goes is not enough on its own: on a phone
+// between networks it never gets out, and when it does it can reach the server after the next page has read the course
+// (learn.enroll reads the learner's answers once; that page then draws the stop empty and never reads again). So the
+// next course page settles what the tab kept before it reads the course (settleKeptAnswers): each kept answer goes
+// through the door once more and is waited for. The door runs a key once (leave-save-server.mjs alreadyAnswered): an
+// answer that got there first is not run again, one still running is waited for.
+//
 // Pure (no Meteor, no window): the client's glue is imports/api/client/leaveSave.js, the server's leave-save-server.mjs.
 
 export const LEAVE_SAVE_PATH = '/sb/leave-save'
@@ -35,12 +44,18 @@ export function leaveSaveBody({ method, input, options = null }) {
   return text.length > LEAVE_SAVE_MAX_BYTES ? null : text
 }
 
-/** post(text) sends one body (the glue swallows a refusal). Returns the registry. */
-export function createLeaveSaves({ post }) {
+/**
+ * post(text) sends one body (the glue swallows a refusal). keep(text) / forget(text), when given, hold a course answer
+ * in the tab until it is answered (keptAnswers below). Returns the registry.
+ */
+export function createLeaveSaves({ post, keep = null, forget = null }) {
   const flights = new Map()
   const watched = new Map()
   let nextFlight = 0
+  const hold = (text) => { if (keep && text) { try { keep(text) } catch { /* the request still goes */ } } }
   const send = (text) => {
+    // kept first: the request may never leave a page that is going
+    hold(text)
     try { post(text) } catch { return false }
     return true
   }
@@ -58,8 +73,15 @@ export function createLeaveSaves({ post }) {
     /** A call on its way. Returns done(), to call once Meteor answered it (either way). */
     inFlight(body) {
       const id = ++nextFlight
-      flights.set(id, { body, sent: false })
-      return () => { flights.delete(id) }
+      // kept in the tab at once: a page that is gone before its hide (or whose hide request is lost) still has it
+      const text = leaveSaveBody(body || {})
+      hold(text)
+      flights.set(id, { body, text, sent: false })
+      return () => {
+        flights.delete(id)
+        // answered on the connection (either way): nothing for the next page to settle
+        if (text && forget) { try { forget(text) } catch { /* the next page settles it: the door runs a key once */ } }
+      }
     },
     /** The write this key would send now (build() -> body or null). Returns a function that stops watching. */
     watch(key, build) {
@@ -78,7 +100,7 @@ export function createLeaveSaves({ post }) {
       for (const flight of flights.values()) {
         if (flight.sent) continue
         flight.sent = true
-        const text = leaveSaveBody(flight.body || {})
+        const { text } = flight
         if (text && send(text)) count += 1
       }
       for (const w of watched.values()) if (sendWatched(w)) count += 1
@@ -99,4 +121,90 @@ export function listenForLeave(win, onLeave) {
     win.removeEventListener('pagehide', gone)
     doc?.removeEventListener?.('visibilitychange', hidden)
   }
+}
+
+// ------------------------------------------------------------------ course answers kept in the tab for the next page
+export const KEPT_ANSWERS_KEY = 'slatebox.keptAnswers'
+// older than this, a kept answer is not sent again (the course has long since been read back)
+export const KEPT_ANSWERS_MAX_AGE_MS = 10 * 60 * 1000
+export const KEPT_ANSWERS_MAX = 20
+
+// only a course answer with its idempotency key is kept: the door runs a key once, so sending it again is safe
+const keyOf = (text) => {
+  try {
+    const body = JSON.parse(text)
+    return body?.method === 'learn.respond' && typeof body.options?.idempotencyKey === 'string' && body.options.idempotencyKey ? body.options.idempotencyKey : null
+  } catch { return null }
+}
+
+function readKept(store, now) {
+  try {
+    const list = JSON.parse(store?.getItem(KEPT_ANSWERS_KEY) || '[]')
+    return Array.isArray(list)
+      ? list.filter((k) => typeof k?.text === 'string' && keyOf(k.text) && Number.isFinite(k.at) && now - k.at < KEPT_ANSWERS_MAX_AGE_MS && (k.user === null || typeof k.user === 'string'))
+      : []
+  } catch { return [] }
+}
+
+function writeKept(store, list) {
+  try {
+    if (list.length) store?.setItem(KEPT_ANSWERS_KEY, JSON.stringify(list.slice(-KEPT_ANSWERS_MAX)))
+    else store?.removeItem(KEPT_ANSWERS_KEY)
+    return true
+  } catch { return false } // no store (private mode, full): the request as the page goes is all there is
+}
+
+/**
+ * The tab's kept course answers over `store` (sessionStorage: a reload keeps it, another tab never sees it). `user()` is
+ * who is signed in now: an answer is only ever settled for the person who gave it. `now()` the clock.
+ */
+export function keptAnswers(store, { user = () => null, now = () => Date.now() } = {}) {
+  return {
+    /** Keep a course answer (by its key: the same key twice is one). True when kept. */
+    keep(text) {
+      const key = typeof text === 'string' ? keyOf(text) : null
+      if (!store || !key) return false
+      const at = now()
+      const list = readKept(store, at).filter((k) => keyOf(k.text) !== key)
+      list.push({ text, at, user: user() ?? null })
+      return writeKept(store, list)
+    },
+    /** Its call was answered: nothing to settle. */
+    forget(text) {
+      const key = typeof text === 'string' ? keyOf(text) : null
+      if (!store || !key) return
+      const list = readKept(store, now())
+      const left = list.filter((k) => keyOf(k.text) !== key)
+      if (left.length !== list.length) writeKept(store, left)
+    },
+    /** This person's kept answers, oldest first (none: the course page waits for nothing). */
+    mine() {
+      const me = user() ?? null
+      return readKept(store, now()).filter((k) => k.user === me).map((k) => k.text)
+    },
+  }
+}
+
+/**
+ * The next page, before it reads the course: each of this person's kept answers goes through the door once more, oldest
+ * first, and is waited for. send(text) -> Promise of the door's HTTP status (it throws when the request did not get
+ * through). Answered (2xx), or refused as the page would have been (4xx but 429): settled. 503 is a first request with
+ * the same key still running on the server: asked again (up to `tries` times, `pause` ms apart) so the read that follows
+ * has it. Not through, 429 or another 5xx: kept for the next page. Returns { settled, left }.
+ */
+export async function settleKeptAnswers({ kept, send, tries = 6, pause = 500, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) }) }) {
+  const counts = { settled: 0, left: 0 }
+  const statusOf = async (text, attempt = 0) => {
+    let status = 0
+    try { status = Number(await send(text)) || 0 } catch { status = 0 }
+    if (status !== 503 || attempt + 1 >= tries) return status
+    await wait(pause)
+    return statusOf(text, attempt + 1)
+  }
+  // one after another, oldest first: a later move is the one the course keeps
+  await kept.mine().reduce((before, text) => before.then(async () => {
+    const status = await statusOf(text)
+    if (status >= 200 && status < 500 && status !== 429) { counts.settled += 1; kept.forget(text) } else counts.left += 1
+  }), Promise.resolve())
+  return counts
 }

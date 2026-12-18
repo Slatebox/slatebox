@@ -782,7 +782,8 @@ test('a ?run=quick start stores run: quick, its finale counts course-quick-final
 
 test('the player says its run: enroll with run quick or full, each move with the run it plays', () => {
   const page = read('web/app/imports/ui/pages/CoursePlayer.jsx')
-  assert.match(page, /const run = recallDay \? \{\} : \{ run: quick \? 'quick' : 'full' \}\n\s*let taken = await learnApi\.player\.enroll\(\{ itemId: slug, \.\.\.run \}\)/)
+  // (a course answer the tab kept, the last page gone before it was answered, is settled between the two: leave-save.test.mjs)
+  assert.match(page, /const run = recallDay \? \{\} : \{ run: quick \? 'quick' : 'full' \}\n(\s*\/\/[^\n]*\n)*\s*await settleKeptCourseAnswers\(\)\n\s*if \(gone\) return\n\s*let taken = await learnApi\.player\.enroll\(\{ itemId: slug, \.\.\.run \}\)/)
   assert.match(page, /learnApi\.player\.enroll\(\{ itemId: slug, latest: true, \.\.\.run \}\)/)
   const player = read('web/app/imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /const run = quickRun \? 'quick' : 'full'/)

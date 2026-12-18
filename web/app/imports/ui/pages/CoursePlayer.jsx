@@ -15,6 +15,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import learnApi from '../../api/client/learn'
+import { settleKeptCourseAnswers } from '../../api/client/leaveSave'
 import { coursePlayable } from '../../api/common/learn/course-play.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { guestChoiceKey, startAsk } from '../../api/common/learn/course-start.mjs'
@@ -77,6 +78,10 @@ export default function CoursePlayer() {
       // the run this opening plays is kept on the enrollment (enrollments.mjs runFields: quick, then full: true if they go
       // on); a quick recall plays neither and says none
       const run = recallDay ? {} : { run: quick ? 'quick' : 'full' }
+      // a course answer this tab sent while the connection was down, the page gone before it was answered (a reload),
+      // is in before the course is read: the read is what the player draws, once (leaveSave.js)
+      await settleKeptCourseAnswers()
+      if (gone) return
       let taken = await learnApi.player.enroll({ itemId: slug, ...run })
       // an enrollment on a version from before its slates moves to the latest (its place comes along)
       if (coursePlayable(taken) === 'latest') taken = await learnApi.player.enroll({ itemId: slug, latest: true, ...run })
