@@ -171,6 +171,7 @@ const PROBLEMS = {
   too_large: [200, 'Too large to map', 'Reading this repository takes more than Slatebox spends on one map.'],
   busy: [503, 'GitHub is busy', 'GitHub is not taking our requests right now, so no new maps are made for a while. Maps already made still open.'],
   full: [503, 'Many maps are being made', 'Slatebox reads only so many new repositories an hour, so it does not crowd GitHub, and the line is full. Maps already made still open.'],
+  no_room: [503, 'Slatebox is busy', 'This server has no room to read a new repository right now. Maps already made still open.'],
   many: [429, 'That is a lot of maps', 'You have made many new maps in a short time. Maps already made still open.'],
   offline: [503, 'GitHub cannot be reached', 'This server cannot reach github.com right now, so it cannot read the repository.'],
   off: [404, 'Maps are turned off', 'Maps of GitHub repositories are turned off on this server.'],
@@ -182,7 +183,7 @@ export function problemPage(code, { at = null, origin, embed = false, theme = nu
   const [status, title] = PROBLEMS[code] || PROBLEMS.failed
   const words = problemWords(code, wait)
   const off = code === 'off'
-  const again = ['busy', 'full', 'many', 'offline', 'failed'].includes(code) && at
+  const again = ['busy', 'full', 'no_room', 'many', 'offline', 'failed'].includes(code) && at
   const main = `<main class="say"><h1>${esc(title)}</h1>${at ? `<p class="which">${esc(at.repo)}</p>` : ''}<p>${esc(words)}</p>${again ? `<a class="primary" href="${esc(mapPath(at.repo))}">Try again</a>` : ''}${off || embed ? '' : form({ big: true })}</main>`
   return { status, html: doc(head({ title, description: words, origin }), embed ? main : bar() + main + foot, { theme, cls: embed ? 'embed' : '' }) }
 }

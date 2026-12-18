@@ -23,7 +23,7 @@ export function collection() {
       docs.set(made._id, made)
       return structuredClone(made)
     },
-    async updateOne(filter, update, { upsert } = {}) { const doc = find(filter)[0]; if (doc) apply(doc, update); else if (upsert) docs.set(filter._id, apply({ _id: filter._id }, update)) },
+    async updateOne(filter, update, { upsert } = {}) { const doc = find(filter)[0]; if (doc) apply(doc, update); else if (upsert) docs.set(filter._id, apply({ _id: filter._id, ...update.$setOnInsert }, update)) },
     async updateMany(filter, update) { for (const d of find(filter)) apply(d, update) },
     async deleteMany(filter) { for (const d of find(filter)) docs.delete(d._id) },
   }

@@ -23,7 +23,9 @@ export async function readMap(at, { deadline, open = openRepo, limits } = {}) {
 const job = globalThis.repoMapJob
 if (job?.at) {
   const answer = (reply) => process.stdout.write(JSON.stringify(reply), () => process.exit(0))
+  // (what a file holds would not fit: the same repository would not fit a minute later either)
+  const full = (error) => /allocation failed|out of memory|Invalid (?:string|array|typed array) length|Cannot create a string longer/i.test(error?.message || '')
   readMap(job.at, { deadline: job.deadline })
     .then((value) => answer({ ok: true, value }))
-    .catch((error) => answer({ ok: false, code: error instanceof SourceError ? error.code : 'failed', retryAfter: error?.retryAfter || 0, refused: Boolean(error?.refused), message: String(error?.message || error).slice(0, 300) }))
+    .catch((error) => answer({ ok: false, code: error instanceof SourceError ? error.code : full(error) ? 'too_large' : 'failed', retryAfter: error?.retryAfter || 0, refused: Boolean(error?.refused), message: String(error?.message || error).slice(0, 300) }))
 }
