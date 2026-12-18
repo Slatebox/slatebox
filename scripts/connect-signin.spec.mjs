@@ -332,6 +332,8 @@ test('the owner\'s case: an empty account GitHub made by mistake is removed, and
   await mistake.waitForFunction(() => Boolean(window.Meteor && window.Package?.['accounts-base']))
   const emptyId = await signInWithFakeGitHub(mistake, data)
   expect(emptyId).not.toBe(member.id)
+  // its session keeps a sign-in token here (what "signed out" below waits to see gone)
+  expect(await mistake.evaluate(() => Boolean(window.localStorage.getItem('Meteor.loginToken')))).toBe(true)
 
   const page = member.page
   const seen = await standInProviders(member.context)
@@ -343,8 +345,13 @@ test('the owner\'s case: an empty account GitHub made by mistake is removed, and
   await page.getByRole('button', { name: 'Remove it and connect GitHub' }).click()
   await expect(page.getByText('The empty account is removed, and GitHub is connected here. You can sign in with it from now on.')).toBeVisible({ timeout: 15000 })
   await expect(card.getByTestId('connected-github')).toContainText('Connected')
-  // the empty account is gone: its own session ended with it
-  await expect.poll(() => mistake.evaluate(() => window.Meteor.userId()), { timeout: 30000 }).toBeNull()
+  // the empty account is gone: its own session ended with it. A member's page leaves for the sign-in page as its
+  // session ends (signOut.js afterLogout), so the wait runs in whichever page is there: waitForFunction starts again
+  // in the new page, where a poll of page.evaluate stopped on 'Execution context was destroyed' (4 of 70 suite runs).
+  // Signed out = Meteor loaded, not signing in, no account and no sign-in token kept (a page still resuming the old
+  // session would have one).
+  await mistake.waitForFunction(() => Boolean(window.Meteor?.loggingIn) && !window.Meteor.loggingIn() && window.Meteor.userId() === null
+    && !window.localStorage.getItem('Meteor.loginToken'), null, { timeout: 30000 })
   await context.close()
   // signing in with GitHub now lands in the real account
   const again = await browser.newContext()
