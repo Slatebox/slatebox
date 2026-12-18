@@ -388,10 +388,6 @@ function finish(map, { shape, g, best, put, size, at, lines: only = map.lines })
   return { shape, x: edge.left, y: edge.top, width: edge.right - edge.left, height: edge.bottom - edge.top, cell, scale: Math.round(best.scale * 1000) / 1000, boxes, strips: put.strips, frames: put.frames, lines }
 }
 
-/**
- * The map in six boxes, for a picture seen at the size of a thumb: the main way first, in reading order and then back
- * along the second row, and beside it the parts that matter most. → a layout like layoutOf's, and left: how many are not on it
- */
 // the path's lines; with no path, the strongest line of each box to another one on the card
 function shownOn(lines, ids, way) {
   if (way.length) return lines.filter((l) => l.way)
@@ -405,6 +401,11 @@ function shownOn(lines, ids, way) {
   }
   return picked
 }
+
+/**
+ * The map in six boxes, for a picture seen at the size of a thumb: the main way first, in reading order and then back
+ * along the second row, and beside it the parts that matter most. → a layout like layoutOf's, and left: how many are not on it
+ */
 export function cardOf(map) {
   const g = SHAPES.card
   const of = new Map(map.boxes.map((b) => [b.id, b]))
