@@ -60,6 +60,7 @@ export default function FeedbackDialog() {
   const [sent, setSent] = useState(null)
   const [shotPossible, setShotPossible] = useState(false)
   const field = useRef(null)
+  const sending = useRef(false) // a double click sends once, whenever the buttons redraw
   const open = Boolean(opened)
   useBottomTurn('feedback', open)
 
@@ -97,10 +98,13 @@ export default function FeedbackDialog() {
   }
 
   const send = async (to) => {
+    if (sending.current) return
+    sending.current = true
     setBusy(true); setError(''); setUnreachable(false)
     try {
-      // not signed in: a guest from here on, made once (a second try sends as the same guest)
-      if (!Meteor.userId()) await createAnonymousUser()
+      // not signed in: a guest from here on, made once (a second try sends as the same guest). Only this step's refusal
+      // is about new guests: feedback.send has a limit of its own, with the same error code.
+      if (!Meteor.userId()) await createAnonymousUser().catch((e) => { throw Object.assign(new Error(guestRefusal(e) || e?.reason || e?.message), { error: 'guest' }) })
       await Meteor.callAsync('feedback.send', {
         text,
         ...(kind && { kind }),
@@ -114,8 +118,9 @@ export default function FeedbackDialog() {
       setSent(to === 'slatebox' ? FEEDBACK_WORDS.thanksSlatebox : options?.admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin)
     } catch (e) {
       if (e?.error === 'unreachable' && options && !options.cloud) setUnreachable(true)
-      else setError(guestRefusal(e) || e?.reason || e?.message || 'That did not send. Try again.')
+      else setError(e?.reason || e?.message || 'That did not send. Try again.')
     } finally {
+      sending.current = false
       setBusy(false)
     }
   }
