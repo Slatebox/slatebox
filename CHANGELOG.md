@@ -20,6 +20,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+- **Open a diagram from a link, with no account.** A diagram your agent draws can arrive as a link that opens on a
+  Slatebox canvas, on a phone too. Nothing is saved until you press Edit or Share; then it is a slate you can change and
+  share. The diagram itself is in the link, and opening it sends none of it to Slatebox.
+- **A new slate no longer waits forever on a lost connection.** If an answer goes missing while your first slate opens,
+  the page connects again by itself, and if that does not help it says so and offers Try again.
+- **Removing someone from a team says what goes with them.** Before you press Remove, the dialog says how many of their
+  slates in the team are deleted and whether their account is kept or deleted. If more would go by the time you press it,
+  nothing is removed and it asks you again.
+
 ## [2.63.1] - 2026-12-18
 
 ### Highlights
