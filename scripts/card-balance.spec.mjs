@@ -2,13 +2,13 @@
 // /canvas/4a3f28d306 showed a bar whose X wrapped onto a line of its own, a standing team-join error and a Pro offer over
 // the Made with mark).
 //   H  The card page (scripts/card-balance-page.mjs: the app's own card components, drawn under jsdom with the app's theme)
-//      in a real browser at 390, 768, 1280 and 1550 px: for each card, the same padding left and right and top and bottom
+//      in a real browser at 390, 600, 768, 1280 and 1550 px: for each card, the same padding left and right and top and bottom
 //      (within 2 px), the close X inline on the title's first line and its glyph as far from the edge as the words are
 //      from the other, title, words and actions on one left edge, the main action first, nothing overflowing, a bar one
 //      row from 600 px up (a tablet's too), and equal heights in a grid with the actions pinned to the bottom. Needs no app.
 //   L  On a deployed app (SLATEBOX_ORIGIN, SLATEBOX_ARCH_SLATE: a public architecture slate's share id), a guest and a
-//      signed-in member who is in a team: the bar one row with its X inline (768, 1280, 1550), no team-join words, no Pro
-//      offer (no checkout was cancelled), and at most one bottom popup at 390, 1280 and 1550. The member is a disposable
+//      signed-in member who is in a team: the bar one row with its X inline (600, 768, 1280, 1550), no team-join words, no Pro
+//      offer (no checkout was cancelled), and at most one bottom popup at 390, 600, 768, 1280 and 1550. The member is a disposable
 //      account, deleted at the end.
 //   cd scripts && npx playwright test -c playwright.config.mjs card-balance.spec.mjs
 //   (L: SLATEBOX_ORIGIN=https://test.slatebox.com SLATEBOX_ARCH_SLATE=<share id> …; never production: L makes an account)
