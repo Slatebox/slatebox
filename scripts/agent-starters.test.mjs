@@ -12,7 +12,7 @@ import { catalogAddRequest, catalogPreset } from 'slateboxjs/catalog'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
 import {
   AUTO_BOARDS, BOARD_CASES, EXAMPLE_BOARDS, KEEPS_TASKS, ORIGINS, STARTER_AUTO_KEY, STARTER_COPY, STARTER_SHOWN, STARTER_USED, agentStarters, autoKind,
-  autoStarter, exampleRequest, slateTexts, slateTheme, starterOrigin, starterPlace, starterSeenKey, startersDue,
+  autoStarter, exampleRequest, slateTexts, slateTheme, starterOrigin, starterPlace, starterSeenKey, firstLook, MAP_SIGNATURE, startersDue,
 } from '../web/app/imports/api/common/agent-starters.mjs'
 import { libraryTurn } from '../web/app/imports/api/common/library.mjs'
 import { isRecipeRequest, needsDrafting, nativeRequestKind } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
@@ -181,10 +181,19 @@ test('when they show: a guest\'s own slate, once, never on a phone, while Live l
   const base = { guest: true, own: true, origin: 'library-board' }
   assert.equal(startersDue(base), true)
   for (const origin of ORIGINS) assert.equal(startersDue({ ...base, origin }), true, origin)
-  for (const off of [{ guest: false }, { own: false }, { phone: true }, { live: true }, { seen: true }, { talked: true }, { origin: null }]) {
+  for (const off of [{ guest: false }, { own: false }, { phone: true }, { live: true }, { seen: true }, { talked: true }, { held: true }, { origin: null }]) {
     assert.equal(startersDue({ ...base, ...off }), false, JSON.stringify(off))
   }
   assert.equal(starterSeenKey('abc'), 'slatebox:agent-starters:abc')
+})
+
+test('a copy of a repository\'s map: the card beside the canvas waits for the person\'s first press, scroll or key', () => {
+  const copy = { nodes: [{ options: { id: 'a' } }, { options: { id: MAP_SIGNATURE } }] }
+  assert.equal(firstLook(copy), true)
+  for (const other of [null, {}, { nodes: [{ options: { id: 'a' } }, {}] }]) assert.equal(firstLook(other), false)
+  const page = read('web/app/imports/ui/components/AgentStarters.jsx')
+  assert.match(page, /held: waits && touched !== shareId && place === 'chip'/)
+  assert.match(page, /\['pointerdown', 'wheel', 'keydown'\]/)
 })
 
 test('where they show: inside Ask Slatebox when it is open, near its button when closed, nowhere while minimised', () => {
@@ -265,7 +274,7 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     // Restated (growth tick 61, start-first-change.test.mjs): the first change on a slate, with how long it took
     'first-change',
     // a public repo's architecture (2026-12-02, architecture-public.test.mjs): opened, made, joined, join asked
-    'arch-view', 'arch-make', 'arch-join', 'arch-join-requested',
+    'arch-view', 'arch-make', 'arch-join', 'arch-join-requested', 'map-view', 'map-made', 'map-copy', 'map-badge',
     // listening to a call started (growth tick 31, live-try.test.mjs)
     'live-start',
     // Slatebox Live's ways in seen and opened (growth tick 46, live-entry-growth.test.mjs)

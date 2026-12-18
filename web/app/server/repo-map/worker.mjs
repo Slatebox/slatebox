@@ -7,7 +7,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { SourceError, openRepo } from './git-source.mjs'
 import { planMap } from '../../imports/api/common/repo-map/map.mjs'
-import { layoutOf } from '../../imports/api/common/repo-map/layout.mjs'
+import { cardOf, layoutOf } from '../../imports/api/common/repo-map/layout.mjs'
 
 export async function readMap(at, { deadline, open = openRepo, limits } = {}) {
   const t0 = Date.now()
@@ -16,7 +16,7 @@ export async function readMap(at, { deadline, open = openRepo, limits } = {}) {
   const { files } = await repo.read(plan.read)
   const t1 = Date.now()
   const map = plan.finish(files, { truncated: repo.truncated })
-  const layouts = map.boxes.length ? { wide: layoutOf(map, 'wide'), tall: layoutOf(map, 'tall') } : null
+  const layouts = map.boxes.length ? { wide: layoutOf(map, 'wide'), tall: layoutOf(map, 'tall'), card: cardOf(map) } : null
   return { map, layouts, ms: { read: t1 - t0, draw: Date.now() - t1 } }
 }
 

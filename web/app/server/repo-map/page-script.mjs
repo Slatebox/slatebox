@@ -78,9 +78,9 @@ function link(a,url,text){if(typeof url==='string'&&url.startsWith('https://gith
 function show(v,g){
   const f=g.dataset.line?v.lines[g.dataset.line]:facts.wide.boxes[g.dataset.box];if(!f)return
   from=g;mark(v,g)
-  $('.kind',card).textContent=f.k;$('h2',card).textContent=f.t;$('.facts',card).textContent=f.n||'';$('.words',card).textContent=f.a||''
+  $('.kind',card).textContent=f.k;$('h2',card).textContent=f.t;$('.facts',card).textContent=f.n||'';$('.words',card).textContent=f.a||'';$('.why',card).textContent=f.r||''
   const ul=$('.proof',card);ul.textContent='';$('.seen',card).hidden=!f.e.length
-  for(const e of f.e){const a=link(document.createElement('a'),e.u,e.t);a.target='_blank';a.rel='noopener nofollow';const li=document.createElement('li');li.append(a);ul.append(li)}
+  for(const e of f.e){const a=link(document.createElement('a'),e.u,e.t);a.target='_blank';a.rel='noopener nofollow';const li=document.createElement('li');li.append(a);if(e.w){const w=document.createElement('span');w.textContent=e.w;li.append(w)}ul.append(li)}
   const o=$('.open',card);o.hidden=!f.u;if(f.u)link(o,f.u,'Open on GitHub')
   card.hidden=false;card.scrollTop=0
 }

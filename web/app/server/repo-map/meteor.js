@@ -104,7 +104,7 @@ Meteor.methods({
       const words = answer.state === 'problem' ? problemWords(answer.code) : 'There is nothing to copy yet. Open the map and try again.'
       throw new Meteor.Error('no-map', words)
     }
-    const content = slateContent(answer.value.map, { apply: applyPlanToJSON, origin: origin() })
+    const content = slateContent(answer.value.map, { apply: applyPlanToJSON, origin: origin(), layout: answer.value.layouts.wide })
     const shareId = await createWorkshopSlate(user, content, `map-${user._id}-${input.requestId}`, 'repo-map')
     growth.anonymousStep({ step: 'map-copy', headers: this.connection?.httpHeaders || {} }).catch(() => {})
     return shareId

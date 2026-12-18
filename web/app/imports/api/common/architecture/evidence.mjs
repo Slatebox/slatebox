@@ -51,7 +51,8 @@ export function collectEvidence(facts, context = {}) {
       }
     }
     if (f.dockerfile) dockerfiles.push({ ...f.dockerfile, file: p })
-    if (f.package) packages.push({ ...f.package, file: p, sdks: f.sdks || [] })
+    // (a Java file's package is the name it declares, a string: no manifest)
+    if (f.package && typeof f.package === 'object') packages.push({ ...f.package, file: p, sdks: f.sdks || [] })
     for (const pkg of f.sdks || []) cite(vendorFor({ pkg }), 'sdk', pkg, p)
     if (f.meteor) {
       for (const m of f.meteor.methods || []) add(methods, prefixOf(m), p)

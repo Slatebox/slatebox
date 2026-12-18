@@ -5,7 +5,7 @@
 // generated code, examples and docs are counted and named on the map ("Not drawn"), never drawn. Pure.
 import { dirname } from '../architecture/extract/paths.mjs'
 
-export const MAP_READ = Object.freeze({ files: 7000, perFolder: 400 })
+export const MAP_READ = Object.freeze({ files: 6000, perFolder: 400 })
 
 const EXT = {
   js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', ts: 'TypeScript', tsx: 'TypeScript', mts: 'TypeScript', cts: 'TypeScript',
@@ -44,6 +44,15 @@ export const isRuns = (path) => RUNS.test(path) || K8S.test(path)
 // what a folder says it is for, in its own words
 const README = /(?:^|\/)README(?:\.(?:md|mdx|rst|txt))?$/i
 
+// where a repository says what its folders are: its guides for people and agents, a kernel's menus and its list of
+// maintainers, a Java package's own comment, the words an editor extension keeps beside its manifest (words.mjs)
+const GUIDE = /^(?:(?:\.github|docs?|\.claude|dev|contributing)\/)?(?:readme|contributing|architecture|agents|claude|develop(?:ment|ers|ing)?|hacking|structure|overview|codebase|project[_-]?structure|copilot-instructions)\.(?:md|mdx|rst|txt)$/i
+const SAYS = /(?:^|\/)(?:Kconfig|package-info\.java|package\.nls\.json)$|^MAINTAINERS$/
+export const isGuide = (path) => GUIDE.test(path)
+export const isSaying = (path) => SAYS.test(path)
+/** A page of reStructuredText that may describe a module by name (Sphinx's `.. module::` and `:synopsis:`). */
+export const isReference = (path) => /^docs?\/.+\.(?:rst|txt)$/i.test(path)
+
 const depth = (path) => path.split('/').length
 
 /**
@@ -77,14 +86,23 @@ export function choose(paths, { files = MAP_READ.files, perFolder = MAP_READ.per
     codeDirs.add(d)
     if (!d) break
   }
-  const readmes = paths.filter((p) => README.test(p) && depth(p) <= 4 && codeDirs.has(dirname(p))).sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1))
-  const chosen = new Set([...others.slice(0, 900), ...readmes.slice(0, 250)])
+  const readmes = paths.filter((p) => README.test(p) && depth(p) <= 6 && codeDirs.has(dirname(p))).sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1))
+  const shallow = (a, b) => depth(a) - depth(b) || (a < b ? -1 : 1)
+  const guides = paths.filter(isGuide).sort(shallow)
+  const says = paths.filter((p) => isSaying(p) && codeDirs.has(dirname(p)) && depth(p) <= (p.endsWith('.java') ? 12 : 4) && !aside(p)).sort(shallow)
+  // reference pages are read only where one goes by the name of a folder near the top of the code
+  const near = new Set([...codeDirs].filter((d) => d && depth(d) <= 3).map((d) => d.split('/').pop().toLowerCase()))
+  const pages = paths.filter((p) => isReference(p) && p.split(/[/.]/).slice(1, -1).some((w) => near.has(w.toLowerCase()))).sort(shallow)
+  const chosen = new Set([...others.slice(0, 900), ...readmes.slice(0, 350), ...guides.slice(0, 12), ...says.slice(0, 200), ...pages.slice(0, 150)])
   // the code by turns, a file from each folder at a time, so one folder of thousands never hides the others; a
   // folder's entry file (index, main, mod, doc) comes first
   const first = /(?:^|\/)(?:index|main|mod|lib|doc|__init__|app|server|cli|program|application)\.[a-z]+$/i
   const folders = new Map()
   for (const p of code) (folders.get(dirname(p)) || folders.set(dirname(p), []).get(dirname(p))).push(p)
   const turns = [...folders].sort((a, b) => depth(a[0]) - depth(b[0]) || (a[0] < b[0] ? -1 : 1)).map(([, list]) => list.sort((a, b) => first.test(b) - first.test(a) || (a < b ? -1 : 1)).slice(0, perFolder))
+  // in a repository too large to read whole, the folders at the very top are read first and deeper: what its authors put
+  // there is what everything below leans on (a kernel's own memory and process code beside its thousands of drivers)
+  if (code.length > files) for (const [dir, list] of [...folders].sort((a, b) => (a[0] < b[0] ? -1 : 1))) if (dir && depth(dir) === 1 && chosen.size < files * 0.35) for (const p of list.slice(0, 220)) chosen.add(p)
   for (let i = 0; chosen.size < files; i++) {
     let any = false
     for (const list of turns) if (i < list.length) {

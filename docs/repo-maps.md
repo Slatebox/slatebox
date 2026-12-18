@@ -27,8 +27,12 @@ The badge is one constant picture, so it reads nothing and is cached for six hou
 
 Rules read the source. No model is called, so a map costs no agent use and the same commit always gives the same map.
 
-- **Parts** are packages, folders and modules, named as the repository names them, with the words its own README, manifest or doc comment uses.
-- **Lines** follow imports (and, in languages where a package needs no import, the types used), addresses in compose and Kubernetes files, and database or service clients.
+- **Parts** are packages, folders and modules, named as the repository names them. Files that sit beside a folder's parts are "django (other files)", or go by the one file that starts the program.
+- **What a part is** is said only in the repository's own words: its package or crate description, the first sentence of its README, a module or package comment, a Kconfig menu, MAINTAINERS, or the folder's line in a guide such as AGENTS.md or CONTRIBUTING.md. The words link to the file and line they were read from. Where there is no good source there is no line: the box shows its kind or language and its size. The words are on the box where they can be read there, and always on its card.
+- **What a part does** (its shape, color and icon) needs something that shows it: its name, its own words, or what several of its files import. The card says which. A part nothing speaks for is drawn as a plain, quiet library.
+- **The main path**, numbered and in amber, goes from where a program starts through what it uses most to its data store. It is worked out from the same lines, and left out where nothing shows a start.
+- **The evidence** of a part is what starts it and the file the rest of the repository uses most, each with its reason.
+- **Lines** follow imports (and, in languages where a package needs no import, the types used), addresses in compose and Kubernetes files, and database or service clients. Only the strongest are drawn.
 - **Databases and services** come from what the code imports and what compose and Kubernetes files run.
 - Each box and line keeps the file and line that show it, and links there on GitHub at the mapped commit.
 - Tests, examples, generated files and copied-in code are left out, and the page says so.

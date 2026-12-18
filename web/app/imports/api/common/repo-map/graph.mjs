@@ -141,14 +141,14 @@ export function makeFinder({ code, said, manifests, tsPaths = [] }) {
         roots = [base]
       }
       const rel = rest.replace(/\./g, '/')
-      const at = (root) => (rel ? [`${rel}.py`, `${rel}/__init__.py`] : ['__init__.py']).map((c) => joinPath(root, c)).find((p) => files.has(p))
+      const at = (root) => (rel ? [`${rel}.py`, `${rel}/__init__.py`] : ['__init__.py']).map((c) => (root ? `${root}/${c}` : c)).find((p) => files.has(p))
       if (spec.startsWith('.')) {
         const path = at(roots[0])
         return path ? { path } : null
       }
       // an app's own folder is a root (backend/app/main.py says "from app.models import ..."), the nearest first
       for (let d = dirname(from); ; d = dirname(d)) {
-        const path = at(d) || at(joinPath(d, 'src'))
+        const path = at(d) || at(d ? `${d}/src` : 'src')
         if (path) return { path }
         if (!d) break
       }
@@ -329,7 +329,7 @@ export function readGraph({ code, texts, manifests, tsPaths }) {
       } else if (to.path !== from) uses.push({ from, path: to.path ?? null, dir: to.dir ?? null, line })
     }
   }
-  uses.push(...mentions(code, texts, said))
+  uses.push(...mentions(code, texts, said), ...exported(code, texts))
   return { said, uses, outside }
 }
 
@@ -375,6 +375,38 @@ export function mentions(code, texts, said) {
         seen.add(to)
         out.push({ from: p, path: to, dir: null, line: i + 1 })
       }
+    }
+  }
+  return out
+}
+
+// A kernel's parts reach each other through shared headers, so its includes all point at one folder. The names a file
+// hands out (EXPORT_SYMBOL) say who really calls whom: one use for each file that calls into another, at its line.
+export const EXPORTED = Object.freeze({ least: 50, chars: 24 * 1024 * 1024, perFile: 40000 })
+export function exported(code, texts) {
+  const files = code.filter((p) => familyOf(p) === 'c' && /\.c$/.test(p) && texts.has(p))
+  const names = new Map()
+  for (const p of files) {
+    const text = texts.get(p)
+    if (!text.includes('EXPORT_SYMBOL')) continue
+    for (const m of text.matchAll(/^EXPORT_SYMBOL\w*\((\w{4,80})/gm)) names.set(m[1], names.has(m[1]) && names.get(m[1]) !== p ? null : p)
+  }
+  if (names.size < EXPORTED.least) return []
+  const out = []
+  let left = EXPORTED.chars
+  for (const p of files) {
+    const text = texts.get(p).slice(0, EXPORTED.perFile)
+    if ((left -= text.length) < 0) break
+    const seen = new Set([p])
+    let line = 1
+    let from = 0
+    for (const m of text.matchAll(/\b[a-z_]\w{3,79}(?=\()/g)) {
+      const to = names.get(m[0])
+      if (!to || seen.has(to)) continue
+      seen.add(to)
+      for (let i = text.indexOf('\n', from); i >= 0 && i < m.index; i = text.indexOf('\n', i + 1)) line += 1
+      from = m.index
+      out.push({ from: p, path: to, dir: null, line })
     }
   }
   return out

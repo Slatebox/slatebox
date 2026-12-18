@@ -375,11 +375,19 @@ export function agentStarters({ origin, itemId = null, map = false, kind = null,
  * Whether starters show now.
  *   guest: the person is a guest; own: the slate is theirs; phone: a phone-sized screen; live: Slatebox Live's
  *   listening UI is on the slate; seen: this slate's starters were shown before (this browser); talked: the
- *   conversation on this slate already holds a turn; origin: starterOrigin's answer.
+ *   conversation on this slate already holds a turn; held: its first look is still the person's (firstLook);
+ *   origin: starterOrigin's answer.
  */
-export function startersDue({ guest, own, phone = false, live = false, seen = false, talked = false, origin = null }) {
-  return Boolean(guest && own && !phone && !live && !seen && !talked && ORIGINS.includes(origin))
+export function startersDue({ guest, own, phone = false, live = false, seen = false, talked = false, held = false, origin = null }) {
+  return Boolean(guest && own && !phone && !live && !seen && !talked && !held && ORIGINS.includes(origin))
 }
+
+/**
+ * Whether the card beside the canvas waits until the person has done something on this slate: a copy of a repository's
+ * map (repo-map/slate.mjs signs it with a note of this id) fills the window as it opens, and the map is what they came for.
+ */
+export const MAP_SIGNATURE = 'map-source'
+export const firstLook = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : []).some(node => node?.options?.id === MAP_SIGNATURE)
 
 /**
  * Where they show: 'panel' inside Ask Slatebox while it is open and in sight, 'chip' near its button while it is

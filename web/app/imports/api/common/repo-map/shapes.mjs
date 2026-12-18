@@ -4,32 +4,50 @@
 // a box as the engine stretches them, and where a line meets one's edge. Pure.
 import { OUTLINES, OUTLINE_TEXT_BOXES, ROLE_LOOKS, roleShape } from '../architecture/roles.mjs'
 
-// A map's boxes are one size and low: the product's outlines whose inner lines would meet the icon or the words there
-// are drawn with those lines nearer the edge.
+// A map's boxes are one size and low, and hold a line or three of words: each of the product's outlines is drawn here
+// with its inner lines and sloping edges nearer the box's edge, so it is known by its silhouette and still has the room.
 const OWN = {
-  rack: 'M0 0H100V90H0ZM0 0H100V13H0ZM0 77H100V90H0Z',
-  cylinder: 'M0 9A50 9 0 0 1 100 9V91A50 9 0 0 1 0 91ZM0 9A50 9 0 0 1 100 9A50 9 0 0 1 0 9Z',
-  disk: 'M0 5A50 5 0 0 1 100 5V55A50 5 0 0 1 0 55ZM0 5A50 5 0 0 1 100 5A50 5 0 0 1 0 5Z',
-  bucket: 'M0 8A50 8 0 0 1 100 8L88 92A38 8 0 0 1 12 92ZM0 8A50 8 0 0 1 100 8A50 8 0 0 1 0 8Z',
-  card: 'M0 0H100V64H0ZM0 5H100V11H0Z',
-  window: 'M0 0H100V80H0ZM0 0H100V12H0Z',
+  rack: 'M0 0H100V90H0ZM0 0H100V7H0ZM0 83H100V90H0Z',
+  cylinder: 'M0 6A50 6 0 0 1 100 6V94A50 6 0 0 1 0 94ZM0 6A50 6 0 0 1 100 6A50 6 0 0 1 0 6Z',
+  disk: 'M0 4A50 4 0 0 1 100 4V56A50 4 0 0 1 0 56ZM0 4A50 4 0 0 1 100 4A50 4 0 0 1 0 4Z',
+  bucket: 'M0 6A50 6 0 0 1 100 6L94 94A44 6 0 0 1 6 94ZM0 6A50 6 0 0 1 100 6A50 6 0 0 1 0 6Z',
+  card: 'M0 0H100V64H0ZM0 3.5H100V7.5H0Z',
+  window: 'M0 0H100V80H0ZM0 0H100V7.5H0Z',
+  folded: 'M0 0H92L100 20V100H0ZM92 0V20H100Z',
+  hexagon: 'M6 0H94L100 50L94 100H6L0 50Z',
+  octagon: 'M5 0H95L100 14V86L95 100H5L0 86V14Z',
+  pentagon: 'M50 0L100 12V100H0V12Z',
+  oval: 'M12 0H88A12 50 0 0 1 88 100H12A12 50 0 0 1 12 0Z',
+  gateway: 'M0 0H92L100 50L92 100H0Z',
+  relay: 'M0 0H93L100 50L93 100H0L7 50Z',
+  shield: 'M50 0L100 8V66A50 34 0 0 1 50 100A50 34 0 0 1 0 66V8Z',
+  pipe: 'M5 0H95A5 50 0 0 1 95 100H5A5 50 0 0 1 5 0ZM95 0A5 50 0 0 1 95 100A5 50 0 0 1 95 0Z',
 }
 // Where the icon and the words go in each, in 0..1 of the box: clear of its inner lines and sloping edges.
 const ROOM = {
-  rack: [0.05, 0.16, 0.9, 0.68], cylinder: [0.05, 0.2, 0.9, 0.72], disk: [0.05, 0.2, 0.9, 0.72], bucket: [0.14, 0.19, 0.72, 0.72], card: [0.05, 0.2, 0.9, 0.76], window: [0.05, 0.18, 0.9, 0.78],
-  folded: [0.05, 0.1, 0.9, 0.84], hexagon: [0.14, 0.1, 0.72, 0.8], octagon: [0.1, 0.08, 0.8, 0.84], pentagon: [0.15, 0.24, 0.7, 0.72], oval: [0.12, 0.12, 0.76, 0.76], gateway: [0.04, 0.17, 0.76, 0.66], relay: [0.12, 0.22, 0.76, 0.56], shield: [0.08, 0.12, 0.84, 0.66], cloud: [0.2, 0.28, 0.62, 0.64], pipe: [0.06, 0.08, 0.84, 0.84],
+  rack: [0.05, 0.14, 0.9, 0.72], cylinder: [0.05, 0.16, 0.9, 0.74], disk: [0.05, 0.17, 0.9, 0.73], bucket: [0.085, 0.16, 0.83, 0.74], card: [0.05, 0.17, 0.9, 0.76], window: [0.05, 0.15, 0.9, 0.78],
+  folded: [0.05, 0.08, 0.86, 0.84], hexagon: [0.065, 0.08, 0.87, 0.84], octagon: [0.05, 0.08, 0.9, 0.84], pentagon: [0.05, 0.15, 0.9, 0.78], oval: [0.085, 0.1, 0.83, 0.8], gateway: [0.05, 0.08, 0.87, 0.84], relay: [0.1, 0.08, 0.82, 0.84], shield: [0.06, 0.13, 0.88, 0.66], cloud: [0.2, 0.28, 0.62, 0.64], pipe: [0.06, 0.08, 0.83, 0.84],
 }
-// Where the engine centers words in each of these on a slate (slateboxjs/shapes shapeTextBox of the paths above; the
-// others' are in roles.mjs): the words of a note are moved from there to where the picture has them.
-const ENGINE_ROOM = { cylinder: [0.042, 0.063, 0.917, 0.875], disk: [0.04, 0.063, 0.92, 0.875], bucket: [0.104, 0.042, 0.792, 0.75] }
+const FLAT = { parallelogram: [0.115, 0.08, 0.78, 0.84], roundedrectangle: [0.05, 0.08, 0.9, 0.84] }
+// Where the engine starts words in each of these on a slate (slateboxjs/shapes shapeTextBox of the paths above; the
+// drawing test checks each against the engine): the words of a note are moved from there to where the picture has them.
+const ENGINE_ROOM = {
+  rack: [0.04, 0.04, 0.92, 0.92], cylinder: [0.04, 0.063, 0.92, 0.875], disk: [0.042, 0.042, 0.917, 0.917], bucket: [0.063, 0.042, 0.875, 0.875], card: [0.04, 0.04, 0.92, 0.92], window: [0.04, 0.04, 0.92, 0.92], folded: [0, 0.009, 0.917, 0.92], hexagon: [0.063, 0, 0.875, 0.875], octagon: [0.042, 0.042, 0.917, 0.917], pentagon: [0.04, 0.125, 0.92, 0.875], oval: [0.063, 0.063, 0.875, 0.875], gateway: [0, 0.009, 0.917, 0.92], relay: [0.083, 0.063, 0.854, 0.854], shield: [0.042, 0.083, 0.917, 0.708], pipe: [0.042, 0.03, 0.917, 0.92],
+}
 const outlineName = (role) => (typeof lookOf(role).shape === 'object' ? lookOf(role).shape.outline : null)
 const within = (b, [x, y, w, h]) => ({ x: b.x + b.width * x, y: b.y + b.height * y, width: b.width * w, height: b.height * h })
-export const roomOf = (role, box) => within(box, ROOM[outlineName(role)] || [0.06, 0.08, 0.88, 0.84])
+export const roomOf = (role, box) => within(box, ROOM[outlineName(role)] || FLAT[lookOf(role).shape] || FLAT.roundedrectangle)
 export function engineRoomOf(role, box) {
   const name = outlineName(role)
   const t = OUTLINE_TEXT_BOXES[name]
   return within(box, ENGINE_ROOM[name] || (t ? [t.x, t.y, t.w, t.h] : [0, 0, 1, 1]))
 }
+// Most of a repository is plain libraries: drawn in color they would drown the parts that say something.
+const QUIET = Object.freeze({ backgroundColor: '#f8fafc', borderColor: '#94a3b8', foregroundColor: '#334155' })
+/** A role's colors on a map: the product's own, but a part nothing speaks for is a calm gray. */
+export const colorsOf = (role) => (lookOf(role) === ROLE_LOOKS.library ? QUIET : lookOf(role).colors)
+/** The main way through a map, everywhere it is drawn. */
+export const WAY = Object.freeze({ line: '#d97706', ink: '#ffffff' })
 const lookOf = (role) => ROLE_LOOKS[role] || ROLE_LOOKS.library
 const outlineOf = (role) => {
   const shape = lookOf(role).shape

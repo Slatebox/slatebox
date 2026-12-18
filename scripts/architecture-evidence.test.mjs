@@ -46,6 +46,16 @@ test('each extractor keeps names only: stages, ports, commands, methods, keys an
   assert.deepEqual(envkeys.extract('apps/web/.env.example', tinyRepo().get('apps/web/.env.example')), { env: ['DAILY_API_KEY', 'OPENAI_API_KEY', 'STRIPE_SECRET_KEY'] })
 })
 
+test('a Java repository, whose extractor names each file\'s package, is read like any other', () => {
+  const { facts, context } = scanFiles(new Map(Object.entries({
+    'pom.xml': '<project><artifactId>shop</artifactId><dependencies><dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency></dependencies></project>',
+    'src/main/java/org/acme/shop/Shop.java': 'package org.acme.shop;\n\nimport org.acme.shop.cart.Cart;\n\npublic class Shop { public static void main(String[] args) { new Cart(); } }\n',
+    'src/main/java/org/acme/shop/cart/Cart.java': 'package org.acme.shop.cart;\n\npublic class Cart {}\n',
+  })))
+  const model = buildModel({ repo: 'acme/shop', facts, context })
+  assert.ok(model.evidence.packages.every((p) => p && typeof p === 'object' && Array.isArray(p.entries)), 'a package is a manifest\'s, never a word')
+})
+
 test('a scan gathers the evidence: entry points, deploy units, Meteor names, env keys and vendors (STRIPE_SECRET_KEY is Stripe, its value is nowhere)', () => {
   assert.equal(wantedPath('apps/web/.env'), false, 'a real .env file is never read')
   assert.equal(wantedPath('apps/web/README.md'), false, 'READMEs only with readDocs')

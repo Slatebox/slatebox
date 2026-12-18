@@ -6,7 +6,7 @@
 // files, the rest named together. Each part: its folder, its files, its name as the author wrote it. Pure and deterministic.
 import { dirname } from '../architecture/extract/paths.mjs'
 
-export const PART_LIMITS = Object.freeze({ min: 7, max: 15, perFrame: 9, depth: 3, share: 0.2, tiny: 0.012, through: 0.7, wide: 10 })
+export const PART_LIMITS = Object.freeze({ min: 7, max: 14, perFrame: 7, packages: 8, depth: 3, share: 0.2, tiny: 0.012, through: 0.7, wide: 10 })
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const under = (path, dir) => !dir || path.startsWith(`${dir}/`)
@@ -21,6 +21,8 @@ function commonDir(files, from, stop) {
   for (const part of rest) {
     at = at ? `${at}/${part}` : part
     if (stop(at)) return at
+    // what is around a "src" is the part, whatever lies in it ("clients/src/main/java/org/…" is clients)
+    if (`${dir}/`.startsWith(`${at}/src/`) && at !== from) return at
   }
   return dir
 }
@@ -28,7 +30,8 @@ function commonDir(files, from, stop) {
 /**
  * files: the drawn code paths. owned(dir): whether the folder has a manifest of its own. sizeOf(file): how long it is.
  * useOf(file): how many other files it is tied to (a small folder that
- * everything uses matters more than its size says). marked(file): a file that must not be lost (it talks to a data store). → { parts: [{ id, dir, files, frame, kind, name, inside }], frames: [{ dir, parent }] }
+ * everything uses matters more than its size says). marked(file): a file that must not be lost (it talks to a data store,
+ * or the program starts in it). → { parts: [{ id, dir, files, frame, kind, name, inside }], frames: [{ dir, parent }] }
  * kind: 'folder' | 'files' (the loose files of an opened folder) | 'file' (a file, with its header) | 'more' (small ones together: inside names them)
  */
 export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = () => 0, marked = () => false, limits = PART_LIMITS } = {}) {
@@ -71,12 +74,15 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     for (let at = kids[0]; kids.length === 1 && !loose.length; at = kids[0]) ({ kids, loose } = open(at))
     // a folder that holds nearly all of the opened one ("next/src", "public/app") is opened through: shown as one box it
     // would hide what it was opened for
+    const whole = { kids, loose }
     for (let at = kids.find((k) => k.files.length >= next.files.length * limits.through); next !== root && at && !owned(at.dir); at = kids.find((k) => k.files.length >= next.files.length * limits.through)) {
       const inner = open(at)
       if (!inner.kids.length) break
       kids = [...kids.filter((k) => k !== at), ...inner.kids]
       loose = [...loose, ...inner.loose]
     }
+    // (a folder of a thousand small ones has no few to show: it stays one part beside its neighbors)
+    if (kids.length > 120 && whole.kids.length > 1) ({ kids, loose } = whole)
     if (!kids.length) {
       closed.add(next)
       continue
@@ -87,7 +93,10 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     // many folders side by side at the top are the architecture as its authors see it (a kernel's, a framework's modules):
     // they are shown before any one of them is opened
     const wide = next === root && kids.filter((k) => k.files.length >= 3).length >= limits.wide
-    const most = wide ? limits.max - 1 : Math.max(3, kids.filter((k) => owned(k.dir)).length >= kids.length * 0.6 ? room + 1 - waiting : Math.min(limits.perFrame, room + 1 - waiting))
+    let most = wide ? limits.max - 1 : Math.max(3, kids.filter((k) => owned(k.dir)).length >= kids.length * 0.6 ? Math.min(next === root ? limits.max : waiting ? limits.packages - 2 : kids.length <= limits.packages + 2 ? limits.packages + 2 : limits.packages, room + 1 - waiting) : Math.min(next === root ? limits.max : waiting ? limits.perFrame - 1 : limits.perFrame, room + 1 - waiting))
+    // of very many small packages the few shown must still be a good part of them, or the folder says more closed
+    const packed = kids.filter((k) => owned(k.dir)).length >= kids.length * 0.6
+    while (packed && most < room + 1 - waiting && [...kids].sort((a, b) => b.files.length - a.files.length).slice(0, most).reduce((n, k) => n + k.files.length, 0) < next.files.length * 0.5) most += 1
     const ranked = [...kids].sort((a, b) => worth(b) - worth(a) || cmp(a.dir, b.dir))
     // a folder too small beside its neighbors to say anything alone (a small repository keeps every one)
     const floor = total <= 40 ? 0 : wide ? 3 : Math.max(next.files.length * 0.02, total * limits.tiny)
@@ -118,7 +127,7 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
   }
   // a small or flat repository: its files are its parts (or the files that use each other, together)
   for (let guard = 0; guard < 3 && parts.filter((p) => p.kind !== 'more').length < limits.min; guard++) {
-    const flat = parts.filter((p) => p.files.length > 1 && !p.split && p.kind !== 'more' && p.kind !== 'file' && p.files.every((f) => dirname(f) === p.dir)).sort((a, b) => b.files.length - a.files.length)[0]
+    const flat = parts.filter((p) => p.files.length > 1 && !p.split && p.kind !== 'more' && p.kind !== 'file' && p.files.every((f) => dirname(f) === p.dir)).sort((a, b) => b.files.reduce((n, f) => n + sizeOf(f), 0) * (b.dir ? 1 : 1.5) - a.files.reduce((n, f) => n + sizeOf(f), 0) * (a.dir ? 1 : 1.5) || cmp(a.dir, b.dir))[0]
     if (!flat) break
     flat.split = true
     const room = Math.max(3, Math.min(12, limits.max - parts.filter((p) => p.kind !== 'more').length + 1))
