@@ -149,6 +149,18 @@ test('a tree bomb, a folder inside itself and a very deep tree end at the limits
   const got = listFiles(objects, oid('tree', at), { ...GIT_LIMITS, paths: 5000 })
   assert.ok(got.paths.size <= 5000 && got.truncated)
   assert.ok(Date.now() - t < 2000)
+  // and with no file in any of them, so the count of files never ends it
+  at = Buffer.alloc(0)
+  objects.set(oid('tree', at), { type: 'tree', data: at })
+  for (let level = 0; level < 8; level++) {
+    const next = treeOf(Array.from({ length: 10 }, (_, i) => ['40000', `d${i}`, oid('tree', at)]))
+    objects.set(oid('tree', next), { type: 'tree', data: next })
+    at = next
+  }
+  const t2 = Date.now()
+  const hollow = listFiles(objects, oid('tree', at))
+  assert.ok(hollow.truncated && !hollow.paths.size)
+  assert.ok(Date.now() - t2 < 3000)
   let deep = treeOf([['100644', 'f', blob]])
   for (let i = 0; i < 200; i++) {
     objects.set(oid('tree', deep), { type: 'tree', data: deep })
