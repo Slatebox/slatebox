@@ -6,7 +6,7 @@
 // files, the rest named together. Each part: its folder, its files, its name as the author wrote it. Pure and deterministic.
 import { dirname } from '../architecture/extract/paths.mjs'
 
-export const PART_LIMITS = Object.freeze({ min: 7, max: 15, perFrame: 9, depth: 3, share: 0.2, tiny: 0.012 })
+export const PART_LIMITS = Object.freeze({ min: 7, max: 15, perFrame: 9, depth: 3, share: 0.2, tiny: 0.012, through: 0.7, wide: 10 })
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const under = (path, dir) => !dir || path.startsWith(`${dir}/`)
@@ -69,6 +69,14 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     let { kids, loose } = open(next)
     // one folder inside another and nothing beside it (a crate's src): opened as one, under the outer one's name
     for (let at = kids[0]; kids.length === 1 && !loose.length; at = kids[0]) ({ kids, loose } = open(at))
+    // a folder that holds nearly all of the opened one ("next/src", "public/app") is opened through: shown as one box it
+    // would hide what it was opened for
+    for (let at = kids.find((k) => k.files.length >= next.files.length * limits.through); next !== root && at && !owned(at.dir); at = kids.find((k) => k.files.length >= next.files.length * limits.through)) {
+      const inner = open(at)
+      if (!inner.kids.length) break
+      kids = [...kids.filter((k) => k !== at), ...inner.kids]
+      loose = [...loose, ...inner.loose]
+    }
     if (!kids.length) {
       closed.add(next)
       continue
@@ -76,10 +84,13 @@ export function partsOf(files, { owned = () => false, sizeOf = () => 1, useOf = 
     // a folder of packages (each with a manifest of its own) is shown whole when it fits: they are what its authors ship
     // and another large folder still waiting to be opened keeps three places
     const waiting = candidates.slice(1).filter((p) => p.files.length >= total * limits.share).length * 3
-    const most = Math.max(3, kids.filter((k) => owned(k.dir)).length >= kids.length * 0.6 ? room + 1 - waiting : Math.min(limits.perFrame, room + 1 - waiting))
+    // many folders side by side at the top are the architecture as its authors see it (a kernel's, a framework's modules):
+    // they are shown before any one of them is opened
+    const wide = next === root && kids.filter((k) => k.files.length >= 3).length >= limits.wide
+    const most = wide ? limits.max - 1 : Math.max(3, kids.filter((k) => owned(k.dir)).length >= kids.length * 0.6 ? room + 1 - waiting : Math.min(limits.perFrame, room + 1 - waiting))
     const ranked = [...kids].sort((a, b) => worth(b) - worth(a) || cmp(a.dir, b.dir))
     // a folder too small beside its neighbors to say anything alone (a small repository keeps every one)
-    const floor = total <= 40 ? 0 : Math.max(next.files.length * 0.02, total * limits.tiny)
+    const floor = total <= 40 ? 0 : wide ? 3 : Math.max(next.files.length * 0.02, total * limits.tiny)
     const all = kids.length + (loose.length ? 1 : 0) <= most
     let kept = ranked.filter((k) => worth(k) * total >= floor || (owned(k.dir) && all))
     let small = ranked.filter((k) => !kept.includes(k))

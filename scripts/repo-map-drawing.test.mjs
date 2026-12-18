@@ -8,6 +8,7 @@ import { layoutOf } from '../web/app/imports/api/common/repo-map/layout.mjs'
 import { mapShape } from '../web/app/imports/api/common/repo-map/shapes.mjs'
 import { mapSvg, themeCss } from '../web/app/imports/api/common/repo-map/svg.mjs'
 import { slateContent, slateOperations } from '../web/app/imports/api/common/repo-map/slate.mjs'
+import { partsOf } from '../web/app/imports/api/common/repo-map/parts.mjs'
 import { choose } from '../web/app/imports/api/common/repo-map/select.mjs'
 
 const mapOf = (files, at = {}) => {
@@ -154,4 +155,34 @@ test('a copy is the map as notes and lines the engine takes, in the same places,
     assert.equal(foot.link.data, 'https://box.test/map/acme/shop')
   }
   assert.doesNotMatch(JSON.stringify(slateContent(mapOf({ ...JS, 'README.md': '# a\u202eb' }), { apply: applyPlanToJSON })), /\u202e/)
+})
+
+const many = (dir, n, ext = 'js') => Array.from({ length: n }, (_, i) => `${dir}/f${i}.${ext}`)
+
+test('many folders side by side at the top are all shown before one of them is opened', () => {
+  const files = [...many('drivers/net', 300, 'c'), ...many('drivers/gpu', 300, 'c'), ...['kernel', 'mm', 'fs', 'net', 'block', 'sound', 'crypto', 'security', 'arch', 'lib', 'init', 'ipc', 'virt'].flatMap((d) => many(d, 8, 'c'))]
+  const { parts, frames } = partsOf(files)
+  for (const dir of ['kernel', 'mm', 'lib', 'drivers']) assert.ok(parts.some((p) => p.kind === 'folder' && p.dir === dir), dir)
+  assert.equal(frames.length, 0)
+})
+
+test('a folder that holds nearly all of an opened one is opened through, never left as one box', () => {
+  const files = [...many('app/src/server', 60), ...many('app/src/client', 50), ...many('app/src/shared', 40), ...many('app/types', 6), ...many('cli', 20), ...many('core', 20), ...many('web', 20)]
+  const dirs = partsOf(files).parts.filter((p) => p.kind === 'folder').map((p) => p.dir)
+  for (const dir of ['app/src/server', 'app/src/client', 'app/src/shared']) assert.ok(dirs.includes(dir), dirs.join())
+  assert.ok(!dirs.includes('app/src'))
+})
+
+test('a package with few files beside many samples is drawn from its own code', () => {
+  const { code, left } = choose([...many('fastapi', 54, 'py'), ...many('docs_src', 480, 'py')])
+  assert.equal(code.length, 54)
+  assert.equal(left.examples, 480)
+})
+
+test('a monorepo whose root says nothing is described by the package of its name', () => {
+  const texts = new Map([['package.json', '{"name":"root","private":true}'], ['packages/thing/package.json', '{"name":"thing"}'], ['packages/thing/README.md', '# Thing\n\nThing makes the pages of a site quickly and simply.\n']])
+  for (const f of [...many('packages/thing', 5), ...many('packages/other', 5)]) texts.set(f, 'export const a = 1\n')
+  const map = planMap({ repo: 'someone/thing.js', sha: 'a'.repeat(40), branch: 'main', paths: [...texts.keys()] }).finish(texts)
+  assert.equal(map.about?.file, 'packages/thing/README.md')
+  assert.equal(map.about.line, 3)
 })
