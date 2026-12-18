@@ -94,7 +94,7 @@ test('a guest deletes three slates, then Delete all empties the trash after one 
     expect(errors).toEqual([])
   } finally {
     if (guest) {
-      const gone = await page.evaluate(() => window.Meteor.callAsync('users.delete')).then(() => true).catch(() => false)
+      const gone = await page.evaluate(() => window.Meteor.callAsync('users.delete')).then((answer) => answer === true).catch(() => false)
       console.log(`cleanup: guest ${guest} ${gone ? 'deleted' : 'NOT deleted (remove it on the server)'}`)
     }
   }

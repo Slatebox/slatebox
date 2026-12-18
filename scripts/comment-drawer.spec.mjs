@@ -11,12 +11,13 @@
 //
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs comment-drawer.spec.mjs
 // SLATEBOX_SHOTS names a folder for screenshots; SLATEBOX_CHROMIUM a Chromium executable. Accounts are on .invalid
-// addresses or guests, deleted after the test (spec-cleanup.mjs).
+// addresses or guests, deleted after the test (spec-cleanup.mjs). The owner's team goes with the owner: users.delete
+// refuses an account in a team (it answers false), so deleteAccountOn deletes the team first (organizations.delete).
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { deleteAccountOn, deleteDisposableAccounts } from './spec-cleanup.mjs'
 
 deleteDisposableAccounts(test)
 
@@ -65,6 +66,19 @@ test('comments on a shared slate: add, see, mention, resolve and reload, for the
   const errors = []
   // 1. The owner's slate: a note and a comment note, shared by link with the comment role.
   const owner = await fresh(browser, errors, 'owner')
+  let gone = null
+  try {
+    await commentsOnASharedSlate(browser, errors, owner)
+  } finally {
+    // the owner's team and account, before the page closes (and logged, as every disposable account is)
+    gone = await deleteAccountOn(owner)
+  }
+  expect(errors, 'no page errors').toEqual([])
+  // gone, team first: users.delete alone answers false for a team's owner, which once counted as deleted
+  expect(gone, JSON.stringify(gone)).toMatchObject({ deleted: true, via: 'organizations.delete' })
+})
+
+async function commentsOnASharedSlate(browser, errors, owner) {
   await member(owner, 'Ada')
   // a team of the owner's own: its slate's visitors are offered its people after "@" (orgUsersForGuest)
   const orgId = await owner.evaluate((name) => window.Meteor.callAsync('organizations.create', { name }), `Comments ${RUN}`)
@@ -144,6 +158,4 @@ test('comments on a shared slate: add, see, mention, resolve and reload, for the
     await shot(guest, `comment-drawer-guest-${i}`)
     if (i === 0) { await guest.reload(); await ready(guest) }
   }
-
-  expect(errors, 'no page errors').toEqual([])
-})
+}

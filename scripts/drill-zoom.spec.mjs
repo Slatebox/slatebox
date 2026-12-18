@@ -150,7 +150,7 @@ test.afterAll(async () => {
   if (!desktop) return
   const gone = await desktop.page.evaluate(async () => {
     const M = window.Package.meteor.Meteor
-    try { await M.callAsync('users.delete'); return 'deleted' } catch (e) { return `not deleted: ${e?.reason || e?.message}` }
+    try { const answer = await M.callAsync('users.delete'); return answer === true ? 'deleted' : `not deleted: users.delete answered ${answer}` } catch (e) { return `not deleted: ${e?.reason || e?.message}` }
   }).catch((e) => `not deleted: ${e.message}`)
   console.log(`cleanup: guest ${gone}`)
   await desktop.context.close()

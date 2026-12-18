@@ -1,0 +1,160 @@
+// Browser specs delete their disposable accounts (spec-cleanup.mjs), and say so only when the account is gone.
+// 2026-12-18, test.slatebox.com: six comment-drawer owners were left with their teams while the cleanup log said
+// deleted:true. users.delete answers false (not an error) for an account in a team, and any answer counted.
+// These cases run removeAccount against a small stand-in for the server's rules (server/methods/users.js
+// users.delete, server/methods/organizations.js organizations.delete, server/teams teams.mine/leave/switch).
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import vm from 'node:vm'
+import { inBrowser, removeAccount } from './spec-cleanup.mjs'
+
+class MethodError extends Error {
+  constructor(error, reason) { super(reason); this.error = error; this.reason = reason }
+}
+
+/** One signed-in account and its teams, with the server's answers. `others` = members a team still has. */
+function server({ teams = [], others = {} } = {}) {
+  const state = { signedIn: true, exists: true, teams: teams.map((t) => ({ ...t })), orgs: new Set(teams.map((t) => t.orgId)), calls: [] }
+  state.current = state.teams[0]?.orgId || null
+  const call = async (name, ...args) => {
+    state.calls.push([name, ...args].join(' '))
+    if (!state.signedIn) {
+      if (name === 'users.delete') return false
+      throw new MethodError('not-signed-in', 'Sign in first.')
+    }
+    switch (name) {
+      case 'users.delete':
+        if (state.teams.length) return false
+        state.exists = false
+        state.signedIn = false
+        return true
+      case 'teams.mine':
+        return { current: state.current, teams: state.teams.map((t) => ({ orgId: t.orgId, owner: t.owner, current: t.orgId === state.current })) }
+      case 'teams.leave': {
+        const team = state.teams.find((t) => t.orgId === args[0])
+        if (!team) throw new MethodError('not-in-team', 'You are not in that team.')
+        if (team.owner) throw new MethodError('owner-stays', 'The owner stays.')
+        state.teams = state.teams.filter((t) => t !== team)
+        state.current = state.teams[0]?.orgId || null
+        return { current: state.current }
+      }
+      case 'teams.switch':
+        if (!state.teams.some((t) => t.orgId === args[0])) throw new MethodError('not-in-team', 'You are not in that team.')
+        state.current = args[0]
+        return { orgId: args[0], changed: true }
+      case 'organizations.delete': {
+        const team = state.teams.find((t) => t.orgId === state.current)
+        if (!team?.owner) return { success: false, reason: 'Only team owners are allowed to remove teams' }
+        if (others[team.orgId]) return { success: false, reason: `You still have ${others[team.orgId]} team members` }
+        state.orgs.delete(team.orgId)
+        state.teams = state.teams.filter((t) => t !== team)
+        state.current = state.teams[0]?.orgId || null
+        if (state.teams.length) return { success: true, teamOnly: true }
+        state.exists = false
+        state.signedIn = false
+        return { success: true }
+      }
+      default:
+        throw new Error(`unexpected method ${name}`)
+    }
+  }
+  return { state, call }
+}
+
+test('an account in no team: users.delete answers true, deleted', async () => {
+  const { state, call } = server()
+  const out = await removeAccount(call)
+  assert.equal(out.deleted, true)
+  assert.equal(out.via, 'users.delete')
+  assert.equal(state.exists, false)
+})
+
+test('the owner of a team (comment-drawer): users.delete answers false, the team goes, and the account with it', async () => {
+  const { state, call } = server({ teams: [{ orgId: 'team-a', owner: true }] })
+  const out = await removeAccount(call)
+  assert.equal(out.deleted, true, JSON.stringify(out))
+  assert.equal(out.via, 'organizations.delete')
+  assert.equal(state.exists, false)
+  assert.equal(state.orgs.size, 0, 'the team is deleted')
+  assert.deepEqual(state.calls.slice(0, 3), ['users.delete', 'teams.mine', 'organizations.delete'])
+})
+
+test('false is never a deletion: a team the owner cannot delete keeps the account, and says why', async () => {
+  const { state, call } = server({ teams: [{ orgId: 'team-a', owner: true }], others: { 'team-a': 1 } })
+  const out = await removeAccount(call)
+  assert.equal(out.deleted, false)
+  assert.match(out.kept, /team-a: You still have 1 team members/)
+  assert.ok(out.steps.includes('users.delete: false'))
+  assert.equal(state.exists, true)
+})
+
+test('users.delete false and nothing to leave: not deleted', async () => {
+  const call = async (name) => (name === 'users.delete' ? false : { teams: [] })
+  const out = await removeAccount(call)
+  assert.equal(out.deleted, false)
+  assert.match(out.kept, /answered false with no team to leave/)
+})
+
+test('a refusal (an error) is not a deletion either', async () => {
+  const call = async () => { throw new MethodError('refund-failed', 'The refund failed.') }
+  const out = await removeAccount(call)
+  assert.deepEqual([out.deleted, out.kept], [false, 'users.delete refused: refund-failed'])
+})
+
+test('several teams: a member leaves the team it is only in, the owner switches to and deletes each it owns, then users.delete', async () => {
+  const { state, call } = server({ teams: [{ orgId: 'theirs', owner: false }, { orgId: 'mine-1', owner: true }, { orgId: 'mine-2', owner: true }] })
+  const out = await removeAccount(call)
+  assert.equal(out.deleted, true, JSON.stringify(out))
+  assert.equal(state.exists, false)
+  assert.deepEqual([...state.orgs], ['theirs'], 'only the teams it owns are deleted')
+  assert.ok(state.calls.includes('teams.switch mine-1'))
+  assert.ok(state.calls.includes('teams.leave theirs'))
+})
+
+test('the page script is self-contained: a guest is removed through Meteor.callAsync, a kept address is not', async () => {
+  const run = async (user) => {
+    const { state, call } = server({ teams: user.teams || [] })
+    const meteor = {
+      userId: () => (state.signedIn ? 'u1' : null),
+      user: () => (state.exists ? user : null),
+      subscribe: (_name, { onReady }) => { setTimeout(onReady, 0); return { stop() {} } },
+      callAsync: call,
+    }
+    const out = await vm.runInNewContext(inBrowser(removeAccount), { window: { Meteor: meteor }, setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 10)), Promise, JSON, String })
+    // a value of the page's realm, compared as data
+    return { out: JSON.parse(JSON.stringify(out)), state }
+  }
+  const guest = await run({ isAnonymous: true, teams: [{ orgId: 'g', owner: true }] })
+  assert.equal(guest.out.deleted, true, JSON.stringify(guest.out))
+  assert.equal(guest.out.id, 'u1')
+  assert.equal(guest.state.exists, false)
+  const real = await run({ emails: [{ address: 'person@example.com' }] })
+  assert.deepEqual(real.out, { id: 'u1', deleted: false, kept: 'not disposable' })
+  assert.equal(real.state.calls.length, 0, 'nothing is called for a kept account')
+})
+
+test('no spec counts an answered users.delete as a deletion without reading the answer', () => {
+  const dir = new URL('./', import.meta.url)
+  const offenders = []
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.spec.mjs'))) {
+    const lines = readFileSync(new URL(file, dir), 'utf8').split('\n')
+    lines.forEach((line, i) => {
+      if (!line.includes("'users.delete'")) return
+      // `.then(() => true` and `await …('users.delete'); return 'deleted'` both ignore a false answer
+      if (/users\.delete'\)?\)?\s*\.then\(\(\)\s*=>\s*true/.test(line) || /users\.delete'\);?\s*return\s*'deleted'/.test(line)) offenders.push(`${file}:${i + 1}`)
+    })
+  }
+  assert.deepEqual(offenders, [])
+})
+
+test('a spec that makes a team deletes it: organizations.delete itself, or deleteAccountOn (which deletes owned teams first)', () => {
+  const dir = new URL('./', import.meta.url)
+  const missing = []
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.spec.mjs'))) {
+    const source = readFileSync(new URL(file, dir), 'utf8')
+    if (!source.includes("'organizations.create'")) continue
+    if (!/\bcall(Async)?\([^)]*'organizations\.delete'/.test(source) && !/\bdeleteAccountOn\(/.test(source)) missing.push(file)
+  }
+  assert.deepEqual(missing, [])
+})
