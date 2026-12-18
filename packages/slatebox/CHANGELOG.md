@@ -13,10 +13,14 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-18
+
+### Highlights
+
 - New installs get Slatebox 2.62.0 (`ghcr.io/slatebox/slatebox@sha256:d0e05637…`, built and signed by GitHub from the
   v2.62.0 tag), in place of 2.60.0. Its settings and commands are the same.
 
-### Highlights
+#### Highlights
 
 - When an install or upgrade stops, the installer says what to do next and links that problem's
   troubleshooting entry. The anonymous failure count now says why (one code from a fixed list, such as
@@ -24,6 +28,12 @@ release's highlights.
   No paths, host names, addresses or user names.
 - The image download shows how many layers are done, tries again after a pause when the link drops
   (Docker keeps the layers it finished), and takes `SLATEBOX_PULL_TIMEOUT_MINUTES` for slow links.
+
+### Fixed
+
+- **slatebox:** say why an install stopped, what to do next, and retry a dropped image download ([9aacf5a9](https://github.com/Slatebox/slatebox/commit/9aacf5a940fee08ba9c28daee1933c3e7f11b1a6))
+- **slatebox:** Next/Help only for install and upgrade; ghcr refusals and 5xx mapped; no retry on a full disk ([c03c8f8f](https://github.com/Slatebox/slatebox/commit/c03c8f8f129226324ce0e4e05c8fba4283678014))
+- **slatebox:** install the signed 2.62.0 image ([19583c5e](https://github.com/Slatebox/slatebox/commit/19583c5ec6ad66869116db6b6b3ede7ed8f8f261))
 
 ## [0.8.4] - 2026-12-17
 
@@ -700,7 +710,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.4...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.5...HEAD
+[0.8.5]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.4...slatebox%400.8.5
 [0.8.4]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.3...slatebox%400.8.4
 [0.8.3]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.2...slatebox%400.8.3
 [0.8.2]: https://github.com/Slatebox/slatebox/compare/slatebox%400.8.1...slatebox%400.8.2
