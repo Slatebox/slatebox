@@ -6,11 +6,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  FEEDBACK_WORDS, LIMITS, base64Bytes, bodyText, cleanTags, countLinks, discussionText, feedbackDraft, isFeedbackRequest, oneLine,
+  FEEDBACK_NO_GUESTS, FEEDBACK_WORDS, LIMITS, base64Bytes, bodyText, cleanTags, countLinks, discussionText, feedbackDraft, guestsMaySend, isFeedbackRequest, oneLine,
   proofMessage, validateFeedback, weeklyDigest,
 } from '../web/app/imports/api/common/feedback.mjs'
 import { nativeRequestKind } from '../web/app/imports/api/common/native-canvas-conversation.mjs'
-import { FEEDBACK_SIGNED_OUT, feedbackItem, helpLinks } from '../web/app/imports/ui/common/supportLinks.mjs'
+import { feedbackItem, helpLinks } from '../web/app/imports/ui/common/supportLinks.mjs'
 import { ADMIN_SECTIONS, adminLinksFor } from '../web/app/imports/api/common/server-admin.mjs'
 import { FEEDBACK_PAGE, forDiscussions, itemLine, listQuery, sectionLabel, statusTabs } from '../web/app/imports/ui/pages/admin/feedback-view.mjs'
 import { AUDIT_ACTIONS, AUDIT_GROUPS } from '../web/app/server/audit/events.mjs'
@@ -144,29 +144,29 @@ test('Copy for GitHub Discussions carries the words and kind, never who sent it 
   assert.match(url, /^https:\/\/github\.com\/Slatebox\/slatebox\/discussions\/new\?category=ideas$/)
 })
 
-test('Help and support: Send feedback opens the dialog, first after the support chat, for anyone signed in (guests too)', () => {
+test('Help and support: Send feedback opens the dialog, first after the support chat, for everyone', () => {
   assert.deepEqual(feedbackItem({ host: 'app.slatebox.com' }), { id: 'feedback', label: 'Send feedback', detail: 'Ideas, problems and questions, to the Slatebox team' })
   // Off Cloud the menu promises nothing about where it goes (the admin may have turned Slatebox off): the dialog says.
   assert.equal(feedbackItem({ host: 'boards.example.test' }).detail, 'Ideas, problems and questions')
   assert.ok(!helpLinks().some((link) => link.id === 'feedback'), 'not a link: it opens the dialog')
   const menu = app('imports/ui/components/HelpMenu.jsx')
-  assert.match(menu, /const signedIn = useTracker\(\(\) => Boolean\(Meteor\.userId\(\)\), \[\]\)/, 'read reactively: it appears on sign-in')
-  assert.match(menu, /const feedback = signedIn \? feedbackItem\(/)
-  assert.match(menu, /\{feedback && <MenuItem onClick=\{\(\) => \{ done\(\); openFeedback\(\{ via: 'app' \}\) \}\}/)
-  assert.ok(menu.indexOf('chat && <MenuItem') < menu.indexOf('{feedback && <MenuItem'), 'after the support chat')
-  assert.ok(menu.indexOf('{feedback && <MenuItem') < menu.indexOf('href={whatsNewUrl('), 'before everything else')
+  // Restated (2026-12-18): not only for someone signed in. On a phone it is a visitor's one way to it on a public slate.
+  assert.match(menu, /const feedback = feedbackItem\(/)
+  const item = menu.indexOf("<MenuItem onClick={() => { done(); openFeedback({ via: 'app' }) }} data-help={feedback.id}>")
+  assert.ok(item > 0)
+  assert.ok(menu.indexOf('chat && <MenuItem') < item, 'after the support chat')
+  assert.ok(item < menu.indexOf('href={whatsNewUrl('), 'before everything else')
   const main = app('imports/ui/Main.jsx')
   assert.equal((main.match(/<FeedbackDialog \/>/g) || []).length, 1, 'mounted once')
 })
 
-test('a Feedback button one click away in the app header and on the canvas toolbar; signed out, the contact form', () => {
+test('a Feedback button one click away in the app header and on the canvas toolbar, signed in or not', () => {
   assert.match(app('imports/ui/Main.jsx'), /<FeedbackButton \/>\n\s*<AccountMenu/)
   assert.match(app('imports/ui/components/CanvasToolbar.jsx'), /<FeedbackButton size="small" \/>\n\s*<AccountMenu/)
   const button = app('imports/ui/components/feedback/FeedbackButton.jsx')
-  assert.match(button, /useTracker\(\(\) => Boolean\(Meteor\.userId\(\)\), \[\]\)/)
   assert.match(button, /onClick=\{\(\) => open\(\{ via: 'app' \}\)\}/)
-  assert.match(button, /href=\{FEEDBACK_SIGNED_OUT\.href\}/)
-  assert.equal(FEEDBACK_SIGNED_OUT.href, 'https://slatebox.com/contact/')
+  // Restated (2026-12-18): someone not signed in gets the same dialog, not a link off the page (feedback-signed-out-render.test.mjs).
+  assert.doesNotMatch(button, /href=|Meteor\.userId/)
 })
 
 test('the dialog: one box, optional kinds, a picture only on a slate, contact only when ticked, and the right buttons', () => {
@@ -197,6 +197,15 @@ test('the dialog: one box, optional kinds, a picture only on a slate, contact on
   for (const text of [dialog, app('imports/ui/components/feedback/FeedbackChatCard.jsx'), JSON.stringify(FEEDBACK_WORDS), JSON.stringify(FEEDBACK_PAGE)]) {
     assert.doesNotMatch(text, /\b(?:AI|pay|payment|price|billing|subscription|colour|behaviour)\b/, 'agent not AI, US spelling, and no payments')
   }
+})
+
+test('someone not signed in may send wherever guests are taken, and nowhere else', () => {
+  assert.equal(guestsMaySend({ ssoOnly: false, signup: 'open' }), true)
+  assert.equal(guestsMaySend(), true)
+  assert.equal(guestsMaySend({ ssoOnly: true, signup: 'open' }), false, 'single sign-on only: no guest is made')
+  assert.equal(guestsMaySend({ ssoOnly: false, signup: 'invite' }), false, 'by invitation: no guest is made')
+  assert.match(app('server/feedback/meteor.js'), /guests: guestsMaySend\(\{ ssoOnly: Boolean\(ssoSettings\(Meteor\.settings\)\?\.only\), signup: signupMode\(Meteor\.settings\) \}\)/)
+  assert.doesNotMatch(JSON.stringify(FEEDBACK_NO_GUESTS), /\bAI\b/)
 })
 
 test('Ask Slatebox answers feedback with a card (Send, Edit, Dismiss, No, do it on the slate) and makes no agent call', () => {

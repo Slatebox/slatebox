@@ -62,7 +62,3 @@ export function feedbackItem({ host } = {}) {
     detail: host === CLOUD_HOST ? 'Ideas, problems and questions, to the Slatebox team' : 'Ideas, problems and questions',
   }
 }
-
-// The header's Feedback button for someone not signed in (a sign-in page, a shared slate's viewer): the contact
-// form on slatebox.com, which reaches the Slatebox team.
-export const FEEDBACK_SIGNED_OUT = Object.freeze({ href: CONTACT, label: 'Send feedback to the Slatebox team (opens slatebox.com)' })

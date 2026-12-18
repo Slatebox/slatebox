@@ -9,6 +9,12 @@
 // gets Send to Slatebox alone (Send to my admin would be their own queue), or "Keep it here" when sending to
 // Slatebox is off. The thanks says where it went. The picture of the slate is offered only on a slate, off
 // until ticked, and shown before it goes. Contact only when ticked.
+//
+// Someone not signed in (a viewer of a public slate) writes first and becomes a guest only when they press Send, as
+// copying a library item does: the send is then a guest's, with every limit a guest's has (server/feedback/core.mjs
+// DAILY_CAPS, one address's new guests and sends). On a server that takes no guests the dialog says so and links the
+// contact form instead.
+// While it is open it has the screen to itself: the popups at the foot wait (bottom-popups.mjs feedback).
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtom, useAtomValue } from 'jotai'
@@ -25,11 +31,17 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
-import { FEEDBACK_WORDS, KINDS, KIND_LABELS, LIMITS } from '../../../api/common/feedback.mjs'
-import { describeBrowser } from '../../common/supportLinks.mjs'
+import createAnonymousUser from '../../../api/client/createAnonymousUser'
+import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
+import { FEEDBACK_NO_GUESTS, FEEDBACK_WORDS, KINDS, KIND_LABELS, LIMITS } from '../../../api/common/feedback.mjs'
+import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
+import { CONTACT, describeBrowser } from '../../common/supportLinks.mjs'
+import { CardClose } from '../cards/BalancedCard'
 import { feedbackOpenAtom, onCanvas } from '../../jotai/atoms'
 import { canCapture, captureSlate } from './capture.mjs'
 
+// the title's line height (MUI's h6: 20 px at 1.6), which the X is centered on
+const TITLE_LINE = 32
 const pageOf = (path, canvas) => (canvas ? 'canvas' : path.startsWith('/admin') ? 'admin' : path === '/' || path.startsWith('/home') || path.startsWith('/slates') ? 'home' : 'other')
 
 export default function FeedbackDialog() {
@@ -49,6 +61,7 @@ export default function FeedbackDialog() {
   const [shotPossible, setShotPossible] = useState(false)
   const field = useRef(null)
   const open = Boolean(opened)
+  useBottomTurn('feedback', open)
 
   useEffect(() => {
     if (!open) return undefined
@@ -86,6 +99,8 @@ export default function FeedbackDialog() {
   const send = async (to) => {
     setBusy(true); setError(''); setUnreachable(false)
     try {
+      // not signed in: a guest from here on, made once (a second try sends as the same guest)
+      if (!Meteor.userId()) await createAnonymousUser()
       await Meteor.callAsync('feedback.send', {
         text,
         ...(kind && { kind }),
@@ -99,7 +114,7 @@ export default function FeedbackDialog() {
       setSent(to === 'slatebox' ? FEEDBACK_WORDS.thanksSlatebox : options?.admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin)
     } catch (e) {
       if (e?.error === 'unreachable' && options && !options.cloud) setUnreachable(true)
-      else setError(e?.reason || e?.message || 'That did not send. Try again.')
+      else setError(guestRefusal(e) || e?.reason || e?.message || 'That did not send. Try again.')
     } finally {
       setBusy(false)
     }
@@ -111,16 +126,31 @@ export default function FeedbackDialog() {
   // Send to my admin: everyone but this server's admin, who gets "Keep it here" only when Slatebox is off or out of reach.
   const adminButton = options && !cloud && (!admin || !central || unreachable) ? (admin ? FEEDBACK_WORDS.keepHere : FEEDBACK_WORDS.toAdmin) : null
   const ready = Boolean(options) && text.trim().length > 0 && text.length <= LIMITS.text && (!contactOk || email.trim().length > 0) && !(attach && !shot)
+  // not signed in, on a server that takes no guests: nothing to send here
+  const noGuests = Boolean(options) && options.guests === false && !Meteor.userId()
   return (
     <Dialog open={open} onClose={close} fullWidth maxWidth="sm" aria-labelledby="feedback-title" data-feedback-dialog="">
-      <DialogTitle id="feedback-title">{FEEDBACK_WORDS.title}</DialogTitle>
-      {sent ? (
+      {/* its own id: MUI would give the row the title's (aria-labelledby), and the dialog's name would end in "Close" */}
+      <DialogTitle component="div" id="feedback-title-row" sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, lineHeight: `${TITLE_LINE}px` }}>
+        <Box component="h2" id="feedback-title" data-feedback-title="" sx={{ flex: '1 1 auto', minWidth: 0, m: 0, font: 'inherit' }}>{FEEDBACK_WORDS.title}</Box>
+        <CardClose label="Close" onClose={close} line={TITLE_LINE} closeProps={{ disabled: busy, 'data-feedback-close': '' }} />
+      </DialogTitle>
+      {noGuests && (
+        <>
+          <DialogContent><Typography data-feedback-no-guests="">{FEEDBACK_NO_GUESTS.text}</Typography></DialogContent>
+          <DialogActions>
+            <Button onClick={close}>Cancel</Button>
+            <Button variant="contained" disableElevation component="a" href={CONTACT} target="_blank" rel="noopener noreferrer" onClick={close}>{FEEDBACK_NO_GUESTS.form}</Button>
+          </DialogActions>
+        </>
+      )}
+      {!noGuests && (sent ? (
         <>
           <DialogContent>
             <Typography data-feedback-sent="">{sent}</Typography>
             {contactOk && <Typography color="text.secondary" sx={{ mt: 1 }}>{`If there is a reply, it goes to ${email.trim() || 'your email'}.`}</Typography>}
           </DialogContent>
-          <DialogActions><Button onClick={close} variant="contained" disableElevation>Close</Button></DialogActions>
+          <DialogActions><Button onClick={close} variant="contained" disableElevation>Done</Button></DialogActions>
         </>
       ) : (
         <>
@@ -165,14 +195,14 @@ export default function FeedbackDialog() {
             {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
           </DialogContent>
           {/* the platform's order (review 2026-12-17): right-aligned, Cancel first, the main action last */}
-          <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+          <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
             <Button onClick={close} disabled={busy}>Cancel</Button>
             {adminButton && <Button variant="outlined" disabled={!ready || busy} onClick={() => send('admin')} data-feedback-send="admin">{adminButton}</Button>}
             {cloud && <Button variant="contained" disableElevation disabled={!ready || busy} onClick={() => send('slatebox')} data-feedback-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
             {options && !cloud && central && <Button variant={admin ? 'contained' : 'outlined'} disableElevation disabled={!ready || busy} onClick={() => send('slatebox')} data-feedback-send="slatebox">{FEEDBACK_WORDS.toSlatebox}</Button>}
           </DialogActions>
         </>
-      )}
+      ))}
     </Dialog>
   )
 }

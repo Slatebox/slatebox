@@ -7,6 +7,8 @@
 
 /**
  * Highest first:
+ *   feedback  the Send feedback dialog (FeedbackDialog.jsx), while the person has it open: they asked for it, so every
+ *             popup at the foot, the cookie notice too, waits behind it and comes back when it closes
  *   cookie    the cookie notice (CookieNotice.jsx): first, for a first-time visitor (owner 2026-12-17: it shows first and
  *             the architecture bar waits until it is answered). Its words stay as they are. Answered, it is gone for good.
  *   proOffer  the note right after this person's own cancelled or refused Pro checkout (ProNudge.jsx): it answers what
@@ -19,7 +21,7 @@
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['feedback', 'cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
 
 /** The popup whose turn it is among those that want one (any list or Set of names), or null. Unknown names never win. */
 export function bottomTurn(wanting) {

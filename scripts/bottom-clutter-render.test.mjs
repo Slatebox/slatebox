@@ -100,11 +100,13 @@ const click = async (el) => {
 }
 const VIEW = (join) => ({ repo: 'Slatebox/slatebox', team: { id: 't1', name: 'slatebox' }, join, member: false })
 
-test('the order of the foot of the screen: cookie notice, Pro offer, save card, architecture bar, Made with mark; one at a time', () => {
-  assert.deepEqual([...BOTTOM_POPUPS], ['cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
+test('the order of the foot of the screen: an open Send feedback dialog, cookie notice, Pro offer, save card, architecture bar, Made with mark; one at a time', () => {
+  // Restated (2026-12-18): Send feedback, while a person has it open, goes over all of them, so one popup shows.
+  assert.deepEqual([...BOTTOM_POPUPS], ['feedback', 'cookie', 'proOffer', 'saveCard', 'archBar', 'madeWith'])
   // owner 2026-12-17: a first visit saw the cookie notice beside the architecture bar; the notice shows first and the
   // bar (and everything else at the foot) waits until it is answered
   assert.equal(bottomTurn(['cookie', 'archBar']), 'cookie')
+  assert.equal(bottomTurn(['cookie', 'archBar', 'feedback']), 'feedback')
   assert.equal(bottomTurn(['madeWith', 'cookie']), 'cookie')
   assert.equal(mayShow('cookie', ['saveCard', 'archBar', 'proOffer']), true)
   assert.equal(mayShow('archBar', ['cookie']), false)

@@ -15,10 +15,12 @@ import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { SystemSettings } from '../../imports/api/common/models'
-import { CENTRAL_ORIGIN } from '../../imports/api/common/feedback.mjs'
+import { CENTRAL_ORIGIN, guestsMaySend } from '../../imports/api/common/feedback.mjs'
 import { appVersion } from '../../imports/ui/common/supportLinks.mjs'
 import release from '../../imports/ui/common/release.json'
 import { isInstanceAdmin } from '../permissions'
+import { ssoSettings } from '../sso/policy.mjs'
+import { signupMode } from '../self-host-setup/guard.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isProxyAddress, resolveClientAddress } from '../metering/client-address.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
@@ -195,6 +197,8 @@ Meteor.methods({
       central: cloud ? true : await centralNow(),
       email: user && !user.isAnonymous ? user.emails?.[0]?.address || '' : '',
       guest: Boolean(user?.isAnonymous),
+      // Someone not signed in becomes a guest when they press Send: whether this server takes guests.
+      guests: guestsMaySend({ ssoOnly: Boolean(ssoSettings(Meteor.settings)?.only), signup: signupMode(Meteor.settings) }),
       // A self-hosted server: whether this person is its admin (Send to my admin would be their own queue),
       // and whether the install is registered (its install id goes with what is sent to Slatebox).
       admin: !cloud && Boolean(this.userId) && (await isInstanceAdmin(this.userId)) === true,
