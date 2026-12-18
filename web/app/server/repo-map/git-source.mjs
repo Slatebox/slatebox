@@ -22,6 +22,7 @@ export const GIT_LIMITS = Object.freeze({
   refsBytes: 64 * 1024,
   treeBytes: 24 * 1024 * 1024, // the trees' pack (linux: 3.2 MB)
   paths: 150000, // files listed
+  folders: 150000, // folders walked
   depth: 40, // folders inside folders
   pathChars: 400,
   blobBytes: 60 * 1024 * 1024, // the contents' packs, all together, as they arrive
@@ -208,7 +209,12 @@ export const plainName = (name) => Boolean(name) && name !== '.' && name !== '..
 export function listFiles(objects, rootTree, limits = GIT_LIMITS) {
   const paths = new Map()
   let truncated = false
+  let folders = 0
   const walk = (oid, dir, depth) => {
+    if (++folders > limits.folders) {
+      truncated = true
+      return
+    }
     const tree = objects.get(oid)
     if (tree?.type !== 'tree') {
       truncated = true
@@ -229,7 +235,8 @@ export function listFiles(objects, rootTree, limits = GIT_LIMITS) {
       if (path.length > limits.pathChars) continue
       if (mode === '40000') {
         // the same folder under many names (a tree bomb) ends at the count of paths, a deep one at the depth
-        if (depth >= limits.depth || paths.size >= limits.paths) truncated = true
+        // (one whose folders hold no file at all ends at the count of folders)
+        if (depth >= limits.depth || paths.size >= limits.paths || folders > limits.folders) truncated = true
         else walk(child, path, depth + 1)
       } else if (mode.startsWith('100')) {
         if (paths.size >= limits.paths) {
