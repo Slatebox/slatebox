@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { planMap } from '../web/app/imports/api/common/repo-map/map.mjs'
+import { firstWords } from '../web/app/imports/api/common/repo-map/read-code.mjs'
 import { roleOfCode, roleOfName, roleOfWords } from '../web/app/imports/api/common/repo-map/part-role.mjs'
 import { readGuide, readKconfig, readMaintainers, readSynopses, tells } from '../web/app/imports/api/common/repo-map/words.mjs'
 
@@ -50,6 +51,7 @@ test('a README\'s sentence that a list goes on with stops before the list', () =
 })
 
 test('words that only repeat the name, or tell the reader what to do, are no words', () => {
+  assert.equal(firstWords('Brings rich text content to \\Rails'), 'Brings rich text content to Rails', 'a mark that only keeps a link off is not a word')
   assert.equal(tells('The cart package', ['cart', 'shop']), false)
   assert.equal(tells('Holds what a customer picked', ['cart', 'shop']), true)
   const guide = (line) => readGuide('AGENTS.md', `- \`a/cart\`: ${line}\n`, new Set(['a', 'a/cart']), new Map([['cart', ['a/cart']]])).get('a/cart')?.text
