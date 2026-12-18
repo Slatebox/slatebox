@@ -64,6 +64,8 @@ A `gantt` opens, but as groups of tasks with no time axis, so prefer the flowcha
 - Order the boxes the way the work flows, so few lines cross. Join each pair once.
 - Leave out `classDef`, `style` and `click`. The roles do the looks.
 
+**Leave out anything secret.** The link carries the diagram, so never write a key, password, token, private hostname or address, or a customer's personal data in it. Name the part (`[Orders database]`), not where it lives.
+
 ```mermaid
 flowchart LR
   shopper[Shoppers]:::actor --> web[Storefront<br/>Next.js]:::web-app
@@ -97,8 +99,6 @@ Give the link as a Markdown link, copied exactly from the script's output: every
 - what the diagram shows, and anything you were unsure of or left out
 - that **Edit** makes it their own slate with no sign-up, and **Share** invites teammates to edit it live
 - that the link holds the diagram itself, so **anyone with the link can read it**. Say this every time. If the diagram names anything private, say so before they pass the link on.
-
-Never put a password, key, token or customer's personal data in a diagram.
 
 The script sends nothing anywhere. The diagram travels in the part of the link after the `#`, which browsers do not send to a server; Slatebox stores it only when the person edits or shares it. A link is a snapshot: edits people make are on their slate, not in the link.
 

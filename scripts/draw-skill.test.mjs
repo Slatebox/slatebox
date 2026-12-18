@@ -101,4 +101,6 @@ test('it installs nothing and reaches no network: only Node\'s own modules and i
 
 test('SKILL.md says a link can be read by anyone who has it', () => {
   assert.match(doc, /anyone with the link can read it/)
+  assert.match(doc, /never write a key, password, token, private hostname/)
+  assert.ok(doc.indexOf('never write a key') < doc.indexOf('## 3. Make the link'), 'said before the link is made')
 })

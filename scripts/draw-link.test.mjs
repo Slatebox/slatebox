@@ -6,7 +6,7 @@ import { deflateRawSync } from 'node:zlib'
 import { test } from 'node:test'
 import { checkDraw, DRAW_LIMITS, DrawLinkError, readDrawLink } from '../web/app/imports/api/common/draw-link/read.mjs'
 import { readDiagram } from '../web/app/imports/api/common/draw-link/diagram.mjs'
-import { drawKey, slateOfDraw } from '../web/app/imports/api/common/draw-link/slate.mjs'
+import { drawKey, slateOfDraw, slateOfDrawInTurns } from '../web/app/imports/api/common/draw-link/slate.mjs'
 import { markNamed } from '../web/app/imports/api/common/draw-link/look.mjs'
 import { MARKS } from '../web/app/imports/api/common/draw-link/marks.mjs'
 import { ROLE_LOOKS } from '../web/app/imports/api/common/architecture/roles.mjs'
@@ -54,7 +54,7 @@ test('only the two fields, and only text in them', async () => {
   await refused(pack(`{"mermaid":${JSON.stringify(FLOW)},"__proto__":{"admin":true}}`), 'broken')
   assert.equal({}.admin, undefined)
   // a null byte, a right-to-left override and a zero-width space hide what a label says
-  for (const hidden of ['\u0000', '\u202e', '\u200b', '\u0007']) {
+  for (const hidden of ['\u0000', '\u202e', '\u200b', '\u0007', '\u009b', '\u061c']) {
     await refused(pack({ mermaid: `flowchart LR\n a[x${hidden}y]` }), 'broken')
     await refused(pack({ mermaid: FLOW, title: `x${hidden}` }), 'broken')
   }
@@ -87,9 +87,69 @@ test('a diagram that would draw too much is refused quickly, and a full one draw
   const every = (name) => Array.from({ length: 2000 }, (_, i) => name + i).join(' & ')
   const began = performance.now()
   assert.throws(() => draws(`flowchart LR\n${every('a')} --> ${every('b')}`), DrawLinkError)
-  const full = draws(many(DRAW_LIMITS.notes, Array.from({ length: DRAW_LIMITS.lines }, (_, i) => `n${(i * 7) % 300} --> n${(i * 13 + 1) % 300}`).join('\n')))
+  const full = draws(many(DRAW_LIMITS.notes, Array.from({ length: DRAW_LIMITS.lines }, (_, i) => `n${(i * 7) % DRAW_LIMITS.notes} --> n${(i * 13 + 1) % DRAW_LIMITS.notes}`).join('\n')))
   assert.equal(full.nodes.length, DRAW_LIMITS.notes * 2, 'each note and its icon')
   assert.ok(performance.now() - began < 5000)
+})
+
+test('text that used to take the page for seconds, or end in an error of its own, does neither', () => {
+  const quick = (mermaid, code) => {
+    const began = performance.now()
+    try { draws(mermaid); assert.equal(code, undefined, mermaid.slice(0, 40)) } catch (error) { assert.equal(error.code, code, `${error.stack}`) }
+    const took = performance.now() - began
+    assert.ok(took < 1500, `${Math.round(took)} ms: ${mermaid.slice(0, 40)}`)
+  }
+  // nothing but line breaks: refused as empty, not drawn as an empty page
+  quick(`flowchart LR\n${'\n'.repeat(DRAW_LIMITS.text - 20)}`, 'empty')
+  quick(`\`\`\`mermaid\n${'\n'.repeat(DRAW_LIMITS.text - 20)}`, 'diagram')
+  // a small system with every part joined to every other: the slowest layout a link can ask for
+  const left = Array.from({ length: 12 }, (_, i) => `a${i}:::api`).join(' & ')
+  quick(`flowchart LR\n${left} --> ${left.replaceAll('a', 'b').replaceAll('bpi', 'api').split(' & ').slice(0, 3).join(' & ')}`)
+  let dense = 'flowchart TB\n'
+  for (let i = 0; i < DRAW_LIMITS.lines; i += 1) dense += `n${(i * 7) % DRAW_LIMITS.notes} -->|some words| n${(i * 31 + 1) % DRAW_LIMITS.notes}\n`
+  quick(dense)
+  // names every object has are names here, not what the object holds under them
+  for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    quick(`flowchart LR\n  a@{ shape: ${name} } --> ${name}[x]:::${name}\n  style ${name} fill:#ff0000`)
+    quick(`C4Context\n  ${name}(a, "Ann")`, 'diagram')
+    quick(`architecture-beta\n  service a(${name})[A]`)
+    quick(`stateDiagram-v2\n  [*] --> ${name}\n  ${name} --> b`)
+    quick(`erDiagram\n  ${name} ||--o{ b : has`)
+    quick(`classDiagram\n  ${name} <|-- b`)
+  }
+  assert.equal({}.fill, undefined)
+  // what went wrong is said in the importer's words or ours, never a program's
+  assert.throws(() => draws('C4Context\n  constructor(a, "Ann")'), /know the C4 element/)
+})
+
+test('one endless word or note is refused: a browser takes minutes to fit it', () => {
+  const long = DRAW_LIMITS.words + 1
+  for (const mermaid of [
+    `flowchart LR\n  a["${'W'.repeat(long)}"] --> b`, `flowchart LR\n  a -->|"${'W '.repeat(long)}"| b`, `mindmap\n  root\n    ${'W'.repeat(long)}`,
+    `flowchart LR\n  subgraph s["${'W'.repeat(long)}"]\n    a\n  end`, `erDiagram\n  A {\n${'    string abcdefghij\n'.repeat(300)}  }`,
+    `gantt\n  section One\n  ${'W'.repeat(long)} :a1, 2026-01-01, 3d`, `stateDiagram-v2\n  a : ${'W'.repeat(long)}\n  a --> b`,
+  ]) assert.throws(() => readDiagram({ mermaid, title: '' }), (error) => error.code === 'too-big' && /Shorten it/.test(error.message), mermaid.slice(0, 30))
+  assert.ok(readDiagram({ mermaid: `mindmap\n  root\n${`    ${'word '.repeat(30)}\n`.repeat(100)}`, title: '' }), 'a topic is not its branches')
+})
+
+test('a frame is a tint, so its lines show on a light and on a dark canvas', () => {
+  const slate = draws('flowchart LR\n  subgraph one[Plain]\n    a:::api --> b\n  end')
+  assert.match(note(slate, 'Plain').backgroundColor, /^rgba\(.*, 0\.0\d+\)$/)
+  assert.match(note(draws('stateDiagram-v2\n  state Open {\n    a --> b\n  }'), 'Open').backgroundColor, /^rgba/)
+})
+
+test('drawn in turns on the page, it is the slate the server makes', async () => {
+  const draw = { mermaid: /```mermaid\n([\s\S]*?)```/.exec(readFileSync(new URL('../skills/draw-diagram/SKILL.md', import.meta.url), 'utf8'))[1], title: 'Checkout' }
+  let turns = 0
+  assert.deepEqual(await slateOfDrawInTurns(draw, async () => { turns += 1 }), slateOfDraw(draw))
+  assert.ok(turns >= 3)
+  assert.deepEqual(await slateOfDrawInTurns(draw, null), slateOfDraw(draw))
+  await assert.rejects(slateOfDrawInTurns({ mermaid: 'sequenceDiagram\n  A->>B: hi', title: '' }, null), DrawLinkError)
+})
+
+test('a character written by its number hides nothing either', () => {
+  for (const code of ['#8238;', '#x;&#x202e;', '&#8203;', '#127;']) assert.throws(() => draws(`flowchart LR\n  a["pay${code}pal"]`), { code: 'diagram', message: /hide or reorder/ }, code)
+  assert.ok(draws('flowchart LR\n  a["#quot;#35;#233;"]'))
 })
 
 test('no link, script or markup comes through: words stay words', () => {
@@ -99,10 +159,19 @@ test('no link, script or markup comes through: words stay words', () => {
   click b "javascript:alert(1)"`)
   const stored = JSON.stringify(slate)
   assert.doesNotMatch(stored, /evil\.example|javascript:/)
+  assert.equal(text(slate).filter((words) => /<(img|script)/.test(words)).length, 2, 'both labels are drawn, as words')
   for (const { options } of slate.nodes) {
     assert.ok(!options.link?.show && !options.link?.data, 'no note carries a link')
     if (options.image) assert.match(options.image, /^\/sbimages\/icons\//)
   }
+  // addresses in an init block, front matter, a picture shape, a style or a class reach nothing the engine draws with
+  for (const hostile of [
+    '%%{init: {"theme":"base","themeVariables":{"fontFamily":"url(https://evil.example/f)"},"themeCSS":"@import url(https://evil.example/c)"}}%%\nflowchart LR\n  a --> b',
+    '---\nconfig:\n  fontFamily: url(https://evil.example/f)\n---\nflowchart LR\n  a --> b',
+    'flowchart LR\n  a@{ img: "https://evil.example/x.png", label: "x", w: 60, h: 60 } --> b@{ icon: "https://evil.example/i.svg", label: "y" }',
+    'flowchart LR\n  a --> b\n  style a fill:url(https://evil.example/x),stroke:red,font-family:evil.example',
+    'flowchart LR\n  classDef x fill:url(https://evil.example/x),background-image:url(https://evil.example/y)\n  a:::x --> b\n  linkStyle 0 stroke:url(https://evil.example/z)',
+  ]) assert.doesNotMatch(JSON.stringify(draws(hostile)), /evil\.example/, hostile)
   assert.doesNotMatch(JSON.stringify(draws('C4Context\n  Person(a, "Ann", "x", $link="https://evil.example")')), /evil\.example/)
 })
 
@@ -132,7 +201,10 @@ test('a box that names a product or a cloud service shows its mark; other words 
   const slate = draws('flowchart LR\n  a[Stripe] --> b[Amazon S3] --> c{Is Stripe up?}')
   assert.equal(slate.nodes.find((n) => n.options.backgroundColor === MARKS.stripe.color)?.options.groupId, note(slate, 'Stripe').id)
   assert.ok(slate.nodes.some((n) => /^\/sbimages\/icons\/aws-icons\//.test(n.options.image ?? '')))
-  assert.ok(text(slate).some((words) => words.startsWith('Icon credits')), 'the AWS icons ask for their credit')
+  const credit = note(slate, 'Icon credits')
+  assert.match(credit.text, /Amazon Web Services.*CC BY-ND 2\.0, unchanged.*https:\/\/creativecommons\.org\/licenses\/by-nd\/2\.0\/.*trademarks of/s, 'the AWS icons ask for their credit, license and trademark line')
+  assert.equal(credit.backgroundColor, 'transparent', 'small print, not a card')
+  assert.ok(!text(draws('flowchart LR\n  a[Stripe] --> b[MongoDB]')).some((words) => words.startsWith('Icon credits')), 'public domain marks ask for none')
   assert.equal(slate.nodes.filter((n) => n.options.id.endsWith('-icon')).length, 2, 'a question stays a question')
   assert.equal(readFileSync(new URL('../web/app/imports/api/common/draw-link/marks.mjs', import.meta.url), 'utf8'), marksSource(), 'run node scripts/draw-link-marks.mjs')
 })
@@ -168,6 +240,8 @@ test('the same link is the same slate: one drawing, one short name', () => {
 test('the page sends nothing until the diagram is kept, and the server takes only its text', () => {
   const page = readFileSync(new URL('../web/app/imports/ui/pages/DrawLink.jsx', import.meta.url), 'utf8')
   assert.equal(page.match(/callAsync\(/g).length, 1)
+  // a page title is kept in browser history and read by whatever counts pages: it never names the diagram
+  assert.deepEqual(page.match(/document\.title = .*/g), ["document.title = 'Diagram | Slatebox'", 'document.title = before }'])
   assert.match(page, /callAsync\(CONSTANTS\.methods\.drawLink\.keep, read\.draw\)/)
   const method = readFileSync(new URL('../web/app/server/methods/draw-link.js', import.meta.url), 'utf8')
   assert.match(method, /check\(draw, \{ mermaid: text\(DRAW_LIMITS\.text\), title: text\(DRAW_LIMITS\.title\) \}\)/)
@@ -201,6 +275,8 @@ test('a system is laid out close together in layers, its groups around their own
   const span = (at, size) => Math.max(...all.map((o) => +o[at] + +o[size])) - Math.min(...all.map((o) => +o[at]))
   assert.ok(span('xPos', 'width') * span('yPos', 'height') < 2400 * 800, `${span('xPos', 'width')} by ${span('yPos', 'height')}: too spread out to read`)
   const lines = shop.nodes.flatMap((n) => n.relationships.associations)
+  // the rows make room for the lines that run between them: none hugs a box it only passes
+  assert.ok(box(shop, 'Order queue').y - box(shop, 'Cache').y - box(shop, 'Cache').height >= 80)
   assert.ok(lines.length >= 10 && lines.every((line) => line.lineType === 'orthogonal'), 'square lines, which go around the boxes')
   const frame = box(shop, 'Backend')
   const inside = (b) => b.x >= frame.x && b.y >= frame.y && b.x + b.width <= frame.x + frame.width && b.y + b.height <= frame.y + frame.height

@@ -10,20 +10,38 @@ import { Box, Button, Typography } from '@mui/material'
 import { useSetAtom } from 'jotai'
 import { Link, useLocation, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
+import { browserPause } from '../../api/client/boot-slices.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { guestRefusal } from '../../api/common/guest-refusal.mjs'
 import { readDrawLink } from '../../api/common/draw-link/read.mjs'
+import reportDrawStep from '../common/drawLinkGrowth'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
+import { useAppMode } from '../common/useCanvasTheme'
+import { CANVAS } from '../common/canvasTheme.mjs'
 import { isShareDialogOpen } from '../jotai/atoms'
 
 // The engine and what draws with it, after the page's own words, a few modules at a time (sliced-import.mjs).
 const drawingPart = () => slicedImport(module, '../components/DrawLinkDrawing', () => import('../components/DrawLinkDrawing'))
 
+const pause = browserPause()
+
 const noteCount = (slate) => slate.nodes.filter(({ options: o }) => `${o.text ?? ''}`.trim()).length
+
+// Whose page this is: the words beside it came in the link, from anyone.
+function Brand({ sx }) {
+  return (
+    <Box component={Link} to="/" aria-label="Slatebox home" data-testid="draw-link-brand"
+      sx={{ flex: 'none', display: 'inline-flex', alignItems: 'center', gap: 1, minHeight: 44, color: 'text.primary', textDecoration: 'none', ...sx }}>
+      <Box component="img" src="/images/sb_yellow_boxes.svg" alt="" width={24} height={24} sx={{ width: 24, height: 24, flex: 'none' }} />
+      <Box component="span" sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1 }}>Slatebox</Box>
+    </Box>
+  )
+}
 
 export default function DrawLink() {
   const { hash } = useLocation()
+  const mode = useAppMode()
   const navigate = useNavigate()
   const openShare = useSetAtom(isShareDialogOpen)
   const [read, setRead] = useState(null) // { draw, slate, Drawing } | { error }
@@ -36,8 +54,12 @@ export default function DrawLink() {
     setRead(null)
     setProblem('')
     readDrawLink(hash).then(async (draw) => {
-      const { default: Drawing, slateOfDraw } = await drawingPart()
-      return { draw, slate: slateOfDraw(draw), Drawing }
+      const { default: Drawing, slateOfDrawInTurns } = await drawingPart()
+      // laid out in a task of its own, and drawn in later ones: this is a phone's main thread
+      await pause?.()
+      const slate = await slateOfDrawInTurns(draw, pause)
+      await pause?.()
+      return { draw, slate, Drawing }
     }).catch((error) => {
       if (error?.name !== 'DrawLinkError') console.error('Diagram link', error)
       return { error: error?.name === 'DrawLinkError' ? error.message : 'This link could not be opened.' }
@@ -46,13 +68,21 @@ export default function DrawLink() {
   }, [hash])
 
   const name = read?.slate?.options.name
-  useEffect(() => { if (name) document.title = `${name} | Slatebox` }, [name])
+  // The tab's title never says what the link carries: a title goes to browser history and whatever reads a page's title.
+  useEffect(() => {
+    const before = document.title
+    document.title = 'Diagram | Slatebox'
+    return () => { document.title = before }
+  }, [])
+  const opened = Boolean(read?.slate)
+  useEffect(() => { if (opened) reportDrawStep('open') }, [opened])
 
   const keep = useCallback(async (what) => {
     if (busy.current || !read?.draw) return
     busy.current = true
     setKeeping(what)
     setProblem('')
+    reportDrawStep(what)
     try {
       if (!Meteor.userId()) await createAnonymousUser()
       const shareId = await Meteor.callAsync(CONSTANTS.methods.drawLink.keep, read.draw)
@@ -72,6 +102,7 @@ export default function DrawLink() {
     return (
       <Box component="main" sx={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', p: 3 }}>
         <Box sx={{ maxWidth: 480, textAlign: 'center' }}>
+          <Brand sx={{ mb: 2 }} />
           <Typography component="h1" variant="h5" sx={{ fontWeight: 700, mb: 1 }}>This diagram link did not open</Typography>
           <Typography role="alert" sx={{ mb: 3, overflowWrap: 'anywhere' }}>{read.error}</Typography>
           <Button component={Link} to="/new" variant="contained" disableElevation>Start a new slate</Button>
@@ -82,17 +113,19 @@ export default function DrawLink() {
 
   return (
     <Box component="main" sx={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column' }}>
-      <Box component="header" sx={{ flex: 'none', minHeight: 64, display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
+      <Box component="header" sx={{ flex: 'none', minHeight: 64, display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'center', columnGap: 1.5, rowGap: 0.5, px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+        {/* on a phone: the mark and the buttons on one line, the diagram's name under them */}
+        <Brand sx={{ mr: { xs: 'auto', sm: 0 } }} />
+        <Box sx={{ order: { xs: 1, sm: 0 }, flex: { xs: '0 0 100%', sm: 1 }, minWidth: 0, pl: { sm: 2 }, borderLeft: { sm: '1px solid' }, borderColor: { sm: 'divider' } }}>
           <Typography component="h1" noWrap sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.4 }}>{name || 'Opening your diagram'}</Typography>
           <Typography role={problem ? 'alert' : undefined} color={problem ? 'error' : 'text.secondary'} sx={{ fontSize: 13, lineHeight: 1.4 }}>
-            {problem || 'Nothing is saved until you edit or share it. No sign-up.'}
+            {problem || 'This diagram came in a link. Nothing is saved until you edit or share it. No sign-up.'}
           </Typography>
         </Box>
         <Button variant="outlined" disabled={!read || Boolean(keeping)} onClick={() => keep('share')}>{keeping === 'share' ? 'Opening' : 'Share'}</Button>
         <Button variant="contained" disableElevation disabled={!read || Boolean(keeping)} onClick={edit}>{keeping === 'edit' ? 'Opening' : 'Edit'}</Button>
       </Box>
-      <Box sx={{ position: 'relative', flex: 1, minHeight: 0, backgroundColor: '#ffffff' }}>
+      <Box sx={{ position: 'relative', flex: 1, minHeight: 0, backgroundColor: CANVAS[mode].background }}>
         {read?.slate && <read.Drawing slate={read.slate} onPress={edit} label={`Diagram: ${name}, ${noteCount(read.slate)} notes`} />}
       </Box>
     </Box>

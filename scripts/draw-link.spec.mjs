@@ -4,9 +4,13 @@
 //   3. the words they change are saved; the same link opened again is the same slate, with the change
 //   4. Share opens the share dialog; a teammate with the edit link sees the change, as a guest
 //   5. a broken link and a hostile one say so or draw harmlessly
+//   6. two presses, two tabs and Back make one slate; one they deleted is made again beside it, and can still be restored
+//   7. a member's goes to the team they are in, and the one they made in another team is left alone
+//   8. on a phone: the mark, the buttons and the diagram's name fit; in dark mode its words still read
 // The link is written by the skill's own script. Against a local app or TEST, with disposable guests removed at the end:
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs draw-link.spec.mjs
 import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 
@@ -47,10 +51,36 @@ const wordsOnPage = (page, words) => drawing(page).locator('[data-node-id]').fil
 // Everything the page sends: addresses, bodies and socket frames.
 function sent(page) {
   const all = []
-  page.on('request', (request) => all.push(`${request.url()} ${request.postData() ?? ''}`))
+  page.on('request', (request) => all.push(`${request.url()} ${JSON.stringify(request.headers())} ${request.postData() ?? ''}`))
   page.on('websocket', (socket) => socket.on('framesent', (frame) => all.push(`${frame.payload}`)))
   return all
 }
+
+// Everything this browser keeps for the app: storage, cookies, caches and databases, as text.
+const keptHere = (page) => page.evaluate(async () => {
+  const kept = [JSON.stringify(localStorage), JSON.stringify(sessionStorage), document.cookie, document.title]
+  for (const name of await caches.keys()) {
+    const cache = await caches.open(name)
+    for (const request of await cache.keys()) kept.push(request.url, (await cache.match(request))?.url ?? '')
+  }
+  for (const { name } of await indexedDB.databases()) {
+    const db = await new Promise((resolve, reject) => { const open = indexedDB.open(name); open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error) })
+    for (const store of db.objectStoreNames) kept.push(JSON.stringify(await new Promise((resolve) => { const all = db.transaction(store).objectStore(store).getAll(); all.onsuccess = () => resolve(all.result); all.onerror = () => resolve(null) })))
+    db.close()
+  }
+  return kept.join('\n')
+})
+const errorsOf = (page) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  return errors
+}
+const pressEdit = async (page) => {
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 60000 })
+  return shareKey(page)
+}
+const openSlate = (page, shareId) => page.evaluate((id) => window.Meteor.callAsync('slates.open', { shareId: id }).then((a) => a?.slateBase ?? null), shareId)
 
 const shot = (page, name) => (process.env.SLATEBOX_SHOTS ? page.screenshot({ path: `${process.env.SLATEBOX_SHOTS}/${name}.png` }) : null)
 
@@ -67,16 +97,20 @@ test.afterAll(async () => {
 test('1. the link draws the diagram, makes no guest and sends nothing of it', async () => {
   const { page } = shared
   const out = sent(page)
-  const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  const errors = errorsOf(page)
   await page.goto(LINK)
   await drawn(page)
   await page.waitForTimeout(300)
   await shot(page, 'drawn')
   await expect(page.getByRole('heading', { name: 'Checkout architecture' })).toBeVisible()
-  await expect(page).toHaveTitle(/Checkout architecture/)
-  await expect(page.getByText('Nothing is saved until you edit or share it. No sign-up.')).toBeVisible()
+  await expect(page, 'a title goes to history: it never names the diagram').toHaveTitle('Diagram | Slatebox')
+  await expect(page.getByText('This diagram came in a link. Nothing is saved until you edit or share it. No sign-up.')).toBeVisible()
   await expect(wordsOnPage(page, 'Orders API')).toBeVisible()
+  const brand = page.getByRole('link', { name: 'Slatebox home' })
+  await expect(brand).toBeVisible()
+  await expect(brand).toHaveText('Slatebox')
+  expect(new URL(await brand.evaluate((el) => el.href)).href).toBe(`${ORIGIN}/`)
+  expect(await brand.locator('img').evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true)
   // a drag moves the view, never a note, and keeps nothing
   const before = await wordsOnPage(page, 'Storefront').boundingBox()
   const other = await wordsOnPage(page, 'Orders API').boundingBox()
@@ -87,12 +121,18 @@ test('1. the link draws the diagram, makes no guest and sends nothing of it', as
   await page.waitForTimeout(1500)
   const after = await wordsOnPage(page, 'Storefront').boundingBox()
   const otherAfter = await wordsOnPage(page, 'Orders API').boundingBox()
+  expect(Math.abs(after.x - before.x), 'the drag moved the view').toBeGreaterThan(10)
   expect(Math.abs((after.x - before.x) - (otherAfter.x - other.x)), 'the notes keep their places').toBeLessThan(2)
   expect(new URL(page.url()).pathname).toBe('/draw')
   expect((await who(page)).id).toBeNull()
   const data = new URL(LINK).hash.slice(5, 60)
   expect(out.length).toBeGreaterThan(3)
-  expect(out.filter((line) => line.includes('Zebra') || line.includes(data) || line.includes('drawLink'))).toEqual([])
+  expect(out.filter((line) => line.includes('Zebra') || line.includes(data) || line.includes('drawLink.keep') || line.includes('createAnonymous'))).toEqual([])
+  expect(out.filter((line) => line.includes('/draw#'))).toEqual([])
+  // the counter, where it runs (Slatebox Cloud): the step and where the browser came from, and nothing else
+  for (const line of out.filter((one) => one.includes('growth.drawLink'))) expect(line).not.toMatch(/Checkout|note|size|kind/i)
+  const kept = await keptHere(page)
+  expect([kept.includes('Zebra'), kept.includes(data), kept.includes('Checkout architecture')]).toEqual([false, false, false])
   expect(errors).toEqual([])
 })
 
@@ -187,8 +227,151 @@ test('5. a broken link says so; a hostile one draws its words and runs nothing',
     await drawn(page)
     await page.waitForTimeout(1000)
     expect(await page.evaluate(() => window.ran)).toBe(0)
+    await expect(wordsOnPage(page, '<svg onload=alert(1)>'), 'drawn, as words').toBeVisible()
+    await expect(page.getByRole('heading', { name: '<img src=x onerror=alert(1)>' })).toBeVisible()
     expect(await drawing(page).locator('a, img, script, foreignObject img').count()).toBe(0)
     expect(out.filter((line) => line.includes('evil.example'))).toEqual([])
     expect((await who(page)).id).toBeNull()
   } finally { await context.close() }
 })
+
+test('6. two presses, two tabs and Back make one slate; a deleted one is made again beside it', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = errorsOf(page)
+  const out = sent(page)
+  try {
+    await page.goto(LINK)
+    await drawn(page)
+    await page.getByRole('button', { name: 'Edit', exact: true }).dblclick()
+    await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 60000 })
+    const first = shareKey(page)
+    expect(out.filter((line) => line.includes('drawLink.keep')), 'two presses, one call').toHaveLength(1)
+    expect(out.filter((line) => line.includes('users.createAnonymous')), 'and one guest').toHaveLength(1)
+    const guest = (await who(page)).id
+    await canvasReady(page)
+    // Back is the link's drawing again, and reloading it makes nothing
+    await page.goBack()
+    await drawn(page)
+    await page.reload()
+    await drawn(page)
+    expect((await who(page)).id).toBe(guest)
+    // another diagram, pressed in two tabs at once
+    const other = linkTo('flowchart LR\n  quagga[Quagga]:::api --> b[Two]:::api', 'Two tabs')
+    const tabs = [await context.newPage(), await context.newPage()]
+    for (const tab of tabs) { await tab.goto(other); await drawn(tab) }
+    const keys = await Promise.all(tabs.map(pressEdit))
+    expect(keys[0]).toBe(keys[1])
+    expect(keys[0]).not.toBe(first)
+    for (const tab of tabs) await tab.close()
+    // deleted, then opened from the link again: a new slate, and the one in the trash is still there to restore
+    const before = await openSlate(page, first)
+    await page.evaluate((id) => window.Meteor.callAsync('slates.remove', { slateIds: [id] }), before._id)
+    await page.goto('about:blank')
+    await page.goto(LINK)
+    await drawn(page)
+    const second = await pressEdit(page)
+    expect(second).not.toBe(first)
+    await canvasReady(page)
+    const after = await openSlate(page, second)
+    expect(after._id).not.toBe(before._id)
+    await page.evaluate((shareId) => window.Meteor.callAsync('trash.restore', { shareId }), first)
+    expect((await openSlate(page, first))._id).toBe(before._id)
+    expect(errors).toEqual([])
+  } finally {
+    await remove(page)
+    await context.close()
+  }
+})
+
+test('7. a member\'s goes to the team they are in, and one from another team is left alone', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const call = (name, ...args) => page.evaluate(([method, given]) => window.Meteor.callAsync(method, ...given), [name, args])
+  const team = (orgId) => page.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 30000 })
+  const keep = async () => {
+    await page.goto('about:blank')
+    await page.goto(LINK)
+    await drawn(page)
+    const shareId = await pressEdit(page)
+    return { shareId, orgId: (await openSlate(page, shareId)).orgId }
+  }
+  try {
+    await page.goto(`${ORIGIN}/login?probe=1`)
+    await page.waitForFunction(() => Boolean(window.Accounts && window.Meteor), null, { timeout: 60000 })
+    await page.evaluate((id) => new Promise((resolve, reject) => {
+      window.Accounts.createUser({ email: `draw-link-${id}@qa.slatebox.invalid`, password: crypto.randomUUID(), profile: { firstName: 'Probe', lastName: 'Draw' } }, (error) => (error ? reject(error) : resolve()))
+    }), randomUUID())
+    const alone = await keep()
+    expect(alone.orgId).toBeUndefined()
+    const id = (await who(page)).id
+    const first = await call('organizations.create', { name: 'Draw team one' })
+    await team(first)
+    // the one they made before the team is theirs still, and the same link opens it
+    expect((await keep()).shareId).toBe(alone.shareId)
+    const other = linkTo('flowchart LR\n  okapi[Okapi]:::api --> b[Two]:::api', 'Teams')
+    await page.goto(other)
+    await page.reload()
+    await drawn(page)
+    const inFirst = await pressEdit(page)
+    expect((await openSlate(page, inFirst)).orgId).toBe(first)
+    const multi = await page.evaluate(() => window.Meteor.settings?.public?.teams?.multi === true)
+    if (multi) {
+      const second = await call('organizations.create', { name: 'Draw team two' }).catch(() => null)
+      if (second && second !== first) {
+        await team(second)
+        await page.goto(other)
+        await page.reload()
+        await drawn(page)
+        const inSecond = await pressEdit(page)
+        expect(inSecond).not.toBe(inFirst)
+        expect((await openSlate(page, inSecond)).orgId).toBe(second)
+      }
+    }
+    expect((await who(page)).id).toBe(id)
+  } finally {
+    await remove(page)
+    await context.close()
+  }
+})
+
+for (const dark of [false, true]) {
+  test(`8. on a phone, ${dark ? 'dark' : 'light'}: the mark, the buttons and the name fit, and everything reads`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+    const page = await context.newPage()
+    try {
+      if (dark) await page.addInitScript(() => localStorage.setItem('mui-mode', 'dark'))
+      await page.goto(LINK)
+      await drawn(page)
+      await shot(page, `phone-${dark ? 'dark' : 'light'}`)
+      const header = await page.locator('header').boundingBox()
+      expect(header.height).toBeLessThan(130)
+      const brand = await page.getByRole('link', { name: 'Slatebox home' }).boundingBox()
+      const name = await page.getByRole('heading', { name: 'Checkout architecture' }).boundingBox()
+      const buttons = [await page.getByRole('button', { name: 'Share', exact: true }).boundingBox(), await page.getByRole('button', { name: 'Edit', exact: true }).boundingBox()]
+      expect(name.y, 'the name is under the mark').toBeGreaterThanOrEqual(brand.y + brand.height - 8)
+      for (const button of buttons) {
+        expect(Math.abs((button.y + button.height / 2) - (brand.y + brand.height / 2)), 'the mark and the buttons share a line').toBeLessThan(3)
+        expect(button.x + button.width).toBeLessThanOrEqual(390)
+        expect(button.x).toBeGreaterThan(brand.x + brand.width)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+      // the canvas is the app's, and every line shows on it (WCAG 1.4.11)
+      const canvas = await page.locator('#draw-link-canvas').evaluate((el) => getComputedStyle(el).backgroundColor)
+      expect(canvas).toBe(dark ? 'rgb(20, 32, 27)' : 'rgb(255, 255, 255)')
+      const lines = await page.locator('#draw-link-canvas [data-connection-id]').evaluateAll((all) => [...new Set(all.map((el) => getComputedStyle(el).stroke))])
+      const light = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+      expect(lines.length).toBeGreaterThan(0)
+      for (const line of lines) expect((Math.max(light(line), light(canvas)) + 0.05) / (Math.min(light(line), light(canvas)) + 0.05), `${line} on ${canvas}`).toBeGreaterThan(3)
+      // the words of the header against what is behind them (WCAG AA)
+      const contrast = await page.locator('header').evaluate((el) => {
+        const rgb = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number)
+        const light = (c) => { const [r, g, b] = rgb(c).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+        const behind = light(getComputedStyle(el).backgroundColor)
+        return [...el.querySelectorAll('h1, p, span')].filter((one) => one.textContent.trim() && !one.closest('button')).map((one) => { const at = light(getComputedStyle(one).color); return (Math.max(at, behind) + 0.05) / (Math.min(at, behind) + 0.05) })
+      })
+      expect(contrast.length).toBeGreaterThanOrEqual(3)
+      expect(Math.min(...contrast)).toBeGreaterThan(4.5)
+    } finally { await context.close() }
+  })
+}

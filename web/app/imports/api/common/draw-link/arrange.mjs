@@ -17,11 +17,21 @@ import { intersects } from '../architecture/geometry.mjs'
 /** A frame's title, in px: larger than an import's, so a group's name reads beside its 20 px boxes. */
 export const FRAME_TITLE = 18
 const MOST_NOTES = 40
-const MOST_LINES = 70
+const MOST_LINES = 40
 const FRAME_PAD = 24
 const FRAME_TOP = 46
-// Across the layers, boxes in a left-to-right drawing sit this much closer than the columns of a top-down one.
-const ROW_TIGHTER = 24
+// How much room there is, tried in this order until the lines read apart (crowding): rows of a left-to-right drawing this
+// much closer (or, below 0, further apart) than the columns of a top-down one, layers this much further apart, and every
+// other layer set this far along (a line to a near box and one to a far box behind it leave at the same place otherwise).
+const ROOM = [[24, 0, 0], [-24, 0, 0], [-24, 60, 40], [-24, 0, 40], [0, 0, 0], [-24, 60, 0], [-24, 60, -40], [-24, 0, 70]]
+// (a few px short in all is apart enough: each try routes every line again, on the page's own thread)
+const APART_ENOUGH = 6
+// Only for a drawing this small: a larger one takes the first, which keeps a full one quick.
+const ROOM_MOST = 24
+// Two lines that meet a box on one side read as two from this far apart; a line reads as passing a box, not touching it,
+// from this far off.
+const PORTS_APART = 16
+const CLEAR_OF_BOX = 14
 
 /** Each note's layer: after everything that leads to it, lines that close a loop left out; a start sits beside what it leads to. */
 export function layersOf(keys, edges) {
@@ -66,7 +76,47 @@ function sharesStretch(one, other) {
   })))
 }
 
-export function arrange({ notes, lines, frames, direction }) {
+/** How crowded a drawing's lines are: the px missing where two meet a box too close together, or one runs too close by a box. 0: none. */
+function crowding(lines, boxes) {
+  const ports = new Map()
+  let missing = 0
+  for (const { from, to, path } of lines) {
+    for (const [key, point] of [[from, path[0]], [to, path[path.length - 1]]]) {
+      const box = boxes.get(key)
+      const upright = [box.y, box.y + box.height].some((y) => Math.abs(point[1] - y) < 2)
+      const near = upright ? point[1] < box.y + box.height / 2 : point[0] < box.x + box.width / 2
+      const side = `${upright}${near}`
+      const at = ports.get(key) ?? ports.set(key, {}).get(key)
+      ;(at[side] ??= []).push(point[upright ? 0 : 1])
+    }
+    for (const [key, box] of boxes) {
+      if (key === from || key === to) continue
+      const off = Math.min(...path.slice(1).map((q, i) => Math.hypot(...[0, 1].map((axis) => {
+        const [low, high] = axis ? [box.y, box.y + box.height] : [box.x, box.x + box.width]
+        return Math.max(low - Math.max(path[i][axis], q[axis]), Math.min(path[i][axis], q[axis]) - high, 0)
+      }))))
+      missing += Math.max(0, CLEAR_OF_BOX - off)
+    }
+  }
+  for (const sides of ports.values()) for (const side of Object.values(sides)) {
+    side.sort((a, b) => a - b)
+    for (let i = 1; i < side.length; i += 1) missing += Math.max(0, PORTS_APART - (side[i] - side[i - 1]))
+  }
+  return missing
+}
+
+export function arrange(drawing) {
+  let best = null
+  const placedBy = new Map()
+  for (const [tighter, wider, along] of Math.max(drawing.lines.length, drawing.notes.length) > ROOM_MOST ? ROOM.slice(0, 1) : ROOM) {
+    const placed = arrangeWith(drawing, tighter, wider, along, placedBy)
+    if (placed && (!best || placed.crowded < best.crowded)) best = placed
+    if (!placed || best.crowded < APART_ENOUGH) break
+  }
+  return best?.answer() ?? null
+}
+
+function arrangeWith({ notes, lines, frames, direction }, tighter, wider, along, placedBy) {
   const across = direction === 'LR'
   if (!across && !['TB', 'TD'].includes(direction)) return null
   if (notes.length < 2 || notes.length > MOST_NOTES || lines.length > MOST_LINES) return null
@@ -80,21 +130,25 @@ export function arrange({ notes, lines, frames, direction }) {
   const layer = layersOf(keys, lines)
   const chips = lines.map((line) => (line.style.label ? `${line.style.label}`.length * LABEL.fontSize * LABEL.charWidth + LABEL.padX : 0))
   // Room between two layers for the longest label and both its line's ends.
-  const room = across ? Math.max(0, Math.min(230, Math.max(0, ...chips)) + 56 - C4_LAYOUT.gapY) : 0
+  const room = across ? Math.max(0, Math.min(230, Math.max(0, ...chips)) + 56 - C4_LAYOUT.gapY) + wider : wider
   // Left to right is top to bottom on its side: the sizes are turned, then the places.
   const size = new Map(notes.map((note) => [note.name, across
-    ? { width: Math.max(20, note.height - ROW_TIGHTER), height: note.width + room }
-    : { width: note.width, height: note.height }]))
-  const placed = c4Layout({
+    ? { width: Math.max(20, note.height - tighter), height: note.width + room }
+    : { width: note.width - tighter + ROOM[0][0], height: note.height + room }]))
+  // (the order search is the slow part, and the same for the same sizes)
+  const sizes = `${tighter} ${wider}`
+  const placed = placedBy.get(sizes) ?? c4Layout({
     nodes: keys.map((key) => ({ key, tier: layer.get(key) })),
     edges: lines.map((line) => ({ from: line.from, to: line.to, ...(!across && { label: line.style.label }) })),
     frames: frames.map((frame) => ({ key: frame.name, members: frame.members.filter((member) => known.has(member)), parent: parent.get(frame.name) ?? null })),
   }, size)
+  placedBy.set(sizes, placed)
 
   const boxes = new Map()
   for (const note of notes) {
     const at = placed.get(note.name)
     const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 }
+    middle.x += layer.get(note.name) % 2 ? along : 0
     const [x, y] = across ? [middle.y, middle.x] : [middle.x, middle.y]
     boxes.set(note.name, { x: x - note.width / 2, y: y - note.height / 2, width: note.width, height: note.height })
   }
@@ -133,7 +187,8 @@ export function arrange({ notes, lines, frames, direction }) {
   })
   // Two lines drawn along the same stretch read as one: the one running back is drawn as a curve round a side.
   const sides = new Map()
-  const path = (line) => pathOf(boxes.get(line.from), boxes.get(line.to), line.type, line.obstacles)
+  const paths = new Map()
+  const path = (line) => paths.get(line.id) ?? paths.set(line.id, pathOf(boxes.get(line.from), boxes.get(line.to), line.type, line.obstacles)).get(line.id)
   const back = (line) => layer.get(line.to) <= layer.get(line.from)
   for (const a of drawn) {
     for (const b of drawn) {
@@ -142,17 +197,21 @@ export function arrange({ notes, lines, frames, direction }) {
     }
   }
   const titles = [...bands.values()].map((band) => band.title).filter(Boolean)
-  const labels = placeLabels(drawn, new Map([...boxes, ...titles.map((band, k) => [`\u0000title${k}`, band])]))
-  return {
-    nodes: new Map([...boxes].map(([key, { x, y }]) => [key, { x, y }])),
-    groups,
-    width: Math.max(...all.map((box) => box.x + box.width)),
-    height: Math.max(...all.map((box) => box.y + box.height)),
-    labelAt: new Map(),
-    sides,
-    lineStyles: new Map(drawn.map((line) => [line.id, {
-      lineType: line.type,
-      ...(line.label && { labelFontSize: ARCH_LABEL_SIZE, labelPosition: Math.round(Math.min(0.95, Math.max(0.05, labels.get(line.id)?.at ?? 0.5)) * 100) / 100 }),
-    }])),
+  const answer = () => {
+    const labels = placeLabels(drawn, new Map([...boxes, ...titles.map((band, k) => [`\u0000title${k}`, band])]))
+    return {
+      nodes: new Map([...boxes].map(([key, { x, y }]) => [key, { x, y }])),
+      groups,
+      width: Math.max(...all.map((box) => box.x + box.width)),
+      height: Math.max(...all.map((box) => box.y + box.height)),
+      labelAt: new Map(),
+      sides,
+      lineStyles: new Map(drawn.map((line) => [line.id, {
+        lineType: line.type,
+        ...(line.label && { labelFontSize: ARCH_LABEL_SIZE, labelPosition: Math.round(Math.min(0.95, Math.max(0.05, labels.get(line.id)?.at ?? 0.5)) * 100) / 100 }),
+      }])),
+    }
   }
+  // (its labels are placed only if it is the one drawn)
+  return { answer, crowded: crowding(drawn.map((line) => ({ ...line, path: path(line) })).filter((line) => !sides.has(line.id)), boxes) }
 }

@@ -284,6 +284,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     'teammate-shown',
     // a library item's page opened and a copy made, by screen and kind (growth tick 56, library-phone.test.mjs)
     'library-open', 'library-copy',
+    // a diagram link opened, then edited or shared: the press, never the diagram (library-phone.test.mjs)
+    'draw-open', 'draw-edit', 'draw-share',
     // a slate a second person joined live, once per slate (growth tick 69, together-signal.test.mjs)
     'together',
     // the guest save card's context and outcome (save-v2, 2026-12-10, growth-prompts.test.mjs), and how a way to save

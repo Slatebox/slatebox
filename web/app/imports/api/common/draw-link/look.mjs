@@ -136,6 +136,8 @@ export function dressModel(source) {
   return { model, parts }
 }
 
+const SMALL_PRINT = { backgroundColor: 'transparent', borderColor: 'transparent', foregroundColor: '#5b5b5b', borderWidth: 0 }
+
 const iconId = (id) => `${id.slice(0, 59)}-icon`
 
 /**
@@ -168,5 +170,7 @@ export function iconsOf(parts, nodes, idOf) {
     moved.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { groupId: id, textOffset: { x: 0, y: wordsOffset(height) + under } } })
   }
   const legend = packs.size ? creditLegend({ nodes, add: [...packs] }) : null
-  return [...moved, ...icons, ...(legend ? creditOperations(legend) : [])]
+  // the credit whole, as its license asks, but as small print on the page, not a yellow card beside a drawing of three boxes
+  const credit = (legend ? creditOperations(legend) : []).map((operation) => (operation.style ? { ...operation, style: { ...operation.style, ...SMALL_PRINT } } : operation))
+  return [...moved, ...icons, ...credit]
 }

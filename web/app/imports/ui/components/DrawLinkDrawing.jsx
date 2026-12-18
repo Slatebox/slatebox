@@ -7,8 +7,11 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Box, Typography } from '@mui/material'
 import { Slatebox } from 'slateboxjs'
 import useCanvasTheme from '../common/useCanvasTheme'
+import { CANVAS } from '../common/canvasTheme.mjs'
+import { browserPause } from '../../api/client/boot-slices.mjs'
+import { loadSlateInSlices } from '../../api/client/slate-load-slices.mjs'
 
-export { slateOfDraw } from '../../api/common/draw-link/slate.mjs'
+export { slateOfDrawInTurns } from '../../api/common/draw-link/slate.mjs'
 
 const CONTAINER = 'draw-link-canvas'
 
@@ -18,8 +21,9 @@ export default function DrawLinkDrawing({ slate, onPress, label }) {
   press.current = onPress
   const box = useRef(null)
   const [state, setState] = useState('drawing')
-  // in dark mode the drawing is shown as its slate will be
-  useCanvasTheme(box, () => undefined)
+  // in dark mode the drawing is shown as its slate will be. The engine's own element is the one to mark: it paints the
+  // canvas, so marked one further out the lines turned pale for a dark canvas and stayed on a white one
+  const mode = useCanvasTheme(() => document.getElementById(CONTAINER), () => undefined)
   useEffect(() => {
     let live = true
     let drawn = null
@@ -38,10 +42,15 @@ export default function DrawLinkDrawing({ slate, onPress, label }) {
           showbirdsEye: false, showLocks: false, showMultiSelect: false, showUndoRedo: false, showZoom: false, showAddNodes: false,
           allowCollaboration: false,
           autoResizeNodesBasedOnText: false,
-        }, { onInitCollaboration: async () => null, onCanvasClicked: () => {} }).init()
+          // view-only: a drag anywhere, with a mouse too, pans (the engine's view-only mouse)
+        }, { onInitCollaboration: async () => null, onCanvasClicked: () => {}, isReadOnly: () => true }).init()
         if (!live) { made.destroy?.(); return }
         drawn = made
-        await drawn.loadJSON(JSON.stringify(slate))
+        // a few notes at a time, as the canvas loads a slate: in one task a phone could not answer a tap for 0.4 s
+        const turn = browserPause(window)
+        const pause = turn && (() => turn().then(() => { if (!live) throw new Error('closed') }))
+        await pause?.()
+        await loadSlateInSlices(drawn, slate, { pause, now: () => performance.now() })
         if (!live) return
         // a picture until it is kept: the notes are locked, the view still pans and zooms
         drawn.disable(true)
@@ -55,8 +64,9 @@ export default function DrawLinkDrawing({ slate, onPress, label }) {
         })
         watch.observe(box.current)
       } catch (error) {
+        if (!live) return
         console.error('This diagram did not draw', error)
-        if (live) setState('failed')
+        setState('failed')
       }
     })()
     return () => {
@@ -79,9 +89,10 @@ export default function DrawLinkDrawing({ slate, onPress, label }) {
   return (
     <Box ref={box} data-testid="draw-link-drawing" data-state={state} role="img" aria-label={label}
       onPointerDownCapture={down} onPointerUpCapture={up}
-      sx={{ position: 'absolute', inset: 0, backgroundColor: '#ffffff', overflow: 'hidden' }}>
-      <Box id={CONTAINER} sx={{ width: '100%', height: '100%' }} />
-      {state === 'failed' && <Typography role="alert" sx={{ position: 'absolute', top: 24, left: 24, color: '#243b32' }}>This diagram could not be drawn here. Reload the page to try again.</Typography>}
+      sx={{ position: 'absolute', inset: 0, backgroundColor: CANVAS[mode].background, overflow: 'hidden' }}>
+      {/* hidden until it is whole and framed */}
+      <Box id={CONTAINER} sx={{ width: '100%', height: '100%', visibility: state === 'drawn' ? 'visible' : 'hidden' }} />
+      {state === 'failed' && <Typography role="alert" sx={{ position: 'absolute', top: 24, left: 24, color: CANVAS[mode].ink }}>This diagram could not be drawn here. Reload the page to try again.</Typography>}
     </Box>
   )
 }

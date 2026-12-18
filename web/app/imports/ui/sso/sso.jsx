@@ -107,7 +107,9 @@ export function SsoDone() {
   return <Box component="main" sx={{ p: 3 }}><Typography role="status">Signing you in…</Typography></Box>
 }
 
-const OPEN_PATHS = [/^\/login(\/|$)/, /^\/sso\//]
+// /draw too: it shows only what its own link carries, nothing of this server's, and a sign-in on the way would lose the
+// link's fragment. Edit and Share there open a slate, which asks for the sign-in.
+const OPEN_PATHS = [/^\/login(\/|$)/, /^\/sso\//, /^\/draw\/?$/]
 
 /** Under "SSO only", everything but the sign-in page needs a signed-in, non-guest account. */
 export function SsoGate() {

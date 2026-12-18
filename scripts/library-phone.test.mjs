@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { PHONE_LIBRARY_COPY, libraryItemUrl, libraryMailto, phoneLibraryPlan } from '../web/app/imports/ui/common/phoneView.mjs'
-import { LIBRARY_STEPS, LIBRARY_STEP_LABELS, SIDE_STEPS, STEPS, libraryStepKind } from '../web/app/imports/api/common/growth.mjs'
+import { DRAW_STEPS, DRAW_STEP_LABELS, LIBRARY_STEPS, LIBRARY_STEP_LABELS, SIDE_STEPS, STEPS, libraryStepKind } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -185,4 +185,25 @@ test('the page\'s report: Cloud only, never with Do Not Track or from a crawler,
   assert.match(server, /name: CONSTANTS\.methods\.growth\.library, connectionId: \(\) => true \}, 10, 60000\)/)
   assert.match(server, /name: CONSTANTS\.methods\.growth\.library, clientAddress: \(\) => true \}, 60, 60000\)/)
   assert.match(read('web/app/imports/api/common/constants.js'), /library: 'growth\.library',/)
+})
+
+test('a diagram link\'s steps (/draw): opened, edited, shared; counted the same way, with nothing about the diagram', async () => {
+  assert.deepEqual(DRAW_STEPS, ['draw-open', 'draw-edit', 'draw-share'])
+  for (const step of DRAW_STEPS) {
+    assert.ok(SIDE_STEPS.includes(step) && !STEPS.includes(step) && DRAW_STEP_LABELS[step], step)
+  }
+  const { funnel, stores, count } = setup()
+  assert.equal(await funnel.anonymousStep({ step: 'draw-open', source: 'github', kind: 'checkout-architecture' }), true)
+  assert.equal(count('draw-open', null), 1, 'a kind is never kept')
+  assert.doesNotMatch(JSON.stringify([[...stores.days.rows.values()], [...stores.events.rows.values()]]), /checkout/)
+  assert.equal(await funnel.anonymousStep({ step: 'draw-edit', headers: { dnt: '1' } }), false, 'Do Not Track')
+  assert.equal(await funnel.anonymousStep({ step: 'draw-edit', headers: { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' } }), false, 'a crawler')
+  await stores.people.insertOne({ _id: 'g1', source: 'github', campaign: null, firstDay: '2026-12-05', steps: {} })
+  assert.equal(await funnel.step({ userId: 'g1', step: 'draw-share', kind: 'checkout' }), true)
+  assert.equal(await funnel.step({ userId: 'g1', step: 'draw-share' }), false, 'once')
+  assert.equal(count('draw-share', null), 1)
+  // the page sends the step and the source, and nothing it read from the link
+  const page = read('web/app/imports/ui/common/drawLinkGrowth.js')
+  assert.match(page, /growth\.drawLink, \{ step, source: send\.source, campaign: send\.campaign, probe: send\.probe === true \}\)/)
+  assert.match(read('web/app/server/growth/meteor.js'), /const step = \{ open: 'draw-open', edit: 'draw-edit', share: 'draw-share' \}\[input\.step\]/)
 })
