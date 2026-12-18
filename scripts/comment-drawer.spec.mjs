@@ -66,13 +66,11 @@ test('comments on a shared slate: add, see, mention, resolve and reload, for the
   const errors = []
   // 1. The owner's slate: a note and a comment note, shared by link with the comment role.
   const owner = await fresh(browser, errors, 'owner')
-  let gone = null
-  try {
-    await commentsOnASharedSlate(browser, errors, owner)
-  } finally {
-    // the owner's team and account, before the page closes (and logged, as every disposable account is)
-    gone = await deleteAccountOn(owner)
-  }
+  await commentsOnASharedSlate(browser, errors, owner)
+  // the owner's team and account (logged, as every disposable account is). Not in a finally: on a failure,
+  // deleteDisposableAccounts' afterEach keeps what the pages showed (before-cleanup-<i>) first, then removes the
+  // owner the same way (removeAccount deletes the team it owns), so deleting here would sign the page out first.
+  const gone = await deleteAccountOn(owner)
   expect(errors, 'no page errors').toEqual([])
   // gone, team first: users.delete alone answers false for a team's owner, which once counted as deleted
   expect(gone, JSON.stringify(gone)).toMatchObject({ deleted: true, via: 'organizations.delete' })
