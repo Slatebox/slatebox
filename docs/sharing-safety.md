@@ -70,8 +70,10 @@ After 30 days a slate in the trash is deleted for good (an hourly job). Deleting
 its trash at once.
 
 **Removing a member from a team** deletes the slates they own in that team at once, not through the trash. If
-they are in no other team, it permanently deletes their Slatebox account too. The dialog says whether the
-account is kept or deleted before you confirm. Neither can be undone.
+they are in no other team, it permanently deletes their Slatebox account too, and their trash goes with it. The
+dialog says how many slates go and whether the account is kept or deleted before you confirm. If that changes
+while the dialog is open and more would be deleted, nothing is removed and the dialog asks you again. A removal
+can't be undone.
 
 The trash lists your own deleted slates and those deleted from projects you own. Restoring a teammate's slate
 from your project gives it back to them.

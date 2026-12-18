@@ -18,7 +18,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../api/common/constants'
-import { PREVIEW_WAIT_MS, accountLine, removalPlan, slatesLine } from './remove-member-model.mjs'
+import { CHANGED, PREVIEW_WAIT_MS, accountLine, removalPlan, slatesLine } from './remove-member-model.mjs'
 import { ADMIN, SERVER_ADMIN, claimWords, displayName, roleOf, sortClaims } from './team-roles.mjs'
 
 const useFullScreen = () => useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -68,10 +68,12 @@ export function ChangeEmailDialog({ member, onClose, say }) {
   )
 }
 
-export function RemoveMemberDialog({ member, teamName, onClose, say }) {
+export function RemoveMemberDialog({ member, teamId, teamName, onClose, say }) {
   // what goes with them, once the server has answered or could not be read (removalPlan)
   const [preview, setPreview] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  // the server refused: more would go now than this dialog said, so it reads and asks again
+  const [changed, setChanged] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const cancel = useRef(null)
@@ -80,17 +82,17 @@ export function RemoveMemberDialog({ member, teamName, onClose, say }) {
     let live = true
     // no answer (a lost connection waits without an error) reads as a failure too; a late answer still counts
     const slow = setTimeout(() => { if (live) setPreview(removalPlan(null)) }, PREVIEW_WAIT_MS)
-    Meteor.callAsync('organizations.removalPreview', member._id)
+    Meteor.callAsync('organizations.removalPreview', member._id, teamId)
       .then((answer) => removalPlan(answer), (err) => removalPlan(null, err))
       .then((plan) => { clearTimeout(slow); if (live) setPreview(plan) })
     return () => { live = false; clearTimeout(slow) }
-  }, [member._id, attempt])
+  }, [member._id, teamId, attempt])
+  // the button pressed goes or turns off while it reads again: the focus stays in the dialog, on Cancel
+  useEffect(() => { if (attempt) cancel.current?.focus() }, [attempt])
   const name = displayName(member)
   const team = teamName || 'the team'
   const plan = preview || { state: 'loading' }
   const again = () => {
-    // the button goes while it reads: the focus stays in the dialog
-    cancel.current?.focus()
     setPreview(null)
     setAttempt((n) => n + 1)
   }
@@ -99,12 +101,13 @@ export function RemoveMemberDialog({ member, teamName, onClose, say }) {
     setError('')
     try {
       // one server call: it checks this person may be removed, then removes their slates (and the account, in no other team)
-      await Meteor.callAsync('organizations.removeMember', member._id)
+      // and refuses, with nothing removed, when more would go than is said here
+      await Meteor.callAsync('organizations.removeMember', member._id, { teamId, slateCount: plan.slateCount, account: plan.account })
       say(`${name} was removed from ${team}.`, 'success')
       onClose()
     } catch (err) {
-      setError(err?.reason || err?.message || 'They were not removed. Try again.')
       setBusy(false)
+      if (err?.error === 'removal-changed') { setChanged(true); again() } else setError(err?.reason || err?.message || 'They were not removed. Try again.')
     }
   }
   return (
@@ -115,6 +118,7 @@ export function RemoveMemberDialog({ member, teamName, onClose, say }) {
         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
           {name} ({member.emails?.[0]?.address || 'not invited yet'}) will be removed from {team}.
         </Typography>
+        {changed && plan.state === 'ready' && <Alert severity="warning" sx={{ mt: 1.5 }} data-team-remove-changed="">{CHANGED}</Alert>}
         <Box aria-live="polite" data-team-remove-plan={plan.state}>
           {plan.state === 'loading' && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Checking what is deleted with them…</Typography>}
           {plan.state === 'ready' && (

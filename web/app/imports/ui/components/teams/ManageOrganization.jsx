@@ -477,7 +477,7 @@ export default function ManageOrganization() {
         />
       )}
       {dialog?.kind === 'email' && <ChangeEmailDialog member={dialog.member} onClose={() => setDialog(null)} say={say} />}
-      {dialog?.kind === 'remove' && <RemoveMemberDialog member={dialog.member} teamName={org?.name || ''} onClose={() => setDialog(null)} say={say} />}
+      {dialog?.kind === 'remove' && <RemoveMemberDialog key={org?._id} member={dialog.member} teamId={org?._id} teamName={org?.name || ''} onClose={() => setDialog(null)} say={say} />}
       {dialog?.kind === 'advanced' && (
         <AdvancedPermissionsDialog member={dialog.member} claims={claims.filter((c) => c._id !== SERVER_ADMIN || (claimsOf.get(dialog.member._id) || []).includes(SERVER_ADMIN))}
           claimIds={claimsOf.get(dialog.member._id) || []}
