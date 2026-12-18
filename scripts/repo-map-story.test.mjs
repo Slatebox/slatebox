@@ -80,6 +80,15 @@ test('what a part is goes on its box only where it can be read there, else it is
   assert.ok(cutTo('a long line of words that does not fit', 14, 80).endsWith('…'))
 })
 
+test('on a map of many parts the words that stay are still read without zooming', () => {
+  const said = '// Package x keeps the long ledger of every sale and refund the shop made this year.\npackage x\n'
+  const part = (dir, n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${dir}/f${i}.go`, i ? 'package x\n' : said]))
+  const map = mapOf({ 'go.mod': 'module x.test/shop\n', ...Object.assign({}, ...['a', 'b', 'c'].flatMap((t) => Array.from({ length: 9 }, (_, i) => part(`${t}side/${t}part${i}`, 12)))), ...part('cmd', 5), ...part('tax', 20) })
+  const wide = layoutOf(map, 'wide')
+  assert.ok(map.boxes.length >= 16)
+  for (const b of wide.boxes) if (b.under.said) assert.ok(b.under.font * wide.scale >= 10.4, String(b.under.font * wide.scale))
+})
+
 test('plain libraries are quiet, so the parts that say something stand out', () => {
   assert.equal(colorsOf('library').backgroundColor, '#f8fafc')
   assert.notEqual(colorsOf('library').borderColor, ROLE_LOOKS.library.colors.borderColor)
