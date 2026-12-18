@@ -5,7 +5,7 @@
 // shows the code behind a box or a line. Every name on them was written by a stranger: each goes through esc(), the
 // policy allows this one script by its hash and no other address, and every link out is built here, to github.com. Pure.
 import { createHash } from 'node:crypto'
-import { ROLE_LOOKS } from '../../imports/api/common/architecture/roles.mjs'
+import { ROLE_WORDS } from '../../imports/api/common/repo-map/part-role.mjs'
 import { esc, mapSvg, plain, themeCss } from '../../imports/api/common/repo-map/svg.mjs'
 import { mapPath, sourceUrl } from '../../imports/api/common/repo-map/address.mjs'
 import { boxUrl } from '../../imports/api/common/repo-map/slate.mjs'
@@ -61,17 +61,20 @@ const bar = (right = '', ask = '') => `<header class="bar"><a class="brand" href
 const foot = '<footer class="foot"><span>Slatebox is a free, open source team canvas.</span><a href="https://github.com/slatebox/slatebox" rel="noopener">Source on GitHub</a><a href="/map">Map a repo</a></footer>'
 
 const VERB = { uses: 'uses', connects: 'connects to', keeps: 'keeps its data in', calls: 'calls' }
-const LEGEND = { uses: 'Uses its code', connects: 'Connects to it', keeps: 'Keeps data in it', calls: 'Calls it' }
+const LEGEND = { way: 'Main path', uses: 'Uses its code', connects: 'Connects to it', keeps: 'Keeps data in it', calls: 'Calls it' }
 
-const evidence = (map, at) => (at || []).slice(0, 6).map((a) => ({ u: sourceUrl(map.repo, map.sha, a.file, a.line > 1 ? a.line : null), t: plain(a.line > 1 ? `${a.file}:${a.line}` : a.file) }))
+const evidence = (map, at) => (at || []).slice(0, 6).map((a) => ({ u: sourceUrl(map.repo, map.sha, a.file, a.line > 1 ? a.line : null), t: plain(a.line > 1 ? `${a.file}:${a.line}` : a.file), ...(a.why && { w: a.why }) }))
 
+const labelOf = (b) => (b.kind === 'more' ? 'Also here' : b.label || ROLE_WORDS[b.role] || ROLE_WORDS.library)
 /** What the card shows for each box and line: plain words and links, put on the page as text by its script. */
 export function factsOf(map, layout) {
   const names = new Map(map.boxes.map((b) => [b.id, b.name]))
   const boxes = {}
   for (const b of map.boxes) {
-    const facts = [b.language, b.files ? count(b.files, 'code file') : null].filter(Boolean).join(' · ')
-    boxes[b.id] = { t: plain(b.name), k: b.kind === 'more' ? 'Also here' : (ROLE_LOOKS[b.role] || ROLE_LOOKS.library).label, n: facts, a: plain(b.about?.text || b.words || ''), u: boxUrl(map, b), d: plain(b.dir || ''), e: evidence(map, b.at) }
+    const facts = [b.language, b.files ? count(b.files, 'code file') : null, b.users ? `used by ${count(b.users, 'part')} here` : null].filter(Boolean).join(' · ')
+    const step = (map.way || []).indexOf(b.id) + 1
+    const why = [step ? `Step ${step} of the main path.` : '', b.kind === 'part' && b.by && b.role !== 'library' ? `Shown as ${labelOf(b)}: ${b.by.words}.` : ''].filter(Boolean).join(' ')
+    boxes[b.id] = { t: plain(b.name), k: labelOf(b), n: facts, r: plain(why), a: plain(b.about?.text || b.words || (b.kind === 'more' ? b.names.join(', ') : '')), u: boxUrl(map, b), d: plain(b.dir || ''), e: evidence(map, b.at) }
   }
   const lines = layout.lines.map((l) => ({ t: plain(`${names.get(l.from)} ${VERB[l.kind]} ${names.get(l.to)}${l.both ? ', and the other way' : ''}`), k: 'Connection', n: l.kind === 'uses' ? count(l.weight, 'place') + ' in the code' : '', e: evidence(map, [...(l.at || []), ...(l.back?.at || (Array.isArray(l.back) ? l.back : []))]) }))
   return { boxes, lines }
@@ -81,12 +84,12 @@ export const inlineJson = (value) => JSON.stringify(value).replace(/[<>&\u2028\u
 
 function stage({ map, layouts }) {
   const look = { theme: 'auto', draw: true, pickable: true }
-  const kinds = [...new Set(layouts.wide.lines.map((l) => l.kind))]
+  const kinds = [...new Set(layouts.wide.lines.map((l) => (l.way ? 'way' : l.kind)))].sort((a, b) => (b === 'way') - (a === 'way'))
   const zoom = '<div class="zoom" role="group" aria-label="Zoom"><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">&minus;</button><button type="button" data-zoom="fit" aria-label="Fit the whole map">Fit</button></div>'
   const legend = kinds.length ? `<ul class="legend" aria-label="What the lines mean">${kinds.map((k) => `<li><i class="k-${k}"></i>${LEGEND[k]}</li>`).join('')}</ul>` : ''
   return `<section class="stage" id="stage" aria-label="The map. Press a box or a line to see the code behind it.">`
     + `<div class="view wide" data-facts="wide">${mapSvg(map, layouts.wide, look)}</div><div class="view tall" data-facts="tall">${mapSvg(map, layouts.tall, look)}</div>`
-    + `${zoom}${legend}<aside class="card" id="card" hidden aria-live="polite"><div class="card-top"><p class="kind"></p><button type="button" class="x" data-close aria-label="Close">${X}</button></div><h2></h2><p class="facts"></p><p class="words"></p><p class="seen">Seen in</p><ul class="proof"></ul><a class="open" target="_blank" rel="noopener nofollow">Open on GitHub</a></aside>`
+    + `${zoom}${legend}<aside class="card" id="card" hidden aria-live="polite"><div class="card-top"><p class="kind"></p><button type="button" class="x" data-close aria-label="Close">${X}</button></div><h2></h2><p class="facts"></p><p class="words"></p><p class="why"></p><p class="seen">Seen in</p><ul class="proof"></ul><a class="open" target="_blank" rel="noopener nofollow">Open on GitHub</a></aside>`
     + `<script type="application/json" id="facts">${inlineJson({ wide: factsOf(map, layouts.wide), tall: { lines: factsOf(map, layouts.tall).lines } })}</script></section>`
 }
 
@@ -124,7 +127,7 @@ export function mapPage(value, { origin, contact = CONTACT } = {}) {
   const image = { url: `${origin}${path}/og.png?v=${short(map.sha)}`, alt: `Architecture map of ${map.repo}` }
   const note = thin(map)
   const chips = [...map.languages.slice(0, 3).map((l) => `<li>${esc(l.name)}</li>`), `<li>${count(map.files.read, 'file')} read</li>`, `<li><a href="https://github.com/${esc(map.repo)}/commit/${esc(map.sha)}" rel="noopener nofollow">${esc(map.branch)} @ ${esc(short(map.sha))}</a></li>`].join('')
-  const list = map.boxes.map((b) => `<li><a href="${esc(boxUrl(map, b))}" rel="noopener nofollow">${esc(b.name)}</a> <span>${esc(b.kind === 'more' ? 'Also here' : (ROLE_LOOKS[b.role] || ROLE_LOOKS.library).label)}${b.about?.text ? `: ${esc(b.about.text)}` : ''}</span></li>`).join('')
+  const list = map.boxes.map((b) => `<li><a href="${esc(boxUrl(map, b))}" rel="noopener nofollow">${esc(b.name)}</a> <span>${esc(labelOf(b))}${b.about?.text ? `: ${esc(b.about.text)}` : ''}</span></li>`).join('')
   const copyBox = (id, label, text) => `<div class="code"><code id="${id}">${esc(text)}</code><button type="button" data-copy="${id}">${label}</button></div>`
   const body = bar(`<a class="primary" href="${esc(path)}/copy" rel="nofollow">Edit a copy</a>`, form())
     + `<main><div class="intro"><div><h1><a href="https://github.com/${esc(owner)}" rel="noopener nofollow">${esc(owner)}</a><span>/</span><wbr><a href="https://github.com/${esc(map.repo)}" rel="noopener nofollow">${esc(name)}</a></h1><p class="about">${esc(map.about?.text || 'How this repository is put together.')}</p></div><ul class="chips">${chips}</ul></div>`
@@ -134,7 +137,7 @@ export function mapPage(value, { origin, contact = CONTACT } = {}) {
     + `<div class="panel"><h2>Put it in the README</h2><p>A badge that opens this map. <img src="${esc(path)}/badge.svg" width="196" height="20" alt="Architecture map · Slatebox" loading="lazy"></p>${copyBox('md', 'Copy Markdown', badgeMarkdown(origin, map.repo))}</div>`
     + `<div class="panel"><h2>Embed it</h2><p>A live map in your docs or wiki. It follows the default branch.</p>${copyBox('frame', 'Copy code', embedCode(origin, map.repo))}</div>`
     + `<div class="panel"><h2>Make it yours</h2><p>Open a copy as a slate: move things, add notes, draw on it and share it with your team. No account needed.</p><a class="primary" href="${esc(path)}/copy" rel="nofollow">Edit a copy</a></div></section>`
-    + `<section class="plain"><h2>About this map</h2><p>${esc(`${summaryOf(map)} Drawn by rules from ${count(map.files.read, 'file')} of public source, with no guessing by a model. ${left(map)}`)}</p><p>It is generated from public source. It is not made or endorsed by the owners of ${esc(map.repo)}. ${removal(contact)}</p><details><summary>Everything on it, as a list</summary><ul class="list">${list}</ul></details></section></main>${foot}`
+    + `<section class="plain"><h2>About this map</h2><p>${esc(`${summaryOf(map)} Drawn by rules from ${count(map.files.read, 'file')} of public source, with no guessing by a model. What a part is said to be is quoted from the repository. ${map.way?.length ? 'The numbered main path follows the strongest uses in the code from where the program starts. ' : ''}${left(map)}`)}</p><p>It is generated from public source. It is not made or endorsed by the owners of ${esc(map.repo)}. ${removal(contact)}</p><details><summary>Everything on it, as a list</summary><ul class="list">${list}</ul></details></section></main>${foot}`
   return doc(head({ title: `${map.repo} architecture map`, description, origin, path, image, index: !note }), body)
 }
 export const isWhole = (value) => Boolean(value.layouts && value.map.boxes.length && !thin(value.map))

@@ -10,7 +10,7 @@ import CONSTANTS from '../../api/common/constants'
 import { automatedBrowser, growthOn, privacySignal } from '../../api/common/growth.mjs'
 import {
   STARTER_AUTO_KEY, STARTER_COPY, agentStarters, autoKind, autoStarter, slateTexts, starterOrigin, starterPlace, starterSeenKey,
-  startersDue,
+  firstLook, startersDue,
 } from '../../api/common/agent-starters.mjs'
 import { agentStarterRun, conversationIntroSlot, conversationOpen, exampleDecision } from '../jotai/atoms'
 
@@ -134,6 +134,17 @@ export default function AgentStarters({ shareId = null, slate = null, available 
     return () => { window.removeEventListener('resize', again); if (timer) clearInterval(timer) }
   }, [Boolean(origin), away === shareId])
 
+  // a map's copy fills the window: the card waits for the person's first press, scroll or key on it
+  const [touched, setTouched] = useState(null)
+  const waits = useMemo(() => loaded && firstLook(slate), [loaded, shareId])
+  useEffect(() => {
+    if (!waits || touched === shareId) return undefined
+    const acts = ['pointerdown', 'wheel', 'keydown']
+    const done = () => setTouched(shareId)
+    for (const act of acts) window.addEventListener(act, done, { capture: true, passive: true })
+    return () => { for (const act of acts) window.removeEventListener(act, done, { capture: true }) }
+  }, [waits, touched, shareId])
+
   const phone = matches('(max-width: 600px)')
   const live = listening()
   const place = starterPlace({ conversationOpen: open, minimised })
@@ -145,6 +156,7 @@ export default function AgentStarters({ shareId = null, slate = null, available 
     live,
     seen: Boolean(read(starterSeenKey(shareId))),
     talked: Boolean(user?.id) && talked(user.id, shareId),
+    held: waits && touched !== shareId && place === 'chip',
     origin,
   })
   // Shown once per slate: marked as they show, so a reload does not show them again.

@@ -154,10 +154,10 @@ export function lineOf(text, needle, from = 0) {
 // ─── A folder's own words ────────────────────────────────────────────────────────────────────────
 const MARKUP = /<[^>]{0,300}>|!\[[^\]]{0,200}\]\([^)]{0,400}\)|\[!\[[^\n]{0,600}/g
 /** Words as a person reads them: no markup, one line, the first sentence, at most `max` characters, cut at a word. */
-export function firstWords(text, max = 110) {
+export function firstWords(text, max = 170) {
   const plain = String(text || '').slice(0, 2000).replace(MARKUP, ' ').replace(/\[([^\]]{0,200})\]\([^)]{0,400}\)/g, '$1').replace(/\[([^\]]{0,200})\](?:\[[^\]]{0,80}\])?/g, '$1')
     .replace(/[`*_]{1,3}(?=\S)|(?<=\S)[`*]{1,3}/g, '').replace(/&(?:nbsp|amp);/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const one = plain.match(/^.{12,}?[.!?](?=\s+[A-Z]|$)/)?.[0] || plain
+  const one = plain.match(/^.{12,}?(?<!\b(?:e\.g|i\.e|etc|vs|Inc|approx|[A-Z]))[.!?](?=\s+[A-Z]|$)/)?.[0] || plain
   const tidy = one.replace(/[\s:;,-]+$/, '')
   if (tidy.length <= max) return tidy.replace(/\.$/, '')
   const cut = tidy.slice(0, max - 1)
@@ -180,7 +180,8 @@ export function readmeWords(text) {
     for (; j < lines.length && lines[j].trim() && !/^\s*(?:#|>|[-*+]\s|[=~^-]{3,}\s*$|```)/.test(lines[j]) && para.length < 600; j++) para += ` ${lines[j]}`
     // a title underlined on the next line (reStructuredText, setext) is a title
     if (j < lines.length && j === i + 1 && /^\s*[=~^-]{3,}\s*$/.test(lines[j])) continue
-    const words = firstWords(para)
+    // (a sentence that a list goes on with stops before it: "a Go backend that includes")
+    const words = firstWords(para).replace(/[\s,]+(?:(?:that|which|and)\s+)?(?:includes?|including|with|such as|provides?|offers?|features)$/i, '')
     // a row of links is a menu: words joined by dots, bars or nothing but names
     const menu = (words.match(/[·|•»→]/g) || []).length >= 2
     if (!menu && words.length >= 18 && !/\s--\w/.test(words) && /\b[a-z]{2,}\s+[a-z]{2,}/.test(words) && !NOTICE.test(words)) return { text: words.replace(/^./, (c) => c.toUpperCase()), line: i + 1 }
@@ -188,7 +189,7 @@ export function readmeWords(text) {
   }
   return null
 }
-const NOTICE = /^(?:we(?:'re| are) (?:excited|happy|proud|pleased|thrilled)\b|\/\/|https?:|note\b|important\b|warning\b|tip\b|please\b|see\b|click\b|run\b|to (?:run|install|build|get|use)\b|if you\b|for (?:more|the|full|docs)\b|read\b|check\b|join\b|visit\b|table of contents|documentation\b|licen[sc]e|copyright|this (?:document|readme|file|page|guide)\b|in this (?:document|readme)|we(?:'re| are) hiring|english\b)|\b(?:deprecated|has been moved|no longer maintained)\b/i
+const NOTICE = /^(?:we(?:'re| are) (?:excited|happy|proud|pleased|thrilled)\b|\/\/|https?:|note\b|important\b|warning\b|notice\b|tip\b|please\b|see\b|click\b|run\b|to (?:run|install|build|get|use)\b|if you\b|for (?:more|the|full|docs)\b|read\b|check\b|join\b|visit\b|table of contents|documentation\b|licen[sc]e|copyright|this (?:document|readme|file|page|guide)\b|in this (?:document|readme)|we(?:'re| are) hiring|english\b)|\b(?:20\d\d\b|Q[1-4]\b|the proposal\b|track issues|(?:install|import) the package|^view changelog|^with (?:npm|pnpm|yarn)\b|pull requests?\b|occurred\b|deprecated|has (?:been )?moved|no longer maintained|automatically published|staged repository|read-only mirror)\b/i
 
 /** What a file says of itself at its top (a Go package comment, a Rust //! line, a Python docstring): { text, line } or null. */
 export function docWords(path, text) {
@@ -222,8 +223,24 @@ export function docWords(path, text) {
       if (!body || /copyright|licen[sc]e|^@|eslint|module dependencies|@(?:private|api)\b/i.test(body)) continue
       words = body.split(/\n\s*\n|\n\s*@/)[0].replace(/\{@\w+\s+([^}]{0,80})\}/g, '$1')
       at = c.index + c[0].indexOf(body.split('\n')[0].slice(0, 40))
+      // above a function, past the imports, it is the function it speaks of; a class is what its file is
+      if (family === 'js' && (/\S/.test(head.slice(0, c.index).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*(?:\/\/|['"]use |#!)[^\n]*$/gm, '')) || !/^\s*\n\s*\n|^\s*\n\s*(?:import|export \*|'use|"use)/.test(head.slice(c.index + c[0].length)))) words = null
       break
     }
+  } else if (family === 'ruby' && (m = head.match(/^((?:[ \t]*#[^\n]*\n|[ \t]*\n|[ \t]*(?:require\b|autoload\b|module\b)[^\n]*\n)*)[ \t]*(?:module|class)\s+[A-Z]/))) {
+    // the comment right above the first thing it declares ("# = Active Record" is a title)
+    const body = m[1].split('\n').map((l) => l.trim())
+    const last = body.findLastIndex((l) => /^#/.test(l))
+    let from = last
+    while (from > 0 && /^#/.test(body[from - 1])) from--
+    const said = last < 0 ? '' : body.slice(from, last + 1).map((l) => l.replace(/^#+ ?/, '')).filter((l) => !/^(?:=|--|\+\+|:)|frozen_string_literal|rubocop|coding:|:nodoc:/.test(l.trim())).join('\n').trim()
+    words = said.split(/\n\s*\n/)[0] || null
+    at = words ? head.indexOf(words.split('\n')[0]) : 0
+  } else if (/(?:^|\/)package-info\.java$/.test(path)) {
+    const from = head.slice(0, Math.max(0, head.search(/^package\s/m))).lastIndexOf('/**')
+    const body = from < 0 ? '' : head.slice(from + 3, head.indexOf('*/', from))
+    words = body.split('\n').map((l) => l.replace(/^\s*\*? ?/, '')).join('\n').trim().split(/\n\s*\n|\n\s*@|<p>/)[0].replace(/\{@\w+\s+([^}]{0,80})\}/g, '$1') || null
+    at = words ? head.indexOf(words.split('\n')[0]) : 0
   } else if (family === 'elixir' && (m = head.match(/@moduledoc\s+"""\s*\n([\s\S]*?)"""/))) {
     words = m[1].trim().split(/\n\s*\n/)[0]
     at = head.indexOf(words.split('\n')[0])

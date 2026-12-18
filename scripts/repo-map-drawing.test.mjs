@@ -96,7 +96,7 @@ test('the same files make the same map, whatever order they come in', () => {
 test('how many files are read has a ceiling, and the choice leaves tests and copies out', () => {
   const paths = Array.from({ length: 60000 }, (_, i) => `src/m${i % 300}/f${i}.ts`).concat('node_modules/a/index.js', 'vendor/x/y.go', 'README.md', 'package.json')
   const { read } = choose(paths)
-  assert.ok(read.length <= 7000, String(read.length))
+  assert.ok(read.length <= 6000, String(read.length))
   assert.ok(read.includes('README.md') && read.includes('package.json') && !read.some((p) => /node_modules|vendor\//.test(p)))
 })
 
@@ -144,8 +144,11 @@ test('a copy is the map as notes and lines the engine takes, in the same places,
     assert.equal(operations.filter((o) => o.kind === 'connect_nodes').length, layout.lines.length)
     const notes = new Map(slate.nodes.map((n) => [n.options.id, n.options]))
     for (const p of layout.boxes) {
-      const note = [...notes.values()].find((o) => o.xPos === p.x && o.yPos === p.y && o.text === p.lines.join('\n'))
-      assert.ok(note, p.lines.join(' '))
+      const note = [...notes.values()].find((o) => o.xPos === p.x && o.yPos === p.y && o.text === p.title.lines.join('\n'))
+      assert.ok(note, p.title.lines.join(' '))
+      const about = notes.get(`${note.id}-about`)
+      assert.equal(about.text, p.under.lines.join('\n'))
+      assert.equal(about.groupId, note.groupId, 'what it is moves with it')
       assert.ok(note.width === p.width && note.height === p.height)
       assert.match(note.link.data, /^https:\/\/github\.com\/acme\/shop\/(blob|tree)\/a{40}\//)
       assert.ok(note.shapeRef || note.shape !== 'rectangle', 'never a plain rectangle')

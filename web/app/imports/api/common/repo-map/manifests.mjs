@@ -50,8 +50,9 @@ export function readManifest(path, text) {
   const base = path.split('/').pop()
   const out = { kind: null, dir, file: path, name: null, about: null, deps: [], bins: [], refs: [] }
   const about = (said, needle) => {
+    if (/^%[\w.-]+%$/.test(said)) out.about = { text: said, line: lineOf(text, needle ?? said) || 1 }
     const words = firstWords(said)
-    if (words.length >= 8 && !/^(?:todo|description|add your description|my |a new )/i.test(words)) out.about = { text: words.replace(/^./, (c) => c.toUpperCase()), line: lineOf(text, needle ?? said.slice(0, 60)) }
+    if (!out.about && words.length >= 8 && !/^(?:todo|description|add your description|my |a new )/i.test(words)) out.about = { text: words.replace(/^./, (c) => c.toUpperCase()), line: lineOf(text, needle ?? said.slice(0, 60)) }
   }
   const dep = (name, line) => { if (name && name.length < 200 && out.deps.length < 400) out.deps.push({ name, line }) }
 
@@ -218,6 +219,8 @@ export function readManifest(path, text) {
   if (base === 'mix.exs') {
     out.kind = 'mix'
     out.name = text.match(/\bapp:\s*:(\w+)/)?.[1] || null
+    const told = text.match(/\bdescription:\s*"([^"\n]{8,300})"/)?.[1]
+    if (told) about(told)
     text.slice(0, 200000).split('\n').forEach((l, i) => {
       const m = l.slice(0, 400).match(/^\s*\{:(\w+),/)
       if (m && !/only:\s*(?:\[[^\]]*)?:(?:dev|test)/.test(l)) dep(m[1], i + 1)
