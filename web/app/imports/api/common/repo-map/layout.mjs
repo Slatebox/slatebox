@@ -353,6 +353,16 @@ export function layoutOf(map, shape = 'wide') {
   return finish(map, { shape, g, best, put, size, at: settle(put.slots, map.lines, best.cell, g) })
 }
 
+/** Between two boxes that face each other closely the router's way out and way in overlap in a knot: straight across. */
+export function unknot(points) {
+  const a = points[0]
+  const z = points[points.length - 1]
+  for (const [along, over] of [[0, 1], [1, 0]]) {
+    if (points.length > 2 && Math.abs(a[over] - z[over]) < 1 && points.every((p) => Math.abs(p[over] - a[over]) <= 16 && p[along] >= Math.min(a[along], z[along]) - 1 && p[along] <= Math.max(a[along], z[along]) + 1)) return [a, z]
+  }
+  return points
+}
+
 function finish(map, { shape, g, best, put, size, at, lines: only = map.lines }) {
   const { cell } = best
   const boxes = map.boxes.filter((b) => at.has(b.id)).map((b) => {
@@ -367,7 +377,7 @@ function finish(map, { shape, g, best, put, size, at, lines: only = map.lines })
   const titles = put.frames.map((f) => ({ x: f.x + 8, y: f.y + 4, width: widthOf(f.name, 18, true) + 26, height: 30 }))
   const paths = routeAll(drawn, byId, { strips: put.strips, titles, frames: put.frames })
   const lines = drawn.map((l, i) => {
-    const points = paths[i] || straightOf(byId.get(l.from), byId.get(l.to))
+    const points = unknot(paths[i] || straightOf(byId.get(l.from), byId.get(l.to)))
     const z = points.length - 1
     const ends = [meet(role.get(l.from), byId.get(l.from), points[0], points[1]), meet(role.get(l.to), byId.get(l.to), points[z], points[z - 1])]
     return { ...l, points: [ends[0], ...points.slice(1, z), ends[1]] }

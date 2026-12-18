@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { shapeTextBox } from 'slateboxjs/shapes'
 import { planMap } from '../web/app/imports/api/common/repo-map/map.mjs'
-import { LEGIBLE, SHAPES, cardOf, cutTo, layoutOf, widthOf } from '../web/app/imports/api/common/repo-map/layout.mjs'
+import { LEGIBLE, SHAPES, cardOf, cutTo, layoutOf, unknot, widthOf } from '../web/app/imports/api/common/repo-map/layout.mjs'
 import { colorsOf, engineRoomOf, mapShape } from '../web/app/imports/api/common/repo-map/shapes.mjs'
 import { slateOperations } from '../web/app/imports/api/common/repo-map/slate.mjs'
 import { mainPath, startLine } from '../web/app/imports/api/common/repo-map/story.mjs'
@@ -87,6 +87,13 @@ test('on a map of many parts the words that stay are still read without zooming'
   const wide = layoutOf(map, 'wide')
   assert.ok(map.boxes.length >= 16)
   for (const b of wide.boxes) if (b.under.said) assert.ok(b.under.font * wide.scale >= 10.4, String(b.under.font * wide.scale))
+})
+
+test('two boxes side by side on a phone are joined straight across', () => {
+  assert.deepEqual(unknot([[218, 156], [235, 156], [235, 166], [231, 166], [231, 156], [248, 156]]), [[218, 156], [248, 156]])
+  const round = [[248, 270], [231, 270], [231, 478], [248, 478]]
+  assert.deepEqual(unknot(round), round)
+  for (const l of layoutOf(mapOf(SHOP), 'tall').lines) assert.ok(l.points.length < 5 || Math.abs(l.points[0][1] - l.points.at(-1)[1]) >= 1 || Math.abs(l.points[0][0] - l.points.at(-1)[0]) > 40, JSON.stringify(l.points))
 })
 
 test('plain libraries are quiet, so the parts that say something stand out', () => {
