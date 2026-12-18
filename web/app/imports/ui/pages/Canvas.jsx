@@ -327,7 +327,7 @@ export default function Canvas() {
   factsHereRef.current = factsHere
   const [factsVersion, setFactsVersion] = React.useState(0)
   const [nativeBoard,setNativeBoard] = React.useState(null)
-  // the slate is taking too long to open (start-wait.mjs): Try again in place of the loading mark
+  // the slate is taking too long to open (start-wait.mjs), or was refused (then the words why): Try again in place of the loading mark
   const [openStalled, setOpenStalled] = React.useState(false)
   // A start conversation's plan just built (StartTalkPanel's Build it, no reload): its drawing is asked of Ask Slatebox
   // once, in memory, as a starter is, so the person sees the dashed preview and keeps it or not.
@@ -1519,7 +1519,8 @@ export default function Canvas() {
       prep().catch((error) => {
         // (refused, or it broke before the slate was drawn: the loader would stay forever)
         console.error('could not open the slate', error) // eslint-disable-line no-console
-        if (active) setOpenStalled(true)
+        const refused = error?.error !== 500 && error?.reason
+        if (active) setOpenStalled(refused || 'Could not open this slate. Try again.')
       })
     })
     startWait('account', () => account, { gone: () => !active, onStalled: () => setOpenStalled(true) }).then(() => { if (active) setOpenStalled(false) })
@@ -2368,7 +2369,7 @@ export default function Canvas() {
             {/* While the slate opens (a new one, or one reopened), the same calm moment as /new, over the canvas. */}
             {!boardDrawn && !asEmbed && <SlateLoading fill={false} />}
             {/* and past its limit (start-wait.mjs), over the loading mark: what happened, and Try again */}
-            {!boardDrawn && !asEmbed && openStalled && <StartStalled fill={false} />}
+            {!boardDrawn && !asEmbed && openStalled && <StartStalled fill={false} {...(openStalled !== true && { line: openStalled })} />}
             {/* and a board still being drawn says so, until its lanes and cards land */}
             {boardSettling && !asEmbed && <SlateLoading fill={false} label={BOARD_SETTLING_LINE} />}
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on

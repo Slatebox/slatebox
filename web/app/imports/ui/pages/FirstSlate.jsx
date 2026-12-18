@@ -42,6 +42,7 @@ import SlideshowOutlined from '@mui/icons-material/SlideshowOutlined'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
+import { forgetShellWords, keptShellWords, startWait } from '../../api/client/startWait'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
 import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
 import { WELCOME_EXAMPLE, welcomeLine } from '../../api/common/welcome-start.mjs'
@@ -91,8 +92,8 @@ const cardTitle = { display: 'block', fontWeight: 700, fontSize: { xs: 16, sm: 1
 const rowCardSx = { ...cardSx, width: '100%', flexDirection: 'row', alignItems: 'center', minHeight: { xs: 64, sm: 112 } }
 const cardLine = { display: 'block', color: 'text.secondary', fontSize: { xs: 14, sm: 15 }, lineHeight: 1.45, mt: { xs: .25, sm: space.hair } }
 
-/** The words typed into the served page's field (new-shell.mjs) before the app took over, so none are lost. */
-const shellWords = () => { try { return String(document.querySelector('#sb-new input[name="say"]')?.value || '').slice(0, 1200) } catch { return '' } }
+/** The words typed into the served page's field (new-shell.mjs) before the app took over, so none are lost (nor when Try again started the page over). */
+const shellWords = () => { try { return String(document.querySelector('#sb-new input[name="say"]')?.value || keptShellWords()).slice(0, 1200) } catch { return '' } }
 
 /** This tab already had a launch-day welcome (sessionStorage), so the first run asks as usual. */
 const welcomedHere = () => { try { return sessionStorage.getItem(WELCOMED_KEY) === '1' } catch { return false } }
@@ -172,6 +173,7 @@ export default function FirstSlate() {
     try { setTiles((await Meteor.callAsync(T.list, {})).tiles) } catch { /* The page works without them. */ }
   }, [])
   useEffect(() => { loadTiles() }, [loadTiles])
+  useEffect(forgetShellWords, [])
 
   // Step two: focus moves to its question (the live region says "Step 2 of 2").
   useEffect(() => { if (stepJob && !building) heading.current?.focus() }, [stepJob, building])
@@ -187,14 +189,15 @@ export default function FirstSlate() {
     if (!requests.current.has(key)) requests.current.set(key, Random.id())
     try {
       // The guest is made on the click: a visitor who leaves before choosing leaves nothing behind.
+      // (each wait has a limit, start-wait.mjs: past it the error says so, and Try again names the same guest and request)
       if (!Meteor.userId()) await createAnonymousUser()
       // their own words, talked through: the slate opens with them as its first note and the agent asks before it builds
       const shareId = answer.via === 'talk'
-        ? await Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { ...(answer.job ? { job: answer.job } : { text: answer.text }), requestId: requests.current.get(key) })
-        : await Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
+        ? await startWait('talk', () => Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { ...(answer.job ? { job: answer.job } : { text: answer.text }), requestId: requests.current.get(key) }))
+        : await startWait('first', () => Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
           job: answer.job ?? null, with: answer.with ?? null, text: answer.text ?? null, via: answer.via, requestId: requests.current.get(key),
           ...(answer.welcome && { welcome: answer.welcome }),
-        })
+        }))
       if (answer.welcome) { try { sessionStorage.setItem(WELCOMED_KEY, '1') } catch { /* the route still asks once */ } }
       if (!shareId) throw new Error('Missing share ID')
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' || answer.via === 'fallback' ? 'text' : answer.via }))) } catch { /* Private browsing can block storage; the account remembers. */ }

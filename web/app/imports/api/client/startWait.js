@@ -3,12 +3,13 @@
 // next stall can be explained. No account, no address, no slate.
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
-import { boundedWait, methodWait, SLOW_LINE, STEP_MS } from '../common/start-wait.mjs'
+import { boundedWait, mayAskAgain, methodWait, SLOW_LINE, STEP_MS } from '../common/start-wait.mjs'
 
 const KEPT = 'sb.startStall'
 const METHOD = {
   resume: 'login', create: CONSTANTS.methods.users.createAnonymous, login: 'login',
   share: CONSTANTS.methods.slates.generateShareId, open: CONSTANTS.methods.slates.open,
+  first: CONSTANTS.methods.firstSlate.create, talk: CONSTANTS.methods.firstSlate.open,
 }
 
 // The line goes through the connection that may be the one that is stuck, so it is kept in this tab until it is answered
@@ -31,10 +32,12 @@ Meteor.startup(() => {
 /**
  * A fresh connection. A disconnect that says goodbye ends the server's side of it too, so a session stuck behind one
  * unanswered method is not taken up again; Meteor then sends every unanswered method and subscription again. While the
- * page is still connecting it is left alone: Meteor is already trying.
+ * page is still connecting it is left alone: Meteor is already trying. And a connection that still holds a method not
+ * safe to send twice (one begun on the page before, My slates say) is kept: only Try again is offered then.
  */
 export function freshConnection() {
   const { connected, status } = Meteor.status()
+  if (connected && !mayAskAgain(Meteor.connection?._outstandingMethodBlocks)) return // eslint-disable-line no-underscore-dangle
   if (connected) Meteor.disconnect()
   if (connected || status === 'waiting' || status === 'offline') Meteor.reconnect()
 }
@@ -61,3 +64,15 @@ export function startWait(step, run, { limitMs = STEP_MS, recover = freshConnect
 const made = new Set()
 export const madeHere = (shareId) => { made.add(shareId) }
 export const wasMadeHere = (shareId) => made.has(shareId)
+
+// What was typed into the question the server's page shows on /new before the app has drawn (new-shell.mjs): kept in this
+// tab when Try again starts the page over, read by the start page (FirstSlate.jsx), then forgotten.
+const WORDS = 'sb.startWords'
+export function keepShellWords() {
+  try {
+    const typed = document.querySelector('#sb-new input[name="say"]')?.value
+    if (typed) window.sessionStorage.setItem(WORDS, typed)
+  } catch { /* no storage */ }
+}
+export const keptShellWords = () => { try { return window.sessionStorage.getItem(WORDS) || '' } catch { return '' } }
+export const forgetShellWords = () => { try { window.sessionStorage.removeItem(WORDS) } catch { /* no storage */ } }

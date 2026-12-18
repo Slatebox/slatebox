@@ -71,6 +71,40 @@ for (const method of ['users.createAnonymous', 'login', 'slates.generateShareId'
   })
 }
 
+for (const [method, job] of [['firstSlate.create', true], ['users.createAnonymous', false]]) {
+  test(`the start page: the answer to ${method} is lost: connected afresh by itself, one guest, one slate`, async ({ page }) => {
+    const seen = await hold(page, method)
+    await page.goto(ORIGIN + '/new?probe=1')
+    if (job) await page.locator('[data-start-example]').click()
+    else {
+      await page.getByRole('main').getByRole('textbox').first().fill('columns: to do, doing, done')
+      await page.getByRole('main').getByRole('textbox').first().press('Enter')
+    }
+    await opened(page)
+    expect(seen.lost).toBe(1)
+    expect(seen.sockets).toBe(2)
+    expect(seen.guests.size).toBe(1)
+    const mine = await page.evaluate(() => window.Meteor.callAsync('slates.open', { type: 'mine', limit: 10, skip: 0 }))
+    expect(mine.counts.total, 'asked twice, one slate').toBe(1)
+  })
+}
+
+test('a slate that is refused says why, with Try again, not that it took too long', async ({ page }) => {
+  await page.routeWebSocket(/\/websocket$/, (socket) => {
+    const server = socket.connectToServer()
+    const names = new Map()
+    socket.onMessage((frame) => { for (const message of ddp(frame)) if (message.msg === 'method') names.set(message.id, message.method); server.send(frame) })
+    server.onMessage((frame) => {
+      const refused = ddp(frame).find(message => message.msg === 'result' && names.get(message.id) === 'slates.open')
+      if (refused) socket.send('a' + JSON.stringify([JSON.stringify({ msg: 'result', id: refused.id, error: { error: 'refused', reason: 'Sign in with your company to open this.', errorType: 'Meteor.Error', message: 'x' } }), JSON.stringify({ msg: 'updated', methods: [refused.id] })]))
+      else socket.send(frame)
+    })
+  })
+  await page.goto(ORIGIN + '/new?empty=1&probe=1')
+  await expect(page.getByRole('alert').filter({ hasText: 'Sign in with your company to open this.' })).toBeVisible({ timeout: 20000 })
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+})
+
 test('lost twice: Try again, in plain words; pressed, the page starts over as the same guest', async ({ page }) => {
   const seen = await hold(page, 'users.createAnonymous', 2)
   await page.goto(ORIGIN + '/new?empty=1&probe=1')

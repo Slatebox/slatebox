@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
-import { boundedWait, methodWait, ASLEEP_MS, DATA_MS, SLOW_LINE, STEP_MS } from '../web/app/imports/api/common/start-wait.mjs'
+import { boundedWait, mayAskAgain, methodWait, ASLEEP_MS, DATA_MS, SLOW_LINE, STEP_MS } from '../web/app/imports/api/common/start-wait.mjs'
 import { guestIdOf, guestStart, KEEP_MS, START_KEY } from '../web/app/server/common/guest-start.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
@@ -76,6 +76,7 @@ function open({ lose = [], resuming = false, latency = 100 } = {}) {
     'users.createAnonymous': async ({ startKey }) => { const made = await start(startKey); return { token: 'token:' + made.userId } },
     login: async ({ resume }) => resume.slice(6),
     'slates.generateShareId': async () => 'share' + (sharesAsked += 1),
+    'nativeCanvas.ask': () => new Promise(() => {}),
     'connection.report': async (line) => { reports.push(line.start); return null },
   }
   const losing = () => lose[connection]
@@ -236,6 +237,15 @@ test('a saved login that is never answered: a fresh connection, then the start g
   assert.equal(page.reports[0].step, 'resume')
 })
 
+test('something else the page asked for that is not safe to ask twice: never connected afresh for it, Try again instead', async (t) => {
+  const page = await start(t, { lose: [NAMES.share] })
+  page.Meteor.callAsync('nativeCanvas.ask', 'a drawing').catch(() => {})
+  await pass(2 * STEP_MS + 1000)
+  assert.equal(page.connections, 1)
+  assert.equal(page.sent.filter(name => name === 'nativeCanvas.ask').length, 1, 'asked once')
+  assert.match(page.text(), /Try again/)
+})
+
 test('Try again with a connection starts the page over, and the same guest comes back; with none it connects again', async (t) => {
   const page = await start(t, { lose: [NAMES.create, NAMES.create] })
   await pass(2 * STEP_MS + 500)
@@ -253,7 +263,7 @@ test('Try again with a connection starts the page over, and the same guest comes
   assert.equal(accounts.size, 1)
   await act(async () => root.unmount())
   const view = read('imports/ui/components/StartStalled.jsx')
-  assert.match(view, /if \(Meteor\.status\(\)\.connected\) \{ window\.location\.reload\(\); return \}\n\s+Meteor\.reconnect\(\)/)
+  assert.match(view, /if \(Meteor\.status\(\)\.connected\) \{ keepShellWords\(\); window\.location\.reload\(\); return \}\n\s+Meteor\.reconnect\(\)/)
 })
 
 test('a page\'s code that does not arrive: nothing shown while it may still come, then Try again', async (t) => {
@@ -331,6 +341,29 @@ test('what the queue says of a method: sent, queued behind others, answered, or 
   assert.doesNotMatch(JSON.stringify(methodWait(blocks, 'login')), /secret/)
 })
 
+test('what a fresh connection may ask again: only what is named, or was never sent, or is answered', () => {
+  const block = (method, more) => [{ methods: [{ _message: { method }, sentMessage: true, ...more }] }]
+  assert.equal(mayAskAgain(undefined), true)
+  assert.equal(mayAskAgain([...block('login'), ...block('slates.open'), ...block('users.createAnonymous')]), true)
+  for (const unsafe of ['slates.copy', 'start.tiles.build', 'users.delete', 'something.new']) assert.equal(mayAskAgain([...block('login'), ...block(unsafe)]), false, unsafe)
+  assert.equal(mayAskAgain(block('slates.copy', { sentMessage: false })), true)
+  assert.equal(mayAskAgain(block('slates.copy', { _methodResult: [null] })), true)
+  assert.equal(mayAskAgain(block('slates.open', { noRetry: true })), false, 'Meteor would fail it on a new connection')
+})
+
+test('words typed into the served question survive Try again, in this tab only', async () => {
+  const { forgetShellWords, keepShellWords, keptShellWords } = await import('../web/app/imports/api/client/startWait.js')
+  document.body.innerHTML = '<div id="sb-new"><input name="say" value="plan our launch"></div>'
+  keepShellWords()
+  document.body.innerHTML = ''
+  assert.equal(keptShellWords(), 'plan our launch', 'after the reload')
+  forgetShellWords()
+  assert.equal(keptShellWords(), '')
+  const page = read('imports/ui/pages/FirstSlate.jsx')
+  assert.match(page, /\?\.value \|\| keptShellWords\(\)\)/)
+  assert.match(page, /useEffect\(forgetShellWords, \[\]\)/)
+})
+
 // ---------- the server: one start, one guest ----------
 
 test('the same start key answers the same guest, also when asked twice at once; another key, another guest', async () => {
@@ -352,8 +385,8 @@ test('the same start key answers the same guest, also when asked twice at once; 
   assert.notEqual((await guest('m'.repeat(43))).userId, a.userId)
   assert.notEqual((await guest(null)).userId, a.userId)
 
-  // only a guest, only moments ago, never one handed over to an account
-  for (const change of [{ isAnonymous: false }, { handedOverTo: 'm1' }, { createdAt: new Date(now - KEEP_MS) }]) {
+  // only a guest, only moments ago, never one in a team or handed over to an account
+  for (const change of [{ isAnonymous: false }, { orgId: 'o1' }, { handedOverTo: 'm1' }, { createdAt: new Date(now - KEEP_MS) }]) {
     const before = { ...rows.get(a.userId) }
     rows.set(a.userId, { ...before, ...change })
     const other = await guest(key)
@@ -378,7 +411,12 @@ test('wired: the key is checked and never kept, and every wait on the way to the
   assert.match(canvas, /await startWait\('draw', \(\) => loadSlate\(/)
   assert.match(canvas, /startWait\('account', \(\) => account, /)
   assert.match(canvas, /!wasMadeHere\(id\) && \{ limitMs: DATA_MS, recover: null \}/, 'a slate that may be large is never asked again by itself')
-  assert.match(canvas, /\{!boardDrawn && !asEmbed && openStalled && <StartStalled fill=\{false\} \/>\}/)
+  assert.match(canvas, /\{!boardDrawn && !asEmbed && openStalled && <StartStalled fill=\{false\} \{\.\.\.\(openStalled !== true && \{ line: openStalled \}\)\} \/>\}/)
+  assert.match(canvas, /const refused = error\?\.error !== 500 && error\?\.reason\n\s+if \(active\) setOpenStalled\(refused \|\| 'Could not open this slate\. Try again\.'\)/, 'a refusal says why, not that it took too long')
+  assert.match(made, /fields: \{ isAnonymous: 1, orgId: 1, createdAt: 1, emails: 1, handedOverTo: 1 \}/)
+  const first = read('imports/ui/pages/FirstSlate.jsx')
+  assert.match(first, /await startWait\('talk', \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.firstSlate\.open, /)
+  assert.match(first, /await startWait\('first', \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.firstSlate\.create, /)
   const main = read('client/main.jsx')
   assert.match(main, /useStartWait\(Boolean\(account\.loading\) && !alias && !decided\.current, 'account'\)/)
   assert.match(main, /<Suspense fallback=\{<RouteLoading \/>\}>\s*<Routes>/)
