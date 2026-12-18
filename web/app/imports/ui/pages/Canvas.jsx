@@ -2381,7 +2381,7 @@ export default function Canvas() {
             {!overlayKind && <MadeWithSlatebox surface={madeWithSurface} show={madeWithShown} tone={theme.palette.mode} />}
             {/* Make this slate your own (viewer-copy.mjs): a guest who only views someone else's slate, once engaged. Granted
                 read-only by the server (a workshop's visitor before joining is not: they were invited to take part). */}
-            {!overlayKind && id && <ViewerCopyCard key={id} shareId={id} name={slate.current?.options?.name} loaded={boardLoaded && Boolean(slate.current)}
+            {!overlayKind && id && <ViewerCopyCard key={`viewer-copy-${id}`} shareId={id} name={slate.current?.options?.name} loaded={boardLoaded && Boolean(slate.current)}
               embedded={embeddedView} isPublic={slate.current?.options?.isPublic === true}
               allowCopy={copyAllowed(slate.current?.options)} sharer={sharer?.key === id ? sharer.name : ''}
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
@@ -2400,7 +2400,7 @@ export default function Canvas() {
             {/* Keep what you made here (joiner-keep.mjs): someone with no saved account who took part on someone else's
                 slate (an edit link, live beside its owner), after a change of theirs is saved or a minute live, never on
                 arrival. Keep this slate where the server allows it (the canvas's keep offer). */}
-            {!overlayKind && id && !asEmbed && <JoinerKeepCard key={id} shareId={id} loaded={boardLoaded && Boolean(slate.current)}
+            {!overlayKind && id && !asEmbed && <JoinerKeepCard key={`joiner-keep-${id}`} shareId={id} loaded={boardLoaded && Boolean(slate.current)}
               embedded={embeddedView} keep={keepOffer?.key === id ? keepOffer : null}
               isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               sameTeam={Boolean(viewer.orgId && viewer.orgId === slateOrgId.current)}
