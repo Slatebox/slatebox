@@ -66,8 +66,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1280, 800]]) {
         const inner = el.querySelector('.open').getBoundingClientRect()
         const x = el.querySelector('.x').getBoundingClientRect()
         const kind = el.querySelector('.kind').getBoundingClientRect()
-        const stage = document.querySelector('#stage').getBoundingClientRect()
-        return { left: inner.left - r.left, right: r.right - inner.right, off: Math.abs((x.top + x.bottom) / 2 - (kind.top + kind.bottom) / 2), inside: r.left >= stage.left && r.right <= stage.right && r.bottom <= stage.bottom }
+                return { left: inner.left - r.left, right: r.right - inner.right, off: Math.abs((x.top + x.bottom) / 2 - (kind.top + kind.bottom) / 2), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }
       })
       expect(Math.abs(even.left - even.right)).toBeLessThanOrEqual(1)
       expect(even.off).toBeLessThanOrEqual(1.5)

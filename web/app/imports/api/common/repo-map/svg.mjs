@@ -73,7 +73,6 @@ const plainText = ({ text, x, y, size, weight, fill, anchor, cls }) =>
 export function mapSvg(map, layout, { theme = 'light', text = plainText, draw = false, pickable = false, title = null, inner = false } = {}) {
   const t = theme === 'auto' ? AUTO : THEMES[theme] || THEMES.light
   const boxOf = new Map(map.boxes.map((b) => [b.id, b]))
-  const at = new Map(layout.boxes.map((b) => [b.id, b]))
   const m = MAP_MARGIN
   const id = `m${theme[0]}${layout.shape[0]}`
   const font = 'font-family="Inter, Roboto, Helvetica, Arial, sans-serif"'

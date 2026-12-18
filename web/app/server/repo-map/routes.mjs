@@ -40,8 +40,10 @@ export function createMapRoutes({ maps, on = () => true, origin, contact, pictur
     }
     const shown = new Map()
     await Promise.all(examples.map(async (repo) => {
-      const found = await maps.peek(parseRepo(repo)).catch(() => null)
+      const found = blocked(parseRepo(repo)) ? null : await maps.peek(parseRepo(repo)).catch(() => null)
       if (found?.value.layouts) shown.set(repo, found.value.map.sha)
+      // an example nobody has opened yet is made behind the page, for the next visit
+      else if (!found) maps.get(parseRepo(repo), { address: 'examples' }).catch(() => {})
     }))
     return html(req, res, asked === null ? 200 : 400, indexPage({ origin: origin(), wrong: asked === null ? null : asked.slice(0, 200), examples: examples.filter((r) => !blocked(parseRepo(r))), shown }), { index: asked === null })
   }

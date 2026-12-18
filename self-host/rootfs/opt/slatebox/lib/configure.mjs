@@ -143,6 +143,15 @@ function updateSettings() {
   return { mode, feed: feed || '' }
 }
 
+// Maps of public GitHub repositories (server/repo-map): SLATEBOX_REPO_MAP=on|off, and the repositories with no map,
+// passed on to the app, which reads them itself.
+function repoMapEnv() {
+  const on = setting('SLATEBOX_REPO_MAP')
+  if (on && !['on', 'off'].includes(on)) throw new Plain(`SLATEBOX_REPO_MAP is on or off (received ${shown(on)})`)
+  const blocked = setting('SLATEBOX_REPO_MAP_BLOCKED')
+  return { ...(on && { SLATEBOX_REPO_MAP: on }), ...(blocked && { SLATEBOX_REPO_MAP_BLOCKED: blocked }) }
+}
+
 // The Slatebox library (server/library/cloud-source.mjs): SLATEBOX_LIBRARY_SYNC=on|off, SLATEBOX_LIBRARY_ORIGIN=<a Slatebox
 // server's address> (app.slatebox.com when left out). Passed to the app as they are; off is final for this start.
 function librarySettings() {
@@ -378,6 +387,7 @@ function main() {
     // Read from the environment only, never from the settings (server/metering/vault.mjs).
     SLATEBOX_KEY_ENCRYPTION_KEY: kek.value,
     // the Slatebox library: off fetches nothing (the image's snapshot answers); another origin reads that server's catalog
+    ...repoMapEnv(),
     ...(library.sync && { SLATEBOX_LIBRARY_SYNC: library.sync }),
     ...(library.origin && { SLATEBOX_LIBRARY_ORIGIN: library.origin }),
   }))
