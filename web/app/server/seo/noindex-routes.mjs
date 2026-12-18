@@ -20,7 +20,7 @@
 /** The client router's paths, from client/main.jsx and imports/ui/SBRoutes.jsx (catch-alls left out). */
 export const KNOWN_ROUTES = Object.freeze([
   // client/main.jsx
-  '/workshops', '/present/:slateShareId', '/library/:slug/play', '/start', '/canvas/new', '/new/:creativeKind', '/new',
+  '/workshops', '/present/:slateShareId', '/library/:slug/play', '/start', '/canvas/new', '/new/:creativeKind', '/new', '/draw',
   '/login/:email?', '/oauth/consent', '/device', '/team-move/join', '/sso/done', '/lti/done', '/lti/pick/:launchId',
   '/lti/class/:classId', '/c/*', '/c', '/classes/signed-in', '/schools/sign-in',
   // imports/ui/SBRoutes.jsx
@@ -76,6 +76,8 @@ export const NOINDEX_PREFIXES = Object.freeze([
   '/recipes/install', '/recipes/new', '/profile', '/settings', '/teach', '/courses/new', '/courses/mine', '/library/mine',
   '/admin', '/team', '/trash', '/projects', '/credits', '/link', '/login-link', '/reset-password', '/verify-email',
   '/enroll-account', '/simulate', '/canvas/new',
+  // a diagram carried in its link: the page has no content of its own
+  '/draw',
   // sign-in and consent steps, invite and access-key links (a class code, a project's key), a person's own pages and
   // install callbacks, and /ai/<prompt> (a person's prompt in the address)
   '/oauth', '/device', '/sso', '/lti', '/recover', '/team-move', '/c', '/p', '/classes', '/education/verify',
