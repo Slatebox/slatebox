@@ -19,6 +19,20 @@ function get(doc, path) {
   }
   return value
 }
+// What a query compares at a path: through an array of subdocuments ('teams.orgId'), the list of their values, as MongoDB does.
+function queried(doc, path) {
+  let value = doc
+  const parts = path.split('.')
+  for (const [i, part] of parts.entries()) {
+    if (value === null || value === undefined) return undefined
+    if (Array.isArray(value) && !/^\d+$/.test(part) && part !== 'length') {
+      const found = value.map((item) => (item && typeof item === 'object' ? queried(item, parts.slice(i).join('.')) : undefined)).filter((v) => v !== undefined).flat()
+      return found.length ? found : undefined
+    }
+    value = value[part]
+  }
+  return value
+}
 function set(doc, path, value) {
   const parts = path.split('.')
   let at = doc
@@ -103,7 +117,7 @@ export function matches(doc, query = {}) {
     if (key === '$or') return expected.some((q) => matches(doc, q))
     if (key === '$and') return expected.every((q) => matches(doc, q))
     if (key === '$nor') return !expected.some((q) => matches(doc, q))
-    return matchValue(get(doc, key), expected)
+    return matchValue(queried(doc, key), expected)
   })
 }
 

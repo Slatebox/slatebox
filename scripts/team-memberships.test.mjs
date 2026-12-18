@@ -567,7 +567,7 @@ test('what a team sees of its people follows membership: seats, member lists, re
   assert.match(people, /return \{ orgId, isOrgOwner: member\?\.isOrgOwner === true, isDisabled: /, 'the row holds this team only')
   const remove = read('server/methods/team-member-slates.js')
   assert.match(remove, /teamPerson\(memberId, self\.orgId\)/)
-  assert.match(remove, /keepsAccount = activeMemberships\(removed\)\.some/)
+  assert.match(remove, /keepsAccount = keepsAccountWithout\(removed, orgId\)/)
   assert.ok(remove.indexOf('if (keepsAccount) {') < remove.indexOf('await removePersonalData(memberId)'), 'a member in other teams keeps their account')
   const users = read('server/methods/users.js')
   assert.match(users, /if \(!user \|\| user\.orgId \|\| activeMemberships\(user\)\.length\) return false/, 'users.delete: never while in any team')

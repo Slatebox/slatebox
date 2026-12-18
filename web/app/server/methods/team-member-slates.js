@@ -1,6 +1,7 @@
 /* eslint-disable no-underscore-dangle */
 import { Meteor } from 'meteor/meteor'
 import { check } from 'meteor/check'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates, SlateAccess, SlateSnapshots, Comments, Messages, Permissions } from '../../imports/api/common/models'
@@ -17,30 +18,54 @@ import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
 import { purgeTrashOf } from '../trash/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
-import { activeMemberships, leaveUpdate } from '../teams/memberships.mjs'
+import { keepsAccountWithout, leaveUpdate } from '../teams/memberships.mjs'
 
 // A team member with canRemoveUsers removes another member: the slates that member owns in the
 // team, then the account, in one call. Never the owner, never yourself, and an admin only by an
 // admin (server/team-guard.mjs). The browser has no remove rule for accounts. A member who is in
 // other teams too (server/teams) keeps their account: only this team's membership, roles and their
-// slates in it go.
+// slates in it go. The dialog says which before anyone confirms: organizations.removalPreview answers
+// from the same check, the same slates and the same account rule as the removal below.
+
+// The team the caller may remove this member from; throws the refusal when they may not.
+async function removalTeam(callerId, memberId) {
+  if (!callerId) throw new Meteor.Error('unavailable', 'Choose a member of your team.')
+  const self = await teamPerson(callerId)
+  const caller = self && { ...self, canRemove: await AuthManager.userHasClaim(callerId, [CONSTANTS.claims.canRemoveUsers._id]) }
+  // the member as this team sees them, whichever team is their current one
+  const member = self?.orgId ? await teamPerson(memberId, self.orgId) : null
+  const refusal = removalRefusal(caller, member)
+  if (refusal) throw new Meteor.Error('remove-denied', refusal)
+  return caller.orgId
+}
+
+// the slates that go with a member: the ones they own in this team
+const slatesOf = (memberId, orgId) => ({ userId: memberId, orgId })
+// in the team, a membership it turned off included
+const memberOf = (memberId, orgId) => ({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })
+
 Meteor.methods({
+  // What removing this member takes with them, before it is confirmed: { slateCount, account: 'kept' |
+  // 'deleted' }. Only for someone who may remove them, and never which or how many other teams they are in.
+  'organizations.removalPreview': async function removalPreview(memberId) {
+    check(memberId, String)
+    const orgId = await removalTeam(this.userId, memberId)
+    const person = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+    if (!person) throw new Meteor.Error('remove-denied', 'Choose a member of your team.')
+    return {
+      slateCount: await Slates.find(slatesOf(memberId, orgId)).countAsync(),
+      account: keepsAccountWithout(person, orgId) ? 'kept' : 'deleted',
+    }
+  },
   'organizations.removeMember': async function removeMember(memberId) {
     check(memberId, String)
-    if (!this.userId) throw new Meteor.Error('unavailable', 'Choose a member of your team.')
-    const self = await teamPerson(this.userId)
-    const caller = self && { ...self, canRemove: await AuthManager.userHasClaim(this.userId, [CONSTANTS.claims.canRemoveUsers._id]) }
-    // the member as this team sees them, whichever team is their current one
-    const member = self?.orgId ? await teamPerson(memberId, self.orgId) : null
-    const refusal = removalRefusal(caller, member)
-    if (refusal) throw new Meteor.Error('remove-denied', refusal)
-    const { orgId } = caller
-    const owned = await Slates.find({ userId: memberId, orgId }, { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
+    const orgId = await removalTeam(this.userId, memberId)
+    const owned = await Slates.find(slatesOf(memberId, orgId), { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
     const ids = owned.map(slate => slate._id)
     // The activity log keeps who was removed and each slate that went with them (there is no restore).
     // in the team, a membership it turned off included; in another team too, the account stays
-    const removed = await Meteor.users.findOneAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] }, { fields: { profile: 1, emails: 1, createdAt: 1, orgId: 1, isOrgOwner: 1, teams: 1 } })
-    const keepsAccount = activeMemberships(removed).some((m) => m.orgId !== orgId)
+    const removed = await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { profile: 1, emails: 1, createdAt: 1, orgId: 1, isOrgOwner: 1, teams: 1 } })
+    const keepsAccount = keepsAccountWithout(removed, orgId)
     await audit.record({ action: 'member.removed', orgId, target: { type: 'person', id: memberId, name: personLabel(removed) }, details: { count: ids.length } })
     for (const slate of owned) {
       await audit.record({ action: 'slate.deleted', orgId, target: { type: 'slate', id: slate.shareId || slate._id, name: slate.options?.name || 'Untitled slate' }, slateId: slate.shareId || slate._id, details: { reason: 'member removed' } })
@@ -87,3 +112,5 @@ Meteor.methods({
     return ids.length
   },
 })
+
+DDPRateLimiter.addRule({ type: 'method', name: 'organizations.removalPreview', connectionId: () => true }, 60, 60000)

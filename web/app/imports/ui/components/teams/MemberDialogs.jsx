@@ -1,10 +1,11 @@
 /* eslint-disable no-underscore-dangle */
-// The team page's dialogs for one person: change their email address, remove them (and the slates
-// they own), and Advanced permissions (every stored claim, one switch each). The server calls are
+// The team page's dialogs for one person: change their email address, remove them (the slates they own
+// in the team, and their account when they are in no other: the dialog says which first), and Advanced permissions (every stored claim, one switch each). The server calls are
 // the ones the old table made (users.update, users.get, users.changeRoles), and removal is one
 // organizations.removeMember call that checks who may be removed.
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
@@ -17,6 +18,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../api/common/constants'
+import { PREVIEW_WAIT_MS, accountLine, removalPlan, slatesLine } from './remove-member-model.mjs'
 import { ADMIN, SERVER_ADMIN, claimWords, displayName, roleOf, sortClaims } from './team-roles.mjs'
 
 const useFullScreen = () => useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -67,28 +69,38 @@ export function ChangeEmailDialog({ member, onClose, say }) {
 }
 
 export function RemoveMemberDialog({ member, teamName, onClose, say }) {
-  const [slateCount, setSlateCount] = useState(null)
+  // what goes with them, once the server has answered or could not be read (removalPlan)
+  const [preview, setPreview] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const cancel = useRef(null)
   const fullScreen = useFullScreen()
   useEffect(() => {
     let live = true
-    Meteor.callAsync(CONSTANTS.methods.users.get, { _id: member._id, includeSlateCounts: true })
-      .then((details) => { if (live) setSlateCount(details?.[0]?.slateCount ?? 0) })
-      .catch(() => { if (live) setSlateCount(0) })
-    return () => { live = false }
-  }, [member._id])
+    // no answer (a lost connection waits without an error) reads as a failure too; a late answer still counts
+    const slow = setTimeout(() => { if (live) setPreview(removalPlan(null)) }, PREVIEW_WAIT_MS)
+    Meteor.callAsync('organizations.removalPreview', member._id)
+      .then((answer) => removalPlan(answer), (err) => removalPlan(null, err))
+      .then((plan) => { clearTimeout(slow); if (live) setPreview(plan) })
+    return () => { live = false; clearTimeout(slow) }
+  }, [member._id, attempt])
   const name = displayName(member)
-  let slatesLine = 'Counting their slates…'
-  if (slateCount === 1) slatesLine = 'The 1 slate they own is removed too.'
-  else if (slateCount !== null) slatesLine = `The ${slateCount} slates they own are removed too.`
+  const team = teamName || 'the team'
+  const plan = preview || { state: 'loading' }
+  const again = () => {
+    // the button goes while it reads: the focus stays in the dialog
+    cancel.current?.focus()
+    setPreview(null)
+    setAttempt((n) => n + 1)
+  }
   const remove = async () => {
     setBusy(true)
     setError('')
     try {
-      // one server call: it checks this person may be removed, then removes their slates and the account
+      // one server call: it checks this person may be removed, then removes their slates (and the account, in no other team)
       await Meteor.callAsync('organizations.removeMember', member._id)
-      say(`${name} was removed from ${teamName}.`, 'success')
+      say(`${name} was removed from ${team}.`, 'success')
       onClose()
     } catch (err) {
       setError(err?.reason || err?.message || 'They were not removed. Try again.')
@@ -101,16 +113,27 @@ export function RemoveMemberDialog({ member, teamName, onClose, say }) {
       <DialogTitle id="team-remove-title">Remove {name}?</DialogTitle>
       <DialogContent id="team-remove-body">
         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-          {name} ({member.emails?.[0]?.address || 'not invited yet'}) leaves {teamName}.{' '}
-          {slatesLine}
+          {name} ({member.emails?.[0]?.address || 'not invited yet'}) will be removed from {team}.
         </Typography>
-        <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>
+        <Box aria-live="polite" data-team-remove-plan={plan.state}>
+          {plan.state === 'loading' && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Checking what is deleted with them…</Typography>}
+          {plan.state === 'ready' && (
+            <>
+              <Typography variant="body2" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>{slatesLine(plan.slateCount, team)}</Typography>
+              <Typography variant="body2" sx={{ mt: 1.5 }} data-team-remove-account={plan.account}>{accountLine(plan.account)}</Typography>
+              <Typography variant="body2" sx={{ mt: 1.5, fontWeight: 700 }}>This can&apos;t be undone.</Typography>
+            </>
+          )}
+        </Box>
+        {plan.state === 'failed' && (
+          <Alert severity="warning" sx={{ mt: 1.5 }} action={<Button color="inherit" size="small" onClick={again} sx={{ whiteSpace: 'nowrap' }}>Try again</Button>}>{plan.message}</Alert>
+        )}
         {error && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1.5 }}>{error}</Typography>}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
-        <Button onClick={onClose} disabled={busy} autoFocus>Cancel</Button>
-        <Button variant="contained" color="error" onClick={remove} disabled={busy || slateCount === null} data-team-remove-confirm="">Remove</Button>
+        <Button ref={cancel} onClick={onClose} disabled={busy} autoFocus>Cancel</Button>
+        <Button variant="contained" color="error" onClick={remove} disabled={busy || plan.state !== 'ready'} data-team-remove-confirm="">Remove</Button>
       </DialogActions>
     </Dialog>
   )
