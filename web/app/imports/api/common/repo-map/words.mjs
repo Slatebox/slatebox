@@ -175,7 +175,7 @@ export function readSynopses(text) {
  * A repository's reader of words. paths: every path; texts: what was read; manifests; name: the repository's.
  * → wordsOf({ dir, files, kind, lead }, { own, label }) → { text, file, line } or null
  */
-export function makeWords({ paths, texts, manifests, name }) {
+export function makeWords({ paths, texts, name }) {
   const dirs = new Set()
   for (const p of paths) for (let d = dirname(p); d && !dirs.has(d); d = dirname(d)) dirs.add(d)
   const byName = new Map()

@@ -173,7 +173,7 @@ export function mapOf({ repo, sha, branch = null, paths, chosen, texts, truncate
   // ── boxes
   const pkgs = new Map()
   for (const [pkg, places] of outside) for (const a of places) (pkgs.get(a.file) || pkgs.set(a.file, []).get(a.file)).push({ name: pkg, line: a.line })
-  const wordsOf = makeWords({ paths, texts, manifests, name })
+  const wordsOf = makeWords({ paths, texts, name })
   const boxes = parts.map((p) => boxOf(p, { texts, ownDirs, name, pkgs, wordsOf, usedBy, starts }))
   nameApart(boxes, parts)
   const boxById = new Map(boxes.map((b) => [b.id, b]))
