@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.63.1] - 2026-12-18
+
 ### Highlights
 
 - **Lines look the same at every zoom.** A right-angled line takes one route on the canvas, in Present and in an
@@ -29,6 +31,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The "Make this slate your own" card goes away when you close it.** Its X works, and a second copy no longer stacks
   on top.
 - **Making your first team no longer reloads the page.** What you were doing stays open while the team is set up.
+
+### Fixed
+
+- **slatebox:** install the signed 2.63.0 image ([7097ae75](https://github.com/Slatebox/slatebox/commit/7097ae75258fa6bacb36102258556b129d5a92e6))
+- **teams:** the page reads its team only while users.me is ready, so a first team never reloads it ([ff64734b](https://github.com/Slatebox/slatebox/commit/ff64734b90e00f08062c0bb794214c3be8dba8e6))
+- **specs:** connect-signin's owner's case waits for signed out in whichever page is there ([52b7be9e](https://github.com/Slatebox/slatebox/commit/52b7be9ee402a2761513bc5ecfee8b56f5045376))
+- **teams:** a team that changes before users.me is ready still reloads the page ([effa121b](https://github.com/Slatebox/slatebox/commit/effa121b95787682f90c5e8779a995360f29f1a6))
 
 ## [2.63.0] - 2026-12-18
 
@@ -4716,7 +4725,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.63.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.63.1...HEAD
+[2.63.1]: https://github.com/Slatebox/slatebox/compare/v2.63.0...v2.63.1
 [2.63.0]: https://github.com/Slatebox/slatebox/compare/v2.62.0...v2.63.0
 [2.62.0]: https://github.com/Slatebox/slatebox/compare/v2.61.0...v2.62.0
 [2.61.0]: https://github.com/Slatebox/slatebox/compare/v2.60.0...v2.61.0
