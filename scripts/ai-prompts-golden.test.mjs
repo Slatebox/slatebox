@@ -1,3 +1,7 @@
+// Line label size (feat/edge-label-size-1217, r37 train): the engine's connector keys gained labelFontSize (8 to 72), so
+// the exec client's typings declare it and exec:first, exec:fix and exec:noChange were captured again with
+// `node --import ./scripts/one-engine.mjs scripts/ai-request-golden.mjs --prompts`; the diff in each is that one
+// declaration (two lines), and every other site kept its bytes.
 // 2026-12-16: recaptured the infographic plan, retry, edit, critique and image accent for explanatory SVGs.
 // A guess after its lesson (fix/course-polish-1214, r6 TEST walk C7): the course prompts no longer ask for a prediction
 // before the exhibit that answers it, the review no longer calls that fine (it is a finding, and it never advises moving
