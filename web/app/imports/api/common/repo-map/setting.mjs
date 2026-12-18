@@ -8,7 +8,10 @@
 //   an owner's. A blocked repository has no map, badge, picture or embed, and a kept map of it is deleted.
 import { parseRepo, repoKey, repoOf } from './address.mjs'
 
-export const MAP_QUOTAS = Object.freeze({ perAddressHour: 30, perAddressDay: 120, perMinute: 60, perDay: 5000 })
+//   settings.repoMap.limits: how many new maps, for one address and for everyone together. GitHub counts by address and
+//   turned about half of new connections away after some hundred maps in half an hour (2026-12-18), so the rate for
+//   everyone is well below that, whatever the number of servers.
+export const MAP_QUOTAS = Object.freeze({ perAddressHour: 10, perAddressDay: 30, perHour: 60, perDay: 1000 })
 
 export function repoMapOn(env, settings, { cloud = false } = {}) {
   const word = String(env?.SLATEBOX_REPO_MAP ?? '').trim().toLowerCase()
@@ -30,6 +33,12 @@ export function blockedRepos(env, settings) {
   }
   return out
 }
+/** One entry as the row that keeps it in the database, for what is taken out while the server runs; null for none. */
+export function blockKeyOf(entry) {
+  const [word] = blockedRepos({}, { repoMap: { blocked: [entry] } })
+  return word ? `block:${word}` : null
+}
+export const blockKeysOf = (at) => [`block:${repoKey(at.repo)}`, `block:${at.owner.toLowerCase()}`]
 export const isBlocked = (blocked, at) => blocked.has(repoKey(at.repo)) || blocked.has(at.owner.toLowerCase())
 
 /** The limits an operator may set (settings.repoMap.limits), each a whole number from 1; the rest stay as they are. */

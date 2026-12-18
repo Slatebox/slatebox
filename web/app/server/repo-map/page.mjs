@@ -58,6 +58,8 @@ function head({ title, description = '', origin, path = null, image = null, inde
 }
 const doc = (headHtml, body, { theme = null, cls = '' } = {}) => `<!DOCTYPE html><html lang="en"${theme ? ` data-theme="${theme}"` : ''}>${headHtml}<body${cls ? ` class="${cls}"` : ''}>${body}<script data-cfasync="false">${SCRIPT}</script></body></html>`
 const bar = (right = '', ask = '') => `<header class="bar"><a class="brand" href="/" aria-label="Slatebox">${LOGO}<b>Slatebox</b></a>${ask}<div class="right">${right}</div></header>`
+/** A wait in words: never shorter than it is. */
+export const waitWords = (seconds) => (seconds < 50 ? 'less than a minute' : seconds < 5400 ? `about ${count(Math.ceil(seconds / 60), 'minute')}` : `about ${count(Math.ceil(seconds / 3600), 'hour')}`)
 const foot = '<footer class="foot"><span>Slatebox is a free, open source team canvas.</span><a href="https://github.com/slatebox/slatebox" rel="noopener">Source on GitHub</a><a href="/map">Map a repo</a></footer>'
 
 const VERB = { uses: 'uses', connects: 'connects to', keeps: 'keeps its data in', calls: 'calls' }
@@ -115,6 +117,7 @@ export function summaryOf(map) {
   return `${count(parts, 'part')}${around ? `, ${count(around, 'store or service', 'stores and services')}` : ''} and ${count(map.lines.length, 'connection')}, each linked to the code that shows it.`
 }
 
+const dayOf = (at) => new Date(at || 0).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 const removal = (contact) => (contact ? `Is this your repository, and you would rather it had no map? <a href="${esc(contact)}" rel="noopener">Ask for its removal</a>.` : 'Is this your repository, and you would rather it had no map? Ask whoever runs this server.')
 
 /** The map's page. value: { map, layouts, madeAt }. */
@@ -130,14 +133,14 @@ export function mapPage(value, { origin, contact = CONTACT } = {}) {
   const list = map.boxes.map((b) => `<li><a href="${esc(boxUrl(map, b))}" rel="noopener nofollow">${esc(b.name)}</a> <span>${esc(labelOf(b))}${b.about?.text ? `: ${esc(b.about.text)}` : ''}</span></li>`).join('')
   const copyBox = (id, label, text) => `<div class="code"><code id="${id}">${esc(text)}</code><button type="button" data-copy="${id}">${label}</button></div>`
   const body = bar(`<a class="primary" href="${esc(path)}/copy" rel="nofollow">Edit a copy</a>`, form())
-    + `<main><div class="intro"><div><h1><a href="https://github.com/${esc(owner)}" rel="noopener nofollow">${esc(owner)}</a><span>/</span><wbr><a href="https://github.com/${esc(map.repo)}" rel="noopener nofollow">${esc(name)}</a></h1><p class="about">${esc(map.about?.text || 'How this repository is put together.')}</p></div><ul class="chips">${chips}</ul></div>`
+    + `<main><div class="intro"><div><h1><a href="https://github.com/${esc(owner)}" rel="noopener nofollow">${esc(owner)}</a><span>/</span><wbr><a href="https://github.com/${esc(map.repo)}" rel="noopener nofollow">${esc(name)}</a></h1><p class="about">${esc(map.about?.text || 'How this repository is put together.')}</p><p class="by">Drawn by Slatebox from public source, not by the repository's owners. <a href="#about-map">About this map and its removal</a></p></div><ul class="chips">${chips}</ul></div>`
     + (note ? `<p class="note">${esc(note)}</p>` : '')
     + stage(value)
     + `<section class="cards" aria-label="Share this map">`
     + `<div class="panel"><h2>Put it in the README</h2><p>A badge that opens this map. <img src="${esc(path)}/badge.svg" width="196" height="20" alt="Architecture map · Slatebox" loading="lazy"></p>${copyBox('md', 'Copy Markdown', badgeMarkdown(origin, map.repo))}</div>`
     + `<div class="panel"><h2>Embed it</h2><p>A live map in your docs or wiki. It follows the default branch.</p>${copyBox('frame', 'Copy code', embedCode(origin, map.repo))}</div>`
     + `<div class="panel"><h2>Make it yours</h2><p>Open a copy as a slate: move things, add notes, draw on it and share it with your team. No account needed.</p><a class="primary" href="${esc(path)}/copy" rel="nofollow">Edit a copy</a></div></section>`
-    + `<section class="plain"><h2>About this map</h2><p>${esc(`${summaryOf(map)} Drawn by rules from ${count(map.files.read, 'file')} of public source, with no guessing by a model. What a part is said to be is quoted from the repository. ${map.way?.length ? 'The numbered main path follows the strongest uses in the code from where the program starts. ' : ''}${left(map)}`)}</p><p>It is generated from public source. It is not made or endorsed by the owners of ${esc(map.repo)}. ${removal(contact)}</p><details><summary>Everything on it, as a list</summary><ul class="list">${list}</ul></details></section></main>${foot}`
+    + `<section class="plain" id="about-map"><h2>About this map</h2><p>${esc(`${summaryOf(map)} Drawn by rules from ${count(map.files.read, 'file')} of public source, with no model. What a part is said to be is quoted from the repository; its kind is worked out from names and imports, so it can be wrong. ${map.way?.length ? 'The numbered main path goes from where the program starts, by its strongest uses, to its database. ' : ''}${left(map)}`)}</p><p>It is generated from public source. It is not made or endorsed by the owners of ${esc(map.repo)}. ${removal(contact)}</p><p>Read from GitHub on ${esc(dayOf(value.madeAt))}. <a href="${esc(path)}?check=1" rel="nofollow">Check for a newer commit</a></p><details><summary>Everything on it, as a list</summary><ul class="list">${list}</ul></details></section></main>${foot}`
   return doc(head({ title: `${map.repo} architecture map`, description, origin, path, image, index: !note }), body)
 }
 export const isWhole = (value) => Boolean(value.layouts && value.map.boxes.length && !thin(value.map))
@@ -146,7 +149,7 @@ export const isWhole = (value) => Boolean(value.layouts && value.map.boxes.lengt
 export function embedPage(value, { origin, theme = null } = {}) {
   const { map, layouts } = value
   const path = mapPath(map.repo)
-  const link = `<a class="made" href="${esc(origin + path)}" target="_blank" rel="noopener"><b>${esc(map.repo)}</b><span>Architecture map</span>${LOGO}<span>Slatebox</span></a>`
+  const link = `<a class="made" href="${esc(origin + path)}" target="_blank" rel="noopener"><b>${esc(map.repo)}</b><span>Architecture map, not made by its owners</span>${LOGO}<span>Slatebox</span></a>`
   const h = head({ title: `${map.repo} architecture map`, description: summaryOf(map), origin, path })
   return doc(h, layouts ? `${stage(value)}${link}` : `<main class="say"><h1>${esc(map.repo)}</h1><p>Nothing to draw yet.</p></main>${link}`, { theme, cls: 'embed' })
 }
@@ -154,30 +157,32 @@ export function embedPage(value, { origin, theme = null } = {}) {
 const SKETCH = `<svg class="sketch" viewBox="0 0 640 260" aria-hidden="true">${[[150, 92], [320, 92], [490, 92]].map(([x, y], i) => `<path style="--i:${i + 2}" d="M320 66V79H${x}V${y}" pathLength="1"/>`).join('')}${[[260, 20, 0], [90, 94, 2], [260, 94, 3], [430, 94, 4], [175, 188, 6], [345, 188, 7]].map(([x, y, i]) => `<rect style="--i:${i}" x="${x}" y="${y}" width="120" height="46" rx="12"/>`).join('')}</svg>`
 
 /** While the repository is read: the page asks again by itself and shows the map when it is ready. */
-export function workingPage(at, { origin, embed = false, theme = null } = {}) {
+export function workingPage(at, { origin, embed = false, theme = null, wait = 0 } = {}) {
   const path = mapPath(at.repo)
-  const main = `<main class="say" data-wait="${esc(path)}/state"><h1>Mapping ${esc(at.repo)}</h1><p id="wait" role="status">Reading its public source from GitHub. This takes a few seconds.</p>${SKETCH}</main>`
-  return doc(head({ title: `${at.repo} architecture map`, description: `An architecture map of github.com/${at.repo}, drawn from its public source.`, origin, path, refresh: 4 }), embed ? main : bar('', form()) + main + foot, { theme, cls: embed ? 'embed' : '' })
+  const main = `<main class="say" data-wait="${esc(path)}/state"><h1>Mapping ${esc(at.repo)}</h1><p id="wait" role="status">${wait ? `Slatebox reads only so many new repositories an hour, so it does not crowd GitHub. Yours has a place in the line: ${waitWords(wait)}.` : 'Reading its public source from GitHub. This takes a few seconds.'}</p>${wait ? '<p>Keep this page open and the map will appear, or come back then. Maps already made open at once.</p>' : ''}${SKETCH}</main>`
+  return doc(head({ title: `${at.repo} architecture map`, description: `An architecture map of github.com/${at.repo}, drawn from its public source.`, origin, path, refresh: Math.min(60, Math.max(4, wait)) }), embed ? main : bar('', form()) + main + foot, { theme, cls: embed ? 'embed' : '' })
 }
 
 const PROBLEMS = {
   not_found: [404, 'No public repository there', 'GitHub has no public repository at that address. It may be private, renamed or spelled another way.'],
   blocked: [404, 'No map for this repository', 'Its owner asked for it not to be mapped here.'],
+  closed: [404, 'GitHub does not show this repository', 'GitHub says this repository is not open to the public right now.'],
   empty: [200, 'This repository is empty', 'There is nothing in it to draw yet. Push some code and come back.'],
   too_large: [200, 'Too large to map', 'Reading this repository takes more than Slatebox spends on one map.'],
-  busy: [503, 'GitHub is busy', 'GitHub asked us to slow down. Try again in a minute.'],
-  crowded: [503, 'Many maps are being made', 'Every place is taken right now. Try again in a few seconds.'],
-  many: [429, 'That is a lot of maps', 'You have made many new maps in a short time. Maps already made still open. Try again later.'],
+  busy: [503, 'GitHub is busy', 'GitHub is not taking our requests right now, so no new maps are made for a while. Maps already made still open.'],
+  full: [503, 'Many maps are being made', 'Slatebox reads only so many new repositories an hour, so it does not crowd GitHub, and the line is full. Maps already made still open.'],
+  many: [429, 'That is a lot of maps', 'You have made many new maps in a short time. Maps already made still open.'],
   offline: [503, 'GitHub cannot be reached', 'This server cannot reach github.com right now, so it cannot read the repository.'],
   off: [404, 'Maps are turned off', 'Maps of GitHub repositories are turned off on this server.'],
   failed: [503, 'That did not work', 'Something went wrong while the repository was read. Try again in a few minutes.'],
 }
-export const problemWords = (code) => (PROBLEMS[code] || PROBLEMS.failed)[2]
+export const problemWords = (code, wait = 0) => `${(PROBLEMS[code] || PROBLEMS.failed)[2]}${wait ? ` Try again in ${waitWords(wait)}.` : ''}`
 /** → { status, html } */
-export function problemPage(code, { at = null, origin, embed = false, theme = null } = {}) {
-  const [status, title, words] = PROBLEMS[code] || PROBLEMS.failed
+export function problemPage(code, { at = null, origin, embed = false, theme = null, wait = 0 } = {}) {
+  const [status, title] = PROBLEMS[code] || PROBLEMS.failed
+  const words = problemWords(code, wait)
   const off = code === 'off'
-  const again = ['busy', 'crowded', 'many', 'offline', 'failed'].includes(code) && at
+  const again = ['busy', 'full', 'many', 'offline', 'failed'].includes(code) && at
   const main = `<main class="say"><h1>${esc(title)}</h1>${at ? `<p class="which">${esc(at.repo)}</p>` : ''}<p>${esc(words)}</p>${again ? `<a class="primary" href="${esc(mapPath(at.repo))}">Try again</a>` : ''}${off || embed ? '' : form({ big: true })}</main>`
   return { status, html: doc(head({ title, description: words, origin }), embed ? main : bar() + main + foot, { theme, cls: embed ? 'embed' : '' }) }
 }

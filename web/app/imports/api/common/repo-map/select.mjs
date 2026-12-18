@@ -15,7 +15,8 @@ const EXT = {
 }
 const extOf = (path) => (path.match(/\.([A-Za-z0-9]+)$/)?.[1] || '').toLowerCase()
 /** A file's language by its name, or null when it is no code. */
-export const languageOf = (path) => (/\.d\.[cm]?ts$|(?:^|\/)(?:package|module)-info\.java$/.test(path) ? null : EXT[extOf(path)] || null)
+// (a file may be called x.constructor: only the table's own words are languages)
+export const languageOf = (path) => (/\.d\.[cm]?ts$|(?:^|\/)(?:package|module)-info\.java$/.test(path) || !Object.hasOwn(EXT, extOf(path)) ? null : EXT[extOf(path)])
 
 const seg = (words) => new RegExp(`(?:^|/)(?:${words})(?:/|$)`, 'i')
 // What is left out, by the kind it is counted as, the first that fits. The kinds are the words the map says.

@@ -14,33 +14,40 @@ export const ROLE_WORDS = Object.freeze({
   database: 'Database', cache: 'Cache', queue: 'Queue', stream: 'Stream', store: 'Data store', objectstore: 'File storage',
 })
 
+// Only words that mean one thing wherever they are written. A word with two trades ("stats", "stream", "record", "task",
+// "resolver", "actions", "assets", "signals") says nothing alone: that part is told by its own words or its imports.
 const WORDS = [
-  ['auth', /^(?:auth|authn|authz|authentication|authorization|oauth\d?|sso|saml|identity|identities|login|signin|security|permissions?|acl|rbac|crypto|keycloak|iam|accounts?)$/],
+  ['auth', /^(?:auth|authn|authz|authentication|authorization|oauth\d?|sso|saml|identity|login|signin|security|permissions?|acl|rbac|crypto|keycloak|iam)$/],
   ['billing', /^(?:billing|payments?|checkout|invoices?|subscriptions?|pricing)$/],
-  ['agent', /^(?:agents?|ai|llms?|copilot|assistant|chatbot|prompts?|langchain)$/],
-  ['scheduler', /^(?:scheduler|scheduling|cron|crontab|beat)$/],
-  ['worker', /^(?:workers?|jobs?|tasks?|queues?|sidekiq|celery|consumers?|background|controllers?-?manager|processors?|pipelines?|runner|executor|daemon|reconcilers?)$/],
+  ['agent', /^(?:agents?|ai|copilot|assistant|chatbot|langchain)$/],
+  ['scheduler', /^(?:scheduler|scheduling|cron|crontab)$/],
+  ['worker', /^(?:workers?|jobs?|queues?|sidekiq|celery|background|controllers?-?manager|processors?)$/],
   ['search', /^(?:search|indexer|lucene)$/],
-  ['observability', /^(?:log|logs|logger|logging|metrics?|telemetry|monitoring|monitor|tracing|traces?|observability|instrumentation|analytics|stats|profiler|audit|otel|diagnostics)$/],
-  ['relay', /^(?:ws|websockets?|realtime|relay|pubsub|events?|event-?bus|messaging|messages?|streams?|streaming|broadcast|broadcasting|notifications?|notifier|signals?|mail|mailers?|mailbox|emails?|channels?|sockets?|collab|collaboration)$/],
+  ['observability', /^(?:log|logs|logger|logging|metrics?|telemetry|monitoring|tracing|observability|instrumentation|otel)$/],
+  ['relay', /^(?:ws|websockets?|realtime|relay|pubsub|event-?bus|messaging|notifications?|notifier|mail|mailers?|mailbox|emails?|collab|collaboration)$/],
   ['proxy', /^(?:proxy|gateway|ingress|router|routing|middlewares?|load-?balancer|net|network|networking|http|transport|https?|tcp|tls|dns)$/],
-  ['api', /^(?:apis?|rest|graphql|rpc|grpc|routes?|routers|endpoints?|handlers?|resolvers?|urls|proto|protos|protocols?|openapi|serializers?|webhooks?|requests?|responses?|trpc)$/],
-  ['plugin', /^(?:plugins?|extensions?|ext|integrations?|connectors?|adapters?|providers?|drivers?|addons?|contrib|packs|app-store|datasources?|nodes?-?base|apps?-?store)$/],
-  ['export', /^(?:exports?|exporters?|output|writers?|publish|publisher|emit|emitters?|codegen|generators?|printer|serializer|serialization)$/],
-  ['renderer', /^(?:render|renderer|renderers|rendering|graphics|canvas|scene|paint|drawing|draw|viewer|webgl|webgpu|gpu|react-dom|themes?|styles?|css)$/],
-  ['layout', /^(?:layout|compiler|compile|parser|parsing|parse|lexer|ast|syntax|bundler|transform|transforms|transpiler|optimizer|analysis|analyzer|solver|resolver|engine|reconciler|interpreter|vm)$/],
-  ['storage', /^(?:storage|storages|files?|filesystem|fs|blobs?|uploads?|attachments?|media|assets?|volumes?|bucket|persistence|persist|backup|cache|caching|caches)$/],
-  ['model', /^(?:db|database|databases|sql|models?|entities|entity|domain|schemas?|migrations?|repositor(?:y|ies)|orm|dao|stores?|records?|tables?|prisma|drizzle|ecto|activerecord)$/],
+  ['api', /^(?:apis?|rest|graphql|rpc|grpc|routes?|routers|endpoints?|handlers?|urls|proto|protos|protocols?|openapi|serializers?|webhooks?|trpc)$/],
+  ['plugin', /^(?:plugins?|extensions?|integrations?|connectors?|adapters?|providers?|drivers?|addons?|app-store|datasources?|nodes?-?base|apps?-?store)$/],
+  ['export', /^(?:exports?|exporters?|codegen|generators?|printer)$/],
+  ['renderer', /^(?:render|renderer|renderers|rendering|graphics|webgl|webgpu|react-dom)$/],
+  ['layout', /^(?:layout|compiler|parser|lexer|ast|syntax|bundler|transpiler|optimizer|solver|reconciler|interpreter|vm)$/],
+  ['storage', /^(?:storage|storages|filesystem|fs|blobs?|uploads?|attachments?|volumes?|bucket|persistence|backup|cache|caching|caches)$/],
+  ['model', /^(?:db|database|databases|sql|models?|entities|entity|schemas?|migrations?|repositor(?:y|ies)|orm|dao|prisma|drizzle|ecto|activerecord)$/],
   ['admin', /^(?:admin|administration|dashboard-admin|backoffice)$/],
-  ['ui', /^(?:ui|components?|widgets?|pages?|screens?|layouts?|templates?|frontend|front|web|www|webapp|interface|editor|workbench|gui|tui|desktop|app-ui|design-system|views?|icons|panel|panels|blocks|dialogs?)$/],
-  ['interaction', /^(?:cli|cmd|command|commands|console|bin|shell|repl|terminal|actions?|input|keyboard|gestures?)$/],
-  ['server', /^(?:server|servers|backend|daemon|apiserver|api-server|kubelet)$/],
+  ['ui', /^(?:ui|components?|widgets?|pages?|screens?|layouts?|frontend|front|web|www|webapp|interface|editor|workbench|gui|tui|desktop|app-ui|design-system|views?|icons|panel|panels|dialogs?|themes?|styles?|css)$/],
+  ['interaction', /^(?:cli|cmd|command|commands|console|bin|repl)$/],
+  ['server', /^(?:server|servers|daemon|apiserver|api-server|kubelet)$/],
   ['service', /^(?:services?)$/],
   ['docs', /^(?:docs?|documentation|guides?)$/],
 ]
+// a name that says more than its role's word does
+const CALLED = [[/^https?$/, 'HTTP'], [/^drivers?$/, 'Drivers'], [/^middlewares?$/, 'Middleware'], [/^extensions?$/, 'Extensions'], [/^(?:router|routing)$/, 'Routing'], [/^cach(?:e|es|ing)$/, 'Cache'], [/^layouts?$/, 'Layout'], [/^(?:parser|lexer)$/, 'Parser'], [/^(?:compiler|transpiler)$/, 'Compiler'], [/^(?:codegen|generators?)$/, 'Generator'], [/^(?:themes?|styles?|css)$/, 'Styles']]
+/** What a part is called by its name alone when its role's word would say it less well ("Drivers" for drivers), or null. */
+export const calledBy = (name) => CALLED.find(([re]) => re.test(tokensOf(name).slice(-1)[0] || ''))?.[1] || null
 // one word made of two ("activestorage", "actionmailer"): the last one says it
-const GLUED = [['model', /^[a-z]{4,}models?$/], ['storage', /^[a-z]{4,}(?:storage|cache)$/], ['relay', /^[a-z]{4,}(?:mailer|mailbox|events|stream|pubsub)$/], ['ui', /^[a-z]{4,}views?$/], ['worker', /^[a-z]{4,}(?:jobs?|queues?|workers?)$/], ['scheduler', /^[a-z]{3,}scheduler$/], ['server', /^[a-z]{3,}server$/], ['proxy', /^[a-z]{3,}(?:router|proxy)$/], ['layout', /^[a-z]{4,}(?:parser|compiler)$/]]
-const WEAK = new Set(['ui', 'server', 'proxy', 'admin', 'model', 'api', 'layout', 'storage', 'worker', 'service', 'relay', 'renderer'])
+const GLUED = [['model', /^[a-z]{4,}models?$/], ['storage', /^[a-z]{4,}(?:storage|cache)$/], ['relay', /^[a-z]{4,}(?:mailer|mailbox|pubsub)$/], ['ui', /^[a-z]{4,}views?$/], ['worker', /^[a-z]{4,}(?:jobs?|queues?|workers?)$/], ['scheduler', /^[a-z]{3,}scheduler$/], ['server', /^[a-z]{3,}server$/], ['proxy', /^[a-z]{3,}(?:router|proxy)$/], ['layout', /^[a-z]{4,}(?:parser|compiler)$/]]
+// the only roles an earlier word of a name may say: the thing the rest is about ("auth-helpers"), never its kind
+const ABOUT = new Set(['auth', 'billing', 'agent', 'search', 'scheduler'])
 const tokensOf = (name) => String(name).replace(/^@[^/]+\//, '').replace(/\.[a-z]+$/i, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 
 /** The role a name says, or null: the whole name first ("apiserver"), then its last word ("kube-proxy"), then its first. */
@@ -58,6 +65,8 @@ export function roleOfName(name, { language = null } = {}) {
   // part of an interface
   if (/^controllers?$/.test(tokens[tokens.length - 1])) return /^(?:Go|C|C\+\+|Rust)$/.test(language || '') ? 'worker' : 'api'
   if (tokens.join('-') === 'hooks') return /Script|Vue|Svelte/.test(language || '') ? 'ui' : 'plugin'
+  // "models" are tables where a framework says so; elsewhere they are as often a neural network's (roleOfCode tells)
+  if (/^models?$/.test(tokens[tokens.length - 1]) && !/^(?:Ruby|PHP|Java|Kotlin|C#|Elixir)$/.test(language || '')) return null
   // a component is a piece of a screen only where screens are written
   if (/^components?$/.test(tokens[tokens.length - 1]) && !/Script|Vue|Svelte|Astro|Elixir|Ruby|Dart|PHP/.test(language || 'JavaScript')) return null
   const of = (t) => WORDS.find(([, re]) => re.test(t))?.[0] || GLUED.find(([, re]) => re.test(t))?.[0] || null
@@ -66,7 +75,7 @@ export function roleOfName(name, { language = null } = {}) {
   // an earlier word only says what kind of thing the last one is about ("client-go" is no screen)
   for (const t of tokens.slice(0, -1)) {
     const role = of(t)
-    if (role && !WEAK.has(role)) return role
+    if (ABOUT.has(role)) return role
   }
   return null
 }
@@ -82,19 +91,21 @@ const SAYS = [
   ['storage', /\bfile ?systems?\b|\bfile (?:handling|storage|uploads?)|\bcach(?:e|ing)\b|\bblock layer\b|\bobject storage|\bstorage (?:framework|layer|engine)/i],
   ['interaction', /\bcommand[- ]line\b|\bCLI\b|\bterminal\b/],
   ['observability', /\blogging\b|\bmetrics\b|\btracing\b|\btelemetry\b|\bmonitoring\b|\bprofil(?:er|ing)\b/i],
-  ['layout', /\bcompil(?:er|es|ation)\b|\bpars(?:er|es|ing)\b|\btranspil|\binterpreter\b|\bbundler\b|\breconcil/i],
+  ['layout', /\bcompiler\b|\bparser\b|\btranspiler\b|\binterpreter\b|\bbundler\b/i],
   ['proxy', /\bHTTP (?:abstraction|client|layer|request)|\bnetworking\b|\bproxy\b|\bmiddleware\b|\brouting\b/i],
   ['server', /\b(?:web|API|HTTP|app(?:lication)?) server\b|\bbackend\b|\bback-end\b/i],
   ['api', /\bREST(?:ful)? API\b|\bGraphQL\b|\bgRPC\b|\bAPI (?:types|definitions|endpoints|routes)\b/],
   ['ui', /\buser interface|\bUI (?:components?|library|kit|primitives)|\bweb ?site\b|\bweb ?page|\bfront[- ]?end\b|\btemplates?\b.*\brender|\brendering framework\b|\bReact (?:components?|app)/i],
-  ['plugin', /\bplug-?ins?\b|\bplugged into\b|\bextensions? (?:for|that)\b|\bdevice drivers?\b|\bintegrations?\b/i],
+  ['plugin', /\bplug-?ins?\b|\bplugged into\b|\bextensions? (?:for|that)\b|\bdevice drivers?\b/i],
 ]
 /** The role a part's own first words say, or null. Only what it is counts, not what it is for ("logic for the API server"). */
 export function roleOfWords(text) {
   const said = String(text || '').slice(0, 140)
   const at = said.slice(12).search(/\s(?:for|of|from|that|which|where|when|used|to|by|on|in|so|on top)\s|[;:(]/)
   const what = at < 0 ? said : said.slice(0, at + 12)
-  return SAYS.find(([, re]) => re.test(what))?.[0] || null
+  const all = SAYS.filter(([, re]) => re.test(what))
+  // a list of several things ("Logging, metrics, database access") is none of them
+  return all.length === 1 || (all.length && !/,\s/.test(what)) ? all[0][0] : null
 }
 
 // What its files are and import: [role, the share of files that must, what matches, how it is said]

@@ -18,7 +18,7 @@ const use = (...paths) => `package x\n\nimport (\n${paths.map((p) => `\t"${p}"`)
 // (enough files in each folder that the folder is the part)
 const fill = (dir, n = 8) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${dir}/f${i}.go`, `package ${dir}\n`]))
 const SHOP = {
-  ...fill('api'), ...fill('orders'), ...fill('log'), ...fill('mail'), ...fill('tax'), ...fill('cmd/shop'), ...fill('till'), ...fill('desk'),
+  ...fill('api'), ...fill('orders'), ...Object.fromEntries([1, 2].flatMap((n) => [[`cmd/shop/go${n}.go`, use('x.test/shop/api')], [`api/ask${n}.go`, use('x.test/shop/orders')]])), ...fill('log'), ...fill('mail'), ...fill('tax'), ...fill('cmd/shop'), ...fill('till'), ...fill('desk'),
   'README.md': '# Shop\n\nA shop for small makers.\n',
   'go.mod': 'module x.test/shop\n\nrequire github.com/lib/pq v1\n',
   'cmd/shop/main.go': 'package main\n\nimport "x.test/shop/api"\n\nfunc main() { api.Run() }\n',
@@ -56,6 +56,45 @@ test('the main path: from the start, through what it uses, to its data, each ste
   assert.ok(svg.lastIndexOf('rm-line rm-uses') < svg.indexOf('rm-line rm-way'), 'nothing lies over it')
   const path = slateOperations(map).operations.filter((o) => o.kind === 'connect_nodes' && o.style.lineWidth === 4)
   assert.equal(path.length, 3, 'and so on the slate')
+})
+
+// A path is shown only where the source proves each piece of it. One proof less, and there is none.
+const part = (id, files = 20, more = {}) => ({ id, kind: 'part', role: 'library', files, ...more })
+const PROVEN = () => ({
+  boxes: [part('web'), part('core'), part('data'), part('log'), { id: 'db', kind: 'store', role: 'database' }, { id: 'db2', kind: 'store', role: 'database' }, { id: 'cache', kind: 'store', role: 'cache' }],
+  pairs: [
+    { from: 'web', to: 'core', kind: 'uses', weight: 40, at: [] }, { from: 'web', to: 'log', kind: 'uses', weight: 8, at: [] },
+    { from: 'core', to: 'data', kind: 'uses', weight: 30, at: [] }, { from: 'core', to: 'log', kind: 'uses', weight: 60, at: [] },
+    { from: 'data', to: 'db', kind: 'keeps', weight: 6, at: Array.from({ length: 6 }, (_, i) => ({ file: `data/${i}.go`, line: 1 })) },
+  ],
+  starts: [['web', { file: 'web/main.go', line: 3 }]],
+})
+const pathOf = (change = () => {}) => {
+  const w = PROVEN()
+  change(w, (from, to) => w.pairs.find((l) => l.from === from && l.to === to))
+  return mainPath(w.boxes, w.pairs, new Map(w.starts))
+}
+const files = (n, more = {}) => Array.from({ length: n }, (_, i) => ({ file: `x/${i}.go`, line: 1, ...more }))
+test('the main path needs all of its evidence: each piece less, and no path is shown', () => {
+  assert.deepEqual(pathOf(), ['web', 'core', 'data', 'db'])
+  const none = {
+    'no start': (w) => { w.starts = [] },
+    'a start that the rest leans on is a library': (w) => { w.pairs.push({ from: 'log', to: 'web', kind: 'uses', weight: 30, at: [] }) },
+    'a step of two places in the code': (w, l) => { l('core', 'data').weight = 2; l('core', 'log').weight = 2 },
+    'a step that is small beside what the part uses most': (w, l) => { l('core', 'data').weight = 14 },
+    'a step that goes mostly the other way': (w) => { w.pairs.push({ from: 'data', to: 'core', kind: 'uses', weight: 31, at: [] }) },
+    'no database at the end': (w) => { w.pairs.pop() },
+    'a cache is no end': (w, l) => { l('data', 'db').to = 'cache' },
+    'a service that is called is no end': (w, l) => { l('data', 'db').kind = 'calls' },
+    'one file of many names the database': (w, l) => { l('data', 'db').at = files(1) },
+    'two databases alike': (w) => { w.pairs.push({ from: 'data', to: 'db2', kind: 'keeps', weight: 3, at: files(3) }) },
+    'two programs that fit as well': (w) => { w.boxes.push(part('cli')); w.starts.push(['cli', { file: 'cli/main.go', line: 1 }]); w.pairs.push({ from: 'cli', to: 'core', kind: 'uses', weight: 20, at: [] }) },
+    'the start is documentation': (w) => { w.boxes[0].role = 'docs' },
+  }
+  for (const [why, change] of Object.entries(none)) assert.deepEqual(pathOf(change), [], why)
+  // and what is enough in place of it
+  assert.deepEqual(pathOf((w, l) => { l('data', 'db').at = files(1, { setting: true }) }).at(-1), 'db', 'a setting that names the program\'s database')
+  assert.deepEqual(pathOf((w) => { w.pairs.push({ from: 'data', to: 'db2', kind: 'keeps', weight: 1, at: files(1) }) }).at(-1), 'db', 'one database far ahead of the other')
 })
 
 test('nothing starts, nothing is used: no path is made up', () => {

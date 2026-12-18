@@ -88,10 +88,14 @@ export function findOutside({ outside, texts, code, settings = [], self = [] }) 
     const text = texts.get(file)
     if (!text || text.length > 400000 || !any.test(text.length > 60000 ? text.slice(0, 60000) : text)) continue
     const lines = text.split('\n', 3000)
+    const here = []
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].length > LINE_CHARS || /^\s*(?:#|\/\/|\*)/.test(lines[i])) continue
-      for (const s of signed) if (s.sig.test(lines[i])) add(s, 'store', s.role, file, i + 1, lines[i].match(s.sig)[0].trim())
+      for (const s of signed) if (s.sig.test(lines[i])) here.push([s, i + 1, lines[i].match(s.sig)[0].trim()])
     }
+    // (code that names three or more kinds of database is a list of them: a framework's, or a tool's that looks for them)
+    if (!settings.includes(file) && new Set(here.map(([s]) => s.id)).size > 2) continue
+    for (const [s, line, name] of here) add(s, 'store', s.role, file, line, name)
   }
   return [...found.values()].map((f) => ({ ...f, files: new Set(f.at.map((a) => a.file)).size })).sort((a, b) => b.files - a.files || (a.id < b.id ? -1 : 1))
 }

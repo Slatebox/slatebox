@@ -141,6 +141,22 @@ export function readCode(path, text) {
   return { family, name: state.name, names: state.names, imports: [...state.seen.values()] }
 }
 
+/**
+ * JSON as people write it in a setting (lines of comments, a comma before a closing bracket), or null. A line at a time:
+ * a pattern that may cross lines takes hours on a file of a million blank ones.
+ */
+export function looseJson(text) {
+  try {
+    return JSON.parse(text)
+  } catch {
+    try {
+      return JSON.parse(text.slice(0, 400000).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n').replace(/,(\s*[}\]])/g, '$1'))
+    } catch {
+      return null
+    }
+  }
+}
+
 /** Where a text first says something: its line number, or null. */
 export function lineOf(text, needle, from = 0) {
   if (!text) return null
@@ -164,8 +180,11 @@ export function firstWords(text, max = 170) {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max * 0.6)).replace(/[\s,;:.-]+$/, '')}…`
 }
 
-/** A README's first sentence of prose: { text, line } or null (titles, badges, menus, notices and lists are passed over). */
-export function readmeWords(text) {
+/**
+ * A README's first sentence of prose: { text, line } or null (titles, badges, menus, notices and lists are passed over).
+ * strict: only the first paragraph of prose may speak (a folder's README: what follows a notice there is about something else).
+ */
+export function readmeWords(text, { strict = false } = {}) {
   const whole = String(text || '').slice(0, 20000)
   // markup may run over lines: blanked in place, so every line keeps its number
   const blank = (x) => x.replace(/[^\n]/g, ' ')
@@ -185,11 +204,27 @@ export function readmeWords(text) {
     // a row of links is a menu: words joined by dots, bars or nothing but names
     const menu = (words.match(/[·|•»→]/g) || []).length >= 2
     if (!menu && words.length >= 18 && !/\s--\w/.test(words) && /\b[a-z]{2,}\s+[a-z]{2,}/.test(words) && !NOTICE.test(words)) return { text: words.replace(/^./, (c) => c.toUpperCase()), line: i + 1 }
+    if (strict && !menu && words.length >= 18) return null
     i = j - 1
   }
   return null
 }
-const NOTICE = /^(?:we(?:'re| are) (?:excited|happy|proud|pleased|thrilled)\b|\/\/|https?:|note\b|important\b|warning\b|notice\b|tip\b|please\b|see\b|click\b|run\b|to (?:run|install|build|get|use)\b|if you\b|for (?:more|the|full|docs)\b|read\b|check\b|join\b|visit\b|table of contents|documentation\b|licen[sc]e|copyright|this (?:document|readme|file|page|guide)\b|in this (?:document|readme)|we(?:'re| are) hiring|english\b)|\b(?:20\d\d\b|Q[1-4]\b|the proposal\b|track issues|(?:install|import) the package|^view changelog|^with (?:npm|pnpm|yarn)\b|pull requests?\b|occurred\b|deprecated|has (?:been )?moved|no longer maintained|automatically published|staged repository|read-only mirror)\b/i
+const NOTICE = /^(?:we(?:'re| are) (?:excited|happy|proud|pleased|thrilled)\b|\/\/|https?:|note\b|important\b|warning\b|notice\b|tip\b|please\b|see\b|click\b|run\b|to (?:run|install|build|get|use)\b|if you\b|for (?:more|the|full|docs)\b|read\b|check\b|join\b|visit\b|table of contents|documentation\b|licen[sc]e|copyright|this (?:document|readme|file|page|guide)\b|in this (?:document|readme)|we(?:'re| are) hiring|english\b)|\b(?:20\d\d\b|Q[1-4]\b|the proposal\b|track issues|(?:install|import) the package|^view changelog|^with (?:npm|pnpm|yarn)\b|pull requests?\b|occurred\b|deprecated|has (?:been )?moved|no longer maintained|automatically published|requires?\b|for future\b|staged repository|read-only mirror)\b/i
+
+/** A Python module's own docstring: the first thing in it but comments and blank lines. A line at a time (see looseJson). */
+function docstring(head) {
+  let at = 0
+  while (at < head.length) {
+    const end = head.indexOf('\n', at) < 0 ? head.length : head.indexOf('\n', at)
+    if (!/^\s*(?:#|$)/.test(head.slice(at, end))) break
+    at = end + 1
+  }
+  const open = head.slice(at).match(/^[ \t]*[rRuU]?("""|''')/)
+  if (!open) return null
+  const from = at + open[0].length
+  const to = head.indexOf(open[1], from)
+  return to < 0 ? null : head.slice(from, to)
+}
 
 /** What a file says of itself at its top (a Go package comment, a Rust //! line, a Python docstring): { text, line } or null. */
 export function docWords(path, text) {
@@ -211,12 +246,12 @@ export function docWords(path, text) {
     const body = m[1].split('\n').map((l) => l.replace(/^\/\/! ?/, ''))
     words = body.join('\n').split('\n\n').find((p) => !/^\s*(?:#|!?\[|<)/.test(p) && p.trim().length > 12) || null
     at = words ? head.indexOf(words.split('\n')[0]) : 0
-  } else if (family === 'python' && (m = head.match(/^(?:\s*#[^\n]*\n|\s*\n)*\s*[rRuU]?("""|''')([\s\S]*?)\1/))) {
-    words = m[2].trim().split(/\n\s*\n/)[0]
+  } else if (family === 'python' && (m = docstring(head))) {
+    words = m.trim().split(/\n[ \t]*\n/)[0]
     at = head.indexOf(words.split('\n')[0])
   } else if (family === 'c' || family === 'jvm' || family === 'php' || family === 'js' || family === 'dotnet') {
     // the comment right above what the file declares, or in C the one above everything; never a license
-    const declared = family === 'c' ? head.search(/^\s*#\s*(?:include|import|define|if)/m) : head.search(/^[ \t]*(?:(?:public|export|default|abstract|final|sealed|static|internal|open|data|partial)\s+)*(?:class|interface|enum|record|trait|object|function|struct)\b/m)
+    const declared = family === 'c' ? head.search(/^[ \t]*#[ \t]*(?:include|import|define|if)/m) : head.search(/^[ \t]*(?:(?:public|export|default|abstract|final|sealed|static|internal|open|data|partial)\s+)*(?:class|interface|enum|record|trait|object|function|struct)\b/m)
     const blocks = [...head.slice(0, declared < 0 ? 0 : declared).matchAll(/\/\*[*!]?([\s\S]{0,3000}?)\*\//g)].reverse()
     for (const c of family === 'c' ? blocks.reverse() : blocks.slice(0, 1)) {
       const body = c[1].split('\n').map((l) => l.replace(/^\s*\*? ?/, '').replace(/^[-=*\s]+$/, '')).join('\n').trim()
@@ -224,7 +259,7 @@ export function docWords(path, text) {
       words = body.split(/\n\s*\n|\n\s*@/)[0].replace(/\{@\w+\s+([^}]{0,80})\}/g, '$1')
       at = c.index + c[0].indexOf(body.split('\n')[0].slice(0, 40))
       // above a function, past the imports, it is the function it speaks of; a class is what its file is
-      if (family === 'js' && (/\S/.test(head.slice(0, c.index).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*(?:\/\/|['"]use |#!)[^\n]*$/gm, '')) || !/^\s*\n\s*\n|^\s*\n\s*(?:import|export \*|'use|"use)/.test(head.slice(c.index + c[0].length)))) words = null
+      if (family === 'js' && (/\S/.test(head.slice(0, c.index).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*(?:\/\/|['"]use |#!)[^\n]*$/gm, '')) || !/^\s*\n\s*\n|^\s*\n\s*(?:import|export \*|'use|"use)/.test(head.slice(c.index + c[0].length)))) words = null
       break
     }
   } else if (family === 'ruby' && (m = head.match(/^((?:[ \t]*#[^\n]*\n|[ \t]*\n|[ \t]*(?:require\b|autoload\b|module\b)[^\n]*\n)*)[ \t]*(?:module|class)\s+[A-Z]/))) {

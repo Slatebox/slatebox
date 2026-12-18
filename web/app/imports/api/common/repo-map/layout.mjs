@@ -392,6 +392,19 @@ function finish(map, { shape, g, best, put, size, at, lines: only = map.lines })
  * The map in six boxes, for a picture seen at the size of a thumb: the main way first, in reading order and then back
  * along the second row, and beside it the parts that matter most. → a layout like layoutOf's, and left: how many are not on it
  */
+// the path's lines; with no path, the strongest line of each box to another one on the card
+function shownOn(lines, ids, way) {
+  if (way.length) return lines.filter((l) => l.way)
+  const on = new Set(ids)
+  const seen = new Set()
+  const picked = []
+  for (const l of lines.filter((x) => on.has(x.from) && on.has(x.to)).sort((a, b) => (b.rank ?? b.weight) - (a.rank ?? a.weight) || cmp(`${a.from}>${a.to}`, `${b.from}>${b.to}`))) {
+    if (seen.has(l.from) && seen.has(l.to)) continue
+    seen.add(l.from).add(l.to)
+    picked.push(l)
+  }
+  return picked
+}
 export function cardOf(map) {
   const g = SHAPES.card
   const of = new Map(map.boxes.map((b) => [b.id, b]))
@@ -408,6 +421,6 @@ export function cardOf(map) {
   const at = new Map(ids.map((id, i) => [id, [spots[i][0] * (g.box + g.gapX) + g.box / 2, spots[i][1] * (cell + g.gapY) + cell / 2]]))
   const size = { width: across(Math.min(3, ids.length), g), height: ids.length > 3 ? 2 * cell + g.gapY : cell }
   const parts = map.boxes.reduce((n, b) => n + (b.kind === 'more' ? b.inside.length : 1), 0)
-  const out = finish(map, { shape: 'card', g, best: { cell, words, scale: 1 }, put: { strips: [], frames: [] }, size, at, lines: map.lines.filter((l) => l.way) })
+  const out = finish(map, { shape: 'card', g, best: { cell, words, scale: 1 }, put: { strips: [], frames: [] }, size, at, lines: shownOn(map.lines, ids, way) })
   return { ...out, left: parts - ids.length }
 }

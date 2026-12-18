@@ -13,6 +13,11 @@ if(wait){
     try{
       const r=await fetch(wait.dataset.wait,{cache:'no-store'});const s=await r.json()
       if(s.state!=='working'){location.reload();return}
+      if(s.wait){
+        const m=Math.ceil(s.wait/60);tries=0
+        said.textContent='Slatebox reads only so many new repositories an hour, so it does not crowd GitHub. Yours has a place in the line: '+(s.wait<50?'less than a minute.':'about '+m+(m===1?' minute.':' minutes.'))
+        setTimeout(ask,Math.min(20,Math.max(1,s.wait))*1000);return
+      }
     }catch(e){}
     if(tries>12){said.textContent='This one is taking longer than it should. Reload the page in a minute.';return}
     if(tries===2)said.textContent='Still reading: it is a large repository.'

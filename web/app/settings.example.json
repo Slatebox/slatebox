@@ -234,10 +234,12 @@
     "teamClaims": { "accountId": "", "zoneId": "", "zoneName": "slatebox.team", "token": "", "maxTunnels": 800, "paused": true, "e2eAccounts": [] }
   },
   "repoMap": {
-    "//": "Maps of public GitHub repositories at /map (server/repo-map, docs/repo-maps.md). on: off on Slatebox Cloud until true, on where you host Slatebox yourself until false (SLATEBOX_REPO_MAP=on|off wins). blocked: \"owner/repo\" or \"owner\" whose owners asked for no map. contactUrl: where an owner asks for that.",
+    "//": "Maps of public GitHub repositories at /map (server/repo-map, docs/repo-maps.md). on: off on Slatebox Cloud until true, on where you host Slatebox yourself until false (SLATEBOX_REPO_MAP=on|off wins). blocked: \"owner/repo\" or \"owner\" whose owners asked for no map. contactUrl: where an owner asks for that. limits: new maps for one address in an hour and a day, and for everyone together in an hour and a day. prepare: well-known repositories mapped ahead of time in quiet moments (true, false or a list; on on Slatebox Cloud, off elsewhere).",
     "on": true,
     "blocked": [],
-    "contactUrl": ""
+    "contactUrl": "",
+    "limits": { "perAddressHour": 10, "perAddressDay": 30, "perHour": 60, "perDay": 1000 },
+    "prepare": false
   },
   "feedback": {
     "//": "Send feedback (server/feedback). replyTo: the address replies from Admin > Feedback name as Reply-To (Slatebox Cloud: the team's inbox); empty sends from mailFrom only. On a self-hosted server, selfHosted.feedback.central false keeps sending feedback to Slatebox off for good (the Admin > Feedback switch is then locked off).",

@@ -1,0 +1,120 @@
+// Repositories made to hurt the server that reads them, or to speak through it: each of these did, before its fix.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { performance } from 'node:perf_hooks'
+import { deflateSync } from 'node:zlib'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { planMap } from '../web/app/imports/api/common/repo-map/map.mjs'
+import { holdsSecret, pathHoldsSecret } from '../web/app/imports/api/common/repo-map/secrets.mjs'
+import { slateContent } from '../web/app/imports/api/common/repo-map/slate.mjs'
+import { GIT_LIMITS, listFiles, openRepo, readPack } from '../web/app/server/repo-map/git-source.mjs'
+import { embedPage, mapPage } from '../web/app/server/repo-map/page.mjs'
+import { readMap } from '../web/app/server/repo-map/worker.mjs'
+import { fakeGitHub, oid, pack, repository, treeOf } from './lib/fake-git.mjs'
+
+const mapOf = (files) => planMap({ repo: 'a/b', sha: 'a'.repeat(40), branch: 'main', paths: Object.keys(files) }).finish(new Map(Object.entries(files)))
+
+test('a great many very small folders take the memory of small things', () => {
+  // zlib keeps 16 KB for each object it is not told the size of: 60,000 one-file folders (1.5 MB) took 1.8 GB
+  const id = 'a'.repeat(40)
+  const many = pack(Array.from({ length: 20000 }, (_, i) => ({ type: 'tree', data: treeOf([['100644', `f${i}`, id]]) })))
+  const objects = readPack(many, { maxObject: GIT_LIMITS.treeBytes })
+  assert.equal(objects.size, 20000)
+  let held = 0
+  for (const buffer of new Set([...objects.values()].map((o) => o.data.buffer))) held += buffer.byteLength
+  assert.ok(held < 20 * 1024 * 1024, `${held} bytes held`)
+  assert.equal(readPack(many, { maxObjects: 100 }).size, 100, 'and no more of them than the limit')
+})
+
+test('a large folder of things that are no files, under a great many names, ends at its limit', () => {
+  const id = 'a'.repeat(40)
+  const big = treeOf(Array.from({ length: 5000 }, (_, i) => ['160000', `m${i}`, id]))
+  const objects = new Map([[oid('tree', big), { type: 'tree', data: big }]])
+  const root = treeOf(Array.from({ length: 5000 }, (_, i) => ['40000', `d${i}`, oid('tree', big)]))
+  objects.set(oid('tree', root), { type: 'tree', data: root })
+  const t = performance.now()
+  assert.equal(listFiles(objects, oid('tree', root)).truncated, true)
+  assert.ok(performance.now() - t < 3000)
+})
+
+test('half a million blank lines, quotes or brackets in any file take no pattern long', () => {
+  const names = ['package.json', 'tsconfig.json', 'go.mod', 'composer.json', 'pom.xml', 'k8s/a.yaml', 'docker-compose.yml', 'README.md', 'AGENTS.md', 'src/main.py', 'src/main.ex', 'src/main.ts', 'src/main.c', 'src/Main.java']
+  for (const name of names) for (const unit of ['\n', ' \n', ' ', '{', '"', '<!--', '/*', '#\n']) {
+    const files = { 'src/a.js': 'x', 'src/b.go': 'package a\n', [name]: unit.repeat(500000 / unit.length) }
+    const t = performance.now()
+    mapOf(files)
+    assert.ok(performance.now() - t < 4000, `${name} of ${JSON.stringify(unit)}: ${Math.round(performance.now() - t)} ms`)
+  }
+})
+
+test('a file whose ending is the name of something every object has', () => {
+  for (const ext of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    const map = mapOf({ [`src/a.${ext}`]: 'x', 'src/b.js': 'export default 1\n', 'src/c.js': "import './b.js'\n" })
+    assert.deepEqual(map, structuredClone(map))
+    assert.ok(map.languages.every((l) => typeof l.name === 'string'))
+  }
+})
+
+test('a reading GitHub turns away part way is no map: half a repository is never kept', async () => {
+  const git = repository(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/a${i}.js`, `export const a${i} = 1\n`])))
+  const whole = fakeGitHub({ 'a/b': git })
+  let n = 0
+  const post = async (at, body, options) => (++n > 1 ? { status: 429, retryAfter: 30, location: null, body: Buffer.alloc(0), cut: false } : whole(at, body, options))
+  await assert.rejects(readMap({ owner: 'a', name: 'b', repo: 'a/b', sha: git.sha, branch: 'main' }, { open: (a, o) => openRepo(a, { ...o, post }), deadline: Date.now() + 5000 }), (e) => e.code === 'busy' && e.retryAfter === 30)
+})
+
+test('a list of databases to look for is not a use of them', () => {
+  const names = (files) => mapOf(files).boxes.filter((b) => b.kind === 'store').map((b) => b.name).sort()
+  const rest = { 'src/b.js': "import './a.js'\n", 'src/c.js': "import './b.js'\n" }
+  assert.deepEqual(names({ 'src/a.js': "const KINDS = [/jdbc:postgresql:/, /jdbc:mysql:/, /jdbc:sqlite:/, /jdbc:sqlserver:/]\n", ...rest }), [])
+  assert.deepEqual(names({ 'src/a.js': "connect('jdbc:postgresql:' + host)\n", ...rest }), ['PostgreSQL'])
+})
+
+// made here from pieces, so no scanner takes this file for a leak
+const KEYS = {
+  aws: `AKIA${'IOSFODNN7EXAMPLE'}`, github: `gh${'p_'}${'aB3dE6gH9jK2mN5pQ8sT1vW4yZ7xC0eF2hJ4'}`, db: `postgres://${'admin:hunter2secret'}@db.internal/shop`,
+  stripe: `sk_${'live_'}${'4eC39HqLyjWDarjtT1zdp7dc'}`, slack: `xox${'b-'}${'123456789012-abcdefghijkl'}`, random: 'q7Rt2LmX9vBn4KzP1wYc8DsF3gHj6',
+}
+test('what looks like a key, a password or a connection string is not said anywhere', async () => {
+  const k = KEYS
+  const files = {
+    'README.md': `# Shop\n\nA shop whose default database is ${k.db} and is good.\n`,
+    'package.json': JSON.stringify({ name: 'shop', workspaces: ['packages/*'], description: `The shop, with the key ${k.aws} for uploads` }),
+    'packages/api/package.json': JSON.stringify({ name: '@shop/api', description: `Answers pages, sign in as admin with password hunter22 for now`, dependencies: { pg: '8', express: '4' } }),
+    'packages/api/src/server.js': `// The server. Uses token ${k.github} to call the API.\nimport express from 'express'\nimport pg from 'pg'\nimport '@shop/core'\nexpress().listen(3)\n`,
+    [`packages/${k.stripe}/package.json`]: JSON.stringify({ name: k.stripe }),
+    [`packages/${k.stripe}/index.js`]: "import '@shop/core'\n",
+    'packages/core/package.json': JSON.stringify({ name: '@shop/core', description: `Core parts of the shop ${k.slack}` }),
+    'packages/core/index.js': 'export default 1\n',
+    [`packages/core/${k.random}.js`]: "import './index.js'\n",
+    'docker-compose.yml': `services:\n  api:\n    build: packages/api\n    environment:\n      DB: ${k.db}\n    depends_on: ["${k.aws}"]\n  "${k.aws}":\n    image: redis\n  "store ${k.github}":\n    image: own/${k.random}\n`,
+    'AGENTS.md': `# Guide\n\n- \`packages/core\`: keeps the bearer token ${k.random} and prices\n`,
+  }
+  const git = repository(files)
+  const value = await readMap({ owner: 'a', name: 'b', repo: 'a/b', sha: git.sha, branch: k.github }, { open: (a, o) => openRepo(a, { ...o, post: fakeGitHub({ 'a/b': git }) }), deadline: Date.now() + 5000 })
+  assert.ok(value.map.boxes.length >= 2 && value.layouts)
+  const slate = slateContent(value.map, { apply: applyPlanToJSON, origin: 'https://box.test', layout: value.layouts.wide })
+  for (const [where, out] of Object.entries({ map: value, page: mapPage(value, { origin: 'https://box.test' }), embed: embedPage(value, { origin: 'https://box.test' }), slate })) {
+    const text = typeof out === 'string' ? out : JSON.stringify(out)
+    for (const [kind, key] of Object.entries({ ...k, word: 'hunter2' })) assert.ok(!text.includes(key) && !text.includes(key.slice(0, 20)), `${kind} in the ${where}`)
+  }
+})
+
+test('ordinary words about keys and passwords are still said', () => {
+  for (const said of ['Password hashing with bcrypt', 'Handles OAuth2 token refresh for users', 'Auth tokens, sessions and API keys', 'Token parser and lexer', 'Implements login for the web app', 'Kubernetes v1beta1 secrets controller']) assert.equal(holdsSecret(said), false, said)
+  for (const path of ['src/password-reset/token1.ts', 'db/migrations/1762177736257-AddWorkflowDescriptionColumn.ts', 'fonts/Inter-20cc1bbf50e7efb442756cb605672c1f.woff2', 'pkg/storage/key_path_reconciliation_test.go']) assert.equal(pathHoldsSecret(path), false, path)
+  for (const said of ['The key is ' + KEYS.aws, 'Bearer abcdef123456', 'Server=db;User=sa;Password=Passw0rd!', 'Login is `root` / `toor123`', 'API key: abcdefgh']) assert.equal(holdsSecret(said), true, said)
+})
+
+test('deltas of deltas, a delta of itself and a delta that grows end inside the budget', () => {
+  const base = Buffer.alloc(1000, 7)
+  const size = (n) => { const out = []; do { out.push((n & 127) | (n > 127 ? 128 : 0)); n >>>= 7 } while (n); return out }
+  // each copies its base a thousand times over
+  const grow = (from) => Buffer.from([...size(from), ...size(from * 1000), ...Array.from({ length: 1000 }, () => [0x80 | 0x10 | 0x20, from & 255, from >> 8]).flat()])
+  const budget = { left: 20e6 }
+  const got = readPack(pack([{ type: 'blob', data: base }, ...Array.from({ length: 200 }, () => ({ base: oid('blob', base), delta: grow(1000) }))]), { budget, maxObject: 2e6 })
+  assert.ok(budget.left >= 0 && got.size === 2)
+  // an offset delta that names itself, and one that points before the pack
+  const raw = (back) => ({ raw: Buffer.concat([Buffer.from([(6 << 4) | 4, back]), deflateSync(Buffer.from([1, 1, 1, 65]))]) })
+  assert.equal(readPack(pack([raw(0), raw(127)])).size, 0)
+})
