@@ -128,6 +128,16 @@ export default function ArchitectureViewerBar({ shareId }) {
   // to ask, or what came of a request
   const asking = Boolean(note || (!signedOut && backToAsk && offerJoin))
   const PHONE = '@media (max-width:599.95px)'
+  // one row from 600 px up: the name on one line (a long one ends in an ellipsis), the buttons whole but Request to join,
+  // whose team name may be long: it ends in an ellipsis too (the whole of it in its title), so the row never runs past
+  // the bar's edge or under the X, and the name never goes (2026-12-18)
+  const oneRow = {
+    '& [data-sb-card-row]': { flexWrap: 'nowrap' },
+    '& [data-arch-lead]': { flex: '0 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+    '& [data-sb-card-row] > a, & [data-sb-card-row] > button': { flexShrink: 0, whiteSpace: 'nowrap' },
+    '& [data-sb-card-row] > [data-arch-join]': { flexShrink: 1, minWidth: 0 },
+    '& [data-arch-join-words]': { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  }
   const compact = asking ? {} : {
     [PHONE]: {
       '& [data-sb-card-row]': { flexWrap: 'nowrap' },
@@ -137,12 +147,9 @@ export default function ArchitectureViewerBar({ shareId }) {
       '& [data-arch-short]': { display: 'inline' },
     },
     // a tablet: one row too (architecture-public.mjs ARCH_BAR_TABLET_QUERY), as the server's bar
-    [`@media ${ARCH_BAR_TABLET_QUERY}`]: {
-      '& [data-sb-card-row]': { flexWrap: 'nowrap' },
-      '& [data-arch-lead]': { flex: '0 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-      '& [data-sb-card-row] > a, & [data-sb-card-row] > button': { flexShrink: 0, whiteSpace: 'nowrap' },
-      '& [data-arch-tail]': { display: 'none' },
-    },
+    [`@media ${ARCH_BAR_TABLET_QUERY}`]: { ...oneRow, '& [data-arch-tail]': { display: 'none' } },
+    // wider, the whole bar fits one row, but Request to join a team with a long name did not (two rows at 1280 and 1550)
+    ...(offerJoin && { '@media (min-width:960px)': oneRow }),
   }
   return (
     <BalancedCard variant="bar" kind="arch-bar" role="region" aria-label="About this architecture" data-arch-viewer-bar=""
@@ -166,7 +173,8 @@ export default function ArchitectureViewerBar({ shareId }) {
           <span data-arch-long="">{words.make}</span><span data-arch-short="">{words.makeShort}</span>
         </Button>
         {offerJoin && (
-          <Button size="small" variant="outlined" disabled={busy} onClick={() => requestJoin()} data-arch-join="">{words.join}</Button>
+          <Button size="small" variant="outlined" disabled={busy} onClick={() => requestJoin()} data-arch-join=""
+            title={words.join}><span data-arch-join-words="">{words.join}</span></Button>
         )}
         {words.try && (
           <Button size="small" variant="outlined" component={RouterLink} to="/signup"

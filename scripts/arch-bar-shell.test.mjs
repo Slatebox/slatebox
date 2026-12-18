@@ -241,7 +241,7 @@ test('on a phone the bar is one compact row: the name, one action, the X', () =>
 // 2026-12-18: at 768 px (a tablet) the bar wrapped onto two lines (86 px tall: the name, Make one and Try Slatebox free
 // did not fit 744 px). From 600 px to where it all fits it is one row too: the name on one line without "kept live by
 // Slatebox" (a long name ends in an ellipsis), the buttons whole. The server's and the app's alike; the browser check
-// (card-balance.spec.mjs, 768 px) measures it.
+// (card-balance.spec.mjs, 600 and 768 px) measures it, with Request to join a team with a long name too.
 test('on a tablet the bar is one row: the name on one line, the buttons whole', () => {
   assert.equal(ARCH_BAR_TABLET_QUERY, '(min-width:600px) and (max-width:959.95px)')
   const html = archBarShellHtml({ shareId: 'a1', repo: 'a/b' })
@@ -252,10 +252,13 @@ test('on a tablet the bar is one row: the name on one line, the buttons whole', 
   assert.match(tablet, /#sb-arch-bar p\{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/)
   assert.match(tablet, /#sb-arch-bar a\{flex-shrink:0;white-space:nowrap\}#sb-arch-bar \[data-arch-tail\]\{display:none\}\}$/)
   const bar = read('web/app/imports/ui/components/ArchitectureViewerBar.jsx')
-  const at = bar.indexOf('[`@media ${ARCH_BAR_TABLET_QUERY}`]: {')
-  assert.ok(at > 0, 'the app\'s bar has the same tablet rule')
-  const app = bar.slice(at)
-  assert.match(app, /^[^]*?'& \[data-sb-card-row\]': \{ flexWrap: 'nowrap' \},\s*'& \[data-arch-lead\]': \{ flex: '0 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' \},\s*'& \[data-sb-card-row\] > a, & \[data-sb-card-row\] > button': \{ flexShrink: 0, whiteSpace: 'nowrap' \},\s*'& \[data-arch-tail\]': \{ display: 'none' \},/)
+  // the app's: one row (the same rules) plus Request to join, whose team name may be long, ending in an ellipsis (the
+  // whole of it in its title) rather than running past the bar's edge; with Request to join, one row wider up too
+  const oneRow = bar.slice(bar.indexOf('const oneRow = {'), bar.indexOf('\n  }', bar.indexOf('const oneRow = {')))
+  assert.match(oneRow, /'& \[data-sb-card-row\]': \{ flexWrap: 'nowrap' \},\s*'& \[data-arch-lead\]': \{ flex: '0 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' \},\s*'& \[data-sb-card-row\] > a, & \[data-sb-card-row\] > button': \{ flexShrink: 0, whiteSpace: 'nowrap' \},\s*'& \[data-sb-card-row\] > \[data-arch-join\]': \{ flexShrink: 1, minWidth: 0 \},\s*'& \[data-arch-join-words\]': \{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' \},/)
+  assert.match(bar, /\[`@media \$\{ARCH_BAR_TABLET_QUERY\}`\]: \{ \.\.\.oneRow, '& \[data-arch-tail\]': \{ display: 'none' \} \},/, 'the app\'s bar has the same tablet rule')
+  assert.match(bar, /\.\.\.\(offerJoin && \{ '@media \(min-width:960px\)': oneRow \}\),/)
+  assert.match(bar, /data-arch-join=""\s*title=\{words\.join\}><span data-arch-join-words="">\{words\.join\}<\/span><\/Button>/)
 })
 
 // Owner 2026-12-17: the cookie notice shows first for a first-time visitor and the bar waits until it is answered. The

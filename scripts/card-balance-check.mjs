@@ -1,7 +1,7 @@
 // The card-balance checks (owner 2026-12-17: "ensure all cards are well balanced"), shared by
 // scripts/card-balance.spec.mjs and this file's own runner (the Mac's Playwright test runner hangs on Node 26 at
 // 1.51; the library does not):
-//   node scripts/card-balance-check.mjs [shots dir]      the card page at 390, 768, 1280 and 1550 px, in Chromium
+//   node scripts/card-balance-check.mjs [shots dir]      the card page at 390, 600, 768, 1280 and 1550 px, in Chromium
 // Each check answers a list of problems, empty when every card is balanced.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
@@ -9,8 +9,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// 768: a tablet (2026-12-18: the architecture bar wrapped onto two lines there, 86 px)
-export const WIDTHS = [390, 768, 1280, 1550]
+// 768: a tablet (2026-12-18: the architecture bar wrapped onto two lines there, 86 px); 600: the narrowest tablet, where
+// the bar's one row is tightest (2026-12-18: Request to join a team with a long name ran past the bar's edge there)
+export const WIDTHS = [390, 600, 768, 1280, 1550]
 /** From this width up a bar is one row (a tablet's too: architecture-public.mjs ARCH_BAR_TABLET_QUERY). */
 export const BAR_ONE_ROW_FROM = 600
 export const CARD_KINDS = ['arch-bar', 'pro-offer', 'own-slate', 'joiner-keep', 'save-phone', 'grid-card']
@@ -75,7 +76,7 @@ export async function checkCards(page, width) {
   const cards = await page.locator('[data-sb-card]').evaluateAll((els, fn) => els.map((el) => new Function(`return (${fn})`)()(el)), measure.toString())
   const kinds = cards.map((c) => c.kind)
   for (const k of CARD_KINDS) fail(kinds.includes(k), `the page draws ${k}`)
-  fail(kinds.filter((k) => k === 'arch-bar').length === 2, 'the app\'s bar and the server\'s')
+  fail(kinds.filter((k) => k === 'arch-bar').length === 3, 'the app\'s bar, the app\'s bar with Request to join, and the server\'s')
   for (const c of cards) {
     const at = `${c.kind}${c.variant === 'bar' && c.kind === 'arch-bar' ? '' : ''} at ${width}px`
     fail(!c.overflow, `${at}: something past its edges or the window`)

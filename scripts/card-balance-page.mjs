@@ -1,6 +1,6 @@
 // The card-balance page (owner 2026-12-17: "ensure all cards are well balanced"): every card type drawn by the app's
 // own components (React, MUI, the app's theme, under jsdom, as the render tests draw them), written out as one static
-// page with their styles, for scripts/card-balance.spec.mjs to measure in a real browser at 390, 768, 1280 and 1550 px.
+// page with their styles, for scripts/card-balance.spec.mjs to measure in a real browser at 390, 600, 768, 1280 and 1550 px.
 // Each card sits in a <section data-fixture="…">, in the flow (its fixed place on the canvas taken off), so the check
 // measures the card, not where it docks.
 // Run: node scripts/card-balance-page.mjs <out.html>
@@ -35,14 +35,24 @@ export async function cardBalancePage() {
   globalThis.addEventListener = win.addEventListener.bind(win)
   globalThis.removeEventListener = win.removeEventListener.bind(win)
   globalThis.dispatchEvent = win.dispatchEvent.bind(win)
+  // two app bars: one for someone already in another team (no join offer), and one that offers Request to join a team
+  // with a long name (2026-12-18: on a tablet that bar's row ran past its edge and under the X, and the name went)
+  const views = {
+    '4a3f28d306': { repo: 'Slatebox/slatebox', team: { id: 't1', name: 'slatebox' }, join: 'other-team', member: false },
+    '7c2e9b41d0': { repo: 'Slatebox/slatebox', team: { id: 't2', name: 'Platform Engineering Infrastructure' }, join: 'open', member: false },
+  }
   const answers = {
-    'architecturePublic.view': { repo: 'Slatebox/slatebox', team: { id: 't1', name: 'slatebox' }, join: 'other-team', member: false },
+    'architecturePublic.view': (shareId) => views[shareId],
     'architecturePublic.event': true, 'pro.nudge': { show: true }, 'pro.sheetClosed': true,
   }
   globalThis.__paySheetTest = {
     settings: { public: { payments: { cloud: true }, edition: 'cloud' } }, userId: () => 'm1', user: () => ({ _id: 'm1', isAnonymous: false, orgId: 'other' }),
     subscribe: () => ({ ready: () => true }), watch: () => () => {},
-    call: async (name) => { if (answers[name] === undefined) throw new Error(`no answer for ${name}`); return structuredClone(answers[name]) },
+    call: async (name, arg) => {
+      const answer = typeof answers[name] === 'function' ? answers[name](arg) : answers[name]
+      if (answer === undefined) throw new Error(`no answer for ${name}`)
+      return structuredClone(answer)
+    },
   }
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -68,6 +78,7 @@ export async function cardBalancePage() {
   const grid = ['Copy it and change anything.', 'Save this slate to My slates and come back to it. Free, and it stays yours.', 'Start from a blank slate.']
   const tree = h(Provider, { store: createStore() }, h(ThemeProvider, { theme }, h(MemoryRouter, { initialEntries: ['/canvas/4a3f28d306'] },
     fixture('arch-bar', h(ArchitectureViewerBar, { shareId: '4a3f28d306' })),
+    fixture('arch-bar-join', h(ArchitectureViewerBar, { shareId: '7c2e9b41d0' })),
     fixture('pro-offer', h(ProNudge, { account: 'member' })),
     fixture('own-slate', h(OwnSlateView, { armed: true, onDismiss: () => {}, onGo: () => {} })),
     fixture('joiner-keep', h(JoinerKeepView, { moment: 'edit', canKeep: true, armed: true, onDismiss: () => {}, onKeep: () => {}, onStart: () => {}, onSave: () => {} })),
@@ -83,6 +94,7 @@ export async function cardBalancePage() {
   for (let i = 0; i < 4; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
   // the bar as it stands before the Pro offer comes (the offer then takes the foot of the screen: bottom-popups.mjs)
   const barAlone = host.querySelector('[data-fixture="arch-bar"]').innerHTML
+  const joinBarAlone = host.querySelector('[data-fixture="arch-bar-join"]').innerHTML
   // the Pro offer only answers a cancelled checkout: one, here
   await act(async () => { proSheetClosed('after-card') })
   await act(async () => { await new Promise((r) => setTimeout(r, NUDGE_DELAY_MS + 200)) })
@@ -101,7 +113,7 @@ export async function cardBalancePage() {
   /* the phone card keeps its own box as the containing block of its corner X (it never docks by position) */
   section[data-fixture] > [data-sb-card-variant="tight"] { position: relative !important; }
   section[data-grid] { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: stretch; }
-</style></head><body>${host.innerHTML.replace('<section data-fixture="arch-bar"></section>', `<section data-fixture="arch-bar">${barAlone}</section>`)}<section data-fixture="arch-bar-server">${server}</section></body></html>`
+</style></head><body>${host.innerHTML.replace('<section data-fixture="arch-bar"></section>', `<section data-fixture="arch-bar">${barAlone}</section>`).replace('<section data-fixture="arch-bar-join"></section>', `<section data-fixture="arch-bar-join">${joinBarAlone}</section>`)}<section data-fixture="arch-bar-server">${server}</section></body></html>`
   await act(async () => root.unmount())
   return page
 }
