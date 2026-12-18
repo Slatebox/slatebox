@@ -21,7 +21,7 @@ Every map's page has the Markdown to copy:
 [![Architecture map · Slatebox](https://app.slatebox.com/map/owner/repo/badge.svg)](https://app.slatebox.com/map/owner/repo)
 ```
 
-The badge is one constant picture, so it reads nothing and is cached for an hour.
+The badge is one constant picture, so it reads nothing, and a browser keeps it for an hour.
 
 ## What is drawn
 
@@ -105,7 +105,7 @@ A map is made from public source, and each page says that the repository's owner
 who wants theirs taken out uses **Ask for its removal** on the map's page. To do it, an
 administrator adds `owner/repo` (or `owner`, for all of them) under **Maps of GitHub repositories** in Admin. It holds on every server from the next request: the map, its
 picture, its embed and its badge answer 404, no new copy can be made, and what was kept is deleted. (`blocked` in the
-settings does the same from the next start.) No cache in front of the servers keeps a page or a picture; a browser or a
+settings does the same from the next start.) No cache in front of the servers keeps a page, a picture or a badge; a browser or a
 site that already showed the picture may keep it for longer, and GitHub's own proxy keeps a badge, which names nothing,
 for about an hour. Copies people made as their own slates stay theirs.
 

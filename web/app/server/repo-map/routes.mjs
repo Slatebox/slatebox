@@ -71,7 +71,7 @@ export function createMapRoutes({ maps, on = () => true, origin, contact, pictur
       tell('map-badge', null, req)
       // GitHub's picture proxy keeps it this long, so a busy README asks once an hour, not once a reader. (It says
       // nothing of the repository; a removal ends it within the hour.)
-      return send(req, res, 200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Access-Control-Allow-Origin': '*' }, BADGE)
+      return send(req, res, 200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'CDN-Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Access-Control-Allow-Origin': '*' }, BADGE)
     }
     if (part === 'copy') {
       if (await blocked(at)) return problem('blocked', at)

@@ -217,10 +217,11 @@ test('taken out while the servers run: from the next request on each of them, un
   await w.pods[1].block('acme/shop', { out: false })
   w.time += 60 * MIN
   assert.equal((await w.pods[2].get(at('acme/shop'), { address: 'v', waitMs: 500 })).state, 'ready')
-  // what a cache in front of the servers may keep: no picture; the badge, which names nothing, an hour
+  // a cache in front of the servers keeps no picture and no badge
   const og = await open('/map/acme/shop/og.png')
   assert.deepEqual([og.headers['cdn-cache-control'], og.headers['cache-control']], ['no-store', 'public, max-age=300'])
-  assert.equal((await open('/map/acme/shop/badge.svg')).headers['cache-control'], 'public, max-age=3600')
+  const badge = await open('/map/acme/shop/badge.svg')
+  assert.deepEqual([badge.headers['cdn-cache-control'], badge.headers['cache-control']], ['no-store', 'public, max-age=3600'])
   assert.match((await open('/map/acme/shop')).headers['cache-control'], /no-cache/)
 })
 
