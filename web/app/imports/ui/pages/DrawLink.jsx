@@ -85,7 +85,7 @@ export default function DrawLink() {
       <Box component="header" sx={{ flex: 'none', minHeight: 64, display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography component="h1" noWrap sx={{ fontSize: 16, fontWeight: 700, lineHeight: 1.4 }}>{name || 'Opening your diagram'}</Typography>
-          <Typography role={problem ? 'alert' : undefined} noWrap={!problem} color={problem ? 'error' : 'text.secondary'} sx={{ fontSize: 13, lineHeight: 1.4 }}>
+          <Typography role={problem ? 'alert' : undefined} color={problem ? 'error' : 'text.secondary'} sx={{ fontSize: 13, lineHeight: 1.4 }}>
             {problem || 'Nothing is saved until you edit or share it. No sign-up.'}
           </Typography>
         </Box>
