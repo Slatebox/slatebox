@@ -284,7 +284,7 @@ test('the canvas mounts the card for someone who only views it, with the gates t
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /^import ViewerCopyCard from '\.\.\/components\/ViewerCopyCard'$/m)
   const mount = canvas.slice(canvas.indexOf('<ViewerCopyCard'), canvas.indexOf('/>', canvas.indexOf('<ViewerCopyCard')))
-  assert.match(mount, /key=\{id\} shareId=\{id\}/, 'a fresh card per slate')
+  assert.match(mount, /key=\{`viewer-copy-\$\{id\}`\} shareId=\{id\}/, 'a fresh card per slate, under a key of its own (the keep card beside it has the same id)')
   assert.match(mount, /isPublic=\{slate\.current\?\.options\?\.isPublic === true\}/)
   assert.match(mount, /isOwner=\{Boolean\(viewer\.userId && viewer\.userId === \(nativeBoard\?\.userId \?\? slate\.current\?\.userId\)\)\}/)
   assert.match(mount, /sameTeam=\{Boolean\(viewer\.orgId && viewer\.orgId === slateOrgId\.current\)\}/)
