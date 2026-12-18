@@ -175,7 +175,7 @@ export function readSynopses(text) {
  * A repository's reader of words. paths: every path; texts: what was read; manifests; name: the repository's.
  * → wordsOf({ dir, files, kind, lead }, { own, label }) → { text, file, line } or null
  */
-export function makeWords({ paths, texts, name }) {
+export function makeWords({ paths, texts, name, holds = () => true }) {
   const dirs = new Set()
   for (const p of paths) for (let d = dirname(p); d && !dirs.has(d); d = dirname(d)) dirs.add(d)
   const byName = new Map()
@@ -202,7 +202,10 @@ export function makeWords({ paths, texts, name }) {
   const ok = (said, names, least) => Boolean(said && sound(said.text) && tells(said.text, names, least))
   const rank = (f) => (/(?:^|\/)(?:doc\.go|__init__\.py|(?:lib|mod|main)\.rs|package-info\.java)$/.test(f) ? 0 : 1)
 
-  return function wordsOf({ dir, files, kind, lead: only }, { own = null, label = '' } = {}) {
+  return function wordsOf(part, { own = null, label = '' } = {}) {
+    const { dir, files, kind, lead: only } = part
+    // the folder around a "src" speaks for it only when the rest of it is not another part
+    const around = /\/(?:src|lib|app)$/.test(dir || '') && dirname(dir) && holds(part, dirname(dir)) ? dirname(dir) : null
     const names = [label, kind === 'file' ? base(only).replace(/\.\w+$/, '') : base(dir || ''), name]
     const give = (said) => ({ text: lead(said.text), file: said.file, line: said.line || 1 })
     if (kind === 'file') {
@@ -225,11 +228,11 @@ export function makeWords({ paths, texts, name }) {
         }
         return null
       },
-      () => guide.get(dir) || guide.get(dirname(dir) && /\/(?:src|lib|app)$/.test(dir) ? dirname(dir) : dir) || null,
+      () => guide.get(dir) || (around && guide.get(around)) || null,
       () => {
-        const at = /\/(?:src|lib)$/.test(dir) ? [dir, dirname(dir)] : [dir]
+        const at = around ? [dir, around] : [dir]
         const f = at.flatMap((d) => ['README.md', 'readme.md', 'README.rst', 'README.mdx', 'README.txt', 'README'].map((r) => joinPath(d, r))).find((p) => dir && texts.has(p))
-        const said = f ? readmeWords(texts.get(f)) : null
+        const said = f ? readmeWords(texts.get(f), { strict: true }) : null
         return said ? { ...said, file: f } : null
       },
       () => {

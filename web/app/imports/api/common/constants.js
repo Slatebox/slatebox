@@ -504,7 +504,7 @@ const CONSTANTS = {
     },
     // The signed-out "Create slate" first run (pages/FirstSlate.jsx, server/methods/first-slate.js).
     // a map of a public GitHub repository, as a slate of your own (server/repo-map, pages/MapCopy.jsx)
-    repoMap: { copy: 'repoMap.copy' },
+    repoMap: { copy: 'repoMap.copy', adminList: 'repoMap.admin.list', adminBlock: 'repoMap.admin.block' },
     firstSlate: {
       create: 'firstSlate.create',
       // their own words open a slate with them as its first note, and a conversation with the agent beside it

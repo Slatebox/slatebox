@@ -24,6 +24,7 @@ button,.primary{font:600 15px/1 M,system-ui,sans-serif;cursor:pointer}
 main{padding:0 24px}
 .intro{display:flex;align-items:end;justify-content:space-between;gap:12px 32px;min-height:72px;padding:4px 0 14px}
 h1{font-size:26px;line-height:1.2;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere}h1 a{text-decoration:none}h1 a:hover{text-decoration:underline}h1 span{margin:0 .18em;color:var(--soft);font-weight:400}h1 a:first-child{font-weight:500;color:var(--soft)}
+.by{color:var(--soft);font-size:13px;margin-top:4px}
 .about{color:var(--soft);margin-top:2px;max-width:72ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.chips li{font-size:13px;line-height:26px;padding:0 10px;border:1px solid var(--rule);border-radius:99px;white-space:nowrap;color:var(--soft)}.chips a{text-decoration:none}
 .note{margin:0 0 14px;padding:12px 16px;border:1px solid var(--rule);border-left:4px solid #f0a73a;border-radius:10px;background:var(--panel)}

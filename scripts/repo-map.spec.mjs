@@ -66,7 +66,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1280, 800]]) {
         const inner = el.querySelector('.open').getBoundingClientRect()
         const x = el.querySelector('.x').getBoundingClientRect()
         const kind = el.querySelector('.kind').getBoundingClientRect()
-                return { left: inner.left - r.left, right: r.right - inner.right, off: Math.abs((x.top + x.bottom) / 2 - (kind.top + kind.bottom) / 2), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }
+        return { left: inner.left - r.left, right: r.right - inner.right, off: Math.abs((x.top + x.bottom) / 2 - (kind.top + kind.bottom) / 2), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }
       })
       expect(Math.abs(even.left - even.right)).toBeLessThanOrEqual(1)
       expect(even.off).toBeLessThanOrEqual(1.5)
@@ -79,12 +79,14 @@ for (const [width, height] of [[390, 844], [768, 1024], [1280, 800]]) {
   }
 }
 
-test('a first look: the main path is numbered from 1, and a box says what it is in the repository\'s words, with the place', async () => {
+test('a first look: a main path, where there is one, is numbered from 1; a box says why it is what it is, with the place; whose map it is is said at the top', async () => {
   const { context, page } = await open(`/map/${REPO}`)
   const steps = await map(page).locator('.rm-step text').allTextContents()
-  expect(steps.length).toBeGreaterThan(1)
   expect([...steps].sort()).toEqual(steps.map((_, i) => String(i + 1)))
-  await map(page).locator('.rm-box', { has: page.locator('.rm-step') }).first().click()
+  expect(await page.locator('.legend .k-way').count()).toBe(steps.length ? 1 : 0)
+  await expect(page.locator('.intro .by')).toContainText('not by the repository\'s owners')
+  await expect(page.locator('#about-map')).toContainText('you would rather it had no map')
+  await map(page).locator('.rm-box').first().click()
   await expect(page.locator('#card .proof span').first()).toBeVisible()
   await context.close()
 })

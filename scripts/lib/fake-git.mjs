@@ -69,7 +69,7 @@ export function fakeGitHub(repos) {
     asked.push({ repo: at.repo, body: String(body) })
     const repo = repos[at.repo]
     if (!repo) return { status: 401, location: null, body: Buffer.alloc(0), cut: false }
-    if (repo.status) return { status: repo.status, location: repo.location || null, body: Buffer.alloc(0), cut: false }
+    if (repo.status) return { status: repo.status, retryAfter: repo.retryAfter || 0, location: repo.location || null, body: Buffer.alloc(0), cut: false }
     const ok = (data) => ({ status: 200, location: null, body: data, cut: false })
     if (String(body).includes('command=ls-refs')) return ok(repo.sha ? Buffer.concat([pkt(`${repo.sha} HEAD symref-target:refs/heads/main\n`), Buffer.from('0000')]) : Buffer.from('0000'))
     const wants = [...String(body).matchAll(/want ([0-9a-f]{40})/g)].map((m) => m[1])

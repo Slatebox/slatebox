@@ -21,7 +21,7 @@ function podSpec(doc) {
 }
 
 export function extract(path, text) {
-  if (!/^\s*kind\s*:/m.test(text) || !/^\s*apiVersion\s*:/m.test(text)) return {}
+  if (!/^[^\S\n\r\u2028\u2029]*kind\s*:/m.test(text) || !/^[^\S\n\r\u2028\u2029]*apiVersion\s*:/m.test(text)) return {}
   const objects = []
   for (const doc of parseYamlAll(text).docs) {
     if (!isObject(doc) || typeof doc.kind !== 'string' || !isObject(doc.metadata)) continue

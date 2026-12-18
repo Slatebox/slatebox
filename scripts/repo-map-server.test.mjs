@@ -14,35 +14,7 @@ import { readMap } from '../web/app/server/repo-map/worker.mjs'
 import { openRepo } from '../web/app/server/repo-map/git-source.mjs'
 import { createGrowthFunnel } from '../web/app/server/growth/funnel-core.mjs'
 import { fakeGitHub, repository } from './lib/fake-git.mjs'
-
-const value = (have, want) => {
-  if (want && typeof want === 'object' && !(want instanceof Date)) {
-    return Object.entries(want).every(([op, v]) => ({ $exists: () => (have !== undefined) === v, $lt: () => have < v, $gte: () => have >= v, $gt: () => have > v, $ne: () => have !== v, $in: () => v.includes(have) })[op]())
-  }
-  return want === null ? have === null || have === undefined : have === want
-}
-const matches = (doc, filter) => Object.entries(filter).every(([k, v]) => (k === '$or' ? v.some((f) => matches(doc, f)) : value(doc[k], v)))
-function collection() {
-  const docs = new Map()
-  const apply = (doc, u) => { Object.assign(doc, u.$set); for (const [k, n] of Object.entries(u.$inc || {})) doc[k] = (doc[k] || 0) + n; return doc }
-  const find = (filter) => [...docs.values()].filter((d) => matches(d, filter))
-  return {
-    docs,
-    findOne: async (filter) => structuredClone(find(filter)[0]) ?? null,
-    async findOneAndUpdate(filter, update, { upsert } = {}) {
-      const doc = find(filter)[0]
-      if (doc) return structuredClone(apply(doc, update))
-      if (!upsert) return null
-      if (docs.has(filter._id)) throw Object.assign(new Error('E11000'), { code: 11000 })
-      const made = apply({ _id: filter._id, ...update.$setOnInsert }, update)
-      docs.set(made._id, made)
-      return structuredClone(made)
-    },
-    async updateOne(filter, update, { upsert } = {}) { const doc = find(filter)[0]; if (doc) apply(doc, update); else if (upsert) docs.set(filter._id, apply({ _id: filter._id }, update)) },
-    async updateMany(filter, update) { for (const d of find(filter)) apply(d, update) },
-    async deleteMany(filter) { for (const d of find(filter)) docs.delete(d._id) },
-  }
-}
+import { collection } from './lib/fake-rows.mjs'
 
 const FILES = {
   'README.md': '# Shop\n\nA small shop with a web page and an API.\n',
@@ -87,7 +59,7 @@ test('the switch: on for a self-hosted server, off on Cloud until turned on, the
   const list = blockedRepos({ SLATEBOX_REPO_MAP_BLOCKED: 'Env/Repo, whole-owner' }, { repoMap: { blocked: ['https://github.com/Acme/Shop', '', null, '<x>'] } })
   assert.deepEqual([...list].sort(), ['acme/shop', 'env/repo', 'whole-owner'])
   assert.ok(isBlocked(list, at('ACME/shop')) && isBlocked(list, at('Whole-Owner/any')) && !isBlocked(list, at('acme/other')))
-  assert.deepEqual(quotasOf({ repoMap: { limits: { perDay: 9, perMinute: -1, perAddressHour: 'x' } } }), { ...MAP_QUOTAS, perDay: 9 })
+  assert.deepEqual(quotasOf({ repoMap: { limits: { perDay: 9, perHour: -1, perAddressHour: 'x' } } }), { ...MAP_QUOTAS, perDay: 9 })
 })
 
 test('one reading for a repository and commit, however many ask at once or later', async () => {
@@ -96,7 +68,7 @@ test('one reading for a repository and commit, however many ask at once or later
   assert.ok(all.every((r) => r.state === 'ready'))
   await w.maps.get(at('acme/shop'))
   assert.deepEqual([w.heads, w.scans, w.counted], [1, 1, 1])
-  // a visit later than fresh is answered with the kept map at once, and the repository asked behind it
+  // a visit later than fresh that cannot wait is answered with the kept map, and the repository asked behind it
   w.time += KEEP.fresh + 1
   w.sha = SHA(2)
   assert.equal((await w.maps.get(at('acme/shop'))).value.map.sha, SHA(1))
@@ -122,23 +94,27 @@ test('limits: new maps for an address and for everyone, questions about unknown 
   assert.deepEqual([third.state, third.code, third.retryAfter > 0], ['problem', 'many', true])
   assert.equal((await w.maps.get(at('acme/r1'), { address: 'x' })).state, 'ready', 'maps already made still open')
   assert.equal((await w.maps.get(at('acme/r3'), { address: 'y', waitMs: 500 })).state, 'ready', 'another address is not held to it')
-  const all = await world({ quotas: { ...MAP_QUOTAS, perMinute: 1 } })
+  const all = await world({ quotas: { ...MAP_QUOTAS, perDay: 1 } })
   assert.equal((await all.maps.get(at('acme/r1'), { address: 'x', waitMs: 500 })).state, 'ready')
-  assert.equal((await all.maps.get(at('acme/r2'), { address: 'y', waitMs: 500 })).code, 'crowded')
-  // names nobody has: each costs GitHub a question, so they are counted too
+  assert.equal((await all.maps.get(at('acme/r2'), { address: 'y', waitMs: 500 })).code, 'full')
+  assert.equal((await all.maps.get(at('acme/r2'), { address: null, waitMs: 500 })).code, 'full', 'an address that stands for many people is held by the limits for everyone')
+  // names nobody has: each costs GitHub a question, so they are counted too, and past the limit nothing is stored
   const names = await world({ quotas: { ...MAP_QUOTAS, perAddressHour: 2 } })
   names.fail = 'not_found'
   const codes = []
   for (let i = 0; i < 12; i++) codes.push((await names.maps.get(at(`acme/none${i}`), { address: 'x', waitMs: 500 })).code)
-  assert.deepEqual([names.heads, codes.at(-1)], [8, 'many'])
+  assert.deepEqual([names.heads, codes.at(-1), names.rows.docs.size], [2, 'many', 3])
   const busy = await world({ keep: { ...KEEP, running: 1 } })
   let open
   busy.gate = new Promise((r) => { open = r })
   const first = busy.maps.get(at('acme/r1'), { address: 'x', waitMs: 1000 })
   await settle()
-  assert.equal((await busy.maps.get(at('acme/r2'), { address: 'y', waitMs: 500 })).code, 'crowded')
+  const second = await busy.maps.get(at('acme/r2'), { address: 'y', waitMs: 500 })
+  assert.deepEqual([second.state, second.wait > 0, busy.heads], ['working', true, 1], 'one reading at a time on a server: the next keeps its place')
   open()
   assert.equal((await first).state, 'ready')
+  busy.time += 8001
+  assert.equal((await busy.maps.get(at('acme/r2'), { address: 'y', waitMs: 500 })).state, 'ready')
 })
 
 test('a problem is remembered for a while; a repository that goes private loses its map, a GitHub outage does not take one', async () => {
@@ -157,16 +133,14 @@ test('a problem is remembered for a while; a repository that goes private loses 
     assert.equal((await w.maps.get(at('acme/shop'))).state, 'ready', code)
   }
   w.time += KEEP.unchecked
-  assert.notEqual((await w.maps.get(at('acme/shop'), { waitMs: 200 })).state, 'ready', 'a week with no word from GitHub: not shown')
+  assert.notEqual((await w.maps.get(at('acme/shop'), { waitMs: 200 })).state, 'ready', 'days with no word from GitHub: not shown')
   assert.equal(await w.maps.peek(at('acme/shop')), null)
   w.fail = null
   w.time += KEEP.fresh
   assert.equal((await w.maps.get(at('acme/shop'), { waitMs: 500 })).state, 'ready')
   w.fail = 'not_found'
   w.time += KEEP.fresh + 1
-  await w.maps.get(at('acme/shop'))
-  await settle()
-  assert.equal((await w.maps.get(at('acme/shop'))).code, 'not_found')
+  assert.equal((await w.maps.get(at('acme/shop'), { waitMs: 500 })).code, 'not_found', 'not shown once more')
   assert.equal([...w.rows.docs.keys()].filter((k) => k.startsWith('map:')).length, 0, 'deleted, not hidden')
 })
 
@@ -178,7 +152,7 @@ test('a blocked repository: no reading, no page, no badge, no copy, under its ol
   assert.equal((await w.maps.get(at('Acme/Shop'), { waitMs: 100 })).code, 'blocked')
   assert.equal(await w.maps.peek(at('acme/shop')), null)
   await w.maps.dropBlocked()
-  assert.equal([...w.rows.docs.keys()].length, 0)
+  assert.deepEqual([...w.rows.docs.keys()], ['github:pace'])
   w.renamed = at('acme/shop')
   assert.equal((await w.maps.get(at('old/name'), { waitMs: 500 })).code, 'blocked')
   assert.equal(w.heads, before + 1)
@@ -263,6 +237,7 @@ test('pasting an address, and addresses that are none', async () => {
     const page = await open(bad)
     assert.ok(page.next || [404, 400].includes(page.status) || page.status === 200 && page.body.includes('See how any repo'), `${bad} ${page.status}`)
   }
+  await settle()
   assert.equal(w.heads, 1, 'the example made behind the page, and nothing for an address that is none')
 })
 
@@ -276,7 +251,7 @@ test('while it is made, when it cannot be, and when it is off', async () => {
   assert.match(waiting.body, /<noscript><meta http-equiv="refresh"/)
   go()
   assert.match((await open('/map/acme/shop/state')).body, /ready/)
-  for (const [code, status] of [['not_found', 404], ['empty', 200], ['too_large', 200], ['busy', 503], ['offline', 503], ['failed', 503]]) {
+  for (const [code, status] of [['not_found', 404], ['empty', 200], ['too_large', 200], ['busy', 503], ['offline', 503], ['failed', 503], ['closed', 404]]) {
     const other = await world()
     other.fail = code
     const page = await browser(other).open('/map/acme/shop')
@@ -325,7 +300,7 @@ test('hostile names and words never become markup, on any page or picture', asyn
   }
   const scripts = [...outs[0].matchAll(/<script\b/g)].length
   assert.equal(scripts, 2, 'the facts and the page script, and no other')
-  assert.ok([...outs[0].matchAll(/ href="([^"]*)"/g)].every((m) => /^(https:\/\/(github\.com|box\.test)\/|\/|&)/.test(m[1])), 'no link elsewhere')
+  assert.ok([...outs[0].matchAll(/ href="([^"]*)"/g)].every((m) => /^(https:\/\/(github\.com|box\.test)\/|\/|&|#about-map$)/.test(m[1])), 'no link elsewhere')
   assert.equal(JSON.parse(inlineJson({ a: '</script><!--\u2028' })).a, '</script><!--\u2028')
   assert.doesNotMatch(inlineJson({ a: '</script><!--\u2028' }), /[<>\u2028]/)
   assert.ok(pageHeaders()['Content-Security-Policy'].includes("base-uri 'none'"))

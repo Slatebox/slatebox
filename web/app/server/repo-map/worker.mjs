@@ -1,10 +1,9 @@
 // Copyright (c) 2026 Slatebox LLC and Slatebox contributors. MIT License (LICENSE at the repository root).
 //
-// One repository read and mapped, in a thread of its own: it downloads, unpacks and parses what strangers wrote, so it
-// has its own heap, none of the server's environment, and is ended when its time is up, whatever it is doing. This file
+// One repository read and mapped, in a process of its own: it downloads, unpacks and parses what strangers wrote, so it
+// has its own memory, none of the server's environment, and is ended when its time is up, whatever it is doing. This file
 // is the source; scripts/repo-map-worker.mjs bundles it (with what it imports) into private/repo-map/worker.cjs, which
 // is what the server runs (scan.mjs). Nothing of the repository is ever run.
-import { parentPort, workerData } from 'node:worker_threads'
 import { SourceError, openRepo } from './git-source.mjs'
 import { planMap } from '../../imports/api/common/repo-map/map.mjs'
 import { cardOf, layoutOf } from '../../imports/api/common/repo-map/layout.mjs'
@@ -20,8 +19,11 @@ export async function readMap(at, { deadline, open = openRepo, limits } = {}) {
   return { map, layouts, ms: { read: t1 - t0, draw: Date.now() - t1 } }
 }
 
-if (parentPort && workerData?.at) {
-  readMap(workerData.at, { deadline: workerData.deadline })
-    .then((value) => parentPort.postMessage({ ok: true, value }))
-    .catch((error) => parentPort.postMessage({ ok: false, code: error instanceof SourceError ? error.code : 'failed', message: String(error?.message || error).slice(0, 300) }))
+// the job is put before the program on its input (scan.mjs); a test that imports this file sets none
+const job = globalThis.repoMapJob
+if (job?.at) {
+  const answer = (reply) => process.stdout.write(JSON.stringify(reply), () => process.exit(0))
+  readMap(job.at, { deadline: job.deadline })
+    .then((value) => answer({ ok: true, value }))
+    .catch((error) => answer({ ok: false, code: error instanceof SourceError ? error.code : 'failed', retryAfter: error?.retryAfter || 0, refused: Boolean(error?.refused), message: String(error?.message || error).slice(0, 300) }))
 }

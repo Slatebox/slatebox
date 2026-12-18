@@ -3,19 +3,8 @@
 // The manifests of a repository, in every ecosystem the map reads: a folder's own name, what it says it is, what it
 // depends on at run time and what it starts, each with the line that says it. Names only. Pure.
 import { dirname, joinPath } from '../architecture/extract/paths.mjs'
-import { lineOf, firstWords } from './read-code.mjs'
+import { lineOf, firstWords, looseJson as json } from './read-code.mjs'
 
-const json = (text) => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    try {
-      return JSON.parse(text.slice(0, 400000).replace(/^\s*\/\/[^\n]*$/gm, '').replace(/,(\s*[}\]])/g, '$1'))
-    } catch {
-      return null
-    }
-  }
-}
 const str = (v) => (typeof v === 'string' ? v : null)
 const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : typeof v === 'string' ? [v] : [])
 const keysOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v) : [])
@@ -77,7 +66,7 @@ export function readManifest(path, text) {
   }
   if (base === 'go.mod') {
     out.kind = 'go'
-    const m = text.match(/^\s*module\s+"?([^\s"]+)/m)
+    const m = text.match(/^[^\S\n\r\u2028\u2029]*module\s+"?([^\s"]+)/m)
     if (!m) return null
     out.module = m[1]
     out.name = m[1].replace(/\/v\d+$/, '').split('/').pop()

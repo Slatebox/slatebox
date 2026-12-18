@@ -52,7 +52,7 @@ test('one request: github.com over https, a git address, no redirect followed, t
   await assert.rejects(gitPost(at, 'x', { maxBytes: 10, deadline: Date.now() + 1000, request: dead }), code('offline'))
 })
 
-test('a connection turned away is tried again, at most twice and never past the deadline; an answer never is', async () => {
+test('a connection turned away is tried again, at most once and never past the deadline; an answer never is', async () => {
   const at = repoOf('a', 'b')
   let asked = 0
   const turnedAway = (times, code) => (_, answer) => {
@@ -69,11 +69,11 @@ test('a connection turned away is tried again, at most twice and never past the 
     }
     return req
   }
-  const ask = (request, more) => { asked = 0; return gitPost(at, 'x', { maxBytes: 10, deadline: Date.now() + 1000, waits: [1, 1], request, ...more }) }
-  assert.equal((await ask(turnedAway(2, 'ECONNREFUSED'))).body.length, 3)
-  assert.equal(asked, 3)
-  await assert.rejects(ask(turnedAway(9, 'ECONNREFUSED')), code('offline'))
-  assert.equal(asked, 3)
+  const ask = (request, more) => { asked = 0; return gitPost(at, 'x', { maxBytes: 10, deadline: Date.now() + 1000, waits: [1], request, ...more }) }
+  assert.equal((await ask(turnedAway(1, 'ECONNREFUSED'))).body.length, 3)
+  assert.equal(asked, 2)
+  await assert.rejects(ask(turnedAway(9, 'ECONNRESET')), (e) => e.code === 'offline' && e.refused === true)
+  assert.equal(asked, 2)
   await assert.rejects(ask(turnedAway(9, 'ENOTFOUND')), code('offline'))
   assert.equal(asked, 1, 'a name that is not found is not asked for again')
   await assert.rejects(ask(turnedAway(9, 'ECONNREFUSED'), { deadline: Date.now() + 100, waits: [5000] }), code('offline'))
@@ -95,7 +95,9 @@ test('private or missing, empty, busy, broken: each said as what it is', async (
   const post = fakeGitHub({ 'a/busy': { status: 429 }, 'a/stop': { status: 403 }, 'a/broken': { status: 500 }, 'a/empty': { sha: null, objects: new Map() } })
   await assert.rejects(headOf({ owner: 'a', name: 'gone' }, { post }), code('not_found'))
   await assert.rejects(headOf({ owner: 'a', name: 'busy' }, { post }), code('busy'))
-  await assert.rejects(headOf({ owner: 'a', name: 'stop' }, { post }), code('busy'))
+  await assert.rejects(headOf({ owner: 'a', name: 'stop' }, { post }), code('closed'), 'closed by GitHub, not a reason for everyone to wait')
+  const slow = fakeGitHub({ 'a/b': { status: 403, retryAfter: 90 } })
+  await assert.rejects(headOf({ owner: 'a', name: 'b' }, { post: slow }), (e) => e.code === 'busy' && e.retryAfter === 90)
   await assert.rejects(headOf({ owner: 'a', name: 'broken' }, { post }), code('failed'))
   await assert.rejects(headOf({ owner: 'a', name: 'empty' }, { post }), code('empty'))
   await assert.rejects(headOf({ owner: '..', name: 'x' }, { post }), code('not_found'))
@@ -167,7 +169,7 @@ test('a delta stays inside its base and its size', () => {
 })
 
 test('the error line of a fetch, and a stopped one', () => {
-  assert.throws(() => packOf(pkt(Buffer.from('ERR access denied'))), code('not_found'))
+  assert.throws(() => packOf(pkt(Buffer.from('ERR access denied'))), code('failed'))
   assert.throws(() => packOf(Buffer.concat([pkt(Buffer.from('packfile\n')), pkt(Buffer.from([3, 65]))])), code('failed'))
   const data = pack([{ type: 'blob', data: Buffer.from('a') }])
   assert.deepEqual(packOf(answer(data)), data)

@@ -22,20 +22,26 @@ export const GIT_LIMITS = Object.freeze({
   refsBytes: 64 * 1024,
   treeBytes: 24 * 1024 * 1024, // the trees' pack (linux: 3.2 MB)
   paths: 150000, // files listed
-  folders: 150000, // folders walked
+  folders: 100000, // folders walked
+  entries: 1500000, // lines of folder lists read, again for each name a folder has
   depth: 40, // folders inside folders
   pathChars: 400,
-  blobBytes: 60 * 1024 * 1024, // the contents' packs, all together, as they arrive
+  blobBytes: 40 * 1024 * 1024, // the contents' packs, all together, as they arrive
   objectBytes: 1024 * 1024, // one file, inflated: a larger one is left out
-  inflatedBytes: 220 * 1024 * 1024, // everything inflated, all together
+  inflatedBytes: 180 * 1024 * 1024, // everything inflated, all together
   batch: 1200, // files asked for in one request
-  parallel: 4,
+  parallel: 2,
+  objects: 200000, // in one answer (linux: 6,000 folders)
 })
 
-/** A repository that cannot be read: `code` is one of not_found, empty, too_large, busy, offline, failed. */
+/** A repository that cannot be read: `code` is one of not_found, closed, empty, too_large, busy, offline, failed. */
 export class SourceError extends Error {
-  constructor(code, message = code) {
+  constructor(code, message = code, { retryAfter = 0, refused = false } = {}) {
     super(message)
+    // busy: the seconds GitHub asked for, when it said
+    this.retryAfter = retryAfter
+    // GitHub's front doors turned the connection away, twice: the same wish, said without words
+    this.refused = refused
     this.name = 'SourceError'
     this.code = code
   }
@@ -72,7 +78,7 @@ export function packOf(body) {
     if (!line) continue
     if (!inPack) {
       const text = line.toString('latin1', 0, 64)
-      if (text.startsWith('ERR ')) throw new SourceError('not_found')
+      if (text.startsWith('ERR ')) throw new SourceError('failed', 'GitHub refused the read.')
       inPack = text.trim() === 'packfile'
     } else if (line[0] === 1) parts.push(line.subarray(1))
     else if (line[0] === 3) throw new SourceError('failed', 'GitHub stopped the read.')
@@ -128,10 +134,10 @@ export function applyDelta(base, delta, maxBytes) {
  * An object that says it is larger than maxObject, or inflates to another size than it says, ends the read there (where
  * the next one starts is only known by inflating this one); `budget.left` is the inflated bytes still allowed.
  */
-export function readPack(pack, { maxObject = GIT_LIMITS.objectBytes, budget = { left: GIT_LIMITS.inflatedBytes }, deadline = Infinity } = {}) {
+export function readPack(pack, { maxObject = GIT_LIMITS.objectBytes, budget = { left: GIT_LIMITS.inflatedBytes }, deadline = Infinity, maxObjects = GIT_LIMITS.objects } = {}) {
   const objects = new Map()
   if (pack.length < 12 || pack.toString('latin1', 0, 4) !== 'PACK' || pack.readUInt32BE(4) !== 2) return objects
-  const count = pack.readUInt32BE(8)
+  const count = Math.min(pack.readUInt32BE(8), maxObjects)
   const byOffset = new Map()
   const waiting = []
   let at = 12
@@ -164,7 +170,9 @@ export function readPack(pack, { maxObject = GIT_LIMITS.objectBytes, budget = { 
     if (size > maxObject * 8 || size > budget.left) break
     let got
     try {
-      got = inflateSync(pack.subarray(at), { info: true, maxOutputLength: Math.max(64, size) })
+      // (chunkSize: without it zlib keeps 16 KB for each object however small it is, and a repository of sixty thousand
+      // one-file folders, a 1.5 MB pack, took 1.8 GB)
+      got = inflateSync(pack.subarray(at), { info: true, maxOutputLength: Math.max(64, size), chunkSize: Math.max(64, Math.min(size + 1, 1024 * 1024)) })
     } catch {
       break
     }
@@ -210,6 +218,7 @@ export function listFiles(objects, rootTree, limits = GIT_LIMITS) {
   const paths = new Map()
   let truncated = false
   let folders = 0
+  let entries = 0
   const walk = (oid, dir, depth) => {
     if (++folders > limits.folders) {
       truncated = true
@@ -223,6 +232,11 @@ export function listFiles(objects, rootTree, limits = GIT_LIMITS) {
     const data = tree.data
     let at = 0
     while (at < data.length) {
+      // (a large folder of things that are no files, under many names)
+      if (++entries > limits.entries) {
+        truncated = true
+        return
+      }
       const space = data.indexOf(32, at)
       const end = space < 0 ? -1 : data.indexOf(0, space)
       if (end < 0 || end + 21 > data.length) return
@@ -252,21 +266,24 @@ export function listFiles(objects, rootTree, limits = GIT_LIMITS) {
 }
 
 // ─── The requests ────────────────────────────────────────────────────────────────────────────────
-// a connection turned away or dropped before any answer is tried again, twice and within the same deadline: GitHub's front
-// doors do that now and then, and nothing has been read yet
-const AGAIN = Object.freeze([250, 700])
+// a connection turned away or dropped before any answer is tried again, once and within the same deadline: GitHub's front
+// doors do that now and then, and nothing has been read yet. Twice in a row may be GitHub saying that it is too much (refused).
+const AGAIN = Object.freeze([600])
+// GitHub counts new connections, so one reading keeps to two and uses them again
+const AGENT_OF = new https.Agent({ keepAlive: true, maxSockets: 2, maxFreeSockets: 2, timeout: 15000 })
 /** One POST to a repository's git address. → { status, location, body, cut } (cut: the body was longer than maxBytes) */
 export async function gitPost(at, body, { waits = AGAIN, ...how }) {
   for (let n = 0; ; n++) {
     try {
       return await postOnce(at, body, how)
     } catch (error) {
-      if (!error?.again || n >= waits.length || Date.now() + waits[n] >= how.deadline) throw error
+      if (!error?.again || Date.now() + (waits[n] || 0) >= how.deadline) throw error
+      if (n >= waits.length) throw new SourceError('offline', error.message, { refused: true })
       await new Promise((resolve) => { setTimeout(resolve, waits[n]) })
     }
   }
 }
-function postOnce({ owner, name }, body, { maxBytes, deadline, lookup = publicLookup(), request = https.request }) {
+function postOnce({ owner, name }, body, { maxBytes, deadline, lookup = publicLookup(), request = https.request, agent = AGENT_OF }) {
   return new Promise((resolve, reject) => {
     const left = deadline - Date.now()
     if (left <= 0) return reject(new SourceError('too_large', 'Out of time.'))
@@ -277,7 +294,7 @@ function postOnce({ owner, name }, body, { maxBytes, deadline, lookup = publicLo
       fn(value)
     }
     const req = request({
-      protocol: 'https:', host: GIT_HOST, port: 443, method: 'POST', path: `/${owner}/${name}.git/git-upload-pack`, lookup,
+      protocol: 'https:', host: GIT_HOST, port: 443, method: 'POST', path: `/${owner}/${name}.git/git-upload-pack`, lookup, agent,
       headers: {
         'user-agent': 'git/2.0 (slatebox-map)', 'git-protocol': 'version=2', 'content-type': 'application/x-git-upload-pack-request',
         accept: 'application/x-git-upload-pack-result', 'content-length': Buffer.byteLength(body),
@@ -286,7 +303,8 @@ function postOnce({ owner, name }, body, { maxBytes, deadline, lookup = publicLo
       answered = true
       if (res.statusCode !== 200) {
         res.resume()
-        return done(resolve, { status: res.statusCode, location: res.headers.location || null, body: Buffer.alloc(0), cut: false })
+        const wait = Number(res.headers['retry-after'])
+        return done(resolve, { status: res.statusCode, retryAfter: wait > 0 ? Math.min(wait, 86400) : 0, limited: res.headers['x-ratelimit-remaining'] === '0', location: res.headers.location || null, body: Buffer.alloc(0), cut: false })
       }
       const chunks = []
       let size = 0
@@ -318,11 +336,12 @@ function postOnce({ owner, name }, body, { maxBytes, deadline, lookup = publicLo
   })
 }
 
-const refuse = (status) => {
+const refuse = ({ status, retryAfter = 0, limited = false }) => {
   // a repository that is private, deleted or never was: GitHub asks for a sign-in either way
-  if (status === 401 || status === 404 || status === 451) return new SourceError('not_found')
-  // 403 is said of a repository that was disabled, and of a server that asks too much: not proof that it is gone
-  if (status === 429 || status === 403) return new SourceError('busy')
+  if (status === 401 || status === 404) return new SourceError('not_found')
+  if (status === 429 || (status === 403 && (retryAfter || limited))) return new SourceError('busy', `GitHub answered ${status}.`, { retryAfter })
+  // a repository GitHub has closed (a legal request, a breach of its terms)
+  if (status === 403 || status === 451) return new SourceError('closed')
   return new SourceError('failed', `GitHub answered ${status}.`)
 }
 
@@ -341,7 +360,7 @@ export async function headOf(target, { deadline = Date.now() + 8000, post = gitP
       if (!at) throw new SourceError('not_found')
       continue
     }
-    if (res.status !== 200) throw refuse(res.status)
+    if (res.status !== 200) throw refuse(res)
     for (const line of pktLines(res.body)) {
       const m = line && line.toString('utf8').match(/^([0-9a-f]{40}) HEAD(?: symref-target:refs\/heads\/([^\s]{1,200}))?/)
       if (m) return { ...at, sha: m[1], branch: m[2] || null }
@@ -375,7 +394,7 @@ export async function openRepo(at, { deadline = Date.now() + GIT_LIMITS.totalMs,
   if (!/^[0-9a-f]{40}$/.test(at.sha)) throw new SourceError('failed')
   const budget = { left: limits.inflatedBytes }
   const res = await post(at, fetchAsk([at.sha], ['deepen 1', 'filter blob:none']), { maxBytes: limits.treeBytes, deadline })
-  if (res.status !== 200) throw refuse(res.status)
+  if (res.status !== 200) throw refuse(res)
   // (a folder of tens of thousands of files is one tree object of a few megabytes)
   const objects = readPack(packOf(res.body), { budget, deadline, maxObject: limits.treeBytes })
   const commit = objects.get(at.sha)
@@ -399,9 +418,14 @@ export async function openRepo(at, { deadline = Date.now() + GIT_LIMITS.totalMs,
     const lane = async () => {
       while (batches.length && left > 0 && Date.now() < deadline) {
         const batch = batches.shift()
-        // a batch that fails or runs out of time is files not read (the map says how many), never a map that fails
-        const answer = await post(at, fetchAsk(batch, ['filter blob:none']), { maxBytes: Math.min(left, share), deadline }).catch(() => null)
-        if (answer?.status !== 200) continue
+        // a batch that runs out of time is files not read (the map says how many). One that GitHub refuses ends the
+        // reading: a map of half a repository would be kept and shown for weeks
+        const answer = await post(at, fetchAsk(batch, ['filter blob:none']), { maxBytes: Math.min(left, share), deadline }).catch((error) => {
+          if (error?.code === 'too_large') return null
+          throw error
+        })
+        if (!answer) continue
+        if (answer.status !== 200) throw refuse(answer)
         left -= answer.body.length
         let pack
         try {

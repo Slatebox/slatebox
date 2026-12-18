@@ -237,7 +237,7 @@ You can also build smart components by chatting with Slatebox, or branch someone
 | [`packages/slatebox`](packages/slatebox) | `npx slatebox`: the installer and the `slatebox` command |
 | [`packages/slatebox-mcp`](packages/slatebox-mcp) | The MCP server and CLI for agents (`slatebox-mcp`) |
 | [`packages/create-slatebox`](packages/create-slatebox) | `npm create slatebox`: a thin wrapper around `npx slatebox install` |
-| [`enterprise`](enterprise) | Outside-agent connections and the Slatebox Cloud team-address service (not MIT, see [License](#license)) |
+| [`enterprise`](enterprise) | Outside agents, integrations, recipes, Slatebox Live and Slatebox Cloud's team addresses (not MIT, see [License](#license)) |
 | [`docs`](docs) | Technical notes that live with the code ([docs.slatebox.com](https://docs.slatebox.com) is the published site) |
 | [`scripts`](scripts) | Tests, checks and the release script |
 

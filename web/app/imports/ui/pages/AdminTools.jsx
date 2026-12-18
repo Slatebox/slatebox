@@ -24,6 +24,7 @@ import FreeBudget from './admin/FreeBudget'
 import TeamImports from './admin/TeamImports'
 import IntegrationsStatus from './admin/IntegrationsStatus'
 import LibraryQueueCard from './admin/LibraryQueueCard'
+import RepoMapsCard from './admin/RepoMapsCard'
 import EducationQueueCard from './admin/EducationQueueCard'
 import AIControlCard from './admin/ai/AIControlCard'
 import UpdatesCard from './admin/updates/UpdatesCard'
@@ -133,6 +134,9 @@ export default function AdminTools() {
             </Grid>
             <Grid size={12}>
               <LibraryQueueCard />
+            </Grid>
+            <Grid size={12}>
+              <RepoMapsCard />
             </Grid>
             {/* Free Slatebox Pro for teachers and staff: schools waiting for a person to check (Slatebox Cloud only) */}
             {growthOn(Meteor.settings) && (
