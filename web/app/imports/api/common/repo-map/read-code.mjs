@@ -181,7 +181,7 @@ export function readmeWords(text) {
     // a title underlined on the next line (reStructuredText, setext) is a title
     if (j < lines.length && j === i + 1 && /^\s*[=~^-]{3,}\s*$/.test(lines[j])) continue
     // (a sentence that a list goes on with stops before it: "a Go backend that includes")
-    const words = firstWords(para).replace(/[\s,]+(?:(?:that|which|and)\s+)?(?:includes?|including|with|such as|provides?|offers?|features)$/i, '')
+    const words = firstWords(para).replace(/[\s,]+(?:(?:that|which|and)\s+)?(?:includes?|including|with|such as|provides?|offers?)$/i, '')
     // a row of links is a menu: words joined by dots, bars or nothing but names
     const menu = (words.match(/[·|•»→]/g) || []).length >= 2
     if (!menu && words.length >= 18 && !/\s--\w/.test(words) && /\b[a-z]{2,}\s+[a-z]{2,}/.test(words) && !NOTICE.test(words)) return { text: words.replace(/^./, (c) => c.toUpperCase()), line: i + 1 }

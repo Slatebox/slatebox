@@ -48,6 +48,7 @@ test('a kernel\'s menus and maintainers, a reference\'s synopsis', () => {
 
 test('a README\'s sentence that a list goes on with stops before the list', () => {
   assert.equal(mapOf({ 'README.md': '# x\n\nShop is an open source backend for stalls that includes:\n\n- a till\n', 'a.go': 'package a\n' }).about.text, 'Shop is an open source backend for stalls')
+  assert.equal(mapOf({ 'README.md': '# x\n\nThe packages here implement the stall features.\n', 'a.go': 'package a\n' }).about.text, 'The packages here implement the stall features')
 })
 
 test('words that only repeat the name, or tell the reader what to do, are no words', () => {
