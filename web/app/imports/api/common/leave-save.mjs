@@ -137,6 +137,14 @@ const keyOf = (text) => {
   } catch { return null }
 }
 
+// the course stop an answer is for (a later answer to it replaces an earlier one)
+const stopOf = (text) => {
+  try {
+    const { input } = JSON.parse(text)
+    return JSON.stringify([input?.itemId ?? null, input?.componentId ?? null, input?.stepId ?? null])
+  } catch { return null }
+}
+
 function readKept(store, now) {
   try {
     const list = JSON.parse(store?.getItem(KEPT_ANSWERS_KEY) || '[]')
@@ -169,12 +177,19 @@ export function keptAnswers(store, { user = () => null, now = () => Date.now() }
       list.push({ text, at, user: user() ?? null })
       return writeKept(store, list)
     },
-    /** Its call was answered: nothing to settle. */
+    /**
+     * Its call was answered: nothing to settle, for it or for any answer to the same stop kept before it (a move kept at
+     * a hide whose request was lost, then sent again over the connection with a key of its own once the tab came back:
+     * settled later, it would put back an answer the learner has since changed).
+     */
     forget(text) {
       const key = typeof text === 'string' ? keyOf(text) : null
       if (!store || !key) return
       const list = readKept(store, now())
-      const left = list.filter((k) => keyOf(k.text) !== key)
+      // kept in the order given (keep puts a key last): the answers before this one to its stop are older moves
+      const own = list.findIndex((k) => keyOf(k.text) === key)
+      const stop = stopOf(text)
+      const left = list.filter((k, i) => keyOf(k.text) !== key && !(i < own && stopOf(k.text) === stop))
       if (left.length !== list.length) writeKept(store, left)
     },
     /** This person's kept answers, oldest first (none: the course page waits for nothing). */

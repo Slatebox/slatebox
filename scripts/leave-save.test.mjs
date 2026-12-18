@@ -230,10 +230,12 @@ test('the next page settles what the tab kept before it reads: the read has the 
 test('settling: a first request still running is waited for (503), one not through or refused for floods stays kept', async () => {
   const store = sessionStore()
   const kept = keptAnswers(store, { user: () => 'u1' })
-  kept.keep(JSON.stringify(answerBody(35, 'running')))
-  kept.keep(JSON.stringify(answerBody(36, 'offline')))
-  kept.keep(JSON.stringify(answerBody(37, 'flood')))
-  kept.keep(JSON.stringify(answerBody(38, 'refused')))
+  // each on a stop of its own (a later answer to the same stop replaces an earlier one: the next test)
+  const onStop = (me, key) => { const body = answerBody(me, key); return JSON.stringify({ ...body, input: { ...body.input, componentId: key } }) }
+  kept.keep(onStop(35, 'running'))
+  kept.keep(onStop(36, 'offline'))
+  kept.keep(onStop(37, 'flood'))
+  kept.keep(onStop(38, 'refused'))
   const asked = []
   let running = 2
   const send = async (text) => {
@@ -253,6 +255,52 @@ test('settling: a first request still running is waited for (503), one not throu
   // nothing kept: nothing sent
   const empty = keptAnswers(sessionStore(), { user: () => 'u1' })
   assert.deepEqual(await settleKeptAnswers({ kept: empty, send: async () => { throw new Error('never') } }), { settled: 0, left: 0 })
+})
+
+test('a move kept at a lost hide request, then sent over the connection once the tab is back, is never settled over a later answer', async () => {
+  const server = { answers: new Map(), keys: new Set() }
+  const door = async (text) => {
+    const answer = await handleLeaveSave({ body: JSON.parse(text), headerToken: TOKEN }, {
+      userIdOfToken: async () => 'u1', slateExists: async () => true, allow: () => true,
+      alreadyAnswered: async (_u, key) => server.keys.has(key),
+      run: async (_m, _u, input, options) => { server.keys.add(options.idempotencyKey); server.answers.set(input.componentId, input.answer.at.me) },
+    })
+    return answer.status
+  }
+  let clock = 1000
+  const store = sessionStore()
+  const kept = keptAnswers(store, { user: () => 'u1', now: () => clock })
+  const saves = createLeaveSaves({ post: () => { throw new TypeError('Failed to fetch') }, keep: (t) => kept.keep(t), forget: (t) => kept.forget(t) })
+  // a move queued behind the answer in flight; the tab is hidden while the connection is down (the request is lost)
+  let waiting = answerBody(37, 'k-w')
+  saves.watch('answer:b', () => waiting)
+  saves.leave()
+  waiting = null
+  assert.equal(kept.mine().length, 1)
+  // the tab comes back, the connection too: the queued move goes over it with its own key, then the learner moves on
+  clock += 1000
+  const sentAgain = saves.inFlight(answerBody(37, 'k3'))
+  server.answers.set('b', 37)
+  sentAgain()
+  clock += 1000
+  const later = saves.inFlight(answerBody(40, 'k4'))
+  server.answers.set('b', 40)
+  later()
+  // another stop's kept answer is not touched
+  clock += 1000
+  kept.keep(JSON.stringify({ ...answerBody(9, 'k-other'), input: { itemId: 'c', componentId: 'other', stepId: 's', answer: { t: 'values', at: { me: 9 } } } }))
+  // a reload: the next page settles what the tab kept, and the learner's last answer stays 40
+  await settleKeptAnswers({ kept, send: door })
+  assert.equal(server.answers.get('b'), 40, 'the move from before is not put back over the later answer')
+  assert.equal(server.answers.get('other'), 9)
+  // settling itself: an older answer that does not get through is dropped once a later one to its stop is in
+  const store2 = sessionStore()
+  const kept2 = keptAnswers(store2, { user: () => 'u1' })
+  kept2.keep(JSON.stringify(answerBody(50, 'old')))
+  kept2.keep(JSON.stringify(answerBody(52, 'new')))
+  const statuses = { old: 0, new: 200 }
+  await settleKeptAnswers({ kept: kept2, send: async (text) => { const k = JSON.parse(text).options.idempotencyKey; if (!statuses[k]) throw new TypeError('Failed to fetch'); return statuses[k] } })
+  assert.deepEqual(kept2.mine(), [], 'the older move is never sent again over the later answer')
 })
 
 test('the door says 503 while a first request with the same key is still running', async () => {
