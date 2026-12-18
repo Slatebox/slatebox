@@ -6,7 +6,6 @@
 // Off on Slatebox Cloud until settings.repoMap.on (imports/api/common/repo-map/setting.mjs); docs/repo-maps.md.
 /* global Assets */
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
@@ -31,7 +30,7 @@ import { headOf } from './git-source.mjs'
 import { CONTACT, problemWords } from './page.mjs'
 import { pictureSvg } from './picture.mjs'
 import { createMapRoutes, keepPictures } from './routes.mjs'
-import { SCAN, scanApart } from './scan.mjs'
+import { SCAN, scanApart, spareOf } from './scan.mjs'
 import { preparedOf } from './well-known.mjs'
 
 const RepoMaps = new Mongo.Collection('repoMaps')
@@ -51,18 +50,18 @@ const log = (...words) => console.error(...words) // eslint-disable-line no-cons
 let source = null
 const reader = () => (source ||= Assets.getTextAsync('repo-map/worker.cjs').catch((error) => { source = null; throw error }))
 
-// A reading may take SCAN.rssMb beside the app: where the container says how much memory it has and uses, one is not
-// started without that much to spare (another server takes it, or this one a little later).
+// A reading's memory is beside the app's: where the container says how much memory it has and uses, one is not
+// started without that much to spare (another server takes it, or this one a little later). Said in the log, at most
+// every ten minutes: a cluster whose servers never have the room makes no new maps.
+let saidFull = 0
 function room() {
-  try {
-    const read = (file) => readFileSync(`/sys/fs/cgroup/${file}`, 'latin1')
-    const most = Number(read('memory.max'))
-    if (!(most > 0)) return true // "max": no limit
-    const cached = Number(read('memory.stat').match(/^inactive_file (\d+)$/m)?.[1] || 0)
-    return most - (Number(read('memory.current')) - cached) > SCAN.rssMb * 1024 * 1024
-  } catch {
-    return true
+  const spare = spareOf()
+  if (spare > SCAN.needMb) return true
+  if (Date.now() - saidFull > 600000) {
+    saidFull = Date.now()
+    log(`[repo-map] no memory for a reading: ${Math.round(spare)} MB to spare, ${SCAN.needMb} needed`)
   }
+  return false
 }
 
 // the caller's own network behind the proxies in front of this server, or null when only a proxy's address is known: on

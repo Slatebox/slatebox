@@ -187,6 +187,48 @@ test('a server with no memory to spare keeps the place, and another takes it', a
   assert.equal((await w.pods[1].get(at('a/b'), { address: 'w', waitMs: 500 })).state, 'ready')
 })
 
+test('no server ever has the memory: the visitor is told after a while, not kept in a line without end', async () => {
+  let room = false
+  const w = cluster({ servers: 2, room: () => room })
+  let said
+  let asked = 0
+  for (said = { wait: 0 }; said.state !== 'problem' && asked < 100; asked++) {
+    w.time += (said.wait || 0) * 1000 + 1
+    said = await w.pods[asked % 2].get(at('a/b'), { address: 'v', waitMs: 500 })
+  }
+  assert.deepEqual([said.code, said.retryAfter, w.asked.length], ['no_room', 120, 0])
+  assert.ok(asked > 10 && asked < 25, String(asked))
+  // and it is read once there is room
+  room = true
+  w.time += 2 * MIN + 1
+  assert.equal((await w.pods[1].get(at('a/b'), { address: 'v', waitMs: 500 })).state, 'ready')
+})
+
+test('a server that finds no pace yet never undoes what another has written meanwhile', async () => {
+  const rows = collection()
+  const time = 1_800_000_000_000
+  const first = createPace({ rows, now: () => time, perHour: () => 60 })
+  // the second looked before the first wrote, and writes after GitHub has refused the first
+  let looks = 0
+  const late = { ...rows, findOne: async (filter) => {
+    if (looks++) return rows.findOne(filter)
+    await first.refused()
+    return null
+  } }
+  assert.ok((await createPace({ rows: late, now: () => time, perHour: () => 60 }).place()).paused > 0)
+})
+
+test('a database that does not answer: every address says so in time', async () => {
+  const never = () => new Promise(() => {})
+  const handler = createMapRoutes({ maps: { get: never, peek: never, prepare: never }, blocked: never, origin: () => 'https://box.test', contact: () => null, picture: never, slowMs: 30, waitMs: 1, readerMs: 1, stateMs: 1 })
+  const open = (url) => new Promise((resolve) => { const res = { setHeader() {}, end: (body) => resolve([res.statusCode, String(body)]) }; handler({ method: 'GET', url, originalUrl: url, headers: {} }, res, () => {}) })
+  for (const url of ['/map', '/map/a/b', '/map/a/b/embed', '/map/a/b/badge.svg', '/map/a/b/og.png', '/map/a/b/state', '/map/a/b/copy']) {
+    const [status, body] = await open(url)
+    assert.equal(status, 503, url)
+    assert.match(body, /That did not work/)
+  }
+})
+
 test('taken out while the servers run: from the next request on each of them, under both its names, and back again', async () => {
   const w = cluster({ servers: 3 })
   for (const p of w.pods) await p.get(at('acme/shop'), { address: 'v', waitMs: 500 })

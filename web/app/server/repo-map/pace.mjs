@@ -18,7 +18,7 @@ export function createPace({ rows, perHour, now = Date.now, limits = PACE }) {
     for (let n = 0; n < 12; n++) {
       const row = await rows.findOne({ _id })
       if (!row) {
-        await rows.updateOne({ _id }, { $set: { rev: 1, due: 0, until: 0, strikes: 0 } }, { upsert: true }).catch((error) => { if (error?.code !== 11000) throw error })
+        await rows.updateOne({ _id }, { $setOnInsert: { rev: 1, due: 0, until: 0, strikes: 0 } }, { upsert: true }).catch((error) => { if (error?.code !== 11000) throw error })
         continue
       }
       const { set, answer } = decide(row)

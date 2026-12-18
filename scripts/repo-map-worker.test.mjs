@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { TARGET, recorded, sources, stamp } from './repo-map-worker.mjs'
-import { SCAN, scanApart } from '../web/app/server/repo-map/scan.mjs'
+import { SCAN, scanApart, spareOf } from '../web/app/server/repo-map/scan.mjs'
 
 const at = { owner: 'a', name: 'b', repo: 'a/b', sha: 'f'.repeat(40), branch: 'main' }
 const says = (body) => `const answer = (x) => process.stdout.write(JSON.stringify(x), () => process.exit(0)); ${body}`
@@ -28,9 +28,9 @@ test('the process has no environment, no files and no other programs, and what i
     const tried = (fn) => { try { fn(); return 'allowed' } catch (e) { return e.code } }
     answer({ ok: true, value: { map: {}, env: Object.keys(process.env).filter((k) => !k.startsWith('__CF') && k !== 'SHLVL'), at: repoMapJob.at.repo, deadline: repoMapJob.deadline > Date.now(),
       read: tried(() => require('node:fs').readFileSync('/etc/hosts')), write: tried(() => require('node:fs').writeFileSync('/tmp/repo-map-x', '1')),
-      run: tried(() => require('node:child_process').spawnSync('true')), thread: tried(() => new (require('node:worker_threads').Worker)('1', { eval: true })) } })`), at)
+      run: tried(() => require('node:child_process').spawnSync('true')), sqlite: tried(() => require('node:sqlite')), thread: tried(() => new (require('node:worker_threads').Worker)('1', { eval: true })) } })`), at)
   delete process.env.SLATEBOX_TEST_SECRET
-  assert.deepEqual(got, { map: {}, env: [], at: 'a/b', deadline: true, read: 'ERR_ACCESS_DENIED', write: 'ERR_ACCESS_DENIED', run: 'ERR_ACCESS_DENIED', thread: 'ERR_ACCESS_DENIED' })
+  assert.deepEqual(got, { map: {}, env: [], at: 'a/b', deadline: true, read: 'ERR_ACCESS_DENIED', write: 'ERR_ACCESS_DENIED', run: 'ERR_ACCESS_DENIED', sqlite: 'ERR_UNKNOWN_BUILTIN_MODULE', thread: 'ERR_ACCESS_DENIED' })
 })
 
 test('its processor time is the system\'s own limit, so one left behind by a killed server still ends', { skip: process.platform === 'win32' }, async () => {
@@ -60,7 +60,7 @@ test('one that never ends, eats memory, floods its answer, throws or leaves is e
   await assert.rejects(scanApart(says('process.stdout.write("{", () => process.exit(0))'), at), (e) => e.code === 'failed')
   await assert.rejects(scanApart(says('answer({ ok: true, value: {} })'), at), (e) => e.code === 'failed')
   await assert.rejects(scanApart(says('answer({ ok: false, code: "busy", retryAfter: 60 })'), at), (e) => e.code === 'busy' && e.retryAfter === 60)
-  assert.ok(SCAN.heapMb <= 256 && SCAN.rssMb <= 600, 'beside the app in one pod')
+  assert.ok(SCAN.heapMb <= 256 && SCAN.rssMb <= 420, 'beside the app in one pod')
 })
 
 test('the server going away takes a reading with it', async () => {
@@ -71,4 +71,15 @@ test('the server going away takes a reading with it', async () => {
   const pid = Number(await new Promise((r) => { server.stdout.once('data', (d) => r(String(d))); server.once('exit', () => r(0)) }))
   assert.ok(pid > 1)
   assert.ok(await gone(pid), 'the reader went too')
+})
+
+test('when the app needs the rest of the container\'s memory, the reading ends first', async () => {
+  await assert.rejects(scanApart(says('setInterval(() => {}, 1000)'), at, { hardMs: 20000, spare: () => 63 }), (e) => e.code === 'no_room')
+  const files = (max, current, inactive) => (file) => ({ 'memory.max': `${max}\n`, 'memory.current': `${current}\n`, 'memory.stat': `anon 1\nactive_file 5\ninactive_file ${inactive}\n` })[file]
+  const mb = 1048576
+  assert.equal(spareOf(files(1536 * mb, 1100 * mb, 80 * mb)), 516)
+  assert.equal(spareOf(files('max', 1, 0)), Infinity)
+  assert.equal(spareOf(() => { throw new Error('no cgroup') }), Infinity)
+  // a production server of Slatebox Cloud rests at about 1,090 MB of its 1,536: it must be able to make a map
+  assert.ok(SCAN.needMb <= 1536 - 1090, 'a server at rest has room for a reading')
 })

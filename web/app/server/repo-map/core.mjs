@@ -22,12 +22,14 @@ export const KEEP = Object.freeze({
   fresh: 6 * 60 * MIN,
   again: 10 * MIN,
   // why a repository has no map, before it is asked again (too large: until it changes, or a day)
-  wrong: { not_found: 10 * MIN, closed: 60 * MIN, empty: 10 * MIN, too_large: DAY, busy: 0, offline: 20_000, failed: 2 * MIN },
+  wrong: { not_found: 10 * MIN, closed: 60 * MIN, empty: 10 * MIN, too_large: DAY, busy: 0, offline: 20_000, failed: 2 * MIN, no_room: 2 * MIN },
   days: 21,
   // a kept map is not shown past this long with no word from GitHub that its repository is still public
   unchecked: 3 * DAY,
   // a place in the line is kept this long after its time comes
   hold: 10 * MIN,
+  // a reading waits this long for a server with memory to spare, then its visitor is told (a browser is kept on one server)
+  held: 2 * MIN,
   // a map made ahead of time is looked at again after this long (before it is too old to show)
   ahead: 2 * DAY,
   lease: 45_000,
@@ -133,7 +135,7 @@ export function createRepoMaps({ rows, head, scan, quota, addressKey = (a) => a,
       return { state: 'working' }
     }
     const free = (fields = {}) => rows.updateOne({ _id }, { $set: { ...fields, busyUntil: null } })
-    const settle = (fields) => rows.updateOne({ _id }, { $set: { queueAt: null, ...fields, busyUntil: null, checkedAt: now(), expiresAt: new Date(now() + (fields.sha === null ? 1 : keep.days) * DAY) } })
+    const settle = (fields) => rows.updateOne({ _id }, { $set: { queueAt: null, heldAt: null, ...fields, busyUntil: null, checkedAt: now(), expiresAt: new Date(now() + (fields.sha === null ? 1 : keep.days) * DAY) } })
     let cost = paid || placed ? 1 : 0
     try {
       if (known && !paid) {
@@ -157,8 +159,13 @@ export function createRepoMaps({ rows, head, scan, quota, addressKey = (a) => a,
       }
       // no memory here for a reading now: its place is kept, and whichever server is asked next takes it
       const hold = async () => {
+        const heldAt = row.heldAt || now()
+        if (now() - heldAt > keep.held) {
+          await settle({ problem: 'no_room' })
+          return problem('no_room', keep.wrong.no_room)
+        }
         const queueAt = now() + 8000
-        await free({ queueAt })
+        await free({ queueAt, heldAt })
         return waiting({ queueAt })
       }
       if (!known && (running >= keep.running || !room())) return await hold()

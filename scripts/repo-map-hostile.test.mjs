@@ -125,6 +125,26 @@ test('ordinary words about keys and passwords are still said', () => {
   for (const said of ['The key is ' + KEYS.aws, 'Bearer abcdef123456', 'Server=db;User=sa;Password=Passw0rd!', 'Login is `root` / `toor123`', 'API key: abcdefgh']) assert.equal(holdsSecret(said), true, said)
 })
 
+test('keys in the shapes they leak in, and the words people write beside them', () => {
+  const hex = '3f9a1c5e7b2d4f6081a3c5e7f9b1d3f5'
+  const j = (...parts) => parts.join('')
+  for (const said of [
+    j('uses wJalrXUtnFEMI/', 'K7MDENG/bPxRfiCYEXAMPLEKEY for uploads'), 'DB_PASSWORD=hunter2', 'the default password is letmein', 'Log in with admin/admin123', 'Passwort: geheim123',
+    'postgres://admin:pa/ss@db/x', 'https://abcdef0123456789@sentry.test/123', 'https://x.test/?token=zzz', 'https://a.blob.test/c?sv=2020&sig=Zm9vYmFyYmF6', 'Authorization: Basic YWRtaW46aHVudGVyMg==',
+    'API key 3f9a1c5e-7b2d-4f60-81a3-c5e7f9b1d3f5', j('dapi', hex), j('dckr', '_pat_', 'aBcDeFgHiJkLmNoPqRsTuVwXyZ0'), 'password 123abc456',
+  ]) assert.equal(holdsSecret(said), true, said)
+  for (const said of [
+    'Tokens: counting and limits for GPT-4 and Claude3', 'Handles login: OAuth2, SAML, passkeys', 'Login with GitHub, Google or Microsoft365', 'Bearer authentication middleware for HTTP/2', 'Support for ERC-721 tokens and ERC1155',
+    'Token and lexer for ES2022 syntax', 'JSON Web Tokens (RFC7519)', 'pass: runs each pass of the compiler', 'Passwords hashed using argon2id', 'secrets: Kubernetes secret store', 'Stores tokens in Redis6 or Postgres15',
+    'Code for token metadata in Uint8Array form', 'The password is hashed', 'Two-factor login with a 6-digit token', 'AbstractSingletonProxyFactoryBeanV2Impl3Test4x', 'See http://localhost:3000/@vite/client', 'Basic authentication for the API',
+  ]) assert.equal(holdsSecret(said), false, said)
+  for (const path of [j('src/key-', hex, '/x.js'), j('src/dapi', hex, '.py')]) assert.equal(pathHoldsSecret(path), true, path)
+  assert.equal(pathHoldsSecret(`dist/app-${hex}.js`), false)
+  const t = performance.now()
+  for (const unit of ['a:', '://a:', 'password: ', 'log in with a/', 'aA1', 'f0', '?token=']) holdsSecret(unit.repeat(2000))
+  assert.ok(performance.now() - t < 500)
+})
+
 test('deltas of deltas, a delta of itself and a delta that grows end inside the budget', () => {
   const base = Buffer.alloc(1000, 7)
   const size = (n) => { const out = []; do { out.push((n & 127) | (n > 127 ? 128 : 0)); n >>>= 7 } while (n); return out }

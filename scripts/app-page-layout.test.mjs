@@ -71,6 +71,7 @@ const EXEMPT = {
   LibraryPlay: 'Play on a library item: a course slate in learn mode, or a presentation, full screen as Present is',
   LibrarySlateView: 'a library item\'s own canvas address: its slate edge to edge, read-only, as the canvas runs',
   AIPassthrough: 'a hand-off that shows a loading picture, then opens a slate',
+  MapCopy: 'a hand-off from a map (/map): the loading picture, then the copy opens as a slate',
   VerifyEmail: 'a sign-in card, centered as /login is',
   LoginLink: 'a sign-in card, centered as /login is',
   ResetPassword: 'a sign-in card, centered as /login is',
