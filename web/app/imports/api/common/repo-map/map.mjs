@@ -428,13 +428,15 @@ function roleFor({ part, own, framework, name, about, pkgs, language, served }) 
   if (/^(?:java|type)script$|^js$/i.test(base(dir)) && /(?:^|\/)(?:app|resources|assets|static)\/[^/]+$/.test(dir)) return named('its folder holds the browser\'s code', 'ui')
   // a folder that is an app by what it depends on and what it starts (a library that supports React is not one)
   if (framework && !own.published && (own.start || own.kind !== 'npm' || !said || said === 'storage')) return { role: framework.role, by: { words: `it is built with ${framework.name}`, file: own.file, line: framework.line } }
+  const byCode = roleOfCode(files, pkgs, { language })
+  // ("metrics" and "routes" among a web page's own files are the screens that show them)
+  if (['observability', 'api', 'proxy', 'storage', 'worker', 'search'].includes(said) && byCode?.role === 'ui' && files.length > 2) return { role: 'ui', by: { words: byCode.words, file: byCode.file, line: byCode.line } }
   if (said) return { ...named('its name', said), ...(label && { label }) }
   const byName = own?.name ? roleOfName(own.name, { language }) : null
   if (byName) return named('its package\'s name', byName)
   if (own?.bins?.length) return { role: 'interaction', by: { words: 'its package installs a command', file: own.file, line: own.bins[0].line } }
   const byWords = about ? roleOfWords(about.text) : null
   if (byWords) return { role: byWords, by: { words: 'its own words', file: about.file, line: about.line } }
-  const byCode = roleOfCode(files, pkgs, { language })
   if (byCode) return { role: byCode.role, ...(byCode.label && { label: byCode.label }), by: { words: byCode.words, file: byCode.file, line: byCode.line } }
   // (a page's first line in a browser starts no program of the folder's)
   const main = served.find((f) => dirname(f) === dir)

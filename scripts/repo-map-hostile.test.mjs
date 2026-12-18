@@ -63,6 +63,16 @@ test('a reading GitHub turns away part way is no map: half a repository is never
   await assert.rejects(readMap({ owner: 'a', name: 'b', repo: 'a/b', sha: git.sha, branch: 'main' }, { open: (a, o) => openRepo(a, { ...o, post }), deadline: Date.now() + 5000 }), (e) => e.code === 'busy' && e.retryAfter === 30)
 })
 
+test('a folder of screens is an interface, whatever its name says', () => {
+  const roleIn = (ext) => {
+    const files = {}
+    for (const n of ['a', 'b', 'c', 'd', 'e']) for (const d of ['metrics', 'store', 'forms', 'cards']) files[`src/${d}/${n}.${ext}`] = `import x from '../forms/a'\nexport const ${n} = 1\n`
+    return mapOf(files).boxes.find((b) => b.name === 'metrics')?.role
+  }
+  assert.equal(roleIn('tsx'), 'ui')
+  assert.equal(roleIn('ts'), 'observability')
+})
+
 test('a list of databases to look for is not a use of them', () => {
   const names = (files) => mapOf(files).boxes.filter((b) => b.kind === 'store').map((b) => b.name).sort()
   const rest = { 'src/b.js': "import './a.js'\n", 'src/c.js': "import './b.js'\n" }
