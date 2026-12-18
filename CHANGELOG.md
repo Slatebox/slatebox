@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.64.0] - 2026-12-18
+
 ### Highlights
 
 - **Open a diagram from a link, with no account.** A diagram your agent draws can arrive as a link that opens on a
@@ -30,6 +32,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Removing someone from a team says what goes with them.** Before you press Remove, the dialog says how many of their
   slates in the team are deleted and whether their account is kept or deleted. If more would go by the time you press it,
   nothing is removed and it asks you again.
+
+### Fixed
+
+- **slatebox:** install the signed 2.63.1 image ([7a6840d6](https://github.com/Slatebox/slatebox/commit/7a6840d6c3b05435168e8094a0564787b7357193))
+- **team:** the Remove dialog says whether the person's account is kept or deleted ([fd327fa1](https://github.com/Slatebox/slatebox/commit/fd327fa1b87ad5225eeb27cc8f858ec96d4452ae))
+- **team:** removing a member is refused, with nothing deleted, when more would go than the dialog said ([de4c23e9](https://github.com/Slatebox/slatebox/commit/de4c23e9ec7a46c47f169dc8bbf223fe7176668a))
+- **start:** a new guest's start never waits forever ([052fe1ae](https://github.com/Slatebox/slatebox/commit/052fe1ae3faf4c997ccf68cc1148d5abc355abde))
+- **start:** connect afresh only when nothing unsafe is asked twice; limits on the start page's own create calls; a refused slate says why ([b7d922d1](https://github.com/Slatebox/slatebox/commit/b7d922d1bfdcb3ea5af05d95f77359fe62220368))
+- **start:** a page's code has 90 s before Try again: 39 s of it is a slow 3G download that works ([fb6988d5](https://github.com/Slatebox/slatebox/commit/fb6988d5763875e37a2bf7a247364b2a4df7c359))
 
 ## [2.63.1] - 2026-12-18
 
@@ -4736,7 +4747,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.63.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.64.0...HEAD
+[2.64.0]: https://github.com/Slatebox/slatebox/compare/v2.63.1...v2.64.0
 [2.63.1]: https://github.com/Slatebox/slatebox/compare/v2.63.0...v2.63.1
 [2.63.0]: https://github.com/Slatebox/slatebox/compare/v2.62.0...v2.63.0
 [2.62.0]: https://github.com/Slatebox/slatebox/compare/v2.61.0...v2.62.0
