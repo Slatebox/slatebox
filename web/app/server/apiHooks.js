@@ -11,6 +11,7 @@ import {
 } from '../imports/api/common/models'
 import { publishedDeckOf } from './methods/presentations'
 import { mountActions } from './actions/mount'
+import { mountRepoMaps } from './repo-map/meteor'
 import { mountMcp } from './mcp/meteor'
 import { mountOAuth } from './oauth/meteor'
 import { mountLicenses } from './licenses/meteor'
@@ -47,6 +48,8 @@ mountSeo(app)
 // /plans, /pricing, /about and the other marketing addresses: on Cloud a 301 to the slatebox.com page that answers
 // them (the app's page answered 200 with "This page isn't here": soft 404s in Search Console); none on self-host.
 mountMarketingRedirects(app, { settings: () => Meteor.settings })
+// /map: a public GitHub repository as a map anyone can open, with no account (server/repo-map); ahead of the app's page.
+mountRepoMaps(app)
 // Every /api/v1 route, its OpenAPI document and the matching Meteor methods come from the
 // action registry (server/actions).
 mountActions(app)

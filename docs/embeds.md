@@ -18,6 +18,7 @@ view-only. Nothing more.
 | A published presentation (`/present/<id>`) | Yes, its player |
 | A private slate, or a slate's address that needs an invitation | No |
 | A slate with no published presentation, at `/present/<id>` | No |
+| A map of a public GitHub repository (`/map/<owner>/<repo>`) | By its own frame, `/map/<owner>/<repo>/embed` (the code is on its page); it has no oEmbed answer. See [repo-maps.md](repo-maps.md) |
 
 The rule is the slate's own open rule (`web/app/server/common/slate-open-role.mjs`), asked for
 nobody signed in and answering view-only (`READ`), and the `/present` page's rule (`publishedDeckOf` in

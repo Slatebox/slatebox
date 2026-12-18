@@ -38,7 +38,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, COURSE_QUICK_STEPS, DRAW_STEPS, COURSE_STOP_STEPS, COURSE_STOP_MARKS, PROJECT_COURSE_KIND, courseStopReport, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, MAP_STEPS, MAP_VIEW_KINDS, COURSE_STEPS, COURSE_QUICK_STEPS, DRAW_STEPS, COURSE_STOP_STEPS, COURSE_STOP_MARKS, PROJECT_COURSE_KIND, courseStopReport, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   SAVE_CARD_STEPS, readSaveCardKind, cleanTouch, firstMadeOf, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, JOINER_STEPS, joinerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, AGENT_SLATE_STEPS, agentSlateKind, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
@@ -596,7 +596,7 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
   }
 
   /**
-   * An architecture step (ARCH_STEPS), or a library step (LIBRARY_STEPS), or a diagram link's (DRAW_STEPS, no kind), by a visitor with no account: counted by the
+   * An architecture step (ARCH_STEPS), or a library step (LIBRARY_STEPS), or a diagram link's (DRAW_STEPS, no kind), or a repository map's (MAP_STEPS), by a visitor with no account: counted by the
    * day under the source and campaign their browser remembers (sb-growth), never per person (there is none). kind: which
    * repository (a clean label), or for a library step '<screen>-<item kind>' (libraryStepKind).
    * → whether it was counted.
@@ -604,17 +604,19 @@ export function createGrowthFunnel({ events, days, people, signups = null, io, o
   async function anonymousStep({ step: name, kind = null, source = null, campaign = null, probe = false, headers = {} }) {
     const viewer = VIEWER_ANONYMOUS_STEPS.includes(name)
     const joiner = JOINER_ANONYMOUS_STEPS.includes(name)
-    if (!on() || !(ARCH_STEPS.includes(name) || DRAW_STEPS.includes(name) || LIBRARY_STEPS.includes(name) || viewer || joiner) || privacySignalFromHeaders(headers)) return false
+    const map = MAP_STEPS.includes(name)
+    if (!on() || !(ARCH_STEPS.includes(name) || map || DRAW_STEPS.includes(name) || LIBRARY_STEPS.includes(name) || viewer || joiner) || privacySignalFromHeaders(headers)) return false
     // a library step's kind is a known '<screen>-<item kind>' only (growth tick 56); none, not counted
     // (and a viewer card's, its surface, or '<surface>-<offer>' for a click: viewerStepKind)
     // (and a joiner card's, its moment, or '<moment>-<offer>' for a click: joinerStepKind)
     const known = LIBRARY_STEPS.includes(name) || viewer || joiner
-    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : viewer ? viewerStepKind(name, kind) : joiner ? joinerStepKind(name, kind) : DRAW_STEPS.includes(name) ? null : cleanLabel(kind ?? '') || null
+    const label = LIBRARY_STEPS.includes(name) ? libraryStepKind(kind) : viewer ? viewerStepKind(name, kind) : joiner ? joinerStepKind(name, kind) : DRAW_STEPS.includes(name) ? null : map ? (MAP_VIEW_KINDS.includes(kind) ? kind : null) : cleanLabel(kind ?? '') || null
     if (known && !label) return false
     const marked = probe === true || probeFromHeaders(headers)
     // and a crawler or headless browser that runs the library's pages (or a shared slate, a Living architecture one
     // included) counts nothing there, unless it is our own probe (fix/growth-events-verify-1214: arch steps were let through)
-    if (!marked && automatedFromHeaders(headers)) return false
+    // (a README badge is fetched by a program, GitHub's picture proxy: that fetch is the step)
+    if (!marked && name !== 'map-badge' && automatedFromHeaders(headers)) return false
     const admitted = admit(cleanLabel(source) || DIRECT, cleanLabel(campaign ?? '') || null)
     await bump({ step: name, kind: label, source: admitted.source, campaign: admitted.campaign, probe: marked })
     return true
