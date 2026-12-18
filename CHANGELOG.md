@@ -20,6 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **Course answers are kept through a reload.** A card you drop on a course stop, even while you are offline, is still
+  there after a reload, and an answer you change later is never put back to an earlier one.
+- **Undo takes a line's label size and position back off.** When an agent gives a label size or position to a line that
+  had none, undo now takes it off again, so the label goes back to where and how it was.
+- **The bar on a shared architecture slate stays one tidy row.** On a tablet it no longer wraps onto two lines, and
+  "Request to join" a team with a long name ends in "…" with the full name on hover.
+- **Pages start lighter.** The single sign-on form, the Connect your agent sheet and a few account screens now load
+  when you first open them, so every page downloads about 24 KB less before it starts.
+
 ## [2.62.0] - 2026-12-18
 
 ### Highlights
