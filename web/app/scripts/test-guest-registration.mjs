@@ -83,8 +83,13 @@ const readServer = (path) => readFile(fileURLToPath(new URL(`../server/${path}`,
 const accountsSource = await readServer('common/accounts.js')
 assert.match(
   accountsSource,
-  /export async function createGuestAccount[\s\S]{0,200}@anonymous\.slatebox\.invalid/,
+  /const makeGuest = async \(id[\s\S]{0,80}const email = `guest-\$\{id\}@anonymous\.slatebox\.invalid`/,
   'new guest credentials should use a reserved, non-routable domain'
+)
+assert.match(
+  accountsSource,
+  /const startGuest = guestStart\(\{[\s\S]{0,250}make: makeGuest,[\s\S]{0,200}export const createGuestAccount = [^\n]*=> startGuest\(/,
+  'createGuestAccount makes every guest with makeGuest'
 )
 assert.match(await readServer('methods/users.js'), /await createGuestAccount\(/, 'createAnonymous makes its guest with createGuestAccount')
 

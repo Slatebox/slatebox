@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { deleteAccountOn } from './spec-cleanup.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(new URL(ORIGIN).hostname), 'Disposable guests: a local app or test only.')
@@ -40,7 +41,8 @@ const drawn = (page) => expect(drawing(page)).toHaveAttribute('data-state', 'dra
 const canvasReady = (page) => page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length > 8, null, { timeout: 90000 })
 const who = (page) => page.evaluate(() => ({ id: window.Meteor?.userId?.() ?? null, anonymous: window.Meteor?.user?.()?.isAnonymous }))
 const shareKey = (page) => new URL(page.url()).pathname.split('/')[2]
-const remove = (page) => page.evaluate(() => window.Meteor.userId() && window.Meteor.callAsync('users.delete')).catch(() => null)
+// (with the teams it owns first: users.delete answers false, and deletes nothing, for an account still in a team)
+const remove = (page) => deleteAccountOn(page)
 const noteAt = (page, words) => page.evaluate((text) => {
   const note = window.slate.v2.nodes.allNodes.find((n) => `${n.options.text}`.startsWith(text))
   const box = note && document.querySelector(`#slateCanvas [data-node-id="${note.options.id}"]`)?.getBoundingClientRect()
