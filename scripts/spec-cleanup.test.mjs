@@ -158,3 +158,15 @@ test('a spec that makes a team deletes it: organizations.delete itself, or delet
   }
   assert.deepEqual(missing, [])
 })
+
+test('a spec under deleteDisposableAccounts never deletes an account in a finally: a failed test keeps what its pages showed first', () => {
+  // afterEach saves before-cleanup-<i>.png/.md for a failed test, then deletes every account itself (removeAccount takes
+  // owned teams too). A deleteAccountOn in the test's own finally runs earlier and leaves a signed-out page to save.
+  const dir = new URL('./', import.meta.url)
+  const early = []
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.spec.mjs'))) {
+    const source = readFileSync(new URL(file, dir), 'utf8')
+    if (source.includes('deleteDisposableAccounts(test)') && /finally\s*\{[^}]*\bdeleteAccountOn\(/.test(source)) early.push(file)
+  }
+  assert.deepEqual(early, [])
+})
