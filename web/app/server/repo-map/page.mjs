@@ -60,7 +60,8 @@ const doc = (headHtml, body, { theme = null, cls = '' } = {}) => `<!DOCTYPE html
 const bar = (right = '', ask = '') => `<header class="bar"><a class="brand" href="/" aria-label="Slatebox">${LOGO}<b>Slatebox</b></a>${ask}<div class="right">${right}</div></header>`
 /** A wait in words: never shorter than it is. */
 export const waitWords = (seconds) => (seconds < 50 ? 'less than a minute' : seconds < 5400 ? `about ${count(Math.ceil(seconds / 60), 'minute')}` : `about ${count(Math.ceil(seconds / 3600), 'hour')}`)
-const foot = '<footer class="foot"><span>Slatebox is a free, open source team canvas.</span><a href="https://github.com/slatebox/slatebox" rel="noopener">Source on GitHub</a><a href="/map">Map a repo</a></footer>'
+const footOf = (more = '') => `<footer class="foot"><span>Slatebox is a free, open source team canvas.</span><a href="https://github.com/slatebox/slatebox" rel="noopener">Source on GitHub</a>${more}</footer>`
+const foot = footOf('<a href="/map">Map a repo</a>')
 
 const VERB = { uses: 'uses', connects: 'connects to', keeps: 'keeps its data in', calls: 'calls' }
 const LEGEND = { way: 'Main path', uses: 'Uses its code', connects: 'Connects to it', keeps: 'Keeps data in it', calls: 'Calls it' }
@@ -185,7 +186,7 @@ export function problemPage(code, { at = null, origin, embed = false, theme = nu
   const off = code === 'off'
   const again = ['busy', 'full', 'no_room', 'many', 'offline', 'failed'].includes(code) && at
   const main = `<main class="say"><h1>${esc(title)}</h1>${at ? `<p class="which">${esc(at.repo)}</p>` : ''}<p>${esc(words)}</p>${again ? `<a class="primary" href="${esc(mapPath(at.repo))}">Try again</a>` : ''}${off || embed ? '' : form({ big: true })}</main>`
-  return { status, html: doc(head({ title, description: words, origin }), embed ? main : bar() + main + foot, { theme, cls: embed ? 'embed' : '' }) }
+  return { status, html: doc(head({ title, description: words, origin }), embed ? main : bar() + main + (off ? footOf() : foot), { theme, cls: embed ? 'embed' : '' }) }
 }
 function nothingPage(map, { origin, contact }) {
   const found = map.files.all ? `It has ${count(map.files.all, 'file')}, and ${map.files.code ? `${count(map.files.code, 'code file')}, too little to draw` : 'none is code Slatebox reads'}.` : ''

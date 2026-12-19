@@ -4,6 +4,11 @@ Anyone can paste a public GitHub repository at `/map`, or open `/map/<owner>/<re
 map: no account, no GitHub App, nothing to install. **Edit a copy** turns the map into an ordinary slate, for a guest
 too. It is part of the MIT code and needs no license.
 
+Maps are **off** until whoever runs the server turns them on: `SLATEBOX_REPO_MAP=on` in the environment, or
+`repoMap.on: true` in the settings. Making a map reads github.com from your server, for anyone who can open its address.
+While they are off, `/map` answers 404 "Maps are turned off", nothing is read, and
+no page of Slatebox links to it. (A slate somebody copied from a map keeps the link in its last note.)
+
 | Address | What it is |
 | --- | --- |
 | `/map` | The box to paste into, and a few examples |
@@ -91,7 +96,7 @@ In the server's settings (never under `public`):
 
 | Setting | What it does |
 | --- | --- |
-| `on` | Off on Slatebox Cloud until it is `true`. On where you host Slatebox yourself until it is `false`. `SLATEBOX_REPO_MAP=on` or `off` in the environment wins |
+| `on` | Off until it is `true`, on Slatebox Cloud and where you host Slatebox yourself. `SLATEBOX_REPO_MAP=on` or `off` in the environment wins |
 | `blocked` | Repositories, or whole owners, with no map. `SLATEBOX_REPO_MAP_BLOCKED` adds more, separated by commas |
 | `contactUrl` | Where "Ask for its removal" goes. Without it, Slatebox Cloud uses its contact page and a self-hosted server asks people to speak to whoever runs it |
 | `limits` | New maps one address may have made in an hour and a day, and all addresses together in an hour and a day. Opening a map that is already made is not counted |

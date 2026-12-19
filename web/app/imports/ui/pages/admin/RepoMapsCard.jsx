@@ -37,7 +37,7 @@ export default function RepoMapsCard() {
   if (!state) return null
   return (
     <AccountSection title="Maps of GitHub repositories" data-testid="admin-repo-maps-card">
-      <Typography>{state.on ? 'On: anyone can map a public repository at /map.' : 'Turned off on this server.'}</Typography>
+      <Typography>{state.on ? 'On: anyone can map a public repository at /map.' : 'Off on this server. To turn maps on, set SLATEBOX_REPO_MAP=on (or repoMap.on in the settings) and restart Slatebox. Making a map reads github.com from this server, for anyone who can open it.'}</Typography>
       <Box component="form" onSubmit={(e) => { e.preventDefault(); if (entry.trim()) set(entry.trim(), true) }}
         sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1.5, alignItems: { xs: 'stretch', sm: 'center' }, maxWidth: WIDE, mt: 0.5 }}>
         <TextField size="small" label="owner/repository, or an owner" value={entry} onChange={(e) => setEntry(e.target.value)} sx={{ flex: { sm: 1 } }} />

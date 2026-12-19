@@ -21,6 +21,8 @@ export default function MapCopy() {
   const requestId = useRef(Random.id())
   const [tries, setTries] = useState(0)
   const [error, setError] = useState('')
+  // turned off here: there is no map to go back to, and trying again changes nothing
+  const [off, setOff] = useState(false)
 
   useEffect(() => {
     if (loggingIn) return undefined
@@ -31,7 +33,11 @@ export default function MapCopy() {
     })()
     copying.current
       .then((shareId) => { if (active) navigate(`/canvas/${shareId}`, { replace: true }) })
-      .catch((problem) => { if (active) setError(problem?.reason || 'The copy could not be made. Try again.') })
+      .catch((problem) => { 
+        if (!active) return
+        setOff(problem?.error === 'turned-off')
+        setError(problem?.reason || 'The copy could not be made. Try again.')
+      })
     return () => { active = false }
   }, [loggingIn, navigate, owner, repo, tries])
 
@@ -40,13 +46,17 @@ export default function MapCopy() {
     <Box component="main" sx={{ minHeight: '100svh', bgcolor: 'background.default', color: 'text.primary', p: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textAlign: 'center' }}>
       <Typography role="alert" sx={{ fontSize: 17, maxWidth: 480 }}>{error}</Typography>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1.5 }}>
-        <Button variant="contained" disableElevation sx={{ borderRadius: 6, px: 3 }} onClick={() => {
-          copying.current = null
-          setError('')
-          setTries((n) => n + 1)
-        }}>Try again</Button>
-        {/* the server's page, not a route of the app's */}
-        <Button component="a" href={`/map/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`} sx={{ borderRadius: 6, px: 3 }}>Back to the map</Button>
+        {off ? <Button component="a" href="/" variant="contained" disableElevation sx={{ borderRadius: 6, px: 3 }}>Open Slatebox</Button> : (
+          <>
+            <Button variant="contained" disableElevation sx={{ borderRadius: 6, px: 3 }} onClick={() => {
+              copying.current = null
+              setError('')
+              setTries((n) => n + 1)
+            }}>Try again</Button>
+            {/* the server's page, not a route of the app's */}
+            <Button component="a" href={`/map/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`} sx={{ borderRadius: 6, px: 3 }}>Back to the map</Button>
+          </>
+        )}
       </Box>
     </Box>
   )

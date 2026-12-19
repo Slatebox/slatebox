@@ -104,7 +104,7 @@ export function createRepoMaps({ rows, head, scan, quota, addressKey = (a) => a,
 
     // A question about a repository this server does not know costs its asker one of theirs, and is asked for before
     // anything is stored: names nobody has must not fill the database.
-    const key = addressKey(address)
+    const key = await addressKey(address)
     const { perAddressHour, perAddressDay, perDay } = quotas()
     const mine = key === null ? [] : [[`repo-map:${key}`, [{ count: perAddressHour, seconds: 3600 }, { count: perAddressDay, seconds: DAY / 1000 }]]]
     const all = [...mine, ['repo-map:all', [{ count: perDay, seconds: DAY / 1000 }]]]
