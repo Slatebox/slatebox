@@ -10,7 +10,7 @@ import { createRequire } from 'node:module'
 import { globSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
-  addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress, requestAddress, requestBucket, resolveClientAddress, setClusterTunnel, widerBucket,
+  addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress, requestAddress, requestBucket, resolveClientAddress, setClusterTunnel, visitorBucket, widerBucket,
 } from '../web/app/server/metering/client-address.mjs'
 import { FEW, WIDER, createAddressLimit, createRequestLimit } from '../web/app/server/address-limit.mjs'
 import { createRefusalLog, noteDdpRefusals } from '../web/app/server/limit-refusals.mjs'
@@ -158,6 +158,20 @@ test('no header a visitor can send by name is read, and an IPv6 network is one c
   assert.equal(bucket(`::ffff:${ANA}`), ANA)
   assert.equal(bucket('[2001:db8:1:2::9]:443'), '2001:db8:1:2::/64')
   assert.equal(requestBucket({ headers: {}, socket: {} }), 'unknown')
+})
+
+test('a map\'s visitor: the tunnel\'s pod or nothing known is nobody, and with no proxy counted a private address is a person', () => {
+  const visitor = (forwardedFor, peer) => visitorBucket(from(forwardedFor, { peer }))
+  assert.equal(visitor(chain(ANA), INGRESS), ANA)
+  assert.equal(visitor('2001:db8:1:2:3:4:5:6, ' + PODS[0], INGRESS), '2001:db8:1:2::/64')
+  assert.equal(visitor(PODS[0], INGRESS), null)
+  assert.equal(visitor(undefined, INGRESS), null)
+  assert.equal(visitorBucket(null), null)
+  process.env.HTTP_FORWARDED_COUNT = '0'
+  try {
+    assert.equal(visitor(undefined, '192.168.1.20'), '192.168.1.20')
+    assert.equal(visitor(`${BEN}, 192.168.1.20`, '192.168.1.20'), '192.168.1.20', 'a header is not read when no proxy is counted')
+  } finally { process.env.HTTP_FORWARDED_COUNT = '1' }
 })
 
 test('Meteor\'s own rules count an IPv6 network once, and keep the connection\'s address whole', async () => {
@@ -505,6 +519,7 @@ test('each Meteor module gives its routes the one reader', () => {
     'web/app/server/sso/index.js': /const tooManyStarts = createRequestLimit\(SSO_LIMITS\.start\)/,
     'web/app/server/scim/meteor.js': /address: requestAddress\(req\)/,
     'web/app/server/mcp/endpoint.mjs': /address: requestAddress\(req\)/,
+    'web/app/server/repo-map/meteor.js': /const addressOf = \(req\) => visitorBucket\(requestAddress\(req\)\)\n[\s\S]*address: visitorBucket\(this\.connection\?\.clientAddress\)/,
     'web/app/server/roster/meteor.js': /const addressOf = \(invocation\) => addressBucket\(/,
     'web/app/server/self-host-setup/guard-meteor.js': /const addressOf = \(attempt\) => addressBucket\(/,
     'enterprise/server/connect-hub/index.mjs': /address: requestBucket,/,

@@ -130,6 +130,13 @@ export function addressBucket(address) {
 }
 
 /**
+ * One visitor's bucket, or null when all that is known is a proxy's address, which stands for everyone behind it (a map of
+ * a repository, server/repo-map: only the limits for everyone hold those). A server that counts no proxies has none in
+ * front, so a private address there is a person on its own network.
+ */
+export const visitorBucket = (address) => ((Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0) > 0 && isProxyAddress(address) ? null : addressBucket(address))
+
+/**
  * The wider network of an IPv6 bucket, its /48 (what one customer of a provider may be given, 65,536 networks of
  * their own), or null for any other: a limit that only counted by /64 would start again in each of them.
  */

@@ -21,7 +21,7 @@ import { createWindowQuota } from '../actions/rate-limit.mjs'
 import { createBudget } from '../attestations/routes.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { growth } from '../growth/meteor.js'
-import { addressBucket, isProxyAddress, resolveClientAddress } from '../metering/client-address.mjs'
+import { requestAddress, visitorBucket } from '../metering/client-address.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { loadFaces } from '../learn/course-og.mjs'
 import { createWorkshopSlate } from '../methods/creative-slates'
@@ -43,7 +43,6 @@ const contact = () => {
   const own = Meteor.settings.repoMap?.contactUrl
   return typeof own === 'string' && /^(?:https:\/\/|mailto:)[^\s"<>]+$/.test(own) ? own : cloud ? CONTACT : null
 }
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
 const blocked = () => blockedRepos(process.env, Meteor.settings)
 const log = (...words) => console.error(...words) // eslint-disable-line no-console
 
@@ -64,10 +63,9 @@ function room() {
   return false
 }
 
-// the caller's own network behind the proxies in front of this server, or null when only a proxy's address is known: on
-// Slatebox Cloud the nearest hop is the cluster's, and counting by it would give everyone one count
-const bucketOf = (address) => (!address || isProxyAddress(address) && forwardedCount ? null : addressBucket(address))
-const addressOf = (req) => bucketOf(resolveClientAddress({ forwardedFor: req.headers['x-forwarded-for'], forwardedCount, fallback: req.socket?.remoteAddress }))
+// the visitor's own network (metering/client-address.mjs), or null when only a proxy's address is known: counting by that
+// would give everyone one count
+const addressOf = (req) => visitorBucket(requestAddress(req))
 
 const maps = createRepoMaps({
   rows,
@@ -123,7 +121,7 @@ Meteor.methods({
     if (!at) throw new Meteor.Error('not-found', 'That is not a GitHub repository address.')
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to make a copy.')
-    const answer = await maps.get(at, { address: bucketOf(this.connection?.clientAddress), waitMs: 30000 })
+    const answer = await maps.get(at, { address: visitorBucket(this.connection?.clientAddress), waitMs: 30000 })
     if (answer.state !== 'ready' || !answer.value.layouts) {
       const words = answer.state === 'problem' ? problemWords(answer.code, answer.retryAfter) : 'There is nothing to copy yet. Open the map and try again.'
       throw new Meteor.Error('no-map', words)
