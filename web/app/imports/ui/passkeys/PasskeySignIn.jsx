@@ -28,10 +28,13 @@ export default function PasskeySignIn({ onSignedIn, onError }) {
       // conditional only: it never opens the passkey sheet by itself.
       if (!await autofillAvailable() || !mounted.current || asked.current) return
       autofill = true
+      // Nobody asked for anything yet: a device that cannot, or a busy server, is told only to someone who presses the
+      // button or picked a passkey here.
+      let picked = false
       try {
-        if (await signInWithPasskey({ autofill: true }) && mounted.current) onSignedIn()
+        if (await signInWithPasskey({ autofill: true, onPicked: () => { picked = true } }) && mounted.current) onSignedIn()
       } catch (error) {
-        const text = browserErrorText(error)
+        const text = picked ? browserErrorText(error) : null
         if (text && mounted.current) onError(text)
       }
     })()

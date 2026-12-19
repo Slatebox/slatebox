@@ -31,8 +31,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The sign-in page, the sign-up page and boards open steadier.** The page no longer jumps as it loads, and a board
   opened by its shared link shows its name at once, on a slow phone too.
 - **Sign in and Create an account are there at once, on a slow phone too.** The form comes with the page, and you can type
-  in it, or press a button, while the rest loads. Nothing you typed is lost. Closing the sign-up form leads to My slates, as
+  in it, or press a button, while the rest loads. Nothing you typed is lost. If the rest does not load, the form says so and
+  offers to try again. Closing the sign-up form leads to My slates, as
   before.
+- **Signing in says less, and only when it should.** "This device cannot make a passkey" shows when you press the passkey
+  button, not as the page opens. Pressing Sign in twice signs you in once. On a server that signs in only by single sign-on,
+  the page you asked for opens after you sign in.
 - **A slate's name shows only where the slate opens.** For some older unlisted slates with unusual link settings, the page
   could include the slate's name even though it did not open the slate. Its notes were not in the page. Slates set to
   Private were not affected, a team's included.

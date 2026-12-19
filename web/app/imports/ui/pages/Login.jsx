@@ -9,7 +9,7 @@ import TextField from '@mui/material/TextField'
 import Link from '@mui/material/Link'
 import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from '../router'
 import Typography from '@mui/material/Typography'
-import { Box, Divider } from '@mui/material'
+import { Box, Divider, keyframes } from '@mui/material'
 import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
 import { loginDestination, outsideApp, rememberLoginReturn, signupPath } from '../../api/common/login-return.mjs'
@@ -28,6 +28,12 @@ import SocialSignIn from '../social/SocialSignIn'
 import SchoolSignInButtons from '../classes/SchoolSignInButtons'
 import { focusOnLoad } from '../passkeys/passkey-request.mjs'
 import BusinessWall, { useBusinessWall } from '../components/teams/BusinessWall'
+
+// The button pressed, while the server answers: the same ring at its edge as on the page the server paints (auth-shell.mjs).
+const turn = keyframes({ to: { transform: 'rotate(1turn)' } })
+const BUSY = { '&[aria-busy]::after': { content: '""', position: 'absolute', right: 16, top: '50%', width: 16, height: 16, mt: '-8px', boxSizing: 'border-box',
+  border: '2px solid currentColor', borderRightColor: 'transparent', borderRadius: '50%', animation: `${turn} 1s linear infinite`,
+  '@media (prefers-reduced-motion: reduce)': { animation: 'none' } } }
 
 const CONSENT_REQUEST = /^[0-9a-f]{32}$/
 
@@ -72,6 +78,9 @@ export default function Login() {
   // The address typed so far: when a team requires single sign-on for it, the password is not asked.
   const [typed, setTyped] = React.useState(email || '')
   const [ssoRequired, setSsoRequired] = React.useState(false)
+  // A password is sent once: a second press while the server answers is the same press.
+  const sending = React.useRef(false)
+  const [signingIn, setSigningIn] = React.useState(false)
   // A guest's session from before the sign-in: their slates come with them once it is done.
   const [guestSession] = React.useState(() => sessionToHandOver())
   // Only a member already signed in goes on: a guest (or an account still arriving) signs in here.
@@ -138,11 +147,15 @@ export default function Login() {
 
   const performLogin = (e) => {
     e.preventDefault()
-    if (ssoRequired) return
+    if (ssoRequired || sending.current) return
     const em = document.getElementById('email').value
     const pwd = document.getElementById('password').value
     const token = sessionToHandOver() || guestSession
+    sending.current = true
+    setSigningIn(true)
     Meteor.loginWithPassword(em, pwd, (err) => {
+      sending.current = false
+      setSigningIn(false)
       if (err) {
         setGlobalMessage({
           visible: true,
@@ -208,7 +221,7 @@ export default function Login() {
             autoFocus={focusFirst && !!email}
           />
           <Button type="submit" fullWidth color="primary" variant="contained" disableElevation size="large"
-            sx={{ mt: 2, mb: 1, borderRadius: 6 }}>
+            aria-busy={signingIn || undefined} sx={{ mt: 2, mb: 1, borderRadius: 6, ...BUSY }}>
             Sign in
           </Button>
           <PasskeySignIn onSignedIn={passkeySignedIn} onError={passkeyFailed} />

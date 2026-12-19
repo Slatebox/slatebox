@@ -28,7 +28,10 @@ test('the sign-in page: the email field offers passkeys in autofill, and a "Sign
   // the server's answer decides, whatever the page was served with (sign-in-hint.mjs): not offered, no button and no autofill
   assert.match(signIn, /const offered = await passkeysAvailable\(\)\s*if \(!mounted\.current\) return\s*setAvailable\(offered\)\s*if \(!offered\) return\n/)
   assert.match(signIn, /if \(!await autofillAvailable\(\) \|\| !mounted\.current \|\| asked\.current\) return/, 'nor does it end a prompt the person asked for')
-  assert.match(signIn, /signInWithPasskey\(\{ autofill: true \}\)/)
+  assert.match(signIn, /signInWithPasskey\(\{ autofill: true, onPicked: \(\) => \{ picked = true \} \}\)/)
+  // nobody asked for anything while it waits: what went wrong is said only once a passkey was picked (or the button pressed)
+  assert.match(signIn, /const text = picked \? browserErrorText\(error\) : null\n\s*if \(text && mounted\.current\) onError\(text\)/)
+  assert.match(ui('passkeys/passkeys.js'), /const response = await askDevice\(optionsJSON, \{ autofill, gesture \}\)\n\s*onPicked\(\)\n\s*try \{\n\s*await loginWith\(response\)/)
   assert.match(signIn, /if \(autofill\) cancelPasskeyPrompt\(\)/, 'leaving the page stops the waiting autofill request')
   assert.match(signIn, /PASSKEY_WORDS\.signIn/)
   assert.equal(copy.PASSKEY_WORDS.signIn, 'Sign in with a passkey')
@@ -172,7 +175,7 @@ test('the sign-in page never opens the passkey prompt by itself: only the button
   // The effect that runs on load only ever asks for autofill.
   const effect = signIn.slice(signIn.indexOf('useEffect('), signIn.indexOf('}, [])'))
   assert.equal((effect.match(/signInWithPasskey\(/g) || []).length, 1)
-  assert.match(effect, /signInWithPasskey\(\{ autofill: true \}\)/)
+  assert.match(effect, /signInWithPasskey\(\{ autofill: true, onPicked: /)
   // The button: a trusted click, then gesture: true.
   assert.match(signIn, /const start = async \(event\) => \{\s*\/\/[^\n]*\n\s*if \(!isGesture\(event\)\) return/)
   assert.match(signIn, /signInWithPasskey\(\{ gesture: true \}\)/)

@@ -47,7 +47,7 @@ import '../imports/api/client/landing.mjs'
 import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
 import { handOffAfter, markPageDrawn } from '../imports/api/client/page-drawn.mjs'
-import { dropAuthShell } from '../imports/api/common/auth-hand-off.mjs'
+import { authShellLost, dropAuthShell } from '../imports/api/common/auth-hand-off.mjs'
 import { dropServerArchBar } from '../imports/api/client/arch-bar-hand-off.mjs'
 import { homeStart } from '../imports/api/client/first-load.mjs'
 import { slicedImport } from '../imports/api/client/sliced-import-meteor'
@@ -286,7 +286,15 @@ Meteor.startup(() => {
   // i18n.setOptions({
   //   hostUrl: `${Meteor.settings.public.baseUrl}/`,
   // })
-  const root = createRoot(document.querySelector('#react-target'))
+  const root = createRoot(document.querySelector('#react-target'), {
+    // a part of the page that could not be fetched takes the whole app down: the sign-in form painted by the server is then
+    // all that is left, and it says so. The error goes where React sends it by itself.
+    onUncaughtError: (error) => {
+      authShellLost()
+      if (typeof window.reportError === 'function') window.reportError(error)
+      else console.error(error)
+    },
+  })
   // key 'css': the class names stay as Emotion's default cache makes them (the same cache the Confirm dialog's root takes)
   const emotionCache = appEmotionCache()
   // The first render as a transition: React draws the app in slices that yield to the browser (a phone's main thread
