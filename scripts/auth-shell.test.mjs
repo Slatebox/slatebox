@@ -200,7 +200,7 @@ test('"SSO only" names no other way in, whatever else the server has; there is n
   const plain = authShellHtml('login')
   for (const hidden of [/data-auth="social/, /data-auth="school/, /data-auth="passkey"/, /data-auth="company"/]) assert.doesNotMatch(plain, hidden)
   // the same setting decides here and in the page's head
-  assert.match(read('server/startup.js'), /authShellPage\(pathname, \{ ssoOnly: ssoOnly\(\), inviteOnly: signupMode\(Meteor\.settings\) === 'invite' \}\)/)
+  assert.match(read('server/startup.js'), /authShellPage\(pathname, \{ ssoOnly: ssoOnly\(\), inviteOnly: setupAppliesHere && signupMode\(Meteor\.settings\) === 'invite' \}\)/)
   // nor a sign-up form on a server that takes in only people it invited: what was typed there could go nowhere
   assert.equal(authShellPage('/signup', { inviteOnly: true }), null)
   assert.equal(authShellPage('/login', { inviteOnly: true }), 'login')
