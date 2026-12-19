@@ -242,7 +242,8 @@ test('the page sends nothing until the diagram is kept, and the server takes onl
   assert.equal(page.match(/callAsync\(/g).length, 1)
   // a page title is kept in browser history and read by whatever counts pages: it never names the diagram
   assert.deepEqual(page.match(/document\.title = .*/g), ["document.title = 'Diagram | Slatebox'", 'document.title = before }'])
-  assert.match(page, /callAsync\(CONSTANTS\.methods\.drawLink\.keep, read\.draw\)/)
+  // (the link's own two fields, as the first page or this one read them)
+  assert.match(page, /const draw = first\?\.draw \?\? read\?\.draw\n[\s\S]*callAsync\(CONSTANTS\.methods\.drawLink\.keep, draw\)/)
   const method = readFileSync(new URL('../web/app/server/methods/draw-link.js', import.meta.url), 'utf8')
   assert.match(method, /check\(draw, \{ mermaid: text\(DRAW_LIMITS\.text\), title: text\(DRAW_LIMITS\.title\) \}\)/)
   assert.match(method, /slateOfDraw\(draw\)/)

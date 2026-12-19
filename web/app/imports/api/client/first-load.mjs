@@ -3,6 +3,7 @@
 // fetched together at start (client/canvas-prefetch.js), and code no first slate needs (the enterprise chunk,
 // client/enterprise.js) waits until the slate has drawn, so it never shares a slow link with the canvas. The library,
 // an item's page and /courses wait for their own page the same way (page-drawn.mjs).
+import { firstPage } from '../common/draw-hand-off.mjs'
 import { hasCourseShell, hasServerPage, pageDrawn } from './page-drawn.mjs'
 
 /** How long the enterprise chunk waits after a course's first stop is drawn, unless the learner acts first (ms). */
@@ -97,7 +98,8 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
   // a public page served with its words: its own chunk first (the enterprise chunk is 450 KB and 0.6 s of a phone's
   // main thread, and nothing on these pages needs it before they draw)
   // a first visit on / goes straight to /new (homeStart): a slate page too, so the chunk waits for its job picker
-  const slate = opensSlate(win.location?.pathname) || Boolean(homeStart(win.document, win.location?.pathname))
+  // and so is a diagram link's: the app is started there by Edit or Share, which open its slate
+  const slate = opensSlate(win.location?.pathname) || Boolean(homeStart(win.document, win.location?.pathname)) || Boolean(firstPage(win))
   const serverPage = !slate && hasServerPage(win.document) && !pageDrawn(win.document)
   if (!slate && !serverPage) { go(); return }
   const idle = () => (typeof win.requestIdleCallback === 'function' ? win.requestIdleCallback(go, { timeout: idleTimeout }) : win.setTimeout(go, 200))

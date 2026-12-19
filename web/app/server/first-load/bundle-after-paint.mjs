@@ -14,6 +14,8 @@
 //
 // MIT, no Meteor (scripts/boot-slices.test.mjs); server/first-load/bundle-after-paint-meteor.js registers it.
 
+import { START, WAITS } from '../../imports/api/common/draw-hand-off.mjs'
+
 const escapeAttr = (value) => String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 /** The browsers' builds: Cordova's app loads its bundle from the device and keeps Meteor's own tag. */
@@ -48,7 +50,8 @@ rem.call(w,'pagehide',held[i][1],o);held.splice(i,1)}})(typeof window==='object'
  * script for each inert tag, in order (async false keeps the order of inserted scripts). The inert tag then goes, so the
  * live page holds one script per bundle file, as before (browser checks count script[src*="/<hash>.js"]:
  * scripts/verify-agent-surfaces.mjs, scripts/native-conversation-viewport.mjs); the served HTML still names it. It
- * starts with PAGEHIDE_FOR_UNLOAD, which has to be in place before the bundle's first line runs.
+ * starts with PAGEHIDE_FOR_UNLOAD, which has to be in place before the bundle's first line runs. A page that does its
+ * first work without the app (/draw: draw-shell.mjs) marks <html> before this, and says when the bundle may run.
  */
 export const BUNDLE_LOADER = `<script>${PAGEHIDE_FOR_UNLOAD}
 (function(){var d=document,done=false;function go(){if(done)return;done=true;
@@ -57,6 +60,7 @@ s.src=t.getAttribute('src');var sri=t.getAttribute('integrity');if(sri){s.integr
 s.async=false;d.body.appendChild(s);if(t.parentNode)t.parentNode.removeChild(t)}}
 function painted(){if(d.visibilityState==='hidden'||typeof requestAnimationFrame!=='function'){go();return}
 requestAnimationFrame(function(){setTimeout(go,0)});setTimeout(go,1000)}
+if(d.documentElement.hasAttribute('${WAITS}')){d.addEventListener('${START}',go);return}
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',painted);else painted()})()</script>`
 
 /**

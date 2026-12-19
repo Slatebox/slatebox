@@ -4,7 +4,12 @@
 // is in the link's fragment, which a browser never sends: this page reads it (common/draw-link/read.mjs), draws it with
 // the engine and stores nothing. Edit, Share, or a press on a note keeps it: the visitor becomes a guest, the server
 // makes the slate from the same text (server/methods/draw-link.js: the same link is the same slate) and the canvas opens.
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+//
+// Someone who opens a link sees the same page without the app: the server's words and a small painter of its own
+// (server/first-load/draw-shell.mjs, api/client/draw-page/). The app starts there when they press Edit, Share or a note,
+// and this page then only keeps the diagram, under that one. It draws the link itself when they come back to it from the
+// canvas, and where the first page could not.
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Box, Button, Typography } from '@mui/material'
 import { useSetAtom } from 'jotai'
@@ -14,6 +19,7 @@ import { browserPause } from '../../api/client/boot-slices.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { guestRefusal } from '../../api/common/guest-refusal.mjs'
+import { dropFirstPage, firstPage } from '../../api/common/draw-hand-off.mjs'
 import { readDrawLink } from '../../api/common/draw-link/read.mjs'
 import reportDrawStep from '../common/drawLinkGrowth'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
@@ -48,8 +54,11 @@ export default function DrawLink() {
   const [keeping, setKeeping] = useState(null) // 'edit' | 'share' while the slate is made
   const [problem, setProblem] = useState('')
   const busy = useRef(false)
+  // the first page (above), still on the screen with the link's diagram; null: this page draws
+  const [first] = useState(() => firstPage())
 
   useEffect(() => {
+    if (first) return undefined
     let live = true
     setRead(null)
     setProblem('')
@@ -65,12 +74,15 @@ export default function DrawLink() {
       return { error: error?.name === 'DrawLinkError' ? error.message : 'This link could not be opened.' }
     }).then((answer) => { if (live) setRead(answer) })
     return () => { live = false }
-  }, [hash])
+  }, [hash, first])
+  // (its words stay until this page has drawn its own)
+  useLayoutEffect(() => { if (!first) dropFirstPage() }, [first])
 
   const name = read?.slate?.options.name
   // The tab's title never says what the link carries: a title goes to browser history and whatever reads a page's title.
   useEffect(() => {
-    const before = document.title
+    // (the server sends this title with the page: another page then says its own)
+    const before = document.title === 'Diagram | Slatebox' ? 'Slatebox' : document.title
     document.title = 'Diagram | Slatebox'
     return () => { document.title = before }
   }, [])
@@ -78,25 +90,36 @@ export default function DrawLink() {
   useEffect(() => { if (opened) reportDrawStep('open') }, [opened])
 
   const keep = useCallback(async (what) => {
-    if (busy.current || !read?.draw) return
+    const draw = first?.draw ?? read?.draw
+    if (busy.current || !draw) return
     busy.current = true
     setKeeping(what)
     setProblem('')
     reportDrawStep(what)
     try {
       if (!Meteor.userId()) await createAnonymousUser()
-      const shareId = await Meteor.callAsync(CONSTANTS.methods.drawLink.keep, read.draw)
+      const shareId = await Meteor.callAsync(CONSTANTS.methods.drawLink.keep, draw)
       openMadeSlateEditing(shareId)
       if (what === 'share') openShare(true)
       // not a replacement: Back returns to the link's drawing
       navigate(`/canvas/${shareId}`)
+      first?.leave()
     } catch (error) {
       busy.current = false
       setKeeping(null)
-      setProblem(guestRefusal(error) || error?.reason || 'Could not open this slate. Try again.')
+      const words = guestRefusal(error) || error?.reason || 'Could not open this slate. Try again.'
+      if (first) first.problem(words)
+      else setProblem(words)
     }
-  }, [read, navigate, openShare])
+  }, [first, read, navigate, openShare])
+  useEffect(() => {
+    if (!first) return
+    first.keep = keep
+    if (first.want) keep(first.want)
+  }, [first, keep])
   const edit = useCallback(() => { keep('edit') }, [keep])
+
+  if (first) return null
 
   if (read?.error) {
     return (

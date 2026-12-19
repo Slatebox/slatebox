@@ -992,6 +992,9 @@ export function planVisit({ location, remembered, now = Date.now(), nav = global
   }
 }
 
+/** The first report of a page load for a visit (planVisit): the landing, the first visit and its details. */
+export const firstVisit = (plan) => ({ ...plan.send, since: plan.keep.d, ...(plan.keep.t && { touch: plan.keep.t }) })
+
 /**
  * A report after the load's first (who is here now): the kept source, campaign and day, the probe mark, and the first
  * visit's details (touch) so an account made later in this browser (a guest, Continue with Google) keeps them too.

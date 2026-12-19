@@ -17,6 +17,7 @@ import { libraryRecipes } from './library/recipe-hooks.mjs'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
+import { DRAW_TITLE, drawShellHead, drawShellHtml, servesDrawShell } from './first-load/draw-shell.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle, shellHeaderOf } from './first-load/canvas-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
@@ -487,6 +488,13 @@ onPageLoad(async (sink) => {
     if (servesNewShell(pathname)) {
       sink.appendToHead(newShellHead())
       sink.appendToBody(newShellHtml())
+    }
+    // /draw: the page itself in the HTML, and the diagram from its link painted before (and mostly without) the app:
+    // server/first-load/draw-shell.mjs. The tab's title names no diagram: the server never sees one.
+    if (servesDrawShell(pathname)) {
+      if (sink.request) pageTitles.set(sink.request, DRAW_TITLE)
+      sink.appendToHead(drawShellHead())
+      sink.appendToBody(drawShellHtml())
     }
     // /: the same question for a first visit, which the app would send on to /new anyway (the site's "Open app");
     // shown, the app goes straight to /new before it draws. Someone signed in keeps the splash, then My slates.

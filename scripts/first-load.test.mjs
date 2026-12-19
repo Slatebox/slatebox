@@ -16,7 +16,7 @@ import { DRAWN_CLASS, handOffAfter, hasServerPage, markPageDrawn, pageDrawn, ser
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml } from '../web/app/server/seo/library-crawl.mjs'
 import { withPageLead } from '../web/app/server/first-load/page-lead.mjs'
 import { PAINT_BUDGET, PAINT_PATHS, SHOWN_FOR, firstPaintOf, paintBudget, paintUrls, questionShows } from './public-paint-budget.mjs'
-import { BOOT_PATHS, budgetPaths } from './boot-tbt-budget.mjs'
+import { BOOT_PATHS, DRAW_PATH, budgetPaths } from './boot-tbt-budget.mjs'
 import { PAINT_BY_MS, bareCanvasReasons } from './bare-canvas-paint.mjs'
 import { linkedFontsCss } from './fonts-css-hash.mjs'
 
@@ -901,7 +901,7 @@ test('ship paint budget: /new fails when its question stays hidden for an addres
 
 test('budget: / is one of the public pages both budgets check by default', () => {
   assert.deepEqual([...PAINT_PATHS], ['/', '/new', '/library', '/courses'])
-  assert.deepEqual([...BOOT_PATHS], ['/', '/new', '/new?probe=1', '/courses', '/library'])
+  assert.deepEqual([...BOOT_PATHS], ['/', '/new', '/new?probe=1', '/courses', '/library', DRAW_PATH])
   assert.deepEqual(paintUrls(['--origin', 'https://test.example/']), PAINT_PATHS.map((path) => 'https://test.example' + path))
   assert.deepEqual(paintUrls(['--origin', 'https://t.example', 'https://t.example/library/x']), [...PAINT_PATHS.map((path) => 'https://t.example' + path), 'https://t.example/library/x'])
   assert.deepEqual(paintUrls(['https://a.example/new']), ['https://a.example/new'])

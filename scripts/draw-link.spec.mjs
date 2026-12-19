@@ -7,6 +7,9 @@
 //   6. two presses, two tabs and Back make one slate; one they deleted is made again beside it, and can still be restored
 //   7. a member's goes to the team they are in, and the one they made in another team is left alone
 //   8. on a phone: the mark, the buttons and the diagram's name fit; in dark mode its words still read
+//   9. the diagram is there before the app is, and the app starts only when something asks for it; without the page's own
+//      files the app draws the link
+//  10. the first page's drawing is the engine's: every note, word and line in the same place, wide and on a phone
 // The link is written by the skill's own script. Against a local app or TEST, with disposable guests removed at the end:
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs draw-link.spec.mjs
 import { spawnSync } from 'node:child_process'
@@ -14,6 +17,7 @@ import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { deleteAccountOn } from './spec-cleanup.mjs'
+import { DIAGRAMS, fragmentOf } from './draw-page-diagrams.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(new URL(ORIGIN).hostname), 'Disposable guests: a local app or test only.')
@@ -39,10 +43,18 @@ const LINK = linkTo(`flowchart LR
 const drawing = (page) => page.getByTestId('draw-link-drawing')
 const drawn = (page) => expect(drawing(page)).toHaveAttribute('data-state', 'drawn', { timeout: 60000 })
 const canvasReady = (page) => page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length > 8, null, { timeout: 90000 })
-const who = (page) => page.evaluate(() => ({ id: window.Meteor?.userId?.() ?? null, anonymous: window.Meteor?.user?.()?.isAnonymous }))
+// (the first page runs no app: there, the account this browser keeps)
+const who = (page) => page.evaluate(() => ({ id: window.Meteor?.userId?.() ?? localStorage.getItem('Meteor.userId'), anonymous: window.Meteor?.user?.()?.isAnonymous }))
 const shareKey = (page) => new URL(page.url()).pathname.split('/')[2]
 // (with the teams it owns first: users.delete answers false, and deletes nothing, for an account still in a team)
-const remove = (page) => deleteAccountOn(page)
+// (and from a page that runs the app: /draw may not)
+const remove = async (page) => {
+  if (await page.evaluate(() => !window.Meteor && Boolean(localStorage.getItem('Meteor.userId'))).catch(() => false)) {
+    await page.goto(`${ORIGIN}/library`)
+    await page.waitForFunction(() => window.Meteor?.userId?.() && !window.Meteor.loggingIn(), null, { timeout: 30000 }).catch(() => {})
+  }
+  return deleteAccountOn(page)
+}
 const noteAt = (page, words) => page.evaluate((text) => {
   const note = window.slate.v2.nodes.allNodes.find((n) => `${n.options.text}`.startsWith(text))
   const box = note && document.querySelector(`#slateCanvas [data-node-id="${note.options.id}"]`)?.getBoundingClientRect()
@@ -375,5 +387,106 @@ for (const dark of [false, true]) {
       expect(contrast.length).toBeGreaterThanOrEqual(3)
       expect(Math.min(...contrast)).toBeGreaterThan(4.5)
     } finally { await context.close() }
+  })
+}
+
+// The app's bundle, run or waiting (server/first-load/bundle-after-paint.mjs).
+const appStarted = (page) => page.evaluate(() => Boolean(window.Meteor) || [...document.scripts].some((one) => /meteor_js_resource/.test(one.src) && one.type !== 'text/plain'))
+
+test('9. the diagram is there before the app, which starts when it is asked for, or when the first page cannot draw', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = errorsOf(page)
+  try {
+    const html = await (await page.request.get(`${ORIGIN}/draw`)).text()
+    expect(html).toContain('This diagram came in a link. Nothing is saved until you edit or share it. No sign-up.')
+    expect(html).toContain('<title>Diagram | Slatebox</title>')
+    await page.goto(LINK)
+    await drawn(page)
+    await page.waitForTimeout(6000)
+    expect(await appStarted(page), 'nothing starts the app by itself').toBe(false)
+    // another link in the same tab is drawn in place
+    await page.evaluate((hash) => { window.location.hash = hash }, fragmentOf('flowchart LR\n  a[Numbat] --> b[Two]', 'Second'))
+    await expect(page.getByRole('heading', { name: 'Second' })).toBeVisible()
+    await expect(wordsOnPage(page, 'Numbat')).toBeVisible()
+    expect(await appStarted(page)).toBe(false)
+    // the app starts under the drawing, which stays until the slate is there
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Opening', exact: true })).toBeDisabled()
+    await expect(wordsOnPage(page, 'Numbat')).toBeVisible()
+    await page.waitForURL(/\/canvas\//, { timeout: 60000 })
+    expect(await page.locator('#sb-draw').count()).toBe(0)
+    await page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length >= 2, null, { timeout: 90000 })
+    // Back: the app draws it
+    await page.goBack()
+    await drawn(page)
+    await expect(wordsOnPage(page, 'Numbat')).toBeVisible()
+    expect(errors).toEqual([])
+  } finally { await remove(page); await context.close() }
+  for (const missing of [/\/draw-link\/page\./, /\/draw-link\/layout\./]) {
+    const bare = await browser.newContext()
+    const other = await bare.newPage()
+    try {
+      await other.route(missing, (route) => route.abort())
+      await other.goto(LINK)
+      await drawn(other)
+      expect(await appStarted(other), `${missing}`).toBe(true)
+      await expect(wordsOnPage(other, 'Orders API')).toBeVisible()
+      expect(await other.locator('#sb-draw').count()).toBe(0)
+    } finally { await bare.close() }
+  }
+})
+
+// What is on the screen: where each note, its words and each line are, and how they look.
+const picture = (page) => page.evaluate(() => {
+  const box = (el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height] }
+  const svg = document.querySelector('[data-testid="draw-link-drawing"] svg[viewBox]')
+  const notes = [...svg.querySelectorAll('[data-node-id]')].map((g) => {
+    const shape = g.querySelector('[data-node-background-path]') || g.querySelector('rect,ellipse,circle')
+    const text = g.querySelector('text')
+    const look = getComputedStyle(shape)
+    return { id: g.dataset.nodeId, at: box(shape), look: [shape.getAttribute('fill')?.startsWith('url') ? 'picture' : look.fill, look.stroke, look.strokeWidth, look.strokeDasharray], words: text ? [...text.querySelectorAll('tspan')].map((one) => one.textContent).filter(Boolean) : [], wordsAt: text?.textContent ? box(text) : [], ink: text?.textContent ? getComputedStyle(text).fill : '' }
+  })
+  const lines = [...svg.querySelectorAll('[data-connection-id]')].map((line) => {
+    const look = getComputedStyle(line)
+    return { id: line.dataset.connectionId, d: (line.getAttribute('d').match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number), look: [look.stroke, look.strokeWidth, look.strokeDasharray, line.hasAttribute('marker-start'), line.hasAttribute('marker-end')] }
+  })
+  const labels = [...svg.querySelectorAll('text')].filter((one) => !one.closest('[data-node-id]')).map((one) => ({ words: one.textContent, at: box(one) }))
+  return { notes, lines, labels, order: [...svg.querySelectorAll('[data-node-id],[data-connection-id]')].map((el) => el.dataset.nodeId || el.dataset.connectionId) }
+})
+/** Every number that differs by more than a pixel, and everything else that differs at all. */
+function unlike(a, b, at = '') {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) > 1 ? [`${at}: ${a} and ${b}`] : []
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) => unlike(a[key], b[key], `${at}.${key}`))
+  }
+  return a === b ? [] : [`${at}: ${a} and ${b}`]
+}
+
+for (const [name, options] of [['wide', { viewport: { width: 1280, height: 800 } }], ['on a phone, dark', { viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {
+  test(`10. the first page draws what the engine draws, ${name}`, async ({ browser }) => {
+    const open = async (byApp) => {
+      const context = await browser.newContext(options)
+      if (options.isMobile) await context.addInitScript(() => localStorage.setItem('mui-mode', 'dark'))
+      if (byApp) await context.addInitScript(() => { delete window.Worker }) // (draw-shell.mjs: no worker, the app draws it)
+      return { context, page: await context.newPage() }
+    }
+    const [first, engine] = [await open(false), await open(true)]
+    try {
+      for (const [kind, mermaid] of Object.entries(DIAGRAMS)) {
+        const seen = []
+        for (const { page } of [first, engine]) {
+          await page.goto('about:blank')
+          await page.goto(`${ORIGIN}/draw${fragmentOf(mermaid, kind)}`)
+          await drawn(page)
+          await page.waitForTimeout(700)
+          seen.push(await picture(page))
+        }
+        expect(await appStarted(first.page)).toBe(false)
+        expect(await appStarted(engine.page)).toBe(true)
+        expect(seen[0].notes.length).toBeGreaterThan(0)
+        expect(unlike(...seen), `${kind}: the first page's, then the engine's`).toEqual([])
+      }
+    } finally { await first.context.close(); await engine.context.close() }
   })
 }
