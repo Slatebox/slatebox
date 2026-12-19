@@ -25,6 +25,7 @@
 // choice. This is not me also takes back that course's pending assignment and project invitation for the address.
 // Pure: the stores, the sender and the clock are passed in (server/learn/meteor.js gives the real ones; the tests fakes).
 import { requestBucket } from '../metering/client-address.mjs'
+import { noteRefusal } from '../limit-refusals.mjs'
 import { createHash, randomBytes } from 'node:crypto'
 import { renderEmail } from '../email/templates.mjs'
 import { academicDomainOf, normalizeEmail, studentSignal } from '../education/domains.mjs'
@@ -273,6 +274,7 @@ export function courseMailRoutes({ mail, addressOf = requestBucket, now = Date.n
   }
   async function handle(req, res, method) {
     if (!take(addressOf(req))) {
+      noteRefusal('course mail page')
       res.setHeader('Retry-After', '60')
       return answer(res, 429, stopPage({ state: 'limited' }))
     }

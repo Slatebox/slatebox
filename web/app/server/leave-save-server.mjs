@@ -9,7 +9,7 @@ import { LEAVE_SAVE_MAX_BYTES, LEAVE_SAVE_METHODS } from '../imports/api/common/
 // Leave saves a minute from one address, and from everyone in one server process (address-limit.mjs). A refusal here
 // loses what someone typed, and a school's pages all go at the bell from one address, a write or two each. Nothing is
 // guessed here: each write is checked as the same write over the connection is.
-export const LEAVE_SAVE_LIMIT = Object.freeze({ perAddress: 600, everyone: 6000 })
+export const LEAVE_SAVE_LIMIT = Object.freeze({ name: 'leave save', perAddress: 600, busy: 6000, everyone: 18000 })
 
 const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const answer = (status, text) => ({ status, text })

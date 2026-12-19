@@ -944,9 +944,10 @@ export function createRosterService({ stores, io }) {
    */
   async function claimSeat({ code, secret = null, studentId }) {
     const found = await classByCode(code)
+    // a link skips the typed-code limits, so it never says which part was wrong: the code alone, or its secret
+    if (secret && !(found && validSecret(secret) && sameHash(found.row.qrHash, hashOf(io.codeKey, 'qr', `${found.code}:${secret}`)))) refuse(404, 'not_found', 'That class link does not work. Ask your teacher for the new one.')
     if (!found) refuse(404, 'not_found', 'That class code does not work. Check it with your teacher.')
     const { row } = found
-    if (secret && !(validSecret(secret) && sameHash(row.qrHash, hashOf(io.codeKey, 'qr', `${found.code}:${secret}`)))) refuse(404, 'not_found', 'That class link does not work. Ask your teacher for the new one.')
     refuseIfPastTerm(row, PAST_TERM_JOIN_REFUSAL)
     if (treatedAsUnder13(row.ageBand)) refuse(403, 'card_needed', 'Use the sign-in card your teacher gave you.')
     if (!(row.studentIds || []).includes(studentId)) refuse(404, 'not_found', 'Pick your name from the list.')

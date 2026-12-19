@@ -247,6 +247,9 @@ test('a 13-and-over class: a student picks their name once with the class code; 
   assert.deepEqual(looked.names.map((n) => n.name), ['Ava N.', 'Sam O.'])
   const secret = made.link.split('#k=')[1]
   await assert.rejects(w.service.claimSeat({ code: made.code, secret: 'x'.repeat(32), studentId: looked.names[0].studentId }), /link does not work/)
+  // a link is not counted as a typed code, so a wrong one never says whether its code is a class's
+  const words = (ask) => w.service.claimSeat({ studentId: looked.names[0].studentId, ...ask }).then(() => null, (e) => `${e.status} ${e.code} ${e.message}`)
+  for (const wrong of ['x', 'x'.repeat(32)]) assert.equal(await words({ code: made.code, secret: wrong }), await words({ code: '222222', secret: wrong }))
   const joined = await w.service.claimSeat({ code: made.code, secret, studentId: looked.names[0].studentId })
   assert.equal(await w.access.roleFor({ _id: joined.userId }, made.projectId), 'viewer')
   await assert.rejects(w.service.claimSeat({ code: made.code, studentId: looked.names[0].studentId }), /already joined/)

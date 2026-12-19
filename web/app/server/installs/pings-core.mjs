@@ -27,6 +27,7 @@
 //
 // Pure: the Meteor glue (pings-meteor.js) hands in the store and the clock; tests hand in fakes.
 import { requestBucket } from '../metering/client-address.mjs'
+import { noteRefusal } from '../limit-refusals.mjs'
 import { createLimiter, isInstallId } from './registrations-core.mjs'
 
 export const PING_PATH = '/api/install-ping'
@@ -277,6 +278,7 @@ export function pingRoutes({ gate, service, address = requestBucket, log = () =>
     if (!gate()) return fail(res, 404, 'unknown_route', 'There is no such route.')
     // The address is the limiter's key, in memory for an hour at most; it is never stored.
     if (!limit(address(req))) {
+      noteRefusal('install ping')
       res.setHeader('Retry-After', '3600')
       return fail(res, 429, 'rate_limited', 'Too many requests from this address. Try again in an hour.')
     }

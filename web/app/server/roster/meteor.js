@@ -211,7 +211,8 @@ Accounts.registerLoginHandler('slateboxClass', async function classLogin(options
     } else return undefined
     return { userId }
   } catch (error) {
-    if (ask.kind !== 'ticket') joinLimiter.wrong(address)
+    // a typed code that matched nothing; a link's or card's 192-bit secret is not guessed, and "already joined" is no guess
+    if (ask.kind === 'name' && !ask.secret && error?.code === 'not_found') joinLimiter.wrong(address)
     return { error: new Meteor.Error(403, error.message || 'That did not work. Ask your teacher.') }
   }
 })

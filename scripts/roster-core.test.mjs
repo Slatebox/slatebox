@@ -327,12 +327,24 @@ test('class codes: 6 characters without look-alikes, stored as an HMAC, rate-lim
   // one caller over its own limit never uses up the server's
   for (let i = 0; i < 2000; i += 1) lesson.allow('203.0.113.9')
   assert.equal(lesson.allow('198.51.100.7'), true)
-  // wrong codes spread over many addresses stop typed joins on this server for the minute (240)
+  // wrong codes spread over many addresses: past 240 a minute, each address with one waits, and the rest still join
   const spread = createJoinLimiter({ now: () => 0 })
   for (let i = 0; i < 239; i += 1) spread.wrong(`198.18.0.${i}`)
   assert.equal(spread.allow('203.0.113.9'), true)
+  assert.equal(spread.allow('198.18.0.7'), true)
   spread.wrong('198.51.100.200')
-  assert.equal(spread.allow('203.0.113.9'), false)
+  assert.equal(spread.allow('198.18.0.7'), false)
+  assert.equal(spread.allow('203.0.113.9'), true)
+  // a code lasts until it is rotated, so wrong ones are counted over an hour too: 150 from one address
+  let hour = 0
+  const slow = createJoinLimiter({ now: () => hour })
+  let wrong = 0
+  for (hour = 0; hour < 3_600_000; hour += 60_000) for (let i = 0; i < 40; i += 1) if (slow.allow('192.0.2.8')) { slow.wrong('192.0.2.8'); wrong += 1 }
+  assert.equal(wrong, 150)
+  assert.equal(slow.allow('192.0.2.8'), true, 'the next hour')
+  // an IPv6 /48 guesses as one address
+  for (let i = 0; i < 30; i += 1) slow.wrong(`2001:db8:1:${i}::/64`)
+  assert.equal(slow.allow('2001:db8:1:ff::/64'), false)
 })
 
 test('classroom mode: what a student may not do; a student or co-teacher is out of team-wide reads', () => {

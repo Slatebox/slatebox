@@ -3,12 +3,17 @@
 // it (tokens are free to make, so a per-token limit alone is no limit). The tighter one
 // answers; the caller sees it in the RateLimit headers and, when refused, in Retry-After.
 // A visitor (no token) is counted by address, at a lower rate, and all visitors together (everyVisitor), so
-// callers with many addresses cannot read without end. An agent with a token is never counted by address: a
+// callers with many addresses cannot read without end. Past everyVisitor an address with few reads that minute
+// (fewReads) still gets in, up to everyVisitorMost, so a few busy callers never close public slates to the rest. An agent with a token is never counted by address: a
 // vendor's servers call for all of its customers from a few.
 // Actions that reach outside addresses (openWorld: an outside agent's server) are also counted per
 // account whoever calls (a signed-in page too), at a much lower rate, so Slatebox never becomes a
 // relay that floods someone else's server.
-export const RATE_LIMITS = Object.freeze({ perToken: 120, perAccount: 240, perAddress: 60, everyVisitor: 1200, perAccountOpenWorld: 20, windowSeconds: 60 })
+import { widerBucket } from '../metering/client-address.mjs'
+import { WIDER } from '../address-limit.mjs'
+import { noteRefusal } from '../limit-refusals.mjs'
+
+export const RATE_LIMITS = Object.freeze({ perToken: 120, perAccount: 240, perAddress: 60, everyVisitor: 1200, everyVisitorMost: 6000, fewReads: 5, perAccountOpenWorld: 20, windowSeconds: 60 })
 
 export function createRateLimiter({ collection, now = Date.now, limits = RATE_LIMITS }) {
   const windowMs = limits.windowSeconds * 1000
@@ -35,11 +40,19 @@ export function createRateLimiter({ collection, now = Date.now, limits = RATE_LI
       }
       if (principal.kind === 'visitor') {
         const limit = limits.perAddress ?? RATE_LIMITS.perAddress
-        const left = limit - (await count(`address:${principal.address}:${window}`, expiresAt))
-        if (left < 0) return { allowed: false, limit, remaining: 0, resetSeconds }
+        const own = await count(`address:${principal.address}:${window}`, expiresAt)
+        const left = limit - own
+        const refused = (by) => {
+          noteRefusal(`public reads (${by})`)
+          return { allowed: false, limit, remaining: 0, resetSeconds }
+        }
+        if (left < 0) return refused('address')
+        const network = widerBucket(principal.address)
+        if (network && (await count(`address:${network}:${window}`, expiresAt)) > limit * WIDER) return refused('address')
         // counted only when the address itself is let in: one address cannot use up everyone's
-        const open = (await count(`address:every:${window}`, expiresAt)) <= (limits.everyVisitor ?? RATE_LIMITS.everyVisitor)
-        return { allowed: open, limit, remaining: open ? left : 0, resetSeconds }
+        const most = own <= RATE_LIMITS.fewReads ? 'everyVisitorMost' : 'everyVisitor'
+        if ((await count(`address:every:${window}`, expiresAt)) > (limits[most] ?? RATE_LIMITS[most])) return refused('everyone')
+        return { allowed: true, limit, remaining: left, resetSeconds }
       }
       const [byToken, byAccount] = await Promise.all([
         count(`token:${principal.tokenId}:${window}`, expiresAt),

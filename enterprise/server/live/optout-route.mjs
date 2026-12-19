@@ -11,6 +11,7 @@
 //               started the session, from any server (the same roster).
 // Pure apart from the injected roster, sessions and clock.
 import { requestBucket } from '/server/metering/client-address.mjs'
+import { noteRefusal } from '/server/limit-refusals.mjs'
 import { OPTOUT_LIMITS, createRateLimit, isPublicSessionId, optOutPage, pickedSpeaker } from '../../live/optout.mjs'
 import { OPTOUT_WORDS, UPDATE_WORDS } from '../../common/live/words.mjs'
 import { speakerLabel } from '../../common/live/protocol.mjs'
@@ -72,6 +73,7 @@ export function optOutRoutes({ roster, now = Date.now, limits = OPTOUT_LIMITS } 
   async function handle(req, res, method) {
     const id = String(req.params?.id || '')
     if (!byAddress.take(requestBucket(req)) || !everyone.take('everyone') || (isPublicSessionId(id) && !byPage.take(id))) {
+      noteRefusal('opt-out page')
       res.setHeader('Retry-After', String(Math.ceil(limits.windowMs / 1000)))
       return send(res, 429, page({ state: 'limited' }))
     }

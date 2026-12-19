@@ -4,18 +4,22 @@
 // - A class code is 6 characters from an alphabet without 0/O/1/I/L, shown as K7Q-4MZ. It is
 //   stored only as an HMAC (never the code itself), lasts until the teacher rotates it, and is
 //   rate-limited: 120 typed tries a minute per address (a class of 35 types its code at once from the
-//   school's one address, and each student's join is two tries), 30 wrong ones (mistypes, as a room's
-//   code), and per server 1000 tries and 240 wrong ones, so guesses spread over many addresses stay slow.
+//   school's one address, and each student's join is two tries), 30 wrong ones a minute and 150 an hour
+//   (mistypes; IPv6 by its /48), and 1000 tries a minute per server. The hour matters because a code lasts until
+//   it is rotated: one address on all 36 servers finds one of 1,000 classes in about a week, not in hours.
+//   Past 240 wrong ones a minute on a server, networks that have typed a wrong one wait; the rest still join.
 //   The class QR carries the code and a secret after # (/c/K7Q4MZ#k=...), which skips the typed
 //   limits; a student opens it and picks their name from the teacher's reviewed list.
 // - A sign-in card (one per student, for under-13 classes: no email needed) carries a per-student
 //   secret, stored only as an HMAC, that the teacher can rotate. /c/card#s=... signs that one
 //   student in.
+import { widerBucket } from '../metering/client-address.mjs'
+import { noteRefusal } from '../limit-refusals.mjs'
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 
 export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 export const CODE_LENGTH = 6
-export const JOIN_RATE = Object.freeze({ perAddress: 120, wrongPerAddress: 30, perServer: 1000, wrongPerServer: 240, windowMs: 60_000 })
+export const JOIN_RATE = Object.freeze({ perAddress: 120, wrongPerAddress: 30, wrongPerHour: 150, perServer: 1000, wrongPerServer: 240, windowMs: 60_000 })
 
 /** A new class code (6 characters). */
 export function newClassCode(pick = randomInt) {
@@ -53,10 +57,11 @@ export const sameHash = (a, b) => typeof a === 'string' && typeof b === 'string'
  */
 export function createJoinLimiter({ rate = JOIN_RATE, now = () => Date.now() } = {}) {
   const buckets = new Map()
-  const hit = (key, limit) => {
+  const HOUR = 3_600_000
+  const hit = (key, limit, windowMs = rate.windowMs) => {
     const at = now()
     const bucket = buckets.get(key)
-    if (!bucket || at - bucket.start >= rate.windowMs) {
+    if (!bucket || at - bucket.start >= windowMs) {
       // oldest first: clearing them all would reset every limit
       buckets.delete(key)
       buckets.set(key, { start: at, count: 1 })
@@ -66,19 +71,28 @@ export function createJoinLimiter({ rate = JOIN_RATE, now = () => Date.now() } =
     bucket.count += 1
     return bucket.count <= limit
   }
-  const over = (key, limit) => {
+  const over = (key, limit, windowMs = rate.windowMs) => {
     const bucket = buckets.get(key)
-    return Boolean(bucket) && now() - bucket.start < rate.windowMs && bucket.count >= limit
+    return Boolean(bucket) && now() - bucket.start < windowMs && bucket.count >= limit
+  }
+  const network = (address) => widerBucket(address) || address
+  const allowed = (address) => {
+    const wrong = `wrong:${network(address)}`
+    if (over(wrong, rate.wrongPerAddress) || over(`hour:${network(address)}`, rate.wrongPerHour, HOUR)) return false
+    if (over('wrong', rate.wrongPerServer) && over(wrong, 1)) return false
+    // the address first: one caller over its own limit never uses up the server's
+    return hit(`try:${address}`, rate.perAddress) && hit('server', rate.perServer)
   }
   return {
     /** Whether a typed try from this address may run now. */
     allow(address) {
-      if (over(`wrong:${address}`, rate.wrongPerAddress) || over('wrong', rate.wrongPerServer)) return false
-      // the address first: one caller over its own limit never uses up the server's
-      return hit(`try:${address}`, rate.perAddress) && hit('server', rate.perServer)
+      const ok = allowed(address)
+      if (!ok) noteRefusal('class code')
+      return ok
     },
     wrong(address) {
-      if (hit(`wrong:${address}`, rate.wrongPerAddress)) hit('wrong', rate.wrongPerServer)
+      hit(`hour:${network(address)}`, rate.wrongPerHour, HOUR)
+      if (hit(`wrong:${network(address)}`, rate.wrongPerAddress)) hit('wrong', rate.wrongPerServer)
     },
   }
 }

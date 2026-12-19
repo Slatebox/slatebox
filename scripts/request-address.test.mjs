@@ -10,9 +10,10 @@ import { createRequire } from 'node:module'
 import { globSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
-  addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress, requestAddress, requestBucket, resolveClientAddress, setClusterTunnel,
+  addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress, requestAddress, requestBucket, resolveClientAddress, setClusterTunnel, widerBucket,
 } from '../web/app/server/metering/client-address.mjs'
-import { createAddressLimit, createRequestLimit } from '../web/app/server/address-limit.mjs'
+import { FEW, WIDER, createAddressLimit, createRequestLimit } from '../web/app/server/address-limit.mjs'
+import { createRefusalLog, noteDdpRefusals } from '../web/app/server/limit-refusals.mjs'
 import { mountHttp } from '../web/app/server/actions/http.mjs'
 import { problem } from '../web/app/server/actions/errors.mjs'
 import { mountMermaidFiles } from '../web/app/server/actions/mermaid-file.mjs'
@@ -109,6 +110,41 @@ test('a self-hosted server: no proxy, one, or a slatebox.team tunnel and its own
   assert.equal(from('192.0.2.1', { peer: BEN, forwardedCount: 2, tunnel: false }), BEN)
 })
 
+test('an update never counts a self-hosted server\'s visitors as one: its Meteor connections step over what is in front', () => {
+  const at = (forwardedFor, forwardedCount, clientAddress = null) =>
+    connectionAddress({ httpHeaders: { 'x-forwarded-for': forwardedFor }, clientAddress }, { forwardedCount, tunnel: false })
+  // Cloudflare in front of the operator's own proxy, or a tunnel they run, with the count still 1
+  for (const edge of ['162.158.1.2', '2400:cb00:12::a29e:1', '172.18.0.4', '127.0.0.1', '162.158.1.2, 10.0.0.3']) {
+    assert.equal(at(`${ANA}, ${edge}`, 1), ANA, edge)
+    assert.equal(at(`192.0.2.1, ${ANA}, ${edge}`, 1), ANA, `${edge}: a forged entry is not reached`)
+  }
+  assert.equal(at(`${ANA}, 162.158.1.2, 10.0.0.3`, 2), ANA)
+  // a program at Cloudflare, through Cloudflare: one step, so what it wrote is not read
+  assert.equal(at('192.0.2.1, 2a06:98c0:3600::103, 162.158.1.2', 1), '2a06:98c0:3600::103')
+  // the one-container image with its tunnel: the count is exact
+  assert.equal(at(`192.0.2.1, ${ANA}, 127.0.0.1`, 2), ANA)
+  for (const exact of ['2a06:98c0:3600::103', '192.168.1.20']) assert.equal(at(`192.0.2.1, ${exact}, 127.0.0.1`, 2), exact)
+  // one entry, no header, no proxies: as they are
+  assert.equal(at('192.168.1.20', 1), '192.168.1.20')
+  assert.equal(at(undefined, 1, BEN), BEN)
+  assert.equal(at(`${ANA}, 10.0.0.3`, 0, BEN), BEN)
+  // an HTTP request is read by position alone, as before: no header becomes trusted that was not
+  assert.equal(from(`192.0.2.1, 162.158.1.2`, { forwardedCount: 1, tunnel: false }), '162.158.1.2')
+  setClusterTunnel(() => false)
+  try {
+    // Cloudflare's address with no word of who came through it: everyone's there, as before, and never on Slatebox Cloud
+    for (const edge of ['162.158.1.2', '2400:cb00:12::a29e:1']) {
+      assert.equal(isProxyAddress(edge), true)
+      assert.equal(addressBucket(edge), edge)
+    }
+    // an office's own IPv6 network is not one person
+    assert.notEqual(addressBucket('fd00:1:2:3::5'), addressBucket('fd00:1:2:3::6'))
+  } finally {
+    setClusterTunnel(() => true)
+  }
+  assert.equal(isProxyAddress('162.158.1.2'), false)
+})
+
 test('no header a visitor can send by name is read, and an IPv6 network is one caller', () => {
   const req = { headers: { 'x-forwarded-for': chain(ANA), 'cf-connecting-ip': '192.0.2.1', 'x-real-ip': '192.0.2.1', 'true-client-ip': '192.0.2.1', forwarded: 'for=192.0.2.1' }, socket: { remoteAddress: INGRESS }, ip: '192.0.2.1' }
   assert.equal(requestAddress(req), ANA)
@@ -157,6 +193,48 @@ test('one address over its limit never uses up everyone\'s, and everyone togethe
   const small = createAddressLimit({ perAddress: 1, maxKeys: 2 })
   assert.equal(small('a').ok, true); assert.equal(small('b').ok, true); assert.equal(small('c').ok, true)
   assert.equal(small('c').ok, false); assert.equal(small('b').ok, false)
+})
+
+test('a few callers at their limits do not close a route for the rest, and an IPv6 /48 is a few callers, not 65,536', () => {
+  const limit = { perAddress: 40, busy: 100, everyone: 300, now: () => 0 }
+  let take = createAddressLimit(limit)
+  for (let who = 0; who < 20; who += 1) for (let i = 0; i < 40; i += 1) take(`192.0.2.${who}`)
+  for (let i = 0; i < 40 / FEW; i += 1) assert.equal(take(BEN).ok, true)
+  assert.equal(take(BEN).by, 'everyone')
+  // and everyone's limit still holds
+  for (let i = 0; i < 300; i += 1) take(`198.18.0.${i}`)
+  assert.equal(take('203.0.113.200').by, 'everyone')
+  take = createAddressLimit({ perAddress: 40, now: () => 0 })
+  let allowed = 0
+  for (let i = 0; i < 500; i += 1) if (take(`2001:db8:1:${i.toString(16)}::/64`).ok) allowed += 1
+  assert.equal(allowed, 40 * WIDER)
+  assert.equal(take('2001:db8:2:1::/64').ok, true)
+  assert.equal(widerBucket('2001:db8:1:ff::/64'), '2001:db8:1::/48')
+  for (const none of [ANA, 'unknown', null, '']) assert.equal(widerBucket(none), null)
+  // one person, however many networks, never reaches the point where the rest are held back
+  for (const { perAddress, busy, everyone } of [...Object.values(SSO_LIMITS), ...Object.values(OAUTH_LIMITS), LTI_LIMIT, LEAVE_SAVE_LIMIT])
+    assert.ok(perAddress * WIDER < busy && busy < everyone, `${perAddress} ${busy} ${everyone}`)
+})
+
+test('refusals are counted in the log by route, with no address', () => {
+  const lines = []
+  const timers = []
+  const refusals = createRefusalLog({ log: (line) => lines.push(line), timers: { setTimeout: (fn) => { timers.push(fn); return {} } } })
+  for (const name of ['sso start (address)', 'sso start (address)', 'room code']) refusals.note(name)
+  assert.equal(timers.length, 1, 'one timer, and none while nothing is refused')
+  timers[0]()
+  assert.deepEqual(lines, ['[limits] refused in the last 60 s: sso start (address) 2, room code 1'])
+  refusals.flush()
+  assert.equal(lines.length, 1)
+  for (let i = 0; i < 500; i += 1) refusals.note(`n${i}`)
+  refusals.flush()
+  assert.equal(lines[1].split(', ').length, 201)
+  // Meteor's own limiter: the method, never who called it
+  const noted = []
+  const limiter = { _checkRules: (_rules, input) => ({ allowed: input.name !== 'b' }) }
+  noteDdpRefusals(limiter, (name) => noted.push(name))
+  for (const name of ['a', 'b']) assert.equal(limiter._checkRules([], { type: 'method', name, clientAddress: ANA }).allowed, name === 'a')
+  assert.deepEqual(noted, ['method b'])
 })
 
 // ---------- every route, with the headers Cloud really receives ----------
@@ -252,7 +330,17 @@ test('public reads: /api/v1 and a slate\'s .mmd, by the visitor, with a limit fo
   await countsTheVisitor('.mmd', RATE_LIMITS.perAddress, fetcher(await serve(), '/slates/abc.mmd'))
   assert.equal(RATE_LIMITS.perAddress, 60)
   const limiter = createRateLimiter({ collection: counters(), now })
-  await capsEveryone('public reads', RATE_LIMITS.everyVisitor, async (xff) => !(await limiter.take({ kind: 'visitor', address: requestBucket({ headers: { 'x-forwarded-for': xff } }) })).allowed)
+  await capsEveryone('public reads', RATE_LIMITS.everyVisitorMost, async (xff) => !(await limiter.take({ kind: 'visitor', address: requestBucket({ headers: { 'x-forwarded-for': xff } }) })).allowed)
+  // twenty busy callers use up the first part; someone reading a few slates still can
+  const busy = createRateLimiter({ collection: counters(), now })
+  const read = (address) => busy.take({ kind: 'visitor', address })
+  for (let who = 0; who < 25; who += 1) for (let i = 0; i < 60; i += 1) await read(`192.0.2.${who}`)
+  for (let i = 0; i < RATE_LIMITS.fewReads; i += 1) assert.equal((await read(BEN)).allowed, true)
+  assert.equal((await read(BEN)).allowed, false)
+  let wide = 0
+  const net = createRateLimiter({ collection: counters(), now })
+  for (let i = 0; i < 300; i += 1) if ((await net.take({ kind: 'visitor', address: `2001:db8:1:${i.toString(16)}::/64` })).allowed) wide += 1
+  assert.equal(wide, RATE_LIMITS.perAddress * WIDER)
 })
 
 test('agent sign-in (OAuth): each endpoint by the caller, sized for a vendor that calls for all of its customers', async (t) => {
@@ -287,7 +375,7 @@ test('signing in a command line: by the caller, a minute and a day, and everyone
     return fetcher(await listen(t, app), '/oauth/device_authorization', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'client_id=slatebox-cli' })
   }
   await countsTheVisitor('device sign-in', DEVICE_START_LIMITS.perAddress[0][0], await start())
-  await capsEveryone('device sign-in', DEVICE_START_LIMITS.everyone[0][0], await start())
+  await capsEveryone('device sign-in', DEVICE_START_LIMITS.most, await start())
 })
 
 test('company sign-in and an LMS launch: by the visitor, sized for a school behind one address', async () => {
@@ -326,7 +414,7 @@ test('install pings, install registrations, the course mail page: by the visitor
     return asker(routeOf(registrationRoutes({ gate, service }), method, path), { method, text: '{}', params: { id: 'x' }, ...options })
   }
   await countsTheVisitor('register an install', 10, registrations('POST', '/api/v1/install-registrations'))
-  await capsEveryone('register an install', 120, registrations('POST', '/api/v1/install-registrations'))
+  await capsEveryone('register an install', 360, registrations('POST', '/api/v1/install-registrations'))
   await countsTheVisitor('change an install', 60, registrations('DELETE', '/api/v1/install-registrations/:id'))
   const mail = () => asker(routeOf(courseMailRoutes({ mail: () => ({ page: async () => null }) }), 'GET'), { params: { token: 'x' } })
   await countsTheVisitor('course mail', 30, mail())
@@ -412,7 +500,7 @@ test('each Meteor module gives its routes the one reader', () => {
     'web/app/server/installs/pings-meteor.js': /address: requestBucket,/,
     'web/app/server/installs/registrations-meteor.js': /address: requestBucket,/,
     'web/app/server/feedback/meteor.js': /address: requestAddress,/,
-    'web/app/server/leave-save-meteor.js': /const take = createAddressLimit\(LEAVE_SAVE_LIMIT\)[\s\S]*address: requestBucket\(req\)/,
+    'web/app/server/leave-save-meteor.js': /const take = createAddressLimit\(LEAVE_SAVE_LIMIT\)\nconst allow = \(address\) => take\(address\)\.ok\n[\s\S]*run, allow, address: requestBucket\(req\),/,
     'web/app/server/lti/meteor.js': /limited: createRequestLimit\(LTI_LIMIT\)/,
     'web/app/server/sso/index.js': /const tooManyStarts = createRequestLimit\(SSO_LIMITS\.start\)/,
     'web/app/server/scim/meteor.js': /address: requestAddress\(req\)/,

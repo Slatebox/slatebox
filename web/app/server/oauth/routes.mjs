@@ -23,10 +23,10 @@ const HOUR = 60 * 60_000
  * The SDK's were, by address: authorize 100, token 50, revoke 50 in 15 minutes, register 20 an hour.
  */
 export const OAUTH_LIMITS = Object.freeze({
-  authorize: Object.freeze({ methods: ['GET', 'POST'], windowMs: QUARTER_HOUR, perAddress: 100, everyone: 3000 }),
-  token: Object.freeze({ methods: ['POST'], windowMs: QUARTER_HOUR, perAddress: 600, everyone: 6000 }),
-  revoke: Object.freeze({ methods: ['POST'], windowMs: QUARTER_HOUR, perAddress: 300, everyone: 3000 }),
-  register: Object.freeze({ methods: ['POST'], windowMs: HOUR, perAddress: 60, everyone: 600 }),
+  authorize: Object.freeze({ methods: ['GET', 'POST'], windowMs: QUARTER_HOUR, perAddress: 100, busy: 3000, everyone: 9000 }),
+  token: Object.freeze({ methods: ['POST'], windowMs: QUARTER_HOUR, perAddress: 600, busy: 6000, everyone: 18000 }),
+  revoke: Object.freeze({ methods: ['POST'], windowMs: QUARTER_HOUR, perAddress: 300, busy: 3000, everyone: 9000 }),
+  register: Object.freeze({ methods: ['POST'], windowMs: HOUR, perAddress: 60, busy: 600, everyone: 1800 }),
 })
 
 // One route's limit, in front of the SDK's handler: the same answer the SDK gives past its own (RFC 6749's shape).
@@ -95,7 +95,7 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
   const { provider, urls } = core
   // rateLimit: false turns the limits off (tests)
   const limit = { rateLimit: false }
-  const limitOf = (name) => (rateLimit === false ? (_req, _res, next) => next() : limited(OAUTH_LIMITS[name]))
+  const limitOf = (name) => (rateLimit === false ? (_req, _res, next) => next() : limited({ name: `oauth ${name}`, ...OAUTH_LIMITS[name] }))
 
   const resourceMetadata = metadataHandler(protectedResourceMetadata(urls, scopes))
   // /mcp?tools=all's own metadata (/.well-known/oauth-protected-resource/mcp?tools=all, RFC 9728 §3.1: the query

@@ -12,6 +12,7 @@
 import { WebSocketServer } from 'ws'
 import { VOICE_PATH } from '../../imports/api/common/voice-protocol.mjs'
 import { requestBucket } from '../metering/client-address.mjs'
+import { noteRefusal } from '../limit-refusals.mjs'
 import { CLOSING_COPY, createVoiceSession } from './session.mjs'
 
 // A browser message is at most 16 KB of JSON or one mic frame: anything bigger is refused by ws itself.
@@ -94,7 +95,10 @@ export function createVoiceRelay({
     if (!originAllowed(req.headers.origin, origins)) return refuse(socket, 403, 'Forbidden')
     if (draining) return refuse(socket, 503, 'Service Unavailable')
     const address = requestBucket(req)
-    if ((waiting.get(address) || 0) >= WAITING_PER_ADDRESS || waitingTotal >= perPod() * 2) return refuse(socket, 429, 'Too Many Requests')
+    if ((waiting.get(address) || 0) >= WAITING_PER_ADDRESS || waitingTotal >= perPod() * 2) {
+      noteRefusal('voice waiting')
+      return refuse(socket, 429, 'Too Many Requests')
+    }
     wss.handleUpgrade(req, socket, head, (client) => {
       waiting.set(address, (waiting.get(address) || 0) + 1)
       waitingTotal += 1
