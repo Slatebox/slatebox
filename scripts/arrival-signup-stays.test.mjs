@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { AFTER_SAVE_WORDS, afterGuestSave } from '../web/app/imports/ui/common/guestRegistration.mjs'
+import { AFTER_SAVE_WORDS, REGISTRATION_MODES, afterGuestSave, shownRegistrationMode } from '../web/app/imports/ui/common/guestRegistration.mjs'
 import { registrationCopy } from '../web/app/imports/ui/common/accountCopy.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -35,4 +35,27 @@ test('Register closes on every save and puts Resend on the toast; no step goes o
   assert.match(form, /async function resendVerification\(address\) \{\n\s*try \{\n\s*const result = await Meteor\.callAsync\(CONSTANTS\.methods\.users\.sendVerification\)/)
   // the toast renders an action button (client/main.jsx)
   assert.match(read('web/app/client/main.jsx'), /action=\{message\.action \? <Button/)
+})
+
+// guest-sign-in.spec, 2026-12-18: the account turns member on the page before the save's answer comes back (the answer
+// waits for the email to be sent). Until then the form turned into a full-screen "Verify your email", which closed by
+// itself while the person reached for its X.
+test('while a guest saves, the form stays the guest\'s: it never turns into "Verify your email"', () => {
+  const guest = { _id: 'a', isAnonymous: true }
+  const member = { _id: 'a', isAnonymous: false }
+  assert.equal(shownRegistrationMode(guest), REGISTRATION_MODES.anonymous)
+  assert.equal(shownRegistrationMode(guest, { claiming: true }), REGISTRATION_MODES.anonymous)
+  assert.equal(shownRegistrationMode(member, { claiming: true }), REGISTRATION_MODES.anonymous)
+  // not saving (the Verify your email page, a save that failed after the account was made): the member's step
+  assert.equal(shownRegistrationMode(member), REGISTRATION_MODES.identified)
+  assert.equal(shownRegistrationMode(null, { claiming: true }), REGISTRATION_MODES.signedOut)
+
+  const form = read('web/app/imports/ui/common/Register.jsx')
+  assert.match(form, /const mode = shownRegistrationMode\(user, \{ claiming \}\)/)
+  const claim = form.slice(form.indexOf('async function claimGuestAccount()'), form.indexOf('const invokeRegistration'))
+  assert.ok(claim.indexOf('setClaiming(true)') > 0 && claim.indexOf('setClaiming(true)') < claim.indexOf('await identifyUser()'), 'held before the call')
+  assert.match(claim, /if \(!identified\) setClaiming\(false\)/)
+  assert.match(claim, /catch \(err\) \{\s*setClaimedEmail\(''\)\s*setClaiming\(false\)/)
+  // let go as the form opens, never as it closes: the closing form would show the step as it slides away
+  assert.match(form, /useLayoutEffect\(\(\) => \{\s*if \(getRegistrationDetails\.registrationOpen\) setClaiming\(false\)/)
 })

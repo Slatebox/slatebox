@@ -62,15 +62,19 @@ async function saveYourWork(page, emailPrefix) {
   const email = `${emailPrefix}-${randomUUID()}@qa.slatebox.invalid`
   await claim.getByLabel('Email address').fill(email)
   await claim.locator('input[type=password]').fill(randomBytes(18).toString('hex'))
+  // Saved, the form closes by itself and a toast says how to come back (afterGuestSave). "Verify your email" never covers
+  // the page, not for a moment: watched from before the press.
+  await page.evaluate(() => {
+    const look = () => { if ([...document.querySelectorAll('h1, h2, h3')].some(h => h.textContent.trim() === 'Verify your email')) window.__verifyShown = true }
+    window.__verifyShown = false
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true })
+  })
   // "Save my Slatebox" when saving work, "Create account" on /signup: the same form.
   await claim.getByRole('button', { name: /^(Save my Slatebox|Create account)$/ }).click()
   await page.waitForFunction(address => window.Meteor?.user()?.emails?.[0]?.address === address, email)
-  // The saved account is asked to verify its address next (a dialog over the page): closed for now.
-  const verify = page.getByRole('dialog', { name: 'Verify your email' })
-  if (await verify.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
-    await verify.getByRole('button', { name: 'Close' }).click()
-    await verify.waitFor({ state: 'hidden' })
-  }
+  await expect(page.getByText(/You can sign in with your email and password\.|to confirm your email\.|delivery failed/i)).toBeVisible({ timeout: 30000 })
+  await expect(claim).toBeHidden()
+  expect(await page.evaluate(() => window.__verifyShown)).toBe(false)
 }
 
 async function newGuest(page) {
