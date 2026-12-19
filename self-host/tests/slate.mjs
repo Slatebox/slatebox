@@ -101,7 +101,7 @@ export async function editLink(page) {
   if (await unlisted.getAttribute('aria-expanded') !== 'true') await unlisted.click()
   const region = dialog.getByRole('region', { name: /Unlisted/ })
   await region.getByRole('combobox', { name: 'Link permission' }).click()
-  await page.getByRole('option', { name: 'edit', exact: true }).click()
+  await page.getByRole('option', { name: 'Can edit', exact: true }).click()
   const commit = region.getByRole('button', { name: /^(Create link|Apply access)$/ })
   if (await commit.count()) await commit.click()
   const link = region.getByRole('textbox', { name: 'Invitation link' })
