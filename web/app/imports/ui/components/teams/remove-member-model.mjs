@@ -67,7 +67,7 @@ export function removalState(error, inTeam) {
 }
 
 export const REMOVAL_WORDS = Object.freeze({
-  waiting: (name, team) => `${name} is still in ${team}. The server has not said that the removal is done, and it may still be running. This is checked again every few seconds.`,
+  waiting: (name, team) => `${name} is still in ${team}. The server has not said that the removal is done, and it may still be running. This is checked again every few seconds. If nothing changes in a minute, close this and try again.`,
   unknown: (name, team) => `We could not check whether ${name} was removed from ${team}. Your connection may be down. This is checked again every few seconds.`,
   stopped: (name, team) => `${name} is still in ${team}. The removal stopped part way, so some of what goes with them may be deleted already. Read what is left, then try again.`,
 })

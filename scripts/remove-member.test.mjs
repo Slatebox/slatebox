@@ -346,6 +346,7 @@ test('the dialog: still running: it says they are still in the team, keeps askin
     await pressRemove(d)
     await d.until(() => d.document.querySelector('[data-team-remove-open="waiting"]'))
     assert.match(d.words(), /only Lee is still in Design\. The server has not said that the removal is done/)
+    assert.match(d.words(), /If nothing changes in a minute, close this and try again\./, 'a removal the server never got is not waited for without end')
     assert.equal(d.remove().disabled, true, 'not pressed twice')
     assert.equal(d.button('Close').disabled, false)
     assert.equal(d.log.closed, 0)
