@@ -145,3 +145,16 @@ test('from a tablet up the zoom pill stays beside the add button: the engine\'s 
   const css = readFileSync(new URL('../web/app/imports/ui/common/main.css', import.meta.url), 'utf8')
   assert.match(css, /@media\(min-width:600px\)\{#slateCanvas \.slatebox-zoom-slider\{left:auto!important;right:76px!important;/)
 })
+
+// Firefox drew a gray circle 40px across in a pill 34px tall (2026-12-19): browser-nits.spec.mjs looks at it.
+test('the zoom slider\'s handle has one size and one color in every browser', () => {
+  const css = readFileSync(new URL('../web/app/imports/ui/common/main.css', import.meta.url), 'utf8')
+  const rule = (part) => css.slice(css.indexOf(`input[type='range']::${part} {`)).split('}')[0]
+  const [webkit, firefox] = [rule('-webkit-slider-thumb'), rule('-moz-range-thumb')]
+  const px = (text, name) => Number(new RegExp(`\\n  ${name}: (\\d+)px`).exec(text)[1])
+  const drawn = px(webkit, 'width') * Number(/scale\(([\d.]+)\)/.exec(webkit)[1])
+  assert.deepEqual([px(firefox, 'width'), px(firefox, 'height')], [drawn, drawn])
+  assert.match(webkit, /background-color: #f7c073/)
+  assert.match(firefox, /background-color: #f7c073/)
+  assert.match(rule('-moz-range-track'), /background-color: #f2e0c6/)
+})

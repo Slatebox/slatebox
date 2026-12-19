@@ -53,9 +53,17 @@ input[type='range']::-webkit-slider-thumb {
   transition: box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
 }
 
+/* Firefox, the same slider: it was a gray circle 40px across, taller than the zoom pill it sits in. */
+input[type='range']::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background-color: #f2e0c6;
+}
+
 input[type='range']::-moz-range-thumb {
-  width: 40px;
-  height: 40px;
+  width: 12px;
+  height: 12px;
+  background-color: #f7c073;
   border: none;
   border-radius: 50%;
   cursor: pointer;
