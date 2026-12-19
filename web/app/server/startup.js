@@ -22,6 +22,7 @@ import { DRAW_TITLE, drawShellHead, drawShellHtml, servesDrawShell } from './fir
 import { signInHead, signInWays } from './first-load/sign-in-head.mjs'
 import { authFormHandler, authShellHead, authShellHtml, authShellPage } from './first-load/auth-shell.mjs'
 import { signupMode } from './self-host-setup/guard.mjs'
+import { setupAppliesHere } from './self-host-setup/state.js'
 import { ssoSettings } from './sso/policy.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle, shellHeaderOf } from './first-load/canvas-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
@@ -308,7 +309,7 @@ onPageLoad(async (sink) => {
     const ways = await signInWays(waysToSignIn)
     sink.appendToHead(signInHead(ways))
     // The form itself, first in the body: read and typed in while the app downloads (first-load/auth-shell.mjs)
-    const page = authShellPage(pathname, { ssoOnly: ssoOnly(), inviteOnly: signupMode(Meteor.settings) === 'invite' })
+    const page = authShellPage(pathname, { ssoOnly: ssoOnly(), inviteOnly: setupAppliesHere && signupMode(Meteor.settings) === 'invite' })
     if (page && sink.request) {
       sink.appendToHead(authShellHead())
       pageLeads.set(sink.request, authShellHtml(page, { ways, sso: { ...Meteor.settings.public?.sso, only: ssoOnly() } }))
