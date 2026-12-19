@@ -17,6 +17,17 @@ export function getRegistrationMode(user) {
     : REGISTRATION_MODES.identified
 }
 
+/**
+ * The mode the form is drawn in. The account turns member on the page before the save's answer comes back (the answer
+ * waits for the confirmation email to be sent), and the form closes on that answer (afterGuestSave). In between, the
+ * guest's form stays as it is: it turned into a full-screen "Verify your email" that closed by itself under the
+ * person's pointer (2026-12-18).
+ *   claiming: this form has sent the guest's save and it has not failed
+ */
+export function shownRegistrationMode(user, { claiming = false } = {}) {
+  return claiming && user ? REGISTRATION_MODES.anonymous : getRegistrationMode(user)
+}
+
 export function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }

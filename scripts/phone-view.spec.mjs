@@ -3,6 +3,7 @@
 // app is where Slatebox works best (web/app/imports/ui/common/phoneView.mjs). A desktop window still edits.
 //
 // One guest, made on a desktop window, owns the slate; the same guest (its storage) opens it on an iPhone 15:
+//   - their own slate opens editing, with no banner (2026-12-05); Done puts it in view mode, where the checks below start;
 //   - the banner: "Tap Edit to make changes", no "coming soon" and no store link while none is set;
 //   - view mode: the bar under the canvas has Ask Slatebox (closed) and Edit, no "+ Add"; no Undo/Redo; the owner's
 //     Share (2026-12-03: sharing is the step after making a slate on a phone);
@@ -13,6 +14,7 @@
 //   - Done: view mode again, and a finger on the note pans the canvas;
 //   - a note the desktop adds shows on the phone within 15 seconds;
 //   - the banner, dismissed, stays gone after a reload;
+//   - someone else's phone, on the slate's edit link, opens it in view mode, with Edit and the banner;
 //   - a fresh phone that opens /new#build (a smart component) gets the note about a larger screen, and no guest is
 //     made (every other way to make a slate works on a phone since 2026-12-03: phone-create.spec.mjs);
 //   - the desktop window still adds notes and shows Share.
@@ -80,6 +82,14 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await phone.goto(url)
   await expect(canvas(phone)).toBeVisible({ timeout: 90000 })
   await phone.waitForFunction(() => (window.slate?.v2?.nodes?.allNodes?.length ?? 0) > 0, null, { timeout: 60000 })
+  // The slate is this guest's own, so a phone opens it editing, with no banner (since 2026-12-05, phoneView.mjs
+  // phoneStartsEditing). Done puts it in view mode.
+  const bar = phone.locator('.sb-canvas-bar')
+  await expect(bar.locator('[data-phone-mode="edit"]')).toHaveText('Done', { timeout: 30000 })
+  expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(false)
+  await expect(banner(phone)).toHaveCount(0)
+  await bar.locator('[data-phone-mode="edit"]').tap()
+  await expect(bar.locator('[data-phone-mode="view"]')).toBeVisible()
   expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(true)
   await expect(banner(phone)).toBeVisible({ timeout: 30000 })
   await expect(banner(phone)).toContainText('Tap Edit to make changes.')
@@ -87,7 +97,6 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await expect(banner(phone).getByRole('link')).toHaveCount(0)
   await shot(phone, 'phone-view-390')
   // View mode: the bar under the canvas holds Ask Slatebox (closed: the canvas keeps the screen) and Edit.
-  const bar = phone.locator('.sb-canvas-bar')
   await expect(bar).toBeVisible()
   await expect(bar.locator('[data-phone-mode="view"]')).toHaveText('Edit')
   await expect(bar.locator('[data-conversation-toggle]')).toBeVisible()
@@ -101,7 +110,9 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await phone.getByRole('button', { name: 'Slate settings and actions' }).first().tap()
   const menu = phone.getByRole('dialog').or(phone.getByRole('menu')).last()
   await expect(menu.getByText('Copy link', { exact: true })).toBeVisible({ timeout: 10000 })
-  for (const name of ['Rename', 'Slate settings', 'Delete slate…', 'Make a copy']) await expect(menu.getByText(name, { exact: true })).toHaveCount(0)
+  for (const name of ['Rename', 'Slate settings', 'Delete slate…']) await expect(menu.getByText(name, { exact: true })).toHaveCount(0)
+  // A copy changes nothing on this slate: the owner's menu keeps it on a phone (since 2026-12-03, phones make slates).
+  await expect(menu.getByText('Make a copy', { exact: true })).toBeVisible()
   await phone.keyboard.press('Escape')
   await phone.waitForTimeout(500)
 
@@ -214,8 +225,26 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await phone.reload()
   await expect(canvas(phone)).toBeVisible({ timeout: 90000 })
   await phone.waitForTimeout(2000)
+  // (still in view mode, where the banner would show)
+  await expect(phone.locator('.sb-canvas-bar [data-phone-mode="view"]')).toBeVisible()
+  expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(true)
   await expect(banner(phone)).toHaveCount(0)
   expect(errors).toEqual([])
+
+  // Someone else's phone with the slate's edit link: it opens in view mode, with no tap, and Edit is offered.
+  const link = await editor.evaluate(async () => {
+    const { accessKey } = await window.Meteor.callAsync('slateAccess.configureLink', { slateId: window.slate.v2.options.id, type: 'unlisted', permission: 'EDIT' })
+    return accessKey
+  })
+  const otherContext = await browser.newContext({ ...iPhone })
+  const other = await otherContext.newPage()
+  await other.goto(ORIGIN + '/canvas/' + link)
+  await expect(canvas(other)).toBeVisible({ timeout: 90000 })
+  await expect(other.locator('.sb-canvas-bar [data-phone-mode="view"]')).toHaveText('Edit', { timeout: 60000 })
+  expect(await other.evaluate(() => window.slate.v2.isReadOnly())).toBe(true)
+  await expect(banner(other)).toContainText('Tap Edit to make changes.', { timeout: 30000 })
+  await expect(other.locator('.sb-canvas-bar .sb-add')).toHaveCount(0)
+  await otherContext.close()
 
   // 5. A fresh phone that opens /new#build (a smart component): the note about a larger screen, and no guest.
   const fresh = await browser.newContext({ ...iPhone })

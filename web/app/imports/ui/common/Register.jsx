@@ -37,12 +37,12 @@ import {
   afterSavePlace,
   buildRegistrationForm,
   emailCheckDue,
-  getRegistrationMode,
   isClaimFormComplete,
   isValidEmail,
   markClaimFieldsInvalid,
   registrationLayout,
   savedWithoutEmail,
+  shownRegistrationMode,
   syncVerificationEmail,
   verificationAddress,
 } from './guestRegistration.mjs'
@@ -74,7 +74,13 @@ export default function Register({ user = null }) {
   const [getRegistrationDetails, setRegistrationDetails] =
     useAtom(registrationDetails)
 
-  const mode = getRegistrationMode(user)
+  // From the press of Save until the form is next opened, unless the save fails: the form stays the guest's
+  // (shownRegistrationMode).
+  const [claiming, setClaiming] = React.useState(false)
+  React.useLayoutEffect(() => {
+    if (getRegistrationDetails.registrationOpen) setClaiming(false)
+  }, [getRegistrationDetails.registrationOpen])
+  const mode = shownRegistrationMode(user, { claiming })
   const isAnon = mode === REGISTRATION_MODES.anonymous
   const accountTypeReady = [
     REGISTRATION_MODES.anonymous,
@@ -300,9 +306,11 @@ export default function Register({ user = null }) {
     setIsSubmitting(true)
     // Known before the save's answer: the account turns member on the page before the call returns.
     setClaimedEmail(formVals.email.value.trim())
+    setClaiming(true)
     try {
       const identified = passkey ? await identifyWithPasskey() : await identifyUser()
       if (!identified) setClaimedEmail('')
+      if (!identified) setClaiming(false)
       if (identified) {
         // Saved: the form closes and the person stays on their slate (or goes back to a refused request, where it
         // runs now). Confirming the email waits in the toast, with Resend beside it; nothing covers the canvas
@@ -328,6 +336,7 @@ export default function Register({ user = null }) {
       }
     } catch (err) {
       setClaimedEmail('')
+      setClaiming(false)
       showError(err)
     } finally {
       setIsSubmitting(false)
