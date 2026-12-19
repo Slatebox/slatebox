@@ -6,6 +6,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { createdByServer } from '../common/accounts'
 import { addressBucket } from '../metering/client-address.mjs'
+import { noteRefusal } from '../limit-refusals.mjs'
 import { setupAppliesHere, setupRequired } from './state.js'
 import { ADDRESS_LIMITS, TOO_MANY_FAILED, createFailureCounter, signUpRefusal, signupMode } from './guard.mjs'
 
@@ -26,7 +27,10 @@ if (setupAppliesHere) {
   const addressOf = (attempt) => addressBucket(attempt?.connection?.clientAddress)
   const counted = (attempt) => ['password', 'passkey'].includes(attempt?.type)
   Accounts.validateLoginAttempt((attempt) => {
-    if (counted(attempt) && failures.blocked(addressOf(attempt))) throw new Meteor.Error(429, TOO_MANY_FAILED)
+    if (counted(attempt) && failures.blocked(addressOf(attempt))) {
+      noteRefusal('failed sign-ins')
+      throw new Meteor.Error(429, TOO_MANY_FAILED)
+    }
     return attempt.allowed
   })
   Accounts.onLoginFailure((attempt) => {

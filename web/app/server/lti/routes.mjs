@@ -67,7 +67,7 @@ function problemPage(res, error, log) {
  * comes from the student's own browser, so one address is a school: several classes open the same assignment
  * as the lesson starts. A launch is signed by the LMS and a registration link is random, so neither is guessed.
  */
-export const LTI_LIMIT = Object.freeze({ perAddress: 300, everyone: 1200 })
+export const LTI_LIMIT = Object.freeze({ name: 'lti', perAddress: 300, busy: 1300, everyone: 5000 })
 
 /**
  * routes({ service, secure(), limited(req) → true when over the limit, log }) → { path: handler }.

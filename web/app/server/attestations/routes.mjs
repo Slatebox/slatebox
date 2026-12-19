@@ -17,6 +17,7 @@
 // the holder turned that on.
 import { randomBytes } from 'node:crypto'
 import { principalFromVisitor } from '../actions/principal.mjs'
+import { noteRefusal } from '../limit-refusals.mjs'
 import { notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
 import { badgeSvg } from '../learn/certificate-render.mjs'
 import { bakePng, bakeSvg } from '../credentials/bake.mjs'
@@ -43,10 +44,15 @@ export function createBudget({ now = () => Date.now(), everyone = BUDGET_EVERYON
       windows.set(key, row)
     }
     row.used += cost
-    if (row.used > perMinute) return false
+    if (row.used > perMinute) {
+      noteRefusal('public pages (address)')
+      return false
+    }
     if (all.until < at) all = { used: 0, until: at + 60_000 }
     all.used += cost
-    return all.used <= everyone
+    if (all.used <= everyone) return true
+    noteRefusal('public pages (everyone)')
+    return false
   }
 }
 

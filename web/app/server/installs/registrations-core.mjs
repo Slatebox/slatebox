@@ -33,6 +33,7 @@
 // Pure: the Meteor glue (registrations-meteor.js) hands in the store, the key and the clock; the
 // tests hand in fakes.
 import { requestBucket } from '../metering/client-address.mjs'
+import { createAddressLimit } from '../address-limit.mjs'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { proofMessage } from '../../imports/api/common/feedback.mjs'
 
@@ -49,9 +50,10 @@ export const ADMIN_ROWS = 500
 // Each address may register this many installs an hour, and update or remove this many.
 export const REGISTER_PER_HOUR = 10
 export const CHANGE_PER_HOUR = 60
-// every address together, in one server process (each registration sends an email)
-export const REGISTER_PER_HOUR_EVERYONE = 120
-export const CHANGE_PER_HOUR_EVERYONE = 600
+// every address together, in one server process (each registration sends an email); from a third of it on, only an
+// address's first (address-limit.mjs busy), so a few callers never close registration for the rest
+export const REGISTER_PER_HOUR_EVERYONE = 360
+export const CHANGE_PER_HOUR_EVERYONE = 1800
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/
@@ -404,13 +406,12 @@ const page = (res, status, html) => {
  * gate() is checked on every request: off Slatebox Cloud every route is the API's unknown route.
  */
 export function registrationRoutes({ gate, service, address = requestBucket, log = () => {}, now = Date.now }) {
-  const limiter = (limit, together) => {
-    const own = createLimiter({ limit, now })
-    const everyone = createLimiter({ limit: together, now })
-    return (key) => own(key) && everyone('everyone')
+  const limiter = (name, perAddress, everyone) => {
+    const take = createAddressLimit({ name, perAddress, everyone, busy: everyone / 3, windowMs: 3_600_000, now })
+    return (key) => take(key).ok
   }
-  const registerLimit = limiter(REGISTER_PER_HOUR, REGISTER_PER_HOUR_EVERYONE)
-  const changeLimit = limiter(CHANGE_PER_HOUR, CHANGE_PER_HOUR_EVERYONE)
+  const registerLimit = limiter('install registration', REGISTER_PER_HOUR, REGISTER_PER_HOUR_EVERYONE)
+  const changeLimit = limiter('install change', CHANGE_PER_HOUR, CHANGE_PER_HOUR_EVERYONE)
   const api = (limiter, fn) => async (req, res) => {
     if (!gate()) return fail(res, 404, 'unknown_route', 'There is no such API route. See /api/v1/openapi.json.')
     cors(res)

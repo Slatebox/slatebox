@@ -22,6 +22,9 @@
 /* eslint-disable no-underscore-dangle */
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto'
 import { hashApiToken } from '../api-token-core.mjs'
+import { WIDER } from '../address-limit.mjs'
+import { widerBucket } from '../metering/client-address.mjs'
+import { noteRefusal } from '../limit-refusals.mjs'
 import { CONNECTED_APP_LIMIT } from './core.mjs'
 import { CONNECT_DATA_FLOWS, CONNECT_PATHS, CONNECT_SCOPE, SIGNING_KEY, cleanOrigin } from '../../imports/api/common/connect-protocol.mjs'
 import { HUB_WORDS } from '../../imports/api/common/connect-words.mjs'
@@ -37,12 +40,15 @@ export const SLOW_DOWN_STEP = 5
 export const WRONG_CODE_LIMIT = 5
 // Sign-ins started, [how many, in how long], counted by every server process together. A class or an office sets up
 // its command line at once from one address, so one address may start 40 a minute and 300 a day (it was 10 and 50).
-// everyone bounds the codes that wait at any moment (each lives 10 minutes: at most 3,000 of 2.56e10), so typing a
-// code at random never finds one, beside the 5 wrong codes one account may type. It has no daily part: that would
-// let a few callers close command-line sign-in for everyone until the next day.
+// everyone bounds the codes that wait at any moment (each lives 10 minutes: at most 15,000 of 2.56e10), so typing a
+// code at random never finds one, beside the 5 wrong codes one account may type. Past `everyone` an address with at
+// most `few` starts that minute still gets in, up to `most`, so a few callers never close command-line sign-in for
+// the rest; and it has no daily part, which would close it until the next day.
 export const DEVICE_START_LIMITS = Object.freeze({
   perAddress: Object.freeze([[40, 60_000], [300, 86_400_000]]),
   everyone: Object.freeze([[300, 60_000]]),
+  few: 2,
+  most: 1500,
 })
 export const TEAM_ADDRESSES_SCOPE = 'team-addresses'
 export const DEVICE_PATHS = { authorization: '/oauth/device_authorization', page: '/device' }
@@ -327,11 +333,22 @@ export function createDeviceFlow({
     const bound = found[1].binds ? deviceBinding(binding || {}) : null
     if (found[1].binds && !bound) throw new DeviceError('invalid_request', 'Send this server\'s public signing key (device_signing_key) and its address (device_origin).')
     const key = `device:${ipHash(ip) || 'unknown'}`
-    for (const [who, limits, words] of [[key, DEVICE_START_LIMITS.perAddress, 'Too many sign-in requests from this address. Try again later.'], ['device:everyone', DEVICE_START_LIMITS.everyone, 'Slatebox is taking too many sign-in requests right now. Try again later.']]) {
-      for (const [limit, windowMs] of limits) {
-        const taken = await counter.take(who, limit, windowMs)
-        if (!taken.allowed) throw Object.assign(new DeviceError('slow_down', words, 429), { retryAfter: taken.retryAfter })
+    const slowDown = (by, taken, words) => {
+      noteRefusal(`device sign-in (${by})`)
+      throw Object.assign(new DeviceError('slow_down', words, 429), { retryAfter: taken.retryAfter })
+    }
+    // an IPv6 /48 holds many /64 networks: all of them together get a few times one address's starts
+    const network = widerBucket(ip)
+    for (const [limit, windowMs] of DEVICE_START_LIMITS.perAddress) {
+      for (const [who, most] of [[key, limit], ...(network ? [[`device:${ipHash(network)}`, limit * WIDER]] : [])]) {
+        const taken = await counter.take(who, most, windowMs)
+        if (!taken.allowed) slowDown('address', taken, 'Too many sign-in requests from this address. Try again later.')
       }
+    }
+    for (const [limit, windowMs] of DEVICE_START_LIMITS.everyone) {
+      const few = (await counter.peek(key, windowMs)) <= DEVICE_START_LIMITS.few
+      const taken = await counter.take('device:everyone', few ? DEVICE_START_LIMITS.most : limit, windowMs)
+      if (!taken.allowed) slowDown('everyone', taken, 'Slatebox is taking too many sign-in requests right now. Try again later.')
     }
     const deviceCode = randomBytesImpl(32).toString('base64url')
     // A live grant with the same user code is vanishingly rare; draw again if there is one.

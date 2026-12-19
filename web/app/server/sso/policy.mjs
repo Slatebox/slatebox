@@ -188,10 +188,11 @@ export function resumeRefusal(loginToken, { teamSsoOnly = false } = {}) {
  * them. A provider's back-channel logout comes from the provider's own servers, the same few for all of
  * its customers, and carries the provider's signature. No password or code is tried here (those are counted
  * where they are typed): the limits bound how many domains a caller can ask about, and `everyone` the work,
- * the lookups and the fetches of a provider's discovery and keys.
+ * the lookups and the fetches of a provider's discovery and keys. From `busy` on, a person's first few tries still
+ * get in, so a few callers at their limits never close company sign-in for the rest.
  */
 export const SSO_LIMITS = Object.freeze({
-  discover: Object.freeze({ perAddress: 120, everyone: 600 }),
-  start: Object.freeze({ perAddress: 120, everyone: 600 }),
-  logout: Object.freeze({ perAddress: 240, everyone: 600 }),
+  discover: Object.freeze({ name: 'sso discover', perAddress: 120, busy: 600, everyone: 3000 }),
+  start: Object.freeze({ name: 'sso start', perAddress: 120, busy: 600, everyone: 3000 }),
+  logout: Object.freeze({ name: 'sso logout', perAddress: 240, busy: 1000, everyone: 3000 }),
 })

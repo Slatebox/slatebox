@@ -2,12 +2,13 @@
 // caller passes an address bucket (ipBucket) and it lives only in these maps until its window passes.
 //
 //   typed join     300 a minute per address bucket, 1,000 a minute per server
-//   wrong code     30 a minute per address bucket, 200 a minute per server
+//   wrong code     30 a minute per address bucket (IPv6: per /48); past 200 a minute on a server, networks that
+//                  have typed a wrong one wait, and the rest still join
 //   A lecture hall or conference shares one network (one /24 or /64), so the bucket limits are sized for a
 //   room full of real people joining at once (coordinator 2026-12-03; were 10 and 5). Guessing stays
 //   impractical: a code is one of about 7e8, so 30 wrong tries a minute per bucket is about 1.6e7 years
-//   per bucket to try them all, and the server caps bound every bucket together, wrong
-//   codes well below joins, so tries spread over many networks stay slow.
+//   per bucket to try them all, a room's code lives only as long as its room, and the 1,000-a-minute
+//   server cap bounds every bucket together.
 //   #k join        none of these (the link secret is 128 bits; guessing it is not a thing)
 //   per seat       20 answer changes a minute, 1 reaction a second, 3 questions per 5 minutes
 // Pure (no I/O); now is passed in for tests.
@@ -47,7 +48,9 @@ export function createSlidingWindow({ limit, windowMs }) {
   }
   /** Whether key is at its limit now, without counting. */
   const full = (key, now = Date.now()) => live(hits.get(key) || [], now).length >= limit
-  return { take, full, size: () => hits.size }
+  /** Whether key has any hit in its window now. */
+  const any = (key, now = Date.now()) => live(hits.get(key) || [], now).length > 0
+  return { take, full, any, size: () => hits.size }
 }
 
 /** The bucket an address is counted in: an IPv4 /24 or an IPv6 /64 (people behind one school or office NAT). */
@@ -62,6 +65,12 @@ export function ipBucket(address) {
   return 'unknown'
 }
 
+// an IPv6 /64 bucket's /48, which one customer of a provider may hold whole; any other bucket as it is
+const networkOf = (bucket) => {
+  const groups = /^([0-9a-f]+:[0-9a-f]+:[0-9a-f]+):[0-9a-f]+::\/64$/.exec(String(bucket))
+  return groups ? `${groups[1]}::/48` : bucket
+}
+
 /** One server's room limits. */
 export function createRoomLimits(limits = ROOM_LIMITS) {
   const windows = Object.fromEntries(Object.entries(limits).map(([name, rule]) => [name, createSlidingWindow(rule)]))
@@ -73,16 +82,18 @@ export function createRoomLimits(limits = ROOM_LIMITS) {
      */
     join({ via, bucket, now = Date.now() }) {
       if (via === 'link') return allow
-      if (windows.wrongCode.full(bucket, now)) return { ok: false, retryAfterMs: windows.wrongCode.take(bucket, now).retryAfterMs }
-      if (windows.serverWrongCode.full('server', now)) return { ok: false, retryAfterMs: windows.serverWrongCode.take('server', now).retryAfterMs }
+      const network = networkOf(bucket)
+      if (windows.wrongCode.full(network, now)) return { ok: false, retryAfterMs: windows.wrongCode.take(network, now).retryAfterMs }
+      if (windows.serverWrongCode.full('server', now) && windows.wrongCode.any(network, now)) return { ok: false, retryAfterMs: windows.serverWrongCode.take('server', now).retryAfterMs }
       const own = windows.typedJoin.take(bucket, now)
       if (!own.ok) return own
       return windows.serverJoin.take('server', now)
     },
-    /** A typed code that matched no room: past wrongCode, joins by code stop for that bucket; past serverWrongCode, for this server (a scanned QR code still joins). */
+    /** A typed code that matched no room: past wrongCode, joins by code stop for that bucket; past serverWrongCode, for every bucket with one (a scanned QR code still joins). */
     wrongCode({ bucket, now = Date.now() }) {
-      const own = windows.wrongCode.take(bucket, now)
-      return own.ok ? windows.serverWrongCode.take('server', now) : own
+      const own = windows.wrongCode.take(networkOf(bucket), now)
+      if (own.ok) windows.serverWrongCode.take('server', now)
+      return own
     },
     answerChange: ({ seat, now = Date.now() }) => windows.answerChange.take(seat, now),
     reaction: ({ seat, now = Date.now() }) => windows.reaction.take(seat, now),

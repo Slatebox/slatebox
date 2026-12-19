@@ -83,9 +83,13 @@ Every Stripe subscription was cancelled on 2026-11-20, with no refund and nothin
 
 Per-address limits need the caller's address, and `client-address.mjs` is the only code that reads it (`scripts/request-address.test.mjs` fails on any other). It takes one entry of X-Forwarded-For, counted from the right: `HTTP_FORWARDED_COUNT` is the number of proxies in front of the app that add one. Anything further left is the caller's own writing.
 
-On Slatebox Cloud a request passes the in-cluster Cloudflare tunnel and Traefik, so the header arrives as `<visitor>, <tunnel pod>`. That is two proxies: `HTTP_FORWARDED_COUNT=2` is the exact setting. With `1`, a server with the Cloud key steps over the one private hop, so it reads the same address. Traefik must keep the entry Cloudflare sends (`forwardedHeaders.trustedIPs`: the pod network). Where Cloudflare's proxy reaches a server directly, with no tunnel, count Cloudflare as a proxy too. An address is never judged by whose network it is in: a visitor can have a Cloudflare address (WARP, Private Relay, a Worker) and is counted by it.
+On Slatebox Cloud a request passes the in-cluster Cloudflare tunnel and Traefik, so the header arrives as `<visitor>, <tunnel pod>`. That is two proxies: `HTTP_FORWARDED_COUNT=2` is the exact setting. With `1`, a server with the Cloud key steps over the one private hop, so it reads the same address. Traefik must keep the entry Cloudflare sends (`forwardedHeaders.trustedIPs`: the pod network). Where Cloudflare's proxy reaches a server directly, with no tunnel, count Cloudflare as a proxy too. On Slatebox Cloud an address is never judged by whose network it is in: a visitor can have a Cloudflare address (WARP, Private Relay, a Worker) and is counted by it.
 
-An IPv6 address is counted by its /64. The limits themselves are for one address, which may be a school or an agent vendor, with a separate cap for everyone together (`server/address-limit.mjs`).
+A self-hosted server behind Cloudflare and its own proxy often has `HTTP_FORWARDED_COUNT=1`, which points at Cloudflare. HTTP requests are read by position there, as they always were. Meteor connections keep their older steps past a private hop and one Cloudflare address, so an update never turns all of that server's visitors into one (`connectionAddress`).
+
+An IPv6 address is counted by its /64, and a /48 by four times the limit. The limits themselves are for one address, which may be a school or an agent vendor, with a separate cap for everyone together; from `busy` on, only an address's first few requests still get in, so a few callers never shut out the rest (`server/address-limit.mjs`).
+
+Each server logs its refusals once a minute when there are any, by route and with no address: `[limits] refused in the last 60 s: sso start (address) 12, room code 3` (`server/limit-refusals.mjs`).
 
 ## Daily behaviour to confirm on the first test-cluster deploy
 

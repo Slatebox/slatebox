@@ -183,10 +183,21 @@ test('five wrong codes and entering codes stops, even a right one; the address l
   for (let i = 0; i < 40; i += 1) await v.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.5' })
   assert.equal(await errorOf(v.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.5' })), 'slow_down')
   await v.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.6' })
-  // everyone together: 300 a minute, however many addresses ask
+  // everyone together: past 300 a minute only an address's first two, and 1,500 whoever asks
   const all = world()
-  for (let i = 0; i < 300; i += 1) await all.device.authorize({ clientId: 'slatebox-cli', ip: `198.51.100.${i % 250}` })
-  assert.equal(await errorOf(all.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.7' })), 'slow_down')
+  const startOn = (w) => (ip) => w.device.authorize({ clientId: 'slatebox-cli', ip }).then(() => 'started', (error) => error.code || error.error || error.message)
+  const ask = startOn(all)
+  for (let i = 0; i < 320; i += 1) await ask(`198.51.100.${i % 8}`)
+  assert.equal(await ask('198.51.100.9'), 'started')
+  assert.equal(await ask('198.51.100.9'), 'started')
+  assert.equal(await ask('198.51.100.9'), 'slow_down')
+  for (let i = 0; i < 1200; i += 1) await ask(`198.18.${i >> 8}.${i & 255}`)
+  assert.equal(await ask('203.0.113.7'), 'slow_down')
+  // an IPv6 /48 is four addresses' worth, not 65,536
+  const wide = startOn(world())
+  let started = 0
+  for (let i = 0; i < 200; i += 1) if ((await wide(`2001:db8:1:${i.toString(16)}::/64`)) === 'started') started += 1
+  assert.equal(started, 160)
 })
 
 test('switched off (no team addresses here): every device address answers 404', async () => {

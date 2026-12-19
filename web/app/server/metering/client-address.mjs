@@ -12,6 +12,10 @@
 // On Slatebox Cloud the in-cluster Cloudflare tunnel is one more hop: "<visitor>, <tunnel pod>".
 // HTTP_FORWARDED_COUNT=2 says so; with 1 (the ingress alone) the one private hop is stepped over there,
 // and only there (setClusterTunnel): elsewhere a private address is a person on the same network.
+//
+// Self-hosted servers: an HTTP request is read by position alone, as it always was. A Meteor connection keeps the
+// steps it always took (connectionAddress), because a server behind Cloudflare and its own proxy often has
+// HTTP_FORWARDED_COUNT=1: without them an update would count all of its visitors as one Cloudflare address.
 import { BlockList, isIP } from 'node:net'
 
 // The cluster's own addresses: the ingress, a node, a pod, this machine. Where one is all that is known, it
@@ -22,6 +26,17 @@ const privateRanges = new BlockList()
 for (const range of PRIVATE_V4) { const [net, bits] = range.split('/'); privateRanges.addSubnet(net, Number(bits), 'ipv4') }
 for (const range of PRIVATE_V6) { const [net, bits] = range.split('/'); privateRanges.addSubnet(net, Number(bits), 'ipv6') }
 
+// Cloudflare's own servers, which connect to a site it proxies: https://www.cloudflare.com/ips/ (read 2026-11-20).
+// Read on self-hosted servers only, where one may be all that is known of everyone behind it. Never on Slatebox Cloud:
+// there the position is exact, and a program running at Cloudflare has an address in these ranges too.
+const CLOUDFLARE_V4 = ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+  '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14',
+  '172.64.0.0/13', '131.0.72.0/22']
+const CLOUDFLARE_V6 = ['2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32']
+const cloudflareRanges = new BlockList()
+for (const range of CLOUDFLARE_V4) { const [net, bits] = range.split('/'); cloudflareRanges.addSubnet(net, Number(bits), 'ipv4') }
+for (const range of CLOUDFLARE_V6) { const [net, bits] = range.split('/'); cloudflareRanges.addSubnet(net, Number(bits), 'ipv6') }
+
 // "::ffff:1.2.3.4" is an IPv4 address; some proxies add the caller's port (1.2.3.4:5678, [2001:db8::1]:5678)
 const plain = address => {
   const text = String(address || '').trim()
@@ -29,16 +44,21 @@ const plain = address => {
   return /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(bare)?.[1] ?? bare
 }
 
-/** Whether an address is a private, loopback or link-local one: the cluster's, or someone on the server's own network. */
-export function isPrivateAddress(address) {
+const within = (ranges, address) => {
   const ip = plain(address).replace(/\/64$/, '')
   const family = isIP(ip)
-  if (!family) return false
-  return privateRanges.check(ip, family === 4 ? 'ipv4' : 'ipv6')
+  return family ? ranges.check(ip, family === 4 ? 'ipv4' : 'ipv6') : false
 }
 
-/** Whether an address may stand for many callers (a proxy's own, the cluster's): the daily allowances skip it. */
-export const isProxyAddress = isPrivateAddress
+/** Whether an address is a private, loopback or link-local one: the cluster's, or someone on the server's own network. */
+export const isPrivateAddress = (address) => within(privateRanges, address)
+const isCloudflareAddress = (address) => within(cloudflareRanges, address)
+
+/**
+ * Whether an address may stand for many callers: the cluster's own, and on a self-hosted server one of Cloudflare's
+ * (in front of the install, with no word of who came through it). The per-address allowances skip it.
+ */
+export const isProxyAddress = (address) => isPrivateAddress(address) || (!clusterTunnel() && isCloudflareAddress(address))
 
 let clusterTunnel = () => false
 /** Says whether this server sits behind the in-cluster Cloudflare tunnel: check() → boolean (cloud-lock-meteor.js). */
@@ -65,9 +85,26 @@ export function requestAddress(req, options = {}) {
   return resolveClientAddress({ ...options, forwardedFor: req?.headers?.['x-forwarded-for'], fallback: plain(req?.socket?.remoteAddress) || null })
 }
 
-/** The caller's address on a Meteor connection, or null: set on it as it opens (metering/meteor.js). */
+/**
+ * The caller's address on a Meteor connection, or null: set on it as it opens (metering/meteor.js). On a self-hosted
+ * server a proxy's address with someone before it is stepped over: private hops, then one of Cloudflare's, never two
+ * (past the second is what a program at Cloudflare wrote). A count that reaches past this machine's own proxy alone
+ * (the one-container image with its tunnel) is exact, and nothing is stepped over.
+ */
 export function connectionAddress(connection, options = {}) {
-  return resolveClientAddress({ ...options, forwardedFor: connection?.httpHeaders?.['x-forwarded-for'], fallback: connection?.clientAddress ?? null })
+  const forwardedFor = connection?.httpHeaders?.['x-forwarded-for']
+  const { forwardedCount = process.env.HTTP_FORWARDED_COUNT, tunnel = clusterTunnel() } = options
+  const exact = resolveClientAddress({ forwardedFor, forwardedCount, tunnel, fallback: connection?.clientAddress ?? null })
+  const count = Number.parseInt(forwardedCount, 10) || 0
+  if (tunnel || count <= 0 || typeof forwardedFor !== 'string') return exact
+  const entries = forwardedFor.split(',').map(plain).filter(Boolean)
+  let index = entries.length - count
+  if (index <= 0 || !isIP(entries[index])) return exact
+  const ours = entries.slice(index + 1)
+  if (ours.length && ours.every((entry) => entry === '127.0.0.1' || entry === '::1')) return exact
+  while (index > 0 && isPrivateAddress(entries[index]) && isIP(entries[index - 1])) index -= 1
+  if (index > 0 && isCloudflareAddress(entries[index]) && isIP(entries[index - 1])) index -= 1
+  return entries[index]
 }
 
 /** The key a per-address limit counts an HTTP request under (addressBucket), 'unknown' when there is no address. */
@@ -76,13 +113,14 @@ export const requestBucket = (req, options) => addressBucket(requestAddress(req,
 /**
  * The address a per-address count is kept under: an IPv4 address as it is, an IPv6 address by its
  * /64 network (one household or machine is usually given a whole /64, so its addresses are one
- * caller). Null for no address.
+ * caller). Null for no address. A private IPv6 address stays whole, since a /64 there is a whole office's network,
+ * and so does a proxy's (isProxyAddress).
  */
 export function addressBucket(address) {
   const ip = plain(address)
   const family = isIP(ip)
   if (family === 4) return ip
-  if (family !== 6) return ip || null
+  if (family !== 6 || isProxyAddress(ip)) return ip || null
   const [head, tail = ''] = ip.toLowerCase().split('::')
   const left = head ? head.split(':') : []
   const right = tail ? tail.split(':') : []
@@ -92,16 +130,25 @@ export function addressBucket(address) {
 }
 
 /**
+ * The wider network of an IPv6 bucket, its /48 (what one customer of a provider may be given, 65,536 networks of
+ * their own), or null for any other: a limit that only counted by /64 would start again in each of them.
+ */
+export const widerBucket = (bucket) => {
+  const groups = /^([0-9a-f]{1,4}:[0-9a-f]{1,4}:[0-9a-f]{1,4}):[0-9a-f]{1,4}::\/64$/i.exec(String(bucket || ''))
+  return groups ? `${groups[1].toLowerCase()}::/48` : null
+}
+
+/**
  * Makes Meteor's limiter (DDPRateLimiter) count an address as addressBucket keeps it: a rule that counts by
  * clientAddress then counts an IPv6 network once, not each of its addresses. ddp-server makes the input fresh
  * for each message and counts with the same object it looked the rules up with, so it is changed in place. A
- * private address stays as it is (limits.mjs names this machine's own), and the connection itself keeps the
+ * private address stays as it is (addressBucket; limits.mjs names this machine's own), and the connection itself keeps the
  * whole address for the activity log.
  */
 export function bucketDdpLimits(limiter) {
   const find = limiter.findAllMatchingRulesAsync
   limiter.findAllMatchingRulesAsync = (input) => {
-    if (input?.clientAddress && !isPrivateAddress(input.clientAddress)) input.clientAddress = addressBucket(input.clientAddress)
+    if (input?.clientAddress) input.clientAddress = addressBucket(input.clientAddress)
     return find.call(limiter, input)
   }
 }

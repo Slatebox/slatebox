@@ -19,6 +19,7 @@
 // code (old code refused, joined seats keep going), removing a seat and ending the room take effect at the next
 // request whatever the token says.
 import { createHash, randomBytes } from 'node:crypto'
+import { noteRefusal } from '../limit-refusals.mjs'
 import { ACTIVITY_KINDS, checkActivity, publicActivity } from '../../imports/api/common/rooms/activity.mjs'
 import { linkSecretHash, linkSecretMatches, newLinkSecret, newRoomCode, normalizeRoomCode, roomCodeHash, formatRoomCode } from '../../imports/api/common/rooms/code.mjs'
 import { canMoveQuestion, cleanQuestion, initialQuestionStatus, questionVisible } from '../../imports/api/common/rooms/questions.mjs'
@@ -175,7 +176,10 @@ export function createRooms({
     }
     if (via === 'code') {
       const allowed = limits.join({ via, bucket, now: t })
-      if (!allowed.ok) refuse(429, 'rate_limited', 'Too many tries. Wait a minute and try again.', { retryAfter: Math.ceil(allowed.retryAfterMs / 1000) })
+      if (!allowed.ok) {
+        noteRefusal('room code')
+        refuse(429, 'rate_limited', 'Too many tries. Wait a minute and try again.', { retryAfter: Math.ceil(allowed.retryAfterMs / 1000) })
+      }
       room = await findLiveByCode(code)
       if (!room) {
         const wrong = limits.wrongCode({ bucket, now: t })

@@ -496,15 +496,21 @@ test('limits: each room window refuses at its limit and recovers; a #k join skip
   assert.ok(limits.join({ via: 'link', bucket: 'b', now: T0 }).ok, 'a #k join is not limited')
   assert.ok(limits.join({ via: 'code', bucket: 'other', now: T0 }).ok)
 
-  // wrong codes spread over many networks: 200 a minute, then typed joins wait on this server; a scanned code never does
+  // wrong codes spread over many networks: past 200 a minute, each network with one waits; the rest, and a scanned code, never do
   assert.equal(ROOM_LIMITS.serverWrongCode.limit, 200)
   limits = createRoomLimits()
   for (let i = 0; i < 199; i += 1) assert.ok(limits.wrongCode({ bucket: `net-${i}`, now: T0 }).ok)
   assert.ok(limits.join({ via: 'code', bucket: 'hall', now: T0 }).ok)
   assert.ok(limits.wrongCode({ bucket: 'net-199', now: T0 }).ok)
-  assert.equal(limits.join({ via: 'code', bucket: 'hall', now: T0 }).ok, false)
-  assert.ok(limits.join({ via: 'link', bucket: 'hall', now: T0 }).ok)
-  assert.ok(limits.join({ via: 'code', bucket: 'hall', now: T0 + 60_001 }).ok)
+  assert.equal(limits.join({ via: 'code', bucket: 'net-7', now: T0 }).ok, false)
+  assert.ok(limits.join({ via: 'link', bucket: 'net-7', now: T0 }).ok)
+  assert.ok(limits.join({ via: 'code', bucket: 'hall', now: T0 }).ok, 'a few guessers never close the rooms here to the rest')
+  assert.ok(limits.join({ via: 'code', bucket: 'net-7', now: T0 + 60_001 }).ok)
+  // an IPv6 /48 guesses as one network
+  limits = createRoomLimits()
+  for (let i = 0; i < 30; i += 1) limits.wrongCode({ bucket: `2001:db8:1:${i}::/64`, now: T0 })
+  assert.equal(limits.join({ via: 'code', bucket: '2001:db8:1:ff::/64', now: T0 }).ok, false)
+  assert.ok(limits.join({ via: 'code', bucket: '2001:db8:2:ff::/64', now: T0 }).ok)
 
   limits = createRoomLimits()
   let admitted = 0

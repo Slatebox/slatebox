@@ -25,6 +25,7 @@ import { emptyWallet, spendableMicros } from './ledger.mjs'
 import { createMeter } from './meter-core.mjs'
 import { debitWithRelease, guardFilter } from './holds.mjs'
 import { METER_RATE_LIMITS, ddpRule } from './limits.mjs'
+import { noteDdpRefusals } from '../limit-refusals.mjs'
 import { addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress } from './client-address.mjs'
 import { assertPublicHost, checkOwnEndpoint, ownEndpointAgent } from './own-endpoint.mjs'
 import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey, PROVIDERS } from './vault.mjs'
@@ -1181,6 +1182,7 @@ if (METERED) {
 
 // The caller's real address behind the proxies (client-address.mjs), for every rate limit that counts by
 // address and the activity log; Meteor alone gives the ingress's. The limits count an IPv6 address by its /64.
+noteDdpRefusals(DDPRateLimiter)
 bucketDdpLimits(DDPRateLimiter)
 Meteor.onConnection(connection => {
   const address = connectionAddress(connection)
