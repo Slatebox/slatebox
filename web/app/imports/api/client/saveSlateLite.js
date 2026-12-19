@@ -3,12 +3,12 @@
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import promisify from './promisify'
-import { saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
+import { newSaveName, saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
 import { trackSave } from './connectionWatch'
 
 // The slate as a save sends it: what the engine exports, with where its workshop sits.
-export function exportForSave(slate) {
-  const exportedSlate = JSON.parse(slate.exportJSON())
+export function exportForSave(slate, json = slate.exportJSON()) {
+  const exportedSlate = JSON.parse(json)
   exportedSlate.shareId ||= slate.shareId
   if (slate.workshopOrigin) exportedSlate.options.workshopOrigin = slate.workshopOrigin
   return exportedSlate
@@ -19,6 +19,36 @@ export function exportForSave(slate) {
 export function rememberSaveBase(slate, exportedSlate = exportForSave(slate)) {
   slate.saveBase = saveBaseOf(exportedSlate)
 }
+
+// One save may reach the server more than once: the connection sends it again after a drop, the page sends one more as it
+// closes (leave-save.mjs), and changes kept on this device are sent when the slate opens next (offlineCanvas.js). All of
+// them go by one name while the page holds the same slate against the same save base, so the server takes the save once
+// and never puts it over what others saved since (server/slate-save-core.mjs). `covers` names the page's saves before it
+// that no answer came for: this one holds their changes, and they are not taken after it.
+const COVERS = 20
+const unanswered = new WeakMap()
+const openSaves = (slate) => {
+  if (!unanswered.has(slate)) unanswered.set(slate, new Set())
+  return unanswered.get(slate)
+}
+const named = new WeakMap()
+/** The name of a save of `json` (the slate's export) made now, and those it covers: { saveId, covers? }. It counts as sent. */
+export function nameSave(slate, exported) {
+  // (where the workshop sits is in the save too, exportForSave)
+  const json = slate.workshopOrigin ? `${exported}${JSON.stringify(slate.workshopOrigin)}` : exported
+  let name = named.get(slate)
+  if (!name || name.base !== slate.saveBase || name.json !== json) {
+    name = { base: slate.saveBase, json, saveId: newSaveName() }
+    named.set(slate, name)
+  }
+  const open = openSaves(slate)
+  const covers = [...open].filter(saveId => saveId !== name.saveId).slice(-COVERS)
+  open.add(name.saveId)
+  return { saveId: name.saveId, ...(covers.length && { covers }) }
+}
+/** Changes this page drew that were kept under these names: its saves hold them. */
+export const drewSaves = (slate, saveIds) => saveIds.forEach(saveId => openSaves(slate).add(saveId))
+const answered = (slate, { saveId, covers = [] }) => [saveId, ...covers].forEach(name => openSaves(slate).delete(name))
 
 // The request a save sends for the slate as the page holds it now (synchronous: the page's leave save builds it too).
 function saveRequest({
@@ -33,7 +63,8 @@ function saveRequest({
   projectId,
 }) {
   const engine = slate.v2 ?? slate
-  const exportedSlate = exportForSave(slate)
+  const json = slate.exportJSON()
+  const exportedSlate = exportForSave(slate, json)
   // The server builds the search fields when it saves (server/slate-search-fields.mjs).
   // Don't overwrite the exportedSlate userId created and those that modify it
   // the only time a userId is passed is when the slate is created
@@ -67,7 +98,7 @@ function saveRequest({
     // server places it only when it makes the slate, server/methods/native-slate-save.mjs)
     ...(projectId && { projectId }),
   }
-  return { exportedSlate, request }
+  return { exportedSlate, request, json }
 }
 
 // The key a slate's saves wait under in leave-save.mjs (one per slate the page holds).
@@ -87,11 +118,11 @@ export function leaveSaveOf(options) {
   const { slate } = options
   const engine = slate?.v2 ?? slate
   if (!slate?.saveBase || engine?.hasHeldChanges?.()) return null
-  const { exportedSlate, request } = saveRequest({ ...options, keepProof: null })
+  const { exportedSlate, request, json } = saveRequest({ ...options, keepProof: null })
   if (!patchChanges(request.patch)) return null
   return {
     method: CONSTANTS.methods.slates.update,
-    input: { ...request, slate: { options: { id: exportedSlate.options.id }, shareId: exportedSlate.shareId, nodes: [] } },
+    input: { ...request, ...nameSave(slate, json), slate: { options: { id: exportedSlate.options.id }, shareId: exportedSlate.shareId, nodes: [] } },
   }
 }
 
@@ -103,9 +134,11 @@ const saveSlateLiteOnce = async (options) => {
   const engine = slate.v2 ?? slate
   await engine.whenHeldSettled?.()
   const madeAt = Date.now()
-  const { exportedSlate, request } = saveRequest(options)
+  const { exportedSlate, request, json } = saveRequest(options)
+  Object.assign(request, nameSave(slate, json))
   const result = await Meteor.callAsync(CONSTANTS.methods.slates.update, request)
   rememberSaveBase(slate, exportedSlate)
+  answered(slate, request)
   // The slate as this save stored it: the copy kept on this device follows it (offlineCanvas.js).
   Object.assign(slate, { savedExport: exportedSlate })
   // ...as it was then: a save can wait through a whole disconnect, and changes made meanwhile are not in it.

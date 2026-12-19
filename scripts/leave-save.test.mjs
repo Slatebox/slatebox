@@ -406,7 +406,7 @@ test('saveSlateLite: the leave save is the slate as the page holds it now, as a 
   const calls = []
   let answer
   meteor.Meteor.methods({ 'slates.update': (request) => { calls.push(request); return new Promise((resolve) => { answer = resolve }) } })
-  const { default: saveSlateLite, leaveKeyOf, leaveSaveOf, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
+  const { default: saveSlateLite, leaveKeyOf, leaveSaveOf, nameSave, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
   const doc = { options: { id: 's1', name: 'Plan' }, shareId: 'sh1', nodes: [{ options: { id: 'a', x: 1 } }] }
   let held = false
   const slate = { exportJSON: () => JSON.stringify(doc), nativeConversationRevision: 3, hasHeldChanges: () => held, options: { id: 's1' } }
@@ -424,6 +424,7 @@ test('saveSlateLite: the leave save is the slate as the page holds it now, as a 
   assert.equal(body.input.hasLocalEdit, true)
   assert.equal(body.input.routeKey, 'sh1')
   assert.equal('keepProof' in body.input, false)
+  assert.equal(leaveSaveOf({ slate }).input.saveId, body.input.saveId, 'asked again at the next hide: the same save')
   held = true
   assert.equal(leaveSaveOf({ slate }), null, 'a host step still waiting for its save: not stored half made')
   held = false
@@ -432,10 +433,18 @@ test('saveSlateLite: the leave save is the slate as the page holds it now, as a 
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(calls.length, 1)
   assert.equal(calls[0].slate.nodes[0].options.x, 50)
+  // one change, one name, whichever way it goes: the save in flight, the one sent as the page closes, the copy kept here
+  assert.match(calls[0].saveId, /^.{10,80}$/)
+  assert.equal(calls[0].saveId, body.input.saveId)
+  assert.deepEqual(nameSave(slate, slate.exportJSON()), { saveId: calls[0].saveId })
   doc.nodes[0].options.x = 70
+  const later = leaveSaveOf({ slate }).input
+  assert.notEqual(later.saveId, calls[0].saveId)
+  assert.deepEqual(later.covers, [calls[0].saveId], 'the unanswered save is in this one')
   answer(Date.now())
   await saving
   assert.deepEqual(leaveSaveOf({ slate }).input.patch.changed.map((c) => c.note.options.x), [70], 'against what the answered save stored')
+  assert.deepEqual(leaveSaveOf({ slate }).input.covers, [later.saveId], 'the answered one is done with; the one that may have gone as the page was hidden is not')
   const second = saveSlateLite({ slate })
   await new Promise((resolve) => setTimeout(resolve, 0))
   answer(Date.now())

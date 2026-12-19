@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
-import { endSession, forgetDevice, forgetNames, ownNames, sweepCopies } from './offlineDevice'
+import { deviceSlates, endSession, forgetDevice, forgetNames, getOpenPage, ownNames, stopKeeping, sweepCopies } from './offlineDevice'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
   rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
@@ -13,15 +13,53 @@ const storage = () => { try { return window.localStorage } catch { return null }
 const leave = (path) => window.location.replace(path)
 
 let leaving = false
+let asking = false
 let quiet = false
 let memberId = null
+
+// Signing out deletes what this browser keeps, changes that are not saved yet too (docs/offline.md). So while there are
+// any they are saved first, and when that does not work within a few seconds the person is asked.
+const SAVE_LIMIT_MS = 3000
+// (a browser whose storage never answers does not keep anyone signed in)
+const LOOK_LIMIT_MS = 4000
+const within = (ms, work, otherwise) => {
+  let timer
+  const late = new Promise(resolve => { timer = setTimeout(resolve, ms, otherwise) })
+  return Promise.race([Promise.resolve().then(work).catch(() => otherwise), late]).finally(() => clearTimeout(timer))
+}
+const unsavedHere = () => within(LOOK_LIMIT_MS, async () => Boolean(getOpenPage()?.changed() || (await deviceSlates.waitingFor(Meteor.userId())).length), false)
+
+const ASK = 'You have changes that are not saved yet. Signing out deletes them from this browser.'
+async function askToLeave() {
+  let dialog
+  try { dialog = await Promise.all([import('../../ui/common/confirm'), import('../../ui/common/muiThemes')]) } catch {
+    // (no connection, and the dialog's code was never loaded here)
+    return window.confirm(ASK) // eslint-disable-line no-alert
+  }
+  const [{ default: confirmService }, { default: theme }] = dialog
+  return await confirmService.show({ theme, title: 'Sign out?', message: ASK,
+    actionItems: [{ key: 'stay', label: 'Stay signed in', return: false }, { key: 'signout', label: 'Sign out', return: true }] }) === true
+}
+
+async function mayLeave() {
+  if (!await unsavedHere()) return true
+  if (Meteor.status().connected && navigator.onLine !== false) {
+    await within(SAVE_LIMIT_MS, async () => (await import('./offlineCanvas')).sendAllKept())
+    if (!await unsavedHere()) return true
+  }
+  return askToLeave()
+}
 
 // The account menu's Sign out (on wide screens and in the phone's sheet).
 // When the person's team asks that signing out of Slatebox also signs them out at their identity
 // provider, the browser goes there afterwards (it sends them back to the sign-in page).
 export async function signOut() {
-  if (leaving) return undefined
+  if (leaving || asking) return undefined
+  asking = true
+  const go = await mayLeave().finally(() => { asking = false })
+  if (!go || leaving) return undefined
   leaving = true
+  stopKeeping()
   // (first, and with no server: the names are gone even when this page is closed before the rest)
   forgetNames()
   let provider = null

@@ -3,6 +3,7 @@ import { openGuardedRows } from '../link-protection/guard.mjs'
 import { hasWorkshop, workshopNamesSlate } from '../../imports/api/common/workshop-notes.mjs'
 import { holdsManyBoards, slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { applySavePatch, validSavePatch } from '../../imports/api/common/slate-save-patch.mjs'
+import { SAVE_NAMES } from '../slate-save-core.mjs'
 
 // Flags of the retired template gallery, community list and featured presentations: the shared
 // library replaced them (server/library). A browser save never writes them, new slate or not.
@@ -111,6 +112,12 @@ const browserActor = (user, request) => user?._id
   ? { kind: user.isAnonymous ? 'guest' : 'person', userId: user._id }
   : { kind: 'guest', userId: null, ...(typeof request?.guestCollaboratorId === 'string' && { visitor: request.guestCollaboratorId }) }
 
+// The name a browser gives a save that may arrive more than once, and the names of those whose changes it holds
+// (slate-save-core.mjs). A page of an earlier release names none, and saves as it did.
+const isSaveName = value => typeof value === 'string' && value.length > 0 && value.length <= 80
+const saveNames = ({ saveId, covers, kept }) => (isSaveName(saveId)
+  ? { saveId, covers: Array.isArray(covers) ? covers.slice(0, SAVE_NAMES).filter(isSaveName) : [], kept: kept === true } : {})
+
 // placeSlate(user, projectId) -> { projectId, orgId }: where a new slate's first save may put it
 // (server/projects/place.mjs checkPlacement); request.projectId names the project (/new?projectId=).
 // isTrashed({ id, shareId }) -> whether a slate in the trash (server/trash) has that id or share id:
@@ -199,9 +206,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
   // what it changed (patch), so a save never needs one to leave other people's notes alone.
   const { _id: _slateId, ...holding } = conditions
   try {
-    // Changes kept on a device while offline carry a name of their own: they may be sent again when an answer was lost.
-    const saveId = typeof request.saveId === 'string' && request.saveId.length > 0 && request.saveId.length <= 80 ? request.saveId : null
-    await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding, ...(saveId && { saveId }),
+    await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding, ...saveNames(request),
       build: async current => ({ set: { nodes: await notesFor(current), ...fields } }) })
   } catch (error) {
     if (error?.code !== 'save_refused') throw error

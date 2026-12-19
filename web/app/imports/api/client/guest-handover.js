@@ -10,14 +10,11 @@ import { deviceSlates } from './offlineDevice'
 import { isMember } from '../common/account-kind.mjs'
 import { handedOverText } from '../common/guest-handover.mjs'
 
-// whose session that was: their changes on this device that wait to be saved go along (offline-slates.mjs)
-let guest = null
-
 /** Before a sign-in: this browser's session token, unless a member is signed in here. */
 export function sessionToHandOver() {
   if (isMember(Meteor.user())) return null
   // eslint-disable-next-line no-underscore-dangle
-  try { guest = Meteor.userId() || Accounts._storedUserId?.() || guest; return Accounts._storedLoginToken() || null } catch { return null }
+  try { return Accounts._storedLoginToken() || null } catch { return null }
 }
 
 /** After the sign-in: bring the guest's slates. Answers the words to show, or null. Never throws. */
@@ -25,7 +22,9 @@ export async function handOverGuest(token) {
   if (!token) return null
   try {
     const result = await Meteor.callAsync(CONSTANTS.methods.users.handOverGuest, token)
-    if (result?.moved && guest) await deviceSlates.handOver(guest, Meteor.userId()).catch(() => {})
+    // The guest's changes on this device that wait to be saved go along (offline-slates.mjs), to their own slates and to
+    // others'. The server says whose token it was, and only for a guest's: a sign-in with Google comes back to a new page.
+    if (result?.from) await deviceSlates.handOver(result.from, Meteor.userId()).catch(() => {})
     return handedOverText(result?.moved)
   } catch {
     return null

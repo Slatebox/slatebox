@@ -20,6 +20,7 @@
 //
 // The write is one conditional update on the revision the core read, so the touch record and
 // the content change together; a concurrent save makes the core read again and rebuild.
+import { createHash } from 'node:crypto'
 import { SEARCH_FIELDS, searchDescription, searchFieldsOf, searchName, searchText } from './slate-search-fields.mjs'
 import { moveAnnotation } from './workshop-move-log.mjs'
 import { releasedUploadKeys } from './common/upload-removal.mjs'
@@ -39,6 +40,8 @@ function compactTouch(revision, properties, fields) {
   return { revision, all: true, properties: [], fields }
 }
 const ATTEMPTS = 5
+// The most save names one save records: its own, and those of the saves whose changes it holds too.
+export const SAVE_NAMES = 24
 // The most saves an old revision is checked across, from the event log, past the window.
 export const HISTORY_LIMIT = 2000
 
@@ -350,11 +353,21 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
     }))
   }
 
-  // Whether the slate has taken a save by this name: among the touches it remembers, or past those in its event log.
-  async function taken(current, slateId, saveId, options) {
-    if ((current.recentTouches || []).some((touch) => touch.saveId === saveId)) return true
-    if ((current.revision ?? 0) <= TOUCH_WINDOW || typeof events.findOne !== 'function') return false
-    return Boolean(await events.findOne({ slateId, saveId }, { ...options, projection: { _id: 1 } }))
+  // Who a save name belongs to, on one slate: a name counts for the person who gave it alone. A hash, as everyone who
+  // may open the slate is sent its touches.
+  const nameOwner = (slateId, actor) =>
+    createHash('sha256').update(JSON.stringify([slateId, actor?.userId ?? null, actor?.userId ? null : actor?.visitor ?? null])).digest('base64url').slice(0, 16)
+
+  // Whether the slate has taken this person's save by this name: among the touches it remembers and, for a save that
+  // may come long after the first (`kept`), in its event log. The log is read by its index, one slate, HISTORY_LIMIT
+  // revisions back at most; no other save reads it.
+  async function taken(current, slateId, actor, saveId, kept, options) {
+    const by = nameOwner(slateId, actor)
+    if ((current.recentTouches || []).some((touch) => touch.savesBy === by && touch.saves?.includes(saveId))) return true
+    const revision = current.revision ?? 0
+    if (!kept || revision <= TOUCH_WINDOW || typeof events.findOne !== 'function') return false
+    const row = { slateId, revision: { $gt: revision - HISTORY_LIMIT }, saves: saveId, 'actor.userId': actor?.userId ?? null }
+    return Boolean(await events.findOne(row, { ...options, projection: { _id: 1 } }))
   }
 
   async function append(row, session) {
@@ -389,23 +402,29 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
    * @param request.build   (current) => { set, inc } | null. Called on each attempt with the stored slate.
    * @param request.expectedRevision  the slate.revision the caller read, when it names one
    * @param request.session  a MongoDB session when the caller writes other rows in one transaction
-   * @param request.saveId  the caller's own name for this save, when it may send it again without knowing whether the
-   *   first one landed (a browser's offline changes). One this slate has already taken changes nothing: sent again it
-   *   would put its older values over what others saved since.
+   * @param request.saveId  the caller's own name for this save, when it may arrive more than once (a browser's: its
+   *   connection sends one again after a drop, the page sends one more as it closes, and keeps it on the device until it
+   *   is answered). One this slate has already taken from this person changes nothing: taken again it would put its
+   *   older values over what others saved since.
+   * @param request.covers  the names of earlier saves of the same person whose changes this one holds: they are taken
+   *   with it, whenever they arrive
+   * @param request.kept  this save waited on a device: its first arrival may be long ago (the event log is asked too)
    * @returns {{ revision, saved, notes, fields, slate }} `saved` is false when nothing changed
    * @throws SlateSaveConflict (409 slate_changed) and SlateSaveRefused (conditions no longer hold)
    */
-  async function save({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null }) {
+  async function save({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null, covers = [], kept = false }) {
     const options = session ? { session } : undefined
     if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0))
       throw new TypeError('expectedRevision must be a whole number of 0 or more')
+    const saves = saveId ? [...new Set([saveId, ...covers])].slice(0, SAVE_NAMES) : []
+    const named = saves.length ? { saves, savesBy: nameOwner(slateId, actor) } : {}
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
       const current = await slates.findOne({ _id: slateId, ...conditions }, options)
       if (!current) throw new SlateSaveRefused()
       // a published course's slate (server/learn/course-publish.mjs) takes writes from its owner only, by any door
       if (current.options?.learn?.compiled === true && !(actor?.userId && current.userId && actor.userId === current.userId)) throw new SlateSaveRefused()
       const revision = current.revision ?? 0
-      if (saveId && await taken(current, slateId, saveId, options)) return { revision, saved: false, repeated: true, notes: [], fields: [], slate: current }
+      if (saveId && await taken(current, slateId, actor, saveId, kept, options)) return { revision, saved: false, repeated: true, notes: [], fields: [], slate: current }
       const change = await build(current)
       if (!change) return { revision, saved: false, notes: [], fields: [], slate: current }
       const set = stripSearch(change.set || {})
@@ -413,7 +432,10 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       const diff = diffSlate(current, set)
       const notes = [...diff.added, ...diff.changed, ...diff.removed]
       const touchedSomething = notes.length > 0 || diff.fields.length > 0
-      if (!touchedSomething && !Object.keys(inc).length) {
+      // (a save that may come again is recorded even when the slate already held its changes: else, sent again after
+      // someone else's later change, it would be taken for a new one)
+      const mayComeAgain = saveId && (kept || saves.length > 1)
+      if (!touchedSomething && !Object.keys(inc).length && !mayComeAgain) {
         // Nothing to log or count. The caller's conditions are still checked, atomically, by the
         // one field such a save has always written: it is refused if they stopped holding.
         const held = await slates.updateOne({ _id: slateId, ...conditions }, { $set: { lastSaved: now() } }, options)
@@ -426,7 +448,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
 
       const next = revision + 1
       const at = now()
-      const touch = { ...compactTouch(next, diff.properties, diff.fields), ...(saveId && { saveId }) }
+      const touch = { ...compactTouch(next, diff.properties, diff.fields), ...named }
       const update = {
         $set: { ...set, ...searchFieldsFor(current, set), lastSaved: at },
         $inc: { ...inc, revision: 1 },
@@ -442,10 +464,10 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         let moved = {}
         try { moved = moveAnnotation(current, set, actor?.userId ?? null) } catch { /* Not a board the log can read. */ }
         await append(
-          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saveId && { saveId }), ...moved },
+          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saves.length && { saves }), ...moved },
           session
         )
-        await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session })
+        if (touchedSomething || Object.keys(inc).length) await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session })
         await release(current, set, diff, slateId)
         return { revision: next, saved: true, notes, fields: diff.fields, slate: current }
       }

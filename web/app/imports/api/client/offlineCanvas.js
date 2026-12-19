@@ -17,8 +17,8 @@ import {
 } from '../common/offline-slates.mjs'
 import { settlePaintedName } from '../common/own-slate-names.mjs'
 import { savesWaiting } from './connectionWatch'
-import { deviceSlates, deviceUserId, forgetOwnName, hasIndexedDB } from './offlineDevice'
-import { exportForSave } from './saveSlateLite'
+import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage } from './offlineDevice'
+import { drewSaves, exportForSave, nameSave } from './saveSlateLite'
 
 const KEEP_EVERY_MS = 2000
 // How long a slate's opening waits for its kept changes to be saved before it is drawn with them on it.
@@ -29,10 +29,11 @@ const PAGE = Math.random().toString(36).slice(2, 10)
 // What this page knows of each slate's kept changes:
 //   access   what its person may do there, when the slate is one that is kept on the device (keepsOffline)
 //   entries  the changes it opened with (offline-slates.mjs waits), until the server has them and the room was settled
+//   drawn    the slate as it was drawn then, with those changes, before the room was joined (stillMine)
 //   owes     something is not on the server yet
 const places = new Map()
 const placeOf = (key) => {
-  if (!places.has(key)) places.set(key, { access: null, entries: [], settled: true, owes: false, turn: 0, unkept: false, mayWrite: null, keep: null, failed: null })
+  if (!places.has(key)) places.set(key, { access: null, entries: [], drawn: null, settled: true, heard: false, owes: false, turn: 0, unkept: false, mayWrite: null, keep: null, failed: null })
   return places.get(key)
 }
 const takesOf = place => place.entries.map(entry => entry.saveId)
@@ -46,6 +47,11 @@ function unkept(place, on) {
 }
 
 const EDIT = CONSTANTS.slateAccessPermissions.edit.id
+// Whether the slate, as the server answered it, has taken this entry's save (server/slate-save-core.mjs).
+const tookIt = (answer, entry) => Boolean(answer?.slateBase?.recentTouches?.some(touch => touch.saves?.includes(entry.saveId)))
+async function letTakenGo(key, answer, entries = null) {
+  for (const entry of entries ?? await deviceSlates.waits(key, deviceUserId())) if (!entry.sent && tookIt(answer, entry)) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
+}
 const mayEdit = answer => Boolean(answer?.slateBase && answer.accessLevel === EDIT)
 
 export function accessFrom(level) {
@@ -123,12 +129,14 @@ export async function sendKept(key, revision, { opened = null, open = null } = {
   const gone = opened?.slateBase?.options?.id && entries.some(entry => entry.slate.options?.id && entry.slate.options.id !== opened.slateBase.options.id)
   if (opened && (gone || !mayEdit(opened))) {
     const why = gone ? 'gone' : 'no right to edit'
-    const unsent = entries.filter(entry => !entry.sent)
+    const unsent = entries.filter(entry => !entry.sent && !tookIt(opened, entry))
     await quietly(deviceSlates.refuse(key, userId, why))
     return { sent: false, ...(told(unsent).length && { refused: why, entries: told(unsent) }) }
   }
   let answer = null
   const refused = []
+  // One that got there after all (the save a page sends as it closes, an answer that was lost) is not sent again.
+  await letTakenGo(key, opened, entries)
   const send = async (args) => {
     const orgId = Meteor.user()?.orgId
     try {
@@ -158,16 +166,13 @@ export async function sendKept(key, revision, { opened = null, open = null } = {
   if (Meteor.userId() !== userId) return { sent: false }
   // Not answered: the slate as it is now says whether a save landed after all.
   if (!result && open) answer = await limited(open()).catch(() => null) ?? answer
-  const waits = (await quietly(deviceSlates.waits(key, userId))) ?? []
-  const touches = answer?.slateBase?.recentTouches ?? []
+  const toSettle = ((await quietly(deviceSlates.waits(key, userId))) ?? []).filter(entry => !entry.refused && (entry.access ?? 'edit') === 'edit')
   const waiting = []
-  for (const entry of waits) {
-    if (entry.refused) continue
-    if (!entry.sent && touches.some(touch => touch.saveId === entry.saveId)) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
+  for (const entry of toSettle) {
+    if (!entry.sent && tookIt(answer, entry)) await quietly(deviceSlates.taken(entry)) // eslint-disable-line no-await-in-loop
     else if (!entry.sent) waiting.push(entry)
   }
-  const toSettle = entries.filter(entry => !refused.some(one => one.key === entry.key) && !entry.refused)
-  Object.assign(place, { entries: toSettle, settled: !toSettle.length, owes: Boolean(toSettle.length) })
+  Object.assign(place, { entries: toSettle, drawn: null, heard: false, settled: !toSettle.length, owes: Boolean(toSettle.length) })
   return {
     sent: Boolean(result?.sent) || toSettle.length > waiting.length,
     ...(told(refused).length && { refused: 'refused', entries: told(refused) }),
@@ -192,19 +197,24 @@ export async function waitsHere(key) {
 
 /**
  * The slate to draw when its kept changes could not be saved yet: as the server holds it, with them on it. `base(drawn)`
- * is what the page's saves are then measured from (slate-save-patch.mjs), so its next save sends them.
+ * is what the page's saves are then measured from (slate-save-patch.mjs), so its next save sends them, and `names` what those
+ * changes were kept under (nameSave).
  */
-export function drawWaiting(slateBase, entries) {
+export function drawWaiting(key, slateBase, entries) {
   let drawn = slateBase
   const on = []
   for (const entry of entries) {
     const next = withWaiting(drawn, entry)
-    // (notes that cannot be named one by one: the slate as it was kept, sent whole)
-    if (!next) return { slateBase: { ...slateBase, ...entry.slate, options: { ...slateBase.options, ...entry.slate.options } }, base: () => entry.saveBase }
+    // (notes that cannot be named one by one: the slate as it was kept, sent whole; the others wait for the next opening)
+    if (!next) {
+      const place = placeOf(key)
+      place.entries = place.entries.filter(one => one.sent || one.saveId === entry.saveId)
+      return { slateBase: { ...slateBase, ...entry.slate, options: { ...slateBase.options, ...entry.slate.options } }, base: () => entry.saveBase, names: [entry.saveId] }
+    }
     drawn = next
     on.push(entry)
   }
-  return { slateBase: drawn, base: page => baseBefore(page, slateBase, on) }
+  return { slateBase: drawn, base: page => baseBefore(page, slateBase, on), names: on.map(entry => entry.saveId) }
 }
 
 /** What opens this slate with no connection, or null when nothing of it is kept for this person. */
@@ -217,14 +227,17 @@ export async function openKept(key) {
   place.access = kept.access
   const entries = kept.unsent ? ((await quietly(deviceSlates.waits(key, userId))) ?? []).filter(entry => kept.takes.includes(entry.saveId)) : []
   // (the room is joined once there is a connection: whatever is changed here until then is settled with it, keep below)
-  Object.assign(place, { entries, settled: false, owes: kept.unsent })
+  Object.assign(place, { entries, drawn: null, heard: false, settled: false, owes: kept.unsent })
   return kept
 }
 
+const liveOf = slate => slate.collab ?? slate.v2?.collab
 // The slate as it was before its room was joined, from what the server held when the page opened (settled in saveUnsaved).
+// Once the page was in the room, what it holds may be the room's words, not its person's.
 function beforeRoom(place, slate, exported) {
+  if (place.heard || liveOf(slate)?.isCollabConnected?.()) { place.heard = true; return } // eslint-disable-line no-param-reassign
   place.base ??= slate.saveBase // eslint-disable-line no-param-reassign
-  place.now = { saveBase: place.base, slate: exported } // eslint-disable-line no-param-reassign
+  place.now = { saveBase: place.base, slate: exported, drawn: exported } // eslint-disable-line no-param-reassign
 }
 
 /**
@@ -240,7 +253,7 @@ export function keepWhileOffline(key, getSlate) {
   const keep = async (always = false) => {
     const slate = getSlate()
     // (a browser that says it has no network: the connection only looks open until its heartbeat runs out)
-    if (!slate?.saveBase || (!always && Meteor.status().connected && navigator.onLine !== false)) return
+    if (!slate?.saveBase || (!always && !place.owes && Meteor.status().connected && navigator.onLine !== false)) return
     if (place.mayWrite && !place.mayWrite()) return
     let json
     try { json = slate.exportJSON() } catch { return }
@@ -254,7 +267,7 @@ export function keepWhileOffline(key, getSlate) {
     place.turn += 1
     // not joined the slate's room yet: what it puts back over these changes is put right as well
     if (!place.settled) beforeRoom(place, slate, exported)
-    const kept = await deviceSlates.keepPending({ key, userId, slate: exported, saveBase: slate.saveBase, page: PAGE, takes: takesOf(place), access: place.access })
+    const kept = await deviceSlates.keepPending({ key, userId, slate: exported, saveBase: slate.saveBase, page: PAGE, takes: takesOf(place), access: place.access, ...nameSave(slate, json) })
       .catch((error) => {
         console.warn('Slates on this device:', error?.message ?? error) // eslint-disable-line no-console
         last = null
@@ -264,7 +277,7 @@ export function keepWhileOffline(key, getSlate) {
     unkept(place, !kept || !hasIndexedDB())
   }
   place.keep = keep
-  const onHide = () => { keep() }
+  const onHide = () => { keep() } // (also with a connection while something is not on the server yet: place.owes)
   const watch = Tracker.autorun(() => {
     const { connected } = Meteor.status()
     clearInterval(timer)
@@ -288,10 +301,17 @@ export function keepWhileOffline(key, getSlate) {
 
 // The room is joined, and everything it holds has been drawn.
 async function roomJoined(slate) {
-  const live = slate.collab ?? slate.v2?.collab
+  const live = liveOf(slate)
   if (!live?.isCollabConnected?.() || live.synced === false) return false
   await live.whenApplied?.()
   return true
+}
+
+// Whether the room holds the word that a note was deleted.
+function deletedInRoom(slate) {
+  const gone = new Set()
+  liveOf(slate)?.collabMap?.forEach?.((pkg) => { if (pkg?.type === 'onNodeDeleted' && pkg.data?.id) gone.add(pkg.data.id) })
+  return id => gone.has(id)
 }
 
 // One step of this person's own: here, in the room and in the next save (the engine's whole-slate replacement, as undo makes it).
@@ -344,7 +364,7 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell }) {
   }
   async function attempt() {
     const slate = getSlate()
-    if (stopped || busy || !place.owes || !slate?.saveBase || !Meteor.status().connected || !mayWrite()) return
+    if (stopped || busy || !place.owes || (!place.settled && !place.drawn) || !slate?.saveBase || !Meteor.status().connected || !mayWrite()) return
     const userId = deviceUserId()
     if (!userId || Meteor.loggingIn() || savesWaiting()) { later(1000); return }
     busy = true
@@ -353,8 +373,8 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell }) {
     try {
       const joined = place.settled || await roomJoined(slate)
       if (joined && !place.settled) {
-        const entries = [...place.entries, ...(place.now ? [place.now] : [])]
-        const doc = stillMine(exportForSave(slate), entries)
+        const entries = [...place.entries.map(entry => ({ ...entry, drawn: place.drawn ?? undefined })), ...(place.now ? [place.now] : [])]
+        const doc = stillMine(exportForSave(slate), entries, { deleted: deletedInRoom(slate) })
         if (doc) await drawAgain(slate, doc)
         place.settled = true
       }
@@ -369,24 +389,65 @@ export function saveUnsaved(key, { getSlate, save, look, mayWrite, tell }) {
         await quietly(deviceSlates.saved({ key, userId, slate: exported, at, page: PAGE, takes: takesOf(place) }))
         Object.assign(place, { entries: [], now: null, owes: false })
       } else {
-        later(joined ? 1000 : Math.min(30000, 1000 * 1.3 ** polls))
+        later(joined ? 1000 : Math.min(30000, 500 * 1.3 ** polls))
         polls += 1
       }
     } catch (error) {
       await failed(error)
     } finally { busy = false }
   }
-  Object.assign(place, { mayWrite, tell, failed, connected: () => later(1500) })
+  // After a disconnect, not all pages at once; a slate just drawn, as soon as its room is there (settle), unless the
+  // server could not take its changes a moment ago.
+  Object.assign(place, { mayWrite, tell, failed, connected: () => later(500 + 2500 * Math.random()), drew: () => later(place.entries.some(entry => !entry.sent) ? 1500 : 300) })
   if (place.owes) later(500)
+  const holds = () => { const slate = getSlate(); return slate?.saveBase && mayWrite() ? { saveBase: slate.saveBase, slate: exportForSave(slate) } : null }
+  const page = {
+    key,
+    /** Whether this page holds a change of its person's that the server has not. */
+    changed() { const now = holds(); return Boolean(now && changesContent(now)) },
+    /** Save it now, once. */
+    async save() {
+      const now = holds()
+      if (!now) return
+      const at = Date.now()
+      if (changedSince(now.saveBase, now.slate)) await save()
+      await deviceSlates.saved({ key, userId: deviceUserId(), slate: now.slate, at, page: PAGE, takes: place.settled ? takesOf(place) : [] })
+    },
+    /** The person let the changes go: the browser asks nothing when the page closes. */
+    letGo() { stopped = true; clearTimeout(timer); unkept(place, false) },
+  }
+  setOpenPage(page)
   return () => {
+    if (getOpenPage() === page) setOpenPage(null)
     stopped = true
     clearTimeout(timer)
-    Object.assign(place, { mayWrite: null, tell: null, failed: null, connected: null })
+    Object.assign(place, { mayWrite: null, tell: null, failed: null, connected: null, drew: null })
   }
 }
 
-/** The slate has been drawn: what it opened with is seen to the end (saved, settled with the room). */
-export const unsavedDrawn = key => places.get(key)?.connected?.()
+/**
+ * The slate has been drawn (`slateBase`), with the changes kept under `names` on it: what it opened with is seen to the end
+ * (saved, settled with the room).
+ */
+export function unsavedDrawn(key, slate, slateBase, names = []) {
+  const place = places.get(key)
+  if (!place || place.settled) return
+  place.drawn = JSON.parse(JSON.stringify({ nodes: slateBase.nodes ?? [], options: slateBase.options ?? {} }))
+  if (slate) drewSaves(slate, names)
+  place.drew?.()
+}
+
+/** Every change of this person's that waits in this browser is sent now, once each (Sign out). What cannot be sent stays. */
+export async function sendAllKept() {
+  await getOpenPage()?.save()
+  for (const key of await deviceSlates.waitingFor(deviceUserId())) {
+    const open = () => Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId: key })
+    const opened = await open() // eslint-disable-line no-await-in-loop
+    // (the open page has just saved what waited for its slate: only what got there is let go)
+    if (key === getOpenPage()?.key) await letTakenGo(key, opened) // eslint-disable-line no-await-in-loop
+    else if (opened?.slateBase) await sendKept(key, opened.slateBase.nativeConversationRevision, { opened, open }) // eslint-disable-line no-await-in-loop
+  }
+}
 
 /** A save of this page failed: it is kept and tried again, unless it was refused and nothing here waited. */
 export function unsavedFailed(key, error) {
