@@ -1,18 +1,23 @@
 // Create an account, from the sign-in page. An account starts as a guest (the server makes one and
 // signs it in), and the account form turns it into an account with an email and a password, the
-// same way "Save your work" does. The form opens over My slates; once the account is made it goes on to what the query
-// asked for, else to /new: the slate they made as a guest, or the start page (signup-return.mjs NEW_ACCOUNT_PLACE).
+// same way "Save your work" does. The form opens here, over this page: it used to open over My slates, which had to load
+// first (2026-12-19). Once the account is made it goes on to what the query asked for, else to /new: the slate they made as
+// a guest, or the start page (signup-return.mjs NEW_ACCOUNT_PLACE). Closed without one ("Not now"), My slates, as a guest.
+// The server paints the form before any of this has loaded (server/first-load/auth-shell.mjs): it stays on the screen
+// while the guest is made, and Register takes over what was typed in it.
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
-import { Navigate, useSearchParams } from '../router'
-import { useSetAtom } from 'jotai'
+import { Navigate, useNavigate, useSearchParams } from '../router'
+import { useAtom } from 'jotai'
 import { Box, Button, CircularProgress, Typography } from '@mui/material'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import GuestStartGate from '../components/GuestStartGate'
 import { registrationDetails } from '../jotai/atoms'
 import { NEW_ACCOUNT_PLACE, signupNote, signupReturn } from './signup-return.mjs'
 import { markStartSave } from '../../api/common/first-slate-route.mjs'
+import { setAsideAuthShell } from '../../api/common/auth-hand-off.mjs'
+import { socialStartPending } from '../../api/common/social-signin.mjs'
 
 // Where the account goes once made: signup-return.mjs.
 
@@ -21,8 +26,13 @@ export default function SignUp() {
   return <GuestStartGate><StartSignUp /></GuestStartGate>
 }
 
+// How long the form waits for a provider's sign-in to end (one the person came Back from never does).
+const RETURN_WAIT_MS = 4000
+const socialReturning = () => { try { return socialStartPending(window.sessionStorage) } catch { return false } }
+
 function StartSignUp() {
-  const setRegistration = useSetAtom(registrationDetails)
+  const [registration, setRegistration] = useAtom(registrationDetails)
+  const navigate = useNavigate()
   const [query] = useSearchParams()
   const [back] = useState(() => signupReturn(query))
   // Save your work from the start page (?to=start): /new then takes them back to their tiles, their last slate or the
@@ -34,13 +44,21 @@ function StartSignUp() {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const hasAccount = Boolean(user && user.isAnonymous === false)
+  // Back from Google, GitHub or Microsoft in this tab, the sign-in still ending: the form would only flash by.
+  const [returning, setReturning] = useState(socialReturning)
+  useEffect(() => {
+    if (!returning) return undefined
+    const started = Date.now()
+    const timer = setInterval(() => { if (!socialReturning() || Date.now() - started > RETURN_WAIT_MS) setReturning(false) }, 100)
+    return () => clearInterval(timer)
+  }, [returning])
 
   // Signing the new guest in changes loggingIn, so the start is guarded by `started`, and only
   // leaving the page (not a re-run of the effect) stops it from opening the form.
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => {
-    if (loggingIn || hasAccount || started.current) return
+    if (loggingIn || hasAccount || returning || started.current) return
     started.current = true
     ;(async () => {
       if (!Meteor.userId()) await createAnonymousUser()
@@ -54,12 +72,24 @@ function StartSignUp() {
         ...(!back && { returnAfterSave: true, loginReturn: NEW_ACCOUNT_PLACE, savedNote: 'Your account is ready.' }) })
       setReady(true)
     })().catch(() => { if (mounted.current) { started.current = false; setFailed(true) } })
-  }, [loggingIn, hasAccount, attempt, setRegistration, back])
+  }, [loggingIn, hasAccount, returning, attempt, setRegistration, back])
 
-  // A member already: straight on. A new account's form opens over My slates (the consent page and the device page
-  // are pages of their own, without the form); once saved, Register goes on to `back`.
-  if (hasAccount) return <Navigate replace to={back || '/'} />
-  if (ready) return <Navigate replace to="/" />
+  useEffect(() => { if (failed) setAsideAuthShell() }, [failed])
+
+  // Saved, the form closes and goes on by itself (Register, SocialSignInReturn). Closed and still here a moment later: My
+  // slates as a guest, or the account's own place.
+  const shown = useRef(false)
+  const open = registration?.registrationOpen === true
+  useEffect(() => {
+    if (!ready) return undefined
+    if (open) { shown.current = true; return undefined }
+    if (!shown.current) return undefined
+    const timer = setTimeout(() => { if (/^\/signup\/?$/.test(window.location.pathname)) navigate(hasAccount ? back || NEW_ACCOUNT_PLACE : '/', { replace: true }) }, 0)
+    return () => clearTimeout(timer)
+  }, [ready, open, hasAccount, back, navigate])
+
+  // A member already: straight on. One made here goes on from the form, open over this page (above).
+  if (hasAccount && !ready) return <Navigate replace to={back || '/'} />
   return (
     <Box sx={{ minHeight: 'calc(100svh - 160px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
       {failed ? (

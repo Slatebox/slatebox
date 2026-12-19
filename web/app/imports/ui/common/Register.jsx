@@ -50,8 +50,12 @@ import {
 import { registrationCopy } from './accountCopy.mjs'
 import { loginQueryFor, rememberLoginReturn } from '../../api/common/login-return.mjs'
 import { PASSKEY_WORDS, browserErrorText } from '../passkeys/passkey-copy.mjs'
-import { passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
+import { browserHasPasskeys, passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
 import SocialSignIn from '../social/SocialSignIn'
+import AuthTakeOver from './AuthTakeOver'
+import { authShell } from '../../api/common/auth-hand-off.mjs'
+import { readSignInHint } from '../../api/common/sign-in-hint.mjs'
+import { focusOnLoad } from '../passkeys/passkey-request.mjs'
 import usePhoneView from './usePhoneView'
 
 let emailCheckTimer = null
@@ -113,7 +117,8 @@ export default function Register({ user = null }) {
   const [emailSent, setEmailSent] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   // A guest may save (or sign up) with a passkey instead of a password, where browser and server can.
-  const [passkeyOffered, setPasskeyOffered] = React.useState(false)
+  // (from the page itself on /signup, then the server's answer, as on the sign-in page)
+  const [passkeyOffered, setPasskeyOffered] = React.useState(() => readSignInHint(globalThis.document).passkeys && browserHasPasskeys())
   const [usePasskey, setUsePasskey] = React.useState(false)
   React.useEffect(() => {
     if (!getRegistrationDetails.registrationOpen || !isAnon) return
@@ -121,6 +126,9 @@ export default function Register({ user = null }) {
     passkeysAvailable().then(available => { if (active) setPasskeyOffered(available) })
     return () => { active = false }
   }, [getRegistrationDetails.registrationOpen, isAnon])
+
+  // /signup: the server painted this form before the app was here, so it opens in its place, without its slide.
+  const [inPlace] = React.useState(() => Boolean(authShell()))
 
   const handleClose = React.useCallback(() => {
     cancelEmailCheck()
@@ -532,6 +540,7 @@ export default function Register({ user = null }) {
       open={getRegistrationDetails.registrationOpen}
       onClose={handleClose}
       slots={{ transition: SlideTransition }}
+      {...(inPlace && { transitionDuration: { enter: 0, exit: theme.transitions.duration.leavingScreen } })}
       slotProps={{
         paper: {
           sx: {
@@ -552,6 +561,7 @@ export default function Register({ user = null }) {
             sx={{ color: 'white' }}
             onClick={handleClose}
             aria-label="Close"
+            data-auth="close"
           >
             <CloseIcon />
           </IconButton>
@@ -649,7 +659,8 @@ export default function Register({ user = null }) {
                       ? 'Enter a valid email address.'
                       : copy.emailHelper
                   }
-                  autoFocus
+                  // signing up by touch: the tap opens the keyboard, as on the sign-in page
+                  autoFocus={getRegistrationDetails.intent !== 'signup' || focusOnLoad()}
                 />
                 {isAnon && !passkeyChosen && (
                   <TextField
@@ -711,6 +722,7 @@ export default function Register({ user = null }) {
                     size="large"
                     color="inherit"
                     onClick={handleClose}
+                    data-auth="dismiss"
                   >
                     {copy.dismiss}
                   </Button>
@@ -731,6 +743,8 @@ export default function Register({ user = null }) {
                 </Stack>
               )}
             </Box>
+            {/* The server painted this same form first (server/first-load/auth-shell.mjs): what was typed and pressed there comes here */}
+            {isAnon && <AuthTakeOver page="signup" within="[role=dialog]" />}
           </Box>
         )}
       </Container>

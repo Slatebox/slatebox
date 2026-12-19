@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { SIGN_IN_HINT_ID, readSignInHint, signInHintHtml } from '../web/app/imports/api/common/sign-in-hint.mjs'
-import { HEADING_FONT, WAYS_WAIT_MS, signInHead } from '../web/app/server/first-load/sign-in-head.mjs'
+import { HEADING_FONT, WAYS_WAIT_MS, signInHead, signInWays } from '../web/app/server/first-load/sign-in-head.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
@@ -26,7 +26,7 @@ test('only known names are written or read: nothing a setting holds reaches the 
 })
 
 test('a way that cannot be read is left out; the sign-in page never fails with it', async () => {
-  const html = await signInHead({ passkeys: () => true, social: async () => { throw new Error('database down') }, school: async () => ['classlink'] })
+  const html = signInHead(await signInWays({ passkeys: () => true, social: async () => { throw new Error('database down') }, school: async () => ['classlink'] }))
   assert.deepEqual(readSignInHint(page(html)), { passkeys: true, social: [], school: ['classlink'] })
   assert.match(html, /^<link rel="preload" href="\/brand\/ArchivoNarrow-Bold\.ttf" as="font" type="font\/ttf" crossorigin>/)
 })
@@ -34,7 +34,7 @@ test('a way that cannot be read is left out; the sign-in page never fails with i
 test('a slow database does not hold the sign-in page: what has answered by then is told, the page asks for the rest', async () => {
   const started = Date.now()
   let late
-  const html = await signInHead({ passkeys: () => true, social: () => new Promise((resolve) => { late = resolve }), school: async () => ['clever'] }, { waitMs: 40 })
+  const html = signInHead(await signInWays({ passkeys: () => true, social: () => new Promise((resolve) => { late = resolve }), school: async () => ['clever'] }, { waitMs: 40 }))
   assert.ok(Date.now() - started < 1000)
   assert.deepEqual(readSignInHint(page(html)), { passkeys: true, social: [], school: ['clever'] })
   late(['google'])
@@ -51,7 +51,7 @@ test('the font asked for early is the one the heading uses, and the face that wa
 
 test('/login and /signup send it, and the buttons start from it; the live answer decides', () => {
   const startup = read('server/startup.js')
-  assert.match(startup, /pathname === '\/login' \|\| pathname === '\/signup'[\s\S]{0,300}sink\.appendToHead\(await signInHead\(waysToSignIn\)\)/)
+  assert.match(startup, /pathname === '\/login' \|\| pathname === '\/signup'[\s\S]{0,300}const ways = await signInWays\(waysToSignIn\)\n\s*sink\.appendToHead\(signInHead\(ways\)\)/)
   assert.match(startup, /fields: \{ service: 1, clientId: 1 \}/, 'never a secret')
   // under "SSO only" the page shows none of them (Login.jsx), so it names none (passkeys.available says no by itself)
   assert.match(startup, /const ssoOnly = \(\) => Boolean\(ssoSettings\(Meteor\.settings\)\?\.only\)/)

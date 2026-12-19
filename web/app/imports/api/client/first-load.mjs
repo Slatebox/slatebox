@@ -5,10 +5,13 @@
 // an item's page and /courses wait for their own page the same way (page-drawn.mjs).
 import { firstPage } from '../common/draw-hand-off.mjs'
 import { SLATE_CHUNKS } from '../common/slate-chunks.mjs'
+import { authShell } from '../common/auth-hand-off.mjs'
 import { hasCourseShell, hasServerPage, pageDrawn } from './page-drawn.mjs'
 
 /** How long the enterprise chunk waits after a course's first stop is drawn, unless the learner acts first (ms). */
 export const COURSE_QUIET_MS = 20000
+/** And on /login and /signup once the app's form is the one on the screen (ms). */
+export const AUTH_QUIET_MS = 3000
 import { homeStart } from '../common/home-start.mjs'
 
 // Pages that open a slate: /new (and /start, /canvas/new, which lead there) and /canvas/<id>.
@@ -28,6 +31,12 @@ export const HOME_CHUNKS = Object.freeze([
   '../imports/ui/components/AccountMenu',
   '../imports/ui/components/billing/pay/PaySheetHost',
 ])
+// Sign in, and Create an account with the form it opens: fetched as the app starts, so the form the server painted
+// (server/first-load/auth-shell.mjs) is taken over as soon as it can be.
+export const AUTH_CHUNKS = Object.freeze({
+  '/login': Object.freeze(['../imports/ui/pages/Login']),
+  '/signup': Object.freeze(['../imports/ui/pages/SignUp', '../imports/ui/common/Register']),
+})
 /** Whether this page is My Slates for someone with a session (Meteor keeps its login token in localStorage). */
 export function opensHome(pathname = '', storage = null) {
   if (pathname !== '/' && pathname !== '') return false
@@ -54,13 +63,15 @@ export function prefetchSlateChunks(mod, chunks = SLATE_CHUNKS) {
 /**
  * Runs `run` once: at once on a page that opens no slate and came with no page of the server's; on one that opens a
  * slate, when the browser is next idle after the slate has drawn its notes or the start page's job picker shows; on
+ * /login and /signup, a moment after the app's form has taken over from the server's, or once the person has moved on (a
+ * press in that form is not for the chunk); on
  * the library, an item's page or /courses (served with their words in the HTML, page-drawn.mjs), when the browser is
  * next idle after the app has drawn that page itself; or after `wait` ms without either, or at the person's first key
  * or pointer press, whichever comes first.
  * @param {Window} win
  * @param {() => void} run
  */
-export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeout = 3000, notes = 50, settle = 6000, courseQuiet = COURSE_QUIET_MS } = {}) {
+export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeout = 3000, notes = 50, settle = 6000, courseQuiet = COURSE_QUIET_MS, authQuiet = AUTH_QUIET_MS } = {}) {
   let done = false
   let timer = null
   const presses = ['keydown', 'pointerdown']
@@ -80,8 +91,12 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
   // a first visit on / goes straight to /new (homeStart): a slate page too, so the chunk waits for its job picker
   // and so is a diagram link's: the app is started there by Edit or Share, which open its slate
   const slate = opensSlate(win.location?.pathname) || Boolean(homeStart(win.document, win.location?.pathname)) || Boolean(firstPage(win))
+  // the sign-in and sign-up forms need nothing of it either: it waits until the app has taken the form over and a moment
+  // more (the person is typing), or until they have moved on
+  const auth = !slate && Boolean(authShell(win.document))
+  const formAt = win.location?.pathname
   const serverPage = !slate && hasServerPage(win.document) && !pageDrawn(win.document)
-  if (!slate && !serverPage) { go(); return }
+  if (!slate && !serverPage && !auth) { go(); return }
   const idle = () => (typeof win.requestIdleCallback === 'function' ? win.requestIdleCallback(go, { timeout: idleTimeout }) : win.setTimeout(go, 200))
   // Drawn: the slate's SVG holds its notes (an empty <svg> comes first, before the board's chunks have arrived), or
   // the SVG has stood for `settle` ms (a slate with few notes).
@@ -101,13 +116,21 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
   // the stop is drawn the chunk waits on for the learner's first key or press, or `courseQuiet` ms, so its evaluation
   // never lands among the course's own first tasks.
   const course = serverPage && hasCourseShell(win.document)
+  let taken = null
   const poll = () => {
     timer = null
     if (done) return
+    if (auth) {
+      if (!authShell(win.document)) taken ??= Date.now()
+      if (win.location?.pathname !== formAt) go()
+      else if ((taken !== null && Date.now() - taken >= authQuiet) || Date.now() - started >= wait) idle()
+      else timer = win.setTimeout(poll, every)
+      return
+    }
     if (course && pageDrawn(win.document)) timer = win.setTimeout(idle, courseQuiet)
     else if ((serverPage ? pageDrawn(win.document) : drawn() || picking()) || Date.now() - started >= wait) idle()
     else timer = win.setTimeout(poll, every)
   }
-  for (const type of presses) win.addEventListener?.(type, early, true)
+  if (!auth) for (const type of presses) win.addEventListener?.(type, early, true)
   poll()
 }

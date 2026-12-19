@@ -3,13 +3,13 @@
 // canvas page is one of them: public routes never load it. On My Slates, for someone signed in: the list and the canvas.
 import { Meteor } from 'meteor/meteor'
 import { DRAW_PAGE_CHUNK } from '../imports/api/common/slate-chunks.mjs'
-import { HOME_CHUNKS, SLATE_CHUNKS, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../imports/api/client/first-load.mjs'
+import { AUTH_CHUNKS, HOME_CHUNKS, SLATE_CHUNKS, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../imports/api/client/first-load.mjs'
 import { firstPage } from '../imports/api/common/draw-hand-off.mjs'
 import { rememberFetches } from '../imports/api/client/sliced-import-meteor'
 
 // Never called: each literal import() tells the bundler this file may load that chunk, so module.prefetch below
 // walks the chunk's whole tree (a prefetch by a name the bundler does not know from this file fetched only part of
-// it, and a slate opened while that part was in flight failed to load the board's rules). One entry per SLATE_CHUNKS and HOME_CHUNKS id.
+// it, and a slate opened while that part was in flight failed to load the board's rules). One entry per SLATE_CHUNKS, HOME_CHUNKS and AUTH_CHUNKS id.
 export const CHUNK_IMPORTS = {
   '../imports/ui/pages/DrawLink': () => import('../imports/ui/pages/DrawLink'),
   '../imports/ui/pages/FirstSlate': () => import('../imports/ui/pages/FirstSlate'),
@@ -25,6 +25,9 @@ export const CHUNK_IMPORTS = {
   '../imports/api/common/board-chat.mjs': () => import('../imports/api/common/board-chat.mjs'),
   '../imports/ui/components/UndoRedoControls': () => import('../imports/ui/components/UndoRedoControls'),
   '../imports/ui/components/library/LibraryView': () => import('../imports/ui/components/library/LibraryView'),
+  '../imports/ui/pages/Login': () => import('../imports/ui/pages/Login'),
+  '../imports/ui/pages/SignUp': () => import('../imports/ui/pages/SignUp'),
+  '../imports/ui/common/Register': () => import('../imports/ui/common/Register'),
   'yjs': () => import('yjs'),
   'y-websocket': () => import('y-websocket'),
   'slateboxjs/boards': () => import('slateboxjs/boards'),
@@ -41,6 +44,9 @@ Meteor.startup(() => {
     setTimeout(() => { prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ }) }, 0)
     return
   }
+  // /login and /signup: their form, beside the first render instead of after it
+  const auth = AUTH_CHUNKS[window.location.pathname.replace(/\/+$/, '')]
+  if (auth) { rememberFetches(); prefetchSlateChunks(module, auth).catch(() => { /* each loads again when the page asks for it */ }) }
   // what the prefetch brings is remembered, so the canvas still runs in slices when the page asks for it (SBRoutes.jsx);
   // a first visit on / goes straight to /new (first-load.mjs homeStart), so it is a slate's page too
   if (opensSlate(window.location.pathname) || homeStart(document, window.location.pathname) || opensHome(window.location.pathname, () => window.localStorage)) rememberFetches()

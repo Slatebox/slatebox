@@ -52,10 +52,10 @@ import { SHOP, fragmentOf } from './draw-page-diagrams.mjs'
 // 2026-12-18 (/draw): a diagram link, the first page a stranger sees from an agent's drawing. It is measured with a real
 // diagram in its fragment (DRAW_PATH) and held to the time its drawing shows, too (DRAW_BUDGET).
 export const DRAW_PATH = `/draw${fragmentOf(SHOP, 'Shop')}`
-export const BOOT_PATHS = Object.freeze(['/', '/new', '/new?probe=1', '/courses', '/library', DRAW_PATH])
+export const BOOT_PATHS = Object.freeze(['/', '/new', '/new?probe=1', '/courses', '/library', DRAW_PATH, '/login', '/signup'])
 
-/** The server's own page in the HTML: the library's and /courses' (#sb-ssr), /new's question, a slate's shell, a diagram link's page. */
-export const SERVER_PAGES = Object.freeze(['sb-ssr', 'sb-new', 'sb-canvas', 'sb-draw'])
+/** The server's own page in the HTML: the library's and /courses' (#sb-ssr), /new's question, a slate's shell, a diagram link's page, the sign-in and sign-up forms. */
+export const SERVER_PAGES = Object.freeze(['sb-ssr', 'sb-new', 'sb-canvas', 'sb-draw', 'sb-auth'])
 /**
  * The server's paints outside its page that the app keeps on screen as its own: a Living architecture slate's viewer
  * bar (server/first-load/arch-bar-shell.mjs, 2026-12-14), which stays after the shell has gone.
@@ -162,6 +162,15 @@ export const LIBRARY_INDEX_BUDGET = Object.freeze({ ...BOOT_BUDGET, lcpMs: 600 }
  */
 export const DRAW_BUDGET = Object.freeze({ tbtMs: 200, cls: 0.005, lcpMs: 600, drawnMs: 1500 })
 
+/**
+ * /login and /signup (server/first-load/auth-shell.mjs): the heading and the form from the HTML, then the app's own form
+ * in their place. Until 2026-12-19 the app drew both, /signup over My slates; this script (4x CPU) on a local production
+ * build of the Mac then read the app's heading as the largest paint at 1060 ms (/login) and 1696 ms (/signup), TBT 130 and
+ * 214. With the form in the HTML: 60 and 48 ms, TBT 103 and 86 (Lighthouse mobile: LCP 6.9 and 9.3 s to 0.9 s).
+ * Nothing may move as the app takes over, so the layout shift is held where it was measured, not at the 0.1 of other pages.
+ */
+export const AUTH_BUDGET = Object.freeze({ tbtMs: 200, cls: 0.005, lcpMs: 600 })
+
 /** Over the time a page's diagram has to show in? → the reasons, [] when within or when the page draws none. */
 export function overDrawn(drawnMs, budget) {
   if (!Number.isFinite(budget.drawnMs)) return []
@@ -175,6 +184,7 @@ export function budgetFor(path) {
   if (/^\/canvas\//.test(at)) return CANVAS_PAGE_BUDGET
   if (/^\/library(\?|$)/.test(at)) return LIBRARY_INDEX_BUDGET
   if (/^\/draw(\?|#|$)/.test(at)) return DRAW_BUDGET
+  if (/^\/(login|signup)(\?|$)/.test(at)) return AUTH_BUDGET
   return BOOT_BUDGET
 }
 
@@ -198,7 +208,8 @@ async function measure(browser, url) {
     window.__boot = { tasks: [], shifts: [], paints: [], serverPage: false, served: false }
     // the server's words, if this page showed them (shown before any app script runs)
     document.addEventListener('DOMContentLoaded', () => {
-      const words = document.getElementById('sb-ssr') || document.getElementById('sb-new') || document.getElementById('sb-canvas') || document.getElementById('sb-draw')
+      const words = document.getElementById('sb-ssr') || document.getElementById('sb-new') || document.getElementById('sb-canvas') || document.getElementById('sb-draw') || document.getElementById('sb-auth')
+      window.__boot.form = words?.id === 'sb-auth'
       window.__boot.served = Boolean(words)
       window.__boot.serverPage = Boolean(words && !words.hidden)
     })
@@ -229,7 +240,9 @@ async function measure(browser, url) {
   await page.goto(url, { waitUntil: 'load', timeout: 60000 })
   if (showsDiagram(url)) await page.waitForFunction(() => window.__boot.drawn, null, { timeout: 30000 }).catch(() => {})
   else await page.waitForFunction(() => document.documentElement.classList.contains('sb-drawn')
-    || Boolean(document.getElementById('sb-new') && document.querySelector('#react-target h1')), null, { timeout: 15000 }).catch(() => {})
+    || Boolean(document.getElementById('sb-new') && document.querySelector('#react-target h1'))
+    // the sign-in and sign-up forms: the app's own has taken over
+    || Boolean(window.__boot.form && !document.getElementById('sb-auth')), null, { timeout: 15000 }).catch(() => {})
   await page.waitForTimeout(3000)
   const seen = await page.evaluate(() => window.__boot)
   await context.close()

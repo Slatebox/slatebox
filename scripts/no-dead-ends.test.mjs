@@ -57,13 +57,15 @@ test('#8 the sign-in page has one primary button, a real Create an account, and 
   assert.match(ui('Main.jsx'), /rememberSignedIn\(/)
 })
 
-test('#8 /signup makes a guest if needed and opens the account form as a sign-up, over My slates', () => {
+test('#8 /signup makes a guest if needed and opens the account form as a sign-up, over its own page', () => {
   const routes = ui('SBRoutes.jsx')
   assert.match(routes, /<Route path="\/signup" element=\{<SignUp \/>\} \/>/)
   const page = ui('pages/SignUp.jsx')
   assert.match(page, /createAnonymousUser\(\)/)
   assert.match(page, /intent: 'signup'/)
-  assert.match(page, /<Navigate replace to="\/" \/>/)
+  // the form opens here: My slates is loaded only for someone who closes it without an account
+  assert.doesNotMatch(page, /<Navigate replace to="\/" \/>/)
+  assert.match(page, /if \(\/\^\\\/signup\\\/\?\$\/\.test\(window\.location\.pathname\)\) navigate\(hasAccount \? back \|\| NEW_ACCOUNT_PLACE : '\/', \{ replace: true \}\)/)
   assert.match(ui('common/Register.jsx'), /registrationCopy\(\{/)
 })
 

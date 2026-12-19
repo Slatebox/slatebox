@@ -43,7 +43,8 @@ export default function SocialSignIn({ next = '/', divider = 'or', email = '', s
       {providers.map((provider) => (
         <Button key={provider.service} type="button" fullWidth variant="outlined" color="inherit" size="large" disabled={waiting}
           data-social-provider={provider.service}
-          onClick={() => startSocialSignIn(provider, { next, phone })}
+          // (a press carried over from the page the server painted may be too old for the browser to allow a window: there and back)
+          onClick={(event) => startSocialSignIn(provider, { next, phone: phone || (!event.isTrusted && !globalThis.navigator?.userActivation?.isActive) })}
           sx={{ borderRadius: 6, textTransform: 'none', fontWeight: 600, borderColor: 'divider' }}>
           {provider.label}
         </Button>
