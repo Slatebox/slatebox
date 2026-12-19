@@ -61,7 +61,8 @@ export function SsoSignIn({ next }) {
   const { enabled, label } = useSso()
   const [query] = useSearchParams()
   const refused = query.get('sso')
-  const back = next || query.get('next')
+  // (under "SSO only" the page they asked for is in ?next=: SsoGate, sso.jsx; home is no place asked for)
+  const back = next && next !== '/' ? next : query.get('next')
   return (
     <Box sx={{ mb: 2, display: 'grid', gap: 1 }}>
       {refused ? (

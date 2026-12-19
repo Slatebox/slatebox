@@ -44,14 +44,15 @@ function loginWith(response) {
  * Sign in with a passkey: the email field's autofill (autofill: true, conditional: it waits until the
  * person picks a passkey there and never opens a sheet), or the prompt (gesture: true, only from the
  * person's own click on the button; passkey-request.mjs). Resolves true once signed in, false when
- * passkeys are off here.
+ * passkeys are off here. onPicked: told once the device has answered with a passkey the person picked.
  */
-export async function signInWithPasskey({ autofill = false, gesture = false } = {}) {
+export async function signInWithPasskey({ autofill = false, gesture = false, onPicked = () => {} } = {}) {
   // Refused before anything is asked of the server or the device.
   authenticationRequest(null, { autofill, gesture })
   const optionsJSON = await Meteor.callAsync(M.loginOptions)
   if (!optionsJSON) return false
   const response = await askDevice(optionsJSON, { autofill, gesture })
+  onPicked()
   try {
     await loginWith(response)
   } catch (error) {

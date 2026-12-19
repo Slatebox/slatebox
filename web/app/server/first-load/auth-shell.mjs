@@ -25,10 +25,29 @@ import { signupNote } from '../../imports/ui/pages/signup-return.mjs'
 import { HEADING_FONT } from './sign-in-head.mjs'
 import { NEW_SHELL_FONT, NEW_SHELL_PHONE_TAP } from './new-shell.mjs'
 
-/** The page a path is served with ('login' | 'signup'), or null. Under "SSO only" there is no sign-up form. */
-export function authShellPage(pathname, { ssoOnly = false } = {}) {
+/**
+ * The page a path is served with ('login' | 'signup'), or null. Under "SSO only" there is no sign-up form, nor on a server
+ * that takes in only people it invited (self-host-setup/guard.mjs signupMode): what was typed there could go nowhere.
+ */
+export function authShellPage(pathname, { ssoOnly = false, inviteOnly = false } = {}) {
   if (pathname === '/login') return 'login'
-  return pathname === '/signup' && !ssoOnly ? 'signup' : null
+  return pathname === '/signup' && !ssoOnly && !inviteOnly ? 'signup' : null
+}
+
+/**
+ * A form sent without the page's script (a password manager that sends a form by itself, form.submit()) arrives here as a
+ * POST. Nothing in it is read: the person is sent back to the page, where the app signs them in. Meteor's own answer to a
+ * POST is an empty 405, a blank page. So a form on another site can do no more than open the page.
+ */
+export function authFormHandler() {
+  return (req, res, next) => {
+    const path = String(req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, '')
+    if (req.method !== 'POST' || (path !== '/login' && path !== '/signup')) return next()
+    res.statusCode = 303
+    res.setHeader('Location', path)
+    res.setHeader('Cache-Control', 'no-store')
+    return res.end()
+  }
 }
 
 const esc = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -45,7 +64,7 @@ const STYLE = '<style>'
   + `${P}{--ink:#213d32;--soft:#53685b;--paper:#fffef8;--edge:#d3d7c9;--main:#254b3b;--main-half:rgba(37,75,59,.5);--on:#fff;--page:#f8f7ef;--bar:#223e32;--field:rgba(0,0,0,.23);--focus:#39604c;`
   + 'position:fixed;inset:0;z-index:2;overflow:auto;background:var(--page);color:var(--ink);font:16px/1.5 sb-auth-words,Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}'
   + `${P}.sb-dark{--ink:#f5f3e9;--soft:#bdcdbd;--paper:#23362d;--edge:#475e50;--main:#f2ce8b;--main-half:rgba(242,206,139,.5);--on:#17251f;--page:#17251f;--bar:#172b22;--field:rgba(255,255,255,.23);--focus:#bed7b5;color-scheme:dark}`
-  + `${P}[hidden],${P} [hidden]{display:none}${P},${P} *{box-sizing:border-box}${P} h1,${P} p{margin:0}${P} a{color:inherit}`
+  + `${P},${P} *{box-sizing:border-box}${P} h1,${P} p{margin:0}${P} a{color:inherit}`
   // buttons, as the theme draws them
   + `${P} .b{display:flex;align-items:center;justify-content:center;gap:8px;position:relative;width:100%;margin:0;padding:5px 15px;border:1px solid transparent;border-radius:24px;background:transparent;color:var(--main);font:inherit;font-size:14px;font-weight:650;line-height:24.5px;text-align:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}`
   + `${P} .b.l{padding:7px 21px;font-size:15px;line-height:26.25px}${P} .b.o{border-color:var(--main-half)}${P} .b.f{background:var(--main);color:var(--on)}`
@@ -62,7 +81,9 @@ const STYLE = '<style>'
   + `${P} .w input:-webkit-autofill+label{transform:translateY(-18px) scale(.75)}`
   + `${P} .h{margin:3px 14px 0;font-size:12px;line-height:1.66;color:var(--soft)}`
   + `${P} .or{display:flex;align-items:center;color:var(--soft);font-size:14px;line-height:1.5;white-space:nowrap}${P} .or::before,${P} .or::after{content:"";flex:1;border-top:1px solid var(--edge)}${P} .or span{padding:0 9.6px}`
-  + `${P} .late:not(:empty){margin-top:8px}${P} .late{font-size:14px;color:var(--soft);text-align:center}`
+  + `${P} .late:not(:empty){margin-top:8px}${P} .late{font-size:14px;color:var(--soft);text-align:center}${P} .again{margin:4px auto 0;width:auto}`
+  + `${P} .heard{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`
+  + `@media (prefers-reduced-motion:reduce){${P} .b[aria-busy]::after{animation:none}}`
   + `${NEW_SHELL_PHONE_TAP}{${P} .b{min-height:44px}}`
 const LOGIN_STYLE = `${P} header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--edge);background:var(--paper)}`
   + `${P} .brand{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-size:23px;font-weight:800;letter-spacing:-.055em}${P} .brand img{display:block}`
@@ -87,6 +108,9 @@ const SIGNUP_STYLE = `${P} header{display:flex;align-items:center;min-height:56p
   + `${NEW_SHELL_PHONE_TAP}{${P} header button{width:44px;height:44px}}`
   + `@media (min-width:600px){${P} header{min-height:64px;padding:0 24px}${P} main{padding:80px 24px 48px}${P} .end{flex-direction:row;align-items:center}${P} .end .b{width:auto}${P} .end .f{min-width:220px}}`
 
+// last, and stronger than a button's own display: a button that waits (a passkey's, Try again) is not there until it is shown
+const HIDDEN = `${P}[hidden],${P}${P} [hidden]{display:none}`
+
 const ICONS = {
   key: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10h-8.35C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H13l2 2 2-2 2 2 4-4.04zM7 15c-1.65 0-3-1.35-3-3s1.35-3 3-3 3 1.35 3 3-1.35 3-3 3"></path></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>',
@@ -98,7 +122,8 @@ const field = (name, label, attrs) => `<div class="w"><input id="${AUTH_SHELL_ID
 const PASSKEY = ' hidden data-auth-passkey=""'
 const social = (ways) => (ways?.social || []).filter((name) => Object.hasOwn(PROVIDERS, name)).map((name) => button(`social:${name}`, 'l way', PROVIDERS[name].label)).join('')
 const ways = (hint) => { const list = social(hint); return list ? `<div class="ways">${list}<div class="or" role="separator"><span>or with email</span></div></div>` : '' }
-const LATE = '<p class="late" role="status" data-auth-late></p>'
+// beside the button pressed: that it was heard (said only: the button shows it), and what became of a page that does not come
+const LATE = '<p class="heard" role="status" data-auth-heard></p><p class="late" role="status" data-auth-late></p><button type="button" class="b s again" data-auth-again hidden>Try again</button>'
 
 function loginHtml(hint, sso) {
   const words = loginWelcome(false)
@@ -106,7 +131,7 @@ function loginHtml(hint, sso) {
   const school = (hint?.school || []).filter((name) => Object.hasOwn(PROVIDER_NAMES, name)).map((name) => button(`school:${name}`, 'o', `Log in with ${PROVIDER_NAMES[name]}`)).join('')
   const form = sso.only ? '' : `${school ? `<div class="school">${school}</div>` : ''}${ways(hint)}`
     + `<form method="post" action="/login" novalidate>${field('email', 'Email address', 'type="text" autocomplete="username webauthn"')}${field('password', 'Password', 'type="password" autocomplete="current-password"')}`
-    + `${button('submit', 'l f go', 'Sign in')}${hint?.passkeys ? button('passkey', 'l o key', PASSKEY_WORDS.signIn, ICONS.key, PASSKEY) : ''}`
+    + `${button('submit', 'l f go', 'Sign in')}${LATE}${hint?.passkeys ? button('passkey', 'l o key', PASSKEY_WORDS.signIn, ICONS.key, PASSKEY) : ''}`
     + `<div class="row"><a class="b s" href="/recover" data-auth="forgot">Forgot password?</a>${button('link', 's', 'Email me a sign-in link')}</div></form>`
     + '<div class="or new" role="separator"><span>New to Slatebox?</span></div>'
     + '<div class="else"><a class="b l o" href="/signup" data-auth="create">Create an account</a><a class="b" href="/start" data-auth="start">Start a slate, no account needed</a></div>'
@@ -114,7 +139,7 @@ function loginHtml(hint, sso) {
     + '<button type="button" class="b mode" data-auth="mode">Dark mode</button></header>'
     + `<main><h1 data-back="${esc(back.heading)}">${esc(words.heading)}</h1><p class="lede" data-back="${esc(back.lede)}">${esc(words.lede)}</p>`
     + `<div class="sso">${sso.enabled ? `<button type="button" class="b f" data-auth="company">${esc(sso.label || 'Sign in with SSO')} &rarr;</button>` : ''}${button('sso', '', 'Sign in with SSO')}</div>`
-    + `${form}${LATE}<p class="terms"><span>By signing in or creating an account, you agree to the <a href="https://slatebox.com/terms/" target="_blank" rel="noopener">Terms of Service</a> and <a href="https://slatebox.com/privacy/" target="_blank" rel="noopener">Privacy Policy</a>.</span></p></main>`
+    + `${form || LATE}<p class="terms"><span>By signing in or creating an account, you agree to the <a href="https://slatebox.com/terms/" target="_blank" rel="noopener">Terms of Service</a> and <a href="https://slatebox.com/privacy/" target="_blank" rel="noopener">Privacy Policy</a>.</span></p></main>`
 }
 
 function signupHtml(hint) {
@@ -136,8 +161,14 @@ function signupHtml(hint) {
 export function authShellScript(page) {
   return '<script>(function(){'
     + `var d=document,w=window,l=location,el=d.getElementById("${AUTH_SHELL_ID}");if(!el)return;`
-    + 'var s=w.sbAuth={want:null,at:null,down:false,ime:false},coarse=false,before=false,q;'
-    + 'function gone(){if(el.parentNode)el.parentNode.removeChild(el);w.sbAuth=undefined}'
+    + 'var s=w.sbAuth={want:null,at:null,down:false,ime:false,lost:lost},coarse=false,before=false,missing=false,timers=[],q;'
+    + 'function gone(){if(el.parentNode)el.parentNode.removeChild(el);w.sbAuth=undefined;w.removeEventListener("error",failed,true)}'
+    // the app did not arrive (its script could not be fetched, or it stopped: client/main.jsx), so nothing here can be sent
+    + 'function say(words){each("[data-auth-late]",function(p){p.textContent=words})}'
+    + 'function calm(){timers.forEach(clearTimeout);timers=[];each("[aria-busy]",function(x){x.removeAttribute("aria-busy")});each("[data-auth-heard]",function(p){p.textContent=""})}'
+    + 'function lost(){if(!el.parentNode)return;missing=true;calm();say("Slatebox did not finish loading. Check your connection and try again.");each("[data-auth-again]",function(x){x.hidden=false})}'
+    + 'function failed(e){var t=e.target;if(t&&t.tagName==="SCRIPT"&&/[?&]meteor_js_resource=true/.test(t.src)){if(d.readyState==="loading")d.addEventListener("DOMContentLoaded",lost);else lost()}}'
+    + 'w.addEventListener("error",failed,true);'
     // another address this HTML is kept for offline (public/sw.js), or one whose page starts with something else
     + `if(l.pathname.replace(/\\/+$/,"")!=="/${page}")return gone();`
     + `try{q=new URLSearchParams(l.search)${page === 'login' ? ';if(q.get("pay")||q.get("sso"))return gone()' : ''}}catch(e){return gone()}`
@@ -151,10 +182,14 @@ export function authShellScript(page) {
     + 'function named(t){t=t&&t.closest?t.closest("[data-auth]"):null;return t&&el.contains(t)?t:null}'
     + 'function mode(){each("[data-auth=mode]",function(b){b.textContent=el.className?"Light mode":"Dark mode"})}'
     // kept for the app: the button shows that it heard, and a page still without the app after a while says so
-    + 'function want(b,name){s.want=name;each("[aria-busy]",function(x){x.removeAttribute("aria-busy")});if(b)b.setAttribute("aria-busy","true");'
-    + 'setTimeout(function(){if(el.parentNode&&s.want)each("[data-auth-late]",function(p){p.textContent="Still loading. Check your connection."})},15000)}'
+    + 'function want(b,name){s.want=name;if(missing)return;calm();say("");if(b)b.setAttribute("aria-busy","true");'
+    + 'each("[data-auth-heard]",function(p){p.textContent="One moment. Slatebox is still loading."});'
+    + 'timers=[setTimeout(function(){if(el.parentNode)say("Still loading. Check your connection.")},15000),setTimeout(lost,90000)]}'
+    // typing on after sending it: it is not sent by itself with half a password. (A password manager's fill is no typing:
+    // the browser may tell of it only after the press that sends it.)
+    + 'el.addEventListener("input",function(e){if(!e.inputType||e.inputType==="insertReplacementText")return;if(s.want!=="submit"&&s.want!=="link")return;s.want=null;if(!missing){calm();say("")}});'
     + 'el.addEventListener("submit",function(e){e.preventDefault();want(el.querySelector("[data-auth=submit]"),"submit")},true);'
-    + 'el.addEventListener("click",function(e){var b=named(e.target);s.down=false;if(!b||b.tagName!=="BUTTON")return;var a=b.getAttribute("data-auth");if(a==="submit")return;'
+    + 'el.addEventListener("click",function(e){var b=named(e.target);s.down=false;if(e.target.hasAttribute&&e.target.hasAttribute("data-auth-again")){l.reload();return}if(!b||b.tagName!=="BUTTON")return;var a=b.getAttribute("data-auth");if(a==="submit")return;'
     + 'if(a==="mode"){var k=!el.className;el.className=k?"sb-dark":"";try{localStorage.setItem("mui-mode",k?"dark":"light")}catch(x){}mode();return}'
     + 'if(e.isTrusted!==false)want(b,a)});'
     + 'el.addEventListener("pointerdown",function(){s.down=true});["pointerup","pointercancel"].forEach(function(t){w.addEventListener(t,function(){setTimeout(function(){s.down=false},60)})});'
@@ -183,6 +218,6 @@ export const authShellHead = () => `<link rel="preload" href="${NEW_SHELL_FONT}"
  */
 export function authShellHtml(page, { ways: hint = {}, sso = {} } = {}) {
   const server = { enabled: sso?.enabled === true, only: sso?.enabled === true && sso?.only === true, label: sso?.label }
-  return `${STYLE}${page === 'login' ? LOGIN_STYLE : SIGNUP_STYLE}</style><div id="${AUTH_SHELL_ID}" data-auth-page="${page}" hidden>${authShellScript(page)}`
+  return `${STYLE}${page === 'login' ? LOGIN_STYLE : SIGNUP_STYLE}${HIDDEN}</style><div id="${AUTH_SHELL_ID}" data-auth-page="${page}" hidden>${authShellScript(page)}`
     + `${page === 'login' ? loginHtml(hint, server) : signupHtml(hint)}${PARSED}</div>`
 }

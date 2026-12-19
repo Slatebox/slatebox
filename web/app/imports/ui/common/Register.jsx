@@ -141,6 +141,8 @@ export default function Register({ user = null }) {
     }))
   }, [setRegistrationDetails])
 
+  // The form has its first values (below): what was typed on the page the server painted goes in after them, never under them.
+  const [filled, setFilled] = React.useState(false)
   // The address the verification field was last filled with (syncVerificationEmail).
   const filledEmail = React.useRef('')
   React.useEffect(() => {
@@ -149,6 +151,7 @@ export default function Register({ user = null }) {
     filledEmail.current = form.email.value
     setFormVals(form)
     setIsSubmitting(false)
+    setFilled(true)
   }, [
     accountTypeReady,
     getRegistrationDetails.registrationOpen,
@@ -744,7 +747,7 @@ export default function Register({ user = null }) {
               )}
             </Box>
             {/* The server painted this same form first (server/first-load/auth-shell.mjs): what was typed and pressed there comes here */}
-            {isAnon && <AuthTakeOver page="signup" within="[role=dialog]" />}
+            {isAnon && filled && <AuthTakeOver page="signup" within="[role=dialog]" />}
           </Box>
         )}
       </Container>

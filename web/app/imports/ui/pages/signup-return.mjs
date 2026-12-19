@@ -17,8 +17,8 @@ export function signupReturn(query) {
 // PROD 2026-12-05..13: 6 of 13 new accounts left with nothing of their own from an empty, covered-up My slates.
 export const NEW_ACCOUNT_PLACE = '/new'
 
-// The account form's line for a new account an MCP app's consent page sent here (/signup?oauth=): the form opens over
-// My slates, so it says where it goes next. '' otherwise.
+// The account form's line for a new account an MCP app's consent page sent here (/signup?oauth=): the form says
+// where it goes next. '' otherwise.
 export function signupNote(back) {
   return typeof back === 'string' && back.startsWith('/oauth/consent?') ? 'Then you go back to finish connecting the app.' : ''
 }

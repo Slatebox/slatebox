@@ -6,9 +6,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { JSDOM } from 'jsdom'
-import { AUTH_SHELL_ID, authShell, dropAuthShell, onEarlyPasskey, setAsideAuthShell, takeOverAuthShell } from '../web/app/imports/api/common/auth-hand-off.mjs'
+import { AUTH_SHELL_ID, authShell, authShellLost, dropAuthShell, onEarlyPasskey, setAsideAuthShell, takeOverAuthShell } from '../web/app/imports/api/common/auth-hand-off.mjs'
 import { AUTH_CHUNKS, afterFirstSlate } from '../web/app/imports/api/client/first-load.mjs'
-import { authShellHead, authShellHtml, authShellPage } from '../web/app/server/first-load/auth-shell.mjs'
+import { authFormHandler, authShellHead, authShellHtml, authShellPage } from '../web/app/server/first-load/auth-shell.mjs'
 import { AUTH_BUDGET, BOOT_PATHS, SERVER_PAGES, budgetFor, overBudget } from './boot-tbt-budget.mjs'
 import { SIGNED_IN_BEFORE_KEY, loginWelcome, registrationCopy } from '../web/app/imports/ui/common/accountCopy.mjs'
 import { PASSKEY_WORDS } from '../web/app/imports/ui/passkeys/passkey-copy.mjs'
@@ -106,6 +106,88 @@ test('a form sent early is kept; without the script it is a POST, so nothing typ
   assert.ok(html.indexOf('addEventListener("submit"') < html.indexOf('<form'))
 })
 
+test('sent past the script, the form brings the person back to the page: nothing in it is read, echoed or put in an address', () => {
+  const answer = (method, url) => {
+    const req = { method, url, get body() { throw new Error('the form was read') }, on() { throw new Error('the form was read') } }
+    const seen = { headers: {}, next: 0 }
+    authFormHandler()(req, { setHeader: (name, value) => { seen.headers[name] = value }, set statusCode(code) { seen.status = code }, end: (body) => { seen.body = body } }, () => { seen.next += 1 })
+    return seen
+  }
+  assert.deepEqual(answer('POST', '/login'), { headers: { Location: '/login', 'Cache-Control': 'no-store' }, next: 0, status: 303, body: undefined })
+  assert.equal(answer('POST', '/signup/?password=x//evil.example').headers.Location, '/signup')
+  for (const [method, url] of [['GET', '/login'], ['HEAD', '/signup'], ['POST', '/login/x'], ['POST', '/api/v1/login'], ['POST', '/'], ['POST', '//evil.example/login']]) assert.equal(answer(method, url).next, 1, `${method} ${url}`)
+  assert.match(read('server/startup.js'), /app\.use\(authFormHandler\(\)\)[\s\S]{0,120}WebApp\.connectHandlers\.use\(app\)/)
+})
+
+test('typing on after sending it early takes the press back: half a password is never sent by itself', async () => {
+  const typing = (page, name, inputType = 'insertText') => page.part(name).dispatchEvent(new page.win.InputEvent('input', { bubbles: true, inputType }))
+  for (const want of ['submit', 'link']) {
+    const page = open('/login')
+    if (want === 'submit') page.doc.querySelector('form').dispatchEvent(new page.win.Event('submit', { bubbles: true, cancelable: true }))
+    else page.win.sbAuth.want = want
+    // a password manager's fill, told late, is not typing
+    page.part('password').dispatchEvent(new page.win.Event('input', { bubbles: true }))
+    typing(page, 'password', 'insertReplacementText')
+    assert.equal(page.win.sbAuth.want, want)
+    typing(page, 'password')
+    assert.equal(page.win.sbAuth.want, null)
+    assert.equal(page.part('submit').hasAttribute('aria-busy'), false)
+    const { heard, take } = appForm(page)
+    take()
+    await wait(20)
+    assert.deepEqual(heard, [])
+  }
+  // a provider's button is not about what is typed
+  const page = open('/login')
+  page.win.sbAuth.want = 'social:google'
+  typing(page, 'email')
+  assert.equal(page.win.sbAuth.want, 'social:google')
+})
+
+test('when the app does not come, the form says so and offers to try again; another site\'s script is not the app', () => {
+  const fail = (page, src) => {
+    const script = page.doc.createElement('script')
+    script.type = 'text/plain'
+    script.src = src
+    page.doc.head.append(script)
+    script.dispatchEvent(new page.win.Event('error'))
+  }
+  for (const path of ['/login', '/signup']) {
+    for (const how of ['script', 'stopped']) {
+      const page = open(path)
+      page.doc.querySelector('form').dispatchEvent(new page.win.Event('submit', { bubbles: true, cancelable: true }))
+      const again = page.doc.querySelector('[data-auth-again]')
+      const late = page.doc.querySelector('[data-auth-late]')
+      assert.equal(late.getAttribute('role'), 'status')
+      assert.match(page.doc.querySelector('[data-auth-heard]').textContent, /still loading/)
+      fail(page, 'https://chat.example/sdk.js')
+      assert.equal(again.hidden, true)
+      if (how === 'script') { fail(page, '/abc.js?meteor_js_resource=true'); page.doc.dispatchEvent(new page.win.Event('DOMContentLoaded')) } else authShellLost(page.win)
+      assert.equal(again.hidden, false)
+      assert.match(late.textContent, /did not finish loading/)
+      assert.equal(page.part('submit').hasAttribute('aria-busy'), false, 'nothing is under way')
+      assert.equal(page.win.sbAuth.want, 'submit')
+    }
+  }
+  // the words are beside the button, inside the form a phone shows
+  assert.ok(open('/login').part('submit').parentNode.querySelector('[data-auth-late]'))
+  assert.match(read('client/main.jsx'), /onUncaughtError: \(error\) => \{\n\s*authShellLost\(\)/)
+  authShellLost(open('/login', { storage: { 'Meteor.loginToken': 'x' } }).win) // no form here: nothing to say
+})
+
+test('the app\'s form has its first values before it takes over, and is sent once however often it is pressed', () => {
+  const register = read('imports/ui/common/Register.jsx')
+  assert.match(register, /setFormVals\(form\)\n\s*setIsSubmitting\(false\)\n\s*setFilled\(true\)/)
+  assert.match(register, /\{isAnon && filled && <AuthTakeOver page="signup"/)
+  const login = read('imports/ui/pages/Login.jsx')
+  assert.match(login, /if \(ssoRequired \|\| sending\.current\) return/)
+  assert.match(login, /sending\.current = true[\s\S]{0,80}Meteor\.loginWithPassword\(em, pwd, \(err\) => \{\n\s*sending\.current = false/)
+  // under reduced motion nothing turns
+  assert.match(authShellHtml('login'), /@media \(prefers-reduced-motion:reduce\)\{#sb-auth \.b\[aria-busy\]::after\{animation:none\}\}/)
+  // under "SSO only", where they were going (?next=) goes with the sign-in; home is no place asked for
+  assert.match(read('imports/ui/sso/sso-sign-in.jsx'), /const back = next && next !== '\/' \? next : query\.get\('next'\)/)
+})
+
 test('"SSO only" names no other way in, whatever else the server has; there is no sign-up form under it', () => {
   const html = authShellHtml('login', { ways: WAYS, sso: { enabled: true, only: true, label: 'Sign in with Example Co' } })
   for (const hidden of [/google/i, /github/i, /microsoft/i, /clever/i, /classlink/i, /passkey"/, /<form/, /<input/, /\/signup"/, /\/start"/]) assert.doesNotMatch(html.replace(/<script>.*?<\/script>/gs, ''), hidden)
@@ -118,7 +200,10 @@ test('"SSO only" names no other way in, whatever else the server has; there is n
   const plain = authShellHtml('login')
   for (const hidden of [/data-auth="social/, /data-auth="school/, /data-auth="passkey"/, /data-auth="company"/]) assert.doesNotMatch(plain, hidden)
   // the same setting decides here and in the page's head
-  assert.match(read('server/startup.js'), /authShellPage\(pathname, \{ ssoOnly: ssoOnly\(\) \}\)/)
+  assert.match(read('server/startup.js'), /authShellPage\(pathname, \{ ssoOnly: ssoOnly\(\), inviteOnly: signupMode\(Meteor\.settings\) === 'invite' \}\)/)
+  // nor a sign-up form on a server that takes in only people it invited: what was typed there could go nowhere
+  assert.equal(authShellPage('/signup', { inviteOnly: true }), null)
+  assert.equal(authShellPage('/login', { inviteOnly: true }), 'login')
 })
 
 test('a setting\'s words are text, never markup; an unknown provider is left out', () => {
@@ -157,6 +242,11 @@ test('shown, it is the only page to a keyboard and a screen reader, and the fiel
   assert.notEqual(phone.doc.activeElement, phone.part('email'))
   assert.equal(phone.part('passkey').hidden, true)
   assert.equal(page.part('passkey').hidden, false)
+  // hidden is not shown, whatever the button's own look says (its display came later in the same stylesheet)
+  const look = (at, el) => at.win.getComputedStyle(el).display
+  assert.equal(look(phone, phone.part('passkey')), 'none')
+  assert.equal(look(page, page.part('passkey')), 'flex')
+  assert.equal(look(page, page.doc.querySelector('[data-auth-again]')), 'none')
 })
 
 test('a link\'s query goes on to Create an account, in the browser only', () => {

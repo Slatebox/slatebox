@@ -56,7 +56,14 @@ function StartSignUp() {
   // Signing the new guest in changes loggingIn, so the start is guarded by `started`, and only
   // leaving the page (not a re-run of the effect) stops it from opening the form.
   const mounted = useRef(true)
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      // Back, with the form still open: it closes with its page, or it would open again over the next one
+      setRegistration((current) => (current?.registrationOpen && current.intent === 'signup' ? { ...current, registrationOpen: false } : current))
+    }
+  }, [setRegistration])
   useEffect(() => {
     if (loggingIn || hasAccount || returning || started.current) return
     started.current = true
@@ -71,7 +78,7 @@ function StartSignUp() {
         ...(back && { returnAfterSave: true, loginReturn: back, loginQuery: query.toString(), savedNote: 'Your account is ready.' }),
         ...(!back && { returnAfterSave: true, loginReturn: NEW_ACCOUNT_PLACE, savedNote: 'Your account is ready.' }) })
       setReady(true)
-    })().catch(() => { if (mounted.current) { started.current = false; setFailed(true) } })
+    })().catch((error) => { if (mounted.current) { started.current = false; setFailed((error?.error === 403 && error.reason) || true) } })
   }, [loggingIn, hasAccount, returning, attempt, setRegistration, back])
 
   useEffect(() => { if (failed) setAsideAuthShell() }, [failed])
@@ -94,8 +101,11 @@ function StartSignUp() {
     <Box sx={{ minHeight: 'calc(100svh - 160px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2 }}>
       {failed ? (
         <>
-          <Typography role="alert" sx={{ color: 'text.primary' }}>Your account could not be started. Check your connection and try again.</Typography>
-          <Button variant="outlined" onClick={() => { setFailed(false); setAttempt((n) => n + 1) }}>Try again</Button>
+          {/* refused by the server's own rule (by invitation only): it says why, and trying again changes nothing */}
+          <Typography role="alert" sx={{ color: 'text.primary', textAlign: 'center' }}>{failed === true ? 'Your account could not be started. Check your connection and try again.' : failed}</Typography>
+          {failed === true
+            ? <Button variant="outlined" onClick={() => { setFailed(false); setAttempt((n) => n + 1) }}>Try again</Button>
+            : <Button variant="outlined" onClick={() => navigate('/login')}>Go to sign in</Button>}
         </>
       ) : (
         <>

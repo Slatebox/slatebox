@@ -5,6 +5,8 @@
 //   - what was typed, the field and the caret, and an early press (by Enter, a button, a link of the form) reach the app;
 //   - an address or a password is never in the page's address, a request's address, or a log of the console;
 //   - the app's form stands where the first one stood (1280 and 390, light and dark);
+//   - sent early and then typed on, it is not sent; the app lost on the way, it says so; a device without passkeys is told
+//     only when asked; two presses sign in once; Back closes the sign-up form;
 //   - someone with a session sees no form; a query goes on to Create an account; another address shows nothing;
 //   - it runs under a content security policy that lets a page's own inline parts run and nothing else in.
 // Disposable accounts on .invalid addresses, removed at the end; a local app or TEST only.
@@ -135,6 +137,118 @@ test('an account made and signed in from the first page, sent before the app was
   expect(await remove(again)).toBe(true)
   await other.close()
   await context.close()
+})
+
+test('the guest\'s account arrives before its guest flag: what was typed and sent is still there', async ({ page }) => {
+  await page.routeWebSocket(/websocket/, (ws) => {
+    const server = ws.connectToServer()
+    const frame = (message) => `a[${JSON.stringify(JSON.stringify(message))}]`
+    let done = false
+    ws.onMessage((data) => server.send(data))
+    server.onMessage((data) => {
+      const text = String(data)
+      const message = !done && text.startsWith('a[') && text.includes('isAnonymous') ? JSON.parse(JSON.parse(text.slice(1))[0]) : null
+      if (message?.collection !== 'users' || typeof message.fields?.isAnonymous !== 'boolean') { ws.send(data); return }
+      done = true
+      const { isAnonymous, ...fields } = message.fields
+      ws.send(frame({ ...message, fields }))
+      setTimeout(() => ws.send(frame({ msg: 'changed', collection: 'users', id: message.id, fields: { isAnonymous } })), 1000)
+    })
+  })
+  const email = address()
+  const { release } = await heldBack(page, '/signup')
+  await page.locator(`${SHELL} [name=email]`).fill(email)
+  await page.locator(`${SHELL} [name=password]`).fill(randomBytes(18).toString('hex'))
+  await page.locator(`${SHELL} [name=password]`).press('Enter')
+  release()
+  await page.waitForFunction((at) => window.Meteor?.user?.()?.isAnonymous === false && window.Meteor.user().emails?.[0]?.address === at, email, { timeout: 60000 })
+  expect(await remove(page)).toBe(true)
+})
+
+test('sent early and typed on: it is not sent by itself; then two presses send it once', async ({ page }) => {
+  let sent = 0
+  page.on('websocket', (socket) => socket.on('framesent', ({ payload }) => { if (String(payload).includes('digest')) sent += 1 }))
+  const { release } = await heldBack(page, '/login')
+  await page.locator(`${SHELL} [name=email]`).fill(address())
+  await page.locator(`${SHELL} [name=email]`).press('Enter')
+  await page.locator(`${SHELL} [name=password]`).click()
+  await page.keyboard.type('half')
+  release()
+  await tookOver(page)
+  await page.waitForTimeout(800)
+  expect(sent).toBe(0)
+  await page.keyboard.type(' and the rest')
+  await expect(page.locator('#password')).toHaveValue('half and the rest')
+  await page.locator('form button[type=submit]').dblclick()
+  await expect(page.getByText(/don’t match/)).toBeVisible()
+  expect(sent).toBe(1)
+})
+
+test('the app lost on the way: the form says so, with Try again; sent without the script, it comes back', async ({ page, browser }) => {
+  for (const part of [/meteor_js_resource=true/, /dynamic-import\/fetch/]) {
+    // (a browser that kept nothing of the app: its offline worker would answer for the part that is lost)
+    const fresh = await browser.newContext({ serviceWorkers: 'block' })
+    const lost = await fresh.newPage()
+    await lost.route(part, (route) => route.abort())
+    await lost.goto(`${ORIGIN}/login?to=profile`)
+    await expect(lost.locator(SHELL).getByText(/did not finish loading/)).toBeVisible({ timeout: 30000 })
+    await lost.unroute(part)
+    await lost.getByRole('button', { name: 'Try again' }).click()
+    await tookOver(lost)
+    await expect(lost.locator('#email')).toBeVisible()
+    expect(new URL(lost.url()).search).toBe('?to=profile')
+    await fresh.close()
+  }
+  await heldBack(page, '/login')
+  await page.locator(`${SHELL} [name=password]`).fill('never read')
+  const answer = page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/login')
+  await page.evaluate(() => document.querySelector('#sb-auth form').submit())
+  expect((await answer).status()).toBe(303)
+  await expect(page.locator(SHELL).getByLabel('Password')).toHaveValue('')
+  expect(page.url()).toBe(`${ORIGIN}/login`)
+})
+
+test('a device that cannot use passkeys is told when its person asks, not as the page opens', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.PublicKeyCredential ||= function PublicKeyCredential() {}
+    window.PublicKeyCredential.isConditionalMediationAvailable = async () => true
+    const refuse = async (options) => { (window.__asked ||= []).push(options.mediation || 'prompt'); throw new DOMException('no', 'NotSupportedError') }
+    Object.defineProperty(navigator, 'credentials', { configurable: true, value: { get: refuse, create: refuse } })
+  })
+  await page.goto(`${ORIGIN}/login`)
+  await tookOver(page)
+  const button = page.locator('#passkeySignIn')
+  test.skip(!await button.count(), 'this server has no passkeys (a plain IP address): open it by a name')
+  await page.waitForFunction(() => window.__asked?.length === 1)
+  await page.waitForTimeout(500)
+  await expect(page.getByText(/cannot make a passkey/)).toHaveCount(0)
+  await button.click()
+  await expect(page.getByText(/cannot make a passkey/)).toBeVisible()
+  expect(await page.evaluate(() => window.__asked)).toEqual(['conditional', 'prompt'])
+})
+
+test('a browser without passkeys is shown no passkey button on the first page, nor Try again while nothing is wrong', async ({ page }) => {
+  await page.addInitScript(() => { delete window.PublicKeyCredential })
+  for (const path of ['/login', '/signup']) {
+    await heldBack(page, path)
+    await expect(page.locator(SHELL).getByLabel('Password')).toBeVisible()
+    for (const name of [/passkey/i, 'Try again']) await expect(page.locator(SHELL).getByRole('button', { name })).toHaveCount(0)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  }
+})
+
+test('Back from the sign-up form closes it: it does not open again over the next page', async ({ page }) => {
+  await page.goto(`${ORIGIN}/login`)
+  await tookOver(page)
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('[data-auth-root]')).toBeVisible()
+  await page.getByRole('link', { name: 'Start a slate, no account needed' }).click()
+  await page.waitForURL(/\/new$/)
+  await page.waitForTimeout(1500)
+  await expect(page.getByRole('dialog', { name: 'Create your account' })).toHaveCount(0)
+  await remove(page)
 })
 
 test('other presses made early are the app\'s: the sign-in link, single sign-on by address, Not now', async ({ browser }) => {

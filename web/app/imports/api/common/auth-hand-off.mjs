@@ -6,8 +6,8 @@
 // person was and what they pressed go to the app's form, and the first page goes, in one frame.
 //
 // The first page's script keeps window.sbAuth: { want, at, down, ime }. want: what was pressed ('submit', 'social:google',
-// ...), at: the field or button that has focus, down: a press is under way, ime: letters are being composed. Nothing typed
-// is kept there; the fields themselves hold it. MIT, no Meteor, no React (scripts/auth-shell.test.mjs).
+// ...), at: the field or button that has focus, down: a press is under way, ime: letters are being composed, and lost():
+// says that the app did not come, with Try again. Nothing typed is kept there; the fields themselves hold it. MIT, no Meteor, no React (scripts/auth-shell.test.mjs).
 
 export const AUTH_SHELL_ID = 'sb-auth'
 /** How long the app's form waits under the first page for this server's ways to sign in, when nobody has pressed anything. */
@@ -50,6 +50,9 @@ export function dropAuthShell(doc = globalThis.document) {
   letAppBeUsed(doc)
   authShell(doc)?.remove()
 }
+
+/** The app stopped before it could take over: the first page says so, with Try again (its form has nowhere to go). */
+export const authShellLost = (win = globalThis.window) => { if (authShell(win?.document)) win.sbAuth?.lost?.() }
 
 /** Hides the first page, keeping what was typed for the app's form: the app has something to say first (it could not load). */
 export function setAsideAuthShell(doc = globalThis.document) {

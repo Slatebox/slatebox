@@ -20,7 +20,8 @@ import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHea
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { DRAW_TITLE, drawShellHead, drawShellHtml, servesDrawShell } from './first-load/draw-shell.mjs'
 import { signInHead, signInWays } from './first-load/sign-in-head.mjs'
-import { authShellHead, authShellHtml, authShellPage } from './first-load/auth-shell.mjs'
+import { authFormHandler, authShellHead, authShellHtml, authShellPage } from './first-load/auth-shell.mjs'
+import { signupMode } from './self-host-setup/guard.mjs'
 import { ssoSettings } from './sso/policy.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle, shellHeaderOf } from './first-load/canvas-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
@@ -307,7 +308,7 @@ onPageLoad(async (sink) => {
     const ways = await signInWays(waysToSignIn)
     sink.appendToHead(signInHead(ways))
     // The form itself, first in the body: read and typed in while the app downloads (first-load/auth-shell.mjs)
-    const page = authShellPage(pathname, { ssoOnly: ssoOnly() })
+    const page = authShellPage(pathname, { ssoOnly: ssoOnly(), inviteOnly: signupMode(Meteor.settings) === 'invite' })
     if (page && sink.request) {
       sink.appendToHead(authShellHead())
       pageLeads.set(sink.request, authShellHtml(page, { ways, sso: { ...Meteor.settings.public?.sso, only: ssoOnly() } }))
@@ -611,6 +612,8 @@ Meteor.startup(async () => {
   app.use(homeRedirectHandler())
   // bare /canvas (no slate named): a 302 to /new, never a blank page (new-shell.mjs bareCanvasRedirect)
   app.use(bareCanvasRedirectHandler())
+  // a sign-in or sign-up form sent without the page's script: back to the page, its contents unread (auth-shell.mjs)
+  app.use(authFormHandler())
 
   // Use WebApp to handle the requests through Express
   WebApp.connectHandlers.use(app)
