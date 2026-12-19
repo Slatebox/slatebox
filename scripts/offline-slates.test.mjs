@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ACCESS, RECENT_LIMIT, accessOf, changedSince, keepsOffline, memoryBackend, offlineSlates,
+  ACCESS, RECENT_LIMIT, accessOf, baseBefore, changedSince, keepsOffline, memoryBackend, offlineSlates, refusalOf, retryWait, stillMine, waitingAsText, withWaiting,
 } from '../web/app/imports/api/common/offline-slates.mjs'
-import { applySavePatch, saveBaseOf, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
+import { applySavePatch, saveBaseOf, savePatch, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 10, yPos: 10, ...extra } })
 const slate = (nodes, options = {}) => ({ options: { id: 'slate1', name: 'Plan', ...options }, nodes })
@@ -236,4 +236,166 @@ test('where offline use is off no copy is made; what was kept goes; changes that
     await b.slates.keepOnlyFor('u1')
     assert.deepEqual([await b.backend.all('slates'), await b.backend.all('pending')], [[], []])
   }
+})
+
+// ---- Changes that wait are never dropped without a word ----
+
+const failing = (error, reason, details) => Object.assign(new Error(`${reason} [${error}]`), { error, reason, details })
+const twoNotes = () => slate([note('a', 'one'), note('b', 'two')])
+async function waitingEdit({ now, slates } = store()) {
+  const server = twoNotes()
+  await slates.remember({ key: 'k1', userId: 'u1', slate: server, access: 'edit' })
+  now.tick()
+  await slates.keepPending({ key: 'k1', userId: 'u1', slate: slate([note('a', 'one, offline'), note('b', 'two')]), saveBase: saveBaseOf(server), page: 'p1' })
+  now.tick()
+  return { now, slates, server }
+}
+
+test('a fault, a limit, a timeout or an ended session is no refusal: the changes wait, and the next try sends the same save', async () => {
+  const faults = [
+    failing(500, 'Internal server error'), failing('too-many-requests', 'Too many requests', { timeToReset: 4000 }), failing('invocation-failed', 'lost'),
+    failing(401, 'Sign in again'), new Error('no answer in time'), new TypeError('Failed to fetch'),
+  ]
+  for (const fault of faults) {
+    const { slates } = await waitingEdit()
+    const ids = []
+    await assert.rejects(slates.flush('k1', 'u1', async (args) => { ids.push(args.saveId); throw fault }), fault)
+    assert.equal((await slates.pending('k1', 'u1')).slate.nodes[0].options.text, 'one, offline', fault.message)
+    const sent = []
+    assert.deepEqual(await slates.flush('k1', 'u1', async args => sent.push(args)), { sent: true })
+    assert.ok(ids[0])
+    assert.equal(sent[0].saveId, ids[0], 'one name for one save, so the server takes it once')
+    assert.equal(await slates.pending('k1', 'u1'), null)
+  }
+})
+
+test('only a clear no is a refusal', () => {
+  for (const no of [403, '403', 404, 'save-denied', 'not-found']) assert.equal(refusalOf(failing(no, 'No')), 'No', String(no))
+  for (const other of [500, 401, 409, 'too-many-requests', 'invocation-failed', undefined]) assert.equal(refusalOf(failing(other, 'Later')), null, String(other))
+  assert.equal(refusalOf(null), null)
+})
+
+test('each try waits longer, up to a minute, and never less than the server asked', () => {
+  const middle = () => 0.5
+  assert.deepEqual([0, 1, 2, 5, 6, 40].map(tries => retryWait(tries, null, middle)), [2000, 4000, 8000, 60000, 60000, 60000])
+  assert.equal(retryWait(0, failing('too-many-requests', '', { timeToReset: 45000 }), middle), 45000)
+  assert.ok(retryWait(0, null, () => 0) < retryWait(0, null, () => 1), 'spread, so that browsers do not come back together')
+})
+
+test('a refused change stays on the device, out of the way, and is sent again when its person may edit once more', async () => {
+  const { slates, now, server } = await waitingEdit()
+  const told = []
+  assert.deepEqual(await slates.flush('k1', 'u1', async () => { throw failing('save-denied', 'Access denied') }, {}, { onRefused: entry => told.push(entry.slate.nodes[0].options.text) }),
+    { sent: false, refused: 'Access denied' })
+  assert.deepEqual(told, ['one, offline'])
+  assert.equal((await slates.open('k1', 'u1')).unsent, false, 'the slate opens as the server holds it')
+  const [kept] = await slates.waits('k1', 'u1')
+  assert.equal(kept.refused.reason, 'Access denied')
+  assert.equal(kept.slate.nodes[0].options.text, 'one, offline')
+  // later saves of the page do not clear it
+  now.tick()
+  await slates.saved({ key: 'k1', userId: 'u1', slate: server, page: 'p1' })
+  assert.equal((await slates.waits('k1', 'u1')).length, 1)
+  const sent = []
+  await slates.flush('k1', 'u1', async args => sent.push(args.slate.nodes[0].options.text))
+  assert.deepEqual(sent, ['one, offline'])
+})
+
+test('two tabs each keep their own changes; both open, and both are saved', async () => {
+  const { slates, now, server } = await waitingEdit()
+  await slates.keepPending({ key: 'k1', userId: 'u1', slate: slate([note('a', 'one'), note('b', 'two, tab two')]), saveBase: saveBaseOf(server), page: 'p2' })
+  now.tick()
+  const opened = await slates.open('k1', 'u1')
+  assert.deepEqual(opened.slateBase.nodes.map(one => one.options.text), ['one, offline', 'two, tab two'])
+  assert.equal(opened.takes.length, 2)
+  // a save of one tab lets only its own go
+  await slates.saved({ key: 'k1', userId: 'u1', slate: server, page: 'p1' })
+  assert.deepEqual((await slates.waits('k1', 'u1')).map(entry => entry.page), ['p2'])
+  // a page that opened with them holds them: its copy takes their place
+  await slates.keepPending({ key: 'k1', userId: 'u1', slate: opened.slateBase, saveBase: opened.saveBase, page: 'p3', takes: opened.takes })
+  const left = await slates.waits('k1', 'u1')
+  assert.deepEqual(left.map(entry => entry.page), ['p3'])
+  assert.deepEqual(left[0].slate.nodes.map(one => one.options.text), ['one, offline', 'two, tab two'])
+})
+
+test('a save made before the last changes does not clear them, whenever its answer comes', async () => {
+  const now = clock()
+  const { slates } = store(now)
+  const { server } = await waitingEdit({ slates, now })
+  await slates.saved({ key: 'k1', userId: 'u1', slate: server, at: 1000, page: 'p1' })
+  assert.ok(await slates.pending('k1', 'u1'))
+})
+
+test('a session that ended: the copies go, a slate with changes waiting stays for its own person alone', async () => {
+  const { slates } = await waitingEdit()
+  await slates.remember({ key: 'k2', userId: 'u1', slate: twoNotes(), access: 'edit' })
+  await slates.keepOnlyFor(null)
+  assert.deepEqual((await slates.recent('u1')).map(entry => [entry.key, entry.unsent]), [['k1', true]])
+  assert.equal(await slates.open('k1', 'u2'), null)
+  assert.equal((await slates.open('k1', 'u1')).slateBase.nodes[0].options.text, 'one, offline')
+  const sent = []
+  await slates.flush('k1', 'u1', async args => sent.push(args.patch.changed.map(one => one.id)))
+  assert.deepEqual(sent, [['a']])
+})
+
+test('a browser with no room left: copies that can be loaded again make way; with none to give, the page is told', async () => {
+  const backend = memoryBackend()
+  let room = 0
+  const { changePending } = backend
+  backend.changePending = async (key, change) => changePending(key, (all) => {
+    const then = change(all)
+    if (then?.put && backend.full && (room -= 1) < 0) throw new Error('QuotaExceededError')
+    return then
+  })
+  const slates = offlineSlates({ backend, now: clock() })
+  const server = twoNotes()
+  for (const key of ['k1', 'k2']) await slates.remember({ key, userId: 'u1', slate: server, access: 'edit' })
+  const keep = () => slates.keepPending({ key: 'k1', userId: 'u1', slate: slate([note('a', 'x')]), saveBase: saveBaseOf(server), page: 'p1', access: 'edit' })
+  backend.full = true
+  await assert.rejects(keep(), /Quota/)
+  const { dropCopies } = backend
+  backend.dropCopies = async (test) => { room = 1; return dropCopies(test) }
+  assert.equal(await keep(), true)
+  assert.equal(await slates.open('k2', 'u1'), null)
+  assert.ok(await slates.pending('k1', 'u1'))
+})
+
+test('a guest who signs in keeps what waited on this device', async () => {
+  const { slates } = await waitingEdit()
+  await slates.handOver('u1', 'm1')
+  assert.equal(await slates.pending('k1', 'u1'), null)
+  assert.equal((await slates.pending('k1', 'm1')).slate.nodes[0].options.text, 'one, offline')
+})
+
+test('changes not saved yet are drawn on the slate as it is now, and the next save sends exactly them', async () => {
+  const base = twoNotes()
+  const entry = { slate: slate([note('a', 'one, offline'), note('c', 'new')]), saveBase: saveBaseOf(base) }
+  const server = slate([note('a', 'one', { xPos: 99 }), note('b', 'two'), note('d', 'a teammate\'s')], { name: 'Renamed' })
+  const drawn = withWaiting(server, entry)
+  assert.deepEqual(drawn.nodes.map(one => [one.options.id, one.options.text, one.options.xPos]).sort(), [['a', 'one, offline', 99], ['c', 'new', 10], ['d', 'a teammate\'s', 10]])
+  assert.equal(drawn.options.name, 'Renamed')
+  const patch = savePatch(baseBefore(saveBaseOf(drawn), server, [entry]), drawn)
+  assert.deepEqual(patch.changed.map(one => [one.id, one.paths]), [['a', ['options.text']]])
+  assert.deepEqual(patch.added.map(one => one.options.id), ['c'])
+  assert.deepEqual(patch.removed, ['b'])
+  assert.deepEqual(patch.options, {})
+})
+
+test('the live room puts back what was there before: the person\'s change is drawn again, someone else\'s later one stays', () => {
+  const base = slate([note('a', 'one'), note('b', 'two'), note('c', 'three')])
+  const entry = { slate: slate([note('a', 'one, offline'), note('c', 'three, offline')]), saveBase: saveBaseOf(base) }
+  const back = stillMine(slate([note('a', 'one'), note('b', 'two'), note('c', 'three by a teammate')]), [entry])
+  assert.deepEqual(back.nodes.map(one => [one.options.id, one.options.text]), [['a', 'one, offline'], ['c', 'three by a teammate']])
+  assert.equal(stillMine(entry.slate, [entry]), null, 'nothing was put back')
+  const edited = stillMine(slate([note('a', 'one, offline'), note('b', 'two, reworded'), note('c', 'three, offline')]), [entry])
+  assert.equal(edited, null, 'a deleted note someone changed since stays')
+})
+
+test('changes that cannot be saved can be read: the words of each note added, reworded and deleted', () => {
+  const base = twoNotes()
+  const text = waitingAsText([{ at: 0, saveBase: saveBaseOf(base), slate: slate([note('a', 'one, offline'), note('c', 'new')]) }])
+  assert.match(text, /^Plan, 1970-01-01 00:00 UTC/)
+  assert.match(text, /Notes you added\n- new\n/)
+  assert.match(text, /Notes you reworded\n- one, offline\n {2}\(before: one\)/)
+  assert.match(text, /Notes you deleted\n- two\n/)
 })

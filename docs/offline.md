@@ -16,7 +16,29 @@ normal browser tab: nothing to install. It is free on Slatebox Cloud and on ever
   app's own connection, and through the slate's live document (Yjs), which merges them with what others did
   meanwhile. If you closed the page, the next time the slate opens online your edits are saved first.
 - **Only your changes are sent.** A save carries what you changed since the server last held the slate (the save
-  patch, `slate-save-patch.mjs`). A teammate's notes, words and moves made while you were offline stay.
+  patch, `slate-save-patch.mjs`). A teammate's notes, words and moves made while you were offline stay. Where a teammate
+  changed the very same thing of the same note meanwhile, the change saved last wins.
+
+## When a change cannot be saved yet
+
+A change made offline leaves this device only when the server has it.
+
+- **A fault, a limit, a timeout, a lost connection or an ended session is not a no.** The change stays in the browser, the
+  slate opens with it drawn, and the page tries again: after 2 to 4 seconds, then with waits that double up to a minute,
+  and never sooner than the server asked. After the second failed try the page says so once, and says when it is saved.
+  A save that fails while you are online is kept and tried again in the same way.
+- **A save is taken once.** Each one carries a name of its own (`saveId`), so one whose answer was lost is not applied a
+  second time over what others saved since (`server/slate-save-core.mjs`).
+- **Only a clear no ends the tries**: you may no longer edit the slate, or it was deleted. The server gives the same error
+  when a teammate's work just moved the slate on, so the page reads the slate again before it believes it. You are told, and
+  **Download** saves the words of what you added, reworded and deleted as a text file. The changes also stay in this
+  browser until you sign out, and are saved if you may edit the slate again and open it here. A slate in the trash says that
+  your changes wait; restore it and open it to save them.
+- **Two tabs each keep their own changes**, and both are saved.
+- **The slate's live room can hold older words than your change.** When the slate opens, what the room puts back over a
+  change you just saved is put right, unless someone changed that same thing again.
+- **No room in the browser, or a slate that is not kept for offline use:** copies of other slates make way first. If a
+  change still cannot be kept, the browser asks before you close the page, and the page says so if there is no room.
 
 ## The connection notice
 
@@ -54,12 +76,15 @@ with you from another team, embeds and links opened as a visitor are not kept fo
 - Kept slates belong to the account that opened them. Their names are also in localStorage (`slatebox:own-names`, at
   most 12, for 30 days), so a page can show the name before the app has loaded. Signing out removes every kept slate,
   every name, every waiting edit and the worker's copies, also with no connection. A page closed before that is done
-  leaves it to the next one.
+  leaves it to the next one. So does deleting the account.
+- When the server ends a session (it expired, the password was reset, or all other devices were signed
+  out), the names and the copies go too, but a slate with edits still waiting stays, as below.
 - When someone else signs in without a sign-out before, the last person's slates and names go. A slate with edits still
   waiting stays, so they are not lost: Slatebox opens it only for the person who made them, and saves them the next
   time that person opens it online. Until then it can be read with the browser's own tools, as anything in a browser's
   storage can. On a shared computer, sign out.
 - A slate the server refuses, or one that was deleted, goes from this browser too, unless edits to it wait.
+- A guest who signs in to an account takes the waiting edits along with the slates.
 - The server never puts a private slate's name in a page. A private, a missing, a deleted, a password-protected and an
   ended slate get the same page, and a script in it reads this browser's own list.
 - Inside another site's page (an embed), nothing is installed.
@@ -91,6 +116,6 @@ online, and is then removed as well.
 | When Help lists Install app | `web/app/imports/api/common/install-app.mjs`, `HelpMenu.jsx` |
 | Connection notice rules, its watch, saves | `web/app/imports/api/common/connection-notice.mjs`, `web/app/imports/api/client/connectionWatch.js` |
 | Rollout drain, disconnect counts | `web/app/server/shutdown.mjs`, `web/app/server/metrics/connection-metrics.mjs` |
-| Tests | `npm run test:offline`, `scripts/own-name.test.mjs`, `scripts/own-name.spec.mjs` |
+| Tests | `npm run test:offline`, `scripts/own-name.test.mjs`, `scripts/own-name.spec.mjs`, `scripts/offline-edits.spec.mjs` |
 
 A desktop shell (a native app wrapper) is a later step.

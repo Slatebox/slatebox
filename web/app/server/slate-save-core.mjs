@@ -350,6 +350,13 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
     }))
   }
 
+  // Whether the slate has taken a save by this name: among the touches it remembers, or past those in its event log.
+  async function taken(current, slateId, saveId, options) {
+    if ((current.recentTouches || []).some((touch) => touch.saveId === saveId)) return true
+    if ((current.revision ?? 0) <= TOUCH_WINDOW || typeof events.findOne !== 'function') return false
+    return Boolean(await events.findOne({ slateId, saveId }, { ...options, projection: { _id: 1 } }))
+  }
+
   async function append(row, session) {
     try {
       await events.insertOne(row, session ? { session } : undefined)
@@ -382,10 +389,13 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
    * @param request.build   (current) => { set, inc } | null. Called on each attempt with the stored slate.
    * @param request.expectedRevision  the slate.revision the caller read, when it names one
    * @param request.session  a MongoDB session when the caller writes other rows in one transaction
+   * @param request.saveId  the caller's own name for this save, when it may send it again without knowing whether the
+   *   first one landed (a browser's offline changes). One this slate has already taken changes nothing: sent again it
+   *   would put its older values over what others saved since.
    * @returns {{ revision, saved, notes, fields, slate }} `saved` is false when nothing changed
    * @throws SlateSaveConflict (409 slate_changed) and SlateSaveRefused (conditions no longer hold)
    */
-  async function save({ slateId, actor, source, conditions = {}, build, expectedRevision, session }) {
+  async function save({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null }) {
     const options = session ? { session } : undefined
     if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0))
       throw new TypeError('expectedRevision must be a whole number of 0 or more')
@@ -395,6 +405,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       // a published course's slate (server/learn/course-publish.mjs) takes writes from its owner only, by any door
       if (current.options?.learn?.compiled === true && !(actor?.userId && current.userId && actor.userId === current.userId)) throw new SlateSaveRefused()
       const revision = current.revision ?? 0
+      if (saveId && await taken(current, slateId, saveId, options)) return { revision, saved: false, repeated: true, notes: [], fields: [], slate: current }
       const change = await build(current)
       if (!change) return { revision, saved: false, notes: [], fields: [], slate: current }
       const set = stripSearch(change.set || {})
@@ -415,7 +426,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
 
       const next = revision + 1
       const at = now()
-      const touch = compactTouch(next, diff.properties, diff.fields)
+      const touch = { ...compactTouch(next, diff.properties, diff.fields), ...(saveId && { saveId }) }
       const update = {
         $set: { ...set, ...searchFieldsFor(current, set), lastSaved: at },
         $inc: { ...inc, revision: 1 },
@@ -431,7 +442,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         let moved = {}
         try { moved = moveAnnotation(current, set, actor?.userId ?? null) } catch { /* Not a board the log can read. */ }
         await append(
-          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...moved },
+          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saveId && { saveId }), ...moved },
           session
         )
         await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session })

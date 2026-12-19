@@ -31,7 +31,10 @@ import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
-import { keepWhileOffline, openKept, rememberLoaded, rememberSaved, sendKept, settleName } from '../../api/client/offlineCanvas'
+import {
+  drawWaiting, keepWhileOffline, keptForGone, openKept, rememberLoaded, rememberSaved, saveUnsaved, sendKept, settleName,
+  unsavedDrawn, unsavedFailed, unsavedNotice, waitsHere,
+} from '../../api/client/offlineCanvas'
 import { setWaitingCheck } from '../../api/client/connectionWatch'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
 import CONSTANTS from '../../api/common/constants'
@@ -833,7 +836,7 @@ export default function Canvas() {
             type: pkg.type,
             slate: slate.current,
             guestCollaboratorId: collaborator.current?.instanceId,
-          })
+          }).catch((error) => { if (!asEmbed) unsavedFailed(id, error); throw error })
           if (result?.canKeep) setKeepOffer({ key:id, proof, slateId:slateBase.options.id, visitor:collaborator.current?.instanceId })
           // their own change saved, while they have no saved account: the joiner card counts it (JoinerKeepCard, joiner-keep.mjs)
           if (edit) markJoinerEdit(id, edit.type)
@@ -1372,9 +1375,15 @@ export default function Canvas() {
 
   // A slate this person may not open, on arrival or because access was taken away while it
   // was open: leave the page, so nothing of the slate stays on screen, and say why.
+  // Changes this person made here offline and can no longer save: they are told, and can download them.
+  async function tellUnsavedGone() {
+    const unsaved = asEmbed ? [] : await keptForGone(id)
+    if (unsaved.length) setGlobalMessage(unsavedNotice('refused', { key: id, entries: unsaved, why: 'gone' }))
+  }
   // Signed out (or a guest), signing in comes back here (noAccessFor: an agent's link opened in another browser).
   async function leaveWithoutAccess() {
     settleName(id, null)
+    tellUnsavedGone()
     // by its id (the account's row can arrive a moment after the login): a guest's row says isAnonymous
     const told = noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id })
     history(told.place)
@@ -1403,26 +1412,30 @@ export default function Canvas() {
       setOpenStalled(false)
       settleName(id, getSlate)
       // Edits made here while offline and not saved yet are saved first, as this person's changes on the
-      // slate as it is stored now (others' work made meanwhile stays), then the slate is read again.
+      // slate as it is stored now (others' work made meanwhile stays), then the slate is read again. When they cannot be
+      // saved yet they are drawn on it, and the page goes on trying (saveUnsaved, below).
+      let drawOn = null
       if (getSlate?.slateBase && !asEmbed) {
-        const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision)
+        const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision, {
+          opened: getSlate, open: () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })),
+        })
         if (!active) return
         if (kept.sent) {
           getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id }))
           if (!active) return
-        } else if (kept.refused) {
-          setGlobalMessage({ visible: true, severity: 'warning', autoHide: 15000,
-            text: `The changes made to this slate while offline could not be saved (${kept.refused}).` })
-        }
+        } else if (kept.answer) getSlate = kept.answer
+        drawOn = kept.waiting ?? null
+        if (kept.refused) setGlobalMessage(unsavedNotice('refused', { key: id, entries: kept.entries }))
       }
       accessLevel.current = {}
       // A slate in the trash keeps its address: whoever may restore it is sent to the Trash page.
       if (getSlate?.inTrash) {
+        const changesWait = !asEmbed && await waitsHere(id)
         history('/trash', { replace: true })
         await confirmService.show({
           theme,
           title: 'This slate is in the trash',
-          message: `${getSlate.name || 'This slate'} was deleted. Restore it here to open it again.`,
+          message: `${getSlate.name || 'This slate'} was deleted. Restore it here to open it again.${changesWait ? ' Changes you made to it offline are kept in this browser, and are saved when you open it.' : ''}`,
           actionItems: [{ label: 'OK', return: true }],
         })
         return
@@ -1489,7 +1502,13 @@ export default function Canvas() {
       if (!isNew) rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed })
       // (a slate opened from a link may wait for its reader in a dialog meanwhile: only a new one has the limit)
       if (wasMadeHere(id)) await startWait('draw', () => loadSlate(slateBase, isNew, requiresTracking), opening)
-      else await loadSlate(slateBase, isNew, requiresTracking)
+      else if (drawOn && !isNew) {
+        const waiting = drawWaiting(slateBase, drawOn)
+        await loadSlate(waiting.slateBase, isNew, requiresTracking)
+        // Its next save sends them: measured from what the server holds, not from what was drawn.
+        if (active && slate.current) slate.current.saveBase = waiting.base(slate.current.saveBase)
+      } else await loadSlate(slateBase, isNew, requiresTracking)
+      if (active && !asEmbed) unsavedDrawn(id)
     } // prep
 
     // No connection: the slate opens from the copy kept on this device, if there is one. Sharing and
@@ -1507,6 +1526,7 @@ export default function Canvas() {
       await loadSlate(kept.slateBase, false, false, true)
       // Its next save sends what changed since the server last held it, not since this copy.
       if (active && slate.current) slate.current.saveBase = kept.saveBase
+      if (active) unsavedDrawn(id)
     }
 
     // A private deep link can mount before the stored account has resumed on DDP.
@@ -1547,6 +1567,18 @@ export default function Canvas() {
 
   // While the server cannot be reached, what this page holds is kept on this device (offlineCanvas.js).
   useEffect(() => (asEmbed ? undefined : keepWhileOffline(id, () => slate.current)), [id])
+  // What did not reach the server is saved as soon as it can be, for as long as the page is open.
+  useEffect(() => (asEmbed ? undefined : saveUnsaved(id, {
+    getSlate: () => slate.current,
+    save: async () => {
+      await saveSlateLite({ projectKey: projectKeyRef.current, hasLocalEdit: true, routeKey: id, type: null, slate: slate.current,
+        guestCollaboratorId: collaborator.current?.instanceId })
+      rememberSaved(id, slate.current)
+    },
+    look: () => Meteor.callAsync(CONSTANTS.methods.slates.open, withProjectKey({ shareId: id })),
+    mayWrite: () => !accessLevel.current?.isReadOnly && !accessLevel.current?.isCommentOnly,
+    tell: (what, entries) => setGlobalMessage(unsavedNotice(what, { key: id, entries })),
+  })), [id])
   // After a disconnect, "All changes saved" also waits (a few seconds at most) for the slate's live
   // document to be back with the relay (connectionWatch.js).
   useEffect(() => setWaitingCheck(() => {

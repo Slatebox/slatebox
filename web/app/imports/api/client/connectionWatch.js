@@ -293,6 +293,9 @@ export function trackSave(promise, retry) {
   })
 }
 
+/** Whether a save of the page's slate is still unanswered. */
+export const savesWaiting = () => state.pendingSaves > 0
+
 /** Retry what was not saved. */
 export function retryFailed() {
   const { failed } = state
