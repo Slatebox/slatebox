@@ -20,6 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+- **A diagram link opens at once, on a phone too.** The page shows its words first and draws the diagram in a moment,
+  before the rest of Slatebox loads. The drawing looks the same as it does on the canvas.
+- **Edit and Share on a diagram link no longer wait without end.** If the answer goes missing while your diagram is
+  saved, the page connects again by itself, and if that does not help it says so and you can press again. You get one
+  slate, not two.
+- **A diagram link shows whole shapes in Firefox.** Some shapes were cut off at their edges.
+
 ## [2.64.0] - 2026-12-18
 
 ### Highlights
