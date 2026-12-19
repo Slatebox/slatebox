@@ -28,6 +28,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   saved, the page connects again by itself, and if that does not help it says so and you can press again. You get one
   slate, not two.
 - **A diagram link shows whole shapes in Firefox.** Some shapes were cut off at their edges.
+- **One busy visitor no longer uses up the limits for everyone.** Sign-in, class codes, room codes and the public API count
+  each visitor by their own network, so a school or an office behind one address has room, and others are not held back.
 
 ## [2.64.0] - 2026-12-18
 
