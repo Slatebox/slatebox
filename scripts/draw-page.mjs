@@ -1,6 +1,7 @@
-// The two files /draw runs before the app (server/first-load/draw-shell.mjs says why), made from the app's own modules:
+// The three files /draw runs before the app (server/first-load/draw-shell.mjs says why), made from the app's own modules:
 // page (imports/api/client/draw-page/page.entry.mjs: the painter, pan and zoom, the hand-off) and layout (layout.entry.mjs,
-// a web worker: the link read, laid out as a slate by the same code the server keeps it with). Meteor builds one bundle for
+// a web worker: the link read, laid out as a slate by the same code the server keeps it with), and code
+// (code.entry.mjs, a worker: the app's code fetched ahead of Edit, not run). Meteor builds one bundle for
 // every page and no workers, so they are bundled here by esbuild and committed, as the router's copy is (router-vendor.mjs).
 //
 //   node scripts/draw-page.mjs          checks the files are made from the sources as they are now
@@ -25,7 +26,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const app = join(root, 'web/app')
 export const PUBLIC = join(app, 'public/draw-link')
 export const LIST = join(app, 'server/first-load/draw-files.mjs')
-const ENTRIES = { page: 'imports/api/client/draw-page/page.entry.mjs', layout: 'imports/api/client/draw-page/layout.entry.mjs' }
+const ENTRIES = { page: 'imports/api/client/draw-page/page.entry.mjs', layout: 'imports/api/client/draw-page/layout.entry.mjs', code: 'imports/api/client/draw-page/code.entry.mjs' }
 
 const sha = (value) => createHash('sha256').update(value).digest('hex')
 
@@ -89,7 +90,7 @@ async function write() {
       made[name] = `// Slatebox, MIT License: made by scripts/draw-page.mjs, do not edit\n${readFileSync(out, 'utf8')}`
     }
     mkdirSync(PUBLIC, { recursive: true })
-    for (const file of readdirSync(PUBLIC)) if (/^(page|layout)\.[0-9a-f]{10}\.js$/.test(file)) rmSync(join(PUBLIC, file))
+    for (const file of readdirSync(PUBLIC)) if (/^(page|layout|code)\.[0-9a-f]{10}\.js$/.test(file)) rmSync(join(PUBLIC, file))
     const files = {}
     for (const [name, body] of Object.entries(made)) {
       const file = `${name}.${sha(body).slice(0, 10)}.js`

@@ -123,7 +123,8 @@ function paintNote(doc, root, defs, note, k, context) {
     'stroke-dasharray': note.dash, opacity: note.opacity, 'data-node-background-path': 1,
   }
   if (note.d) {
-    const shape = el(doc, 'svg', { width: note.width, height: note.height, viewBox: note.view.join(' '), filter, preserveAspectRatio: note.keepAspect ? null : 'none', overflow: note.whole ? 'visible' : null }, group)
+    // (the shadow on a group around it: on the inner svg itself Firefox cuts the shape off at the viewBox's size)
+    const shape = el(doc, 'svg', { width: note.width, height: note.height, viewBox: note.view.join(' '), preserveAspectRatio: note.keepAspect ? null : 'none', overflow: note.whole ? 'visible' : null }, filter ? el(doc, 'g', { filter }, group) : group)
     el(doc, 'path', { d: note.d, ...look, ...(note.own && { 'fill-rule': note.rule, 'vector-effect': 'non-scaling-stroke' }) }, shape)
   } else el(doc, 'rect', { width: note.width, height: note.height, rx: 4, ry: 4, filter, ...look }, group)
   return note.text ? { note, ...paintWords(doc, group, note, context) } : null

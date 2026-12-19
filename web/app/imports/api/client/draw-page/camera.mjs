@@ -82,6 +82,11 @@ export function camera(box, { onPress }) {
     if (event.ctrlKey || event.metaKey) { view = zoomAt(view, Math.exp(-event.deltaY * 0.0025), ...at(event)); put() } else pan(-event.deltaX, -event.deltaY)
   }
   box.addEventListener('wheel', wheel, { passive: false })
+  // On paper, the whole drawing: the sheet has another shape than the window, whose view would be cut to it.
+  const paper = () => { if (svg && size?.w) { const all = frame(notes, size.w, size.h); svg.setAttribute('preserveAspectRatio', 'xMidYMid meet'); svg.setAttribute('viewBox', [all.x, all.y, size.w / all.scale, size.h / all.scale].join(' ')) } }
+  const screen = () => { if (svg) { svg.setAttribute('preserveAspectRatio', 'xMidYMid slice'); put() } }
+  win.addEventListener('beforeprint', paper)
+  win.addEventListener('afterprint', screen)
   const watch = new win.ResizeObserver(() => {
     if (!view) return
     const now = measure()
@@ -102,6 +107,8 @@ export function camera(box, { onPress }) {
       win.removeEventListener('pointermove', move)
       win.removeEventListener('pointerup', up)
       win.removeEventListener('pointercancel', up)
+      win.removeEventListener('beforeprint', paper)
+      win.removeEventListener('afterprint', screen)
     },
   }
 }

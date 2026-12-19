@@ -9,6 +9,8 @@ import { readDiagram } from '../web/app/imports/api/common/draw-link/diagram.mjs
 import { drawKey, slateOfDraw, slateOfDrawInTurns } from '../web/app/imports/api/common/draw-link/slate.mjs'
 import { markNamed } from '../web/app/imports/api/common/draw-link/look.mjs'
 import { MARKS } from '../web/app/imports/api/common/draw-link/marks.mjs'
+import CONSTANTS from '../web/app/imports/api/common/constants.js'
+import { mayAskAgain, STEPS } from '../web/app/imports/api/common/start-wait.mjs'
 import { ROLE_LOOKS } from '../web/app/imports/api/common/architecture/roles.mjs'
 import { marksSource } from './draw-link-marks.mjs'
 
@@ -248,6 +250,21 @@ test('the page sends nothing until the diagram is kept, and the server takes onl
   assert.match(method, /check\(draw, \{ mermaid: text\(DRAW_LIMITS\.text\), title: text\(DRAW_LIMITS\.title\) \}\)/)
   assert.match(method, /slateOfDraw\(draw\)/)
   assert.equal(method.match(/DDPRateLimiter\.addRule/g).length, 3)
+})
+
+test('the save has a limit, and may be asked again: one lost answer is not a button that says Opening for ever', () => {
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/DrawLink.jsx', import.meta.url), 'utf8')
+  assert.match(page, /await startWait\('keep', \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.drawLink\.keep, draw\)\)/)
+  assert.ok(STEPS.includes('keep'), 'the server counts a stalled save')
+  // the press's own count goes with it on the same connection
+  const sent = (method) => ({ methods: [{ sentMessage: true, _message: { method } }] })
+  assert.equal(mayAskAgain([sent('drawLink.keep'), sent('growth.drawLink')]), true)
+  assert.equal(mayAskAgain([sent('drawLink.keep'), sent('nativeCanvas.ask')]), false)
+  assert.equal(CONSTANTS.methods.drawLink.keep, 'drawLink.keep')
+  assert.equal(CONSTANTS.methods.growth.drawLink, 'growth.drawLink')
+  // one link, one slate: its id is made from the person and the diagram, so two at once cannot both be stored
+  const method = readFileSync(new URL('../web/app/server/methods/draw-link.js', import.meta.url), 'utf8')
+  assert.match(method, /const id = `draw-\$\{user\._id\}-\$\{user\.orgId \? `\$\{user\.orgId\}-` : ''\}\$\{key\}`/)
 })
 
 const box = (slate, words) => { const o = note(slate, words); return { x: +o.xPos, y: +o.yPos, width: +o.width, height: +o.height } }

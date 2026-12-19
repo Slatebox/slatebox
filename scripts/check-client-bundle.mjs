@@ -68,6 +68,13 @@ const eagerBr = eagerFiles.reduce((total, file) => total + br(file), 0)
 // eager scripts again, as Meteor's own package does.
 const eagerHashes = (eagerText.match(/"[0-9a-f]{40}"/g) || []).length
 
+// What /draw's first page fetches ahead of Edit (web/app/server/first-load/slate-code.mjs): the server reads the module
+// lists out of the app's own script, so a Meteor that writes it another way is caught here, not by a slower Edit.
+const { slateCodeOf } = await import('../web/app/server/first-load/slate-code.mjs')
+const { DRAW_CHUNKS } = await import('../web/app/imports/api/common/slate-chunks.mjs')
+const ahead = await slateCodeOf({ dir: browser, manifest: JSON.parse(readFileSync(join(browser, 'program.json'), 'utf8')).manifest }, DRAW_CHUNKS)
+  .then(async ({ count, body }) => ({ count, gzip: gzipSync(body).length, missing: [...mustBeDynamic.filter(name => !/MySlates/.test(name)), 'imports/ui/pages/DrawLink.jsx'].filter(name => !body.includes(JSON.stringify(readFileSync(join(browser, 'dynamic', name), 'utf8')))) }), error => ({ count: 0, missing: [error.message] }))
+
 let stamp = null
 try { stamp = JSON.parse(readFileSync(join(app, 'node_modules/slateboxjs/dist/BUILD.json'), 'utf8')) } catch { /* An engine built before stamps. */ }
 const measured = { ...now, eagerBr, engine: stamp ? { version: stamp.version, commit: stamp.commit } : null }
@@ -101,8 +108,10 @@ if (!now.boards) problems.push('No slateboxjs/boards module among the dynamic im
 if (!now.rules) problems.push('No slateboxjs/workshops/rules module among the dynamic imports.')
 if (leaked.length) problems.push(`Board code in the eager bundle: ${leaked.join(', ')}.`)
 if (eagerHashes > 200) problems.push(`The eager bundle carries ${eagerHashes} sha1 strings: the dynamic modules' versions are back in the first download (web/app/packages/dynamic-import serves them on the first import).`)
+if (!ahead.count || ahead.missing.length) problems.push(`The canvas's code ahead of Edit on /draw is not whole (${ahead.count} modules; not there: ${ahead.missing.join(', ')}).`)
 if (eagerPublic.length) problems.push(`In the eager bundle, so every public page downloads it: ${eagerPublic.join(', ')}.`)
 console.log(`eager ${eagerBr} B brotli (what a public route downloads before its page); ${eagerHashes} sha1 strings in it.`)
+console.log(`ahead of Edit on /draw: ${ahead.count} modules, ${ahead.gzip} B gzip.`)
 console.log(`eager ${now.eager - base.eager >= 0 ? '+' : ''}${now.eager - base.eager} B gzip over the baseline (allowed +${allowance.eager}).`)
 if (problems.length) { for (const problem of problems) console.error('✗ ' + problem); process.exit(1) }
 console.log('✓ The app\'s eager bundle is within its allowance, and the boards and their rules load on demand.')

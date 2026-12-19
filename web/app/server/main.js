@@ -43,6 +43,8 @@ import './launch/meteor'
 import './precompressed-static'
 // The page first, then the app: the bundle is asked for once the server's page has painted (first-load/bundle-after-paint.mjs).
 import './first-load/bundle-after-paint-meteor'
+// The canvas's code, fetched ahead of Edit by a diagram link's page, which runs no app before it (first-load/slate-code.mjs).
+import './first-load/slate-code-meteor'
 
 // refuse Mongo operators and unsafe field names in every method and publication argument
 import './argument-guard'

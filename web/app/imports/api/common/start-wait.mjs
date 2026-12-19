@@ -27,7 +27,7 @@ export const CODE_MS = 90000
 // could have arrived: the limit starts again.
 export const ASLEEP_MS = 2000
 
-export const STEPS = Object.freeze(['resume', 'create', 'login', 'share', 'first', 'talk', 'account', 'open', 'draw', 'code'])
+export const STEPS = Object.freeze(['resume', 'create', 'login', 'share', 'keep', 'first', 'talk', 'account', 'open', 'draw', 'code'])
 export const SLOW_LINE = 'Slatebox is taking too long to answer. Check your connection and try again.'
 
 /**
@@ -104,10 +104,11 @@ export function methodWait(blocks, method) {
 
 // A fresh connection makes Meteor ask every unanswered method again, the page's other ones too. These may be: they only
 // read, or the server does them once however often they are asked (a guest by its start key, a first slate by its
-// requestId, a save by the slate's id and revision). Only growth.visit may count one visit twice.
+// requestId, a diagram from a link by what it draws, a save by the slate's id and revision). Only growth.visit and
+// growth.drawLink may count one visit, or one press, twice.
 const REPEATABLE = Object.freeze([
   'login', 'users.createAnonymous', 'slates.generateShareId', 'slates.open', 'slates.update', 'firstSlate.create', 'firstSlate.open',
-  'collaborators.init', 'connection.report', 'growth.visit', 'universe.i18n.setServerLocaleForConnection',
+  'drawLink.keep', 'collaborators.init', 'connection.report', 'growth.visit', 'growth.drawLink', 'universe.i18n.setServerLocaleForConnection',
   'architecturePublic.view', 'courses.catalog', 'google.status', 'invites.pendingEmail', 'live.zoom.importReady', 'madeWith.status',
   'organizationSettings.getByQuery', 'places.pending', 'places.suggested', 'recipes.notesOn', 'recipes.syncedOn',
   'start.tiles.list', 'trail.get', 'walkthroughs.list', 'workshops.account',

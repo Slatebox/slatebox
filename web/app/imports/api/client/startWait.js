@@ -9,7 +9,7 @@ const KEPT = 'sb.startStall'
 const METHOD = {
   resume: 'login', create: CONSTANTS.methods.users.createAnonymous, login: 'login',
   share: CONSTANTS.methods.slates.generateShareId, open: CONSTANTS.methods.slates.open,
-  first: CONSTANTS.methods.firstSlate.create, talk: CONSTANTS.methods.firstSlate.open,
+  keep: CONSTANTS.methods.drawLink.keep, first: CONSTANTS.methods.firstSlate.create, talk: CONSTANTS.methods.firstSlate.open,
 }
 
 // The line goes through the connection that may be the one that is stuck, so it is kept in this tab until it is answered

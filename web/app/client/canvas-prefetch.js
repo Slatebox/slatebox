@@ -2,6 +2,7 @@
 // the slate being made, instead of in four rounds once the slate is open (imports/api/client/first-load.mjs). The
 // canvas page is one of them: public routes never load it. On My Slates, for someone signed in: the list and the canvas.
 import { Meteor } from 'meteor/meteor'
+import { DRAW_PAGE_CHUNK } from '../imports/api/common/slate-chunks.mjs'
 import { HOME_CHUNKS, SLATE_CHUNKS, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../imports/api/client/first-load.mjs'
 import { firstPage } from '../imports/api/common/draw-hand-off.mjs'
 import { rememberFetches } from '../imports/api/client/sliced-import-meteor'
@@ -10,6 +11,7 @@ import { rememberFetches } from '../imports/api/client/sliced-import-meteor'
 // walks the chunk's whole tree (a prefetch by a name the bundler does not know from this file fetched only part of
 // it, and a slate opened while that part was in flight failed to load the board's rules). One entry per SLATE_CHUNKS and HOME_CHUNKS id.
 export const CHUNK_IMPORTS = {
+  '../imports/ui/pages/DrawLink': () => import('../imports/ui/pages/DrawLink'),
   '../imports/ui/pages/FirstSlate': () => import('../imports/ui/pages/FirstSlate'),
   '../imports/ui/pages/Canvas': () => import('../imports/ui/pages/Canvas'),
   '../imports/ui/components/CanvasToolbar': () => import('../imports/ui/components/CanvasToolbar'),
@@ -34,7 +36,9 @@ Meteor.startup(() => {
   // the app started on /draw by Edit or Share (draw-hand-off.mjs) is on its way to the diagram's slate
   if (firstPage(window)) {
     rememberFetches()
-    prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
+    // its own page in a request of its own, first: the guest and the slate are made while the canvas comes
+    prefetchSlateChunks(module, [DRAW_PAGE_CHUNK])
+    setTimeout(() => { prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ }) }, 0)
     return
   }
   // what the prefetch brings is remembered, so the canvas still runs in slices when the page asks for it (SBRoutes.jsx);

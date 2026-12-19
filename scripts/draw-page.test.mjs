@@ -49,7 +49,7 @@ test('the page is served with its own words, as the app writes them, and off the
   assert.ok(source.includes(`document.title = '${DRAW_TITLE}'`))
   assert.match(html, /<header>.*<h1 data-draw="name">Opening your diagram<\/h1>.*data-draw="share" disabled>Share<\/button>.*data-draw="edit" disabled>Edit<\/button><\/header>/)
   assert.match(html, /data-testid="draw-link-drawing" data-state="drawing"/)
-  assert.ok(html.includes(`<main id="${DRAW_PAGE_ID}" hidden>`), 'shown by its script, on this address only')
+  assert.ok(html.includes(`<main id="${DRAW_PAGE_ID}" data-code="${DRAW_FILES.code}" hidden>`), 'shown by its script, on this address only')
   // its words wait for their own face, asked for from the head, so they paint once
   const face = /src:url\(([^)]+)\)/.exec(html)[1]
   assert.ok(drawShellHead().includes(`href="${face}"`))
@@ -72,12 +72,13 @@ function served({ path = '/draw', missing = [], mode = null, dark = false } = {}
   const frames = []
   const timers = []
   const el = { hidden: true, className: '' }
+  const boot = { parentNode: { removeChild(node) { if (node === boot) boot.gone = true } } }
   const bundle = { getAttribute: (name) => (name === 'src' ? '/app.js' : null), parentNode: { removeChild() {} } }
   const document = {
     readyState: 'complete',
     visibilityState: 'visible',
     documentElement: { hasAttribute: (name) => attributes.has(name), setAttribute: (name) => attributes.add(name), removeAttribute: (name) => attributes.delete(name) },
-    getElementById: (id) => (id === DRAW_PAGE_ID ? el : null),
+    getElementById: (id) => ({ [DRAW_PAGE_ID]: el, 'sb-boot': boot })[id] ?? null,
     createElement: (tag) => ({ tag }),
     querySelectorAll: () => [bundle],
     body: { appendChild: (node) => appended.push(node) },
@@ -93,12 +94,13 @@ function served({ path = '/draw', missing = [], mode = null, dark = false } = {}
   run(drawShellHtml())
   run(BUNDLE_LOADER)
   const painted = () => { frames.splice(0).forEach((f) => f()); timers.filter(([, ms]) => ms === 0).forEach(([f]) => f()) }
-  return { window, document, el, appended, workers, timers, painted, attributes, bundles: () => appended.filter((node) => node.src === '/app.js').length }
+  return { window, document, el, boot, appended, workers, timers, painted, attributes, bundles: () => appended.filter((node) => node.src === '/app.js').length }
 }
 
 test('the app bundle does not run on /draw until something asks for it, and then once', () => {
   const page = served()
   assert.equal(page.el.hidden, false)
+  assert.equal(page.boot.gone, true, 'the splash under it goes: it says Opening Slatebox to a screen reader for ever')
   assert.deepEqual([page.workers, page.appended], [[], []], 'nothing is fetched before the words have painted')
   page.painted()
   assert.deepEqual(page.workers, [DRAW_FILES.layout])
@@ -141,6 +143,7 @@ test('the app draws the link itself where the first page cannot', () => {
   // this HTML kept for offline and opened on another address: that page's own start
   const elsewhere = served({ path: '/canvas/abc' })
   assert.equal(elsewhere.el.hidden, true)
+  assert.ok(!elsewhere.boot.gone)
   elsewhere.painted()
   assert.deepEqual([elsewhere.bundles(), elsewhere.workers.length], [1, 0])
 })
@@ -212,6 +215,18 @@ test('the built layout holds a hostile link to the same limits, in the same word
   for (const src of ['https://evil.example/x.png', '//evil.example/x.png', 'javascript:alert(1)', '/sbimages/icons/../../x.svg', 'data:image/svg+xml,<svg/>']) {
     assert.ok(!pictureOf({ nodes: [{ options: { ...slate.nodes[0].options, image: src } }] }).notes[0].image, src)
   }
+})
+
+test('a shape\'s shadow is on a group around it: on the inner svg, Firefox cut every shape off', () => {
+  const paint = read('imports/api/client/draw-page/paint.mjs')
+  assert.match(paint, /el\(doc, 'svg', \{ width: note\.width[^}]*\}, filter \? el\(doc, 'g', \{ filter \}, group\) : group\)/)
+  assert.ok(!/el\(doc, 'svg', \{[^}]*filter,/.test(paint))
+})
+
+test('a step may be called what every object already has', () => {
+  const slate = slateOfDraw({ mermaid: DIAGRAMS.names, title: '' })
+  const heights = Object.fromEntries(slate.nodes.map(({ options }) => [options.id, options.height]))
+  for (const { id, height } of pictureOf(slate).notes) assert.equal(height, heights[id], id)
 })
 
 test('a note the page finds too small for its words is laid out again with its lines', async () => {

@@ -29,6 +29,8 @@ export const DRAW_WORDS = Object.freeze({
   start: 'Start a new slate',
 })
 
+export const DRAW_NO_SCRIPT = 'The diagram in this link is drawn by your browser. Turn on JavaScript to see it.'
+
 const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
 const P = `#${DRAW_PAGE_ID}`
 
@@ -69,6 +71,8 @@ const SCRIPT = '<script>(function(){var d=document,r=d.documentElement,w=window,
   + `if(!el||!/^\\${DRAW_SHELL_PATH}\\/?$/.test(location.pathname))return;`
   + 'try{var m=localStorage.getItem("mui-mode");if(m==="dark"||(m==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))el.className="sb-dark"}catch(e){}'
   + 'el.hidden=false;'
+  // (the splash is under the page: gone, so a screen reader is not told that Slatebox is opening)
+  + 'var b=d.getElementById("sb-boot");if(b&&b.parentNode)b.parentNode.removeChild(b);'
   + 'if(!w.Worker||!w.DecompressionStream||!w.ResizeObserver||!w.PointerEvent||!w.Promise)return;'
   + `r.setAttribute("${WAITS}","");`
   + `function app(){if(w.sbDraw||!r.hasAttribute("${WAITS}"))return;r.removeAttribute("${WAITS}");d.dispatchEvent(new Event("${START}"))}`
@@ -82,7 +86,8 @@ export const drawShellHead = () => `<link rel="preload" href="${NEW_SHELL_FONT}"
 
 /** The first page: its style, the words, the buttons (off until the diagram is read), the drawing's place and the script. */
 export function drawShellHtml() {
-  return `${STYLE}<main id="${DRAW_PAGE_ID}" hidden><header>${brand(' data-testid="draw-link-brand"')}`
+  return `${STYLE}<noscript><p style="position:fixed;inset:0;z-index:3;margin:0;padding:24px;background:#f8f7ef;color:#213d32;font:16px/1.5 system-ui,sans-serif">${DRAW_NO_SCRIPT}</p></noscript>`
+    + `<main id="${DRAW_PAGE_ID}" data-code="${DRAW_FILES.code}" hidden><header>${brand(' data-testid="draw-link-brand"')}`
     + `<div class="sb-draw-words"><h1 data-draw="name">${DRAW_WORDS.name}</h1><p data-draw="line">${DRAW_WORDS.line}</p></div>`
     + '<button type="button" class="sb-draw-button" data-draw="share" disabled>Share</button>'
     + '<button type="button" class="sb-draw-button sb-draw-main" data-draw="edit" disabled>Edit</button></header>'
