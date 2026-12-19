@@ -49,7 +49,8 @@ function areas(o, w, h) {
  * (by note id) that the page found its words need, as the engine grows a plain note.
  */
 export function pictureOf(slate, grown = {}) {
-  const sized = slate.nodes.map((node) => (grown[node.options.id] ? { ...node, options: { ...node.options, height: grown[node.options.id] } } : node))
+  // (own keys only: a link may call a step constructor)
+  const sized = slate.nodes.map((node) => (Object.hasOwn(grown, node.options.id) ? { ...node, options: { ...node.options, height: grown[node.options.id] } } : node))
   const layout = slateLineLayout({ nodes: sized.map((node) => ({ ...node, relationships: { associations: (node.relationships?.associations ?? []).map((line) => ({ lineCurviness: CURVINESS, ...line })) } })) })
   // (a note with a picture is a plain box to a line; its outline is still what the picture is cut to)
   const outlines = lineNotesOf({ nodes: sized.map(({ options }) => ({ options: { ...options, image: undefined } })) })

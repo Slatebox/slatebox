@@ -1,16 +1,18 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
-  'page': '/draw-link/page.09d2e7ba21.js',
-  'layout': '/draw-link/layout.1b8974eb3d.js',
+  'page': '/draw-link/page.bf9cb1624f.js',
+  'layout': '/draw-link/layout.d26d45384b.js',
+  'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
 export const DRAW_SOURCES = Object.freeze({
-  'imports/api/client/draw-page/camera.mjs': '3a77b7995e16',
+  'imports/api/client/draw-page/camera.mjs': '3b2ac63d950d',
+  'imports/api/client/draw-page/code.entry.mjs': '69079f5bf7fd',
   'imports/api/client/draw-page/count.mjs': '7084c044b737',
   'imports/api/client/draw-page/layout.entry.mjs': 'c1ec605818ab',
-  'imports/api/client/draw-page/page.entry.mjs': '118f0b19d31f',
-  'imports/api/client/draw-page/paint.mjs': '066f7cb839e4',
-  'imports/api/client/draw-page/picture.mjs': '0d3aec6d694e',
+  'imports/api/client/draw-page/page.entry.mjs': '0cbac50d6264',
+  'imports/api/client/draw-page/paint.mjs': 'f53e9e27f1db',
+  'imports/api/client/draw-page/picture.mjs': '290087cd2264',
   'imports/api/client/draw-page/wrap-words.mjs': 'ff6afee70627',
   'imports/api/common/architecture-look.mjs': '9a529c4cd5e7',
   'imports/api/common/architecture/geometry.mjs': 'e9a0a09c17d6',
@@ -20,6 +22,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/architecture/role-icons.mjs': 'd794ff6fbf51',
   'imports/api/common/architecture/roles.mjs': '5c319d22e758',
   'imports/api/common/architecture/routes.mjs': 'ca19e9c1b84a',
+  'imports/api/common/client-arch.mjs': '62a9fde88d56',
   'imports/api/common/draw-hand-off.mjs': 'e69c58656f22',
   'imports/api/common/draw-link/arrange.mjs': '0f8f229212e3',
   'imports/api/common/draw-link/diagram.mjs': '9a97b22d60ff',

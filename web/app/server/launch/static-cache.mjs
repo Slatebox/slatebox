@@ -9,7 +9,7 @@
 // The service worker (sw.js), the manifest and everything else keep Meteor's own headers.
 //
 // The fonts stylesheet the page links (/fonts/fonts.<10 hex>.css, scripts/fonts-css-hash.mjs) is named by its
-// content, so it is kept a year, immutable: it blocks every first paint, and a changed one is a new name. So are the two
+// content, so it is kept a year, immutable: it blocks every first paint, and a changed one is a new name. So are the
 // files /draw runs before the app (/draw-link/<name>.<10 hex>.js, scripts/draw-page.mjs).
 
 const FOLDERS = ['/fonts/', '/brand/', '/images/', '/integration-logos/', '/library/', '/voice/', '/draw-link/']
@@ -19,7 +19,7 @@ const ASSET = /\.(woff2?|ttf|otf|css|svg|png|jpe?g|gif|webp|avif|ico|json|mp3|wa
 export const FONT_CACHE = 'public, max-age=604800, stale-while-revalidate=86400'
 export const ASSET_CACHE = 'public, max-age=3600, stale-while-revalidate=86400'
 export const HASHED_CACHE = 'public, max-age=31536000, immutable'
-const HASHED = /^\/(fonts\/fonts\.[0-9a-f]{10}\.css|draw-link\/(page|layout)\.[0-9a-f]{10}\.js)$/
+const HASHED = /^\/(fonts\/fonts\.[0-9a-f]{10}\.css|draw-link\/(page|layout|code)\.[0-9a-f]{10}\.js)$/
 
 /** The Cache-Control for a public file at pathname, or null when Meteor's own header stays. */
 export function publicFileCacheControl(pathname) {

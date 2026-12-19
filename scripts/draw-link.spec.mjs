@@ -10,12 +10,16 @@
 //   9. the diagram is there before the app is, and the app starts only when something asks for it; without the page's own
 //      files the app draws the link
 //  10. the first page's drawing is the engine's: every note, word and line in the same place, wide and on a phone
+//  11. the app's code comes ahead of Edit, unrun, with nothing of the diagram; not for someone saving data
+//  12. the app's script is gone at Edit (a deploy while the page was open): loaded again, and the press carried out; with
+//      no connection they are told, and can press again
 // The link is written by the skill's own script. Against a local app or TEST, with disposable guests removed at the end:
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs draw-link.spec.mjs
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { hold } from './spec-lost-answer.mjs'
 import { deleteAccountOn } from './spec-cleanup.mjs'
 import { DIAGRAMS, fragmentOf } from './draw-page-diagrams.mjs'
 
@@ -34,8 +38,9 @@ const linkTo = (mermaid, title) => {
   if (status !== 0) throw new Error(stderr)
   return stdout.trim()
 }
+// (Zebrafolk: a word no code of ours holds, so finding it anywhere is finding the diagram: the engine names a Zebra)
 const LINK = linkTo(`flowchart LR
-  shopper[Zebra shoppers]:::actor --> web[Storefront]:::web-app
+  shopper[Zebrafolk shoppers]:::actor --> web[Storefront]:::web-app
   web --> api[Orders API]:::api
   api --> db[(Orders)]:::database
   api -->|charge| pay[Stripe]:::external`, 'Checkout architecture')
@@ -143,12 +148,12 @@ test('1. the link draws the diagram, makes no guest and sends nothing of it', as
   expect((await who(page)).id).toBeNull()
   const data = new URL(LINK).hash.slice(5, 60)
   expect(out.length).toBeGreaterThan(3)
-  expect(out.filter((line) => line.includes('Zebra') || line.includes(data) || line.includes('drawLink.keep') || line.includes('createAnonymous'))).toEqual([])
+  expect(out.filter((line) => line.includes('Zebrafolk') || line.includes(data) || line.includes('drawLink.keep') || line.includes('createAnonymous'))).toEqual([])
   expect(out.filter((line) => line.includes('/draw#'))).toEqual([])
   // the counter, where it runs (Slatebox Cloud): the step and where the browser came from, and nothing else
   for (const line of out.filter((one) => one.includes('growth.drawLink'))) expect(line).not.toMatch(/Checkout|note|size|kind/i)
   const kept = await keptHere(page)
-  expect([kept.includes('Zebra'), kept.includes(data), kept.includes('Checkout architecture')]).toEqual([false, false, false])
+  expect([kept.includes('Zebrafolk'), kept.includes(data), kept.includes('Checkout architecture')]).toEqual([false, false, false])
   expect(errors).toEqual([])
 })
 
@@ -169,7 +174,7 @@ test('2. a press on a note keeps it: a guest with a private slate, open to edit'
   }, shared.shareId)
   expect(stored.name).toBe('Checkout architecture')
   expect(stored.isPrivate).toBe(true)
-  expect(stored.words).toContain('Zebra shoppers')
+  expect(stored.words).toContain('Zebrafolk shoppers')
 })
 
 test('3. a change is saved, and the same link is the same slate with the change', async () => {
@@ -418,8 +423,8 @@ test('9. the diagram is there before the app, which starts when it is asked for,
     await expect(page.getByRole('button', { name: 'Opening', exact: true })).toBeDisabled()
     await expect(wordsOnPage(page, 'Numbat')).toBeVisible()
     await page.waitForURL(/\/canvas\//, { timeout: 60000 })
-    expect(await page.locator('#sb-draw').count()).toBe(0)
     await page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length >= 2, null, { timeout: 90000 })
+    await expect(page.locator('#sb-draw'), 'gone once the canvas has its notes').toHaveCount(0, { timeout: 5000 })
     // Back: the app draws it
     await page.goBack()
     await drawn(page)
@@ -438,6 +443,102 @@ test('9. the diagram is there before the app, which starts when it is asked for,
       expect(await other.locator('#sb-draw').count()).toBe(0)
     } finally { await bare.close() }
   }
+})
+
+const isCode = (url) => /\/draw-link\/modules\.[0-9a-f]{32}\.js$/.test(url)
+const keptModules = (page) => page.evaluate(() => new Promise((resolve) => {
+  const open = indexedDB.open('MeteorDynamicImportCache')
+  open.onerror = () => resolve(0)
+  open.onsuccess = () => {
+    const db = open.result
+    if (!db.objectStoreNames.contains('sourcesByVersion')) { db.close(); resolve(0); return }
+    const count = db.transaction(['sourcesByVersion']).objectStore('sourcesByVersion').count()
+    count.onsuccess = () => { db.close(); resolve(count.result) }
+  }
+}))
+
+test('11. the app\'s code comes ahead of Edit, unrun, and nothing of the diagram goes with it', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = errorsOf(page)
+  const asked = []
+  context.on('request', (request) => asked.push({ url: request.url(), method: request.method(), body: request.postData() ?? '', headers: JSON.stringify(request.headers()) }))
+  try {
+    const hash = fragmentOf('flowchart LR\n  a[Numbat] --> b[Two]', 'Wombat')
+    await page.goto(`${ORIGIN}/draw${hash}`)
+    await drawn(page)
+    await expect.poll(() => keptModules(page), { timeout: 60000 }).toBeGreaterThan(500)
+    expect(asked.filter(({ url }) => isCode(url))).toHaveLength(1)
+    expect(await appStarted(page), 'and none of it runs').toBe(false)
+    // nothing of the diagram was sent or kept
+    const secrets = ['Numbat', 'Wombat', hash.slice(5, 40)]
+    const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, document.title, history.state]))
+    for (const secret of secrets) {
+      expect(kept).not.toContain(secret)
+      for (const one of asked) expect(JSON.stringify(one)).not.toContain(secret)
+    }
+    // another link in the tab asks for no more
+    await page.evaluate((other) => { window.location.hash = other }, fragmentOf('flowchart LR\n  a[Quoll] --> b[Two]', 'Second'))
+    await expect(wordsOnPage(page, 'Quoll')).toBeVisible()
+    // at Edit, only what is not the canvas's is still to come
+    const before = asked.length
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.waitForURL(/\/canvas\//, { timeout: 60000 })
+    await page.waitForFunction(() => document.querySelectorAll('#slateCanvas [data-node-id]').length >= 2, null, { timeout: 90000 })
+    for (const { method, body } of asked.slice(before)) if (method === 'POST') expect(body).not.toMatch(/"Canvas\.jsx"|"DrawLink\.jsx"/)
+    expect(errors).toEqual([])
+  } finally { await remove(page); await context.close() }
+  for (const link of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {
+    const saving = await browser.newContext()
+    const other = await saving.newPage()
+    const urls = []
+    other.on('request', (request) => urls.push(request.url()))
+    await other.addInitScript((value) => Object.defineProperty(navigator, 'connection', { value }), link)
+    await other.goto(LINK)
+    await drawn(other)
+    await other.waitForTimeout(6000)
+    expect(urls.filter((url) => isCode(url) || /meteor_js_resource/.test(url)), JSON.stringify(link)).toEqual([])
+    await saving.close()
+  }
+})
+
+test('12. the app\'s script did not arrive at Edit: loaded again and carried out, or said', async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block' })
+  const page = await context.newPage()
+  const app = /meteor_js_resource/
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } })) // (no copy of it here)
+    // a deploy: its name is gone, once
+    let gone = 0
+    await page.route(app, (route) => { gone += 1; return gone === 1 ? route.fulfill({ status: 404, body: '' }) : route.continue() })
+    await page.goto(LINK)
+    await drawn(page)
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.waitForURL(/\/canvas\//, { timeout: 60000 })
+    expect(gone).toBeGreaterThan(1)
+    await canvasReady(page)
+  } finally { await remove(page); await context.close() }
+  // a server that answers a missing file with a page; and it stays gone: said once, not loaded again and again
+  const other = await browser.newContext({ serviceWorkers: 'block' })
+  const stuck = await other.newPage()
+  try {
+    await stuck.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
+    await stuck.route(app, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><p>no' }))
+    let loads = 0
+    stuck.on('load', () => { loads += 1 })
+    await stuck.goto(LINK)
+    await drawn(stuck)
+    await stuck.getByRole('button', { name: 'Share', exact: true }).click()
+    await expect(stuck.getByRole('alert').filter({ hasText: 'Slatebox did not load' })).toBeVisible({ timeout: 30000 })
+    expect(loads).toBe(2)
+    await expect(wordsOnPage(stuck, 'Orders API')).toBeVisible()
+    // no connection: the same words, the diagram stays, and the button can be pressed again
+    await other.setOffline(true)
+    await stuck.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(stuck.getByRole('button', { name: 'Edit', exact: true })).toBeEnabled()
+    await expect(stuck.getByRole('alert').filter({ hasText: 'Check your connection' })).toBeVisible()
+    expect(loads).toBe(2)
+  } finally { await other.close() }
 })
 
 // What is on the screen: where each note, its words and each line are, and how they look.
@@ -464,6 +565,47 @@ function unlike(a, b, at = '') {
     return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) => unlike(a[key], b[key], `${at}.${key}`))
   }
   return a === b ? [] : [`${at}: ${a} and ${b}`]
+}
+
+test('14. printed, the whole drawing is on the paper, and the window is as it was after', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 400 } })
+  const page = await context.newPage()
+  try {
+    await page.goto(LINK)
+    await drawn(page)
+    const look = () => page.evaluate(() => { const svg = document.querySelector('[data-testid="draw-link-drawing"] svg'); return [svg.getAttribute('preserveAspectRatio'), svg.getAttribute('viewBox')] })
+    const before = await look()
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
+    expect((await look())[0], 'nothing is cut to the window\'s shape').toBe('xMidYMid meet')
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+    expect(await look()).toEqual(before)
+  } finally { await context.close() }
+})
+
+// The save from /draw had no limit (2026-12-18): one lost answer, and the button said Opening for ever.
+for (const losses of [1, 2]) {
+  test(`13. the answer to the save is lost ${losses === 1 ? 'once: connected afresh by itself' : 'twice: it says so, and a second press opens it'}; one guest, one slate`, async ({ browser }) => {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    const seen = await hold(page, 'drawLink.keep', losses)
+    try {
+      await page.goto(LINK)
+      await drawn(page)
+      await page.getByRole('button', { name: 'Edit', exact: true }).click()
+      if (losses === 2) {
+        await expect(page.getByRole('alert')).toHaveText('Slatebox is taking too long to answer. Check your connection and try again.', { timeout: 45000 })
+        await expect(wordsOnPage(page, 'Orders API')).toBeVisible()
+        await page.getByRole('button', { name: 'Edit', exact: true }).click()
+      }
+      await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 45000 })
+      await canvasReady(page)
+      expect(seen.lost).toBe(losses)
+      expect(seen.asked.filter((name) => name === 'drawLink.keep').length, 'it was asked again').toBeGreaterThan(1)
+      expect(seen.guests.size).toBe(1)
+      const mine = await page.evaluate(() => window.Meteor.callAsync('slates.open', { type: 'mine', limit: 10, skip: 0 }))
+      expect(mine.counts.total, 'asked again, one slate').toBe(1)
+    } finally { await remove(page); await context.close() }
+  })
 }
 
 for (const [name, options] of [['wide', { viewport: { width: 1280, height: 800 } }], ['on a phone, dark', { viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]]) {

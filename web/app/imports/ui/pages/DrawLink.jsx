@@ -18,6 +18,7 @@ import CONSTANTS from '../../api/common/constants'
 import { browserPause } from '../../api/client/boot-slices.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
+import { madeHere, startWait } from '../../api/client/startWait'
 import { guestRefusal } from '../../api/common/guest-refusal.mjs'
 import { dropFirstPage, firstPage } from '../../api/common/draw-hand-off.mjs'
 import { readDrawLink } from '../../api/common/draw-link/read.mjs'
@@ -98,7 +99,10 @@ export default function DrawLink() {
     reportDrawStep(what)
     try {
       if (!Meteor.userId()) await createAnonymousUser()
-      const shareId = await Meteor.callAsync(CONSTANTS.methods.drawLink.keep, draw)
+      // (with a limit, as each step of the guest's start: start-wait.mjs. Asked again, by itself or by a second press, the
+      // server answers the same slate)
+      const shareId = await startWait('keep', () => Meteor.callAsync(CONSTANTS.methods.drawLink.keep, draw))
+      madeHere(shareId)
       openMadeSlateEditing(shareId)
       if (what === 'share') openShare(true)
       // not a replacement: Back returns to the link's drawing

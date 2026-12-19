@@ -29,5 +29,9 @@ export const DIAGRAMS = Object.freeze({
   tables: 'erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ LINE_ITEM : contains\n  CUSTOMER {\n    string name\n    string email PK\n  }',
   c4: 'C4Container\n  title Bank\n  Person(c, "Customer", "Uses the bank")\n  System_Boundary(b, "Banking") {\n    Container(w, "Web app", "React", "Shows accounts")\n    ContainerDb(d, "Database", "Postgres", "Stores accounts")\n  }\n  Rel(c, w, "Uses", "HTTPS")\n  Rel(w, d, "Reads", "SQL")',
   architecture: 'architecture-beta\n  group api(cloud)[API]\n  service db(database)[Database] in api\n  service disk(disk)[Storage] in api\n  service server(server)[Server] in api\n  db:L -- R:server\n  disk:T -- B:server',
+  // steps named as every JavaScript object's own parts
+  names: 'flowchart LR\n  constructor[A step whose words need far more room than its box was first given, so that it has to grow taller on the page] --> toString{Is it valueOf?}\n  toString --> valueOf[(Kept)]\n  hasOwnProperty --> __proto__',
+  looks: 'flowchart TB\n  a>Flag] --x b[[Subroutine]]\n  b --o c[/Lean\\]\n  c --- d[\\Lean/]\n  d ~~~ e(((Ring)))\n  a -. a long label on a dotted line that runs on .-> e\n  style a fill:#123456,stroke:#fedcba,stroke-width:4px,stroke-dasharray:5 5,color:#ffffff\n  classDef soft fill:#eeeeee,stroke:none,opacity:0.5,font-size:22px\n  class b,c soft\n  linkStyle 0 stroke:#ff0000,stroke-width:5px',
+  scripts: 'flowchart LR\n  a["مرحبا بالعالم هذا نص طويل"] -->|"שלום"| b["数据库 и ещё слова"]\n  b --> c["🚀 Launch 👩‍💻 day"]\n  c --> d["a<br/><br/>blank line above"]',
   one: 'flowchart LR\n  a[Only one]',
 })
