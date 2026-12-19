@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from '../router'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Meteor } from 'meteor/meteor'
@@ -6,6 +6,8 @@ import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
 import { firstShareLabel } from '../../api/common/first-slate.mjs'
 import { hasPrivacy, serverShellHeader } from '../../api/client/shell-header.mjs'
+import { forgetOwnName } from '../../api/client/offlineDevice'
+import { quietPaintedName } from '../../api/common/own-slate-names.mjs'
 import { Box, Button, ButtonBase, ButtonGroup, Dialog, Divider, IconButton, InputBase, ListItemIcon, ListItemText,
   ListSubheader, MenuItem, Popover, Snackbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
@@ -100,6 +102,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   // ~0.5 KB gzip in every page's first download (r26-1216 bundle gate).
   const shellHeader = serverShellHeader(pathname, { loaded: Boolean(slate) })
   const title = appTitle || shellHeader?.name || ''
+  // a name painted from this device is this header's now (own-slate-names.mjs): a screen reader meets it once
+  useLayoutEffect(() => { quietPaintedName() }, [])
   const privacy = shellHeader && !hasPrivacy(appPrivacy) ? shellHeader.privacy : appPrivacy
   const navigate = useNavigate()
   const theme = useTheme()
@@ -268,6 +272,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     if (!sure) return
     try {
       await Meteor.callAsync(CONSTANTS.methods.slates.remove, { slateIds: [slate.options?.id ?? slate._id] })
+      forgetOwnName(slate.shareId)
       navigate('/')
     } catch (err) { setTold(`The slate could not be deleted: ${err.reason || err.message}`) }
   }

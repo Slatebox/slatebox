@@ -72,12 +72,15 @@ export function canvasPaths(shareId) {
   return /^[A-Za-z0-9_-]{1,80}$/.test(id) ? CANVAS_TAGS.map((tag) => `/canvas/${id}${tag}`) : []
 }
 
+/** Asks for a private board's row too (ownBoardRow): it makes an account and a board on the app, so never by itself. */
+export const OWN_BOARD_FLAG = '--private'
+
 /**
  * The pages a run measures: the paths named, else BOOT_PATHS; and a slate's pages (canvasPaths) for --canvas <id> or
  * SLATEBOX_BUDGET_SLATE. → { origin, paths }
  */
 export function budgetPaths(argv, env = {}) {
-  const args = [...(argv || [])]
+  const args = [...(argv || [])].filter((arg) => arg !== OWN_BOARD_FLAG)
   const at = args.indexOf('--canvas')
   const slate = at >= 0 ? args.splice(at, 2)[1] : env.SLATEBOX_BUDGET_SLATE
   const [origin, ...paths] = args
@@ -171,6 +174,14 @@ export const DRAW_BUDGET = Object.freeze({ tbtMs: 200, cls: 0.005, lcpMs: 600, d
  */
 export const AUTH_BUDGET = Object.freeze({ tbtMs: 200, cls: 0.005, lcpMs: 600 })
 
+/**
+ * A private board opened again by its own signed-in person (server/first-load/own-name-shell.mjs): its name comes from this
+ * person's device, before the app. Its main-thread budget is every slate's; its largest paint and layout shift are held
+ * to the server-painted forms' (AUTH_BUDGET). Measured (4x CPU, medians of 3): without the name, LCP 1272 ms (the app's own
+ * title), TBT 254 and layout shift 0.002; with it, 56 ms, 251 and 0.001.
+ */
+export const OWN_BOARD_BUDGET = Object.freeze({ ...CANVAS_PAGE_BUDGET, cls: 0.005, lcpMs: 600 })
+
 /** Over the time a page's diagram has to show in? → the reasons, [] when within or when the page draws none. */
 export function overDrawn(drawnMs, budget) {
   if (!Number.isFinite(budget.drawnMs)) return []
@@ -199,8 +210,8 @@ export function overBudget({ tbtMs, cls, lcpMs = null }, budget = BOOT_BUDGET) {
 
 const showsDiagram = (path) => /\/draw(\?[^#]*)?#./.test(path)
 
-async function measure(browser, url) {
-  const context = await browser.newContext({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true })
+async function measure(browser, url, { storageState } = {}) {
+  const context = await browser.newContext({ ...(storageState && { storageState }), viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true })
   const page = await context.newPage()
   const cdp = await context.newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
@@ -252,10 +263,54 @@ async function measure(browser, url) {
     lcpMs: lcp ? Math.round(lcp.startTime) : null, lcpFrom: lcp?.from ?? null, lcpLabel: lcp?.label ?? null, paint: largestPaintReasons(seen.paints, { serverPage: seen.serverPage, served: seen.served }) }
 }
 
+/**
+ * A made-up account with a private board of its own, opened once more so that this browser knows its name: the board's
+ * path and the browser's storage, for measuring the openings after that.
+ */
+async function makeOwnBoard(browser, origin) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const page = await context.newPage()
+  await page.goto(`${origin}/login?probe=1`)
+  await page.waitForFunction(() => window.Accounts && window.Meteor?.status().connected, null, { timeout: 60000 })
+  await page.evaluate(() => new Promise((ok, no) => {
+    window.Accounts.createUser({ email: `budget-${window.crypto.randomUUID()}@qa.slatebox.invalid`, password: window.crypto.randomUUID(), profile: { firstName: 'Budget', lastName: 'Check' } }, (error) => (error ? no(error) : ok()))
+  }))
+  await page.goto(`${origin}/new?empty=1`)
+  await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 120000 })
+  const key = new URL(page.url()).pathname.split('/')[2]
+  await page.waitForFunction(() => Boolean(window.slate?.v2?.addNode), null, { timeout: 90000 })
+  await page.evaluate(() => window.slate.v2.addNode({ xPos: 200, yPos: 200, width: 220, height: 90, text: 'A note on a private board' }))
+  await page.waitForTimeout(4000)
+  // a board made here is kept on the device from its next opening on
+  await page.goto(`${origin}/canvas/${key}`)
+  await page.waitForFunction((id) => (window.localStorage.getItem('slatebox:own-names') || '').includes(id), key, { timeout: 30000 })
+    .catch(() => { throw new Error('the private board\'s name was not kept on its person\'s device') })
+  await page.waitForTimeout(2000)
+  const storageState = await context.storageState()
+  await context.close()
+  return { path: `/canvas/${key}`, storageState }
+}
+
+/** A private board opened again by its own person, three times: → 1 when over OWN_BOARD_BUDGET, else 0. */
+async function ownBoardRow(browser, origin) {
+  const { path, storageState } = await makeOwnBoard(browser, origin)
+  const runs = []
+  for (let i = 0; i < 3; i += 1) runs.push(await measure(browser, origin + path, { storageState }))
+  const lcps = runs.map((r) => r.lcpMs).filter(Number.isFinite)
+  const reasons = overBudget({ tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)), lcpMs: lcps.length === runs.length ? middle(lcps) : null }, OWN_BOARD_BUDGET)
+  // in every run the name has to be there from this device, and stay the largest paint
+  if (runs.some((r) => r.lcpFrom !== 'server')) reasons.push('the largest paint is the app\'s, not the name kept on this device')
+  const errors = [...new Set(runs.flatMap((r) => r.errors))]
+  if (errors.length) reasons.push(`page errors: ${errors.slice(0, 3).join(' | ')}`)
+  console.log(`${reasons.length ? 'FAIL' : 'ok  '} private board, again  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}  LCP ${runs.map((r) => `${r.lcpMs}${r.lcpFrom === 'app' ? `(app ${r.lcpLabel})` : ''}`).join('/')} ms${reasons.length ? '  ' + reasons.join('; ') : ''}`)
+  return reasons.length ? 1 : 0
+}
+
 async function main(argv) {
   const { origin, paths } = budgetPaths(argv, process.env)
+  const ownBoard = argv.includes(OWN_BOARD_FLAG)
   if (!origin) {
-    console.error('usage: node scripts/boot-tbt-budget.mjs <origin> [<path> ...] [--canvas <share id>]')
+    console.error('usage: node scripts/boot-tbt-budget.mjs <origin> [<path> ...] [--canvas <share id>] [--private]')
     return 2
   }
   const { chromium } = await import('playwright')
@@ -278,6 +333,7 @@ async function main(argv) {
       if (reasons.length) failed += 1
       console.log(`${reasons.length ? 'FAIL' : 'ok  '} ${path.length > 40 ? `${path.slice(0, 24)}…` : path}  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}  LCP ${runs.map((r) => `${r.lcpMs}${r.lcpFrom === 'app' ? `(app ${r.lcpLabel})` : ''}`).join('/')} ms${showsDiagram(path) ? `  diagram ${runs.map((r) => r.drawnMs).join('/')} ms` : ''}${reasons.length ? '  ' + reasons.join('; ') : ''}`)
     }
+    if (ownBoard) failed += await ownBoardRow(browser, origin)
   } finally {
     await browser.close()
   }

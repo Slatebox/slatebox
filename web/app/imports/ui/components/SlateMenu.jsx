@@ -21,6 +21,7 @@ import Menu from '@mui/material/Menu'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import confirmService from '../common/confirm'
 import copySlate from '../../api/client/copySlate'
+import { forgetOwnName } from '../../api/client/offlineDevice'
 import CONSTANTS from '../../api/common/constants'
 import AuthManager from '../../api/common/AuthManager'
 
@@ -61,6 +62,7 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
         await Meteor.callAsync(CONSTANTS.methods.slates.remove, {
           slateIds: [slate._id],
         })
+        forgetOwnName(slate.shareId)
         setRerender(Random.id())
       } catch (err) {
         setMessage({

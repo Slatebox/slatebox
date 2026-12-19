@@ -3,6 +3,7 @@
 // and the browser's install offer, kept for the Help menu's "Install app" item (install-app.mjs).
 import { Meteor } from 'meteor/meteor'
 import { memoryBackend, offlineSlates } from '../common/offline-slates.mjs'
+import { dropPaintedName, ownSlateNames } from '../common/own-slate-names.mjs'
 import { holdInstallOffer } from '../common/install-app.mjs'
 
 const DB_NAME = 'slatebox-offline'
@@ -42,7 +43,20 @@ function idbBackend() {
 
 const hasIndexedDB = () => { try { return typeof indexedDB !== 'undefined' && indexedDB !== null } catch { return false } }
 
-export const deviceSlates = offlineSlates({ backend: hasIndexedDB() ? idbBackend() : memoryBackend() })
+// A server can turn offline use off (settings.public.offline: false).
+const offlineOn = () => !(Meteor.settings?.public?.offline === false)
+
+// The names of those same slates, for the next page's first paint (own-slate-names.mjs). With no IndexedDB nothing is
+// kept here beyond the page, so no name is either.
+export const ownNames = ownSlateNames({ storage: () => window.localStorage, enabled: () => offlineOn() && hasIndexedDB() })
+
+export const deviceSlates = offlineSlates({ backend: hasIndexedDB() ? idbBackend() : memoryBackend(), names: ownNames })
+
+/** The server refused this slate, or it was deleted: its name goes from this device, and from the page if painted. */
+export function forgetOwnName(key) {
+  ownNames.drop(key)
+  dropPaintedName()
+}
 
 /** Who is signed in here, also before the session has resumed (offline it never does). */
 export function deviceUserId() {
@@ -51,8 +65,15 @@ export function deviceUserId() {
   try { return window.localStorage.getItem('Meteor.userId') || null } catch { return null }
 }
 
+/** No session here any more: the names of its slates go, and one painted from them. */
+export function forgetNames() {
+  ownNames.clear()
+  dropPaintedName()
+}
+
 /** Signing out forgets every slate kept here and the worker's copies. */
 export async function forgetDevice() {
+  forgetNames()
   try { await deviceSlates.forgetAll() } catch { /* Nothing was kept. */ }
   try { navigator.serviceWorker?.controller?.postMessage({ type: 'slatebox:forget' }) } catch { /* No worker. */ }
 }
@@ -69,11 +90,12 @@ function loadedFiles() {
 }
 
 export function registerOffline() {
+  if (!offlineOn()) ownNames.clear()
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   // Inside another site's page (an embed) nothing is installed.
   try { if (window.top !== window.self) return } catch { return }
   // A server can turn it off (settings.public.offline: false): any worker installed earlier is removed.
-  if (Meteor.settings?.public?.offline === false) {
+  if (!offlineOn()) {
     navigator.serviceWorker.getRegistrations().then(all => all.forEach(registration => registration.unregister())).catch(() => {})
     return
   }

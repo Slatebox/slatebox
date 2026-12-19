@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
-import { forgetDevice } from './offlineDevice'
+import { forgetDevice, forgetNames, ownNames } from './offlineDevice'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
   rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
@@ -68,7 +68,11 @@ Meteor.startup(() => {
     if (user.isAnonymous) { memberId = null; forgetMember(storage()) } else { memberId = user._id; rememberMember(storage(), user._id) }
   })
   Accounts.onLogin(() => clearSignedOut(storage()))
+  // someone else than who was here: the names of that person's slates go (own-slate-names.mjs)
+  Accounts.onLogin(() => ownNames.keepOnlyFor(Meteor.userId()))
   Accounts.onLogout(() => {
+    // whatever ended the session, and whoever goes on here: no name of its slates is painted again
+    forgetNames()
     const id = Meteor.userId()
     const next = afterLogout({
       leaving, quiet,

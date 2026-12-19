@@ -12,8 +12,9 @@ export const MEMBER_KEY = 'slatebox:member'
 export const SIGN_IN_PATH = '/login'
 
 // The old session's keys: Meteor's login token, its expiry and user id (namespaced variants too), and
-// the earlier token key. Preferences (dark mode, a slate's last board) stay.
-const SESSION_KEYS = [/^Meteor\.loginToken/, /^Meteor\.userId/, /^meteor_token$/]
+// the earlier token key, and the names of the person's recent slates (own-slate-names.mjs OWN_NAMES_KEY).
+// Preferences (dark mode, a slate's last board) stay.
+const SESSION_KEYS = [/^Meteor\.loginToken/, /^Meteor\.userId/, /^meteor_token$/, /^slatebox:own-names$/]
 
 const read = (storage, key) => { try { return storage?.getItem(key) ?? null } catch { return null } }
 const write = (storage, key, value) => { try { storage?.setItem(key, value) } catch { /* Private windows can refuse storage. */ } }

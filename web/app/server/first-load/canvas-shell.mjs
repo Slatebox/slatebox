@@ -13,7 +13,7 @@
 // the app's header anyway; without it the app's header was the largest paint, 9.7 s on a phone). So does a Living
 // architecture slate its recipe opens to anyone with the link, with its viewer bar (arch-bar-shell.mjs, 2026-12-14).
 // Any other slate keeps the boot splash, so a private slate's name is never in a page served to someone who may not
-// open it. Never on an embed (/canvas/<id>/<note>/<embed>).
+// open it (own-name-shell.mjs: its own person's browser may put the name there by itself). Never on an embed (/canvas/<id>/<note>/<embed>).
 //
 // On a phone (a coarse pointer, the shorter side under 600: phoneView.mjs isPhoneView) the app says "Slates open in view
 // mode here." in a box under its header once the slate is drawn (PhoneAppBanner.jsx). Drawn after the whole app, over a
@@ -83,7 +83,7 @@ export function phoneNoticeLines(settings) {
   return banner ? [banner.text, ...banner.editLines] : []
 }
 const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'
-const STYLE = '<style>'
+export const CANVAS_SHELL_STYLE = '<style>'
   + `@font-face{font-family:sb-canvas-title;font-style:normal;font-weight:200 800;font-display:block;src:url(${CANVAS_SHELL_FONT}) format("woff2");unicode-range:${LATIN}}`
   + `#${CANVAS_SHELL_ID}{position:fixed;inset:0;z-index:2;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;`
   + 'align-items:center;justify-content:center;gap:16px;padding:72px 24px 48px;text-align:center;'
@@ -246,12 +246,12 @@ export function canvasShellHtml(title, { board = null, settings = null, header =
   const drawn = canvasShellBoardHtml(board)
   if (drawn) {
     const background = board.background ? ` style="background:${esc(board.background)}"` : ''
-    return `${STYLE}${BOARD_STYLE}<main id="${CANVAS_SHELL_ID}" class="sb-canvas-board" aria-labelledby="sb-canvas-title"${data}${background}>${drawn}`
+    return `${CANVAS_SHELL_STYLE}${BOARD_STYLE}<main id="${CANVAS_SHELL_ID}" class="sb-canvas-board" aria-labelledby="sb-canvas-title"${data}${background}>${drawn}`
       + `<div class="sb-canvas-top">${kindLine}<h1 id="sb-canvas-title">${esc(name)}</h1></div>`
       + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p>${notice}</main>${SCRIPT}`
   }
   const notes = SHELL_NOTES.map(([x, y, w, h]) => `<i class="sb-canvas-note" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')
-  return `${STYLE}<main id="${CANVAS_SHELL_ID}" aria-labelledby="sb-canvas-title"${data}><div aria-hidden="true">${notes}</div>`
+  return `${CANVAS_SHELL_STYLE}<main id="${CANVAS_SHELL_ID}" aria-labelledby="sb-canvas-title"${data}><div aria-hidden="true">${notes}</div>`
     + `${kindLine}<h1 id="sb-canvas-title">${esc(name)}</h1>`
     + `<p class="sb-canvas-line" role="status">${esc(CANVAS_SHELL_WORDS.opening)}</p>${notice}</main>${SCRIPT}`
 }
