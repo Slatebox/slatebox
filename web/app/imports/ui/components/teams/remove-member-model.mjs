@@ -5,6 +5,13 @@
 /** How long the dialog waits for the answer before it says it could not check. */
 export const PREVIEW_WAIT_MS = 15000
 
+/**
+ * After Remove is pressed (ms): how long the server has to answer before it is asked whether the person is still in the
+ * team; how long that question has; and how long after it the question is asked again while the dialog stays open.
+ * data: the answer is here, the list behind the dialog may still be a moment behind it.
+ */
+export const REMOVE_WAITS = Object.freeze({ answer: 20000, check: 10000, again: 5000, data: 2000 })
+
 const UNREAD = 'We could not check what is deleted with them, so you can\'t remove them yet.'
 
 /** Said over the new answer when the server refused because more would go than the dialog had said. */
@@ -27,3 +34,40 @@ export function slatesLine(slateCount, teamName) {
 export const accountLine = (account) => (account === 'kept'
   ? 'Their Slatebox account is kept.'
   : 'Their Slatebox account is permanently deleted too. They can\'t sign in with it again.')
+
+/**
+ * Calls a method once. Meteor's own call is not enough for a removal: after a lost connection it sends the call again,
+ * and it answers only when the page's data has caught up too, which a lost message can keep from ever happening. This one
+ * is never sent twice (a connection lost meanwhile is an error, 'invocation-failed'), and it settles on the server's
+ * answer. apply: Meteor.applyAsync.
+ */
+export const callOnce = (apply, name, args, { dataMs = REMOVE_WAITS.data } = {}) => new Promise((resolve, reject) => {
+  const onResultReceived = (error, answer) => {
+    if (error) reject(error)
+    else setTimeout(() => resolve(answer), dataMs)
+  }
+  apply(name, args, { noRetry: true, returnServerResultPromise: true, onResultReceived }).then(resolve, reject)
+})
+
+/**
+ * What a removal came to, from its error (null: no answer yet) and whether the person is still in the team (null: that
+ * could not be read either):
+ *   gone      they are out of the team
+ *   refused   the server said no, and nothing was removed: its words
+ *   stopped   it failed part way: they are still in the team, and some of what goes with them may be deleted
+ *   waiting   still in the team, and the removal may still be running
+ *   unknown   nobody could say
+ */
+export function removalState(error, inTeam) {
+  if (inTeam === false) return 'gone'
+  // the server's refusals come before anything is deleted (methods/team-member-slates.js, the rate limit, the check of the arguments)
+  if (['remove-denied', 'unavailable', 'too-many-requests', 400].includes(error?.error)) return 'refused'
+  if (inTeam !== true) return 'unknown'
+  return error && error.error !== 'invocation-failed' ? 'stopped' : 'waiting'
+}
+
+export const REMOVAL_WORDS = Object.freeze({
+  waiting: (name, team) => `${name} is still in ${team}. The server has not said that the removal is done, and it may still be running. This is checked again every few seconds.`,
+  unknown: (name, team) => `We could not check whether ${name} was removed from ${team}. Your connection may be down. This is checked again every few seconds.`,
+  stopped: (name, team) => `${name} is still in ${team}. The removal stopped part way, so some of what goes with them may be deleted already. Read what is left, then try again.`,
+})

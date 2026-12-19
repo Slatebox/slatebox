@@ -18,7 +18,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../api/common/constants'
-import { CHANGED, PREVIEW_WAIT_MS, accountLine, removalPlan, slatesLine } from './remove-member-model.mjs'
+import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, accountLine, callOnce, removalPlan, removalState, slatesLine } from './remove-member-model.mjs'
 import { ADMIN, SERVER_ADMIN, claimWords, displayName, roleOf, sortClaims } from './team-roles.mjs'
 
 const useFullScreen = () => useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -68,7 +68,7 @@ export function ChangeEmailDialog({ member, onClose, say }) {
   )
 }
 
-export function RemoveMemberDialog({ member, teamId, teamName, onClose, say }) {
+export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, waits = REMOVE_WAITS }) {
   // what goes with them, once the server has answered or could not be read (removalPlan)
   const [preview, setPreview] = useState(null)
   const [attempt, setAttempt] = useState(0)
@@ -76,6 +76,10 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say }) {
   const [changed, setChanged] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // pressed, and not known yet whether it is done: 'waiting' or 'unknown' (removalState)
+  const [open, setOpen] = useState(null)
+  // what is asked after a press: `done` once its end is known, so a late answer says nothing twice
+  const pressed = useRef({ done: true })
   const cancel = useRef(null)
   const fullScreen = useFullScreen()
   useEffect(() => {
@@ -96,19 +100,76 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say }) {
     setPreview(null)
     setAttempt((n) => n + 1)
   }
-  const remove = async () => {
+  // closed while it is not known yet: nothing more is asked, and a late answer is still said
+  useEffect(() => () => {
+    pressed.current.closed = true
+    clearTimeout(pressed.current.timer)
+  }, [])
+  // Remove is pressed once and sent once (callOnce): nothing here ever sends it again. It ends with what is true: the
+  // server's answer, or, when none comes or it failed, whether the person is still in the team.
+  const remove = () => {
+    const press = { done: false, error: null, timer: null }
+    pressed.current = press
+    const end = (then) => {
+      if (press.done) return
+      press.done = true
+      clearTimeout(press.timer)
+      then()
+    }
+    const gone = () => end(() => {
+      say(press.error?.error === 'remove-denied' ? `${name} is no longer in ${team}.` : `${name} was removed from ${team}.`, 'success')
+      onClose()
+    })
+    const look = () => {
+      clearTimeout(press.timer)
+      let answered = false
+      const heard = (inTeam) => {
+        if (press.done) return
+        const state = removalState(press.error, inTeam)
+        if (state === 'gone') { gone(); return }
+        if (press.closed) return
+        if (state === 'waiting' || state === 'unknown') {
+          setBusy(false)
+          setOpen(state)
+          clearTimeout(press.timer)
+          press.timer = setTimeout(look, waits.again)
+          return
+        }
+        end(() => {
+          setBusy(false)
+          setOpen(null)
+          setError(state === 'refused' ? press.error.reason || 'They were not removed. Try again.' : REMOVAL_WORDS.stopped(name, team))
+          // what is left to delete has changed
+          if (state === 'stopped') again()
+        })
+      }
+      // no answer in time is "unknown", and a late one still counts
+      press.timer = setTimeout(() => { if (!answered) heard(null) }, waits.check)
+      callOnce(Meteor.applyAsync.bind(Meteor), 'organizations.isMember', [member._id, teamId], { dataMs: 0 })
+        .then((answer) => answer?.inTeam ?? null, () => null)
+        .then((inTeam) => { answered = true; heard(inTeam) })
+    }
     setBusy(true)
     setError('')
-    try {
-      // one server call: it checks this person may be removed, then removes their slates (and the account, in no other team)
-      // and refuses, with nothing removed, when more would go than is said here
-      await Meteor.callAsync('organizations.removeMember', member._id, { teamId, slateCount: plan.slateCount, account: plan.account })
-      say(`${name} was removed from ${team}.`, 'success')
-      onClose()
-    } catch (err) {
-      setBusy(false)
-      if (err?.error === 'removal-changed') { setChanged(true); again() } else setError(err?.reason || err?.message || 'They were not removed. Try again.')
-    }
+    setOpen(null)
+    press.timer = setTimeout(look, waits.answer)
+    // one server call: it checks this person may be removed, then removes their slates (and the account, in no other team)
+    // and refuses, with nothing removed, when more would go than is said here
+    callOnce(Meteor.applyAsync.bind(Meteor), 'organizations.removeMember', [member._id, { teamId, slateCount: plan.slateCount, account: plan.account }], { dataMs: waits.data })
+      .then(gone, (err) => {
+        if (press.done) return
+        if (err?.error === 'removal-changed') {
+          end(() => {
+            setBusy(false)
+            setOpen(null)
+            setChanged(true)
+            again()
+          })
+          return
+        }
+        press.error = err
+        if (!press.closed) look()
+      })
   }
   return (
     <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs" fullScreen={fullScreen} role="alertdialog"
@@ -132,12 +193,14 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say }) {
         {plan.state === 'failed' && (
           <Alert severity="warning" sx={{ mt: 1.5 }} action={<Button color="inherit" size="small" onClick={again} sx={{ whiteSpace: 'nowrap' }}>Try again</Button>}>{plan.message}</Alert>
         )}
+        {busy && <Typography role="status" variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Removing {name}…</Typography>}
+        {open && <Alert severity="warning" sx={{ mt: 1.5 }} data-team-remove-open={open}>{REMOVAL_WORDS[open](name, team)}</Alert>}
         {error && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1.5 }}>{error}</Typography>}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
-        <Button ref={cancel} onClick={onClose} disabled={busy} autoFocus>Cancel</Button>
-        <Button variant="contained" color="error" onClick={remove} disabled={busy || plan.state !== 'ready'} data-team-remove-confirm="">Remove</Button>
+        <Button ref={cancel} onClick={onClose} disabled={busy} autoFocus>{open ? 'Close' : 'Cancel'}</Button>
+        <Button variant="contained" color="error" onClick={remove} disabled={busy || Boolean(open) || plan.state !== 'ready'} data-team-remove-confirm="">Remove</Button>
       </DialogActions>
     </Dialog>
   )

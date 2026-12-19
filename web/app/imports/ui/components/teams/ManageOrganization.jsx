@@ -303,7 +303,7 @@ export default function ManageOrganization() {
   })
 
   const [inviting, setInviting] = useState(false)
-  const [dialog, setDialog] = useState(null) // { kind: 'email' | 'remove' | 'advanced', member }
+  const [dialog, setDialog] = useState(null) // { kind: 'email' | 'remove' | 'advanced', member, team: the one shown as it opened }
   const [sending, setSending] = useState(null) // the member whose invitation is being sent again
 
   const say = (text, severity = 'info') => setMessage({ visible: true, isSnackBar: true, text, severity, autoHide: 10000 })
@@ -335,7 +335,7 @@ export default function ManageOrganization() {
 
   const onAction = (kind, member) => {
     if (kind === 'resend') resend(member)
-    else setDialog({ kind, member })
+    else setDialog({ kind, member, team: { id: org?._id, name: org?.name || '' } })
   }
 
   const integrations = Boolean(me) && enterpriseState(Meteor.settings).unlocked
@@ -477,7 +477,12 @@ export default function ManageOrganization() {
         />
       )}
       {dialog?.kind === 'email' && <ChangeEmailDialog member={dialog.member} onClose={() => setDialog(null)} say={say} />}
-      {dialog?.kind === 'remove' && <RemoveMemberDialog key={org?._id} member={dialog.member} teamId={org?._id} teamName={org?.name || ''} onClose={() => setDialog(null)} say={say} />}
+      {dialog?.kind === 'remove' && (
+        // it keeps the team it was opened on: the page's own team can be missing for a moment while its data changes hands,
+        // and a dialog that started again then would forget that Remove was pressed. Closing it late closes no other.
+        <RemoveMemberDialog key={dialog.member._id} member={dialog.member} teamId={dialog.team.id} teamName={dialog.team.name} say={say}
+          onClose={() => setDialog((now) => (now?.kind === 'remove' && now.member._id === dialog.member._id ? null : now))} />
+      )}
       {dialog?.kind === 'advanced' && (
         <AdvancedPermissionsDialog member={dialog.member} claims={claims.filter((c) => c._id !== SERVER_ADMIN || (claimsOf.get(dialog.member._id) || []).includes(SERVER_ADMIN))}
           claimIds={claimsOf.get(dialog.member._id) || []}
