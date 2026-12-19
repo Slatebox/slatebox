@@ -46,6 +46,9 @@ import './first-load/bundle-after-paint-meteor'
 // The canvas's code, fetched ahead of Edit by a diagram link's page, which runs no app before it (first-load/slate-code.mjs).
 import './first-load/slate-code-meteor'
 
+// Ending every session of an account is waited for (a password reset, "sign out everywhere"): Meteor does not wait.
+// Before anything wraps the methods (the argument guard, single sign-on).
+import './common/session-wipe-meteor'
 // refuse Mongo operators and unsafe field names in every method and publication argument
 import './argument-guard'
 
