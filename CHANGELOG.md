@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.65.0] - 2026-12-19
+
 ### Highlights
 
 - **A diagram link opens at once, on a phone too.** The page shows its words first and draws the diagram in a moment,
@@ -30,6 +32,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A diagram link shows whole shapes in Firefox.** Some shapes were cut off at their edges.
 - **One busy visitor no longer uses up the limits for everyone.** Sign-in, class codes, room codes and the public API count
   each visitor by their own network, so a school or an office behind one address has room, and others are not held back.
+
+### Changed
+
+- **draw:** a diagram link paints its words from the HTML and its diagram before the app ([23efed77](https://github.com/Slatebox/slatebox/commit/23efed77f2824c8bc2c9abb571073fc13a8f187e))
+
+### Fixed
+
+- **limits:** every per-address limit counts the visitor, through one reader of addresses ([d45862ac](https://github.com/Slatebox/slatebox/commit/d45862acfe3536c909b9f3414a7b2967a650c50c))
+- **limits:** self-hosted servers keep their visitors apart; limits hold back the busy, not everyone ([e8da6b35](https://github.com/Slatebox/slatebox/commit/e8da6b3598c3d93f5437c30dca250373a0b68937))
 
 ## [2.64.0] - 2026-12-18
 
@@ -4758,7 +4769,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.64.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.65.0...HEAD
+[2.65.0]: https://github.com/Slatebox/slatebox/compare/v2.64.0...v2.65.0
 [2.64.0]: https://github.com/Slatebox/slatebox/compare/v2.63.1...v2.64.0
 [2.63.1]: https://github.com/Slatebox/slatebox/compare/v2.63.0...v2.63.1
 [2.63.0]: https://github.com/Slatebox/slatebox/compare/v2.62.0...v2.63.0
