@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { AFTER_SAVE_WORDS, REGISTRATION_MODES, afterGuestSave, shownRegistrationMode } from '../web/app/imports/ui/common/guestRegistration.mjs'
+import { AFTER_SAVE_WORDS, REGISTRATION_MODES, STILL_WAITING, afterGuestSave, answerOrSaved, shownRegistrationMode } from '../web/app/imports/ui/common/guestRegistration.mjs'
 import { registrationCopy } from '../web/app/imports/ui/common/accountCopy.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -53,9 +53,31 @@ test('while a guest saves, the form stays the guest\'s: it never turns into "Ver
   const form = read('web/app/imports/ui/common/Register.jsx')
   assert.match(form, /const mode = shownRegistrationMode\(user, \{ claiming \}\)/)
   const claim = form.slice(form.indexOf('async function claimGuestAccount()'), form.indexOf('const invokeRegistration'))
-  assert.ok(claim.indexOf('setClaiming(true)') > 0 && claim.indexOf('setClaiming(true)') < claim.indexOf('await identifyUser()'), 'held before the call')
+  assert.ok(claim.indexOf('setClaiming(true)') > 0 && claim.indexOf('setClaiming(true)') < claim.indexOf(': identifyUser()'), 'held before the call')
   assert.match(claim, /if \(!identified\) setClaiming\(false\)/)
   assert.match(claim, /catch \(err\) \{\s*setClaimedEmail\(''\)\s*setClaiming\(false\)/)
   // let go as the form opens, never as it closes: the closing form would show the step as it slides away
   assert.match(form, /useLayoutEffect\(\(\) => \{\s*if \(getRegistrationDetails\.registrationOpen\) setClaiming\(false\)/)
+})
+
+// The account is saved before the email is sent: a slow mail server (two minutes, when it cannot be reached) or an answer
+// lost with the connection kept the form, and its spinner, over the slate (review 2026-12-19).
+test('saved, and no answer: the form lets go after a while; a save that has not gone through is waited for', async () => {
+  const never = new Promise(() => {})
+  const fast = { limit: 40, every: 5 }
+  const later = (ms, value) => new Promise((resolve) => setTimeout(resolve, ms, value))
+  assert.equal(await answerOrSaved(never, { isMember: () => true, ...fast }), STILL_WAITING)
+  // the answer is the answer, whatever it is, when it comes in time
+  for (const value of [true, false, { verificationEmailSent: false }]) assert.equal(await answerOrSaved(later(10, value), { isMember: () => true, ...fast }), value)
+  // still a guest: nothing is saved yet, so it is never called saved
+  assert.equal(await Promise.race([answerOrSaved(later(200, false), { isMember: () => false, ...fast }), later(120, 'waiting')]), 'waiting')
+  await assert.rejects(answerOrSaved(Promise.reject(new Error('refused')), { isMember: () => false, ...fast }), /refused/)
+  // and then it is said as a save: never that an email was sent
+  assert.equal(afterGuestSave({ sent: STILL_WAITING === true, email: 'ada@example.com' }).text, 'Your work is saved. You can sign in with your email and password.')
+
+  const form = read('web/app/imports/ui/common/Register.jsx')
+  assert.match(form, /await answerOrSaved\(answer, \{ isMember: \(\) => Meteor\.user\(\)\?\.isAnonymous === false \}\)/)
+  // the late answer says where the link went; the closing form takes no second press
+  assert.match(form, /if \(identified\.stillWaiting\) answer\.then\(/)
+  assert.match(form, /const verifyDisabled = isSubmitting \|\| claiming \|\|/)
 })

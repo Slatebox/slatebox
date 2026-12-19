@@ -132,7 +132,7 @@ test('Register.jsx: the address comes from verificationAddress, claimed before t
   assert.match(form, /\? verificationAddress\(user, \{ claimed: claimedEmail \}\)/)
   assert.doesNotMatch(form, /user\?\.emails\?\.\[0\]\?\.address\?\.trim\(\)/, 'no second reading of the raw account address')
   const claim = form.slice(form.indexOf('async function claimGuestAccount'), form.indexOf('const invokeRegistration'))
-  assert.ok(claim.indexOf('setClaimedEmail(formVals.email.value.trim())') < claim.indexOf('await identifyUser()'), 'claimed before the call')
+  assert.ok(claim.indexOf('setClaimedEmail(formVals.email.value.trim())') < claim.indexOf(': identifyUser()'), 'claimed before the call')
   assert.match(claim, /if \(!identified\) setClaimedEmail\(''\)/)
   assert.match(form, /buildRegistrationForm\(user, mode, \{ claimed: claimedEmail \}\)/)
   assert.match(form, /syncVerificationEmail\(current\.email, \{ address: emailAddress, previous \}\)/)
