@@ -36,7 +36,7 @@ export const SETTINGS = Object.freeze([
   // stops the weekly "still running" ping for good; DO_NOT_TRACK=1 does the same. SLATEBOX_INSTALL_METHOD
   // says how this container was started (npx, docker or compose), the installer and the compose file set it.
   'SLATEBOX_TELEMETRY', 'SLATEBOX_INSTALL_METHOD',
-  // Maps of public GitHub repositories at /map (web/app/server/repo-map): on by default, off takes them away, and
+  // Maps of public GitHub repositories at /map (web/app/server/repo-map): off until this is on, and
   // SLATEBOX_REPO_MAP_BLOCKED names repositories (owner/repo) or owners with no map, separated by commas.
   'SLATEBOX_REPO_MAP', 'SLATEBOX_REPO_MAP_BLOCKED',
 ])

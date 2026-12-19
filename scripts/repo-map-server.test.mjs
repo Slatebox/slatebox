@@ -49,11 +49,14 @@ async function world({ quotas = MAP_QUOTAS, blocked = [], keep = KEEP } = {}) {
 const at = (repo) => repoOf(...repo.split('/'))
 const settle = () => new Promise((r) => setTimeout(r, 15))
 
-test('the switch: on for a self-hosted server, off on Cloud until turned on, the environment first', () => {
-  assert.equal(repoMapOn({}, {}, { cloud: true }), false)
-  assert.equal(repoMapOn({}, {}, { cloud: false }), true)
-  assert.equal(repoMapOn({}, { repoMap: { on: true } }, { cloud: true }), true)
-  assert.equal(repoMapOn({}, { repoMap: { on: false } }, { cloud: false }), false)
+test('the switch: off on every server until it is turned on, the environment first', () => {
+  // no server is on because of what it is: hosted by someone themselves, Cloud, or one with no settings at all
+  for (const settings of [undefined, {}, { public: { env: 'selfhost' } }, { public: { edition: 'cloud' } }, { repoMap: {} }, { repoMap: { blocked: [], prepare: true } }]) {
+    for (const env of [undefined, {}, { SLATEBOX_REPO_MAP: '' }, { SLATEBOX_REPO_MAP: 'maybe' }, { SLATEBOX_REPO_MAP_BLOCKED: 'a/b' }]) assert.equal(repoMapOn(env, settings), false, JSON.stringify([env, settings]))
+  }
+  assert.equal(repoMapOn({}, { repoMap: { on: true } }), true)
+  for (const on of [false, null, 'true', 1]) assert.equal(repoMapOn({}, { repoMap: { on } }), false, 'only true turns it on')
+  for (const word of ['on', 'ON ', 'true', '1']) assert.equal(repoMapOn({ SLATEBOX_REPO_MAP: word }, {}), true, word)
   assert.equal(repoMapOn({ SLATEBOX_REPO_MAP: 'off' }, { repoMap: { on: true } }), false)
   assert.equal(repoMapOn({ SLATEBOX_REPO_MAP: '1' }, { repoMap: { on: false } }), true)
   const list = blockedRepos({ SLATEBOX_REPO_MAP_BLOCKED: 'Env/Repo, whole-owner' }, { repoMap: { blocked: ['https://github.com/Acme/Shop', '', null, '<x>'] } })

@@ -3,9 +3,8 @@
 // Maps of public GitHub repositories (/map), the Meteor side: the kept maps' collection, the reader's process, the
 // counters, the pages' routes (mounted by ../apiHooks.js, ahead of the app's page), "Edit a copy" (repoMap.copy) and an
 // administrator's removals (repoMap.admin.*). Its indexes are declared in server/indexes/repo-maps.mjs.
-// Off on Slatebox Cloud until settings.repoMap.on (imports/api/common/repo-map/setting.mjs); docs/repo-maps.md.
+// Off until settings.repoMap.on or SLATEBOX_REPO_MAP (imports/api/common/repo-map/setting.mjs); docs/repo-maps.md.
 /* global Assets */
-import { createHash } from 'node:crypto'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { Meteor } from 'meteor/meteor'
 import { Mongo, MongoInternals } from 'meteor/mongo'
@@ -21,6 +20,7 @@ import { createWindowQuota } from '../actions/rate-limit.mjs'
 import { createBudget } from '../attestations/routes.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { growth } from '../growth/meteor.js'
+import { addressHash } from '../metering/address-store-meteor'
 import { requestAddress, visitorBucket } from '../metering/client-address.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { loadFaces } from '../learn/course-og.mjs'
@@ -36,7 +36,7 @@ import { preparedOf } from './well-known.mjs'
 const RepoMaps = new Mongo.Collection('repoMaps')
 const rows = RepoMaps.rawCollection()
 const cloud = isCloudEdition(Meteor.settings)
-const on = () => repoMapOn(process.env, Meteor.settings, { cloud })
+const on = () => repoMapOn(process.env, Meteor.settings)
 const origin = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, '')
 // where an owner asks for a removal: the operator's own address, or Slatebox's on Slatebox Cloud
 const contact = () => {
@@ -73,9 +73,9 @@ const maps = createRepoMaps({
   scan: async (at) => scanApart(await reader(), at),
   room,
   quota: createWindowQuota({ collection: MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('apiRateWindows') }),
-  // an address is counted by a hash of it, for at most two days
+  // an address is counted by a hash of it made with this server's key (metering/address-store.mjs), for at most two days
   // (null: one that stands for many people, a proxy's, which only the limits for everyone hold)
-  addressKey: (address) => (address ? createHash('sha256').update(`repo-map:${address}`).digest('base64url').slice(0, 22) : null),
+  addressKey: (address) => addressHash('repo-map', address),
   blocked,
   quotas: () => quotasOf(Meteor.settings),
   onMade: () => { growth.anonymousStep({ step: 'map-made' }).catch(() => {}) },
