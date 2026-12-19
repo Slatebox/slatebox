@@ -16,7 +16,7 @@
 //
 // MIT, runs without Meteor; server/startup.js appends it to the body of /canvas/<id>.
 import { CANVAS_SHELL_ID, CANVAS_SHELL_STYLE, SHELL_NOTES } from './canvas-shell.mjs'
-import { NAME_DAYS, OWN_NAMES_KEY } from '../../imports/api/common/own-slate-names.mjs'
+import { NAME_AHEAD_MS, NAME_DAYS, OWN_NAMES_KEY } from '../../imports/api/common/own-slate-names.mjs'
 import { SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
 
 export const OWN_NAME_ID = 'sb-own-name'
@@ -32,7 +32,7 @@ const SCRIPT = '<script>(function(w,d){try{'
   + 'var u=s.getItem("Meteor.userId"),x=s.getItem("Meteor.loginTokenExpires");'
   + `if(!u||!s.getItem("Meteor.loginToken")||s.getItem("${SIGNED_OUT_KEY}")==="1"||(x&&Date.parse(x)<Date.now()))return null;`
   + `var r=JSON.parse(s.getItem("${OWN_NAMES_KEY}")||"null"),i,e;if(!r||r.userId!==u||!r.slates)return null;`
-  + `for(i=0;i<r.slates.length;i++){e=r.slates[i];if(e&&e.key===m[1])return typeof e.name==="string"&&e.name&&Date.now()-e.at<${NAME_DAYS * 24 * 60 * 60 * 1000}?e:null}`
+  + `for(i=0;i<r.slates.length;i++){e=r.slates[i];if(e&&e.key===m[1]){i=Date.now()-e.at;return typeof e.name==="string"&&e.name&&i<${NAME_DAYS * 24 * 60 * 60 * 1000}&&i>-${NAME_AHEAD_MS}?e:null}}`
   + '}catch(_){}return null}'
   + 'var e=own();if(!e)return;'
   + 'var c=t.content.cloneNode(true),el=c.querySelector("main"),b=d.getElementById("sb-boot");'

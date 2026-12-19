@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
-import { forgetDevice, forgetNames, ownNames } from './offlineDevice'
+import { forgetDevice, forgetNames, ownNames, sweepCopies } from './offlineDevice'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
   rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
@@ -22,8 +22,14 @@ let memberId = null
 export async function signOut() {
   if (leaving) return undefined
   leaving = true
+  // (first, and with no server: the names are gone even when this page is closed before the rest)
+  forgetNames()
   let provider = null
-  try { provider = (await Meteor.callAsync('sso.signOutUrl'))?.url || null } catch { /* sign out here only */ }
+  // With no connection a method waits for one: the sign-out goes on here without the provider's.
+  if (Meteor.status().connected) {
+    const late = new Promise(resolve => { setTimeout(resolve, 4000) })
+    try { provider = (await Promise.race([Meteor.callAsync('sso.signOutUrl'), late]))?.url || null } catch { /* sign out here only */ }
+  }
   // The slates kept on this device for offline use go with the session.
   await forgetDevice()
   return signOutAndLeave({
@@ -31,6 +37,8 @@ export async function signOut() {
     logoutHere: () => Accounts.makeClientLoggedOut(),
     storage: storage(),
     leave: (path) => leave(provider || path),
+    // nobody to wait for: the session ends here at once, before the page can be closed
+    ...(!Meteor.status().connected && { timeoutMs: 0 }),
   })
 }
 
@@ -68,8 +76,9 @@ Meteor.startup(() => {
     if (user.isAnonymous) { memberId = null; forgetMember(storage()) } else { memberId = user._id; rememberMember(storage(), user._id) }
   })
   Accounts.onLogin(() => clearSignedOut(storage()))
-  // someone else than who was here: the names of that person's slates go (own-slate-names.mjs)
+  // someone else than who was here: the names of that person's slates go (own-slate-names.mjs), and their copies
   Accounts.onLogin(() => ownNames.keepOnlyFor(Meteor.userId()))
+  Accounts.onLogin(() => sweepCopies())
   Accounts.onLogout(() => {
     // whatever ended the session, and whoever goes on here: no name of its slates is painted again
     forgetNames()

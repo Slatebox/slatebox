@@ -84,7 +84,7 @@ const splash = async (page, label) => {
 // the service worker would answer for the held-back bundle: these look at the page alone
 const noWorker = { serviceWorkers: 'block' }
 
-test('its own person sees the name at once, at 1280 and 390, light and dark, and the app takes over in place', async ({ browser }) => {
+test('its own person sees the name at once, at 1280 and 390, light and dark, and the app takes over in place', async ({ browser, browserName }) => {
   const context = await browser.newContext({ ...noWorker, viewport: { width: 1280, height: 800 } })
   const page = await context.newPage()
   await member(page)
@@ -92,7 +92,7 @@ test('its own person sees the name at once, at 1280 and 390, light and dark, and
   const state = await context.storageState()
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     for (const mode of ['light', 'dark']) {
-      const device = await browser.newContext({ ...noWorker, storageState: state, viewport: { width, height }, isMobile: width < 600, hasTouch: width < 600 })
+      const device = await browser.newContext({ ...noWorker, storageState: state, viewport: { width, height }, ...(browserName !== 'firefox' && { isMobile: width < 600 }), hasTouch: width < 600 })
       await device.addInitScript((value) => {
         try { localStorage.setItem('mui-mode', value) } catch { /* not this page */ }
         window.__shift = []
@@ -156,9 +156,12 @@ test('a private, a missing, a deleted, a password-protected and an ended address
   for (const key of [hidden, ...missing, deleted, ...locked, ...ended]) {
     const answer = await stranger.request.get(`${ORIGIN}/canvas/${key}`)
     const headers = { ...answer.headers() }
-    for (const own of ['date', 'etag', 'content-length']) delete headers[own]
     const text = await answer.text()
-    pages.push({ key, status: answer.status(), headers, text: text.replaceAll(key, '<address>'), twin: key.length })
+    // the address itself is in the page: its length is the only difference there may be
+    expect(headers.etag ?? '').toBe('')
+    if (headers['content-length']) headers['content-length'] = String(Number(headers['content-length']) - (text.split(key).length - 1) * key.length)
+    delete headers.date
+    pages.push({ key, status: answer.status(), headers, text: text.replaceAll(key, '<address>') })
     expect(text).not.toMatch(/Nobody else reads|A deleted name|A locked name|An ended name/)
   }
   for (const one of pages) {
@@ -224,6 +227,8 @@ test('signing out here, in another tab, by the server, and another account signi
     if (way === 'here') {
       await page.goto(ORIGIN + '/')
       await connected(page)
+      // (the menu's Sign out comes after the session has resumed; one asked for while it still resumes can be undone by it)
+      await page.waitForFunction(() => window.Meteor.userId() && !window.Meteor.loggingIn())
       await page.evaluate(() => new Promise((done) => { window.Meteor.logout(done) }))
     } else if (way === 'another tab') {
       const tab = await context.newPage()
@@ -257,6 +262,116 @@ test('signing out here, in another tab, by the server, and another account signi
     release()
     await context.close()
   }
+})
+
+/** The slates kept in this browser's database, and those with changes waiting: [address, whose]. */
+const copies = (page) => page.evaluate(() => new Promise((done, no) => {
+  const open = indexedDB.open('slatebox-offline')
+  open.onerror = () => no(open.error)
+  open.onsuccess = () => {
+    const tx = open.result.transaction(['slates', 'pending'], 'readonly')
+    const slates = tx.objectStore('slates').getAll(), pending = tx.objectStore('pending').getAll()
+    tx.oncomplete = () => { open.result.close(); done({ slates: slates.result.map((one) => [one.key, one.userId]), pending: pending.result.map((one) => [one.key, one.userId]) }) }
+  }
+}))
+/** A change to a kept slate that waits to be saved: made with no connection, and the page closed. */
+async function leaveWaiting(page, key) {
+  await page.goto(`${ORIGIN}/canvas/${key}`)
+  await ready(page)
+  await page.evaluate(() => window.Meteor.disconnect())
+  await page.evaluate(() => window.slate.v2.addNode({ id: 'note-offline', text: 'Written offline', x: 460, y: 160, width: 220, height: 90 }))
+  await expect.poll(() => copies(page).then((c) => c.pending.map(([k]) => k)), { timeout: 20000 }).toContain(key)
+  await page.goto('about:blank')
+}
+const account = (page, email) => page.evaluate(([address, password]) => new Promise((ok, no) => {
+  window.Accounts.createUser({ email: address, password, profile: { firstName: 'Bob', lastName: 'L' } }, (error) => (error ? no(error) : ok()))
+}), [email, PASSWORD])
+
+test('a shared computer: the next person finds no copy of the last one\'s slates, and no change that waits is lost', async ({ browser }) => {
+  const context = await browser.newContext({ ...noWorker, viewport: { width: 1280, height: 800 } })
+  const page = await context.newPage()
+  await member(page)
+  const ada = await page.evaluate(() => window.Meteor.userId())
+  const plain = await board(page, 'Ada\'s plan')
+  const waits = await board(page, 'Ada\'s other plan')
+  await leaveWaiting(page, waits)
+  await page.goto(ORIGIN + '/')
+  await connected(page)
+  expect((await copies(page)).slates.map(([key]) => key).sort()).toEqual([plain, waits].sort())
+  // Bob signs in over her session: nobody signed out
+  await account(page, `own-name-${randomUUID()}@qa.slatebox.invalid`)
+  await expect.poll(() => copies(page), { timeout: 20000 }).toEqual({ slates: [[waits, ada]], pending: [[waits, ada]] })
+  await context.close()
+})
+
+test('a sign-out with no connection, or closed before it is done, still forgets this device', async ({ browser, browserName }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  const page = await context.newPage()
+  const email = await member(page)
+  const key = await board(page)
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller)), { timeout: 60000 }).toBe(true)
+  await page.goto(`${ORIGIN}/canvas/${key}`)
+  await ready(page)
+  // (Playwright's WebKit stops with an internal error when a page with a worker is opened offline: there, only the server is gone)
+  if (browserName !== 'webkit') await context.setOffline(true)
+  await page.evaluate(() => window.Meteor.disconnect())
+  await page.getByRole('button', { name: /^Account, / }).first().click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect.poll(() => page.evaluate((at) => window.localStorage.getItem(at), KEY).catch(() => 'moving'), { timeout: 2000 }).toBe(null)
+  await page.waitForURL(/\/login/, { timeout: 30000 })
+  await context.setOffline(false)
+  // (the worker's own connection can come back a moment after the page's)
+  await expect(async () => { expect((await page.goto(`${ORIGIN}/login?probe=1`)).status()).toBe(200) }).toPass({ timeout: 15000 })
+  await connected(page)
+  expect(await page.evaluate(() => window.localStorage.getItem('Meteor.loginToken'))).toBe(null)
+  expect(await copies(page)).toEqual({ slates: [], pending: [] })
+  // closed half way: the mark is there and the copies still are
+  await page.evaluate(([address, password]) => new Promise((ok, no) => { window.Meteor.loginWithPassword(address, password, (error) => (error ? no(error) : ok())) }), [email, PASSWORD])
+  await again(page, key)
+  await leaveWaiting(page, key)
+  await page.goto(`${ORIGIN}/login?probe=1`)
+  await connected(page)
+  expect((await copies(page)).pending.map(([k]) => k)).toEqual([key])
+  await page.evaluate(() => window.localStorage.setItem('slatebox:forget-device', '1'))
+  await page.goto(ORIGIN + '/')
+  await connected(page)
+  await expect.poll(() => copies(page), { timeout: 20000 }).toEqual({ slates: [], pending: [] })
+  expect(await page.evaluate(() => window.localStorage.getItem('slatebox:forget-device'))).toBe(null)
+  await context.close()
+})
+
+test('a server with offline use off: the next visit removes the worker, its copies and the slates kept; none is made; what waits is saved first', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+  let page = await context.newPage()
+  await member(page)
+  const plain = await board(page, 'Kept before')
+  const waits = await board(page, 'Waits to be saved')
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker?.controller)), { timeout: 60000 }).toBe(true)
+  await leaveWaiting(page, waits)
+  await page.close()
+  // the same browser, after the setting: the page says so
+  await context.addInitScript(() => {
+    let config
+    Object.defineProperty(window, '__meteor_runtime_config__', { configurable: true, get: () => config, set: (value) => { config = value; if (value?.PUBLIC_SETTINGS) value.PUBLIC_SETTINGS.offline = false } })
+  })
+  page = await context.newPage()
+  await page.goto(ORIGIN + '/')
+  await connected(page)
+  expect(await page.evaluate(() => window.Meteor.settings.public.offline)).toBe(false)
+  await expect.poll(() => copies(page).then((c) => [c.slates.map(([k]) => k), c.pending.map(([k]) => k)]), { timeout: 20000 }).toEqual([[waits], [waits]])
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.getRegistrations().then((all) => all.length)), { timeout: 20000 }).toBe(0)
+  await page.goto(`${ORIGIN}/canvas/${plain}`)
+  await ready(page)
+  await page.waitForTimeout(2500)
+  expect(await stored(page)).toBe(null)
+  expect((await copies(page)).slates.map(([k]) => k)).toEqual([waits])
+  expect(await page.evaluate(() => caches.keys())).toEqual([])
+  // the waiting change goes to the server as its slate opens, and then nothing of it is left here
+  await page.goto(`${ORIGIN}/canvas/${waits}`)
+  await ready(page)
+  await expect.poll(() => call(page, 'slates.open', { shareId: waits }).then((v) => v.slateBase.nodes.map((n) => n.options.text)), { timeout: 30000 }).toContain('Written offline')
+  await expect.poll(() => copies(page), { timeout: 20000 }).toEqual({ slates: [], pending: [] })
+  await context.close()
 })
 
 test('renamed, deleted or refused elsewhere: the old name lasts only until the server answers; markup in a name is words', async ({ browser }) => {
@@ -307,7 +422,8 @@ test('renamed, deleted or refused elsewhere: the old name lasts only until the s
   await context.close()
 })
 
-test('offline, the kept page shows the name of the slate asked for and of no other, then opens its copy', async ({ browser }) => {
+test('offline, the kept page shows the name of the slate asked for and of no other, then opens its copy', async ({ browser, browserName }) => {
+  test.skip(browserName === 'webkit', 'Playwright\'s WebKit stops with an internal error when a page with a worker is opened offline')
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   const page = await context.newPage()
   await member(page)

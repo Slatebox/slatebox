@@ -20,7 +20,11 @@ export const OWN_NAMES_KEY = 'slatebox:own-names'
 export const NAME_LIMIT = RECENT_LIMIT
 export const NAME_DAYS = 30
 export const NAME_CHARS = 120
-const MAX_AGE_MS = NAME_DAYS * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+const MAX_AGE_MS = NAME_DAYS * DAY_MS
+// Kept while this device's clock was ahead: past a day it counts as too old, or a name could stay for years.
+export const NAME_AHEAD_MS = DAY_MS
+const fresh = (age) => age < MAX_AGE_MS && age > -NAME_AHEAD_MS
 const KEY = /^[A-Za-z0-9_-]{1,80}$/
 
 /** The session this browser holds, as Meteor stores it: the id of who is signed in, or null without a login token. */
@@ -44,7 +48,7 @@ export function ownSlateNames({ storage, enabled = () => true, now = () => Date.
     try {
       const record = JSON.parse(store()?.getItem(OWN_NAMES_KEY) || 'null')
       if (!record || record.userId !== userId || !Array.isArray(record.slates)) return null
-      return record.slates.filter((entry) => entry && KEY.test(entry.key) && typeof entry.name === 'string' && now() - entry.at < MAX_AGE_MS)
+      return record.slates.filter((entry) => entry && KEY.test(entry.key) && typeof entry.name === 'string' && fresh(now() - entry.at))
     } catch { return null }
   }
   function write(userId, slates) {

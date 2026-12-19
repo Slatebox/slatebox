@@ -8,7 +8,7 @@ import List from '@mui/material/List'
 import ListItemButton from '@mui/material/ListItemButton'
 import ListItemText from '@mui/material/ListItemText'
 import Typography from '@mui/material/Typography'
-import { deviceSlates, deviceUserId } from '../../api/client/offlineDevice'
+import { deviceSlates, deviceUserId, offlineOn } from '../../api/client/offlineDevice'
 
 // Shown when the page says "You are offline" or "Can't reach Slatebox" (connection-notice.mjs), not while
 // a server restarts: then the page is back in a moment and the list would only flash.
@@ -31,7 +31,9 @@ export default function DeviceSlates() {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         {slates.length
           ? `${lead} These slates open from this device; your changes are saved when you are back online.`
-          : `${lead} Slates you open while online are kept here, so they open without a connection.`}
+          : offlineOn()
+            ? `${lead} Slates you open while online are kept here, so they open without a connection.`
+            : `${lead} Your slates open again once you are connected.`}
       </Typography>
       {slates.length > 0 && (
         <List dense>

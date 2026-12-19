@@ -152,3 +152,88 @@ test('signing out forgets every kept slate and every waiting edit', async () => 
   assert.equal(await slates.open('k1', 'u1'), null)
   assert.equal(await slates.pending('k1', 'u1'), null)
 })
+
+// ---------- A shared computer, and a server that keeps nothing (review 2026-12-19) ----------
+
+/** One browser, read as two visits can read it: the same storage behind a server that keeps copies and one that does not. */
+function browser() {
+  const backend = memoryBackend()
+  const now = clock()
+  const on = { value: true }
+  return { backend, now, on, slates: offlineSlates({ backend, now, enabled: () => on.value }), copies: async () => (await backend.all('slates')).map(entry => entry.key) }
+}
+async function withTwo({ slates, now }, userId = 'u1') {
+  const server = slate([note('a', 'one')])
+  for (const key of ['plain', 'waits']) await slates.remember({ key, userId, slate: server, access: 'edit' })
+  now.tick()
+  await slates.keepPending({ key: 'waits', userId, slate: slate([note('a', 'mine offline')]), saveBase: saveBaseOf(server) })
+  now.tick()
+}
+
+test('someone else signs in: the copies of who was here go, but never one with changes waiting, which only they can save', async () => {
+  const b = browser()
+  await withTwo(b)
+  await b.slates.keepOnlyFor('u1')
+  assert.deepEqual(await b.copies(), ['plain', 'waits'], 'their own stay')
+  await b.slates.keepOnlyFor('u2')
+  assert.deepEqual(await b.copies(), ['waits'])
+  assert.deepEqual(await b.slates.recent('u2'), [])
+  // u2 opens the same slate here: the waiting changes keep their copy, and u2 keeps none
+  assert.equal(await b.slates.remember({ key: 'waits', userId: 'u2', slate: slate([note('a', 'u2 reads')]), access: 'edit' }), false)
+  assert.equal(await b.slates.keepPending({ key: 'waits', userId: 'u2', slate: slate([note('a', 'u2 edits')]), saveBase: saveBaseOf(slate([])) }), false)
+  await b.slates.saved({ key: 'waits', userId: 'u2', slate: slate([note('a', 'u2 saved')]), at: b.now() + 100 })
+  const sent = []
+  assert.deepEqual(await b.slates.flush('waits', 'u1', async args => { sent.push(args.slate.nodes[0].options.text) }), { sent: true })
+  assert.deepEqual(sent, ['mine offline'], 'back again, u1\'s changes are saved')
+  // nobody signed in: the same
+  await b.slates.keepOnlyFor(null)
+  assert.deepEqual(await b.copies(), [])
+})
+
+test('the server refuses a slate: that copy goes, unless changes wait, and nobody else\'s', async () => {
+  const b = browser()
+  await withTwo(b)
+  await b.slates.forget('plain', 'u2')
+  assert.deepEqual(await b.copies(), ['plain', 'waits'])
+  await b.slates.forget('plain', 'u1')
+  await b.slates.forget('waits', 'u1')
+  assert.deepEqual(await b.copies(), ['waits'])
+})
+
+test('where offline use is off no copy is made; what was kept goes; changes that wait are kept until they are saved', async () => {
+  const b = browser()
+  b.on.value = false
+  assert.equal(await b.slates.remember({ key: 'k1', userId: 'u1', slate: slate([note('a', 'one')]), access: 'edit' }), false)
+  assert.equal(await b.slates.keepPending({ key: 'k1', userId: 'u1', slate: slate([]), saveBase: saveBaseOf(slate([])) }), false)
+  assert.equal(await b.slates.saved({ key: 'k1', userId: 'u1', slate: slate([]) }), false)
+  assert.deepEqual([await b.backend.all('slates'), await b.backend.all('pending')], [[], []])
+  // turned off after some were kept
+  b.on.value = true
+  await withTwo(b)
+  b.on.value = false
+  assert.equal(await b.slates.open('plain', 'u1'), null, 'not opened, even before it has gone')
+  assert.deepEqual((await b.slates.recent('u1')).map(entry => entry.key), ['waits'])
+  await b.slates.keepOnlyFor('u1')
+  assert.deepEqual(await b.copies(), ['waits'])
+  const opened = await b.slates.open('waits', 'u1')
+  assert.equal(opened.slateBase.nodes[0].options.text, 'mine offline')
+  // edited on from there, still with no server: what waits follows
+  b.now.tick()
+  assert.equal(await b.slates.keepPending({ key: 'waits', userId: 'u1', slate: slate([note('a', 'mine, later')]), saveBase: opened.saveBase }), true)
+  await assert.rejects(b.slates.flush('waits', 'u1', async () => { throw new TypeError('network down') }))
+  assert.deepEqual(await b.copies(), ['waits'])
+  const sent = []
+  await b.slates.flush('waits', 'u1', async args => { sent.push(args.slate.nodes[0].options.text) })
+  assert.deepEqual(sent, ['mine, later'])
+  assert.deepEqual([await b.backend.all('slates'), await b.backend.all('pending')], [[], []], 'saved: nothing is left')
+  // the same when the page itself saved it, or when the server refused it
+  for (const end of [() => b.slates.saved({ key: 'waits', userId: 'u1', slate: slate([]), at: b.now() + 1 }), () => b.slates.flush('waits', 'u1', async () => { throw Object.assign(new Error('no'), { error: 403 }) })]) {
+    b.on.value = true
+    await withTwo(b)
+    b.on.value = false
+    await end()
+    assert.deepEqual(await b.copies(), ['plain'])
+    await b.slates.keepOnlyFor('u1')
+    assert.deepEqual([await b.backend.all('slates'), await b.backend.all('pending')], [[], []])
+  }
+})

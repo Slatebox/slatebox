@@ -196,6 +196,12 @@ test('the pages: the worker is registered at start; the connection notice never 
   assert.match(device, /register\('\/sw\.js', \{ scope: '\/' \}\)/)
   assert.match(device, /window\.top !== window\.self\) return/, 'never inside another site\'s page')
   assert.match(device, /public\?\.offline === false/, 'a server can turn it off, removing any worker')
+  // off: no copy is made, the worker's copies go as well as the worker, and the slate copies of nobody here go at every start
+  assert.match(device, /offlineSlates\(\{ [^\n]*enabled: offlineOn \}\)/)
+  const register = device.slice(device.indexOf('export function registerOffline'))
+  for (const step of ['forgetWorkerCopies()', 'sweepCopies()', "getItem(FORGET_KEY) === '1'"]) {
+    assert.ok(register.indexOf(step) > 0 && register.indexOf(step) < register.indexOf("'serviceWorker' in navigator"), `${step}, also in a browser with no worker`)
+  }
   assert.match(device, /holdInstallOffer\(/)
   const status = app('imports/ui/components/ConnectionStatus.jsx')
   const watch = app('imports/api/client/connectionWatch.js')
@@ -210,6 +216,7 @@ test('the pages: the worker is registered at start; the connection notice never 
   assert.match(watch, /document\.addEventListener\('visibilitychange'/)
   const signOut = app('imports/api/client/signOut.js')
   assert.match(signOut, /await forgetDevice\(\)/)
+  assert.match(signOut, /Accounts\.onLogin\(\(\) => sweepCopies\(\)\)/)
   assert.match(signOut, /if \(next\.clear\) \{ clearSession\(storage\(\)\); forgetDevice\(\) \}/)
 })
 

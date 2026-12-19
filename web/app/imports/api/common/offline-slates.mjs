@@ -10,6 +10,10 @@
 //            save sends only this person's changes and never writes back others' older work.
 // Only the person who kept an entry gets it back, and signing out forgets them all. `names` (own-slate-names.mjs) holds the
 // names of these same slates where the next page can read them at once; it never has one that is not kept here.
+//
+// A copy goes, but never while changes to it wait to be saved (`dropCopies`): when someone else signs in here, when the
+// server refuses the slate or it is deleted, and, where a server keeps nothing (`enabled`), at the next visit. There no
+// copy is made; one whose changes still wait opens, saves them first and then goes.
 import { saveBaseOf, savePatch } from './slate-save-patch.mjs'
 
 export const RECENT_LIMIT = 12
@@ -49,13 +53,21 @@ export function memoryBackend() {
     put: async (store, value) => { stores[store].set(value.key, copy(value)) },
     delete: async (store, key) => { stores[store].delete(key) },
     all: async store => [...stores[store].values()].map(copy),
-    clear: async store => { stores[store].clear() },
+    dropCopies: async (test) => {
+      for (const [key, entry] of stores.slates) if (test(entry) && !stores.pending.has(key)) stores.slates.delete(key)
+    },
+    clearAll: async () => { stores.pending.clear(); stores.slates.clear() },
   }
 }
 
 const plain = value => JSON.parse(JSON.stringify(value ?? null))
 
-export function offlineSlates({ backend, names = null, now = () => Date.now() }) {
+/**
+ * @param {{ backend: object, names?: object, enabled?: () => boolean, now?: () => number }} options
+ *   backend.dropCopies(test): deletes the kept slates `test(entry)` picks, except those with changes waiting, in one step
+ *   enabled: whether this server keeps slates on the device (settings.public.offline)
+ */
+export function offlineSlates({ backend, names = null, enabled = () => true, now = () => Date.now() }) {
   const mine = (entry, userId) => (entry && userId && entry.userId === userId ? entry : null)
   // What waits counts only when it was kept after the last save the server took (a copy kept just as
   // the connection came back must not send older values again later).
@@ -70,6 +82,8 @@ export function offlineSlates({ backend, names = null, now = () => Date.now() })
     return { kept, pending }
   }
 
+  const dropCopy = (key) => backend.dropCopies(entry => entry.key === key)
+
   async function trim() {
     const pending = new Set((await backend.all('pending')).map(entry => entry.key))
     const slates = (await backend.all('slates')).sort((a, b) => b.at - a.at)
@@ -80,6 +94,10 @@ export function offlineSlates({ backend, names = null, now = () => Date.now() })
     /** Keep a slate as the server holds it (after it loads). `named`: its name too, for the next page's first paint. */
     async remember({ key, userId, slate, access, named = false }) {
       if (!key || !userId || !slate || !ACCESS.includes(access)) return false
+      if (!enabled()) { await dropCopy(key); return false }
+      // another person's changes to this slate still wait here: their copy stays, or they could never be saved
+      const waits = await backend.get('pending', key)
+      if (waits && !mine(waits, userId)) return false
       const kept = plain(slate)
       const before = mine(await backend.get('slates', key), userId)
       await backend.put('slates', { key, userId, access, name: kept.options?.name || 'Untitled slate', slate: kept, at: now(),
@@ -91,7 +109,7 @@ export function offlineSlates({ backend, names = null, now = () => Date.now() })
     /** The slates kept for this person, the most recently opened first. */
     async recent(userId) {
       const pending = new Set((await backend.all('pending')).filter(entry => mine(entry, userId)).map(entry => entry.key))
-      return (await backend.all('slates')).filter(entry => mine(entry, userId)).sort((a, b) => b.at - a.at)
+      return (await backend.all('slates')).filter(entry => mine(entry, userId) && (enabled() || pending.has(entry.key))).sort((a, b) => b.at - a.at)
         .map(({ key, name, access, at }) => ({ key, name, access, at, unsent: pending.has(key) }))
     },
     /**
@@ -100,7 +118,7 @@ export function offlineSlates({ backend, names = null, now = () => Date.now() })
      */
     async open(key, userId) {
       const { kept, pending } = await waiting(key, userId)
-      if (!kept) return null
+      if (!kept || (!pending && !enabled())) return null
       return {
         access: kept.access,
         slateBase: pending ? { ...kept.slate, ...pending.slate, options: { ...kept.slate.options, ...pending.slate.options } } : kept.slate,
@@ -114,6 +132,8 @@ export function offlineSlates({ backend, names = null, now = () => Date.now() })
       const at = now()
       const copy = plain(slate)
       if (!mine(await backend.get('slates', key), userId)) return false
+      // (a server that keeps nothing: only what already waits here is followed, so that it is not saved as it was before)
+      if (!enabled() && !mine(await backend.get('pending', key), userId)) return false
       await backend.put('pending', { key, userId, slate: copy, saveBase, at })
       return true
     },
@@ -127,7 +147,8 @@ export function offlineSlates({ backend, names = null, now = () => Date.now() })
     async saved({ key, userId, slate, at = now() }) {
       const kept = mine(await backend.get('slates', key), userId)
       const pending = await backend.get('pending', key)
-      if (pending && pending.at <= at) await backend.delete('pending', key)
+      if (mine(pending, userId) && pending.at <= at) await backend.delete('pending', key)
+      if (!enabled()) { await dropCopy(key); return false }
       if (!kept || !slate) return false
       const next = plain(slate)
       await backend.put('slates', { ...kept, name: next.options?.name || kept.name, slate: { ...kept.slate, ...next, options: { ...kept.slate.options, ...next.options } }, at: Math.max(kept.at, at), savedAt: Math.max(kept.savedAt ?? 0, at) })
@@ -150,17 +171,29 @@ export function offlineSlates({ backend, names = null, now = () => Date.now() })
       } catch (error) {
         if (error && (error.error !== undefined || error.reason !== undefined)) {
           await backend.delete('pending', key)
+          if (!enabled()) await dropCopy(key)
           return { sent: false, refused: String(error.reason || error.error || 'refused') }
         }
         throw error
       }
       await backend.delete('pending', key)
+      if (!enabled()) await dropCopy(key)
       return { sent: true }
+    },
+    /** The server refused this person this slate, or it was deleted: its copy goes, unless their changes to it wait. */
+    async forget(key, userId) {
+      await backend.dropCopies(entry => entry.key === key && entry.userId === userId)
+    },
+    /**
+     * Who is signed in here (null: nobody): the copies of anyone else go, and all of them on a server that keeps none.
+     * One with changes waiting stays, and only its own person can open it.
+     */
+    async keepOnlyFor(userId) {
+      await backend.dropCopies(entry => !enabled() || !userId || entry.userId !== userId)
     },
     async forgetAll() {
       names?.clear()
-      await backend.clear('pending')
-      await backend.clear('slates')
+      await backend.clearAll()
     },
   }
 }
