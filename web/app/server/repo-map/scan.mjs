@@ -85,9 +85,9 @@ export function scanApart(source, at, { softMs = SCAN.softMs, hardMs = SCAN.hard
     }
     const fail = (code, message, more) => finish(reject, new SourceError(code, message, more))
     const timer = setTimeout(() => fail('too_large', 'out of time'), hardMs)
-    // per-pod: it watches this server's own reader, while there is one
     // (the app may need the rest of the container's memory while a reading goes on. The reading ends first: Kubernetes
     // ends every process of a container that runs out, whichever the kernel picked)
+    // per-pod: it watches this server's own reader, while there is one
     const watch = setInterval(() => {
       if (memoryOf(child.pid) > rssMb) fail('too_large', 'out of memory')
       else if (spare() < spareMb) fail('no_room', 'the server needs its memory')
