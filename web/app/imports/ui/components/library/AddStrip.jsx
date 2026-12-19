@@ -27,7 +27,8 @@ export default function AddStrip({ empty, hasBoard, onAdd, onBrowse, compact = f
           <img src={'/library/' + id + '-still.svg'} alt="" width="56" height="32" style={{ display: 'block', width: '100%', height: 'auto' }} />
         </ButtonBase>)}
       </Box>
-      <Button size="small" onClick={onBrowse} sx={{ whiteSpace: 'nowrap', minWidth: 0 }}>Browse ›</Button>
+      {/* (never narrower than its words: they ran over the third picture in Safari) */}
+      <Button size="small" onClick={onBrowse} sx={{ whiteSpace: 'nowrap', minWidth: 0, flexShrink: 0 }}>Browse ›</Button>
     </Box>
     {compact && <Button size="small" onClick={onBrowse} sx={{ display: 'none', mt: .5, [phone]: { display: 'inline-flex' }, [short]: { display: 'none' } }}>Add to this slate ›</Button>}
   </>
