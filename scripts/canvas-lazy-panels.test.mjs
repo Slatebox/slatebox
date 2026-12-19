@@ -196,6 +196,8 @@ test('nothing in the canvas\'s corners moves as later parts arrive: the pill wai
   assert.match(pill, /function useUndoRedoPlaced\(undoRedo\)/)
   assert.match(pill, /getPropertyValue\('--sb-undo-redo-end'\)/)
   assert.match(pill, /visibility: placed \? undefined : 'hidden'/)
+  // wanted only once the slate is drawn, after the pill mounted: still waited for
+  assert.match(pill, /const \[placed, setPlaced\] = useState\(read\)/)
   assert.match(pill, /const later = setTimeout\(\(\) => setPlaced\(true\), 3000\)/)
   // the canvas says when Undo and Redo will show: the same condition that mounts them
   const canvas = read('imports/ui/pages/Canvas.jsx')

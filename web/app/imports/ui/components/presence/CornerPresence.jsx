@@ -67,7 +67,8 @@ function useShortRoom(off) {
  */
 function useUndoRedoPlaced(undoRedo) {
   const read = () => typeof document === 'undefined' || Boolean(document.documentElement.style.getPropertyValue('--sb-undo-redo-end'))
-  const [placed, setPlaced] = useState(() => !undoRedo || read())
+  // Undo and Redo may be wanted only after the pill mounts (the slate drawn, 2026-12-19): not wanted yet is not placed.
+  const [placed, setPlaced] = useState(read)
   useLayoutEffect(() => {
     if (placed || !undoRedo) return undefined
     const check = () => { if (read()) setPlaced(true) }
