@@ -19,7 +19,8 @@ import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { DRAW_TITLE, drawShellHead, drawShellHtml, servesDrawShell } from './first-load/draw-shell.mjs'
-import { signInHead } from './first-load/sign-in-head.mjs'
+import { signInHead, signInWays } from './first-load/sign-in-head.mjs'
+import { authShellHead, authShellHtml, authShellPage } from './first-load/auth-shell.mjs'
 import { ssoSettings } from './sso/policy.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle, shellHeaderOf } from './first-load/canvas-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
@@ -303,7 +304,14 @@ onPageLoad(async (sink) => {
   if (pathname === '/login' || pathname === '/signup' || pathname.startsWith('/login-link/')) {
     appendDefaults(sink)
     sink.appendToHead('<meta name="robots" content="noindex">')
-    sink.appendToHead(await signInHead(waysToSignIn))
+    const ways = await signInWays(waysToSignIn)
+    sink.appendToHead(signInHead(ways))
+    // The form itself, first in the body: read and typed in while the app downloads (first-load/auth-shell.mjs)
+    const page = authShellPage(pathname, { ssoOnly: ssoOnly() })
+    if (page && sink.request) {
+      sink.appendToHead(authShellHead())
+      pageLeads.set(sink.request, authShellHtml(page, { ways, sso: { ...Meteor.settings.public?.sso, only: ssoOnly() } }))
+    }
     return
   }
 

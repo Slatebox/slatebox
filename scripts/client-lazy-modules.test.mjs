@@ -104,13 +104,14 @@ test("the canvas, My Slates, the toolbar and a brief's slate load with import(),
   const entry = readFileSync(join(app, "client/main.jsx"), "utf8");
   assert.match(entry, /^const NewCreativeSlate = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/NewCreativeSlate'\)\)$/m);
   assert.match(entry, /^const FirstSlate = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/FirstSlate'\)\)$/m);
-  assert.match(entry, /^const Login = lazy\(\(\) => import\('\.\.\/imports\/ui\/pages\/Login'\)\)$/m);
+  assert.match(entry, /^const Login = lazy\(\(\) => slicedImport\(module, '\.\.\/imports\/ui\/pages\/Login', \(\) => import\('\.\.\/imports\/ui\/pages\/Login'\)\)\)$/m);
   // routes are drawn inside a Suspense boundary (the page waits under the boot splash, which hides once something draws:
   // RouteLoading draws nothing until its limit, scripts/guest-start.test.mjs)
   assert.match(entry, /<Suspense fallback=\{<RouteLoading \/>\}>\s*<Routes>/);
   assert.match(routes, /<Suspense fallback=\{<RouteLoading \/>\}>\s*<Routes>/);
   const prefetch = readFileSync(join(app, "client/canvas-prefetch.js"), "utf8");
-  for (const id of ["../imports/ui/pages/FirstSlate", "../imports/ui/pages/Canvas", "../imports/ui/components/CanvasToolbar", "../imports/ui/pages/NewCreativeSlate", "../imports/ui/pages/MySlates"]) {
+  for (const id of ["../imports/ui/pages/FirstSlate", "../imports/ui/pages/Canvas", "../imports/ui/components/CanvasToolbar", "../imports/ui/pages/NewCreativeSlate", "../imports/ui/pages/MySlates",
+    "../imports/ui/pages/Login", "../imports/ui/pages/SignUp", "../imports/ui/common/Register"]) {
     assert.ok(prefetch.includes(`'${id}': () => import('${id}')`), id + " is prefetched by name");
   }
 });
@@ -146,7 +147,7 @@ test("the shell reaches no payment code, no account menu and no registration she
   assert.match(main, /<AccountMenu user=\{loadedUser\} sheet=\{narrow\} \/>/);
   assert.doesNotMatch(main, /^import AccountMenu/m);
   const paper = readFileSync(join(app, "imports/ui/components/MainPaper.jsx"), "utf8");
-  assert.match(paper, /^const Register = lazy\(\(\) => import\('\.\.\/common\/Register'\)\)$/m);
+  assert.match(paper, /^const Register = lazy\(\(\) => slicedImport\(module, '\.\.\/common\/Register', \(\) => import\('\.\.\/common\/Register'\)\)\)$/m);
   assert.match(paper, /if \(useAtomValue\(registrationDetails\)\?\.registrationOpen\) registering\.current = true/);
   assert.match(paper, /\{registering\.current && \(\s*<Suspense fallback=\{null\}>\s*<Register user=\{loadedUser\} \/>/);
   // whatever loads the host's module mounts the host, so an open() from /pro or a refusal always has a sheet to draw

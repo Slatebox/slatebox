@@ -13,7 +13,7 @@ export const WAYS_WAIT_MS = 300
  * takes longer than waitMs, is left out and the page asks for it as it always did: the sign-in page never fails with it,
  * nor waits on a slow database.
  */
-export async function signInHead(ways, { waitMs = WAYS_WAIT_MS } = {}) {
+export async function signInWays(ways, { waitMs = WAYS_WAIT_MS } = {}) {
   const answers = {}
   let timer
   const late = new Promise((resolve) => { timer = setTimeout(resolve, waitMs) })
@@ -22,6 +22,8 @@ export async function signInHead(ways, { waitMs = WAYS_WAIT_MS } = {}) {
   }))
   await Promise.race([all, late])
   clearTimeout(timer)
-  const hint = { ...answers }
-  return `<link rel="preload" href="${HEADING_FONT}" as="font" type="font/ttf" crossorigin>${signInHintHtml(hint)}`
+  return { ...answers }
 }
+
+/** The <head> of both pages. ways: what signInWays found. */
+export const signInHead = (ways) => `<link rel="preload" href="${HEADING_FONT}" as="font" type="font/ttf" crossorigin>${signInHintHtml(ways)}`

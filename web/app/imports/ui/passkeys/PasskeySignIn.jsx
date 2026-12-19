@@ -7,12 +7,14 @@ import KeyIcon from '@mui/icons-material/Key'
 import { PASSKEY_WORDS, browserErrorText } from './passkey-copy.mjs'
 import { isGesture } from './passkey-request.mjs'
 import { readSignInHint } from '../../api/common/sign-in-hint.mjs'
+import { onEarlyPasskey } from '../../api/common/auth-hand-off.mjs'
 import { autofillAvailable, browserHasPasskeys, cancelPasskeyPrompt, passkeysAvailable, signInWithPasskey } from './passkeys'
 
 export default function PasskeySignIn({ onSignedIn, onError }) {
   const [available, setAvailable] = useState(() => readSignInHint(globalThis.document).passkeys && browserHasPasskeys()) // from the page itself, then the server's answer
   const [waiting, setWaiting] = useState(false)
   const mounted = useRef(true)
+  const asked = useRef(false) // the prompt was asked for: the autofill request would end it
 
   useEffect(() => {
     mounted.current = true
@@ -24,7 +26,7 @@ export default function PasskeySignIn({ onSignedIn, onError }) {
       if (!offered) return
       // Autofill waits in the background until a passkey is picked in the email field. It is
       // conditional only: it never opens the passkey sheet by itself.
-      if (!await autofillAvailable() || !mounted.current) return
+      if (!await autofillAvailable() || !mounted.current || asked.current) return
       autofill = true
       try {
         if (await signInWithPasskey({ autofill: true }) && mounted.current) onSignedIn()
@@ -39,10 +41,13 @@ export default function PasskeySignIn({ onSignedIn, onError }) {
     }
   }, [])
 
-  if (!available) return null
   const start = async (event) => {
     // Only the person's own click opens the passkey prompt (never a script or a page load).
     if (!isGesture(event)) return
+    await ask()
+  }
+  async function ask() {
+    asked.current = true
     setWaiting(true)
     try {
       // This replaces the autofill request; the browser shows its passkey prompt.
@@ -54,6 +59,12 @@ export default function PasskeySignIn({ onSignedIn, onError }) {
       if (mounted.current) setWaiting(false)
     }
   }
+  // Their own click too, made on the page the server painted before this one was here (auth-hand-off.mjs).
+  const asking = useRef(ask)
+  asking.current = ask
+  useEffect(() => (available ? onEarlyPasskey(() => asking.current()) : undefined), [available])
+
+  if (!available) return null
   return (
     <Button id="passkeySignIn" type="button" fullWidth variant="outlined" color="primary" size="large" disableElevation
       startIcon={<KeyIcon />} onClick={start} disabled={waiting} sx={{ mt: 1, mb: 1, borderRadius: 6 }}>

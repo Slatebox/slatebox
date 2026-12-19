@@ -41,8 +41,9 @@ test('a new account made on the way to an app\'s consent, or the pay sheet, goes
   assert.match(read('imports/ui/pages/signup-return.mjs'), /const place = loginDestination\(query\)\n\s*const back = place !== '\/' \? place : loginReturn\(query\)\n\s*return back && !outsideApp\(back\) \? back : null/)
   assert.match(signUp, /import \{ NEW_ACCOUNT_PLACE, signupNote, signupReturn \} from '\.\/signup-return\.mjs'/)
   assert.match(signUp, /\.\.\.\(back && \{ returnAfterSave: true, loginReturn: back, loginQuery: query\.toString\(\), savedNote: 'Your account is ready\.' \}\)/)
-  assert.match(signUp, /if \(hasAccount\) return <Navigate replace to=\{back \|\| '\/'\} \/>/)
-  assert.match(signUp, /if \(ready\) return <Navigate replace to="\/" \/>/)
+  assert.match(signUp, /if \(hasAccount && !ready\) return <Navigate replace to=\{back \|\| '\/'\} \/>/)
+  // made here, the form goes on to it (Register below); a form closed some other way goes there too, never lost on /signup
+  assert.match(signUp, /navigate\(hasAccount \? back \|\| NEW_ACCOUNT_PLACE : '\/', \{ replace: true \}\)/)
   const register = read('imports/ui/common/Register.jsx')
   assert.match(register, /const back = getRegistrationDetails\.returnAfterSave \? getRegistrationDetails\.loginReturn : null\n\s*if \(back && back !== `\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\) history\(back\)/)
   // An account that already exists signs in and goes back to the consent page too.

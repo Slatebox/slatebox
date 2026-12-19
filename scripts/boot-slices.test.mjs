@@ -275,7 +275,7 @@ test('the browser budget fails a page served with its words whose largest paint 
   assert.match(cli, /largestPaintReasons\(seen\.paints, \{ serverPage: seen\.serverPage, served: seen\.served \}\)/)
   assert.match(cli, /observe\(\{ type: 'largest-contentful-paint', buffered: true \}\)/)
   // a slate's shell is the server's words too (canvas phone LCP, 2026-12-14)
-  assert.deepEqual([...SERVER_PAGES], ['sb-ssr', 'sb-new', 'sb-canvas', 'sb-draw'])
+  assert.deepEqual([...SERVER_PAGES], ['sb-ssr', 'sb-new', 'sb-canvas', 'sb-draw', 'sb-auth'])
   assert.match(cli, /from: el\?\.closest\?\.\(selector\) \? 'server' : 'app'/)
   assert.match(cli, /\}, SERVER_SELECTOR\)/)
   assert.match(cli, /document\.getElementById\('sb-ssr'\) \|\| document\.getElementById\('sb-new'\) \|\| document\.getElementById\('sb-canvas'\)/)

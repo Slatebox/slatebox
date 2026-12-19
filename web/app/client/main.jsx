@@ -47,8 +47,10 @@ import '../imports/api/client/landing.mjs'
 import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
 import { handOffAfter, markPageDrawn } from '../imports/api/client/page-drawn.mjs'
+import { dropAuthShell } from '../imports/api/common/auth-hand-off.mjs'
 import { dropServerArchBar } from '../imports/api/client/arch-bar-hand-off.mjs'
 import { homeStart } from '../imports/api/client/first-load.mjs'
+import { slicedImport } from '../imports/api/client/sliced-import-meteor'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
 // Loads the enterprise/ browser chunk after start where the server says it runs (Cloud, and every
@@ -74,7 +76,8 @@ const FirstSlate = lazy(() => import('../imports/ui/pages/FirstSlate'))
 // A diagram carried in a link's fragment, drawn with no sign-up (skills/draw-diagram)
 const DrawLink = lazy(() => import('../imports/ui/pages/DrawLink'))
 // Sign in: its own page, loaded when opened (the library, a course and /new never need it first).
-const Login = lazy(() => import('../imports/ui/pages/Login'))
+// Its modules run in slices: the form the server painted stays alive under the person's fingers meanwhile.
+const Login = lazy(() => slicedImport(module, '../imports/ui/pages/Login', () => import('../imports/ui/pages/Login')))
 // Pages a first visit to a slate never opens: each loads when its route is first opened.
 const Present = lazy(() => import('../imports/ui/pages/Present'))
 const LibraryPlay = lazy(() => import('../imports/ui/pages/LibraryPlay'))
@@ -155,6 +158,8 @@ function ServerPageHandOff() {
   useEffect(() => handOffAfter(window), [])
   useEffect(() => { if (pathname !== first.current) markPageDrawn() }, [pathname])
   useEffect(() => { if (pathname !== first.current) dropServerArchBar(document, { unlessTaken: true }) }, [pathname])
+  // the sign-in or sign-up form the server painted belongs to its own address (server/first-load/auth-shell.mjs)
+  useEffect(() => { if (pathname !== first.current) dropAuthShell() }, [pathname])
   return null
 }
 

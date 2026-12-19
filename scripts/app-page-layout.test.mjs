@@ -76,7 +76,7 @@ const EXEMPT = {
   LoginLink: 'a sign-in card, centered as /login is',
   ResetPassword: 'a sign-in card, centered as /login is',
   RecoverPassword: 'a sign-in card, centered as /login is',
-  SignUp: 'starts a guest and goes to My slates',
+  SignUp: 'starts a guest under the account form, full screen',
 }
 
 const routed = () => {

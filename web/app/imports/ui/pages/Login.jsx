@@ -16,6 +16,8 @@ import { loginDestination, outsideApp, rememberLoginReturn, signupPath } from '.
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { handOverGuest, sessionToHandOver } from '../../api/client/guest-handover'
 import BrandBar from '../common/BrandBar'
+import AuthTakeOver from '../common/AuthTakeOver'
+import { providersKnown } from '../../api/client/social-signin'
 import { useSso } from '../sso/sso'
 import { SsoForAddress, SsoSignIn } from '../sso/sso-sign-in'
 import { loginReturn } from '../components/billing/pay/pay-url.mjs'
@@ -156,7 +158,7 @@ export default function Login() {
 
   const quiet = { color: 'text.secondary', textTransform: 'none', fontWeight: 600 }
   return (
-    <Box sx={{ minHeight: '100svh', bgcolor: 'background.default', pb: 6 }}>
+    <Box data-auth-root="" sx={{ minHeight: '100svh', bgcolor: 'background.default', pb: 6 }}>
       <BrandBar />
       <Container component="main" maxWidth="xs" sx={{ width: '100%', pt: { xs: 5, md: 8 } }}>
         <Typography component="h1" sx={{ fontFamily: '"Archivo Narrow", "Archivo Narrow Wait", Arial, sans-serif', fontWeight: 700,
@@ -211,17 +213,17 @@ export default function Login() {
           </Button>
           <PasskeySignIn onSignedIn={passkeySignedIn} onError={passkeyFailed} />
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-            <Button sx={quiet} component={RouterLink} to="/recover" size="small">Forgot password?</Button>
-            <Button sx={quiet} type="button" size="small" onClick={oneTimeSignIn}>Email me a sign-in link</Button>
+            <Button sx={quiet} component={RouterLink} to="/recover" size="small" data-auth="forgot">Forgot password?</Button>
+            <Button sx={quiet} type="button" size="small" onClick={oneTimeSignIn} data-auth="link">Email me a sign-in link</Button>
           </Box>
           </>}
         </form>
         <Divider sx={{ my: 3, color: 'text.secondary', fontSize: 14 }}>New to Slatebox?</Divider>
         <Box sx={{ display: 'grid', gap: 1.25 }}>
-          <Button fullWidth variant="outlined" color="primary" size="large" component={RouterLink} to={signupPath(query)} sx={{ borderRadius: 6 }}>
+          <Button fullWidth variant="outlined" color="primary" size="large" component={RouterLink} to={signupPath(query)} data-auth="create" sx={{ borderRadius: 6 }}>
             Create an account
           </Button>
-          <Button fullWidth variant="text" color="primary" component={RouterLink} to="/start" sx={{ borderRadius: 6, fontWeight: 600 }}>
+          <Button fullWidth variant="text" color="primary" component={RouterLink} to="/start" data-auth="start" sx={{ borderRadius: 6, fontWeight: 600 }}>
             Start a slate, no account needed
           </Button>
         </Box>
@@ -235,6 +237,8 @@ export default function Login() {
           </Typography>
         </Box>
       </Container>
+      {/* The server painted this same page first (server/first-load/auth-shell.mjs): what was typed and pressed there comes here */}
+      <AuthTakeOver page="login" within="[data-auth-root]" ready={() => sso.only || providersKnown()} />
     </Box>
   )
 }

@@ -15,7 +15,7 @@ export default function BrandBar() {
         fontWeight: 800, letterSpacing: '-.055em' }}>
         <img src="/brand/slatebox.svg" width="31" height="31" alt="" />Slatebox
       </Box>
-      <Button variant="outlined" size="small" onClick={() => setMode(dark ? 'light' : 'dark')}>
+      <Button variant="outlined" size="small" data-auth="mode" onClick={() => setMode(dark ? 'light' : 'dark')}>
         {dark ? 'Light mode' : 'Dark mode'}
       </Button>
     </Box>

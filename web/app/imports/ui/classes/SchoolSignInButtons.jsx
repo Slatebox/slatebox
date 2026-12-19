@@ -22,8 +22,8 @@ export default function SchoolSignInButtons({ next = '/classes' }) {
     window.location.assign(startUrl(provider, verifier, next))
   }
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1 }} data-school-signin="">
-      {providers.map((p) => <Button key={p} variant="outlined" fullWidth onClick={() => go(p)}>Log in with {PROVIDER_NAMES[p]}</Button>)}
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1, mb: 1.25 }} data-school-signin="">
+      {providers.map((p) => <Button key={p} data-school-provider={p} variant="outlined" fullWidth onClick={() => go(p)}>Log in with {PROVIDER_NAMES[p]}</Button>)}
     </Box>
   )
 }

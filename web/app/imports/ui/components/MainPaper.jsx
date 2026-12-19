@@ -5,12 +5,14 @@ import { useAtomValue } from 'jotai'
 import { useTheme } from '@mui/material/styles'
 import Paper from '@mui/material/Paper'
 import SBRoutes from '../SBRoutes'
+import { slicedImport } from '../../api/client/sliced-import-meteor'
 import { registrationDetails, videoGuideOpen } from '../jotai/atoms'
 
 // Save your work / create an account (the registration sheet): every one of its effects waits for the sheet to open,
 // so it loads the first time something opens it (useSaveYourWork) and stays mounted after, for its closing slide.
 // A visitor reading the library or a course never downloads it (scripts/client-lazy-modules.test.mjs).
-const Register = lazy(() => import('../common/Register'))
+// Its modules run in slices: on /signup it opens under a form the person is already typing in (server/first-load/auth-shell.mjs).
+const Register = lazy(() => slicedImport(module, '../common/Register', () => import('../common/Register')))
 
 // The video guides dialog: it loads (and asks the server for this page's guide) the first time something opens it, and
 // stays mounted after, for its closing slide; never in a page's first load (perf/app-eager-headroom-1217).
