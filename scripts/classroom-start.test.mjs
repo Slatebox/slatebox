@@ -177,6 +177,9 @@ test('an IPv6 network of many small ones is held to four addresses\' worth', asy
   let ok = 0
   for (const net of people(10)) for (const _ of people(300)) if (!await take(`2001:db8:7:${net}::/64`)) ok += 1
   assert.equal(ok, 1600)
+  // a network refused for its neighbors keeps its own count
+  const own = [...meteor.db.windowsV6.docs.values()].filter((row) => row._id.includes(':7:9::/64'))
+  assert.ok(own.length && own.every((row) => row.count === 0), JSON.stringify(own))
   assert.equal(await take(null), null)
 })
 
@@ -211,6 +214,37 @@ test('a link with a password: a class and a school enter it, and wrong ones stop
   assert.deepEqual(answers, [...Array(30).fill('wrong_password'), ...Array(10).fill('too-many-requests')])
   await assert.rejects(enter(device('198.51.100.66'), 'x99', 'open sesame'), refusedBy('too-many-requests'), 'the right one too')
   await enter(device('203.0.113.9'), 'y1', 'open sesame')
+})
+
+test('guesses sent all at once are held to the same number: the limit does not wait to count them', async () => {
+  const { createWrongPasswords } = await import('../web/app/server/link-protection/wrong-tries.mjs')
+  const soon = () => new Promise((resolve) => { setImmediate(resolve) })
+  let checked = 0
+  const guarded = createWrongPasswords({ tooMany: () => Object.assign(new Error('wait'), { code: 'too_many' }), now: () => 0 })
+  const guess = async () => { checked += 1; await soon(); throw Object.assign(new Error('no'), { code: 'wrong_password' }) }
+  const answers = await Promise.all(people(600).map(() => guarded('198.51.100.66', guess).catch((error) => error.code)))
+  assert.equal(checked, 30)
+  assert.equal(answers.filter((code) => code === 'too_many').length, 570)
+  // ten classes at once with the right one all get in
+  let most = 0
+  let running = 0
+  const right = async () => { running += 1; most = Math.max(most, running); await soon(); running -= 1; return 'in' }
+  assert.ok((await Promise.all(people(350).map(() => guarded('203.0.113.9', right)))).every((answer) => answer === 'in'))
+  assert.ok(most <= 30)
+
+  const codes = createJoinLimiter({ now: () => 0 })
+  checked = 0
+  const tried = await Promise.all(people(800).map(() => codes.typed('198.51.100.66', guess).catch((error) => error.code)))
+  assert.equal(checked, 30)
+  assert.equal(tried.filter((out) => out.refused).length, 770)
+  const joined = await Promise.all(people(700).map(() => codes.typed('203.0.113.9', right)))
+  assert.ok(joined.every((out) => out.value === 'in'))
+  // a failure that is no guess is not counted as one
+  for (const _ of people(40)) await assert.rejects(codes.typed('203.0.113.8', async () => { throw new Error('already joined') }, () => false), /already joined/)
+  const { lookup, login } = { lookup: /joinLimiter\.typed\(addressOf\(this\), \(\) => rosters\.lookupCode/, login: /ask\.secret \? \{ value: await claim\(\) \} : await joinLimiter\.typed\(address, claim/ }
+  const roster = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
+  assert.match(roster, lookup)
+  assert.match(roster, login)
 })
 
 test('class codes: ten classes type theirs in one minute, some wrong; guessing is as slow as it was', () => {

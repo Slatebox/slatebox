@@ -36,7 +36,7 @@ async function hold(page, method, losses = 1) {
       for (const message of ddp(frame)) {
         if (message.msg !== 'result') continue
         const name = names.get(message.id)
-        if (name === 'users.createAnonymous' && message.result) seen.guests.add(message.result.email)
+        if (['users.createAnonymous', 'users.createGuestFromLink'].includes(name) && message.result) seen.guests.add(message.result.email)
         if (name === method && nth <= losses) { if (!stuck) seen.lost += 1; stuck = true }
       }
       if (!stuck) socket.send(frame)
@@ -143,4 +143,36 @@ test('the canvas\'s code is never answered: asked once more, and the slate opens
   await opened(page)
   expect(held).toBe(1)
   await first.abort().catch(() => null)
+})
+
+// Someone who comes by a shared link is a guest of that link (server/methods/link-guest.js), here a Slatebox course.
+const COURSE = '/library/security-awareness/play?run=quick&probe=1'
+const someone = (page) => page.waitForFunction(() => Boolean(window.Meteor?.userId?.()) && !window.Meteor.loggingIn(), null, { timeout: 60000 })
+const starts = (seen) => seen.asked.filter((name) => /^users\.create/.test(name))
+
+test('a course from its link: the answer to users.createGuestFromLink is lost: connected afresh by itself, one guest', async ({ page }) => {
+  const seen = await hold(page, 'users.createGuestFromLink')
+  await page.goto(ORIGIN + COURSE)
+  await someone(page)
+  expect(seen.lost).toBe(1)
+  expect(seen.sockets).toBe(2)
+  expect(seen.guests.size, 'asked twice, the same guest').toBe(1)
+  expect(starts(seen)).toEqual(['users.createGuestFromLink', 'users.createGuestFromLink'])
+  await expect.poll(() => seen.asked.includes('learn.enroll')).toBe(true)
+})
+
+test('a server from before users.createGuestFromLink: the page asks for an ordinary guest', async ({ page }) => {
+  const asked = []
+  await page.routeWebSocket(/\/websocket$/, (socket) => {
+    const server = socket.connectToServer()
+    if (!/sockjs/.test(socket.url())) return
+    socket.onMessage((frame) => {
+      for (const message of ddp(frame)) if (message.msg === 'method') asked.push(message.method)
+      // a name no server has: the real "method not found"
+      server.send(String(frame).replaceAll('users.createGuestFromLink', 'users.notOnThisServer'))
+    })
+  })
+  await page.goto(ORIGIN + COURSE)
+  await someone(page)
+  expect(asked.filter((name) => /^users\.create/.test(name))).toEqual(['users.createGuestFromLink', 'users.createAnonymous'])
 })

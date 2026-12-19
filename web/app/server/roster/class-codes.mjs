@@ -15,6 +15,7 @@
 //   secret, stored only as an HMAC, that the teacher can rotate. /c/card#s=... signs that one
 //   student in.
 import { widerBucket } from '../metering/client-address.mjs'
+import { createGuessTurns } from '../guess-turns.mjs'
 import { noteRefusal } from '../limit-refusals.mjs'
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 
@@ -84,7 +85,13 @@ export function createJoinLimiter({ rate = JOIN_RATE, now = () => Date.now() } =
     // the address first: one caller over its own limit never uses up the server's
     return hit(`try:${address}`, rate.perAddress) && hit('server', rate.perServer)
   }
-  return {
+  const left = (key, limit, windowMs = rate.windowMs) => {
+    const bucket = buckets.get(key)
+    return bucket && now() - bucket.start < windowMs ? limit - bucket.count : limit
+  }
+  const wrongLeft = (address) => Math.min(left(`wrong:${network(address)}`, rate.wrongPerAddress), left(`hour:${network(address)}`, rate.wrongPerHour, HOUR))
+  const turn = createGuessTurns()
+  const limiter = {
     /** Whether a typed try from this address may run now. */
     allow(address) {
       const ok = allowed(address)
@@ -95,7 +102,25 @@ export function createJoinLimiter({ rate = JOIN_RATE, now = () => Date.now() } =
       hit(`hour:${network(address)}`, rate.wrongPerHour, HOUR)
       if (hit(`wrong:${network(address)}`, rate.wrongPerAddress)) hit('wrong', rate.wrongPerServer)
     },
+    /**
+     * Checks a typed code: run() throws when it is wrong, and isWrong(error) says so. → { value } or { refused: true }.
+     * Codes sent all at once take turns (guess-turns.mjs), so no more wrong ones are tried than the limit lets through.
+     */
+    async typed(address, run, isWrong = () => true) {
+      if (!limiter.allow(address)) return { refused: true }
+      const out = await turn(network(address), () => wrongLeft(address), async () => {
+        try {
+          return await run()
+        } catch (error) {
+          if (isWrong(error)) limiter.wrong(address)
+          throw error
+        }
+      })
+      if (out.refused) noteRefusal('class code')
+      return out
+    },
   }
+  return limiter
 }
 
 /** The class link a QR carries: the code in the path, the secret after # (never sent to the server's logs). */

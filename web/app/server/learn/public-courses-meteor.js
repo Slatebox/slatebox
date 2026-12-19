@@ -88,6 +88,7 @@ const moderation = createCourseModeration({
   countCompletions: async (itemId) => (await raw(LearnProgress).distinct('userId', { projectId: `lib:${itemId}`, completedAt: { $ne: null }, userId: { $ne: null } })).length,
   confirmHarmful,
   addressHash: (address) => reporterHash('report', address ? addressBucket(address) : null),
+  addressBefore: addressBucket,
   slates: coursePublisher,
 })
 
@@ -130,7 +131,7 @@ Meteor.startup(async () => {
   // the indexing rule once an hour, the source check every 30 minutes (a batch each run; each course claimed first,
   // so servers running the same job never check one course twice); the first runs a few minutes after start
   singleton('courses.indexRule', 3600_000, () => moderation.runIndexRule().catch(() => {}), { firstAfterMs: 4 * 60_000 })
-  // who reported a course stays; the hash of their address is cleared after 28 days
-  singleton('courses.reportAddresses', 3600_000, () => sweepReports(raw(CourseReports)).catch(() => {}), { firstAfterMs: 5 * 60_000 })
+  // who reported a course stays; the hash of their address is cleared after 28 days, where deleting is on (address-store.mjs)
+  singleton('courses.reportAddresses', 3600_000, () => sweepReports(raw(CourseReports)).catch((error) => console.error('course report addresses failed', error.message)), { firstAfterMs: 5 * 60_000 })
   singleton('courses.sourceCheck', 30 * 60_000, () => moderation.recheckSources().catch(() => {}), { firstAfterMs: 6 * 60_000 })
 })

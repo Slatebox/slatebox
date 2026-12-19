@@ -40,6 +40,7 @@ async function world({ completions = 0, harmful = false, verifier = null, enroll
     confirmHarmful: async () => harmful,
     verifier,
     addressHash: (address) => (address ? `h:${address}` : null),
+    addressBefore: (address) => address,
     slates: course.publisher,
     ...(config && { config }),
   })
@@ -65,6 +66,14 @@ test('a report: a reason and a short note, one open report per reporter, counted
   assert.equal(item.status, 'published', 'one report does not hide it')
   await assert.rejects(w.moderation.report(ANN, { itemId: w.itemId, reason: 'spam' }), (e) => e.code === 'own_course')
   await assert.rejects(w.moderation.report({ kind: 'visitor' }, { itemId: w.itemId, reason: 'spam' }), (e) => e.status === 401)
+})
+
+test('a report kept from before addresses were hashed is still its address\'s: no second one under the hash', async () => {
+  const w = await world()
+  await w.reports.insertOne({ _id: 'old', itemId: w.itemId, userId: 'guest7', addressHash: '1.1.1.1', reason: 'spam', at: new Date(w.clock.now), status: 'open' })
+  assert.equal((await w.moderation.report(guest(8), { itemId: w.itemId, reason: 'spam' }, { address: '1.1.1.1' })).already, true)
+  assert.equal((await w.moderation.report(guest(8), { itemId: w.itemId, reason: 'spam' }, { address: '2.2.2.2' })).already, false)
+  assert.equal((await w.moderation.report(guest(9), { itemId: w.itemId, reason: 'spam' }, {})).already, false, 'no address: judged by the account')
 })
 
 test('the report cap refuses in its own words', async () => {

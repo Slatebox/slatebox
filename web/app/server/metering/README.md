@@ -38,7 +38,7 @@ An account whose primary email (`emails[0]`) is a verified address at exactly on
 | `holds.mjs` | Before a request is sent, its most possible spend is set aside with conditional updates (person's day and month, the global month up to 110%, or the wallet), so parallel requests cannot pass a cap. |
 | `limits.mjs` | Per-person and per-address rate limits on every metered method. The per-person rule counts signed-in people only; the per-address rule never counts a private address (the cluster's own: the ingress, a node, a pod). |
 | `client-address.mjs` | The caller's address behind the proxies, for every route and connection: the one place that reads X-Forwarded-For. `meteor.js` sets it on each connection. |
-| `address-store.mjs` | What is kept of a visitor's address: counts per address are stored under a keyed hash, and expired ones are deleted after 28 days (the privacy page says 30) by the meter's tick, in batches, by key and age. `address-store-meteor.js` keeps the key and the day the hashes begin (`systemSettings` `addressHashes`). |
+| `address-store.mjs` | What is kept of a visitor's address: counts per address are stored under a keyed hash, and expired ones are deleted after 28 days by the meter's tick, in batches, by key and age, once `metering.deleteExpiredAddresses` allows it (below). `address-store-meteor.js` keeps the key and the day the hashes begin (`systemSettings` `addressHashes`). |
 | `refusal-notice.mjs` | The meter's refusal goes into a slate's chat only for a signed-in caller who may change that saved slate. |
 | `own-endpoint.mjs` | A person's own model endpoint: public https only, checked on save and on every connection. |
 | `record.mjs` | One metered use: event (unique `ref`), counters, wallet debit. |
@@ -91,6 +91,19 @@ A self-hosted server behind Cloudflare and its own proxy often has `HTTP_FORWARD
 An IPv6 address is counted by its /64, and a /48 by four times the limit. The limits themselves are for one address, which may be a school or an agent vendor, with a separate cap for everyone together; from `busy` on, only an address's first few requests still get in, so a few callers never shut out the rest (`server/address-limit.mjs`).
 
 A guest who starts from a shared link that opens is counted apart from one who comes from nowhere (30 in 10 minutes): 400 in 10 minutes and 3,000 a day per address, the same for every server (`server/common/link-guests.mjs`), so ten classes of 35 behind one school address start together. The free agent allowance per address does not grow with them.
+
+### Deleting what is kept of old addresses
+
+`settings.metering.deleteExpiredAddresses` decides whether expired rows are deleted. It cannot be undone, so on Slatebox Cloud (and on any server whose `public.env` is not `selfhost`) it is off until the setting is exactly `true`. Off, one server logs once a day what it would do, with no address in it, and writes nothing:
+
+    [addresses] would delete 41234 expired daily counters of network addresses (2026-11-19 to 2026-11-20); 0 old keys of another form would stay. Nothing was changed: ...
+    [addresses] course reports: would hash 12 addresses and clear 3. Nothing was changed: ...
+
+On, the next start deletes the counters in batches of 500, one a minute until none is left (41,234 rows take about an hour and a half), then looks once an hour; the course reports that still hold an address get its hash, and lose it after 28 days. Setting it back to `false` and starting again stops it; what is deleted stays deleted. Ages are judged by the earlier of the server's clock and the database's.
+
+Where someone hosts Slatebox themselves it is on unless set to `false`: the meter never runs there, so there are no counters, only the addresses of people who reported a course, and nobody would see the log line and turn it on.
+
+The hash's key is made once and kept in the database, mixed with `SLATEBOX_KEY_ENCRYPTION_KEY` when the server has one. Without that variable whoever has a copy of the database has the key too, and can try addresses against the hashes. Changing the variable starts the day's counts per address again, once.
 
 Each server logs its refusals once a minute when there are any, by route and with no address: `[limits] refused in the last 60 s: sso start (address) 12, room code 3` (`server/limit-refusals.mjs`).
 

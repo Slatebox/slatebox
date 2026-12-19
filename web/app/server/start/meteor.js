@@ -32,6 +32,7 @@ import { createStartInterview } from './interview-core.mjs'
 import { createPersonalTiles } from './tiles-core.mjs'
 import { createTalkBuild } from './talk-build.mjs'
 import { textTalkOn as textTalkSwitch } from './text-talk.mjs'
+import { addressHash } from '../metering/address-store-meteor'
 import { createSiteReader } from '../common/site-reader.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { applyAddComponent } from '../actions/component-add-op.mjs'
@@ -156,12 +157,13 @@ const setTalk = (shareId, patch) => Slates.updateAsync({ shareId, 'options.start
 // The sites a person named, read for the agent (settings.start.siteReader: on, the hosts a talk, the reads a day;
 // SLATEBOX_SITE_READER=off turns reading off, as a self-host may).
 // The day's read counts are kept in Mongo, so every app server (prod runs several) counts the same reads: a person or
-// an address gets its cap once, not once per server. Keys are hashed (no address is stored); each row goes after two days.
+// an address gets its cap once, not once per server. Keys are hashed, an address's with this server's key (no address is
+// stored: metering/address-store.mjs); each row goes after two days.
 const SiteReadCounts = new Mongo.Collection('siteReadCounts')
-const countId = (key) => `${key.slice(0, 10)}|${createHash('sha256').update(key).digest('hex').slice(0, 32)}`
+const countId = async (key) => `${key.slice(0, 10)}|${key.slice(10, 19) === '|address|' ? await addressHash('site-reads', key) : createHash('sha256').update(key).digest('hex').slice(0, 32)}`
 const mongoCounter = {
   async take(key, cap) {
-    const _id = countId(key)
+    const _id = await countId(key)
     const bump = () => SiteReadCounts.rawCollection().findOneAndUpdate(
       { _id },
       { $inc: { n: 1 }, $setOnInsert: { expiresAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000) } },
@@ -175,7 +177,7 @@ const mongoCounter = {
     return false
   },
   async give(key) {
-    await SiteReadCounts.rawCollection().updateOne({ _id: countId(key), n: { $gt: 0 } }, { $inc: { n: -1 } })
+    await SiteReadCounts.rawCollection().updateOne({ _id: await countId(key), n: { $gt: 0 } }, { $inc: { n: -1 } })
   },
 }
 export const siteReader = createSiteReader({ counter: mongoCounter, settings: () => (process.env.SLATEBOX_SITE_READER === 'off' ? { enabled: false } : Meteor.settings?.start?.siteReader) })

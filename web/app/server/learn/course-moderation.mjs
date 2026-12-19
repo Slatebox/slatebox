@@ -21,7 +21,8 @@
 // deps: items, events, secrets (library collections), reports (courseReports), ratings (courseRatings), newId, now,
 //   isReviewer(userId), caps ({ takeReport }), isEnrolled(principal, item) → boolean, countCompletions(itemId) → number
 //   of distinct signed-in learners who completed it, confirmHarmful({ item, text, note }) → boolean (the classifier),
-//   verifier (source-verify.mjs), addressHash(address) → a hash or null, config (resolveCourseModeration),
+//   verifier (source-verify.mjs), addressHash(address) → a hash or null,
+//   addressBefore(address) → what a report kept before it was hashed, config (resolveCourseModeration),
 //   notify({ item, type, message }) optional.
 import { libraryError } from '../../imports/api/common/library-model.mjs'
 import {
@@ -37,7 +38,7 @@ export function createCourseModeration(deps) {
   const {
     items, events, secrets, reports, ratings, newId, now = Date.now, isReviewer = async () => false, caps = null,
     isEnrolled = async () => false, countCompletions = async () => 0, confirmHarmful = async () => false, verifier = null,
-    addressHash = () => null, config = DEFAULT_COURSE_MODERATION, notify = async () => {},
+    addressHash = () => null, addressBefore = () => null, config = DEFAULT_COURSE_MODERATION, notify = async () => {},
     // course-publish.mjs createCoursePublisher's setReadable: a hidden course's slates go private (its address no longer
     // opens them), a restored course's are read by address again
     slates = null,
@@ -75,7 +76,9 @@ export function createCourseModeration(deps) {
     if (!isPublicCourse(item)) throw fail(409, 'builtin', 'This course is part of Slatebox. Tell us what is wrong through Feedback instead.')
     if (item.authorId === principal.userId) throw fail(409, 'own_course', 'This is your own course. Change it in the course builder instead.')
     const hash = address ? await addressHash(address) : null
-    const mine = [{ itemId: item._id, userId: principal.userId, status: 'open' }, ...(hash ? [{ itemId: item._id, addressHash: hash, status: 'open' }] : [])]
+    // a report from before addresses were hashed is still the same address's
+    const places = [hash, hash && addressBefore(address)].filter(Boolean)
+    const mine = [{ itemId: item._id, userId: principal.userId, status: 'open' }, ...(places.length ? [{ itemId: item._id, addressHash: { $in: places }, status: 'open' }] : [])]
     const already = await reports.findOne({ $or: mine })
     if (already) return { itemId: item._id, reported: true, already: true, checking: item.status === 'hidden' }
     if (caps?.takeReport) await caps.takeReport({ userId: principal.userId, address })

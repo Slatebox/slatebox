@@ -22,10 +22,13 @@ export function createLinkGuestLimit({ quota, hash, windows = LINK_GUESTS, note 
   return async function take(bucket) {
     if (!bucket) return null
     const network = widerBucket(bucket)
-    const own = await quota.take(`link-guests:${await hash(bucket)}`, windows)
+    const key = `link-guests:${await hash(bucket)}`
+    const own = await quota.take(key, windows)
     // an IPv6 /48 holds many networks: all of them together get four times one's, as everywhere
     const out = own.allowed && network ? await quota.take(`link-guests:${await hash(network)}`, windows.map((w) => ({ ...w, count: w.count * WIDER }))) : own
     if (out.allowed) return null
+    // its neighbors used the network up: none of this one's own count is spent on a refusal
+    if (own.allowed) await Promise.all(windows.map((w) => quota.giveBack(key, w.seconds)))
     note('guests from a link')
     return { retryAfter: out.retryAfter }
   }

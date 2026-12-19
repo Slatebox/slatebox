@@ -4,10 +4,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { meteor } from './meteor-stubs.mjs'
 import { meterWorld, NOW } from './fixtures/meter-world.mjs'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
-import { KEEP_DAYS, addressRowDay, createAddressPlaces, hashOfAddress, isAddressHash, sweepAddressRows, sweepReportAddresses } from '../web/app/server/metering/address-store.mjs'
+import { KEEP_DAYS, addressRowDay, countAddressRows, countReportAddresses, createAddressPlaces, earlierClock, hashOfAddress, isAddressHash, mayDeleteAddresses, sweepAddressRows, sweepReportAddresses } from '../web/app/server/metering/address-store.mjs'
 import { installMeter, runAIAction } from '../web/app/server/metering/context.mjs'
 import { DEFAULT_METERING, dayKey, monthKey } from '../web/app/server/metering/policy.mjs'
 import { createRateLimiter } from '../web/app/server/actions/rate-limit.mjs'
@@ -80,6 +81,10 @@ test('the sweep deletes expired address counters and not one other row', async (
   ]
   for (const batch of [500, 3, 1]) {
     const rows = await rowsOf([...expired, ...kept])
+    // the count a server logs while deleting is off: the same rows, and nothing written
+    const before = JSON.stringify([...rows.docs])
+    assert.deepEqual(await countAddressRows(rows, { now: NOW, batch }), { expired: expired.length, oldest: day(60), newest: day(29), other: 3 })
+    assert.equal(JSON.stringify([...rows.docs]), before)
     const { deleted } = await sweepAll(rows, { batch })
     assert.equal(deleted, expired.length, `batch ${batch}`)
     assert.deepEqual(ids(rows), kept.map((row) => row._id).sort())
@@ -117,6 +122,9 @@ test('a course report keeps who and why; its address is hashed, then cleared', a
     { _id: 'old-hash', userId: 'c', addressHash: HASH, reason: 'harmful', at: at(29), status: 'closed' },
     { _id: 'none', userId: 'd', addressHash: null, reason: 'spam', at: at(90), status: 'open' },
   ])
+  const before = JSON.stringify([...reports.docs])
+  assert.deepEqual(await countReportAddresses(reports, { now: NOW }), { hash: 1, clear: 2 })
+  assert.equal(JSON.stringify([...reports.docs]), before, 'counting changes nothing')
   assert.deepEqual(await sweepReportAddresses(reports, { hash, now: NOW }), { hashed: 1, cleared: 2 })
   assert.deepEqual(await sweepReportAddresses(reports, { hash, now: NOW }), { hashed: 0, cleared: 0 })
   const left = await reports.find({}).toArray()
@@ -158,7 +166,7 @@ test('a visitor\'s reads are counted the same under a hash', async () => {
   assert.ok(ids(windows).every((id) => !id.includes('2001:db8') && !id.includes(ADDRESS)), ids(windows).join(' '))
 })
 
-test('on a server: one key and one first day for every process, and the tick sweeps its counters', async () => {
+test('on a server: one key and one first day for every process, and nothing is deleted until the setting says so', async () => {
   const store = await import('../web/app/server/metering/address-store-meteor.js')
   const first = await store.addressHash('report', ADDRESS)
   assert.ok(isAddressHash(first))
@@ -170,9 +178,64 @@ test('on a server: one key and one first day for every process, and the tick swe
   assert.ok(isAddressHash(await store.placeOf(ADDRESS, Date.now() + 2 * DAY)))
   assert.equal(await store.placeOf(null), null)
   const { MeterTotals } = await import('../web/app/imports/api/common/models.js')
-  const now = Date.now()
+  const rows = MeterTotals.rawCollection()
+  const reports = meteor.db.courseReports
+  let now = Date.now()
   const past = dayKey(now - 40 * DAY)
-  await MeterTotals.rawCollection().insertMany([{ _id: `address:${ADDRESS}:${past}`, updated: now - 40 * DAY }, { _id: `user:u1:${past}`, updated: now - 40 * DAY }])
-  await store.sweepAddressCounters(now)
-  assert.deepEqual(ids(MeterTotals.rawCollection()), [`user:u1:${past}`])
+  await rows.insertMany([{ _id: `address:${ADDRESS}:${past}`, updated: now - 40 * DAY }, { _id: `user:u1:${past}`, updated: now - 40 * DAY }])
+  await reports.insertMany([{ _id: 'r1', userId: 'a', addressHash: ADDRESS, at: new Date(now - 40 * DAY) }, { _id: 'r2', userId: 'b', addressHash: ADDRESS, at: new Date(now) }])
+  const said = []
+  const log = console.log
+  console.log = (line) => said.push(line)
+  const settings = meteor.Meteor.settings
+  try {
+    // off, as on Slatebox Cloud: counted in the log once a day, with no address in it, and nothing written
+    for (const metering of [undefined, {}, { deleteExpiredAddresses: false }, { deleteExpiredAddresses: 'true' }, { deleteExpiredAddresses: 1 }]) {
+      meteor.Meteor.settings = { ...settings, public: { env: 'prod' }, metering }
+      const before = meteor.snapshot()
+      const at = said.length
+      await store.sweepAddressCounters(now)
+      await store.sweepAddressCounters(now + 60_000)
+      await store.sweepReports(reports, now)
+      await store.sweepReports(reports, now + 60_000)
+      assert.equal(meteor.snapshot(), before)
+      assert.equal(said.length, at + 2)
+      assert.match(said[at], /would delete 1 expired daily counters .*deleteExpiredAddresses is not true/)
+      assert.match(said[at + 1], /would hash 1 addresses and clear 1\./)
+      now += DAY
+    }
+    meteor.Meteor.settings = { ...settings, public: { env: 'prod' }, metering: { deleteExpiredAddresses: true } }
+    await store.sweepAddressCounters(now)
+    await store.sweepReports(reports, now)
+  } finally {
+    console.log = log
+    meteor.Meteor.settings = settings
+  }
+  assert.ok(!said.join(' ').includes(ADDRESS))
+  assert.deepEqual(ids(rows), [`user:u1:${past}`])
+  assert.equal((await reports.findOne({ _id: 'r1' })).addressHash, null)
+  assert.equal((await reports.findOne({ _id: 'r2' })).addressHash, first)
+})
+
+test('deleting is off on Slatebox Cloud and on any server whose kind is not known, until the setting says true', () => {
+  const on = (env, value, cloud = false) => mayDeleteAddresses({ cloud, settings: { public: { env }, ...(value !== undefined && { metering: { deleteExpiredAddresses: value } }) } })
+  for (const env of ['prod', 'test', 'dev', undefined]) {
+    assert.equal(on(env), false, env)
+    assert.equal(on(env, 'true'), false)
+    assert.equal(on(env, true), true)
+  }
+  assert.equal(on('selfhost'), true, 'a server someone hosts themselves')
+  assert.equal(on('selfhost', false), false)
+  assert.equal(on('selfhost', undefined, true), false, 'Cloud by its key, whatever env says')
+  assert.equal(mayDeleteAddresses(), false)
+})
+
+test('a clock that runs ahead deletes nothing early: the earlier of the server\'s and the database\'s counts', async () => {
+  assert.equal(earlierClock(NOW + 400 * DAY, NOW), NOW)
+  assert.equal(earlierClock(NOW, NOW + 400 * DAY), NOW)
+  for (const bad of [NaN, undefined, null]) assert.throws(() => earlierClock(NOW, bad))
+  const today = { _id: `address:${ADDRESS}:${day(0)}`, updated: NOW }
+  const rows = await rowsOf([today])
+  assert.equal((await sweepAddressRows(rows, { now: earlierClock(NOW + 400 * DAY, NOW) })).deleted, 0)
+  assert.match(readFileSync(new URL('../web/app/server/metering/address-store-meteor.js', import.meta.url), 'utf8'), /const at = await clock\(now\)\n  if \(!deleting\(\)\)/)
 })

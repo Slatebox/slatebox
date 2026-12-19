@@ -183,13 +183,9 @@ Meteor.methods({
   /** What a class link shows: the class name, and the names still to claim (13 and over) or "use your card". */
   async 'classes.lookupCode'(code) {
     if (typeof code !== 'string' || code.length > 20) throw new Meteor.Error('not-found', 'That class code does not work.')
-    if (!joinLimiter.allow(addressOf(this))) throw new Meteor.Error('too-many', 'Too many tries. Wait a minute.')
-    try {
-      return await rosters.lookupCode(code)
-    } catch (error) {
-      joinLimiter.wrong(addressOf(this))
-      throw new Meteor.Error(error.code || 'not-found', error.message)
-    }
+    const out = await joinLimiter.typed(addressOf(this), () => rosters.lookupCode(code)).catch((error) => { throw new Meteor.Error(error.code || 'not-found', error.message) })
+    if (out.refused) throw new Meteor.Error('too-many', 'Too many tries. Wait a minute.')
+    return out.value
   },
 })
 
@@ -203,16 +199,17 @@ Accounts.registerLoginHandler('slateboxClass', async function classLogin(options
     let userId
     if (ask.kind === 'card') userId = (await rosters.signInWithCard({ cardId: ask.cardId, secret: ask.secret })).userId
     else if (ask.kind === 'name') {
-      if (!ask.secret && !joinLimiter.allow(address)) return { error: new Meteor.Error(429, 'Too many tries. Wait a minute.') }
-      userId = (await rosters.claimSeat({ code: ask.code, secret: ask.secret || null, studentId: ask.studentId })).userId
+      const claim = () => rosters.claimSeat({ code: ask.code, secret: ask.secret || null, studentId: ask.studentId })
+      // a typed code that matched nothing is a wrong one; a link's or card's 192-bit secret is not guessed, and "already joined" is no guess
+      const out = ask.secret ? { value: await claim() } : await joinLimiter.typed(address, claim, (error) => error?.code === 'not_found')
+      if (out.refused) return { error: new Meteor.Error(429, 'Too many tries. Wait a minute.') }
+      userId = out.value.userId
     } else if (ask.kind === 'ticket') {
       userId = (await tickets.take(ask.ticket, ask.verifier))?.userId
       if (!userId) return { error: new Meteor.Error(403, 'The sign-in expired or was started in another browser. Open Slatebox from your school portal again.') }
     } else return undefined
     return { userId }
   } catch (error) {
-    // a typed code that matched nothing; a link's or card's 192-bit secret is not guessed, and "already joined" is no guess
-    if (ask.kind === 'name' && !ask.secret && error?.code === 'not_found') joinLimiter.wrong(address)
     return { error: new Meteor.Error(403, error.message || 'That did not work. Ask your teacher.') }
   }
 })

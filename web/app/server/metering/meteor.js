@@ -1171,12 +1171,13 @@ async function runTicks() {
   const now = Date.now()
   if (!await takeLease(now)) return
   await sweepStaleHolds(now).catch(error => console.error('stale hold sweep failed', error.message))
-  // a network address's daily counts, kept 28 days (address-store.mjs; the privacy page says 30)
-  await sweepAddressCounters(now).catch(error => console.error('address counter sweep failed', error.message))
-  if (!await HuddleCalls.findOneAsync({ state: 'open' }, { fields: { _id: 1 } })) return
-  for (const call of await HuddleCalls.find({ state: 'open' }).fetchAsync()) {
-    await tickCall(call, now).catch(error => console.error('call tick failed', call._id, error.message))
+  if (await HuddleCalls.findOneAsync({ state: 'open' }, { fields: { _id: 1 } })) {
+    for (const call of await HuddleCalls.find({ state: 'open' }).fetchAsync()) {
+      await tickCall(call, now).catch(error => console.error('call tick failed', call._id, error.message))
+    }
   }
+  // a network address's daily counts, kept 28 days once deleting is on (address-store.mjs); last, so no call waits for it
+  await sweepAddressCounters(now).catch(error => console.error('address counter sweep failed', error.message))
 }
 
 // Per person and per network address, on every metered method (limits.mjs).

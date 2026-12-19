@@ -6,7 +6,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { automatedFromHeaders } from '../../imports/api/common/growth.mjs'
 import { isGuestFrom } from '../../imports/api/common/guest-from.mjs'
-import { LibraryItems } from '../../imports/api/common/models'
+import { LibraryItems, Slates } from '../../imports/api/common/models'
 import { createGuestAccount, guestLoginToken, isStartKey } from '../common/accounts'
 import { createLinkCheck } from '../common/link-guests.mjs'
 import { takeLinkGuest } from '../common/link-guests-meteor'
@@ -15,8 +15,10 @@ import { linkProtection } from '../link-protection/meteor'
 import { projectsCore } from '../projects/meteor'
 import { slateOpenStores } from './slates'
 
+// what decides who opens a slate, and none of its notes: this is asked before anyone is signed in
+const stores = { ...slateOpenStores, findSlate: (query) => Slates.findOneAsync(query, { fields: { shareId: 1, userId: 1, orgId: 1, projectId: 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 } }) }
 const opens = createLinkCheck({
-  slate: (id) => openSlateRole(slateOpenStores, id, null),
+  slate: (id) => openSlateRole(stores, id, null),
   gate: (key) => linkProtection.gate(key, null),
   project: (key) => projectsCore.resolveLink(key),
   library: (id) => LibraryItems.findOneAsync({ $or: [{ _id: id }, { slug: id }], status: 'published' }, { fields: { _id: 1 } }),
