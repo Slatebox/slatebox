@@ -1425,7 +1425,7 @@ export default function Canvas() {
           if (!active) return
         } else if (kept.answer) getSlate = kept.answer
         drawOn = kept.waiting ?? null
-        if (kept.refused) setGlobalMessage(unsavedNotice('refused', { key: id, entries: kept.entries }))
+        if (kept.refused) setGlobalMessage(unsavedNotice('refused', { key: id, entries: kept.entries, why: kept.refused }))
       }
       accessLevel.current = {}
       // A slate in the trash keeps its address: whoever may restore it is sent to the Trash page.
@@ -1444,6 +1444,8 @@ export default function Canvas() {
         // A slate made here (/new, a blank slate) opens editing on a phone too, with the simple tools (phoneView.mjs).
         if (onPhoneRef.current) { setPhoneEditing(true); phoneViewRef.current = false }
         isNew = true
+        // (the address of a slate deleted for good is free again: what waited for that one is not this one's)
+        tellUnsavedGone()
         slateBase = {
           name: 'Untitled slate',
           userId: Meteor.userId(),
