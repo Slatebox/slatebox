@@ -217,10 +217,12 @@ test('the built layout holds a hostile link to the same limits, in the same word
   }
 })
 
-test('a shape\'s shadow is on a group around it: on the inner svg, Firefox cut every shape off', () => {
+test('a shape\'s shadow is on a group inside its svg, as the engine wears it: on the svg itself Firefox cut every shape off, around it the shadow has another size', () => {
   const paint = read('imports/api/client/draw-page/paint.mjs')
-  assert.match(paint, /el\(doc, 'svg', \{ width: note\.width[^}]*\}, filter \? el\(doc, 'g', \{ filter \}, group\) : group\)/)
-  assert.ok(!/el\(doc, 'svg', \{[^}]*filter,/.test(paint))
+  assert.match(paint, /filter \? el\(doc, 'g', \{ filter \}, shape\) : shape/)
+  assert.ok(!/el\(doc, 'svg', \{[^}]*filter[,:]/.test(paint))
+  const engine = readFileSync(new URL('../web/app/node_modules/slateboxjs/dist/slateboxjs.mjs', import.meta.url), 'utf8')
+  assert.ok(engine.includes('data-sb-filtered'), 'the installed engine wears it inside too')
 })
 
 test('a step may be called what every object already has', () => {

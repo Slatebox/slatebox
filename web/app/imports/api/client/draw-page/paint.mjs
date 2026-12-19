@@ -123,9 +123,15 @@ function paintNote(doc, root, defs, note, k, context) {
     'stroke-dasharray': note.dash, opacity: note.opacity, 'data-node-background-path': 1,
   }
   if (note.d) {
-    // (the shadow on a group around it: on the inner svg itself Firefox cuts the shape off at the viewBox's size)
-    const shape = el(doc, 'svg', { width: note.width, height: note.height, viewBox: note.view.join(' '), preserveAspectRatio: note.keepAspect ? null : 'none', overflow: note.whole ? 'visible' : null }, filter ? el(doc, 'g', { filter }, group) : group)
-    el(doc, 'path', { d: note.d, ...look, ...(note.own && { 'fill-rule': note.rule, 'vector-effect': 'non-scaling-stroke' }) }, shape)
+    // The shadow is on a group inside the shape's own svg, as the engine wears it (core/shapeFilter.ts): measured in the
+    // outline's units, and whole in every browser (on that svg itself Firefox cut the shape off). Only a see-through
+    // shape's border is still cut at its box then.
+    const { view } = note
+    const viewBox = view.join(' ')
+    const shape = el(doc, 'svg', { width: note.width, height: note.height, viewBox, preserveAspectRatio: note.keepAspect ? null : 'none', overflow: note.whole || filter ? 'visible' : null }, group)
+    let holder = filter ? el(doc, 'g', { filter }, shape) : shape
+    if (filter && !note.whole && note.opacity < 1) holder = el(doc, 'svg', { x: view[0], y: view[1], width: view[2], height: view[3], viewBox }, holder)
+    el(doc, 'path', { d: note.d, ...look, ...(note.own && { 'fill-rule': note.rule, 'vector-effect': 'non-scaling-stroke' }) }, holder)
   } else el(doc, 'rect', { width: note.width, height: note.height, rx: 4, ry: 4, filter, ...look }, group)
   return note.text ? { note, ...paintWords(doc, group, note, context) } : null
 }
