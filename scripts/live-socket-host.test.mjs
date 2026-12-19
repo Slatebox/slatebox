@@ -36,7 +36,7 @@ test('mountSockets builds the voice relay on the given path, with the socket\'s 
   const terminators = []
   const relay = { drained: 0, drain: async () => { relay.drained += 1 } }
   const relays = mountSockets({
-    host, server: { name: 'http' }, origins: ['https://slatebox.com'], forwardedCount: 1,
+    host, server: { name: 'http' }, origins: ['https://slatebox.com'],
     createRelay: (deps) => { built.push(deps); return relay },
     onTerminate: (fn) => terminators.push(fn),
   })
@@ -45,7 +45,6 @@ test('mountSockets builds the voice relay on the given path, with the socket\'s 
   assert.equal(built[0].path, '/live/ws')
   assert.deepEqual(built[0].server, { name: 'http' })
   assert.deepEqual(built[0].origins, ['https://slatebox.com'])
-  assert.equal(built[0].forwardedCount, 1)
   assert.equal(built[0].createSession, host.sockets[0].createSession)
   assert.deepEqual(built[0].sessionDeps, { tickets: 'live' })
   assert.equal(built[0].perPod(), 20)

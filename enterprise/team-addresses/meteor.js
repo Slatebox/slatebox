@@ -32,7 +32,6 @@ import { Email } from 'meteor/email'
 import { Permissions } from '/imports/api/common/models'
 import CONSTANTS from '/imports/api/common/constants'
 import apiTokenService from '/server/api-token-auth.mjs'
-import { clientAddress } from '/server/actions/http.mjs'
 import { cloudOn } from '/server/cloud-lock-meteor'
 import { device } from '/server/oauth/meteor.js'
 import { TEAM_ADDRESSES_SCOPE, teamClaimsConfigured } from '/server/oauth/device.mjs'
@@ -103,8 +102,6 @@ export async function startTeamAddresses({ isUnlocked = () => true } = {}) {
   // route answers past a 503, the reconciler skips its pass, and the Cloudflare client refuses.
   const open = () => gate() && claimsSettings().paused !== true
   const closed = () => isUnlocked() && cloudOn() && !open()
-  const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-  const address = (req) => clientAddress(req, forwardedCount)
   const raw = {
     claims: Claims.rawCollection(),
     tombstones: Tombstones.rawCollection(),
@@ -186,5 +183,5 @@ export async function startTeamAddresses({ isUnlocked = () => true } = {}) {
     console.log('[team-addresses] closed: settings.cloudflare.teamClaims is not set on this server; every route answers 503 and nothing calls Cloudflare')
   }
 
-  return { gate, closed, service, authenticateUser, address, isAdmin, describeOwner, reportOutcome }
+  return { gate, closed, service, authenticateUser, isAdmin, describeOwner, reportOutcome }
 }

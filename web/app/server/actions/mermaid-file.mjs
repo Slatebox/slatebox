@@ -3,12 +3,12 @@
 // pull a diagram by URL. It is the export action run as a visitor: only a public slate answers,
 // limited per address like every visitor read, and a token or session is never read here.
 import { principalFromVisitor } from './principal.mjs'
-import { clientAddress } from './http.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 
 const FILE = /^([A-Za-z0-9_-]{1,80})\.(mmd|md)$/
 const NOT_FOUND = 'Not found. Only a public slate has a Mermaid address.\n'
 
-export function mountMermaidFiles(app, registry, { forwardedCount = 0 } = {}) {
+export function mountMermaidFiles(app, registry, { forwardedCount } = {}) {
   app.get('/slates/:file', async (req, res, next) => {
     const match = FILE.exec(req.params.file)
     if (!match) return next()
@@ -20,7 +20,7 @@ export function mountMermaidFiles(app, registry, { forwardedCount = 0 } = {}) {
     for (const name of ['format', 'start']) if (typeof req.query[name] === 'string') input[name] = req.query[name]
     if (req.query.styles === 'true') input.styles = true
     try {
-      const { body } = await registry.run(principalFromVisitor(clientAddress(req, forwardedCount)), 'slates.exportMermaid', input)
+      const { body } = await registry.run(principalFromVisitor(requestBucket(req, { forwardedCount })), 'slates.exportMermaid', input)
       res.type(kind === 'md' ? 'text/markdown; charset=utf-8' : 'text/plain; charset=utf-8')
       return res.status(200).send(kind === 'md' ? body.markdown : body.mermaid + '\n')
     } catch (error) {

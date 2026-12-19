@@ -8,24 +8,14 @@ import { DDP } from 'meteor/ddp-client'
 import { Random } from 'meteor/random'
 import { Slates } from '../imports/api/common/models'
 import { LEAVE_SAVE_PATH } from '../imports/api/common/leave-save.mjs'
-import { clientAddress } from './actions/http.mjs'
-import { handleLeaveSave } from './leave-save-server.mjs'
+import { createAddressLimit } from './address-limit.mjs'
+import { requestBucket } from './metering/client-address.mjs'
+import { LEAVE_SAVE_LIMIT, handleLeaveSave } from './leave-save-server.mjs'
 import { idempotency } from './actions/mount'
 import app from './expressApp'
 
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-
-// at most this many leave saves a minute from one address, in this process (a page sends one or two as it goes)
-const PER_MINUTE = 120
-const seen = new Map()
-function allow(address) {
-  const minute = Math.floor(Date.now() / 60000)
-  const key = `${address || '-'}:${minute}`
-  const count = (seen.get(key) || 0) + 1
-  seen.set(key, count)
-  if (seen.size > 5000) for (const k of seen.keys()) if (!k.endsWith(`:${minute}`)) seen.delete(k)
-  return count <= PER_MINUTE
-}
+const take = createAddressLimit(LEAVE_SAVE_LIMIT)
+const allow = (address) => take(address).ok
 
 async function userIdOfToken(token) {
   const user = await Meteor.users.findOneAsync({ 'services.resume.loginTokens.hashedToken': Accounts._hashLoginToken(token) }, { fields: { _id: 1 } })
@@ -70,7 +60,7 @@ app.post(LEAVE_SAVE_PATH, async (req, res) => {
       origin: req.get('origin') || null,
       host: req.get('host') || null,
       size: Number(req.get('content-length')) || 0,
-    }, { userIdOfToken, slateExists: async id => Boolean(await Slates.findOneAsync({ _id: id }, { fields: { _id: 1 } })), run, allow, address: clientAddress(req, forwardedCount),
+    }, { userIdOfToken, slateExists: async id => Boolean(await Slates.findOneAsync({ _id: id }, { fields: { _id: 1 } })), run, allow, address: requestBucket(req),
       alreadyAnswered })
     res.status(answer.status).type('text/plain').setHeader('Cache-Control', 'no-store')
     res.send(answer.text)

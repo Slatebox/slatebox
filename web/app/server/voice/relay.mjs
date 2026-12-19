@@ -11,23 +11,14 @@
 // Pure apart from the ws package and the injected session factory.
 import { WebSocketServer } from 'ws'
 import { VOICE_PATH } from '../../imports/api/common/voice-protocol.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import { CLOSING_COPY, createVoiceSession } from './session.mjs'
 
 // A browser message is at most 16 KB of JSON or one mic frame: anything bigger is refused by ws itself.
 export const MAX_PAYLOAD = 64 * 1024
-// Sockets one address may hold before their hello (a few tabs); all addresses together: twice perPod.
+// Sockets one address may hold before their hello (a few tabs); all addresses together: twice perPod. The hello
+// follows the connection at once, so people who share an address rarely wait at the same moment.
 export const WAITING_PER_ADDRESS = 4
-
-/**
- * The browser's address: the socket's, or with forwardedCount proxies in front (Meteor's
- * HTTP_FORWARDED_COUNT), the one the outermost of them saw (X-Forwarded-For, counted from the right).
- */
-export function clientAddress(req, forwardedCount = 0) {
-  const direct = req.socket?.remoteAddress || 'unknown'
-  if (!forwardedCount) return direct
-  const hops = String(req.headers['x-forwarded-for'] || '').split(',').map((h) => h.trim()).filter(Boolean)
-  return hops[hops.length - forwardedCount] || direct
-}
 
 /** The origin a browser must come from: ROOT_URL's (and any the operator adds). */
 export function originAllowed(origin, allowed) {
@@ -61,7 +52,6 @@ function refuse(socket, status, text) {
  *   perPod()     how many sessions this server holds at most (read per connection)
  *   perPerson()  how many sessions one person may have open at once
  *   openElsewhere?(userId, { except }) → how many of their sessions other servers hold (VoiceSessions)
- *   forwardedCount  proxies in front of this server (clientAddress)
  *   sessionDeps  everything createVoiceSession needs but the browser's socket
  *   createSession? (tests)
  *   log?
@@ -69,7 +59,7 @@ function refuse(socket, status, text) {
  * → { sessions, onUpgrade, drain() (every session: closing moving), close() }
  */
 export function createVoiceRelay({
-  server, origins, perPod = () => 50, perPerson = () => 2, openElsewhere = async () => 0, forwardedCount = 0,
+  server, origins, perPod = () => 50, perPerson = () => 2, openElsewhere = async () => 0,
   sessionDeps, createSession = createVoiceSession, path = VOICE_PATH, log = console,
 }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD, perMessageDeflate: false, clientTracking: false })
@@ -103,7 +93,7 @@ export function createVoiceRelay({
     if (pathname !== path) return
     if (!originAllowed(req.headers.origin, origins)) return refuse(socket, 403, 'Forbidden')
     if (draining) return refuse(socket, 503, 'Service Unavailable')
-    const address = clientAddress(req, forwardedCount)
+    const address = requestBucket(req)
     if ((waiting.get(address) || 0) >= WAITING_PER_ADDRESS || waitingTotal >= perPod() * 2) return refuse(socket, 429, 'Too Many Requests')
     wss.handleUpgrade(req, socket, head, (client) => {
       waiting.set(address, (waiting.get(address) || 0) + 1)

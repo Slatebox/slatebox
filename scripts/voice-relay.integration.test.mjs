@@ -404,8 +404,6 @@ test('SIGTERM runs the relay\'s hand-off before the process exits; the app wires
   assert.match(readFileSync(new URL('../web/app/server/main.js', import.meta.url), 'utf8'), /import '\.\/voice\/meteor'/)
   // the relay listens on the app's own HTTP server, for its one path, behind the origin check
   assert.match(meteor, /createVoiceRelay\(\{\s*server: WebApp\.httpServer, origins/)
-  // the waiting limit counts the browser's address behind the proxies Meteor is told about
-  assert.match(meteor, /forwardedCount: Number\.parseInt\(process\.env\.HTTP_FORWARDED_COUNT/)
   assert.match(meteor, /process\.env\.ROOT_URL/)
 })
 
@@ -442,12 +440,7 @@ test('sockets that never say hello do not fill a server: one address waits with 
   await sleep(30)
   const { b } = await liveSession(t, a, provider, 0)
   assert.ok(b.got.some((m) => m.type === 'ready'))
-  // the browser's address behind proxies: the outermost one's view
-  const { clientAddress } = await import('../web/app/server/voice/relay.mjs')
-  const req = { socket: { remoteAddress: '10.0.0.9' }, headers: { 'x-forwarded-for': '203.0.113.7, 10.0.0.2' } }
-  assert.equal(clientAddress(req, 0), '10.0.0.9')
-  assert.equal(clientAddress(req, 1), '10.0.0.2')
-  assert.equal(clientAddress(req, 2), '203.0.113.7')
+  // behind the proxies, the waiting limit counts the browser's own address: scripts/request-address.test.mjs
 })
 
 test('one person holds at most perPerson sessions; a session moving here is not counted against itself', async (t) => {

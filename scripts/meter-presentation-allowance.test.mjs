@@ -150,11 +150,12 @@ test('guest accounts are limited per network address, not only per connection', 
   const rule = METER_RATE_LIMITS.find(item => item.method === 'users.createAnonymous' && item.per === 'address')
   assert.ok(rule, 'a per-address rule for users.createAnonymous')
   assert.ok(rule.count <= 30 && rule.intervalMs >= 10 * 60_000, JSON.stringify(rule))
-  // Counted for a real address; a Cloudflare edge (many people) and this machine (tests) are not.
+  // Counted for a real address, one at Cloudflare too (WARP, a Worker: skipping those let a caller there make
+  // any number of guests); this machine (tests) is not.
   const { ddpRule } = await import('../web/app/server/metering/limits.mjs')
   const matches = ddpRule(rule).clientAddress
   assert.equal(matches('203.0.113.5'), true)
-  assert.equal(matches('104.16.0.1'), false)
+  assert.equal(matches('104.28.0.1'), true)
   assert.equal(matches('127.0.0.1'), false)
 })
 
@@ -166,7 +167,7 @@ test('the cluster\'s own address (the ingress, a node, a pod) is never one calle
     assert.equal(isProxyAddress(address), true, address)
   }
   for (const address of ['203.0.113.7', '172.32.0.1', '8.8.8.8', '2001:db8::1']) assert.equal(isPrivateAddress(address), false, address)
-  assert.equal(isProxyAddress('162.158.1.2'), true, 'a Cloudflare edge too')
+  assert.equal(isProxyAddress('104.28.0.1'), false, 'a visitor whose own address is Cloudflare\'s is a visitor')
   // Every per-address rule (createAnonymous's included) skips it; a real address is still counted.
   for (const rule of METER_RATE_LIMITS.filter(item => item.per === 'address')) {
     assert.equal(ddpRule(rule).clientAddress('10.42.0.5'), false, rule.method)

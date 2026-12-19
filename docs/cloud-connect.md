@@ -120,7 +120,7 @@ slatebox.com for plans. It shows no prices.
 
 ## Limits
 
-3 servers per Cloud team (Slatebox can raise it), 5 pairing starts an hour per address, 30 vendor
+3 servers per Cloud team (Slatebox can raise it), 40 sign-in starts a minute and 300 a day per address, 30 vendor
 sign-ins an hour per server and 5 per person, hand-off codes single use for 2 minutes, 12 renewals an
 hour per connection, 60 agent requests a minute per server and 10 per person (requests that name no
 person count as one person), 2 MB per request, a bounded answer length per agent feature, 2

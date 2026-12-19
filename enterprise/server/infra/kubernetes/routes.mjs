@@ -7,6 +7,7 @@
 //   POST /infra/k8s/snapshots               a reporter's snapshot (intake.mjs), its raw body read here
 //                                           (server/raw-body-paths.mjs keeps express.json off it)
 // Neither echoes what was sent, and neither logs a code or a token.
+import { requestBucket } from '/server/metering/client-address.mjs'
 import { MANIFEST_PATH, SNAPSHOT_PATH } from './connections.mjs'
 import { renderManifest } from './manifest.mjs'
 import { INTAKE_LIMITS } from './intake.mjs'
@@ -41,23 +42,8 @@ export const readRaw = (req, limit) => new Promise((resolve, reject) => {
   req.on('error', reject)
 })
 
-/**
- * Who is posting, for the refused-token limit: the socket's peer, or behind the operator's proxies
- * (HTTP_FORWARDED_COUNT, as the app's other routes count visitors: actions/http.mjs clientAddress)
- * the X-Forwarded-For entry that many hops from the right. Entries further left were written by the
- * caller and are never trusted. Without this, every reporter behind the ingress shares one address,
- * and 20 bad tokens from anyone would turn every cluster away for 10 minutes.
- */
-export function addressOf(req, forwardedCount = Number(process.env.HTTP_FORWARDED_COUNT) || 0) {
-  const peer = req.socket?.remoteAddress
-  const header = req.headers?.['x-forwarded-for']
-  const hops = forwardedCount > 0 && typeof header === 'string' ? header.split(',').map((hop) => hop.trim()).filter(Boolean) : []
-  const address = forwardedCount > 0 && hops.length >= forwardedCount ? hops[hops.length - forwardedCount] : peer
-  return String(address || 'unknown').slice(0, 64)
-}
-
-/** deps: { running() → { connections, intake } | null, origin(), log, forwardedCount? } → [{ method, path, handler }] */
-export function kubernetesRoutes({ running, origin, log = () => {}, forwardedCount }) {
+/** deps: { running() → { connections, intake } | null, origin(), log } → [{ method, path, handler }] */
+export function kubernetesRoutes({ running, origin, log = () => {} }) {
   return [
     {
       method: 'GET',
@@ -89,7 +75,7 @@ export function kubernetesRoutes({ running, origin, log = () => {}, forwardedCou
         try {
           // the body is read only once the token checks out (intake.mjs)
           const rawBody = () => readRaw(req, INTAKE_LIMITS.bodyBytes + 1)
-          const out = await service.intake.handle({ headers: req.headers, rawBody, ip: addressOf(req, forwardedCount) })
+          const out = await service.intake.handle({ headers: req.headers, rawBody, ip: requestBucket(req) })
           return sendJson(res, out.status, out.body, out.headers)
         } catch (error) {
           if (error?.status === 413) return sendJson(res, 413, { error: { code: 'too_large', message: 'The snapshot is over 4 MB.' } })

@@ -1,5 +1,6 @@
 // Mounts every action that declares an HTTP route under /api/v1, plus the generated OpenAPI
 // document. Each request is turned into (principal, input, key) and handed to registry.run.
+import { requestAddress, requestBucket } from '../metering/client-address.mjs'
 import { ActionError, errorBody, problem } from './errors.mjs'
 import { pathParams } from './registry.mjs'
 import { buildOpenApi } from './openapi.mjs'
@@ -77,20 +78,6 @@ function setRateHeaders(res, rateLimit) {
   res.setHeader('RateLimit-Reset', String(rateLimit.resetSeconds))
 }
 
-// The address a visitor is counted by. Behind proxies the socket peer is the nearest proxy, the
-// same for every reader, so the address comes from X-Forwarded-For, as many hops from the right
-// as there are proxies the operator runs (HTTP_FORWARDED_COUNT, the setting Meteor reads for
-// the same purpose). Entries further left were written by the caller and are never trusted.
-// With no proxies (0) the peer is the reader. A request that came through fewer proxies than
-// configured skipped one; it is counted by its own peer.
-export function clientAddress(req, forwardedCount = 0) {
-  const peer = req.socket?.remoteAddress
-  if (!forwardedCount) return peer
-  const header = req.get('x-forwarded-for')
-  const hops = typeof header === 'string' ? header.split(',').map((hop) => hop.trim()).filter(Boolean) : []
-  return hops.length >= forwardedCount ? hops[hops.length - forwardedCount] : peer
-}
-
 /** The OpenAPI document as served at `origin`: servers names the absolute API base when the origin is known. */
 export function servedOpenApi(doc, origin) {
   const base = typeof origin === 'string' ? origin.trim().replace(/\/+$/, '') : ''
@@ -99,7 +86,7 @@ export function servedOpenApi(doc, origin) {
 }
 
 // authenticate(req) -> principal or null. express is passed in so this module loads without it.
-// forwardedCount: the number of proxies in front of the app (see clientAddress).
+// forwardedCount: the number of proxies in front of the app (default HTTP_FORWARDED_COUNT).
 // A public read (publicCache) answered to a visitor: cacheable, and readable from any origin
 // (no credentials). Vary on Authorization so a cache never hands a visitor's copy to a token holder
 // or the other way round. Anything else stays no-store.
@@ -117,7 +104,7 @@ export function publicHeaders(res, action) {
 /** What GET /api/v1 answers: where the API's description, the MCP server and the docs are. */
 export const API_INDEX = Object.freeze({ openapi: '/api/v1/openapi.json', mcp: '/mcp', docs: 'https://docs.slatebox.com' })
 
-export function mountHttp(app, registry, { express, authenticate, forwardedCount = 0, onAgentCall = null, origin = null }) {
+export function mountHttp(app, registry, { express, authenticate, forwardedCount, onAgentCall = null, origin = null }) {
   const router = express.Router()
   const openApi = buildOpenApi(registry) // a bad schema stops the server at start
   // The base URL answers what is here (claims P2-8, 2026-12-13): agents probe /api/v1 first, and it was a 404.
@@ -167,7 +154,7 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
         // A request that sends no credentials at all may read what a visitor may (a public
         // slate). One that sends a token that does not authenticate is refused, never demoted.
         if (!principal && !req.get('authorization') && action.principals.includes('visitor'))
-          principal = principalFromVisitor(clientAddress(req, forwardedCount))
+          principal = principalFromVisitor(requestBucket(req, { forwardedCount }))
         // Authentication answers first, so a stranger learns nothing about the request shape.
         if (!principal) throw problem(401, 'unauthorized', 'A valid Slatebox API token is required.')
         if (onAgentCall && principal.kind === 'agent') await Promise.resolve(onAgentCall(principal, action, req)).catch(() => {})
@@ -183,7 +170,7 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
         // confirmation id it answered with.
         const confirm = req.get('slatebox-confirm')
         // The activity log's door and address for what this call records (server/audit/recorder.mjs).
-        const result = await withAuditContext({ via: exec ? 'exec' : 'api', address: clientAddress(req, forwardedCount) || null }, () =>
+        const result = await withAuditContext({ via: exec ? 'exec' : 'api', address: requestAddress(req, { forwardedCount }) }, () =>
           registry.run(principal, action.id, input, {
             idempotencyKey: key === undefined ? undefined : key.trim(),
             ...(exec && { exec }),

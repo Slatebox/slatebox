@@ -35,6 +35,15 @@ export const DEVICE_SECONDS = 10 * 60
 export const POLL_SECONDS = 5
 export const SLOW_DOWN_STEP = 5
 export const WRONG_CODE_LIMIT = 5
+// Sign-ins started, [how many, in how long], counted by every server process together. A class or an office sets up
+// its command line at once from one address, so one address may start 40 a minute and 300 a day (it was 10 and 50).
+// everyone bounds the codes that wait at any moment (each lives 10 minutes: at most 3,000 of 2.56e10), so typing a
+// code at random never finds one, beside the 5 wrong codes one account may type. It has no daily part: that would
+// let a few callers close command-line sign-in for everyone until the next day.
+export const DEVICE_START_LIMITS = Object.freeze({
+  perAddress: Object.freeze([[40, 60_000], [300, 86_400_000]]),
+  everyone: Object.freeze([[300, 60_000]]),
+})
 export const TEAM_ADDRESSES_SCOPE = 'team-addresses'
 export const DEVICE_PATHS = { authorization: '/oauth/device_authorization', page: '/device' }
 // Grants are removed by a TTL index on purgeAt a day after they lapse.
@@ -318,9 +327,11 @@ export function createDeviceFlow({
     const bound = found[1].binds ? deviceBinding(binding || {}) : null
     if (found[1].binds && !bound) throw new DeviceError('invalid_request', 'Send this server\'s public signing key (device_signing_key) and its address (device_origin).')
     const key = `device:${ipHash(ip) || 'unknown'}`
-    for (const [limit, windowMs] of [[10, 60_000], [50, 86_400_000]]) {
-      const taken = await counter.take(key, limit, windowMs)
-      if (!taken.allowed) throw Object.assign(new DeviceError('slow_down', 'Too many sign-in requests from this address. Try again later.', 429), { retryAfter: taken.retryAfter })
+    for (const [who, limits, words] of [[key, DEVICE_START_LIMITS.perAddress, 'Too many sign-in requests from this address. Try again later.'], ['device:everyone', DEVICE_START_LIMITS.everyone, 'Slatebox is taking too many sign-in requests right now. Try again later.']]) {
+      for (const [limit, windowMs] of limits) {
+        const taken = await counter.take(who, limit, windowMs)
+        if (!taken.allowed) throw Object.assign(new DeviceError('slow_down', words, 429), { retryAfter: taken.retryAfter })
+      }
     }
     const deviceCode = randomBytesImpl(32).toString('base64url')
     // A live grant with the same user code is vanishingly rare; draw again if there is one.

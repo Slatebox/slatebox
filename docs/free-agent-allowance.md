@@ -51,8 +51,8 @@ Each is kept with one conditional database update, so requests at the same momen
 | What all free agent requests on Cloud may cost a day | $20 | `cloudMicrosPerDay` (micro-dollars) |
 
 - Making more guest accounts from one place gets no more: they share the address's count, and guest
-  accounts are rate-limited per address when they are made. When no caller's address is known (only a
-  Cloudflare edge's or the cluster's own is seen), a guest or an unconfirmed member gets none.
+  accounts are rate-limited per address when they are made. When no caller's address is known (only
+  the cluster's own is seen, or the call comes with a token from an agent's servers), a guest or an unconfirmed member gets none.
 - Each request sets aside its share while it runs: five times its usual cost, or the person's money left
   spread over their requests left, whichever is more, within the request's own ceiling. So a burst can't
   spend past a person's daily amount, and one running draft never blocks the next message. A request needs

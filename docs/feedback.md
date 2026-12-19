@@ -118,7 +118,7 @@ Slatebox Cloud's checks: the time stamp within 10 minutes; a good proof from a *
 registration marks the install verified (a new, unconfirmed registration or a removed one proves
 nothing); a verified install sends up to 60 a day (counted by install, since one server stands for
 all its people) and all verified installs together up to 1,000 a day; anything else up to 10 an hour
-per address (the caller's real address, past Cloudflare and the cluster's own hops) and 200 a day
+per address (the caller's own address, not a proxy's) and 200 a day
 together; the same words from the same install (or address) are kept once a day; at most 5 links;
 at most 300 pictures a day on Slatebox Cloud, past which the words are kept without the picture.
 Slatebox Cloud keeps only a keyed hash of the address, for limits. Email addresses that come this

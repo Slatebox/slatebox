@@ -8,19 +8,18 @@ import { Mongo } from 'meteor/mongo'
 import CONSTANTS from '../../imports/api/common/constants'
 import { isInstanceAdmin } from '../permissions'
 import { cloudOn } from '../cloud-lock-meteor'
-import { clientAddress } from '../actions/http.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import app from '../expressApp'
 import { RETENTION_DAYS, createPings, mongoPingStore, pingRoutes } from './pings-core.mjs'
 
 const Pings = new Mongo.Collection('installPings')
 const raw = () => Pings.rawCollection()
 export const pings = createPings({ store: mongoPingStore(raw) })
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
 
 for (const route of pingRoutes({
   gate: () => cloudOn(),
   service: () => pings,
-  address: (req) => clientAddress(req, forwardedCount),
+  address: requestBucket,
   log: (line) => console.warn(line),
 })) app[route.method.toLowerCase()](route.path, route.handler)
 

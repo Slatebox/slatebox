@@ -182,14 +182,16 @@ export function resumeRefusal(loginToken, { teamSsoOnly = false } = {}) {
 }
 
 /**
- * The address a request came from behind `hops` proxies (HTTP_FORWARDED_COUNT): the entry the
- * nearest proxy added to X-Forwarded-For, never the left-most one, which the caller writes. With
- * no proxies, the socket's peer. The same rule as actions/http.mjs clientAddress, for plain
- * (connect) requests.
+ * The sign-in routes anyone may call without a session, per address a minute and for everyone together in
+ * one server process (address-limit.mjs). One address is a whole office or school: a class or a floor of
+ * a hundred people signs in within the same minute, and on a self-hosted server one process answers all of
+ * them. A provider's back-channel logout comes from the provider's own servers, the same few for all of
+ * its customers, and carries the provider's signature. No password or code is tried here (those are counted
+ * where they are typed): the limits bound how many domains a caller can ask about, and `everyone` the work,
+ * the lookups and the fetches of a provider's discovery and keys.
  */
-export function requestAddress(req, hops = 0) {
-  const peer = String(req?.socket?.remoteAddress || '')
-  if (!hops) return peer
-  const list = String(req?.headers?.['x-forwarded-for'] || '').split(',').map((hop) => hop.trim()).filter(Boolean)
-  return list.length >= hops ? list[list.length - hops] : peer
-}
+export const SSO_LIMITS = Object.freeze({
+  discover: Object.freeze({ perAddress: 120, everyone: 600 }),
+  start: Object.freeze({ perAddress: 120, everyone: 600 }),
+  logout: Object.freeze({ perAddress: 240, everyone: 600 }),
+})

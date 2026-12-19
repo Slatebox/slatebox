@@ -22,7 +22,7 @@ import { isInstanceAdmin } from '../permissions'
 import { ssoSettings } from '../sso/policy.mjs'
 import { signupMode } from '../self-host-setup/guard.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
-import { isProxyAddress, resolveClientAddress } from '../metering/client-address.mjs'
+import { addressBucket, isProxyAddress, requestAddress } from '../metering/client-address.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { ddpRule } from '../metering/limits.mjs'
 import { audit } from '../audit/recorder.mjs'
@@ -103,7 +103,7 @@ const keyOfAddresses = () => {
   return addressKey
 }
 const hashAddress = async (address) => {
-  const text = typeof address === 'string' ? address.trim().replace(/^::ffff:/i, '').toLowerCase() : ''
+  const text = (typeof address === 'string' && addressBucket(address)) || ''
   if (!text || text.length > 64 || isProxyAddress(text)) return null
   return createHmac('sha256', await keyOfAddresses()).update(`feedback:${text}`).digest('hex').slice(0, 32)
 }
@@ -160,12 +160,11 @@ export const removeFeedbackOf = (userId) => feedbackService.removeOfUser(userId)
 // member (all call removalHooks.accountRemoved).
 addRemovalHooks({ accountRemoved: removeFeedbackOf })
 
-// Slatebox Cloud's intake: mounted on every server, answered only on Slatebox Cloud. The caller's address is
-// read past Cloudflare and the cluster's own hops (the in-cluster tunnel), as every other per-address limit is.
+// Slatebox Cloud's intake: mounted on every server, answered only on Slatebox Cloud.
 for (const route of intakeRoutes({
   gate: () => cloudOn(),
   service: () => feedbackService,
-  address: (req) => resolveClientAddress({ forwardedFor: req.get?.('x-forwarded-for') ?? req.headers?.['x-forwarded-for'], forwardedCount: process.env.HTTP_FORWARDED_COUNT, fallback: req.socket?.remoteAddress ?? null }),
+  address: requestAddress,
   proxy: (address) => isProxyAddress(address),
   log: (line) => console.warn(line),
 })) app[route.method.toLowerCase()](route.path, route.handler)

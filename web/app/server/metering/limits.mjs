@@ -71,8 +71,8 @@ export const METER_RATE_LIMITS = Object.freeze([
 // The DDPRateLimiter matcher for one rule. The per-person rule counts signed-in people only:
 // Meteor keys it on the user id, so every signed-out caller would otherwise share one bucket
 // (one public call's listeners refusing each other). The per-address rule counts real
-// addresses only (client-address.mjs): a Cloudflare edge stands for many people, not one, and the
-// cluster's own private address (the ingress, seen when no forwarded address is read) for everyone.
+// addresses only (client-address.mjs): the cluster's own private address (the ingress, seen when no
+// forwarded address is read) stands for everyone.
 const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 export function ddpRule(rule) {
   return rule.per === 'user'

@@ -14,6 +14,7 @@
 // answers 503 paused with a plain message and nothing reaches Cloudflare. Off Slatebox Cloud (no
 // Cloud key: every self-hosted install), every route answers the same 404 as an unknown /api/v1 route.
 // Every answer is Cache-Control: no-store; errors are {error:{code,message}} like the rest of /api/v1.
+import { requestBucket } from '/server/metering/client-address.mjs'
 import { CLAIM_ID, TeamAddressError } from './claims.mjs'
 
 export const BASE = '/api/v1/team-addresses'
@@ -82,7 +83,7 @@ export function readJson(req, limit = BODY_LIMIT) {
  *        page that approved the sign-in: it says "Claimed" or why not, never just "Approved"
  * @returns {{ method: string, path: string, handler: Function }[]}
  */
-export function teamAddressRoutes({ gate, closed = () => false, service, authenticateUser, address = (req) => req.socket?.remoteAddress, log = () => {}, report = () => {} }) {
+export function teamAddressRoutes({ gate, closed = () => false, service, authenticateUser, address = requestBucket, log = () => {}, report = () => {} }) {
   const context = (req) => ({ ip: address(req), ua: req.headers?.['user-agent'] })
 
   const wrap = (fn) => async (req, res) => {

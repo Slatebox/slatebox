@@ -141,7 +141,6 @@ Meteor.startup(async () => {
     server: WebApp.httpServer, origins, perPod: () => limits().perPod, perPerson: () => limits().perPerson,
     openElsewhere: (userId, { except }) => openSessions(userId, { except }),
     // proxies in front (Meteor's own setting): the browser's address for the waiting limit
-    forwardedCount: Number.parseInt(process.env.HTTP_FORWARDED_COUNT || '0', 10) || 0,
     sessionDeps,
   })
 })

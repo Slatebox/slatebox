@@ -3,11 +3,45 @@
 // itself is the app's /oauth/consent route; it answers through Meteor methods (meteor.js).
 //
 // handlers: { authorizationHandler, tokenHandler, clientRegistrationHandler, revocationHandler,
-// metadataHandler } from @modelcontextprotocol/sdk/server/auth/handlers/*. rateLimit is passed to
-// each handler (express-rate-limit options, or false); the app keys it by the caller's address.
+// metadataHandler } from @modelcontextprotocol/sdk/server/auth/handlers/*. The SDK's own limits are
+// off: they fit one small office, and a vendor's connector calls for all of its customers from a few
+// addresses. OAUTH_LIMITS take their place, counted by the caller's own address (address-limit.mjs).
+import { createAddressLimit } from '../address-limit.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
 import { DIRECTORY_SCOPES, OAUTH_PATHS, authorizationServerMetadata, listingQuery, protectedResourceMetadata } from './core.mjs'
 import { DEVICE_GRANT, DEVICE_PATHS, deviceErrorBody, regionFrom } from './device.mjs'
+
+const QUARTER_HOUR = 15 * 60_000
+const HOUR = 60 * 60_000
+/**
+ * Requests from one address, and from everyone, in one server process. authorize is a person's own browser.
+ * token, revoke and register are called by the app, which for Claude, ChatGPT and other hosted agents means the
+ * vendor's servers: each of their customers adds a registration, a token and an hourly refresh. Nothing these
+ * take can be guessed (a code and a refresh token are 256 random bits, a code needs its PKCE verifier too), so
+ * the limits bound the work, and register's the rows: an unused client is removed later (client-housekeeping.mjs).
+ * The SDK's were, by address: authorize 100, token 50, revoke 50 in 15 minutes, register 20 an hour.
+ */
+export const OAUTH_LIMITS = Object.freeze({
+  authorize: Object.freeze({ methods: ['GET', 'POST'], windowMs: QUARTER_HOUR, perAddress: 100, everyone: 3000 }),
+  token: Object.freeze({ methods: ['POST'], windowMs: QUARTER_HOUR, perAddress: 600, everyone: 6000 }),
+  revoke: Object.freeze({ methods: ['POST'], windowMs: QUARTER_HOUR, perAddress: 300, everyone: 3000 }),
+  register: Object.freeze({ methods: ['POST'], windowMs: HOUR, perAddress: 60, everyone: 600 }),
+})
+
+// One route's limit, in front of the SDK's handler: the same answer the SDK gives past its own (RFC 6749's shape).
+function limited({ methods, ...limit }) {
+  const take = createAddressLimit(limit)
+  return (req, res, next) => {
+    if (!methods.includes(req.method)) return next()
+    const taken = take(requestBucket(req))
+    if (taken.ok) return next()
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Retry-After', String(taken.retryAfter))
+    return res.status(429).json({ error: 'too_many_requests', error_description: 'Too many requests. Wait and try again.' })
+  }
+}
 
 // Only the hash of a client secret is stored, so the secret a client sends is hashed before the
 // SDK compares it with the stored one.
@@ -29,7 +63,7 @@ const notFound = (_req, res) => {
 // Device-code sign-in (device.mjs): the device authorization endpoint, and the device_code grant
 // on the token endpoint, answered here before the SDK's token handler (which knows only
 // authorization_code and refresh_token). address(req) is the caller's own address.
-export function mountDeviceFlow(app, { express, device, address = (req) => req.socket?.remoteAddress }) {
+export function mountDeviceFlow(app, { express, device, address = requestBucket }) {
   const form = express.urlencoded({ extended: false, limit: '4kb' })
   const answer = (res, error) => {
     const { status, body, retryAfter } = deviceErrorBody(error)
@@ -59,7 +93,9 @@ export function mountDeviceFlow(app, { express, device, address = (req) => req.s
 export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = undefined, device = undefined, address = undefined }) {
   const { authorizationHandler, tokenHandler, clientRegistrationHandler, revocationHandler, metadataHandler } = handlers
   const { provider, urls } = core
-  const limit = rateLimit === undefined ? {} : { rateLimit }
+  // rateLimit: false turns the limits off (tests)
+  const limit = { rateLimit: false }
+  const limitOf = (name) => (rateLimit === false ? (_req, _res, next) => next() : limited(OAUTH_LIMITS[name]))
 
   const resourceMetadata = metadataHandler(protectedResourceMetadata(urls, scopes))
   // /mcp?tools=all's own metadata (/.well-known/oauth-protected-resource/mcp?tools=all, RFC 9728 §3.1: the query
@@ -92,9 +128,9 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
     next()
   })
   if (device) mountDeviceFlow(app, { express, device, ...(address && { address }) })
-  app.use(OAUTH_PATHS.authorize, authorizationHandler({ provider, ...limit }))
-  app.use(OAUTH_PATHS.token, hashClientSecret(express), tokenHandler({ provider, ...limit }))
-  app.use(OAUTH_PATHS.revoke, hashClientSecret(express), revocationHandler({ provider, ...limit }))
+  app.use(OAUTH_PATHS.authorize, limitOf('authorize'), authorizationHandler({ provider, ...limit }))
+  app.use(OAUTH_PATHS.token, limitOf('token'), hashClientSecret(express), tokenHandler({ provider, ...limit }))
+  app.use(OAUTH_PATHS.revoke, limitOf('revoke'), hashClientSecret(express), revocationHandler({ provider, ...limit }))
   // RFC 7592 §2.3: DELETE registration_client_uri (/oauth/register/<client_id>) with the registration access token
   // removes the client, while it has no live connection (core.mjs removeRegistered): 204, or 401 / 409 as JSON.
   if (core.removeRegistered) {
@@ -116,5 +152,5 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
     })
   }
   // A registered client's secret does not lapse (0): clients do not re-register on their own.
-  app.use(OAUTH_PATHS.register, clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0, ...limit }))
+  app.use(OAUTH_PATHS.register, limitOf('register'), clientRegistrationHandler({ clientsStore: provider.clientsStore, clientSecretExpirySeconds: 0, ...limit }))
 }

@@ -14,7 +14,7 @@ import { resolvePresentationSlate } from '../methods/creative-slates'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { AuditEvents } from '../audit/meteor'
-import { clientAddress } from '../actions/http.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { createAttestations, retentionDays } from './core.mjs'
 import { createAttestationStore, ensureAttestationIndexes, lastAttestedFrom, slateChangersFrom } from './store.mjs'
@@ -87,11 +87,9 @@ registerEvidenceBundles(async (principal, attestationId, { accept }) => {
 addRemovalHooks({ slatesRemoved: (ids) => store.dropContent(ids) })
 
 export function mountAttestationRoutes(app) {
-  // The caller's own address behind the proxies in front of the app (as /api/v1 counts it).
-  const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
   mountRoutes(app, {
     attestations,
-    addressOf: (req) => clientAddress(req, forwardedCount),
+    addressOf: requestBucket,
     // course certificates (server/learn/certificates.mjs) share /verify/<id>; their badge as a PNG too
     certificates: learn.certificates,
     badgePng: async (svg) => (await renderSvgToPng(svg, { density: 144, timeoutMs: 15000, maxInputBytes: 64 * 1024, limitInputPixels: 4e6 })).png,

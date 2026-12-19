@@ -188,8 +188,8 @@ export function allowancePerDay(feature, settings, level = 0) {
 
 // How many people's allowance one network address gets a day (a household, a small office, a
 // classroom behind one address): throwaway accounts made from one place share it, so making more
-// of them gets no more. Addresses that stand for many callers (a Cloudflare edge, the cluster's
-// own) are not counted (client-address.mjs isProxyAddress).
+// of them gets no more. Addresses that stand for many callers (the cluster's own) are
+// not counted (client-address.mjs isProxyAddress).
 export const PEOPLE_PER_ADDRESS = 5
 
 // The stored meter setting peoplePerAddress (SystemSettings metering peoplePerAddress, read with the rest of the

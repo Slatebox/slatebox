@@ -24,6 +24,7 @@
 // page shows two buttons; POST with choice=stop or choice=not-me (or the List-Unsubscribe one-click body) records the
 // choice. This is not me also takes back that course's pending assignment and project invitation for the address.
 // Pure: the stores, the sender and the clock are passed in (server/learn/meteor.js gives the real ones; the tests fakes).
+import { requestBucket } from '../metering/client-address.mjs'
 import { createHash, randomBytes } from 'node:crypto'
 import { renderEmail } from '../email/templates.mjs'
 import { academicDomainOf, normalizeEmail, studentSignal } from '../education/domains.mjs'
@@ -248,7 +249,9 @@ export function createPageLimit({ limit = 30, windowMs = 60_000, now = Date.now 
     const at = now()
     const row = seen.get(key)
     if (!row || at - row.start >= windowMs) {
-      if (seen.size > 10_000) seen.clear()
+      // oldest first: clearing it all would reset every limit
+      seen.delete(key)
+      while (seen.size >= 10_000) seen.delete(seen.keys().next().value)
       seen.set(key, { start: at, n: 1 })
       return true
     }
@@ -258,8 +261,11 @@ export function createPageLimit({ limit = 30, windowMs = 60_000, now = Date.now 
 }
 
 /** The page's handlers: [{ method, path, handler }]. mail() → createAssignmentMail's service (null before start). */
-export function courseMailRoutes({ mail, addressOf = (req) => String(req.socket?.remoteAddress || 'unknown'), now = Date.now } = {}) {
-  const take = createPageLimit({ now })
+export function courseMailRoutes({ mail, addressOf = requestBucket, now = Date.now } = {}) {
+  // 30 a minute from one address, and 600 from everyone (a mail scanner opens every link it is sent)
+  const own = createPageLimit({ now })
+  const everyone = createPageLimit({ limit: 600, now })
+  const take = (key) => own(key) && everyone('everyone')
   const answer = (res, status, html) => {
     res.statusCode = status
     for (const [name, value] of Object.entries(PAGE_HEADERS)) res.setHeader(name, value)

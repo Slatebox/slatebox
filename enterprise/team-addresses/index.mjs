@@ -25,7 +25,6 @@ export function registerTeamAddresses(api, context, { load = () => import('./met
     closed,
     service: () => started.service,
     authenticateUser: (req) => started.authenticateUser(req),
-    address: (req) => (started ? started.address(req) : req.socket?.remoteAddress),
     log,
     report: (caller, outcome) => started?.reportOutcome?.(caller, outcome),
   })) api.addRoute(route)

@@ -496,6 +496,16 @@ test('limits: each room window refuses at its limit and recovers; a #k join skip
   assert.ok(limits.join({ via: 'link', bucket: 'b', now: T0 }).ok, 'a #k join is not limited')
   assert.ok(limits.join({ via: 'code', bucket: 'other', now: T0 }).ok)
 
+  // wrong codes spread over many networks: 200 a minute, then typed joins wait on this server; a scanned code never does
+  assert.equal(ROOM_LIMITS.serverWrongCode.limit, 200)
+  limits = createRoomLimits()
+  for (let i = 0; i < 199; i += 1) assert.ok(limits.wrongCode({ bucket: `net-${i}`, now: T0 }).ok)
+  assert.ok(limits.join({ via: 'code', bucket: 'hall', now: T0 }).ok)
+  assert.ok(limits.wrongCode({ bucket: 'net-199', now: T0 }).ok)
+  assert.equal(limits.join({ via: 'code', bucket: 'hall', now: T0 }).ok, false)
+  assert.ok(limits.join({ via: 'link', bucket: 'hall', now: T0 }).ok)
+  assert.ok(limits.join({ via: 'code', bucket: 'hall', now: T0 + 60_001 }).ok)
+
   limits = createRoomLimits()
   let admitted = 0
   for (let i = 0; i < 1200; i += 1) if (limits.join({ via: 'code', bucket: `b${i}`, now: T0 + i }).ok) admitted += 1

@@ -2,11 +2,13 @@
 // the same calls. Two windows per minute: one for the token and one for the account behind
 // it (tokens are free to make, so a per-token limit alone is no limit). The tighter one
 // answers; the caller sees it in the RateLimit headers and, when refused, in Retry-After.
-// A visitor (no token) is counted by address, at a lower rate.
+// A visitor (no token) is counted by address, at a lower rate, and all visitors together (everyVisitor), so
+// callers with many addresses cannot read without end. An agent with a token is never counted by address: a
+// vendor's servers call for all of its customers from a few.
 // Actions that reach outside addresses (openWorld: an outside agent's server) are also counted per
 // account whoever calls (a signed-in page too), at a much lower rate, so Slatebox never becomes a
 // relay that floods someone else's server.
-export const RATE_LIMITS = Object.freeze({ perToken: 120, perAccount: 240, perAddress: 60, perAccountOpenWorld: 20, windowSeconds: 60 })
+export const RATE_LIMITS = Object.freeze({ perToken: 120, perAccount: 240, perAddress: 60, everyVisitor: 1200, perAccountOpenWorld: 20, windowSeconds: 60 })
 
 export function createRateLimiter({ collection, now = Date.now, limits = RATE_LIMITS }) {
   const windowMs = limits.windowSeconds * 1000
@@ -34,7 +36,10 @@ export function createRateLimiter({ collection, now = Date.now, limits = RATE_LI
       if (principal.kind === 'visitor') {
         const limit = limits.perAddress ?? RATE_LIMITS.perAddress
         const left = limit - (await count(`address:${principal.address}:${window}`, expiresAt))
-        return { allowed: left >= 0, limit, remaining: Math.max(0, left), resetSeconds: Math.max(1, Math.ceil((resetAt - at) / 1000)) }
+        if (left < 0) return { allowed: false, limit, remaining: 0, resetSeconds }
+        // counted only when the address itself is let in: one address cannot use up everyone's
+        const open = (await count(`address:every:${window}`, expiresAt)) <= (limits.everyVisitor ?? RATE_LIMITS.everyVisitor)
+        return { allowed: open, limit, remaining: open ? left : 0, resetSeconds }
       }
       const [byToken, byAccount] = await Promise.all([
         count(`token:${principal.tokenId}:${window}`, expiresAt),

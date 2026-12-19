@@ -23,13 +23,13 @@ import { createPublicFetch } from '../common/public-fetch.mjs'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
 import { createTicketStore, mongoTicketStorage } from '../sso/tickets.mjs'
-import { requestAddress } from '../sso/policy.mjs'
+import { createRequestLimit } from '../address-limit.mjs'
 import { membershipEntry } from '../teams/memberships.mjs'
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { createLtiService } from './service.mjs'
 import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
-import { createRoutes } from './routes.mjs'
+import { LTI_LIMIT, createRoutes } from './routes.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam } from './seams.mjs'
 
 const LtiPlatforms = new Mongo.Collection('ltiPlatforms')
@@ -191,24 +191,10 @@ export const reportLtiScore = (input) => ltiService.reportScore(input)
 
 // ---- HTTP ----
 
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-function perAddress(limit) {
-  const seen = new Map()
-  return (req) => {
-    const key = requestAddress(req, forwardedCount)
-    const now = Date.now()
-    const window = (seen.get(key) || []).filter((at) => now - at < 60_000)
-    window.push(now)
-    seen.set(key, window)
-    if (seen.size > 10_000) for (const [other, times] of seen) if (!times.some((at) => now - at < 60_000)) seen.delete(other)
-    return window.length > limit
-  }
-}
-
 function mount() {
   const handlers = WebApp.handlers || WebApp.connectHandlers
   const form = express.urlencoded({ extended: false, limit: '64kb' })
-  const routes = createRoutes({ service: ltiService, secure: () => origin().startsWith('https:'), limited: perAddress(60), log })
+  const routes = createRoutes({ service: ltiService, secure: () => origin().startsWith('https:'), limited: createRequestLimit(LTI_LIMIT), log })
   for (const [path, handler] of Object.entries(routes)) {
     handlers.use(path, form, (req, res) => {
       // WebApp strips the mount path: the handler reads its own query from the original address

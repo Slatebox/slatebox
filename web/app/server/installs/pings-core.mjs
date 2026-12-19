@@ -26,6 +26,7 @@
 // are ever read out (view).
 //
 // Pure: the Meteor glue (pings-meteor.js) hands in the store and the clock; tests hand in fakes.
+import { requestBucket } from '../metering/client-address.mjs'
 import { createLimiter, isInstallId } from './registrations-core.mjs'
 
 export const PING_PATH = '/api/install-ping'
@@ -41,6 +42,8 @@ export const REASONS = Object.freeze(['docker_missing', 'docker_not_running', 'd
 export const DISKS = Object.freeze(['0-5', '5-20', '20-100', '100+'])
 // Each address may send this many pings an hour (an install sends two or three).
 export const PINGS_PER_HOUR = 30
+// every address together, in one server process
+export const PINGS_PER_HOUR_EVERYONE = 600
 // One 'active' ping per install is counted in this window; a second is answered and dropped.
 export const ACTIVE_DEDUPE_MS = 6 * 86_400_000
 export const DAY_MS = 86_400_000
@@ -266,8 +269,10 @@ function bodyOf(req, limit = 2048) {
  * dropped as a repeat), 400 for any field it does not take, 429 past PINGS_PER_HOUR per address.
  * gate() is checked on every request: off Slatebox Cloud it is 404 and nothing is read.
  */
-export function pingRoutes({ gate, service, address = (req) => req.socket?.remoteAddress, log = () => {}, now = Date.now }) {
-  const limit = createLimiter({ limit: PINGS_PER_HOUR, now })
+export function pingRoutes({ gate, service, address = requestBucket, log = () => {}, now = Date.now }) {
+  const own = createLimiter({ limit: PINGS_PER_HOUR, now })
+  const everyone = createLimiter({ limit: PINGS_PER_HOUR_EVERYONE, now })
+  const limit = (key) => own(key) && everyone('everyone')
   const handler = async (req, res) => {
     if (!gate()) return fail(res, 404, 'unknown_route', 'There is no such route.')
     // The address is the limiter's key, in memory for an hour at most; it is never stored.
