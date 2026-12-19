@@ -31,12 +31,12 @@ export function teamChanged(before, after) {
  * team's subscriptions were dropped and asked for again: the team went from the page and came back, and the team page was
  * built a second time, with a menu or a dialog just opened on it lost (2026-12-19: Remove pressed as the page opened did
  * nothing). With users.me ready, no team is no team. Pure, for the tests.
- * @param {{ userId: string, orgId: string }|null} held the last answer
+ * @param {{ userId: string, orgId: string }|null} last the last answer
  */
-export function heldTeam(held, { userId = null, orgId = null, meReady = false } = {}) {
+export function heldTeam(last, { userId = null, orgId = null, meReady = false } = {}) {
   if (!userId) return null
-  if (orgId) return held?.userId === userId && held.orgId === orgId ? held : { userId, orgId }
-  return !meReady && held?.userId === userId ? held : null
+  if (orgId) return last?.userId === userId && last.orgId === orgId ? last : { userId, orgId }
+  return !meReady && last?.userId === userId ? last : null
 }
 
 /**

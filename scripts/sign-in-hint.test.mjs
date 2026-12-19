@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { SIGN_IN_HINT_ID, readSignInHint, signInHintHtml } from '../web/app/imports/api/common/sign-in-hint.mjs'
-import { HEADING_FONT, signInHead } from '../web/app/server/first-load/sign-in-head.mjs'
+import { HEADING_FONT, WAYS_WAIT_MS, signInHead } from '../web/app/server/first-load/sign-in-head.mjs'
 
 const app = new URL('../web/app/', import.meta.url)
 const read = (path) => readFileSync(new URL(path, app), 'utf8')
@@ -31,6 +31,16 @@ test('a way that cannot be read is left out; the sign-in page never fails with i
   assert.match(html, /^<link rel="preload" href="\/brand\/ArchivoNarrow-Bold\.ttf" as="font" type="font\/ttf" crossorigin>/)
 })
 
+test('a slow database does not hold the sign-in page: what has answered by then is told, the page asks for the rest', async () => {
+  const started = Date.now()
+  let late
+  const html = await signInHead({ passkeys: () => true, social: () => new Promise((resolve) => { late = resolve }), school: async () => ['clever'] }, { waitMs: 40 })
+  assert.ok(Date.now() - started < 1000)
+  assert.deepEqual(readSignInHint(page(html)), { passkeys: true, social: [], school: ['clever'] })
+  late(['google'])
+  assert.ok(WAYS_WAIT_MS > 0 && WAYS_WAIT_MS <= 500)
+})
+
 test('the font asked for early is the one the heading uses, and the face that waits for it is as wide', () => {
   const theme = read('imports/ui/common/muiThemes.js')
   assert.ok(existsSync(new URL(`public${HEADING_FONT}`, app)))
@@ -43,6 +53,9 @@ test('/login and /signup send it, and the buttons start from it; the live answer
   const startup = read('server/startup.js')
   assert.match(startup, /pathname === '\/login' \|\| pathname === '\/signup'[\s\S]{0,300}sink\.appendToHead\(await signInHead\(waysToSignIn\)\)/)
   assert.match(startup, /fields: \{ service: 1, clientId: 1 \}/, 'never a secret')
+  // under "SSO only" the page shows none of them (Login.jsx), so it names none (passkeys.available says no by itself)
+  assert.match(startup, /const ssoOnly = \(\) => Boolean\(ssoSettings\(Meteor\.settings\)\?\.only\)/)
+  for (const way of ['social', 'school']) assert.match(startup, new RegExp(`${way}: async \\(\\) => \\(ssoOnly\\(\\) \\? \\[\\] : `))
   const social = read('imports/ui/social/SocialSignIn.jsx')
   assert.match(social, /const providers = waiting && !sso\.only \? expected : known/)
   assert.match(social, /disabled=\{waiting\}/, 'a button whose provider has not arrived cannot start a sign-in')
@@ -55,4 +68,18 @@ test('/login and /signup send it, and the buttons start from it; the live answer
 test("the zoom control's room above a cookie notice is in the page's own stylesheet, not in one that comes later", () => {
   assert.match(read('imports/ui/common/main.css'), /\n\.slatebox-zoom-slider\{--slatebox-zoom-offset:var\(--sb-cookie-room,0px\)\}/)
   assert.doesNotMatch(read('imports/ui/components/workshop/boardChromeStyles.js'), /zoom-offset/)
+})
+
+test('the side menu of /signup has its room from the first drawing, on a wide screen and until the account is there', () => {
+  const main = read('imports/ui/Main.jsx')
+  assert.match(main, /const menuComing = mdmq && !loadedUser && \/\^\\\/signup\\\/\?\$\/\.test\(location\.pathname\)/)
+  assert.match(main, /\{menuComing && <Box aria-hidden="true" data-side-menu-room=""/)
+  assert.match(main, /const menuWidth = menuComing \? SIDE_MENU_WIDTH : drawerWidth\.current/)
+  assert.match(main, /marginLeft: `\$\{menuWidth\}px`,\s*width: `calc\(100% - \$\{menuWidth\}px\)`/, 'the header keeps the same room')
+})
+
+test("the controls over the canvas's foot are seen once the slate is drawn, never moved up after", () => {
+  assert.match(read('imports/ui/common/main.css'), /\nhtml:not\(\.sb-drawn\):has\(\.sb-canvas-page\) :is\(\.slatebox-zoom-slider,\[data-corner-presence\]\)\{visibility:hidden\}/)
+  // whatever happens the page is marked drawn: its own limit (page-drawn.mjs handOffAfter), or leaving the address
+  assert.match(read('client/main.jsx'), /useEffect\(\(\) => handOffAfter\(window\), \[\]\)/)
 })

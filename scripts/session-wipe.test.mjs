@@ -124,7 +124,10 @@ test('the reset page says what is done, what is not and how to finish; any other
   assert.deepEqual(resetFailure(null), { used: false, text: 'Your password could not be set. Please try again.' })
   const page = read('web/app/imports/ui/pages/ResetPassword.jsx')
   assert.match(page, /if \(failure\.used\) setUnfinished\(failure\.text\)/)
-  assert.match(page, /\) : unfinished \? \([\s\S]{0,200}\{unfinished\}<\/Alert>\s*<Link component=\{RouterLink\} to="\/recover">Request a new reset link<\/Link>/)
+  // ahead of the form and of any other answer about the link, with the way to a new one
+  assert.match(page, /\) : unfinished \|\| lookupError \? \(\s*<>\s*<Alert severity=\{unfinished \? 'warning' : 'error'\} data-reset-unfinished=\{unfinished \? '' : undefined\}>\{unfinished \|\| lookupError\}<\/Alert>\s*<Link component=\{RouterLink\} to=\{wayOn\.to\}>\{wayOn\.label\}<\/Link>/)
+  assert.match(page, /if \(unfinished\) wayOn = \{ to: '\/recover', label: 'Request a new reset link' \}/)
+  assert.ok(page.indexOf(') : unfinished || lookupError ? (') < page.indexOf('component="form"'))
 })
 
 test('signing out everywhere answers once every session has ended, and signing in again at once is kept', async () => {

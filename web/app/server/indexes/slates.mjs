@@ -12,14 +12,14 @@ export const SLATE_URL_NAME_INDEX = Object.freeze({ key: Object.freeze({ 'option
 // made by one server per build, never rebuilt (ensure.mjs).
 export const SLATE_OPTIONS_ID_INDEX = Object.freeze({ key: Object.freeze({ 'options.id': 1 }), name: 'slates_options_id' })
 
-// An unlisted slate's links, found by the slate: every unlisted slate page the server paints (startup.js, for
-// first-load/canvas-shell.mjs; canvas phone LCP 2026-12-14) asks slateAccess { slateId, type: 'unlisted', userId: null },
-// as canReadSlate does (common/slate-access.js). The launch indexes cover slateAccess only by userId and owningUserId,
+// An unlisted slate's links, found by the slate: every unlisted slate page the server paints
+// (first-load/link-only-slate.mjs; canvas phone LCP 2026-12-14) asks slateAccess { slateId, type: 'unlisted' }, as
+// canReadSlate does (common/slate-access.js). The launch indexes cover slateAccess only by userId and owningUserId,
 // so each of those reads scanned every access row. The slate alone is enough: a slate has a handful of access rows.
 export const SLATE_ACCESS_SLATE_INDEX = Object.freeze({ key: Object.freeze({ slateId: 1 }), name: 'slate_access_slate' })
 
 // A shared link's address names its key (/canvas/<accessKey>): every open of one (common/slate-open-role.mjs) and every
-// such page the server paints (startup.js linkOnlyShellSlate) finds the access row by it. With no index each read every
+// such page the server paints (first-load/link-only-slate.mjs) finds the access row by it. With no index each read every
 // access row. Sparse: rows with no key stay out. Not unique: made once over the data as it is.
 export const SLATE_ACCESS_KEY_INDEX = Object.freeze({ key: Object.freeze({ accessKey: 1 }), name: 'slate_access_key' })
 

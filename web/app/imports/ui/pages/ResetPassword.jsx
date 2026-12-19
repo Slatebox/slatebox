@@ -65,6 +65,10 @@ export default function ResetPassword({ asEnroll = false }) {
     })
   }
 
+  // from a link that works no more: a reset that is not finished asks for a new one, whichever link it was
+  let wayOn = asEnroll ? { to: '/login', label: 'Sign in' } : { to: '/recover', label: 'Request another reset link' }
+  if (unfinished) wayOn = { to: '/recover', label: 'Request a new reset link' }
+
   const title = asEnroll ? (recipient?.orgName ? `Join ${recipient.orgName}` : 'Join your team') : 'Reset your password'
   return (
     <Container maxWidth="xs" sx={{ py: { xs: 4, sm: 8 } }}>
@@ -75,15 +79,10 @@ export default function ResetPassword({ asEnroll = false }) {
             <Typography>You’re signed in to Slatebox. To use this email link with another account, open it in a private browser window.</Typography>
             <Link component={RouterLink} to="/">Return to my slates</Link>
           </>
-        ) : unfinished ? (
+        ) : unfinished || lookupError ? (
           <>
-            <Alert severity="warning" data-reset-unfinished="">{unfinished}</Alert>
-            <Link component={RouterLink} to="/recover">Request a new reset link</Link>
-          </>
-        ) : lookupError ? (
-          <>
-            <Alert severity="error">{lookupError}</Alert>
-            <Link component={RouterLink} to={asEnroll ? '/login' : '/recover'}>{asEnroll ? 'Sign in' : 'Request another reset link'}</Link>
+            <Alert severity={unfinished ? 'warning' : 'error'} data-reset-unfinished={unfinished ? '' : undefined}>{unfinished || lookupError}</Alert>
+            <Link component={RouterLink} to={wayOn.to}>{wayOn.label}</Link>
           </>
         ) : !recipient ? (
           <Typography role="status">Checking your link…</Typography>

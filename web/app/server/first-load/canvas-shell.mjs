@@ -7,7 +7,7 @@
 //
 // Shown for a slate anyone may find and open (share-image.mjs publicSlate), under its name (slateShareText, the name
 // the page's share card already carries) or, for one nobody named, a plain 'A slate on Slatebox' (canvasShellTitle). An
-// unlisted slate anyone holding its link opens (no password, no end date: slate-access.js canReadSlate) gets its name,
+// unlisted slate anyone holding its link opens (no password, no end date: link-only-slate.mjs) gets its name,
 // by the slate's own address and by the one the share dialog copies (/canvas/<the link's key>),
 // only, over the five empty outlines, never its notes (canvas phone LCP 2026-12-14: whoever has the link sees the name in
 // the app's header anyway; without it the app's header was the largest paint, 9.7 s on a phone). So does a Living
@@ -150,6 +150,8 @@ const BOARD_STYLE = '<style>'
 // from its top. It runs before the first paint.
 const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANVAS_SHELL_ID + '");if(!el)return;'
   + 'if(localStorage.getItem("mui-mode")==="dark")el.classList.add("sb-dark")}catch(e){}'
+  // the page kept for offline use opens any address (public/sw.js): on another one than its own it names nothing
+  + 'try{var sh=el.getAttribute("data-share");if(sh&&location.pathname.split("/")[2]!==sh){el.parentNode.removeChild(el);return}}catch(e){}'
   // the phone's view-mode box, for whom the app shows it: a phone, top-level, not embedded, not a course's step, the box
   // not dismissed, nobody signed in (someone signed in may own the slate, which opens editing), not editing this slate
   + 'try{var nt=el.querySelector(".sb-canvas-notice"),qs=location.search,id=location.pathname.split("/")[2];'
@@ -174,7 +176,7 @@ const SCRIPT = '<script>(function(){try{var el=document.getElementById("' + CANV
 
 /**
  * Whether anyone holding the slate's link opens it, though nobody can find it: unlisted, not private, and its link has no
- * password or end date (`openLink`: the startup read the link's row and found none; slate-access.js canReadSlate). Such a
+ * password or end date (`openLink`: link-only-slate.mjs read the link's row and found none; slate-access.js canReadSlate). Such a
  * slate's page shows its name only (no notes: canvasShellBoard is for a public slate alone).
  */
 export const linkOnlySlate = (slate, { openLink = false } = {}) => Boolean(slate?.options?.isUnlisted && !slate.options.isPrivate && openLink === true)

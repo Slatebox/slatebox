@@ -137,6 +137,8 @@ const AccountMenu = ({ user, ...props }) => (user
   : null)
 
 const shrunkDrawerWidth = '50px !important'
+// The side menu's width, open.
+const SIDE_MENU_WIDTH = 205
 
 export default function Main() {
   const userName = React.useRef('')
@@ -186,8 +188,12 @@ export default function Main() {
   const loadedUser = useTracker(() => Meteor.user())
   if (loadedUser && userName.current === '' && !Meteor.loggingOut()) {
     userName.current = getUserDisplayName()
-    drawerWidth.current = 205
+    drawerWidth.current = SIDE_MENU_WIDTH
   }
+  // /signup makes a guest by itself, and the side menu comes with the guest: on a wide screen its room is kept from the
+  // first drawing, so neither the page nor the header moves when it opens (2026-12-19: CLS 0.16).
+  const menuComing = mdmq && !loadedUser && /^\/signup\/?$/.test(location.pathname)
+  const menuWidth = menuComing ? SIDE_MENU_WIDTH : drawerWidth.current
 
   // Signed in to an account on this browser: the next sign-in page greets them as returning.
   useEffect(() => {
@@ -520,8 +526,8 @@ export default function Main() {
             }),
           ...(isMainDrawerOpen && mdmq &&
             !frameOnCanvas && {
-              marginLeft: drawerWidth.current,
-              width: `calc(100% - ${drawerWidth.current}px)`,
+              marginLeft: `${menuWidth}px`,
+              width: `calc(100% - ${menuWidth}px)`,
               transition: (theme) =>
                 theme.transitions.create(['width', 'margin'], {
                   easing: theme.transitions.easing.sharp,
@@ -556,6 +562,8 @@ export default function Main() {
       {/* Self-hosted, for its administrator: the Do more sheet and the move panel, on every page (the canvas included), opened by the header or a hint */}
       {signedIn && <ReasonsSheetHost />}
       {isOnCanvas && canvasNav}
+      {menuComing && <Box aria-hidden="true" data-side-menu-room=""
+        sx={{ width: isMainDrawerOpen ? `${menuWidth}px` : shrunkDrawerWidth, flexShrink: 0, boxSizing: 'border-box', bgcolor: 'shell.surface', borderRight: 1, borderColor: 'divider' }} />}
       {Meteor.user() && !embeddedSlate && !frameOnCanvas && (
         <SwipeableDrawer
           variant={mdmq ? "permanent" : "temporary"}

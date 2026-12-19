@@ -20,16 +20,18 @@ import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHea
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { DRAW_TITLE, drawShellHead, drawShellHtml, servesDrawShell } from './first-load/draw-shell.mjs'
 import { signInHead } from './first-load/sign-in-head.mjs'
+import { ssoSettings } from './sso/policy.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle, shellHeaderOf } from './first-load/canvas-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
-import { LINK_ROLES, isGuarded } from './link-protection/guard.mjs'
+import { createLinkOnlySlate } from './first-load/link-only-slate.mjs'
 import { courseShellHead, courseShellHtml, courseShellSlug } from './first-load/course-shell.mjs'
 import { withPageLead } from './first-load/page-lead.mjs'
 import { createCourseShellReader } from './first-load/course-shell-read.mjs'
 import { libraryCrawlEntries, libraryItemOutline, siteGallery } from './seo/meteor'
 import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
+import { slateOpenStores } from './methods/slates'
 import { publishedDeckOf } from './methods/presentations'
 import { LibraryItems, LibraryVersions } from '../imports/api/common/models'
 import setup from './email/setup'
@@ -55,7 +57,6 @@ import { ROOMS_PATH } from './rooms/http.mjs'
 import './bootstrap/all'
 import {
   IconPacks,
-  SlateAccess,
   Slates,
   SlatePresentations,
   SystemSettings,
@@ -266,12 +267,17 @@ const leadBody = (sink, html) => {
 
 // The ways to sign in this server has, for the sign-in page's first drawing (first-load/sign-in-head.mjs). Read as the page
 // is asked for: these modules load after this one (main.js).
+// Under "SSO only" the page shows none of them, so it is told of none.
+const ssoOnly = () => Boolean(ssoSettings(Meteor.settings)?.only)
 const waysToSignIn = {
   passkeys: async () => (await import('./passkeys/meteor')).passkeys.available(),
-  social: async () => (await ServiceConfiguration.configurations.find({}, { fields: { service: 1, clientId: 1 } }).fetchAsync())
+  social: async () => (ssoOnly() ? [] : await ServiceConfiguration.configurations.find({}, { fields: { service: 1, clientId: 1 } }).fetchAsync())
     .filter((doc) => doc.clientId).map((doc) => doc.service),
-  school: async () => (await import('./roster/meteor')).schoolSignIn.available(),
+  school: async () => (ssoOnly() ? [] : (await import('./roster/meteor')).schoolSignIn.available()),
 }
+
+// The unlisted slate an address opens for anyone who holds it (first-load/link-only-slate.mjs), by the canvas's own rule.
+const linkOnlyShellSlate = createLinkOnlySlate({ ...slateOpenStores, findSlate: (query, fields) => Slates.findOneAsync(query, { fields }) })
 
 onPageLoad(async (sink) => {
   const { url } = sink.request
@@ -557,25 +563,6 @@ async function shellBoardOf(shareId) {
     { fields: { ...SHELL_BOARD_FIELDS } }
   )
   return canvasShellBoard(slate)
-}
-
-// The unlisted slate an address opens for anyone who holds it, or null, with only what the canvas shell and the header say
-// of it: its name and who may see it (canvas-shell.mjs canvasShellTitle; never a note). Two addresses, as slates.open
-// reads them (common/slate-open-role.mjs): the slate's own, and the one the share dialog copies, /canvas/<the link's key>.
-// Only while anyone holding the address gets in: unlisted, not private, its link with no password and no end date
-// (slate-access.js canReadSlate), and a link's key only while the link gives a role. Read only for a slate not public.
-const LINK_ONLY = { 'options.isUnlisted': true, 'options.isPrivate': { $ne: true } }
-const LINK_ONLY_FIELDS = { _id: 1, 'options.name': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.isPublic': 1 }
-async function linkOnlyShellSlate(address) {
-  let slate = await Slates.findOneAsync({ shareId: address, ...LINK_ONLY }, { fields: LINK_ONLY_FIELDS })
-  if (!slate) {
-    const link = await SlateAccess.findOneAsync({ accessKey: address, type: 'unlisted', userId: null }, { fields: { slateId: 1, slateAccessPermissionId: 1 } })
-    if (!link || !LINK_ROLES.includes(link.slateAccessPermissionId)) return null
-    slate = await Slates.findOneAsync({ _id: link.slateId, ...LINK_ONLY }, { fields: LINK_ONLY_FIELDS })
-  }
-  if (!slate) return null
-  const links = await SlateAccess.find({ slateId: slate._id, type: 'unlisted', userId: null }, { fields: { _id: 1, userId: 1, guard: 1 } }).fetchAsync()
-  return links.some(isGuarded) ? null : slate
 }
 
 // A slate its Living architecture opens to anyone with the link: { repo, indexable (its owner let search engines list

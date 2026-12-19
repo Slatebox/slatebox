@@ -202,6 +202,40 @@ export default function Register({ user = null }) {
     })
   }
 
+  // An account already there: sign in to it, or reset its password, then back to what opened this (a
+  // recipe setup's address rides along on the sign-in page and is remembered for the reset link).
+  const handleExistingUser = async (email) => {
+    const back = getRegistrationDetails.loginReturn || ''
+    // Made from the sign-in page's Create an account (SignUp.jsx): the query it came with, so any place it was going
+    // (the pay sheet, a room, a device sign-in) survives; otherwise only a recipe setup or a consent page rides along.
+    const backQuery = (back && getRegistrationDetails.loginQuery) || loginQueryFor(back)
+    if (backQuery) rememberLoginReturn(globalThis.localStorage, back, Date.now())
+    const nextPath = await confirmService.show({
+      theme,
+      title: 'Account already exists',
+      message: `There is already an account for ${email}. Sign in to keep working with that account, or reset its password.`,
+      actionItems: [
+        { label: 'Sign in', return: `/login/${email}${backQuery ? `?${backQuery}` : ''}` },
+        { label: 'Reset password', return: `/recover/${email}` },
+        { label: 'Cancel', return: false },
+      ],
+    })
+    if (nextPath) {
+      setMainDrawerOpen(false)
+      handleClose()
+      // Straight to the sign-in page as the guest: it signs a guest in (and brings the guest's slates along), and
+      // keeps the query (the pay sheet, a room, a consent page). Signing out first made the root route redirect a
+      // signed-out visitor to the start page before the navigation ran, so the sign-in form and the pay sheet were
+      // lost (launch sweep, 2026-12-03).
+      history(nextPath)
+    } else {
+      setFormVals((current) => ({
+        ...current,
+        email: { value: '', valid: false },
+      }))
+    }
+  }
+
   // Saved before the check of the address answered, and another account has it: what the check itself shows
   // (handleExistingUser), over the form, which is the guest's again.
   const addressRefused = (err) => {
@@ -369,40 +403,6 @@ export default function Register({ user = null }) {
       setFormVals((current) => ({
         ...current,
         email: { ...current.email, valid: false },
-      }))
-    }
-  }
-
-  // An account already there: sign in to it, or reset its password, then back to what opened this (a
-  // recipe setup's address rides along on the sign-in page and is remembered for the reset link).
-  const handleExistingUser = async (email) => {
-    const back = getRegistrationDetails.loginReturn || ''
-    // Made from the sign-in page's Create an account (SignUp.jsx): the query it came with, so any place it was going
-    // (the pay sheet, a room, a device sign-in) survives; otherwise only a recipe setup or a consent page rides along.
-    const backQuery = (back && getRegistrationDetails.loginQuery) || loginQueryFor(back)
-    if (backQuery) rememberLoginReturn(globalThis.localStorage, back, Date.now())
-    const nextPath = await confirmService.show({
-      theme,
-      title: 'Account already exists',
-      message: `There is already an account for ${email}. Sign in to keep working with that account, or reset its password.`,
-      actionItems: [
-        { label: 'Sign in', return: `/login/${email}${backQuery ? `?${backQuery}` : ''}` },
-        { label: 'Reset password', return: `/recover/${email}` },
-        { label: 'Cancel', return: false },
-      ],
-    })
-    if (nextPath) {
-      setMainDrawerOpen(false)
-      handleClose()
-      // Straight to the sign-in page as the guest: it signs a guest in (and brings the guest's slates along), and
-      // keeps the query (the pay sheet, a room, a consent page). Signing out first made the root route redirect a
-      // signed-out visitor to the start page before the navigation ran, so the sign-in form and the pay sheet were
-      // lost (launch sweep, 2026-12-03).
-      history(nextPath)
-    } else {
-      setFormVals((current) => ({
-        ...current,
-        email: { value: '', valid: false },
       }))
     }
   }
