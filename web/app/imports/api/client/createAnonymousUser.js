@@ -2,6 +2,7 @@ import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '/imports/api/common/constants'
+import { guestFrom } from '/imports/api/common/guest-from.mjs'
 import { freshConnection, startWait } from './startWait'
 
 // A sign-in already under way (a saved session resuming, a password or passkey sign-in) finishes
@@ -45,6 +46,23 @@ const signedIn = async () => {
   return { done: true }
 }
 
+// The guest itself. From a page that shows a shared link, the server counts the start with those links' (a class behind
+// one school address); when that link does not open, or on any other page, it is an ordinary guest.
+async function startGuest(referralCode, onStalled) {
+  const { createAnonymous, createGuestFromLink } = CONSTANTS.methods.users
+  const opts = { startKey: guestKey(), ...(referralCode && { referralCode }) }
+  const from = guestFrom(window.location)
+  if (from) {
+    try {
+      return await startWait('create', () => Meteor.callAsync(createGuestFromLink, { ...opts, from }), { onStalled, method: createGuestFromLink })
+    } catch (error) {
+      // 404: a server from before this method, during a release
+      if (error?.error !== 'no-link' && error?.error !== 404) throw error
+    }
+  }
+  return startWait('create', () => Meteor.callAsync(createAnonymous, opts), { onStalled })
+}
+
 /**
  * A guest for a visitor with no account, signed in here. Every step has a limit (start-wait.mjs): past it the connection
  * is made afresh once, and past that the call throws, or with onStalled tells it and goes on waiting.
@@ -57,7 +75,7 @@ const createAnonymousUser = async ({ referralCode, creativeEditLink, onStalled }
     // (a guest who joins by an edit link is admitted on this connection, so it is not made afresh for them)
     const { token } = creativeEditLink
       ? await startWait('create', () => Meteor.callAsync('creativeSlates.createGuest', creativeEditLink), { onStalled, recover: null, limitMs: 30000 })
-      : await startWait('create', () => Meteor.callAsync(CONSTANTS.methods.users.createAnonymous, { startKey: guestKey(), ...(referralCode && { referralCode }) }), { onStalled })
+      : await startGuest(referralCode, onStalled)
     await startWait('login', () => login(token), { onStalled, recover: signedIn })
     forgetGuestKey()
     return undefined

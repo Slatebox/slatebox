@@ -3,9 +3,10 @@
 //
 // - A class code is 6 characters from an alphabet without 0/O/1/I/L, shown as K7Q-4MZ. It is
 //   stored only as an HMAC (never the code itself), lasts until the teacher rotates it, and is
-//   rate-limited: 120 typed tries a minute per address (a class of 35 types its code at once from the
-//   school's one address, and each student's join is two tries), 30 wrong ones a minute and 150 an hour
-//   (mistypes; IPv6 by its /48), and 1000 tries a minute per server. The hour matters because a code lasts until
+//   rate-limited: 800 typed tries a minute per address (ten classes of 35 type their codes at once from the
+//   school's one address, and each student's join is two tries: 700; a right code is no guess, so it is the wrong ones
+//   below that hold guessing back), 30 wrong ones a minute and 150 an hour
+//   (mistypes; IPv6 by its /48), and 3000 tries a minute per server. The hour matters because a code lasts until
 //   it is rotated: one address on all 36 servers finds one of 1,000 classes in about a week, not in hours.
 //   Past 240 wrong ones a minute on a server, networks that have typed a wrong one wait; the rest still join.
 //   The class QR carries the code and a secret after # (/c/K7Q4MZ#k=...), which skips the typed
@@ -19,7 +20,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 
 export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 export const CODE_LENGTH = 6
-export const JOIN_RATE = Object.freeze({ perAddress: 120, wrongPerAddress: 30, wrongPerHour: 150, perServer: 1000, wrongPerServer: 240, windowMs: 60_000 })
+export const JOIN_RATE = Object.freeze({ perAddress: 800, wrongPerAddress: 30, wrongPerHour: 150, perServer: 3000, wrongPerServer: 240, windowMs: 60_000 })
 
 /** A new class code (6 characters). */
 export function newClassCode(pick = randomInt) {

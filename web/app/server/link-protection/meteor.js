@@ -9,6 +9,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { SlateAccess, Slates } from '../../imports/api/common/models'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { createLinkProtection } from './core.mjs'
+import { createWrongPasswords } from './wrong-tries.mjs'
 
 // A protected link's password hash (scrypt), by grant id: never published, never on the grant.
 export const SlateLinkSecrets = new Mongo.Collection('slateLinkSecrets')
@@ -30,6 +31,8 @@ export const isLinkUnlocked = (grant, user) => linkProtection.isUnlocked(grant, 
 
 const asMeteorError = (error) => (error?.code && error?.status ? new Meteor.Error(error.code, error.message) : error)
 
+const countingWrong = createWrongPasswords({ tooMany: () => new Meteor.Error('too-many-requests', 'Too many wrong passwords from your network. Wait a while and try again.') })
+
 Meteor.methods({
   async [CONSTANTS.methods.slateAccess.linkGate](key) {
     if (typeof key !== 'string') return { gate: null }
@@ -39,19 +42,19 @@ Meteor.methods({
   async [CONSTANTS.methods.slateAccess.unlockLink]({ key, password } = {}) {
     if (typeof key !== 'string' || typeof password !== 'string') throw new Meteor.Error('invalid-request', 'Enter the password.')
     try {
-      return await linkProtection.unlock(key, this.userId ? { _id: this.userId } : null, password)
+      return await countingWrong(this.connection?.clientAddress, () => linkProtection.unlock(key, this.userId ? { _id: this.userId } : null, password))
     } catch (error) {
       throw asMeteorError(error)
     }
   },
 })
 
-// Guessing a password is slow: five tries a minute per connection, ten an hour per account, thirty
-// an hour per network address; and each link takes LINK_TRIES_PER_HOUR wrong ones from everyone
+// Guessing a password is slow: five tries a minute per connection, ten an hour per account, thirty wrong ones
+// an hour per network address (wrong-tries.mjs; tries of any kind, 600: ten classes of 35 and some over); and each link takes LINK_TRIES_PER_HOUR wrong ones from everyone
 // together (core.mjs), however many accounts and connections they come from.
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.unlockLink, connectionId: () => true }, 5, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.unlockLink, userId: (id) => Boolean(id) }, 10, 3600000)
-DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.unlockLink, clientAddress: () => true }, 30, 3600000)
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.unlockLink, clientAddress: () => true }, 600, 3600000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slateAccess.linkGate, connectionId: () => true }, 30, 60000)
 
 Meteor.startup(async () => {

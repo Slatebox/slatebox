@@ -40,6 +40,7 @@ import { accounts, describer } from '../instance/meteor'
 import { educationService } from '../education/meteor'
 import { createIdempotencyStore, ensureIdempotencyIndexes } from './idempotency.mjs'
 import { createRateLimiter, createWindowQuota } from './rate-limit.mjs'
+import { addressHash } from '../metering/address-store-meteor'
 import { principalFromToken } from './principal.mjs'
 import { apiAudiences, viewerClient } from '../oauth/viewer.mjs'
 import { phonesOn } from '../mobile/phones-meteor'
@@ -454,7 +455,7 @@ deps.roomAsks = roomAsks
 // walkthroughs.* (server/walkthroughs): recorded walkthroughs of a slate's presentation
 deps.walkthroughs = walkthroughs
 
-export const limiter = createRateLimiter({ collection: RateWindows.rawCollection() })
+export const limiter = createRateLimiter({ collection: RateWindows.rawCollection(), placeOf: (bucket) => addressHash('reads', bucket) })
 // Longer allowances per person (an hour, a day: Import from Miro), in the same collection.
 export const quota = createWindowQuota({ collection: RateWindows.rawCollection() })
 // exports.slate and exports.presentation: so many an hour per person, in the same windows.

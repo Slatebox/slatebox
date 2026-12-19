@@ -433,6 +433,8 @@ const CONSTANTS = {
     },
     users: {
       createAnonymous: 'users.createAnonymous',
+      // a guest who came by a shared link (server/methods/link-guest.js)
+      createGuestFromLink: 'users.createGuestFromLink',
       // a guest who signed in brings the slates they made as the guest (server/methods/guest-handover.js)
       handOverGuest: 'users.handOverGuest',
       identify: 'users.identify',

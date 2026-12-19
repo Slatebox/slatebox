@@ -27,6 +27,7 @@ import { debitWithRelease, guardFilter } from './holds.mjs'
 import { METER_RATE_LIMITS, ddpRule } from './limits.mjs'
 import { noteDdpRefusals } from '../limit-refusals.mjs'
 import { addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress } from './client-address.mjs'
+import { placeOf, sweepAddressCounters } from './address-store-meteor'
 import { assertPublicHost, checkOwnEndpoint, ownEndpointAgent } from './own-endpoint.mjs'
 import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey, PROVIDERS } from './vault.mjs'
 import { minutesLeftFor, roomRequest, tick, transcriptionAllowed } from './calls.mjs'
@@ -570,6 +571,7 @@ installMeter(createMeter({
   enabled: meterOn,
   io: usageIo,
   settings: meterSettings,
+  placeOf: (address, at) => placeOf(addressBucket(address), at),
   newId: () => Random.id(),
   // who was refused is read again here, so the refusal carries the pay sheet's action for them
   makeError: (code, message, { userId, wallet, allowance, limit } = {}) => (async () => {
@@ -1051,7 +1053,7 @@ async function agentAllowanceToday({ person, usage, global, settings, now }) {
   if (!agentAllowanceSummary({ person, usage, settings, level })) return null
   const day = dayKey(now)
   const address = callerAddress()
-  const placeKey = agentAddressKey(agentTier(person), address ? addressBucket(address) : null, day)
+  const placeKey = agentAddressKey(agentTier(person), address ? await placeOf(addressBucket(address), now) : null, day)
   const fields = { [AGENT_FIELD]: 1, agentMicros: 1, agentHeldMicros: 1, agentGuestMicros: 1, agentGuestHeldMicros: 1 }
   const [placeRow, cloudRow] = await Promise.all([
     placeKey ? MeterTotals.findOneAsync({ _id: placeKey }, { fields }) : null,
@@ -1169,6 +1171,8 @@ async function runTicks() {
   const now = Date.now()
   if (!await takeLease(now)) return
   await sweepStaleHolds(now).catch(error => console.error('stale hold sweep failed', error.message))
+  // a network address's daily counts, kept 28 days (address-store.mjs; the privacy page says 30)
+  await sweepAddressCounters(now).catch(error => console.error('address counter sweep failed', error.message))
   if (!await HuddleCalls.findOneAsync({ state: 'open' }, { fields: { _id: 1 } })) return
   for (const call of await HuddleCalls.find({ state: 'open' }).fetchAsync()) {
     await tickCall(call, now).catch(error => console.error('call tick failed', call._id, error.message))

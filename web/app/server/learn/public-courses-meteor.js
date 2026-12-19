@@ -27,6 +27,7 @@ import { CourseDrafts, publicCourseBuilder } from './public-builder-meteor'
 import { isLibraryReviewer } from '../library/meteor'
 import { createLibraryNotifier } from '../library/notify.mjs'
 import { addressBucket } from '../metering/client-address.mjs'
+import { addressHash as reporterHash, sweepReports } from '../metering/address-store-meteor'
 import { callerAddress } from '../metering/meteor'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
@@ -86,7 +87,7 @@ const moderation = createCourseModeration({
   // distinct signed-in learners who completed it (a guest's progress has no userId until they save their account)
   countCompletions: async (itemId) => (await raw(LearnProgress).distinct('userId', { projectId: `lib:${itemId}`, completedAt: { $ne: null }, userId: { $ne: null } })).length,
   confirmHarmful,
-  addressHash: (address) => (address ? addressBucket(address) : null),
+  addressHash: (address) => reporterHash('report', address ? addressBucket(address) : null),
   slates: coursePublisher,
 })
 
@@ -129,5 +130,7 @@ Meteor.startup(async () => {
   // the indexing rule once an hour, the source check every 30 minutes (a batch each run; each course claimed first,
   // so servers running the same job never check one course twice); the first runs a few minutes after start
   singleton('courses.indexRule', 3600_000, () => moderation.runIndexRule().catch(() => {}), { firstAfterMs: 4 * 60_000 })
+  // who reported a course stays; the hash of their address is cleared after 28 days
+  singleton('courses.reportAddresses', 3600_000, () => sweepReports(raw(CourseReports)).catch(() => {}), { firstAfterMs: 5 * 60_000 })
   singleton('courses.sourceCheck', 30 * 60_000, () => moderation.recheckSources().catch(() => {}), { firstAfterMs: 6 * 60_000 })
 })

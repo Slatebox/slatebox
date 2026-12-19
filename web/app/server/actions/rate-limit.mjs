@@ -15,7 +15,8 @@ import { noteRefusal } from '../limit-refusals.mjs'
 
 export const RATE_LIMITS = Object.freeze({ perToken: 120, perAccount: 240, perAddress: 60, everyVisitor: 1200, everyVisitorMost: 6000, fewReads: 5, perAccountOpenWorld: 20, windowSeconds: 60 })
 
-export function createRateLimiter({ collection, now = Date.now, limits = RATE_LIMITS }) {
+// placeOf(bucket) → what a visitor's address is counted under in the database (metering/address-store.mjs: a keyed hash)
+export function createRateLimiter({ collection, now = Date.now, limits = RATE_LIMITS, placeOf = (bucket) => bucket }) {
   const windowMs = limits.windowSeconds * 1000
   async function count(id, expiresAt) {
     const doc = await collection.findOneAndUpdate(
@@ -40,7 +41,7 @@ export function createRateLimiter({ collection, now = Date.now, limits = RATE_LI
       }
       if (principal.kind === 'visitor') {
         const limit = limits.perAddress ?? RATE_LIMITS.perAddress
-        const own = await count(`address:${principal.address}:${window}`, expiresAt)
+        const own = await count(`address:${await placeOf(principal.address)}:${window}`, expiresAt)
         const left = limit - own
         const refused = (by) => {
           noteRefusal(`public reads (${by})`)
@@ -48,7 +49,7 @@ export function createRateLimiter({ collection, now = Date.now, limits = RATE_LI
         }
         if (left < 0) return refused('address')
         const network = widerBucket(principal.address)
-        if (network && (await count(`address:${network}:${window}`, expiresAt)) > limit * WIDER) return refused('address')
+        if (network && (await count(`address:${await placeOf(network)}:${window}`, expiresAt)) > limit * WIDER) return refused('address')
         // counted only when the address itself is let in: one address cannot use up everyone's
         const most = own <= RATE_LIMITS.fewReads ? 'everyVisitorMost' : 'everyVisitor'
         if ((await count(`address:every:${window}`, expiresAt)) > (limits[most] ?? RATE_LIMITS[most])) return refused('everyone')

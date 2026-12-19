@@ -106,7 +106,7 @@ export function methodWait(blocks, method) {
 // read, or the server does them once however often they are asked (a guest by its start key, a first slate by its
 // requestId, a save by the slate's id and revision). Only growth.visit may count one visit twice.
 const REPEATABLE = Object.freeze([
-  'login', 'users.createAnonymous', 'slates.generateShareId', 'slates.open', 'slates.update', 'firstSlate.create', 'firstSlate.open',
+  'login', 'users.createAnonymous', 'users.createGuestFromLink', 'slates.generateShareId', 'slates.open', 'slates.update', 'firstSlate.create', 'firstSlate.open',
   'collaborators.init', 'connection.report', 'growth.visit', 'universe.i18n.setServerLocaleForConnection',
   'architecturePublic.view', 'courses.catalog', 'google.status', 'invites.pendingEmail', 'live.zoom.importReady', 'madeWith.status',
   'organizationSettings.getByQuery', 'places.pending', 'places.suggested', 'recipes.notesOn', 'recipes.syncedOn',

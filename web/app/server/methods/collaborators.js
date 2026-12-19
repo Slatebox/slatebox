@@ -94,9 +94,10 @@ method[CONSTANTS.methods.collaborators.refresh] = async ({ id, shareId, routeKey
 Meteor.methods(method)
 
 // A canvas asks once per slate it opens (and a slates page once per picture); a refresh comes
-// about every 15 minutes per open slate.
+// about every 15 minutes per open slate, so ten classes of 35 behind one school address that opened theirs in the
+// same minute refresh in the same minute too: an address has as many refreshes as openings.
 const { init, refresh } = CONSTANTS.methods.collaborators
 DDPRateLimiter.addRule({ type: 'method', name: init, connectionId: () => true }, 120, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: init, clientAddress: () => true }, 600, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: refresh, connectionId: () => true }, 30, 60000)
-DDPRateLimiter.addRule({ type: 'method', name: refresh, clientAddress: () => true }, 300, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: refresh, clientAddress: () => true }, 600, 60000)

@@ -1,8 +1,8 @@
 // An in-memory stand-in for the MongoDB driver's collection, with the subset of queries and
 // updates the recipes runtime uses (MIT, test support). Two "pods" sharing one of these race the
 // way two servers sharing one database do: every call is atomic, as each Mongo command is.
-//   find(q, { sort, limit, projection }).toArray()  findOne  insertOne (11000 on a taken _id)
-//   updateOne / updateMany (upsert)  findOneAndUpdate (sort, returnDocument)  deleteOne / deleteMany
+//   find(q, { sort, limit, projection }).limit(n).toArray()  findOne  insertOne (11000 on a taken _id)
+//   updateOne / updateMany / replaceOne (upsert)  findOneAndUpdate (sort, returnDocument)  deleteOne / deleteMany
 //   countDocuments  createIndex (records the unique ones and enforces them)
 // Queries: equality (null also matches missing), dotted paths, arrays contain, $eq $ne $gt $gte
 // $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor, and $expr with
@@ -215,6 +215,10 @@ export function createMemoryCollection(name = 'c') {
     },
     find(query = {}, { sort, limit, projection } = {}) {
       return {
+        limit(n) {
+          limit = n
+          return this
+        },
         async toArray() {
           let rows = found(query, sort)
           if (limit) rows = rows.slice(0, limit)
@@ -245,6 +249,16 @@ export function createMemoryCollection(name = 'c') {
         return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1, upsertedId: row._id }
       }
       updateDoc(doc, update)
+      return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 }
+    },
+    async replaceOne(query, doc, { upsert = false } = {}) {
+      const found0 = found(query)[0]
+      if (!found0) {
+        if (upsert) insert({ ...(query._id !== undefined && { _id: query._id }), ...doc })
+        return { matchedCount: 0, modifiedCount: 0, upsertedCount: upsert ? 1 : 0 }
+      }
+      checkUnique({ ...doc, _id: found0._id }, found0._id)
+      docs.set(found0._id, { ...clone(doc), _id: found0._id })
       return { matchedCount: 1, modifiedCount: 1, upsertedCount: 0 }
     },
     async updateMany(query, update) {

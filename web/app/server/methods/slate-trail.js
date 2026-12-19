@@ -71,6 +71,7 @@ Meteor.methods({
 })
 
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.trailVisitor, connectionId: () => true }, 120, 60_000)
-DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.trailVisitor, clientAddress: () => true }, 600, 3_600_000)
+// one for each slate opened signed out: ten classes of 35 behind one school address, six or seven slates each in an hour
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.trailVisitor, clientAddress: () => true }, 2400, 3_600_000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.trail, connectionId: () => true }, 120, 60_000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.setParent, connectionId: () => true }, 30, 60_000)

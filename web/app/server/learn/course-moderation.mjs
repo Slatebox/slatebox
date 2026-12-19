@@ -74,7 +74,7 @@ export function createCourseModeration(deps) {
     const item = await publicCourse(input.itemId)
     if (!isPublicCourse(item)) throw fail(409, 'builtin', 'This course is part of Slatebox. Tell us what is wrong through Feedback instead.')
     if (item.authorId === principal.userId) throw fail(409, 'own_course', 'This is your own course. Change it in the course builder instead.')
-    const hash = address ? addressHash(address) : null
+    const hash = address ? await addressHash(address) : null
     const mine = [{ itemId: item._id, userId: principal.userId, status: 'open' }, ...(hash ? [{ itemId: item._id, addressHash: hash, status: 'open' }] : [])]
     const already = await reports.findOne({ $or: mine })
     if (already) return { itemId: item._id, reported: true, already: true, checking: item.status === 'hidden' }

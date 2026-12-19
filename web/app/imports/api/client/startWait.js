@@ -43,12 +43,12 @@ export function freshConnection() {
 }
 
 /** boundedWait for a step of opening a slate (STEPS), on this page's connection. */
-export function startWait(step, run, { limitMs = STEP_MS, recover = freshConnection, ...options } = {}) {
+export function startWait(step, run, { limitMs = STEP_MS, recover = freshConnection, method = METHOD[step], ...options } = {}) {
   let seen = null
   // what the queue looked like when the step was found late, before the recovery changes it
   const look = () => {
     const connected = Boolean(Meteor.status().connected)
-    return { connected, ...methodWait(Meteor.connection?._outstandingMethodBlocks, METHOD[step]) } // eslint-disable-line no-underscore-dangle
+    return { connected, ...methodWait(Meteor.connection?._outstandingMethodBlocks, method) } // eslint-disable-line no-underscore-dangle
   }
   return boundedWait(run, {
     limitMs,

@@ -21,6 +21,7 @@ import { createRateLimiter, createWindowQuota } from '../actions/rate-limit.mjs'
 import { problem } from '../actions/errors.mjs'
 import { callerAddress, courseCapsPersonFor, meterIo, meterOn, userFields } from '../metering/meteor'
 import { addressBucket } from '../metering/client-address.mjs'
+import { placeOf as countedPlace } from '../metering/address-store-meteor'
 import { runAIAction } from '../metering/context.mjs'
 import { actionCeilingMicros, actionEstimateMicros } from '../metering/prices.mjs'
 import { isInstanceAdmin } from '../permissions'
@@ -61,7 +62,8 @@ async function tiersFor(userId) {
 }
 async function tierFor(userId) { return (await tiersFor(userId)).tier }
 
-const placeOf = (address = callerAddress()) => (address ? addressBucket(address) : null)
+// the caller's address as a day's counts keep it: a keyed hash (metering/address-store.mjs)
+const placeOf = (address = callerAddress()) => (address ? countedPlace(addressBucket(address)) : null)
 
 // the build record bounded by the person's tier now (public-caps.mjs boundBuild)
 async function boundedBuild(current, userId, build) {
@@ -86,14 +88,14 @@ export const publicCourseCaps = {
   /** Starts a build (one of today's). → the build ({ buildId, tier, buildMicros, ... }), kept with the draft. Throws a problem when refused. */
   async startBuild({ userId, buildId, address, resources = false }) {
     const { tier, resourceTier } = await tiersFor(userId)
-    const out = await ledger.startBuild({ caps: await caps(), tier, resourceTier, userId, addressBucket: placeOf(address), buildId, resources })
+    const out = await ledger.startBuild({ caps: await caps(), tier, resourceTier, userId, addressBucket: await placeOf(address), buildId, resources })
     if (!out.ok) throw refusal(out)
     return out.build
   },
 
   /** A build given back: the course was declined before any research or draft (public-caps.mjs giveBackBuild). */
   async giveBackBuild({ userId, address, build }) {
-    return ledger.giveBackBuild({ caps: await caps(), build, userId, addressBucket: placeOf(address) })
+    return ledger.giveBackBuild({ caps: await caps(), build, userId, addressBucket: await placeOf(address) })
   },
 
   // ---- courses from the person's own resources (owner 2026-12-05) -----------------------------------------------
@@ -105,7 +107,7 @@ export const publicCourseCaps = {
 
   /** One page read for a resource, a day per person and per address. Throws a problem when refused. */
   async takeResourceRead({ userId, address }) {
-    const out = await ledger.takeResourceRead({ caps: await caps(), userId, addressBucket: placeOf(address) })
+    const out = await ledger.takeResourceRead({ caps: await caps(), userId, addressBucket: await placeOf(address) })
     if (!out.ok) throw refusal(out)
     return true
   },
@@ -162,7 +164,7 @@ export const publicCourseCaps = {
 
   /** One of today's reports, per account and per address. Throws a problem when refused. */
   async takeReport({ userId = null, address } = {}) {
-    const out = await ledger.takeReport({ caps: await caps(), userId, addressBucket: placeOf(address) })
+    const out = await ledger.takeReport({ caps: await caps(), userId, addressBucket: await placeOf(address) })
     if (!out.ok) throw refusal(out)
     return true
   },
