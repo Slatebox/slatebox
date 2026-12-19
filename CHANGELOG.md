@@ -28,10 +28,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   be signed in, and a link asks for another reset to finish. It used to say "Internal server error".
 - **An email that already has an account is said in plain words.** Saving your work before the form had checked the
   address could end in "Internal server error"; now it offers to sign in or reset the password.
-- **The sign-in page, the sign-up page and shared boards open steadier.** Nothing moves as they load, and a board opened
-  by its shared link shows its name at once, on a slow phone too.
-- **A page never names a slate its address does not open.** A few older unlisted slates, reached by their own address
-  after their link was taken away, showed their name for a moment before the page said no.
+- **The sign-in page, the sign-up page and boards open steadier.** The page no longer jumps as it loads, and a board
+  opened by its shared link shows its name at once, on a slow phone too.
+- **A slate's name shows only where the slate opens.** For some older unlisted slates with unusual link settings, the page
+  could include the slate's name even though it did not open the slate. Its notes were not in the page. Slates set to
+  Private were not affected, a team's included.
 - **The team page keeps what you opened on it.** On a busy server it could be drawn twice, and a menu or the Remove
   dialog opened right away was lost.
 - **Removing someone from a team always ends by saying what happened.** If the connection drops or the answer does not

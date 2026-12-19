@@ -805,7 +805,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     voice={{ surface: 'voice.chat', shareId, run: voiceRun }}
     canSubmit={Boolean(request.trim()) && !busy && !locked && access !== null} maxLength={1000} error={error}
     placeholder={replying ? `Reply to ${replying.name}, or @Slatebox` : focus ? focusPlaceholder(model, actor) : starters[0]?.text ?? (map ? 'First step → Next step' : 'Add a card called New idea')}
-    helperText={access === null ? 'Checking editing access. You can type while you wait.' : undefined}
+    // Said once there are words to send: the answer is mostly there before the panel is read, and the line coming and going
+    // moved the message box under every board a computer opened (2026-12-19).
+    helperText={access === null && request.trim() ? 'Checking editing access. You can type while you wait.' : undefined}
     prompt={history.length && isPhone() ? null : "What should happen on this slate?"}
     extra={(focus || !hold || replying) && <>
       {/* Who the next message goes to, after "@name" or its chip's Ask in chat: × hands the conversation back to Slatebox. */}

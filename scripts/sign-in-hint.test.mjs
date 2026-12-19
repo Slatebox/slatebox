@@ -82,6 +82,15 @@ test("the controls over the canvas's foot are seen once the slate is drawn, neve
   assert.match(read('imports/ui/common/main.css'), /\nhtml:not\(\.sb-drawn\):has\(\.sb-canvas-page\) :is\(\.slatebox-zoom-slider,\[data-corner-presence\]\)\{visibility:hidden\}/)
   // the zoom control's own wait ends by itself: no fill, so it is never left hidden
   assert.match(read('imports/ui/common/main.css'), /\n@keyframes sb-zoom-wait\{from,to\{visibility:hidden\}\}\nhtml\.sb-drawn \.sb-canvas-page \.slatebox-zoom-slider\{animation:sb-zoom-wait \.4s\}/)
+  // the + dock waits the same way from when it comes: Ask Slatebox opening beside a board moved it
+  assert.match(read('imports/ui/common/main.css'), /\n\.sb-canvas-page \.sb-add-dock\{animation:sb-zoom-wait \.4s\}/)
+  assert.match(read('imports/ui/components/node/QuickNodeActions.jsx'), /className="sb-add-dock"/)
   // whatever happens the page is marked drawn: its own limit (page-drawn.mjs handOffAfter), or leaving the address
   assert.match(read('client/main.jsx'), /useEffect\(\(\) => handOffAfter\(window\), \[\]\)/)
+})
+
+test("a board's message box does not move when the check of editing access answers: its line waits for words to send", () => {
+  const talk = read('imports/ui/components/workshop/WorkshopConversation.jsx')
+  assert.match(talk, /helperText=\{access === null && request\.trim\(\) \? 'Checking editing access\. You can type while you wait\.' : undefined\}/)
+  assert.match(talk, /canSubmit=\{Boolean\(request\.trim\(\)\) && !busy && !locked && access !== null\}/)
 })

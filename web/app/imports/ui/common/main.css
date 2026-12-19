@@ -247,6 +247,9 @@ html:not(.sb-drawn):has(.sb-canvas-page) :is(.slatebox-zoom-slider,[data-corner-
 /* ...and the zoom control a moment more: on a slow phone Ask Slatebox's bar takes its place 0.2 s after the slate. */
 @keyframes sb-zoom-wait{from,to{visibility:hidden}}
 html.sb-drawn .sb-canvas-page .slatebox-zoom-slider{animation:sb-zoom-wait .4s}
+/* The + dock too, from when it comes: on a wide screen Ask Slatebox opens beside a board a moment after it, and moved the
+   dock 344 px to the left once it was drawn (2026-12-19: half of a private board's CLS of 0.011). */
+.sb-canvas-page .sb-add-dock{animation:sb-zoom-wait .4s}
 .slatebox-zoom-slider.slatebox-zoom-slider{background:var(--sb-surface,#fffef8)!important;color:var(--sb-ink,#193c2f)!important;
   border:1px solid var(--sb-edge,#819786)!important;border-radius:18px!important;box-shadow:0 2px 10px rgb(25 53 41 / 12%);font-family:inherit!important}
 .slatebox-zoom-slider.slatebox-zoom-slider button{color:inherit!important}
