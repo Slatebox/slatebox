@@ -150,9 +150,9 @@ export default function Login() {
     if (ssoRequired || sending.current) return
     const em = document.getElementById('email').value
     const pwd = document.getElementById('password').value
-    const token = sessionToHandOver() || guestSession
     sending.current = true
     setSigningIn(true)
+    const token = sessionToHandOver() || guestSession
     Meteor.loginWithPassword(em, pwd, (err) => {
       sending.current = false
       setSigningIn(false)
