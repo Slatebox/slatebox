@@ -159,7 +159,7 @@ export default function Login() {
     <Box sx={{ minHeight: '100svh', bgcolor: 'background.default', pb: 6 }}>
       <BrandBar />
       <Container component="main" maxWidth="xs" sx={{ width: '100%', pt: { xs: 5, md: 8 } }}>
-        <Typography component="h1" sx={{ fontFamily: '"Archivo Narrow", Arial, sans-serif', fontWeight: 700,
+        <Typography component="h1" sx={{ fontFamily: '"Archivo Narrow", "Archivo Narrow Wait", Arial, sans-serif', fontWeight: 700,
           fontSize: { xs: 44, md: 56 }, lineHeight: 1.02, letterSpacing: '-.01em', mb: 1.5, textAlign: 'center' }}>
           {welcome.heading}
         </Typography>

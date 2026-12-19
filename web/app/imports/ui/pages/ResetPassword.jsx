@@ -12,6 +12,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../api/common/constants'
 import { recalledLoginReturn } from '../../api/common/login-return.mjs'
+import { resetFailure } from '../../api/common/reset-words.mjs'
 
 export default function ResetPassword({ asEnroll = false }) {
   const navigate = useNavigate()
@@ -23,6 +24,8 @@ export default function ResetPassword({ asEnroll = false }) {
   const [confirmation, setConfirmation] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  // the password is stored and the link used, but the older sessions are still open (resetFailure)
+  const [unfinished, setUnfinished] = useState('')
 
   useEffect(() => {
     if (userId) return undefined
@@ -51,8 +54,10 @@ export default function ResetPassword({ asEnroll = false }) {
     setSubmitError('')
     Accounts.resetPassword(token, password, (error) => {
       if (error) {
+        const failure = resetFailure(error)
         setSubmitting(false)
-        setSubmitError(error.reason || 'Your password could not be set. Please try again.')
+        if (failure.used) setUnfinished(failure.text)
+        else setSubmitError(failure.text)
         return
       }
       // a reset begun from somewhere that asked to come back (a recipe setup's Forgot password?): back there
@@ -69,6 +74,11 @@ export default function ResetPassword({ asEnroll = false }) {
           <>
             <Typography>You’re signed in to Slatebox. To use this email link with another account, open it in a private browser window.</Typography>
             <Link component={RouterLink} to="/">Return to my slates</Link>
+          </>
+        ) : unfinished ? (
+          <>
+            <Alert severity="warning" data-reset-unfinished="">{unfinished}</Alert>
+            <Link component={RouterLink} to="/recover">Request a new reset link</Link>
           </>
         ) : lookupError ? (
           <>

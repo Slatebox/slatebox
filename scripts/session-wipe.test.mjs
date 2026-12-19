@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { UPSTREAM, waitForSessionWipes } from '../web/app/server/common/session-wipe.mjs'
+import { SESSIONS_OPEN, SESSIONS_OPEN_REASON, resetFailure } from '../web/app/imports/api/common/reset-words.mjs'
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), 'utf8')
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
@@ -96,6 +97,36 @@ test('a wipe that fails is an error, and no new session is given: the old ones a
   assert.deepEqual(w.sessions(), ['old phone', 'old laptop'])
 })
 
+test("the person is told in words, never the database's: the refusal the server gives stands in for the error", async () => {
+  const seen = []
+  const refusal = (error) => { seen.push(error.message); return Object.assign(new Error(SESSIONS_OPEN_REASON), { error: SESSIONS_OPEN, reason: SESSIONS_OPEN_REASON }) }
+  for (const act of [(w) => w.reset(), (w) => w.handlers.logoutAllClients.call(w.invocation)]) {
+    const w = world({ fails: true })
+    waitForSessionWipes(w.accounts, w.handlers, { refusal })
+    await assert.rejects(act(w), { error: SESSIONS_OPEN, reason: SESSIONS_OPEN_REASON })
+    assert.deepEqual(w.sessions(), ['old phone', 'old laptop'], 'no new session either')
+  }
+  assert.deepEqual(seen, ['database down', 'database down'], 'the cause is for the server log')
+  // a wipe that works is not touched by it
+  const fine = world()
+  waitForSessionWipes(fine.accounts, fine.handlers, { refusal })
+  await fine.reset()
+  assert.deepEqual(fine.sessions(), ['new'])
+})
+
+test('the reset page says what is done, what is not and how to finish; any other refusal keeps the form', () => {
+  const open = resetFailure({ error: SESSIONS_OPEN, reason: SESSIONS_OPEN_REASON })
+  assert.equal(open.used, true)
+  assert.match(open.text, /new password is saved/)
+  assert.match(open.text, /could not sign out the devices/)
+  assert.match(open.text, /request a new reset link/)
+  assert.deepEqual(resetFailure({ error: 403, reason: 'Token expired' }), { used: false, text: 'Token expired' })
+  assert.deepEqual(resetFailure(null), { used: false, text: 'Your password could not be set. Please try again.' })
+  const page = read('web/app/imports/ui/pages/ResetPassword.jsx')
+  assert.match(page, /if \(failure\.used\) setUnfinished\(failure\.text\)/)
+  assert.match(page, /\) : unfinished \? \([\s\S]{0,200}\{unfinished\}<\/Alert>\s*<Link component=\{RouterLink\} to="\/recover">Request a new reset link<\/Link>/)
+})
+
 test('signing out everywhere answers once every session has ended, and signing in again at once is kept', async () => {
   const before = world()
   await before.handlers.logoutAllClients.call(before.invocation)
@@ -123,7 +154,7 @@ test('the server puts it in place before anything wraps the methods', () => {
   const at = (line) => { const i = main.indexOf(`\nimport '${line}'`); assert.ok(i > 0, line); return i }
   assert.ok(at('./common/session-wipe-meteor') < at('./argument-guard'))
   assert.ok(at('./common/session-wipe-meteor') < at('./methods/users'))
-  assert.match(read('web/app/server/common/session-wipe-meteor.js'), /^waitForSessionWipes\(Accounts, Meteor\.server\.method_handlers\)$/m)
+  assert.match(read('web/app/server/common/session-wipe-meteor.js'), /^waitForSessionWipes\(Accounts, Meteor\.server\.method_handlers, \{\n  refusal\(error\) \{[\s\S]*console\.error\([^\n]*error\?\.message\)\n    return new Meteor\.Error\(SESSIONS_OPEN, SESSIONS_OPEN_REASON\)\n  \},\n\}\)$/m)
 })
 
 // ---------------------------------------------------------------- a Meteor update: read session-wipe.mjs again

@@ -7,7 +7,8 @@
 //
 // Shown for a slate anyone may find and open (share-image.mjs publicSlate), under its name (slateShareText, the name
 // the page's share card already carries) or, for one nobody named, a plain 'A slate on Slatebox' (canvasShellTitle). An
-// unlisted slate anyone holding its link opens (no password, no end date: slate-access.js canReadSlate) gets its name
+// unlisted slate anyone holding its link opens (no password, no end date: slate-access.js canReadSlate) gets its name,
+// by the slate's own address and by the one the share dialog copies (/canvas/<the link's key>),
 // only, over the five empty outlines, never its notes (canvas phone LCP 2026-12-14: whoever has the link sees the name in
 // the app's header anyway; without it the app's header was the largest paint, 9.7 s on a phone). So does a Living
 // architecture slate its recipe opens to anyone with the link, with its viewer bar (arch-bar-shell.mjs, 2026-12-14).

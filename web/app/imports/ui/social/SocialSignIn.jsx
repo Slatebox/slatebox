@@ -3,7 +3,7 @@
 // Sign in dialog. No provider set up, or a server under "SSO only": nothing at all (no dead controls).
 // The flow: imports/api/client/social-signin.js. SocialSignInReturn (mounted once, client/main.jsx)
 // shows how a sign-in ended and, after a redirect, goes on to where the person was headed.
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
@@ -11,7 +11,7 @@ import Button from '@mui/material/Button'
 import Divider from '@mui/material/Divider'
 import Link from '@mui/material/Link'
 import { Link as RouterLink, useNavigate } from '../router'
-import { configuredProviders, onSocialSignIn, startSocialSignIn } from '../../api/client/social-signin'
+import { configuredProviders, expectedProviders, onSocialSignIn, providersKnown, startSocialSignIn } from '../../api/client/social-signin'
 import { globalMessage, registrationDetails } from '../jotai/atoms'
 import { useSso } from '../sso/sso'
 import usePhoneView from '../common/usePhoneView'
@@ -30,13 +30,18 @@ export function useSocialProviders() {
  * only for a school's address: school-hint.mjs). Renders nothing when no provider is set up.
  */
 export default function SocialSignIn({ next = '/', divider = 'or', email = '', sx = undefined }) {
-  const providers = useSocialProviders()
+  const sso = useSso()
+  const known = useSocialProviders()
+  // Until this server's providers arrive, the ones the page was served with hold their place: shown, not pressable yet.
+  const [expected] = useState(expectedProviders)
+  const waiting = useTracker(() => !providersKnown(), [])
+  const providers = waiting && !sso.only ? expected : known
   const phone = usePhoneView()
   if (!providers.length) return null
   return (
     <Box data-social-signin="" sx={{ display: 'grid', gap: 1.25, width: '100%', ...sx }}>
       {providers.map((provider) => (
-        <Button key={provider.service} type="button" fullWidth variant="outlined" color="inherit" size="large"
+        <Button key={provider.service} type="button" fullWidth variant="outlined" color="inherit" size="large" disabled={waiting}
           data-social-provider={provider.service}
           onClick={() => startSocialSignIn(provider, { next, phone })}
           sx={{ borderRadius: 6, textTransform: 'none', fontWeight: 600, borderColor: 'divider' }}>

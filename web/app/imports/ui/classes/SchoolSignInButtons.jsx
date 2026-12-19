@@ -5,10 +5,11 @@ import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import { readSignInHint } from '../../api/common/sign-in-hint.mjs'
 import { PROVIDER_NAMES, VERIFIER_KEY, newVerifier, startUrl } from './school-signin.mjs'
 
 export default function SchoolSignInButtons({ next = '/classes' }) {
-  const [providers, setProviders] = useState([])
+  const [providers, setProviders] = useState(() => readSignInHint(globalThis.document).school) // from the page itself, then the server's answer
   useEffect(() => {
     let live = true
     Meteor.callAsync('classes.signInOptions').then((r) => live && setProviders(r?.providers || []), () => {})

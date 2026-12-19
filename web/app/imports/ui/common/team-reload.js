@@ -26,6 +26,20 @@ export function teamChanged(before, after) {
 }
 
 /**
+ * The team whose data the page keeps subscribed (InitSubscriptions). The account's own team while it has one; while
+ * users.me changes hands its fields are away for a moment (teamWatch), and the team read before stays. Without that the
+ * team's subscriptions were dropped and asked for again: the team went from the page and came back, and the team page was
+ * built a second time, with a menu or a dialog just opened on it lost (2026-12-19: Remove pressed as the page opened did
+ * nothing). With users.me ready, no team is no team. Pure, for the tests.
+ * @param {{ userId: string, orgId: string }|null} held the last answer
+ */
+export function heldTeam(held, { userId = null, orgId = null, meReady = false } = {}) {
+  if (!userId) return null
+  if (orgId) return held?.userId === userId && held.orgId === orgId ? held : { userId, orgId }
+  return !meReady && held?.userId === userId ? held : null
+}
+
+/**
  * One look at the account from the page's watch (InitSubscriptions): → { seen, reload }. No team
  * counts only while this page's own users.me subscription is ready. Without that, a moment
  * when no users.me subscription is live on the server reads as "no team": the server clears the

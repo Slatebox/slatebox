@@ -3,7 +3,7 @@ import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../api/common/constants'
-import { teamWatch } from './common/team-reload'
+import { heldTeam, teamWatch } from './common/team-reload'
 import { TEAM_PEOPLE } from '../api/common/team-people.mjs'
 
 export default function InitSubscriptions({ children }) {
@@ -26,8 +26,11 @@ export default function InitSubscriptions({ children }) {
     seen.current = step.seen
   }, [userId, orgId, meReady])
 
+  const team = React.useRef(null)
+  team.current = heldTeam(team.current, { userId, orgId, meReady })
+  const teamId = team.current?.orgId ?? null
   useTracker(() => {
-    if (orgId) {
+    if (teamId) {
       Meteor.subscribe(CONSTANTS.publications.organizations)
       Meteor.subscribe(CONSTANTS.publications.orgUsers)
       // owner and turned off, as the team sees each member (a person may be in several teams)
@@ -35,7 +38,7 @@ export default function InitSubscriptions({ children }) {
       Meteor.subscribe(CONSTANTS.publications.permissions)
       Meteor.subscribe(CONSTANTS.publications.claims)
     }
-  }, [orgId])
+  }, [teamId])
 
   return children
 }

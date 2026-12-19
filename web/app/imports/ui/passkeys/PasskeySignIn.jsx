@@ -6,10 +6,11 @@ import Button from '@mui/material/Button'
 import KeyIcon from '@mui/icons-material/Key'
 import { PASSKEY_WORDS, browserErrorText } from './passkey-copy.mjs'
 import { isGesture } from './passkey-request.mjs'
-import { autofillAvailable, cancelPasskeyPrompt, passkeysAvailable, signInWithPasskey } from './passkeys'
+import { readSignInHint } from '../../api/common/sign-in-hint.mjs'
+import { autofillAvailable, browserHasPasskeys, cancelPasskeyPrompt, passkeysAvailable, signInWithPasskey } from './passkeys'
 
 export default function PasskeySignIn({ onSignedIn, onError }) {
-  const [available, setAvailable] = useState(false)
+  const [available, setAvailable] = useState(() => readSignInHint(globalThis.document).passkeys && browserHasPasskeys()) // from the page itself, then the server's answer
   const [waiting, setWaiting] = useState(false)
   const mounted = useRef(true)
 
@@ -17,8 +18,10 @@ export default function PasskeySignIn({ onSignedIn, onError }) {
     mounted.current = true
     let autofill = false
     ;(async () => {
-      if (!await passkeysAvailable() || !mounted.current) return
-      setAvailable(true)
+      const offered = await passkeysAvailable()
+      if (!mounted.current) return
+      setAvailable(offered)
+      if (!offered) return
       // Autofill waits in the background until a passkey is picked in the email field. It is
       // conditional only: it never opens the passkey sheet by itself.
       if (!await autofillAvailable() || !mounted.current) return

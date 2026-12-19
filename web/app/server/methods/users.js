@@ -64,6 +64,7 @@ import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
 import { removalHooks } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
+import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
 import { activeMemberships, withMembers } from '../teams/memberships.mjs'
 import { multiTeam, teamsCore } from '../teams/store'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
@@ -204,10 +205,16 @@ method[CONSTANTS.methods.users.identify] = async (opts) => {
       if (opts.email !== user.emails?.[0]?.address) updateUser['emails.0.verified'] = false
     }
     if (user.isAnonymous) await Accounts.setPasswordAsync(user._id, opts.password, { logout: false })
-    await Meteor.users.updateAsync(
-      { _id: Meteor.userId() },
-      { $set: updateUser }
-    )
+    try {
+      await Meteor.users.updateAsync(
+        { _id: Meteor.userId() },
+        { $set: updateUser }
+      )
+    } catch (error) {
+      // pressed before the form's own check of the address answered (users.get): the same answer, and the guest stays one
+      if (addressTaken(error)) throw new Meteor.Error(ADDRESS_TAKEN, ADDRESS_TAKEN_REASON)
+      throw error
+    }
     // A guest just became a member: the funnel's signup step (counted once per account).
     if (user.isAnonymous) growthStep(user._id, 'signup')
     // and what they did in courses as the guest is the member's now (same id)

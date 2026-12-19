@@ -21,7 +21,7 @@ import * as policy from '../web/app/server/sso/policy.mjs'
 import { createApiTokenService, hashApiToken } from '../web/app/server/api-token-core.mjs'
 import { afterSwitchPath, teamsMenuModel } from '../web/app/imports/ui/components/teams/team-switcher-model.mjs'
 import { deleteTeamState } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
-import { teamChanged, teamWatch } from '../web/app/imports/ui/common/team-reload.js'
+import { heldTeam, teamChanged, teamWatch } from '../web/app/imports/ui/common/team-reload.js'
 import { teamMembersOf } from '../web/app/imports/api/common/team-people.mjs'
 
 const app = new URL('../web/app/', import.meta.url).pathname
@@ -623,6 +623,30 @@ test('a first team arriving while users.me changes hands never reloads the page:
   assert.deepEqual(replay(SWAP), { seen: { userId: 'u', orgId: 'S' }, reloads: [] })
   // the old reading (the field whenever the account was loaded) reloaded on that blink
   assert.deepEqual(replay(SWAP.map((step) => ({ ...step, meReady: true }))).reloads, [2])
+})
+
+test("the team's data stays subscribed while users.me changes hands: the team page is drawn once, so a dialog just opened on it stays", () => {
+  const subscribed = (steps) => {
+    let held = null
+    return steps.map((step) => { held = heldTeam(held, { userId: 'u', ...step }); return held?.orgId ?? null })
+  }
+  assert.deepEqual(subscribed(SWAP), [null, 'S', 'S', 'S'], 'the fields go for a moment, the team does not')
+  // switched, lost, signed out, another person: followed at once
+  assert.deepEqual(subscribed([{ orgId: 'A', meReady: true }, { orgId: 'B', meReady: false }]), ['A', 'B'])
+  assert.deepEqual(subscribed([{ orgId: 'A', meReady: true }, { orgId: undefined, meReady: true }]), ['A', null])
+  assert.equal(heldTeam({ userId: 'u', orgId: 'A' }, { userId: null }), null)
+  assert.equal(heldTeam({ userId: 'u', orgId: 'A' }, { userId: 'v', orgId: undefined, meReady: false }), null)
+  const watch = read('imports/ui/InitSubscriptions.jsx')
+  assert.match(watch, /team\.current = heldTeam\(team\.current, \{ userId, orgId, meReady \}\)/)
+  assert.match(watch, /if \(teamId\) \{[\s\S]*publications\.organizations[\s\S]*\}, \[teamId\]\)/)
+})
+
+test('users.me is asked for once where it is asked for: a tracker without [] subscribes again at every drawing', () => {
+  for (const file of ['imports/ui/InitSubscriptions.jsx', 'imports/ui/pages/Team.jsx']) {
+    const lines = read(file).split('\n').filter((line) => /useTracker\(.*subscribe\(/.test(line))
+    assert.ok(lines.length, file)
+    for (const line of lines) assert.match(line, /, \[[^\]]*\]\)$/, `${file}: ${line.trim()}`)
+  }
 })
 
 test('with users.me ready, a team that changes or goes still reloads the page (unless a flow holds it); signing out does not', () => {

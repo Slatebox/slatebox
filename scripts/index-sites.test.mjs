@@ -142,3 +142,12 @@ test('an unlisted slate page reads slateAccess by an index on slateId (declared,
   assert.equal(specs[0].name, 'slate_access_slate')
   assert.equal(specs[0].options.unique, undefined, 'never unique: a slate has several access rows')
 })
+
+test("a shared link's address finds its row by an index on accessKey (declared, made once per build)", () => {
+  for (const file of ['web/app/server/startup.js', 'web/app/server/common/slate-open-role.mjs']) {
+    assert.match(readFileSync(join(root, file), 'utf8'), /accessKey: \w+/, `${file} still looks a link up by its key`)
+  }
+  const specs = ALL_INDEXES.map(toSpec).filter((spec) => spec.collection === 'slateAccess' && Object.keys(spec.key)[0] === 'accessKey')
+  assert.equal(specs.length, 1)
+  assert.deepEqual([specs[0].key, specs[0].name, specs[0].options.sparse, specs[0].options.unique], [{ accessKey: 1 }, 'slate_access_key', true, undefined])
+})

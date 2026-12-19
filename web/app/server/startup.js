@@ -5,6 +5,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { WebApp, WebAppInternals } from 'meteor/webapp'
 import { MongoInternals } from 'meteor/mongo'
 import { onPageLoad } from 'meteor/server-render'
+import { ServiceConfiguration } from 'meteor/service-configuration'
 import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
@@ -18,10 +19,11 @@ import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { SSR_SCRIPT, coursesMainHtml, itemMainHtml, libraryIndexMainHtml, ssrHead } from './seo/library-crawl.mjs'
 import { bareCanvasRedirectHandler, homeRedirectHandler, newShellHead, newShellHtml, servesHomeShell, servesNewShell } from './first-load/new-shell.mjs'
 import { DRAW_TITLE, drawShellHead, drawShellHtml, servesDrawShell } from './first-load/draw-shell.mjs'
+import { signInHead } from './first-load/sign-in-head.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle, shellHeaderOf } from './first-load/canvas-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
-import { isGuarded } from './link-protection/guard.mjs'
+import { LINK_ROLES, isGuarded } from './link-protection/guard.mjs'
 import { courseShellHead, courseShellHtml, courseShellSlug } from './first-load/course-shell.mjs'
 import { withPageLead } from './first-load/page-lead.mjs'
 import { createCourseShellReader } from './first-load/course-shell-read.mjs'
@@ -262,6 +264,15 @@ const leadBody = (sink, html) => {
   else sink.appendToBody(html)
 }
 
+// The ways to sign in this server has, for the sign-in page's first drawing (first-load/sign-in-head.mjs). Read as the page
+// is asked for: these modules load after this one (main.js).
+const waysToSignIn = {
+  passkeys: async () => (await import('./passkeys/meteor')).passkeys.available(),
+  social: async () => (await ServiceConfiguration.configurations.find({}, { fields: { service: 1, clientId: 1 } }).fetchAsync())
+    .filter((doc) => doc.clientId).map((doc) => doc.service),
+  school: async () => (await import('./roster/meteor')).schoolSignIn.available(),
+}
+
 onPageLoad(async (sink) => {
   const { url } = sink.request
 
@@ -286,6 +297,7 @@ onPageLoad(async (sink) => {
   if (pathname === '/login' || pathname === '/signup' || pathname.startsWith('/login-link/')) {
     appendDefaults(sink)
     sink.appendToHead('<meta name="robots" content="noindex">')
+    sink.appendToHead(await signInHead(waysToSignIn))
     return
   }
 
@@ -465,18 +477,21 @@ onPageLoad(async (sink) => {
     // largest paint is in the first HTML even on a slate with a large note. Read with the same public-slate rule.
     // A public slate nobody named ('Untitled slate') has it too, under a plain title (canvasShellTitle).
     // An unlisted slate anyone with its link opens has its name only (canvas phone LCP, 2026-12-14): no notes, and its
-    // share card stays the plain one (linkOnlyShellTitle); what search engines are told of it is unchanged (above).
+    // share card stays the plain one (linkOnlyShellSlate); what search engines are told of it is unchanged (above).
     // A Living architecture slate its recipe opens to anyone with the link has its name too, whatever its own sharing
     // (anyone with the link reads it in the app's header), and the viewer bar its visitors see, painted from the HTML:
     // drawn by the app, that bar was the largest paint, 9.5-11 s on a phone (server/first-load/arch-bar-shell.mjs).
-    const shellTitle = pathType === 'canvas' && canvasShellId(pathname) === slateId
-      && (canvasShellTitle(shared) || await linkOnlyShellTitle(slateId).catch((error) => { console.error('[canvas-shell] unlisted', error?.message); return null })
-        || (archView && plainShellTitle(archView.name)))
+    const onCanvas = pathType === 'canvas' && canvasShellId(pathname) === slateId
+    const linkOnly = onCanvas && !shared
+      ? await linkOnlyShellSlate(slateId).catch((error) => { console.error('[canvas-shell] unlisted', error?.message); return null })
+      : null
+    const shellTitle = onCanvas
+      && (canvasShellTitle(shared) || canvasShellTitle(linkOnly, { openLink: true }) || (archView && plainShellTitle(archView.name)))
     if (shellTitle) {
       sink.appendToHead(canvasShellHead())
       const board = shared ? await shellBoardOf(slateId).catch((error) => { console.error('[canvas-shell] first view', error?.message); return null }) : null
       // the app's header names the slate from its first frame (canvas-shell.mjs shellHeaderOf)
-      const headerSlate = shared || await Slates.findOneAsync({ shareId: slateId },
+      const headerSlate = shared || linkOnly || await Slates.findOneAsync({ shareId: slateId },
         { fields: { 'options.name': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1 } }).catch(() => null)
       const header = headerSlate ? { share: slateId, ...shellHeaderOf(headerSlate) } : null
       sink.appendToBody(canvasShellHtml(shellTitle, { board, settings: Meteor.settings, header }) + (archView ? archBarShellHtml({ shareId: slateId, repo: archView.repo }) : ''))
@@ -544,17 +559,23 @@ async function shellBoardOf(shareId) {
   return canvasShellBoard(slate)
 }
 
-// The name the canvas shell shows for an unlisted slate, or null: only one anyone holding its link opens (unlisted, not
-// private, its link with no password and no end date: slate-access.js canReadSlate), and only its name (canvas-shell.mjs
-// canvasShellTitle; never a note). Read only for a slate that is not public.
-async function linkOnlyShellTitle(shareId) {
-  const slate = await Slates.findOneAsync(
-    { shareId, 'options.isUnlisted': true, 'options.isPrivate': { $ne: true } },
-    { fields: { _id: 1, 'options.name': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.isPublic': 1 } }
-  )
+// The unlisted slate an address opens for anyone who holds it, or null, with only what the canvas shell and the header say
+// of it: its name and who may see it (canvas-shell.mjs canvasShellTitle; never a note). Two addresses, as slates.open
+// reads them (common/slate-open-role.mjs): the slate's own, and the one the share dialog copies, /canvas/<the link's key>.
+// Only while anyone holding the address gets in: unlisted, not private, its link with no password and no end date
+// (slate-access.js canReadSlate), and a link's key only while the link gives a role. Read only for a slate not public.
+const LINK_ONLY = { 'options.isUnlisted': true, 'options.isPrivate': { $ne: true } }
+const LINK_ONLY_FIELDS = { _id: 1, 'options.name': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, 'options.isPublic': 1 }
+async function linkOnlyShellSlate(address) {
+  let slate = await Slates.findOneAsync({ shareId: address, ...LINK_ONLY }, { fields: LINK_ONLY_FIELDS })
+  if (!slate) {
+    const link = await SlateAccess.findOneAsync({ accessKey: address, type: 'unlisted', userId: null }, { fields: { slateId: 1, slateAccessPermissionId: 1 } })
+    if (!link || !LINK_ROLES.includes(link.slateAccessPermissionId)) return null
+    slate = await Slates.findOneAsync({ _id: link.slateId, ...LINK_ONLY }, { fields: LINK_ONLY_FIELDS })
+  }
   if (!slate) return null
   const links = await SlateAccess.find({ slateId: slate._id, type: 'unlisted', userId: null }, { fields: { _id: 1, userId: 1, guard: 1 } }).fetchAsync()
-  return canvasShellTitle(slate, { openLink: !links.some(isGuarded) })
+  return links.some(isGuarded) ? null : slate
 }
 
 // A slate its Living architecture opens to anyone with the link: { repo, indexable (its owner let search engines list

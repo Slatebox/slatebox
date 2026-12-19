@@ -14,6 +14,7 @@ import { slateShareText } from '../web/app/server/common/share-image.mjs'
 import { KIT_BOARD_KINDS, SHELL_BOARD, SHELL_BOARD_FIELDS, canvasShellBoard, fontStack, shellFit, shellPhoneFit, textInset } from '../web/app/server/first-load/canvas-shell-board.mjs'
 import { slateViewModel } from '../web/app/server/mcp/slate-view.mjs'
 import { importInSlices } from '../web/app/imports/api/client/sliced-import.mjs'
+import { LINK_ROLES, isGuarded } from '../web/app/server/link-protection/guard.mjs'
 import { firstPaintOf, paintBudget, paintUrls } from './public-paint-budget.mjs'
 import { BOOT_BUDGET, BOOT_PATHS, CANVAS_PAGE_BUDGET, budgetFor, budgetPaths, canvasPaths, overBudget } from './boot-tbt-budget.mjs'
 import { PHONE_BANNER_KEY, PHONE_EDIT_KEY, phoneBanner } from '../web/app/imports/ui/common/phoneView.mjs'
@@ -62,8 +63,8 @@ test('the shell names a public slate, escaped, over five empty note outlines, an
   for (const none of ['', '   ', null, undefined, 42]) assert.equal(canvasShellHtml(none), '', String(none))
 })
 
-// The startup's shell: a public slate's name and first view; else an unlisted slate's name only (linkOnlyShellTitle).
-const SHELL_WIRING = /const shellTitle = pathType === 'canvas' && canvasShellId\(pathname\) === slateId\s*&& \(canvasShellTitle\(shared\) \|\| await linkOnlyShellTitle\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] unlisted', error\?\.message\); return null \}\)\s*\|\| \(archView && plainShellTitle\(archView\.name\)\)\)\s*if \(shellTitle\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = shared \? await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\) : null\s*(?:\/\/[^\n]*\s*)?const headerSlate = shared \|\| await Slates\.findOneAsync\(\{ shareId: slateId \},\s*\{ fields: \{ 'options\.name': 1, 'options\.isPublic': 1, 'options\.isPrivate': 1, 'options\.isUnlisted': 1 \} \}\)\.catch\(\(\) => null\)\s*const header = headerSlate \? \{ share: slateId, \.\.\.shellHeaderOf\(headerSlate\) \} : null\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board, settings: Meteor\.settings, header \}\) \+ \(archView \? archBarShellHtml\(\{ shareId: slateId, repo: archView\.repo \}\) : ''\)\)/
+// The startup's shell: a public slate's name and first view; else an unlisted slate's name only (linkOnlyShellSlate).
+const SHELL_WIRING = /const onCanvas = pathType === 'canvas' && canvasShellId\(pathname\) === slateId\s*const linkOnly = onCanvas && !shared\s*\? await linkOnlyShellSlate\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] unlisted', error\?\.message\); return null \}\)\s*: null\s*const shellTitle = onCanvas\s*&& \(canvasShellTitle\(shared\) \|\| canvasShellTitle\(linkOnly, \{ openLink: true \}\) \|\| \(archView && plainShellTitle\(archView\.name\)\)\)\s*if \(shellTitle\) \{\s*sink\.appendToHead\(canvasShellHead\(\)\)\s*const board = shared \? await shellBoardOf\(slateId\)\.catch\(\(error\) => \{ console\.error\('\[canvas-shell\] first view', error\?\.message\); return null \}\) : null\s*(?:\/\/[^\n]*\s*)?const headerSlate = shared \|\| linkOnly \|\| await Slates\.findOneAsync\(\{ shareId: slateId \},\s*\{ fields: \{ 'options\.name': 1, 'options\.isPublic': 1, 'options\.isPrivate': 1, 'options\.isUnlisted': 1 \} \}\)\.catch\(\(\) => null\)\s*const header = headerSlate \? \{ share: slateId, \.\.\.shellHeaderOf\(headerSlate\) \} : null\s*sink\.appendToBody\(canvasShellHtml\(shellTitle, \{ board, settings: Meteor\.settings, header \}\) \+ \(archView \? archBarShellHtml\(\{ shareId: slateId, repo: archView\.repo \}\) : ''\)\)/
 
 test('a public slate has one, under its name or a plain one; an unlisted one its name only; a private slate keeps the boot splash', () => {
   const slate = (options) => ({ options: { id: 's1', name: 'Launch plan', ...options } })
@@ -864,13 +865,43 @@ test('an unlisted slate anyone with its link opens gets its name only; behind a 
   assert.doesNotMatch(html, /class="sb-n"|<div class="sb-canvas-view">/)
   // the startup reads its name fields only, and asks the link's own row: a guarded link (password, end date) gives none
   const startup = read('server/startup.js')
-  const reader = /async function linkOnlyShellTitle\(shareId\) \{[\s\S]*?\n\}/.exec(startup)?.[0] ?? ''
-  assert.match(reader, /Slates\.findOneAsync\(\s*\{ shareId, 'options\.isUnlisted': true, 'options\.isPrivate': \{ \$ne: true \} \},\s*\{ fields: \{ _id: 1, 'options\.name': 1, 'options\.isUnlisted': 1, 'options\.isPrivate': 1, 'options\.isPublic': 1 \} \}/)
+  const reader = /async function linkOnlyShellSlate\(address\) \{[\s\S]*?\n\}/.exec(startup)?.[0] ?? ''
+  assert.match(startup, /const LINK_ONLY = \{ 'options\.isUnlisted': true, 'options\.isPrivate': \{ \$ne: true \} \}/)
+  assert.match(startup, /const LINK_ONLY_FIELDS = \{ _id: 1, 'options\.name': 1, 'options\.isUnlisted': 1, 'options\.isPrivate': 1, 'options\.isPublic': 1 \}/)
+  // both addresses (its own, and the link's key) read the slate under the same rule and the same fields
+  assert.deepEqual([...reader.matchAll(/Slates\.findOneAsync\(([^\n]*)\)/g)].map((m) => m[1]), ['{ shareId: address, ...LINK_ONLY }, { fields: LINK_ONLY_FIELDS }', '{ _id: link.slateId, ...LINK_ONLY }, { fields: LINK_ONLY_FIELDS }'])
+  assert.match(reader, /if \(!link \|\| !LINK_ROLES\.includes\(link\.slateAccessPermissionId\)\) return null/, 'a key whose link gives no role names nothing')
   assert.match(reader, /SlateAccess\.find\(\{ slateId: slate\._id, type: 'unlisted', userId: null \}/)
-  assert.match(reader, /return canvasShellTitle\(slate, \{ openLink: !links\.some\(isGuarded\) \}\)/)
-  assert.match(startup, /import \{ isGuarded \} from '\.\/link-protection\/guard\.mjs'/)
+  assert.match(reader, /return links\.some\(isGuarded\) \? null : slate/)
+  assert.match(startup, /import \{ LINK_ROLES, isGuarded \} from '\.\/link-protection\/guard\.mjs'/)
   // the first view is read for a public slate only
   assert.match(startup, /const board = shared \? await shellBoardOf\(slateId\)/)
+})
+
+// Opening a board by the link the share dialog copies (/canvas/<the link's key>): the startup's own reader, run.
+test('the link the share dialog copies (/canvas/<key>) has the slate name in its first HTML, as the slate address has', async () => {
+  const startup = read('server/startup.js')
+  const source = /const LINK_ONLY = [\s\S]*?\nasync function linkOnlyShellSlate\(address\) \{[\s\S]*?\n\}/.exec(startup)?.[0]
+  assert.ok(source)
+  const at = (doc, path) => path.split('.').reduce((value, key) => value?.[key], doc)
+  const fits = (doc, query) => Object.entries(query).every(([path, want]) => (want && typeof want === 'object' && '$ne' in want ? at(doc, path) !== want.$ne : (at(doc, path) ?? null) === want))
+  const open = async (address, { options = {}, role = LINK_ROLES[0], guard, accessKey = 'KEY' } = {}) => {
+    const slates = [{ _id: '1', shareId: 'SHARE', options: { id: 's1', name: 'Euler diagram', isPublic: false, isUnlisted: true, isPrivate: false, ...options } }]
+    const access = [{ _id: 'a', slateId: '1', type: 'unlisted', userId: null, accessKey, slateAccessPermissionId: role, ...(guard && { guard }) }, { _id: 'b', slateId: '1', type: 'shared', userId: 'ana', accessKey: 'ANA' }]
+    const of = (rows) => ({ findOneAsync: async (q) => rows.find((row) => fits(row, q)), find: (q) => ({ fetchAsync: async () => rows.filter((row) => fits(row, q)) }) })
+    const slate = await new Function('Slates', 'SlateAccess', 'LINK_ROLES', 'isGuarded', `${source}; return linkOnlyShellSlate`)(of(slates), of(access), LINK_ROLES, isGuarded)(address)
+    return canvasShellTitle(slate, { openLink: true })
+  }
+  assert.equal(await open('SHARE'), 'Euler diagram')
+  for (const role of LINK_ROLES) assert.equal(await open('KEY', { role }), 'Euler diagram', role)
+  for (const address of ['SHARE', 'KEY']) {
+    assert.equal(await open(address, { options: { isPrivate: true } }), null, `${address}: private`)
+    assert.equal(await open(address, { options: { isUnlisted: false } }), null, `${address}: no longer unlisted`)
+    assert.equal(await open(address, { guard: { passwordHash: 'x' } }), null, `${address}: a password`)
+  }
+  assert.equal(await open('KEY', { role: 'none' }), null, 'a link that gives no role')
+  assert.equal(await open('ANA'), null, "one person's own row is no link")
+  assert.equal(await open('OTHER'), null)
 })
 
 // The shell's script, run for its phone box against a stand-in window.

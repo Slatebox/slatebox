@@ -202,6 +202,14 @@ export default function Register({ user = null }) {
     })
   }
 
+  // Saved before the check of the address answered, and another account has it: what the check itself shows
+  // (handleExistingUser), over the form, which is the guest's again.
+  const addressRefused = (err) => {
+    if (!isAnon || err?.error !== 'email-taken') return false
+    handleExistingUser(formVals.email.value.trim())
+    return true
+  }
+
   // The same end as identifyUser, with a passkey made on this device instead of a password.
   async function identifyWithPasskey() {
     try {
@@ -214,6 +222,7 @@ export default function Register({ user = null }) {
       if (identify?.verificationEmailSent === false) setMailAvailable(false)
       return identify
     } catch (err) {
+      if (addressRefused(err)) return false
       // the passkey's claim saves the account before the confirmation email too (server/passkeys/core.mjs)
       const saved = savedWithoutEmail(err)
       if (saved) return saved
@@ -239,6 +248,7 @@ export default function Register({ user = null }) {
       if (identify?.verificationEmailSent === false) setMailAvailable(false)
       return identify
     } catch (err) {
+      if (addressRefused(err)) return false
       // saved, only the confirmation email failed: go on as saved (savedWithoutEmail)
       const saved = savedWithoutEmail(err)
       if (saved) return saved

@@ -28,7 +28,8 @@ export default function Team() {
   const org = useTracker(() => Organizations.findOne())
   const user = useTracker(() => Meteor.user())
   // the account's team field comes with users.me (the same subscription InitSubscriptions holds)
-  const meReady = useTracker(() => Boolean(Meteor.userId()) && Meteor.subscribe(CONSTANTS.publications.users.me).ready())
+  // ([]: asked for once. Without it every drawing of the page subscribed again and dropped the one before.)
+  const meReady = useTracker(() => Boolean(Meteor.userId()) && Meteor.subscribe(CONSTANTS.publications.users.me).ready(), [])
   const orgNameType = educationActive(user?.education) ? 'Classroom' : 'Team'
   const lower = orgNameType.toLowerCase()
 

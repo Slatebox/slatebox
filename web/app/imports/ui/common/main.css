@@ -131,9 +131,9 @@ input[type='range']:active::-moz-range-thumb {
 .sb-board-cog:hover,.sb-board-cog[aria-expanded=true]{background:var(--sb-offset)!important;color:inherit!important}
 .sb-board-title:hover,.sb-board-title[aria-expanded=true]{background:var(--sb-offset)}
 .sb-board-toolbar .Mui-focusVisible{outline:2px solid #f2cf87;outline-offset:2px}
-.sb-board-name strong{display:block;max-width:100%;font:700 clamp(17px,1.6vw,23px)/1.2 "Archivo Narrow",Arial,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-board-name strong{display:block;max-width:100%;font:700 clamp(17px,1.6vw,23px)/1.2 "Archivo Narrow","Archivo Narrow Wait",Arial,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sb-board-presence{font-size:12.5px;line-height:1.2;color:var(--sb-ink2);white-space:nowrap}
-.sb-board-rename{flex:1 1 auto;max-width:420px;min-width:0;color:inherit!important;font:700 20px/1.2 "Archivo Narrow",Arial,sans-serif!important;border:2px solid #f2cf87;border-radius:8px;padding:0 8px}
+.sb-board-rename{flex:1 1 auto;max-width:420px;min-width:0;color:inherit!important;font:700 20px/1.2 "Archivo Narrow","Archivo Narrow Wait",Arial,sans-serif!important;border:2px solid #f2cf87;border-radius:8px;padding:0 8px}
 .sb-board-privacy{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:12px;line-height:1;padding:4px 9px;border:1px solid var(--sb-border,rgba(127,127,127,.5));border-radius:12px;color:var(--sb-ink2,inherit)}
 .sb-board-privacy svg{font-size:14px}
 .sb-board-peers{display:flex;align-items:center;flex:none;padding:3px;border-radius:20px}
@@ -238,6 +238,9 @@ body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(m
 #slateCanvas .slateboxjs-birdseye-zoom-controls{background:var(--sb-surface,#fffef8)!important;border-top-color:var(--sb-border,#c6d1bf)!important;border-radius:0 0 10px 10px!important}
 #slateCanvas .slateboxjs-birdseye-zoom-controls button{background:var(--sb-offset,#edf0e5)!important;border-color:var(--sb-border,#c6d1bf)!important;color:var(--sb-ink,#193c2f)!important}
 #slateCanvas .slateboxjs-birdseye-zoom-controls span{color:var(--sb-ink,#193c2f)!important}
+/* The zoom control keeps clear of a cookie notice not yet answered: here, with the page, so it is drawn in its place at
+   once (with the board chrome's styles, which arrive later, it jumped up after it was drawn). */
+.slatebox-zoom-slider{--slatebox-zoom-offset:var(--sb-cookie-room,0px)}
 .slatebox-zoom-slider.slatebox-zoom-slider{background:var(--sb-surface,#fffef8)!important;color:var(--sb-ink,#193c2f)!important;
   border:1px solid var(--sb-edge,#819786)!important;border-radius:18px!important;box-shadow:0 2px 10px rgb(25 53 41 / 12%);font-family:inherit!important}
 .slatebox-zoom-slider.slatebox-zoom-slider button{color:inherit!important}

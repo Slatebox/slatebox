@@ -18,8 +18,14 @@ export const SLATE_OPTIONS_ID_INDEX = Object.freeze({ key: Object.freeze({ 'opti
 // so each of those reads scanned every access row. The slate alone is enough: a slate has a handful of access rows.
 export const SLATE_ACCESS_SLATE_INDEX = Object.freeze({ key: Object.freeze({ slateId: 1 }), name: 'slate_access_slate' })
 
+// A shared link's address names its key (/canvas/<accessKey>): every open of one (common/slate-open-role.mjs) and every
+// such page the server paints (startup.js linkOnlyShellSlate) finds the access row by it. With no index each read every
+// access row. Sparse: rows with no key stay out. Not unique: made once over the data as it is.
+export const SLATE_ACCESS_KEY_INDEX = Object.freeze({ key: Object.freeze({ accessKey: 1 }), name: 'slate_access_key' })
+
 export default [
   ['slates', SLATE_URL_NAME_INDEX.key, { name: SLATE_URL_NAME_INDEX.name, sparse: true }],
   ['slates', SLATE_OPTIONS_ID_INDEX.key, { name: SLATE_OPTIONS_ID_INDEX.name }],
   ['slateAccess', SLATE_ACCESS_SLATE_INDEX.key, { name: SLATE_ACCESS_SLATE_INDEX.name }],
+  ['slateAccess', SLATE_ACCESS_KEY_INDEX.key, { name: SLATE_ACCESS_KEY_INDEX.name, sparse: true }],
 ]

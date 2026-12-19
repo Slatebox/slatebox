@@ -15,10 +15,17 @@ import './microsoft-signin'
 import { handOverGuest, sessionToHandOver } from './guest-handover'
 import { isMember } from '../common/account-kind.mjs'
 import { PROVIDERS, SOCIAL_SERVICES, chooseLoginStyle, inAppBrowser, isSocialService, rememberSocialStart, socialErrorText, socialStartPending, takeSocialStart } from '../common/social-signin.mjs'
+import { readSignInHint } from '../common/sign-in-hint.mjs'
 import { rememberSignedIn } from '../../ui/common/accountCopy.mjs'
 
 const storage = () => { try { return window.sessionStorage } catch { return null } }
 const LOGIN = { google: 'loginWithGoogle', github: 'loginWithGithub', microsoft: 'loginWithMicrosoft' }
+
+/** Whether this server's providers have arrived. Reactive. */
+export const providersKnown = () => Accounts.loginServicesConfigured()
+
+/** The providers the sign-in page was served with, until then: their names only, nothing to start a sign-in with. */
+export const expectedProviders = () => readSignInHint(globalThis.document).social.map((service) => PROVIDERS[service])
 
 /** The providers set up on this server (ServiceConfiguration, published without secrets), in order. Reactive. */
 export function configuredProviders() {

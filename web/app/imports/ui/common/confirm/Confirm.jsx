@@ -472,7 +472,8 @@ class Confirm extends Component {
                   <Typography variant="body2">{footerMessage}</Typography>
                 </DialogContent>
               )}
-              <DialogActions>
+              {/* a phone too narrow for every button in one row gives them a second row, never a button of two lines */}
+              <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
                 {actionItems?.map((a) => (
                   <Button
                     key={a.key}

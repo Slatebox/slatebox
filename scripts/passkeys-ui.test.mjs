@@ -25,7 +25,8 @@ test('the sign-in page: the email field offers passkeys in autofill, and a "Sign
   assert.match(login, /const passkeySignedIn = \(\) => signedIn\(guestSession\)/)
   assert.match(login, /const signedIn = async \(token\) => \{\s*rememberSignedIn\(globalThis\.localStorage\)\s*history\(destination\)/)
   const signIn = ui('passkeys/PasskeySignIn.jsx')
-  assert.match(signIn, /if \(!await passkeysAvailable\(\) \|\| !mounted\.current\) return/)
+  // the server's answer decides, whatever the page was served with (sign-in-hint.mjs): not offered, no button and no autofill
+  assert.match(signIn, /const offered = await passkeysAvailable\(\)\s*if \(!mounted\.current\) return\s*setAvailable\(offered\)\s*if \(!offered\) return\n/)
   assert.match(signIn, /if \(!await autofillAvailable\(\) \|\| !mounted\.current\) return/)
   assert.match(signIn, /signInWithPasskey\(\{ autofill: true \}\)/)
   assert.match(signIn, /if \(autofill\) cancelPasskeyPrompt\(\)/, 'leaving the page stops the waiting autofill request')

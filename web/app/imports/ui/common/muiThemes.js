@@ -40,9 +40,12 @@ const sbTheme = createTheme({
     },
   },
   components: {
+    // 'Archivo Narrow Wait' stands in while Archivo Narrow loads: Arial Bold at 82%, its letters as wide (0.8200 measured on
+    // the alphabet), so the same words take the same lines and nothing moves when the real face arrives.
     MuiCssBaseline: {
       styleOverrides: `
         @font-face { font-family: 'Archivo Narrow'; font-weight: 700; font-style: normal; src: url('/brand/ArchivoNarrow-Bold.ttf') format('truetype'); font-display: swap; }
+        @font-face { font-family: 'Archivo Narrow Wait'; font-weight: 700; font-style: normal; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold'); size-adjust: 82%; }
       `,
     },
     MuiButton: { styleOverrides: { root: { borderRadius: 24, [PHONE_TAP]: { minHeight: PHONE_TAP_MIN } }, contained: { boxShadow: 'none' } } },

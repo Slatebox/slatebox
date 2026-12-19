@@ -7,7 +7,9 @@
 // logoutAllClients does not wait either, so someone who signs in again at once can lose that session.
 //
 // Both are replaced at server start (session-wipe-meteor.js, the first import that touches accounts) with the same
-// write, waited for. A write that fails is an error: nobody is told "signed out everywhere" when they are not.
+// write, waited for. A write that fails is an error: nobody is told "signed out everywhere" when they are not. A password
+// reset has stored the new password and used its link by then, so the error has a code of its own (SESSIONS_OPEN) and the
+// reset page says what is done and what is not (imports/api/common/reset-words.mjs).
 // UPSTREAM is what these replace; scripts/session-wipe.test.mjs fails when a Meteor update changes any of it, so this
 // file is read again, and removed once Meteor waits. Pure.
 
@@ -21,10 +23,17 @@ export const UPSTREAM = Object.freeze({
   }),
 })
 
-/** accounts: Meteor's Accounts (its users, its account data). handlers: Meteor.server.method_handlers. */
-export function waitForSessionWipes(accounts, handlers) {
+/**
+ * accounts: Meteor's Accounts (its users, its account data). handlers: Meteor.server.method_handlers.
+ * refusal(error): what the browser is told when the sessions could not be ended, thrown in place of the database's error.
+ */
+export function waitForSessionWipes(accounts, handlers, { refusal = (error) => error } = {}) {
   accounts._clearAllLoginTokens = async function clearAllLoginTokens(userId) {
-    await this.users.updateAsync(userId, { $set: { 'services.resume.loginTokens': [] } })
+    try {
+      await this.users.updateAsync(userId, { $set: { 'services.resume.loginTokens': [] } })
+    } catch (error) {
+      throw refusal(error)
+    }
   }
 
   handlers.logoutAllClients = async function logoutAllClients() {

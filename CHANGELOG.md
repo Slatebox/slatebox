@@ -24,6 +24,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Setting a new password keeps you signed in.** Now and then the page signed you out again the moment the new password
   was saved. Your other devices are still signed out.
+- **If a reset cannot sign out your other devices, the page says so.** Your new password is saved, the devices may still
+  be signed in, and a link asks for another reset to finish. It used to say "Internal server error".
+- **An email that already has an account is said in plain words.** Saving your work before the form had checked the
+  address could end in "Internal server error"; now it offers to sign in or reset the password.
+- **The sign-in page and shared boards open steadier.** The sign-in page no longer moves as it loads, and a board opened
+  by its shared link shows its name at once, on a slow phone too.
+- **The team page keeps what you opened on it.** On a busy server it could be drawn twice, and a menu or the Remove
+  dialog opened right away was lost.
 - **Removing someone from a team always ends by saying what happened.** If the connection drops or the answer does not
   come, the dialog checks whether the person is still in the team and tells you. The page never sends
   the removal again by itself.
