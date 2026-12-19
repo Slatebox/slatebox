@@ -9,7 +9,8 @@
 //   8. on a phone: the mark, the buttons and the diagram's name fit; in dark mode its words still read
 //   9. the diagram is there before the app is, and the app starts only when something asks for it; without the page's own
 //      files the app draws the link
-//  10. the first page's drawing is the engine's: every note, word and line in the same place, wide and on a phone
+//  10. the first page's drawing is the engine's: every note, word and line in the same place, and every shape and its shadow
+//      the same on the screen, wide and on a phone
 //  11. the app's code comes ahead of Edit, unrun, with nothing of the diagram; not for someone saving data
 //  12. the app's script is gone at Edit (a deploy while the page was open): loaded again, and the press carried out; with
 //      no connection they are told, and can press again
@@ -311,8 +312,13 @@ test('7. a member\'s goes to the team they are in, and one from another team is 
   const page = await context.newPage()
   const call = (name, ...args) => page.evaluate(([method, given]) => window.Meteor.callAsync(method, ...given), [name, args])
   const team = (orgId) => page.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 30000 })
+  // the page loads itself again in a team it has just moved to, which can cut a page opened meanwhile: off the app first
+  const away = () => page.goto('about:blank').catch((error) => {
+    if (!/ERR_ABORTED|interrupted by another navigation/.test(error.message)) throw error
+    return page.goto('about:blank')
+  })
   const keep = async () => {
-    await page.goto('about:blank')
+    await away()
     await page.goto(LINK)
     await drawn(page)
     const shareId = await pressEdit(page)
@@ -332,8 +338,8 @@ test('7. a member\'s goes to the team they are in, and one from another team is 
     // the one they made before the team is theirs still, and the same link opens it
     expect((await keep()).shareId).toBe(alone.shareId)
     const other = linkTo('flowchart LR\n  okapi[Okapi]:::api --> b[Two]:::api', 'Teams')
+    await away()
     await page.goto(other)
-    await page.reload()
     await drawn(page)
     const inFirst = await pressEdit(page)
     expect((await openSlate(page, inFirst)).orgId).toBe(first)
@@ -342,8 +348,8 @@ test('7. a member\'s goes to the team they are in, and one from another team is 
       const second = await call('organizations.create', { name: 'Draw team two' }).catch(() => null)
       if (second && second !== first) {
         await team(second)
+        await away()
         await page.goto(other)
-        await page.reload()
         await drawn(page)
         const inSecond = await pressEdit(page)
         expect(inSecond).not.toBe(inFirst)
@@ -567,6 +573,43 @@ function unlike(a, b, at = '') {
   return a === b ? [] : [`${at}: ${a} and ${b}`]
 }
 
+// The shapes and their shadows alone, each page's drawing on the same blank page: in two pages, Chromium smooths the same
+// drawing's edges two ways. `picture` reads places and colors, and a shadow is neither: the first page's had another size
+// than the engine's (2026-12-19, up to 9,000 px of a picture), and nothing here saw it.
+const shapesOf = async (page, blank) => {
+  const drawing = await page.evaluate(() => {
+    const svg = document.querySelector('[data-testid="draw-link-drawing"] svg[viewBox]')
+    const { x, y, width, height } = svg.getBoundingClientRect()
+    return { svg: svg.outerHTML, x, y, width, height }
+  })
+  await blank.evaluate(({ svg, x, y, width, height }) => {
+    document.body.innerHTML = `<style>body{margin:0;background:#fff}svg[viewBox]{visibility:hidden}[data-node-id] :not(text,tspan){visibility:visible}</style><div style="position:absolute;left:${x}px;top:${y}px;width:${width}px;height:${height}px">${svg}</div>`
+    return Promise.all([...document.querySelectorAll('image')].map(async (one) => { const icon = new Image(); icon.src = one.href.baseVal; await icon.decode() }))
+  }, drawing)
+  await blank.waitForTimeout(150)
+  return (await blank.screenshot({ animations: 'disabled' })).toString('base64')
+}
+/** Two screenshots → how many pixels differ by more than a twentieth of the contrast, and how many are not the background. */
+const differing = (page, shots) => page.evaluate(async (pictures) => {
+  const [a, b] = await Promise.all(pictures.map(async (data) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${data}`
+    await image.decode()
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+    const context = canvas.getContext('2d')
+    context.drawImage(image, 0, 0)
+    return context.getImageData(0, 0, image.width, image.height)
+  }))
+  if (a.width !== b.width || a.height !== b.height) return { differ: Infinity, drawn: 0 }
+  let [differ, drawn] = [0, 0]
+  for (let i = 0; i < a.data.length; i += 4) {
+    const by = Math.max(...[0, 1, 2].map((k) => Math.abs(a.data[i + k] - b.data[i + k])))
+    if (by > 12) differ += 1
+    if (a.data[i] + a.data[i + 1] + a.data[i + 2] < 753) drawn += 1
+  }
+  return { differ, drawn }
+}, shots)
+
 test('14. printed, the whole drawing is on the paper, and the window is as it was after', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 400 } })
   const page = await context.newPage()
@@ -617,20 +660,27 @@ for (const [name, options] of [['wide', { viewport: { width: 1280, height: 800 }
       return { context, page: await context.newPage() }
     }
     const [first, engine] = [await open(false), await open(true)]
+    const blank = await first.context.newPage()
+    await blank.goto(`${ORIGIN}/robots.txt`) // (the icons are this server's)
     try {
       for (const [kind, mermaid] of Object.entries(DIAGRAMS)) {
         const seen = []
+        const shapes = []
         for (const { page } of [first, engine]) {
           await page.goto('about:blank')
           await page.goto(`${ORIGIN}/draw${fragmentOf(mermaid, kind)}`)
           await drawn(page)
           await page.waitForTimeout(700)
           seen.push(await picture(page))
+          shapes.push(await shapesOf(page, blank))
         }
         expect(await appStarted(first.page)).toBe(false)
         expect(await appStarted(engine.page)).toBe(true)
         expect(seen[0].notes.length).toBeGreaterThan(0)
         expect(unlike(...seen), `${kind}: the first page's, then the engine's`).toEqual([])
+        const { differ, drawn: inked } = await differing(blank, shapes)
+        expect(inked, `${kind}: the shapes are in the picture`).toBeGreaterThan(500)
+        expect(differ, `${kind}: pixels of shapes and shadows that differ (of ${inked} drawn)`).toBe(0)
       }
     } finally { await first.context.close(); await engine.context.close() }
   })
