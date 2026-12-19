@@ -25,6 +25,7 @@ import Pagination from '@mui/material/Pagination'
 import TextField from '@mui/material/TextField'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import promisify from '../../api/client/promisify'
+import { forgetOwnName } from '../../api/client/offlineDevice'
 import CONSTANTS from '../../api/common/constants'
 import getUserName from '../../api/common/getUserName'
 import { useTranslator, getTranslation } from '../common/i18n'
@@ -260,7 +261,7 @@ export default function DisplaySlates({
     setSelectAllToggled(isSelect)
     if (isSelect) {
       setSlateChecks(
-        slates.map((ss) => ({ slateId: ss.options.id, name: ss.options.name }))
+        slates.map((ss) => ({ slateId: ss.options.id, shareId: ss.shareId, name: ss.options.name }))
       )
     } else {
       setSlateChecks([])
@@ -289,6 +290,7 @@ export default function DisplaySlates({
           const removed = await Meteor.callAsync(CONSTANTS.methods.slates.remove, {
             slateIds: getSlateChecks.map((s) => s.slateId),
           })
+          getSlateChecks.forEach((s) => { if (s.shareId) forgetOwnName(s.shareId) })
           setLoading(false)
           // a mixed batch deletes the person's own slates and says how many others it left
           const kept = getSlateChecks.length - (removed?.deleted ?? getSlateChecks.length)
@@ -328,7 +330,7 @@ export default function DisplaySlates({
   const addSlateToChecked = async (slate, isChecked) => {
     let lastChecked = cloneDeep(getSlateChecks) || []
     if (isChecked) {
-      lastChecked.push({ slateId: slate.options.id, name: slate.options.name })
+      lastChecked.push({ slateId: slate.options.id, shareId: slate.shareId, name: slate.options.name })
     } else {
       lastChecked = lastChecked.filter((s) => s.slateId !== slate.options.id)
     }

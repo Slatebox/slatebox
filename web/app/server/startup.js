@@ -25,6 +25,7 @@ import { signupMode } from './self-host-setup/guard.mjs'
 import { setupAppliesHere } from './self-host-setup/state.js'
 import { ssoSettings } from './sso/policy.mjs'
 import { canvasShellHead, canvasShellHtml, canvasShellId, canvasShellTitle, plainShellTitle, shellHeaderOf } from './first-load/canvas-shell.mjs'
+import { ownNameHtml } from './first-load/own-name-shell.mjs'
 import { archBarShellHtml } from './first-load/arch-bar-shell.mjs'
 import { SHELL_BOARD_FIELDS, canvasShellBoard } from './first-load/canvas-shell-board.mjs'
 import { createLinkOnlySlate } from './first-load/link-only-slate.mjs'
@@ -511,6 +512,10 @@ onPageLoad(async (sink) => {
         { fields: { 'options.name': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1 } }).catch(() => null)
       const header = headerSlate ? { share: slateId, ...shellHeaderOf(headerSlate) } : null
       sink.appendToBody(canvasShellHtml(shellTitle, { board, settings: Meteor.settings, header }) + (archView ? archBarShellHtml({ shareId: slateId, repo: archView.repo }) : ''))
+    } else if (onCanvas) {
+      // Nothing may be named here, whatever the reason: the same words for every such address. The browser of the person
+      // a private slate belongs to finds its name on its own device (first-load/own-name-shell.mjs).
+      sink.appendToBody(ownNameHtml(Meteor.settings))
     }
   } else {
     appendDefaults(sink)

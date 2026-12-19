@@ -31,7 +31,7 @@ import { canvasProjectKey } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import { recalledLearning } from '../../api/client/learn'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
-import { keepWhileOffline, openKept, rememberLoaded, rememberSaved, sendKept } from '../../api/client/offlineCanvas'
+import { keepWhileOffline, openKept, rememberLoaded, rememberSaved, sendKept, settleName } from '../../api/client/offlineCanvas'
 import { setWaitingCheck } from '../../api/client/connectionWatch'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
 import CONSTANTS from '../../api/common/constants'
@@ -1375,6 +1375,7 @@ export default function Canvas() {
   // was open: leave the page, so nothing of the slate stays on screen, and say why.
   // Signed out (or a guest), signing in comes back here (noAccessFor: an agent's link opened in another browser).
   async function leaveWithoutAccess() {
+    settleName(id, null)
     // by its id (the account's row can arrive a moment after the login): a guest's row says isAnonymous
     const told = noAccessFor({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), shareId: id })
     history(told.place)
@@ -1401,6 +1402,7 @@ export default function Canvas() {
       })), opening)
       if (!active) return
       setOpenStalled(false)
+      settleName(id, getSlate)
       // Edits made here while offline and not saved yet are saved first, as this person's changes on the
       // slate as it is stored now (others' work made meanwhile stays), then the slate is read again.
       if (getSlate?.slateBase && !asEmbed) {
@@ -1522,6 +1524,7 @@ export default function Canvas() {
         console.error('could not open the slate', error) // eslint-disable-line no-console
         const refused = error?.error !== 500 && error?.reason
         if (active) setOpenStalled(refused || 'Could not open this slate. Try again.')
+        if (refused) settleName(id, null) // (the name this device painted goes with the refusal)
       })
     })
     startWait('account', () => account, { gone: () => !active, onStalled: () => setOpenStalled(true) }).then(() => { if (active) setOpenStalled(false) })
@@ -2238,6 +2241,7 @@ export default function Canvas() {
   // canvas's area: their height is --sb-board-footer, so the presence pill rises above them (cornerPlace).
   const canvasArea = React.useRef(null)
   const canvasBody = React.useRef(null)
+  const placeCorner = React.useRef(null)
   React.useLayoutEffect(() => {
     const area = canvasArea.current
     if (!area) return undefined
@@ -2249,6 +2253,7 @@ export default function Canvas() {
       root.setProperty('--sb-canvas-bottom', Math.max(0, Math.round(innerHeight - box.bottom)) + 'px')
       root.setProperty('--sb-board-footer', `${Math.max(0, Math.round(body ? box.bottom - body.bottom : 0))}px`)
     }
+    placeCorner.current = place
     place()
     const watch = new ResizeObserver(place)
     watch.observe(area)
@@ -2337,6 +2342,9 @@ export default function Canvas() {
     return () => cancelAnimationFrame(frame)
   }, [conversationVisible, nativeBoard])
 
+  // The bar takes its room from the canvas as it comes and goes: the corner is placed again in that same commit. The
+  // ResizeObserver can answer a frame later, and the presence pill, shown with the bar, then jumped up by its height.
+  React.useLayoutEffect(() => { placeCorner.current?.() }, [narrow, overlayKind, canShowConversation, showHuddle, addInBar, showTools, Boolean(phoneModeControl)]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Grid container className={'sb-canvas-page' + (workshopSlate ? ' sb-workshop-page' : '')} style={{ ...gstyle, width: '100%' }}>
       <Grid size={12} sx={{ display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', '@media (min-width:1000px)': { flexDirection: 'row' } }}>

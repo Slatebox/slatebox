@@ -37,6 +37,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   in it, or press a button, while the rest loads. Nothing you typed is lost. If the rest does not load, the form says so and
   offers to try again. Closing the sign-up form leads to My slates, as
   before.
+- **Your own recent slates show their name at once.** Opening one again in the same browser shows its name in about a
+  second on a slow phone, where it took about ten, while the board loads. The name comes from the copies this browser
+  already keeps for working offline: only for the person signed in, at most 12 slates and 30 days, and signing out
+  removes it.
 - **Signing in says less, and only when it should.** "This device cannot make a passkey" shows when you press the passkey
   button, not as the page opens. Pressing Sign in twice signs you in once. On a server that signs in only by single sign-on,
   the page you asked for opens after you sign in.

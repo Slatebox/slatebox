@@ -10,7 +10,8 @@ import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import { changedSince, keepsOffline } from '../common/offline-slates.mjs'
-import { deviceSlates, deviceUserId } from './offlineDevice'
+import { settlePaintedName } from '../common/own-slate-names.mjs'
+import { deviceSlates, deviceUserId, forgetOwnName } from './offlineDevice'
 import { exportForSave } from './saveSlateLite'
 
 const KEEP_EVERY_MS = 2000
@@ -27,12 +28,21 @@ const quietly = promise => Promise.resolve(promise).catch((error) => {
   return null
 })
 
+/**
+ * The server's answer to opening this slate, before anything is done with it: a name painted from this device
+ * (own-slate-names.mjs) is put right, or, refused or gone, taken away and forgotten.
+ */
+export function settleName(key, answer) {
+  if (answer?.accessLevel && answer.slateBase) settlePaintedName(key, answer.slateBase.options)
+  else forgetOwnName(key)
+}
+
 /** After a slate loads from the server. */
 export function rememberLoaded({ key, slateBase, accessLevel, requiresTracking, asEmbed }) {
   const userId = deviceUserId()
   const access = accessFrom(accessLevel)
   if (!keepsOffline({ userId, slateBase, requiresTracking, asEmbed, access })) return Promise.resolve(false)
-  return quietly(deviceSlates.remember({ key, userId, slate: slateBase, access }))
+  return quietly(deviceSlates.remember({ key, userId, slate: slateBase, access, named: Meteor.user()?.isAnonymous === false }))
 }
 
 // A page saves often while someone edits: the kept copy follows at most every few seconds, with the

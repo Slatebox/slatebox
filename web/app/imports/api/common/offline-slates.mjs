@@ -8,7 +8,8 @@
 //   pending: { key, userId, slate, saveBase, at }      the slate as this page holds it, not yet saved;
 //            saveBase is what the server held when the page last knew (slate-save-patch.mjs), so the
 //            save sends only this person's changes and never writes back others' older work.
-// Only the person who kept an entry gets it back, and signing out forgets them all.
+// Only the person who kept an entry gets it back, and signing out forgets them all. `names` (own-slate-names.mjs) holds the
+// names of these same slates where the next page can read them at once; it never has one that is not kept here.
 import { saveBaseOf, savePatch } from './slate-save-patch.mjs'
 
 export const RECENT_LIMIT = 12
@@ -54,7 +55,7 @@ export function memoryBackend() {
 
 const plain = value => JSON.parse(JSON.stringify(value ?? null))
 
-export function offlineSlates({ backend, now = () => Date.now() }) {
+export function offlineSlates({ backend, names = null, now = () => Date.now() }) {
   const mine = (entry, userId) => (entry && userId && entry.userId === userId ? entry : null)
   // What waits counts only when it was kept after the last save the server took (a copy kept just as
   // the connection came back must not send older values again later).
@@ -72,17 +73,18 @@ export function offlineSlates({ backend, now = () => Date.now() }) {
   async function trim() {
     const pending = new Set((await backend.all('pending')).map(entry => entry.key))
     const slates = (await backend.all('slates')).sort((a, b) => b.at - a.at)
-    await Promise.all(slates.slice(RECENT_LIMIT).filter(entry => !pending.has(entry.key)).map(entry => backend.delete('slates', entry.key)))
+    await Promise.all(slates.slice(RECENT_LIMIT).filter(entry => !pending.has(entry.key)).map((entry) => { names?.drop(entry.key); return backend.delete('slates', entry.key) }))
   }
 
   return {
-    /** Keep a slate as the server holds it (after it loads, and after each save the page makes). */
-    async remember({ key, userId, slate, access }) {
+    /** Keep a slate as the server holds it (after it loads). `named`: its name too, for the next page's first paint. */
+    async remember({ key, userId, slate, access, named = false }) {
       if (!key || !userId || !slate || !ACCESS.includes(access)) return false
       const kept = plain(slate)
       const before = mine(await backend.get('slates', key), userId)
       await backend.put('slates', { key, userId, access, name: kept.options?.name || 'Untitled slate', slate: kept, at: now(),
         ...(before?.savedAt && { savedAt: before.savedAt }) })
+      if (named) names?.put({ key, userId, options: kept.options })
       await trim()
       return true
     },
@@ -129,6 +131,7 @@ export function offlineSlates({ backend, now = () => Date.now() }) {
       if (!kept || !slate) return false
       const next = plain(slate)
       await backend.put('slates', { ...kept, name: next.options?.name || kept.name, slate: { ...kept.slate, ...next, options: { ...kept.slate.options, ...next.options } }, at: Math.max(kept.at, at), savedAt: Math.max(kept.savedAt ?? 0, at) })
+      names?.update({ key, userId, options: { ...kept.slate.options, ...next.options } })
       return true
     },
     /**
@@ -155,6 +158,7 @@ export function offlineSlates({ backend, now = () => Date.now() }) {
       return { sent: true }
     },
     async forgetAll() {
+      names?.clear()
       await backend.clear('pending')
       await backend.clear('slates')
     },
