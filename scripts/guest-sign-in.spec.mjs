@@ -198,6 +198,39 @@ test('a guest who opens /signup becomes that account, now a member', async ({ pa
   expect(await remove(page)).toBe(true)
 })
 
+// The save's answer, kept from the page: `late` ms, or for ever (null). The account itself arrives as usual, as it does
+// while a slow mail server holds the answer.
+async function holdSave(page, late) {
+  const read = (frame) => { try { return JSON.parse(String(frame).replace(/^a/, '')).map(each => JSON.parse(each)) } catch { return [] } }
+  await page.routeWebSocket(/\/websocket$/, (socket) => {
+    const server = socket.connectToServer()
+    const saves = new Set()
+    socket.onMessage((frame) => {
+      for (const message of read(frame)) if (message.msg === 'method' && message.method === 'users.identify') saves.add(message.id)
+      server.send(frame)
+    })
+    server.onMessage((frame) => {
+      if (!read(frame).some(message => message.msg === 'result' && saves.has(message.id))) return socket.send(frame)
+      if (late !== null) setTimeout(() => socket.send(frame), late)
+      return undefined
+    })
+  })
+}
+
+for (const [name, late] of [['three seconds late', 3000], ['never comes', null]]) {
+  test(`the save's answer is ${name}: the form stays as it is, then closes, and the work is said to be saved`, async ({ page }) => {
+    await holdSave(page, late)
+    const guestId = await newGuest(page)
+    await page.getByRole('button', { name: 'Got it' }).click({ timeout: 3000 }).catch(() => {})
+    await page.getByRole('button', { name: /^Account, / }).first().click()
+    await page.getByRole('menuitem', { name: 'Save your work: create an account' }).click()
+    await saveYourWork(page, 'guest-slow')
+    expect(await who(page)).toMatchObject({ id: guestId, anonymous: false })
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    expect(await remove(page)).toBe(true)
+  })
+}
+
 test('a member who signs out lands on the sign-in page with no guest made', async ({ page }) => {
   const sent = watchMethods(page)
   await page.goto(ORIGIN + '/login?probe=1')

@@ -238,7 +238,8 @@ test("an account saved without its confirmation email still goes back to where i
   const register = await read("imports/ui/common/Register.jsx");
   const identify = register.slice(register.indexOf("async function identifyUser()"), register.indexOf("async function sendVerificationEmail()"));
   assert.match(identify, /const saved = savedWithoutEmail\(err\)\n\s*if \(saved\) return saved\n\s*showError\(err\)/);
-  assert.match(register, /text: identified\?\.deliveryFailed \? identified\.text : after\.text/);
+  assert.match(register, /text: outcome\?\.deliveryFailed \? outcome\.text : text,/);
+  assert.match(register, /say\(identified, after\)/);
   // the save's way back is unchanged: once saved, back to the page that sent the person (the consent page)
   assert.match(register, /const back = getRegistrationDetails\.returnAfterSave \? getRegistrationDetails\.loginReturn : null\n\s*if \(back && back !== `\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\) history\(back\)/);
 });

@@ -28,6 +28,31 @@ export function shownRegistrationMode(user, { claiming = false } = {}) {
   return claiming && user ? REGISTRATION_MODES.anonymous : getRegistrationMode(user)
 }
 
+/**
+ * The save's answer, or STILL_WAITING once the account has been a member on this page for `limit` without one: the server
+ * saves the account first and answers when the confirmation email is sent, which a slow mail server holds for minutes, and
+ * an answer lost with the connection may never come. The work is saved either way, so nobody waits on the form for it.
+ * A save that has not gone through (still a guest) is waited for.
+ *   answer: the save's promise; isMember: () => whether this page's account is a member now
+ */
+export const STILL_WAITING = Object.freeze({ verificationEmailSent: false, stillWaiting: true })
+export async function answerOrSaved(answer, { isMember, limit = 8000, every = 250 }) {
+  let timer = null
+  const waited = new Promise((resolve) => {
+    let since = null
+    timer = setInterval(() => {
+      if (!isMember()) since = null
+      else if (since === null) since = Date.now()
+      else if (Date.now() - since >= limit) resolve(STILL_WAITING)
+    }, every)
+  })
+  try {
+    return await Promise.race([answer, waited])
+  } finally {
+    clearInterval(timer)
+  }
+}
+
 export function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }

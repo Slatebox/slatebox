@@ -35,6 +35,7 @@ import {
   REGISTRATION_MODES,
   afterGuestSave,
   afterSavePlace,
+  answerOrSaved,
   buildRegistrationForm,
   emailCheckDue,
   isClaimFormComplete,
@@ -308,7 +309,8 @@ export default function Register({ user = null }) {
     setClaimedEmail(formVals.email.value.trim())
     setClaiming(true)
     try {
-      const identified = passkey ? await identifyWithPasskey() : await identifyUser()
+      const answer = passkey ? identifyWithPasskey() : identifyUser()
+      const identified = await answerOrSaved(answer, { isMember: () => Meteor.user()?.isAnonymous === false })
       if (!identified) setClaimedEmail('')
       if (!identified) setClaiming(false)
       if (identified) {
@@ -325,13 +327,18 @@ export default function Register({ user = null }) {
         if (back && back !== `${window.location.pathname}${window.location.search}`) history(back)
         // on a course being played the toast keeps clear of the course's title (afterSavePlace)
         const place = afterSavePlace(back || window.location.pathname)
-        setGlobalMessage({
+        const say = (outcome, { text, resend }) => setGlobalMessage({
           visible: true,
-          text: identified?.deliveryFailed ? identified.text : after.text,
-          severity: identified?.deliveryFailed ? 'warning' : 'info',
+          text: outcome?.deliveryFailed ? outcome.text : text,
+          severity: outcome?.deliveryFailed ? 'warning' : 'info',
           autoHide: 60000,
           ...(place && { place }),
-          ...(after.resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => resendVerification(email) } }),
+          ...(resend && { action: { label: AFTER_SAVE_WORDS.resend, run: () => resendVerification(email) } }),
+        })
+        say(identified, after)
+        // Saved, with the email still being sent (answerOrSaved): where the link went is said when the answer comes.
+        if (identified.stillWaiting) answer.then((late) => {
+          if (late === true || late?.deliveryFailed) say(late, afterGuestSave({ sent: late === true, email, saved: getRegistrationDetails.savedNote, passkey }))
         })
       }
     } catch (err) {
@@ -425,7 +432,8 @@ export default function Register({ user = null }) {
     ? 'Ask your administrator to configure email delivery to verify this address.'
     : `Send a verification link to ${emailAddress || 'your email address'} to finish securing your Slatebox.`
   const layout = registrationLayout({ guest: isAnon || !accountTypeReady, phone })
-  const verifyDisabled = isSubmitting || (!isAnon && mailAvailable !== true)
+  // (claiming: saved and closing, the guest's form takes no second press)
+  const verifyDisabled = isSubmitting || claiming || (!isAnon && mailAvailable !== true)
 
   // A phone, right after saving: a compact sheet at the foot of the screen, not a modal. The slate stays in
   // view and usable above it, the X (or Escape) closes it, and the same verification sends from it.
