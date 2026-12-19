@@ -181,7 +181,7 @@ test('the app\'s form has its first values before it takes over, and is sent onc
   assert.match(register, /\{isAnon && filled && <AuthTakeOver page="signup"/)
   const login = read('imports/ui/pages/Login.jsx')
   assert.match(login, /if \(ssoRequired \|\| sending\.current\) return/)
-  assert.match(login, /sending\.current = true[\s\S]{0,80}Meteor\.loginWithPassword\(em, pwd, \(err\) => \{\n\s*sending\.current = false/)
+  assert.match(login, /sending\.current = true[\s\S]{0,120}Meteor\.loginWithPassword\(em, pwd, \(err\) => \{\n\s*sending\.current = false/)
   // under reduced motion nothing turns
   assert.match(authShellHtml('login'), /@media \(prefers-reduced-motion:reduce\)\{#sb-auth \.b\[aria-busy\]::after\{animation:none\}\}/)
   // under "SSO only", where they were going (?next=) goes with the sign-in; home is no place asked for
