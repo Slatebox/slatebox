@@ -1,4 +1,4 @@
-%% slatebox:b6a3b44c5c rev:40 hash:8ac2dad3ab60c5de
+%% slatebox:b6a3b44c5c rev:44 hash:182454cca24fd6e4
 %% Modules: Core server and methods
 %% As of Slatebox/slatebox @ 4b8df87
 %% Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
@@ -7,18 +7,18 @@
 %% Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2tthyuyv5v5w("SEO<br>Search indexing redirects and galleries")
-    ga_3zxk6vts7r4q["Shape library<br>Shape library search and integrations"]
-    ga_65yqnd6r36cv["Core server logic<br>Admin billing API and upload logic"]
+    ga_2tthyuyv5v5w("SEO<br>Crawling, redirects, indexing, noindex…")
+    ga_3zxk6vts7r4q["Shape library service<br>Shape search, generations, Noun Project…"]
+    ga_65yqnd6r36cv["Core server routines<br>Boot routines, billing, tokens, server…"]
     ga_djsavcbrnuw3["+36 more folders"]
-    ga_ejcrmyjhmb4x["Dynamic import<br>Lazy loading caching and request handling"]
-    ga_ftfk23lupnrw("First load shells<br>Initial canvas and course shells")
-    ga_hd7f5svoyckn["Growth tracking<br>Funnel adoption and signup tracking"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared utilities for server code"]
-    ga_ohcxs42cvpdi("Database indexes<br>Database indexes and their setup")
-    ga_xezkghfutgyk["Team memberships<br>Team memberships and slate collaboration"]
-    ga_yciwpmsgod5l[/"Business logic methods<br>Core business and collaboration methods"/]
-    ga_yzzmkkfehe3i["Server actions<br>Primary server actions and API routes"]
+    ga_ejcrmyjhmb4x["Dynamic import<br>Versioned dynamic loading, requests…"]
+    ga_ftfk23lupnrw("First load<br>Initial shell and after-paint bundling")
+    ga_hd7f5svoyckn["Growth tracking<br>Growth events, signups, funnels, adoption…"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared server utilities and AWS helpers"]
+    ga_ohcxs42cvpdi("Database indexes<br>Index definitions for server collections")
+    ga_xezkghfutgyk["Team memberships<br>Team memberships and slate collaboration…"]
+    ga_yciwpmsgod5l[/"Core business methods<br>Meteor methods for core slate workflows"/]
+    ga_yzzmkkfehe3i["Server actions<br>Primary API routes and idempotent actions"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
