@@ -53,8 +53,8 @@ const places = (page, root) => page.evaluate((within) => {
 for (const [path, root] of [['/login', '[data-auth-root]'], ['/signup', '[role=dialog]']]) {
   for (const [width, height] of [[1280, 800], [390, 844]]) {
     for (const mode of ['light', 'dark']) {
-      test(`${path} ${width}px ${mode}: the form is there before the app, and the app's stands in its place`, async ({ browser }) => {
-        const context = await browser.newContext({ viewport: { width, height }, isMobile: width < 600, hasTouch: width < 600 })
+      test(`${path} ${width}px ${mode}: the form is there before the app, and the app's stands in its place`, async ({ browser, browserName }) => {
+        const context = await browser.newContext({ viewport: { width, height }, ...(browserName !== 'firefox' && { isMobile: width < 600 }), hasTouch: width < 600 })
         await context.addInitScript((value) => { try { localStorage.setItem('mui-mode', value) } catch { /* not this page */ } }, mode)
         const page = await context.newPage()
         const { release } = await heldBack(page, path)
@@ -179,7 +179,8 @@ test('sent early and typed on: it is not sent by itself; then two presses send i
   expect(sent).toBe(0)
   await page.keyboard.type(' and the rest')
   await expect(page.locator('#password')).toHaveValue('half and the rest')
-  await page.locator('form button[type=submit]').dblclick()
+  // (both before the answer: a local server can answer between the two halves of a double click)
+  await page.locator('form button[type=submit]').evaluate((button) => { button.click(); button.click() })
   await expect(page.getByText(/don’t match/)).toBeVisible()
   expect(sent).toBe(1)
 })

@@ -41,6 +41,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   second on a slow phone, where it took about ten, while the board loads. The name comes from the copies this browser
   already keeps for working offline: only for the person signed in, at most 12 slates and 30 days, and signing out
   removes it.
+- **A shared browser keeps less.** When someone else signs in without a sign-out before, the slates kept there for
+  working offline go, and so does one you may no longer open. Changes not saved yet are never dropped for this: they stay for
+  the person who made them. Sign out now works with no connection.
+- **A server with offline use turned off keeps no slates in browsers.** It removed only the part that opens Slatebox without
+  a connection. Now copies made before go on the next visit, and one with changes not saved yet goes once they are saved.
 - **Signing in says less, and only when it should.** "This device cannot make a passkey" shows when you press the passkey
   button, not as the page opens. Pressing Sign in twice signs you in once. On a server that signs in only by single sign-on,
   the page you asked for opens after you sign in.

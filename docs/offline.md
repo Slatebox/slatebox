@@ -51,8 +51,17 @@ with you from another team, embeds and links opened as a visitor are not kept fo
 
 - The service worker never keeps a slate or anything you wrote, and never answers a request to the API, MCP,
   sign-in, SSO, the live connection or uploaded pictures.
-- Kept slates belong to the account that opened them. Signing out removes every kept slate, every waiting edit and
-  the worker's copies.
+- Kept slates belong to the account that opened them. Their names are also in localStorage (`slatebox:own-names`, at
+  most 12, for 30 days), so a page can show the name before the app has loaded. Signing out removes every kept slate,
+  every name, every waiting edit and the worker's copies, also with no connection. A page closed before that is done
+  leaves it to the next one.
+- When someone else signs in without a sign-out before, the last person's slates and names go. A slate with edits still
+  waiting stays, so they are not lost: Slatebox opens it only for the person who made them, and saves them the next
+  time that person opens it online. Until then it can be read with the browser's own tools, as anything in a browser's
+  storage can. On a shared computer, sign out.
+- A slate the server refuses, or one that was deleted, goes from this browser too, unless edits to it wait.
+- The server never puts a private slate's name in a page. A private, a missing, a deleted, a password-protected and an
+  ended slate get the same page, and a script in it reads this browser's own list.
 - Inside another site's page (an embed), nothing is installed.
 
 ## Installing is optional
@@ -63,8 +72,10 @@ menu (only when the browser can install it), or use the browser's address bar. P
 
 ## For self-hosted servers
 
-Offline works out of the box. To turn it off, set `"offline": false` under `public` in the server's settings; any
-service worker installed earlier is then removed on the next visit.
+Offline works out of the box. To turn it off, set `"offline": false` under `public` in the server's settings. No slate
+is kept in a browser from then on. The next visit removes the service worker and its copies, and every slate kept
+before. A slate with edits not saved yet stays until they are saved, which happens the next time its person opens it
+online, and is then removed as well.
 
 ## Code
 
@@ -74,11 +85,12 @@ service worker installed earlier is then removed on the next visit.
 | App manifest and icons | `web/app/public/manifest.webmanifest`, `web/app/public/images/app/` |
 | What is kept, and when | `web/app/imports/api/common/offline-slates.mjs` |
 | Browser storage, worker registration, the held install offer | `web/app/imports/api/client/offlineDevice.js` |
+| The name shown before the app | `web/app/imports/api/common/own-slate-names.mjs`, `web/app/server/first-load/own-name-shell.mjs` |
 | Canvas wiring | `web/app/imports/api/client/offlineCanvas.js`, `Canvas.jsx` |
 | Offline notice, On this device | `ConnectionStatus.jsx`, `DeviceSlates.jsx` |
 | When Help lists Install app | `web/app/imports/api/common/install-app.mjs`, `HelpMenu.jsx` |
 | Connection notice rules, its watch, saves | `web/app/imports/api/common/connection-notice.mjs`, `web/app/imports/api/client/connectionWatch.js` |
 | Rollout drain, disconnect counts | `web/app/server/shutdown.mjs`, `web/app/server/metrics/connection-metrics.mjs` |
-| Tests | `npm run test:offline` |
+| Tests | `npm run test:offline`, `scripts/own-name.test.mjs`, `scripts/own-name.spec.mjs` |
 
 A desktop shell (a native app wrapper) is a later step.

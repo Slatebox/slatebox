@@ -32,30 +32,57 @@ function idbBackend() {
       tx.onabort = () => reject(tx.error)
     })
   }
+  const both = async (work) => {
+    const database = await db()
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction(STORES, 'readwrite')
+      work(tx.objectStore('slates'), tx.objectStore('pending'))
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error)
+    })
+  }
   return {
     get: (store, key) => run(store, 'readonly', objects => objects.get(key)),
     put: async (store, value) => { await run(store, 'readwrite', objects => objects.put(value)) },
     delete: async (store, key) => { await run(store, 'readwrite', objects => objects.delete(key)) },
     all: async store => (await run(store, 'readonly', objects => objects.getAll())) ?? [],
-    clear: async (store) => { await run(store, 'readwrite', objects => objects.clear()) },
+    // both lists in one transaction: no change can start to wait between the look and the delete
+    dropCopies: test => both((slates, pending) => {
+      const waiting = pending.getAllKeys()
+      waiting.onsuccess = () => {
+        const keep = new Set(waiting.result)
+        // one at a time: a kept slate can be large
+        slates.openCursor().onsuccess = ({ target: { result: at } }) => {
+          if (!at) return
+          if (!keep.has(at.primaryKey) && test(at.value)) at.delete()
+          at.continue()
+        }
+      }
+    }),
+    clearAll: () => both((slates, pending) => { pending.clear(); slates.clear() }),
   }
 }
 
 const hasIndexedDB = () => { try { return typeof indexedDB !== 'undefined' && indexedDB !== null } catch { return false } }
 
 // A server can turn offline use off (settings.public.offline: false).
-const offlineOn = () => !(Meteor.settings?.public?.offline === false)
+export const offlineOn = () => !(Meteor.settings?.public?.offline === false)
 
 // The names of those same slates, for the next page's first paint (own-slate-names.mjs). With no IndexedDB nothing is
 // kept here beyond the page, so no name is either.
 export const ownNames = ownSlateNames({ storage: () => window.localStorage, enabled: () => offlineOn() && hasIndexedDB() })
 
-export const deviceSlates = offlineSlates({ backend: hasIndexedDB() ? idbBackend() : memoryBackend(), names: ownNames })
+export const deviceSlates = offlineSlates({ backend: hasIndexedDB() ? idbBackend() : memoryBackend(), names: ownNames, enabled: offlineOn })
 
-/** The server refused this slate, or it was deleted: its name goes from this device, and from the page if painted. */
+/**
+ * The server refused this slate, or it was deleted: its name goes from this device, and from the page if painted, and so
+ * does its copy (unless changes to it wait to be saved).
+ */
 export function forgetOwnName(key) {
   ownNames.drop(key)
   dropPaintedName()
+  deviceSlates.forget(key, deviceUserId()).catch(() => {})
 }
 
 /** Who is signed in here, also before the session has resumed (offline it never does). */
@@ -71,10 +98,19 @@ export function forgetNames() {
   dropPaintedName()
 }
 
+// Set while a sign-out's copies are being forgotten: a page closed before that ends leaves it to the next one.
+const FORGET_KEY = 'slatebox:forget-device'
+const CLEAR_LIMIT_MS = 4000
+
 /** Signing out forgets every slate kept here and the worker's copies. */
 export async function forgetDevice() {
   forgetNames()
-  try { await deviceSlates.forgetAll() } catch { /* Nothing was kept. */ }
+  try { window.localStorage.setItem(FORGET_KEY, '1') } catch { /* Storage is blocked. */ }
+  let timer
+  const late = new Promise(resolve => { timer = setTimeout(resolve, CLEAR_LIMIT_MS) })
+  const all = deviceSlates.forgetAll().then(() => { window.localStorage.removeItem(FORGET_KEY) }).catch(() => { /* Nothing was kept. */ })
+  await Promise.race([all, late])
+  clearTimeout(timer)
   try { navigator.serviceWorker?.controller?.postMessage({ type: 'slatebox:forget' }) } catch { /* No worker. */ }
 }
 
@@ -89,11 +125,36 @@ function loadedFiles() {
   return [...urls]
 }
 
+async function forgetWorkerCopies() {
+  const names = (await window.caches?.keys()) ?? []
+  await Promise.all(names.filter(name => name.startsWith('slatebox-')).map(name => window.caches.delete(name)))
+}
+
+let sweeping = false
+/**
+ * Takes away the copies that are not for whoever is signed in here now (offline-slates.mjs keepOnlyFor), once the page
+ * has time for it: someone else signed in, a session that ended with no sign-out, a server that keeps none any more.
+ */
+export function sweepCopies() {
+  if (sweeping || !hasIndexedDB()) return
+  sweeping = true
+  const sweep = () => { sweeping = false; deviceSlates.keepOnlyFor(deviceUserId()).catch(() => {}) }
+  if (window.requestIdleCallback) window.requestIdleCallback(sweep, { timeout: 5000 })
+  else setTimeout(sweep, 2000)
+}
+
 export function registerOffline() {
   if (!offlineOn()) ownNames.clear()
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
-  // Inside another site's page (an embed) nothing is installed.
+  // Inside another site's page (an embed) nothing is installed or kept.
   try { if (window.top !== window.self) return } catch { return }
+  // A sign-out whose page was closed before everything was forgotten: before anything new is kept.
+  let unfinished = false
+  try { unfinished = window.localStorage.getItem(FORGET_KEY) === '1' } catch { /* Storage is blocked. */ }
+  if (unfinished) forgetDevice()
+  sweepCopies()
+  // Where offline use is off the worker's copies go too (removing a worker leaves them).
+  if (!offlineOn()) forgetWorkerCopies().catch(() => {})
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   // A server can turn it off (settings.public.offline: false): any worker installed earlier is removed.
   if (!offlineOn()) {
     navigator.serviceWorker.getRegistrations().then(all => all.forEach(registration => registration.unregister())).catch(() => {})

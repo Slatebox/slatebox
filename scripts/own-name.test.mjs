@@ -125,6 +125,20 @@ test('30 days, and it is neither kept nor painted', () => {
   assert.equal(late.boot(), true)
 })
 
+test('a clock that was ahead and is right again leaves no name for years', () => {
+  const { storage, names: own, clock } = names()
+  const right = clock.at
+  clock.at = right + 400 * DAY
+  own.put({ key: 'ahead', userId: 'ada', options: options('Ahead') })
+  clock.at = right
+  own.put({ key: 'board1', userId: 'ada', options: options('Plan') })
+  assert.deepEqual(keysOf(storage), ['board1'])
+  assert.equal(open(withName({ at: Date.now() + 400 * DAY })).shell(), null)
+  assert.equal(open(withName({ at: 'soon' })).shell(), null)
+  // an hour off, as computers are
+  assert.equal(open(withName({ at: Date.now() + 60 * 60 * 1000 })).title(), 'Q3 hiring plan')
+})
+
 test('it is written only while that person is signed in here: not after a sign-out, not for who was here before', () => {
   for (const values of [{}, { 'Meteor.userId': 'ada' }, signedIn('bob')]) {
     const { storage, names: own } = names({ values })
@@ -186,6 +200,11 @@ test('signing out, in any of its ways, takes the names with the session', async 
   assert.match(device, /export function forgetNames\(\) \{\n\s+ownNames\.clear\(\)\n\s+dropPaintedName\(\)\n\}/)
   assert.match(device, /export async function forgetDevice\(\) \{\n\s+forgetNames\(\)/)
   const signOut = read('imports/api/client/signOut.js')
+  // the menu's Sign out takes the names first, and asks the server for nothing when there is no connection (it would wait for one)
+  const own = signOut.slice(signOut.indexOf('export async function signOut()'))
+  assert.match(own, /!Meteor\.status\(\)\.connected && \{ timeoutMs: 0 \}/)
+  assert.ok(own.indexOf('forgetNames()') > 0 && own.indexOf('forgetNames()') < own.indexOf('await '))
+  assert.match(own, /if \(Meteor\.status\(\)\.connected\) \{[\s\S]{0,160}Promise\.race\(\[Meteor\.callAsync\('sso\.signOutUrl'\), late\]\)/)
   const onLogout = signOut.slice(signOut.indexOf('Accounts.onLogout('))
   assert.ok(onLogout.indexOf('forgetNames()') > 0 && onLogout.indexOf('forgetNames()') < onLogout.indexOf('afterLogout('), 'before what depends on who it was')
 })
