@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
 import { useLocation, useNavigationType } from '../../ui/router'
-import { forgetDevice, forgetNames, ownNames, sweepCopies } from './offlineDevice'
+import { endSession, forgetDevice, forgetNames, ownNames, sweepCopies } from './offlineDevice'
 import {
   afterLogout, clearSession, clearSignedOut, forgetMember, isSignedOut, markSignedOut, mayStartGuest, noAccountPath, noAccountTarget,
   rememberMember, signOutAndLeave, storedMember, SIGN_IN_PATH,
@@ -90,7 +90,8 @@ Meteor.startup(() => {
       path: window.location.pathname,
     })
     memberId = null
-    if (next.clear) { clearSession(storage()); forgetDevice() }
+    // (not our own Sign out: that one is `leaving`, and has forgotten everything already)
+    if (next.clear) { clearSession(storage()); endSession() }
     if (next.mark) markSignedOut(storage())
     if (next.go) { leaving = true; leave(next.go) }
   })

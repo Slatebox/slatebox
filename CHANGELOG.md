@@ -24,6 +24,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Highlights
 
+- **What you change offline is never dropped without a word.** If the server has a fault or is busy when you come back, your
+  changes stay on the slate and in your browser, and Slatebox keeps trying until they are saved. They also stay when your
+  session ends, for you alone, and when two tabs were open. If you may no longer edit the slate, the page says so and you
+  can download what you wrote.
+- **Words you changed offline stay changed.** Opening the slate again could bring back the older words, or a note you had
+  deleted.
 - **Security fixes: update as soon as you can.**
 - **Setting a new password keeps you signed in.** Now and then the page signed you out again the moment the new password
   was saved. Your other devices are still signed out.

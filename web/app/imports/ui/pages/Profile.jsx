@@ -16,6 +16,7 @@ import Tab from '@mui/material/Tab'
 import { useTranslator } from '../common/i18n'
 import confirmService from '../common/confirm'
 import CONSTANTS from '../../api/common/constants'
+import { forgetDeviceNext } from '../../api/client/offlineDevice'
 import TabPanel from '../common/TabPanel'
 import AppPage from '../common/AppPage'
 import { AccountActions, AccountPanel, AccountSection, AccountTabs, FinePrint, SPACE, dangerZone } from '../common/AccountLayout'
@@ -213,11 +214,14 @@ export default function Profile() {
         actionItems,
       })
       if (res) {
+        // nobody can save what waits on this device after this: the next page forgets it, unless the account stays
+        forgetDeviceNext(true)
         try {
           const removed = await Meteor.callAsync(CONSTANTS.methods.users.delete)
           if (!removed) throw new Error('Account removal was not completed.')
           window.location.replace('/login')
         } catch (error) {
+          forgetDeviceNext(false)
           setMessage({
             visible: true,
             severity: 'error',

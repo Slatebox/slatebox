@@ -102,11 +102,14 @@ const saveSlateLiteOnce = async (options) => {
   // is not stored with it: closed first or refused, the stored slate never had a half trade.
   const engine = slate.v2 ?? slate
   await engine.whenHeldSettled?.()
+  const madeAt = Date.now()
   const { exportedSlate, request } = saveRequest(options)
   const result = await Meteor.callAsync(CONSTANTS.methods.slates.update, request)
   rememberSaveBase(slate, exportedSlate)
   // The slate as this save stored it: the copy kept on this device follows it (offlineCanvas.js).
   Object.assign(slate, { savedExport: exportedSlate })
+  // ...as it was then: a save can wait through a whole disconnect, and changes made meanwhile are not in it.
+  slate.savedExportAt = madeAt
 
   return keepProof ? result : true
 }

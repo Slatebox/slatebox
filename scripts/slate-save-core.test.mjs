@@ -414,3 +414,21 @@ test("check names the conflict a save would meet, without saving", async () => {
     (error) => error.code === "slate_changed" && error.details.notes[0] === "a" && error.details.revision === 2);
   assert.equal(events.docs().length, 2);
 });
+
+test("a save sent twice under one name is taken once, and never goes over what others saved since", async () => {
+  const { slates, events, core } = setup();
+  await seed(core);
+  const mine = { slateId: "s1", actor: person, source: "autosave", saveId: "offline-1", build: setNodes([note("a", "Mine"), note("b", "Beta"), note("c", "Gamma")]) };
+  const edit = (text) => core.save({ slateId: "s1", actor: agent, source: "agent", build: setNodes([note("a", text), note("b", "Beta"), note("c", "Gamma")]) });
+  assert.equal((await core.save(mine)).saved, true);
+  await edit("Theirs, later");
+  const again = await core.save(mine);
+  assert.deepEqual([again.saved, again.repeated], [false, true]);
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes[0].options.text, "Theirs, later");
+  // past the touches the slate remembers, its event log still knows
+  for (let i = 0; i <= TOUCH_WINDOW; i += 1) await edit(`Later ${i}`);
+  assert.equal((await slates.findOne({ _id: "s1" })).recentTouches.some((touch) => touch.saveId), false);
+  assert.equal((await core.save(mine)).saved, false);
+  assert.equal(events.docs().filter((row) => row.saveId === "offline-1").length, 1);
+  assert.equal((await core.save({ ...mine, saveId: "offline-2" })).saved, true, "another save is its own");
+});

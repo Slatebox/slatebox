@@ -2,7 +2,7 @@
 // no connection, the slates kept in this browser's IndexedDB (offline-slates.mjs says what and when),
 // and the browser's install offer, kept for the Help menu's "Install app" item (install-app.mjs).
 import { Meteor } from 'meteor/meteor'
-import { memoryBackend, offlineSlates } from '../common/offline-slates.mjs'
+import { idIsOf, memoryBackend, offlineSlates, slateOfId } from '../common/offline-slates.mjs'
 import { dropPaintedName, ownSlateNames } from '../common/own-slate-names.mjs'
 import { holdInstallOffer } from '../common/install-app.mjs'
 
@@ -51,7 +51,7 @@ function idbBackend() {
     dropCopies: test => both((slates, pending) => {
       const waiting = pending.getAllKeys()
       waiting.onsuccess = () => {
-        const keep = new Set(waiting.result)
+        const keep = new Set(waiting.result.map(slateOfId))
         // one at a time: a kept slate can be large
         slates.openCursor().onsuccess = ({ target: { result: at } }) => {
           if (!at) return
@@ -60,11 +60,44 @@ function idbBackend() {
         }
       }
     }),
+    // the look and the write in one transaction: two tabs never overwrite each other's
+    changePending: async (key, change) => {
+      const database = await db()
+      return new Promise((resolve, reject) => {
+        const tx = database.transaction('pending', 'readwrite')
+        const pending = tx.objectStore('pending')
+        let failed = null
+        const write = (entries) => {
+          try {
+            const { put = null, drop = [] } = change(entries) ?? {}
+            drop.forEach(id => pending.delete(id))
+            if (put) pending.put(put)
+          } catch (error) { failed = error; tx.abort() }
+        }
+        pending.getAllKeys().onsuccess = ({ target: { result } }) => {
+          const ids = result.filter(id => idIsOf(id, key))
+          const entries = []
+          if (!ids.length) { write(entries); return }
+          ids.forEach((id) => { pending.get(id).onsuccess = ({ target: { result: entry } }) => { entries.push(entry); if (entries.length === ids.length) write(entries) } })
+        }
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(failed ?? tx.error)
+        tx.onabort = () => reject(failed ?? tx.error)
+      })
+    },
+    dropPending: test => both((slates, pending) => {
+      pending.openCursor().onsuccess = ({ target: { result: at } }) => {
+        if (!at) return
+        if (test(at.value)) at.delete()
+        at.continue()
+      }
+    }),
     clearAll: () => both((slates, pending) => { pending.clear(); slates.clear() }),
   }
 }
 
-const hasIndexedDB = () => { try { return typeof indexedDB !== 'undefined' && indexedDB !== null } catch { return false } }
+/** Whether this browser can keep anything past the page. */
+export const hasIndexedDB = () => { try { return typeof indexedDB !== 'undefined' && indexedDB !== null } catch { return false } }
 
 // A server can turn offline use off (settings.public.offline: false).
 export const offlineOn = () => !(Meteor.settings?.public?.offline === false)
@@ -102,6 +135,23 @@ export function forgetNames() {
 const FORGET_KEY = 'slatebox:forget-device'
 const CLEAR_LIMIT_MS = 4000
 
+const forgetWorker = () => { try { navigator.serviceWorker?.controller?.postMessage({ type: 'slatebox:forget' }) } catch { /* No worker. */ } }
+
+/**
+ * The session ended, and its person did not sign out (it expired, the password was reset, another device or tab signed
+ * out): the names and the copies go, as at a sign-out, but changes that wait to be saved stay for that same person.
+ */
+export function endSession() {
+  forgetNames()
+  deviceSlates.keepOnlyFor(null).catch(() => { /* The next page does it (sweepCopies). */ })
+  forgetWorker()
+}
+
+/** This person is about to have their account deleted (true), or it was not (false): the next page forgets this device. */
+export function forgetDeviceNext(on) {
+  try { if (on) window.localStorage.setItem(FORGET_KEY, '1'); else window.localStorage.removeItem(FORGET_KEY) } catch { /* Storage is blocked. */ }
+}
+
 /** Signing out forgets every slate kept here and the worker's copies. */
 export async function forgetDevice() {
   forgetNames()
@@ -111,7 +161,7 @@ export async function forgetDevice() {
   const all = deviceSlates.forgetAll().then(() => { window.localStorage.removeItem(FORGET_KEY) }).catch(() => { /* Nothing was kept. */ })
   await Promise.race([all, late])
   clearTimeout(timer)
-  try { navigator.serviceWorker?.controller?.postMessage({ type: 'slatebox:forget' }) } catch { /* No worker. */ }
+  forgetWorker()
 }
 
 // The files this page loaded before the worker ran: the worker keeps them, so the first visit is

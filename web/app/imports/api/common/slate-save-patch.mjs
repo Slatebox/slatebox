@@ -18,7 +18,8 @@ export const PATCH_LIMITS = Object.freeze({ notes: 5000, properties: 200, order:
 const noteIdOf = note => (typeof note?.options?.id === 'string' && note.options.id ? note.options.id : null)
 const text = value => JSON.stringify(value ?? null)
 
-function propertiesOf(note) {
+/** A note's properties, each as text: "options.text", "relationships" ... */
+export function propertiesOf(note) {
   const out = {}
   for (const [key, value] of Object.entries(note || {})) {
     if (key === 'options' && value && typeof value === 'object' && !Array.isArray(value)) {
@@ -124,12 +125,12 @@ export function validSavePatch(patch) {
     entry.paths.length <= PATCH_LIMITS.properties && entry.paths.every(SAFE_PATH))
 }
 
-function readPath(note, path) {
+export function readPath(note, path) {
   if (path.startsWith('options.')) return [note.options && Object.hasOwn(note.options, path.slice(8)), note.options?.[path.slice(8)]]
   return [Object.hasOwn(note, path), note[path]]
 }
 
-function writePath(note, path, [present, value]) {
+export function writePath(note, path, [present, value]) {
   if (path.startsWith('options.')) {
     const key = path.slice(8)
     note.options = { ...(note.options || {}) }

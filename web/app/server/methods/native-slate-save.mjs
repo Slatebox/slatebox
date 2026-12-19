@@ -199,7 +199,9 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
   // what it changed (patch), so a save never needs one to leave other people's notes alone.
   const { _id: _slateId, ...holding } = conditions
   try {
-    await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding,
+    // Changes kept on a device while offline carry a name of their own: they may be sent again when an answer was lost.
+    const saveId = typeof request.saveId === 'string' && request.saveId.length > 0 && request.saveId.length <= 80 ? request.saveId : null
+    await saveCore.save({ slateId: id, actor: browserActor(user, request), source: 'autosave', conditions: holding, ...(saveId && { saveId }),
       build: async current => ({ set: { nodes: await notesFor(current), ...fields } }) })
   } catch (error) {
     if (error?.code !== 'save_refused') throw error

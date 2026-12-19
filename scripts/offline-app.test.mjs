@@ -217,7 +217,15 @@ test('the pages: the worker is registered at start; the connection notice never 
   const signOut = app('imports/api/client/signOut.js')
   assert.match(signOut, /await forgetDevice\(\)/)
   assert.match(signOut, /Accounts\.onLogin\(\(\) => sweepCopies\(\)\)/)
-  assert.match(signOut, /if \(next\.clear\) \{ clearSession\(storage\(\)\); forgetDevice\(\) \}/)
+  // A session the server ended keeps the changes that wait; only Sign out itself forgets them.
+  assert.match(signOut, /if \(next\.clear\) \{ clearSession\(storage\(\)\); endSession\(\) \}/)
+  assert.equal(signOut.match(/forgetDevice\(\)/g).length, 1, 'forgetDevice is called by Sign out alone')
+  const ended = device.slice(device.indexOf('export function endSession()'), device.indexOf('export async function forgetDevice'))
+  assert.match(ended, /forgetNames\(\)/)
+  assert.match(ended, /deviceSlates\.keepOnlyFor\(null\)/)
+  assert.doesNotMatch(ended, /forgetAll/)
+  // Deleting the account leaves nothing here that anyone could still save.
+  assert.match(app('imports/ui/pages/Profile.jsx'), /forgetDeviceNext\(true\)\n\s+try \{\n\s+const removed = await Meteor\.callAsync\(CONSTANTS\.methods\.users\.delete\)/)
 })
 
 test('the canvas: kept slates open offline, edits are kept while offline, and saved first when it loads online again', () => {
