@@ -14,7 +14,8 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
 import { LANDING } from '../../api/client/landing.mjs'
-import { forgetRemembered, growthOn, laterVisitInput, planVisit, privacySignal, readRemembered, remember, uncountedBrowser } from '../../api/common/growth.mjs'
+import { visitCounted } from '../../api/common/draw-hand-off.mjs'
+import { firstVisit, forgetRemembered, growthOn, laterVisitInput, planVisit, privacySignal, readRemembered, remember, uncountedBrowser } from '../../api/common/growth.mjs'
 
 // Where this page load started, read before the router can change the address (landing.mjs, in the first load: this
 // file loads after the page, client/main.jsx)
@@ -27,6 +28,13 @@ let lastAt = 0
 let lastUser
 let forgotten = false
 let pressed = false
+// /draw's first page reports the visit itself, before the app is here (draw-page/count.mjs): this load's first report is made
+if (visitCounted()) {
+  plan = planVisit({ location: initial, remembered: readRemembered() })
+  reported = true
+  lastAt = Date.now()
+  lastUser = null
+}
 const INPUTS = ['pointerdown', 'keydown', 'touchstart', 'wheel']
 
 const silent = () => uncountedBrowser({ location: initial, remembered: readRemembered() })
@@ -41,7 +49,7 @@ function report(userId) {
   // in this browser keeps where it came from (users.firstTouch)
   const input = reported
     ? laterVisitInput(plan.keep)
-    : { ...plan.send, since: plan.keep.d, ...(plan.keep.t && { touch: plan.keep.t }) }
+    : firstVisit(plan)
   reported = true
   lastAt = Date.now()
   lastUser = userId

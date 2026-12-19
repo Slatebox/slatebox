@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import {
+import { firstVisit,
   GROWTH_STORAGE_KEY, cleanTouch, deviceClass, firstMadeOf, landingPath, laterVisitInput, planVisit, readRemembered, remember, touchFromLocation,
 } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel, firstTouchOf, readVisit } from '../web/app/server/growth/funnel-core.mjs'
@@ -129,7 +129,9 @@ test('the browser keeps the details from its first visit only; a later visit or 
 
 test('the beacon sends the first visit\'s details with its first report and every later one', () => {
   const beacon = read('web/app/imports/ui/components/GrowthBeacon.jsx')
-  assert.match(beacon, /: \{ \.\.\.plan\.send, since: plan\.keep\.d, \.\.\.\(plan\.keep\.t && \{ touch: plan\.keep\.t \}\) \}/)
+  assert.match(beacon, /: firstVisit\(plan\)/)
+  assert.deepEqual(firstVisit({ send: { source: 'hn', first: true }, keep: { d: '2026-12-01', t: { path: '/new' } } }), { source: 'hn', first: true, since: '2026-12-01', touch: { path: '/new' } })
+  assert.deepEqual(firstVisit({ send: { source: 'hn' }, keep: { d: '2026-12-01' } }), { source: 'hn', since: '2026-12-01' })
   assert.match(beacon, /\? laterVisitInput\(plan\.keep\)/)
   assert.doesNotMatch(beacon, /document\.cookie/)
 })

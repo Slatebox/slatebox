@@ -43,13 +43,19 @@
 // and the engine draws lines that waited for their end handles again a few per turn, each once (slateboxjs
 // handlesLazy.js). The ship gate can hold these pages to the budget (SLATEBOX_BOOT_GATE=enforce).
 
+import { SHOP, fragmentOf } from './draw-page-diagrams.mjs'
+
 // The pages measured when none is named: the public pages a visitor or a crawler arrives on. / (the site's "Open app",
 // 2026-12-13) shows a first visit the start page's question from the HTML and moves the address to /new before the app
 // starts (server/first-load/new-shell.mjs), so it is measured as it arrives, from /.
-export const BOOT_PATHS = Object.freeze(['/', '/new', '/new?probe=1', '/courses', '/library'])
+//
+// 2026-12-18 (/draw): a diagram link, the first page a stranger sees from an agent's drawing. It is measured with a real
+// diagram in its fragment (DRAW_PATH) and held to the time its drawing shows, too (DRAW_BUDGET).
+export const DRAW_PATH = `/draw${fragmentOf(SHOP, 'Shop')}`
+export const BOOT_PATHS = Object.freeze(['/', '/new', '/new?probe=1', '/courses', '/library', DRAW_PATH])
 
-/** The server's own page in the HTML: the library's and /courses' (#sb-ssr), /new's question, a slate's shell. */
-export const SERVER_PAGES = Object.freeze(['sb-ssr', 'sb-new', 'sb-canvas'])
+/** The server's own page in the HTML: the library's and /courses' (#sb-ssr), /new's question, a slate's shell, a diagram link's page. */
+export const SERVER_PAGES = Object.freeze(['sb-ssr', 'sb-new', 'sb-canvas', 'sb-draw'])
 /**
  * The server's paints outside its page that the app keeps on screen as its own: a Living architecture slate's viewer
  * bar (server/first-load/arch-bar-shell.mjs, 2026-12-14), which stays after the shell has gone.
@@ -148,11 +154,27 @@ export const CANVAS_PAGE_BUDGET = Object.freeze({ ...BOOT_BUDGET, tbtMs: 450 })
 // gate measures from roscoe, where a library item's TBT reads about twice the Mac's (241-388 ms on PROD, r18-r20).
 export const LIBRARY_INDEX_BUDGET = Object.freeze({ ...BOOT_BUDGET, lcpMs: 600 })
 
-/** The budget a page is held to: a slate's page, the library's index, or every other public page's. */
+/**
+ * A diagram link's page (server/first-load/draw-shell.mjs): its words from the HTML, its diagram laid out in a worker and
+ * painted with no app. DRAWN_MS is from the page being asked for to its diagram on the screen, at 4x CPU and the
+ * measuring machine's own network. Before (TEST v2.64.0, this script's phone): TBT 222-328 ms, the app's words the largest
+ * paint, the diagram after LATER_MS. After, a local production build: see the 2026-12-18 HANDOFF (fix/draw-speed-1218).
+ */
+export const DRAW_BUDGET = Object.freeze({ tbtMs: 200, cls: 0.005, lcpMs: 600, drawnMs: 1500 })
+
+/** Over the time a page's diagram has to show in? → the reasons, [] when within or when the page draws none. */
+export function overDrawn(drawnMs, budget) {
+  if (!Number.isFinite(budget.drawnMs)) return []
+  if (!Number.isFinite(drawnMs)) return [`the diagram never showed (budget ${budget.drawnMs} ms)`]
+  return drawnMs > budget.drawnMs ? [`diagram at ${drawnMs} ms > ${budget.drawnMs} ms`] : []
+}
+
+/** The budget a page is held to: a slate's page, the library's index, a diagram link's, or every other public page's. */
 export function budgetFor(path) {
   const at = String(path)
   if (/^\/canvas\//.test(at)) return CANVAS_PAGE_BUDGET
   if (/^\/library(\?|$)/.test(at)) return LIBRARY_INDEX_BUDGET
+  if (/^\/draw(\?|#|$)/.test(at)) return DRAW_BUDGET
   return BOOT_BUDGET
 }
 
@@ -165,6 +187,8 @@ export function overBudget({ tbtMs, cls, lcpMs = null }, budget = BOOT_BUDGET) {
   return reasons
 }
 
+const showsDiagram = (path) => /\/draw(\?[^#]*)?#./.test(path)
+
 async function measure(browser, url) {
   const context = await browser.newContext({ viewport: { width: 412, height: 823 }, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true })
   const page = await context.newPage()
@@ -174,10 +198,18 @@ async function measure(browser, url) {
     window.__boot = { tasks: [], shifts: [], paints: [], serverPage: false, served: false }
     // the server's words, if this page showed them (shown before any app script runs)
     document.addEventListener('DOMContentLoaded', () => {
-      const words = document.getElementById('sb-ssr') || document.getElementById('sb-new') || document.getElementById('sb-canvas')
+      const words = document.getElementById('sb-ssr') || document.getElementById('sb-new') || document.getElementById('sb-canvas') || document.getElementById('sb-draw')
       window.__boot.served = Boolean(words)
       window.__boot.serverPage = Boolean(words && !words.hidden)
     })
+    // a diagram link's drawing: when it is whole on the screen
+    if (window.location.pathname === '/draw') {
+      const look = () => {
+        if (document.querySelector('[data-testid="draw-link-drawing"][data-state="drawn"]')) window.requestAnimationFrame(() => { window.__boot.drawn = window.performance.now() })
+        else window.requestAnimationFrame(look)
+      }
+      window.requestAnimationFrame(look)
+    }
     try {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) {
@@ -195,13 +227,15 @@ async function measure(browser, url) {
   // has drawn the page: html.sb-drawn, imports/api/client/page-drawn.mjs; on /new, the start page's own heading) or
   // 15 s, then 3 s more
   await page.goto(url, { waitUntil: 'load', timeout: 60000 })
-  await page.waitForFunction(() => document.documentElement.classList.contains('sb-drawn')
+  if (showsDiagram(url)) await page.waitForFunction(() => window.__boot.drawn, null, { timeout: 30000 }).catch(() => {})
+  else await page.waitForFunction(() => document.documentElement.classList.contains('sb-drawn')
     || Boolean(document.getElementById('sb-new') && document.querySelector('#react-target h1')), null, { timeout: 15000 }).catch(() => {})
   await page.waitForTimeout(3000)
   const seen = await page.evaluate(() => window.__boot)
   await context.close()
   const lcp = seen.paints.at(-1)
   return { tbtMs: blockingTime(seen.tasks), cls: layoutShift(seen.shifts), longest: Math.round(Math.max(0, ...seen.tasks.map((t) => t.duration))), tasks: seen.tasks.length, errors,
+    drawnMs: Number.isFinite(seen.drawn) ? Math.round(seen.drawn) : null,
     lcpMs: lcp ? Math.round(lcp.startTime) : null, lcpFrom: lcp?.from ?? null, lcpLabel: lcp?.label ?? null, paint: largestPaintReasons(seen.paints, { serverPage: seen.serverPage, served: seen.served }) }
 }
 
@@ -222,12 +256,14 @@ async function main(argv) {
       const lcps = runs.map((r) => r.lcpMs).filter(Number.isFinite)
       const counted = { tbtMs: middle(runs.map((r) => r.tbtMs)), cls: middle(runs.map((r) => r.cls)), lcpMs: lcps.length === runs.length ? middle(lcps) : null }
       const reasons = overBudget(counted, budgetFor(path))
+      // (every run has to show it: a diagram that came once in three is not there)
+      if (showsDiagram(path)) reasons.push(...overDrawn(runs.every((r) => Number.isFinite(r.drawnMs)) ? middle(runs.map((r) => r.drawnMs)) : null, budgetFor(path)))
       const paint = [...new Set(runs.flatMap((r) => r.paint))]
       if (paint.length) reasons.push(...paint)
       const errors = [...new Set(runs.flatMap((r) => r.errors))]
       if (errors.length) reasons.push(`page errors: ${errors.slice(0, 3).join(' | ')}`)
       if (reasons.length) failed += 1
-      console.log(`${reasons.length ? 'FAIL' : 'ok  '} ${path}  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}  LCP ${runs.map((r) => `${r.lcpMs}${r.lcpFrom === 'app' ? `(app ${r.lcpLabel})` : ''}`).join('/')} ms${reasons.length ? '  ' + reasons.join('; ') : ''}`)
+      console.log(`${reasons.length ? 'FAIL' : 'ok  '} ${path.length > 40 ? `${path.slice(0, 24)}…` : path}  TBT ${runs.map((r) => r.tbtMs).join('/')} ms  longest ${runs.map((r) => r.longest).join('/')} ms  CLS ${runs.map((r) => r.cls).join('/')}  LCP ${runs.map((r) => `${r.lcpMs}${r.lcpFrom === 'app' ? `(app ${r.lcpLabel})` : ''}`).join('/')} ms${showsDiagram(path) ? `  diagram ${runs.map((r) => r.drawnMs).join('/')} ms` : ''}${reasons.length ? '  ' + reasons.join('; ') : ''}`)
     }
   } finally {
     await browser.close()
