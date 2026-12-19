@@ -119,10 +119,13 @@ export async function sendKept(key, revision, { opened = null, open = null } = {
   if (!entries.length) return { sent: false }
   // (what a page only notes about itself, its view, is nothing to tell anyone about)
   const told = list => list.filter(entry => !entry.refused?.downloaded && changesContent(entry))
-  if (opened && !mayEdit(opened)) {
+  // (another slate at this address: the one these changes were made to was deleted for good, and the address used again)
+  const gone = opened?.slateBase?.options?.id && entries.some(entry => entry.slate.options?.id && entry.slate.options.id !== opened.slateBase.options.id)
+  if (opened && (gone || !mayEdit(opened))) {
+    const why = gone ? 'gone' : 'no right to edit'
     const unsent = entries.filter(entry => !entry.sent)
-    await quietly(deviceSlates.refuse(key, userId, 'no right to edit'))
-    return { sent: false, ...(told(unsent).length && { refused: 'no right to edit', entries: told(unsent) }) }
+    await quietly(deviceSlates.refuse(key, userId, why))
+    return { sent: false, ...(told(unsent).length && { refused: why, entries: told(unsent) }) }
   }
   let answer = null
   const refused = []

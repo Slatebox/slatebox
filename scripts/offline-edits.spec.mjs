@@ -107,11 +107,17 @@ async function member(page) {
   return email
 }
 async function signIn(page, email) {
-  // (the sign-in page goes on to the app the moment someone is signed in)
-  await page.evaluate(([address, password]) => new Promise((ok, no) => {
-    window.Meteor.loginWithPassword(address, password, (error) => (error ? no(error) : ok()))
-  }), [email, PASSWORD]).catch((error) => { if (!/Execution context|navigat/i.test(error.message)) throw error })
-  await page.waitForFunction(() => window.Meteor?.user?.(), null, { timeout: 30000 })
+  const inside = () => page.waitForFunction(() => Boolean(window.Meteor?.userId?.() && window.Meteor.user()), null, { timeout: 10000 }).then(() => true, () => false)
+  for (let i = 0; i < 3; i += 1) {
+    await connected(page)
+    // The sign-in page goes on to the app the moment someone is signed in, and a page still on its way to it takes the
+    // script with it (Firefox and WebKit): asked again only when nobody is signed in afterwards.
+    await page.evaluate(([address, password]) => new Promise((ok, no) => {
+      window.Meteor.loginWithPassword(address, password, (error) => (error ? no(error) : ok()))
+    }), [email, PASSWORD]).catch((error) => { if (!/context|navigat/i.test(error.message)) throw error; console.log('sign-in: the page moved on', i) })
+    if (await inside()) return
+  }
+  throw new Error('nobody is signed in')
 }
 
 const joined = (page) => page.waitForFunction(() => window.slate?.collab?.isCollabConnected?.(), null, { timeout: 30000 })
@@ -364,7 +370,7 @@ test('a slate moved to the trash meanwhile: the page says the changes wait, and 
   await context.close()
 })
 
-test('a slate that is gone for good: the person is told on the way out, and can download their changes', async ({ browser }) => {
+test('a slate deleted for good, its address now a new one: the person is told, can download their changes, and the new slate does not get them', async ({ browser }) => {
   const { context, page, key, server, relay } = await start(browser)
   await offline(page, { server, relay }, () => add(page, 'note-off', 'Written offline'), 'Written offline')
   await page.goto(`${ORIGIN}/`)
@@ -375,8 +381,13 @@ test('a slate that is gone for good: the person is told on the way out, and can 
   await call(page, 'trash.purge', { shareId: key })
   await page.goto(`${ORIGIN}/canvas/${key}`)
   await expect(toast(page)).toContainText('it was deleted, or is no longer shared with you', { timeout: 60000 })
-  await page.getByRole('dialog').getByRole('button').last().click()
   const [file] = await Promise.all([page.waitForEvent('download'), toast(page).getByRole('button', { name: 'Download' }).click()])
   expect(await readFile(await file.path(), 'utf8')).toContain('- Written offline')
+  await ready(page)
+  await add(page, 'note-new', 'Another slate')
+  await expect.poll(() => stored(page, key), { timeout: 30000 }).toEqual({ 'note-new': 'Another slate' })
+  await open(page, key)
+  await page.waitForTimeout(4000)
+  expect(await stored(page, key)).toEqual({ 'note-new': 'Another slate' })
   await context.close()
 })
