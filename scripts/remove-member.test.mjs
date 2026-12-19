@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import test, { beforeEach } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
-import { CHANGED, accountLine, removalPlan, slatesLine } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
+import { CHANGED, accountLine, callOnce, removalPlan, removalState, slatesLine } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
 import { removalGrew } from '../web/app/server/team-guard.mjs'
 import { keepsAccountWithout } from '../web/app/server/teams/memberships.mjs'
 
@@ -172,25 +172,31 @@ const textOf = (el) => {
   return copy.textContent
 }
 
-/** Opens the real dialog on `memberId`; call answers its server calls. */
-async function opened(memberId, call, work) {
+/**
+ * Opens the real dialog on `memberId`; call answers its server calls. Remove and the question after it go through
+ * Meteor.applyAsync: apply(name, args, options) stands for that one (default: `call` too).
+ */
+async function opened(memberId, call, work, { apply = (name, args) => call(name, ...args), waits } = {}) {
   const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
   const keys = ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'DocumentFragment', 'ShadowRoot', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent']
   const before = Object.fromEntries(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
   for (const k of keys) Object.defineProperty(globalThis, k, { value: k === 'window' ? dom.window : dom.window[k], configurable: true, writable: true })
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const callAsync = Object.getOwnPropertyDescriptor(Meteor, 'callAsync')
+  const applyAsync = Object.getOwnPropertyDescriptor(Meteor, 'applyAsync')
   Object.defineProperty(Meteor, 'callAsync', { value: call, configurable: true, writable: true })
+  Object.defineProperty(Meteor, 'applyAsync', { value: apply, configurable: true, writable: true })
   const { createRoot } = createRequire(new URL('../web/app/package.json', import.meta.url))('react-dom/client')
   const root = createRoot(dom.window.document.getElementById('root'))
   const log = { closed: 0, said: [] }
-  const settle = (fn = () => {}) => React.act(async () => { fn(); await new Promise((r) => { setTimeout(r, 20) }) })
+  const settle = (fn = () => {}, ms = 20) => React.act(async () => { fn(); await new Promise((r) => { setTimeout(r, ms) }) })
   try {
     const member = await db.users.findOne({ _id: memberId })
-    await settle(() => root.render(React.createElement(RemoveMemberDialog, { member, teamId: 'A', teamName: 'Design', onClose: () => { log.closed += 1 }, say: (words) => log.said.push(words) })))
+    await settle(() => root.render(React.createElement(RemoveMemberDialog, { member, teamId: 'A', teamName: 'Design', onClose: () => { log.closed += 1; root.render(null) }, say: (words) => log.said.push(words), ...(waits && { waits }) })))
     const { document } = dom.window
+    const until = async (seen) => { for (let i = 0; i < 100 && !seen(); i += 1) await settle(); assert.ok(seen(), String(seen)) }
     await work({
-      log, settle, document,
+      log, settle, until, document,
       words: () => textOf(document.querySelector('#team-remove-body')),
       remove: () => document.querySelector('[data-team-remove-confirm]'),
       button: (label) => [...document.querySelectorAll('button')].find((b) => textOf(b) === label),
@@ -198,6 +204,7 @@ async function opened(memberId, call, work) {
   } finally {
     await settle(() => root.unmount())
     if (callAsync) Object.defineProperty(Meteor, 'callAsync', callAsync); else delete Meteor.callAsync
+    if (applyAsync) Object.defineProperty(Meteor, 'applyAsync', applyAsync); else delete Meteor.applyAsync
     for (const k of keys) if (before[k]) Object.defineProperty(globalThis, k, before[k]); else delete globalThis[k]
     dom.window.close()
   }
@@ -273,4 +280,155 @@ test('the dialog: someone who may not remove them sees why, and nothing about th
     assert.doesNotMatch(d.words(), /account|\d slate/)
     assert.equal(d.remove().disabled, true)
   })
+})
+
+// ---------------------------------------------------------------- after Remove is pressed: it always ends with the truth
+
+const WAITS = { answer: 40, check: 40, again: 30, data: 10 }
+const REMOVE = 'organizations.removeMember'
+const never = () => new Promise(() => {})
+// what Meteor's client does with a call: `lose` says what becomes of a method's answer
+const wire = (lose = {}) => {
+  const sent = []
+  const apply = (name, args, options) => {
+    sent.push([name, options.noRetry])
+    const answer = as('manager')(name, ...args)
+    return (lose[name] || ((a) => a))(answer, options, sent.filter(([n]) => n === name).length)
+  }
+  return { sent, apply, times: (name) => sent.filter(([n]) => n === name).length }
+}
+const pressRemove = (d) => d.settle(() => d.remove().click(), 1)
+
+test('the dialog: the answer never comes and they are out of the team: it says so and closes, and removes nobody twice', async () => {
+  const w = wire({ [REMOVE]: never })
+  await opened('only', as('manager'), async (d) => {
+    await pressRemove(d)
+    assert.match(d.words(), /Removing only Lee…/)
+    await d.until(() => d.log.closed === 1)
+    assert.deepEqual(d.log.said, ['only Lee was removed from Design.'])
+    assert.equal(await db.users.findOne({ _id: 'only' }), null)
+  }, { apply: w.apply, waits: WAITS })
+  assert.equal(w.times(REMOVE), 1)
+  assert.deepEqual([...new Set(w.sent.map(([, noRetry]) => noRetry))], [true], 'Meteor may not send it again either, after a lost connection')
+})
+
+test("the dialog: the server has answered but the page's data never catches up: the answer is enough", async () => {
+  const w = wire({ [REMOVE]: (answer, { onResultReceived }) => { answer.then((n) => onResultReceived(undefined, n)); return never() } })
+  await opened('only', as('manager'), async (d) => {
+    await pressRemove(d)
+    await d.until(() => d.log.closed === 1)
+    assert.deepEqual(d.log.said, ['only Lee was removed from Design.'])
+  }, { apply: w.apply, waits: { ...WAITS, answer: 5000 } })
+  assert.equal(w.times('organizations.isMember'), 0)
+})
+
+test('the dialog: the connection is lost while they are removed: it asks, and says they are gone', async () => {
+  const lost = async (answer) => { await answer; throw Object.assign(new Error('dropped'), { error: 'invocation-failed', reason: 'Method invocation might have failed due to dropped connection.' }) }
+  const w = wire({ [REMOVE]: lost })
+  await opened('both', as('manager'), async (d) => {
+    await pressRemove(d)
+    await d.until(() => d.log.closed === 1)
+    assert.deepEqual(d.log.said, ['both Lee was removed from Design.'])
+    assert.deepEqual((await db.users.findOne({ _id: 'both' })).teams.map((t) => t.orgId), ['B'])
+  }, { apply: w.apply, waits: { ...WAITS, answer: 5000 } })
+  assert.equal(w.times(REMOVE), 1)
+})
+
+test('the dialog: still running: it says they are still in the team, keeps asking, and closes when they are out', async () => {
+  let finish
+  const sent = []
+  const apply = async (name, args) => {
+    sent.push(name)
+    if (name === REMOVE) { await new Promise((r) => { finish = r }); await as('manager')(name, ...args); return never() }
+    return as('manager')(name, ...args)
+  }
+  await opened('only', as('manager'), async (d) => {
+    await pressRemove(d)
+    await d.until(() => d.document.querySelector('[data-team-remove-open="waiting"]'))
+    assert.match(d.words(), /only Lee is still in Design\. The server has not said that the removal is done/)
+    assert.equal(d.remove().disabled, true, 'not pressed twice')
+    assert.equal(d.button('Close').disabled, false)
+    assert.equal(d.log.closed, 0)
+    finish()
+    await d.until(() => d.log.closed === 1)
+    assert.deepEqual(d.log.said, ['only Lee was removed from Design.'])
+  }, { apply, waits: WAITS })
+  assert.equal(sent.filter((name) => name === REMOVE).length, 1)
+})
+
+test('the dialog: nothing answers at all: it says it could not check, can be closed, and then asks no more', async () => {
+  const w = wire({ [REMOVE]: never, 'organizations.isMember': never })
+  await opened('only', as('manager'), async (d) => {
+    await pressRemove(d)
+    await d.until(() => d.document.querySelector('[data-team-remove-open="unknown"]'))
+    assert.match(d.words(), /We could not check whether only Lee was removed from Design/)
+    await d.settle(() => d.button('Close').click())
+    assert.equal(d.log.closed, 1)
+    assert.deepEqual(d.log.said, [], 'nothing is claimed')
+    const asked = w.sent.length
+    await d.settle(() => {}, 150)
+    assert.equal(w.sent.length, asked)
+  }, { apply: w.apply, waits: WAITS })
+})
+
+test('the dialog: it stops part way: it says they are still in the team, reads again what is left, and can be tried again', async () => {
+  let broken = true
+  const apply = async (name, args) => {
+    if (name === REMOVE && broken) { await db.slates.deleteOne({ _id: 's1' }); throw Object.assign(new Error('Internal server error'), { error: 500, reason: 'Internal server error' }) }
+    return as('manager')(name, ...args)
+  }
+  await opened('both', as('manager'), async (d) => {
+    await pressRemove(d)
+    await d.until(() => /stopped part way/.test(d.words()) && !d.remove().disabled)
+    assert.match(d.words(), /The 1 slate they own in Design is deleted too.*both Lee is still in Design\. The removal stopped part way/)
+    assert.equal(d.log.closed, 0)
+    broken = false
+    await pressRemove(d)
+    await d.until(() => d.log.closed === 1)
+  }, { apply, waits: WAITS })
+})
+
+test('the dialog: the server says no: its words, and nobody is said to be removed', async () => {
+  await opened('both', as('manager'), async (d) => {
+    await db.permissions.deleteOne({ _id: 'p3' })
+    await pressRemove(d)
+    await d.until(() => /You do not have permission/.test(d.words()))
+    assert.deepEqual([d.log.closed, d.log.said], [0, []])
+    assert.ok(await db.users.findOne({ _id: 'both' }))
+  }, { waits: WAITS })
+  // another admin was first
+  await db.permissions.insertOne({ _id: 'p3', userId: 'manager', orgId: 'A', claimId: 'canRemoveUsers' })
+  await opened('only', as('manager'), async (d) => {
+    await db.users.deleteOne({ _id: 'only' })
+    await pressRemove(d)
+    await d.until(() => d.log.closed === 1)
+    assert.deepEqual(d.log.said, ['only Lee is no longer in Design.'])
+  }, { waits: WAITS })
+})
+
+test('who may ask whether someone is in the team: only a person who may remove people, about the team they are in', async () => {
+  const isMember = (caller, ...args) => as(caller)('organizations.isMember', ...args)
+  assert.deepEqual(await isMember('manager', 'both', 'A'), { inTeam: true })
+  assert.deepEqual(await isMember('manager', 'offHere', 'A'), { inTeam: true }, 'turned off here is still in the team')
+  assert.deepEqual(await isMember('manager', 'outsider', 'A'), { inTeam: false })
+  for (const [caller, teamId] of [['viewer', 'A'], [null, 'A'], ['manager', 'B'], ['outsider', 'A']]) await assert.rejects(isMember(caller, 'both', teamId), { error: 'remove-denied' }, `${caller} ${teamId}`)
+  await assert.rejects(isMember('manager', { $ne: null }, 'A'), { error: 400 })
+})
+
+test('what a removal came to, from its error and whether they are still in the team', () => {
+  const error = (code) => ({ error: code })
+  for (const [err, inTeam, state] of [
+    [null, false, 'gone'], [error(500), false, 'gone'], [error('remove-denied'), false, 'gone'],
+    [error('remove-denied'), true, 'refused'], [error('remove-denied'), null, 'refused'], [error('too-many-requests'), true, 'refused'],
+    [error(500), true, 'stopped'], [error('invocation-failed'), true, 'waiting'], [null, true, 'waiting'],
+    [null, null, 'unknown'], [error(500), null, 'unknown'], [error('invocation-failed'), null, 'unknown'],
+  ]) assert.equal(removalState(err, inTeam), state, JSON.stringify([err, inTeam]))
+})
+
+test('a call sent once settles on the first word: the answer, the error, or the whole call', async () => {
+  const ask = (apply) => callOnce(apply, 'm', [1], { dataMs: 5 })
+  assert.equal(await ask(async () => 'whole'), 'whole')
+  assert.equal(await ask((n, a, { onResultReceived }) => { onResultReceived(undefined, 'answer'); return never() }), 'answer')
+  await assert.rejects(ask((n, a, { onResultReceived }) => { onResultReceived(new Error('no')); return never() }), /no/)
+  await assert.rejects(ask(async () => { throw new Error('stub') }), /stub/)
 })

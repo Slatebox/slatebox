@@ -65,10 +65,21 @@ Meteor.methods({
       account: accountAfter(person, orgId),
     }
   },
+  // Whether someone is (still) in the team, a membership it turned off included: what the Remove dialog asks when the
+  // removal gave no answer or failed. Only for someone who may remove people from the team they are in now.
+  'organizations.isMember': async function isMember(memberId, teamId) {
+    check(memberId, String)
+    check(teamId, Match.Maybe(String))
+    const orgId = this.userId && (await teamPerson(this.userId))?.orgId
+    if (!orgId || (teamId && teamId !== orgId) || !await AuthManager.userHasClaim(this.userId, [CONSTANTS.claims.canRemoveUsers._id])) throw new Meteor.Error('remove-denied', 'You do not have permission to remove people.')
+    return { inTeam: Boolean(await Meteor.users.findOneAsync(memberOf(memberId, orgId), { fields: { _id: 1 } })) }
+  },
   // shown: what the person confirming was told (SHOWN); without it nothing is compared.
   'organizations.removeMember': async function removeMember(memberId, shown) {
     check(memberId, String)
     check(shown, Match.Maybe(SHOWN))
+    // a long removal holds up nothing else this page asks, organizations.isMember first of all
+    this.unblock?.()
     const orgId = await removalTeam(this.userId, memberId, shown?.teamId)
     const owned = await Slates.find(slatesOf(memberId, orgId), { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
     const ids = owned.map(slate => slate._id)
@@ -125,3 +136,4 @@ Meteor.methods({
 })
 
 DDPRateLimiter.addRule({ type: 'method', name: 'organizations.removalPreview', connectionId: () => true }, 60, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: 'organizations.isMember', connectionId: () => true }, 60, 60000)
