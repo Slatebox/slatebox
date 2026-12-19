@@ -15,6 +15,9 @@ export const PATCH_VERSION = 1
 // What one patch may carry. A page that changed more than this sends its whole slate instead.
 export const PATCH_LIMITS = Object.freeze({ notes: 5000, properties: 200, order: 20000 })
 
+/** A name for one save, so that a server that is sent it twice takes it once (server/slate-save-core.mjs). */
+export const newSaveName = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`
+
 const noteIdOf = note => (typeof note?.options?.id === 'string' && note.options.id ? note.options.id : null)
 const text = value => JSON.stringify(value ?? null)
 

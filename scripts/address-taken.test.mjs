@@ -43,5 +43,5 @@ test('the form then shows what its own check shows (sign in, or another address)
 })
 
 test('its three answers fit a phone: the buttons take a second row rather than two lines each', () => {
-  assert.match(read('imports/ui/common/confirm/Confirm.jsx'), /<DialogActions disableSpacing sx=\{\{ flexWrap: 'wrap', gap: 1 \}\}>/)
+  assert.match(read('imports/ui/common/confirm/Confirm.jsx'), /<DialogActions disableSpacing sx=\{\{ flexWrap: 'wrap', gap: 1, pt: 2 \}\}>/)
 })

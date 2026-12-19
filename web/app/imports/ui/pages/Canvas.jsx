@@ -1504,14 +1504,17 @@ export default function Canvas() {
       // Kept on this device as the server holds it, so it opens offline next time (offline-slates.mjs says which).
       if (!isNew) rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed })
       // (a slate opened from a link may wait for its reader in a dialog meanwhile: only a new one has the limit)
-      if (wasMadeHere(id)) await startWait('draw', () => loadSlate(slateBase, isNew, requiresTracking), opening)
-      else if (drawOn && !isNew) {
-        const waiting = drawWaiting(slateBase, drawOn)
+      if (drawOn && !isNew) {
+        const waiting = drawWaiting(id, slateBase, drawOn)
         await loadSlate(waiting.slateBase, isNew, requiresTracking)
         // Its next save sends them: measured from what the server holds, not from what was drawn.
         if (active && slate.current) slate.current.saveBase = waiting.base(slate.current.saveBase)
-      } else await loadSlate(slateBase, isNew, requiresTracking)
-      if (active && !asEmbed) unsavedDrawn(id)
+        if (active) unsavedDrawn(id, slate.current, waiting.slateBase, waiting.names)
+      } else {
+        if (wasMadeHere(id)) await startWait('draw', () => loadSlate(slateBase, isNew, requiresTracking), opening)
+        else await loadSlate(slateBase, isNew, requiresTracking)
+        if (active && !asEmbed) unsavedDrawn(id, slate.current, slateBase)
+      }
     } // prep
 
     // No connection: the slate opens from the copy kept on this device, if there is one. Sharing and
@@ -1529,7 +1532,7 @@ export default function Canvas() {
       await loadSlate(kept.slateBase, false, false, true)
       // Its next save sends what changed since the server last held it, not since this copy.
       if (active && slate.current) slate.current.saveBase = kept.saveBase
-      if (active) unsavedDrawn(id)
+      if (active) unsavedDrawn(id, slate.current, kept.slateBase, kept.takes)
     }
 
     // A private deep link can mount before the stored account has resumed on DDP.

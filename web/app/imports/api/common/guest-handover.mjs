@@ -38,7 +38,8 @@ export async function handOverGuest(deps, { memberId, guestToken }) {
   if (deps.linkFunnel) await deps.linkFunnel(guest._id, member._id)
   await deps.endGuestSession(guest._id, member._id)
   deps.log?.({ guestId: guest._id, memberId: member._id, counts })
-  return { moved, counts }
+  // `from`: whoever holds the token is the guest, and their browser keeps changes under that id (offline-slates.mjs)
+  return { moved, counts, from: guest._id }
 }
 
 // The page's words once it is done: nothing when there was nothing to bring.

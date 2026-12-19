@@ -118,8 +118,22 @@ export function forgetOwnName(key) {
   deviceSlates.forget(key, deviceUserId()).catch(() => {})
 }
 
+// The open canvas's own say about its changes (offlineCanvas.js saveUnsaved), for Sign out (signOut.js): { changed(), save(),
+// letGo() }, or null.
+let openPage = null
+export const setOpenPage = (page) => { openPage = page }
+export const getOpenPage = () => openPage
+
+// Sign out was chosen: nothing is kept here any more while the page goes.
+let left = false
+export function stopKeeping() {
+  left = true
+  openPage?.letGo()
+}
+
 /** Who is signed in here, also before the session has resumed (offline it never does). */
 export function deviceUserId() {
+  if (left) return null
   const id = Meteor.userId()
   if (id) return id
   try { return window.localStorage.getItem('Meteor.userId') || null } catch { return null }

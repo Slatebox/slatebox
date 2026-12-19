@@ -399,3 +399,89 @@ test('changes that cannot be saved can be read: the words of each note added, re
   assert.match(text, /Notes you reworded\n- one, offline\n {2}\(before: one\)/)
   assert.match(text, /Notes you deleted\n- two\n/)
 })
+
+test('what the server took a while ago is not drawn again over a teammate who has since undone it', () => {
+  const base = slate([note('a', 'one'), note('b', 'two')], { name: 'Plan' })
+  const entry = { slate: slate([note('a', 'one, offline'), note('n', 'new')], { name: 'Plan B' }), saveBase: saveBaseOf(base) }
+  // a teammate put the words, the deleted note and the name back, and deleted the note added; the room agrees with the server
+  const now = slate([note('a', 'one'), note('b', 'two')], { name: 'Plan' })
+  assert.equal(stillMine(now, [{ ...entry, drawn: now }]), null)
+  // the same page where the server still had them before the room was joined: the room is behind
+  const back = stillMine(now, [{ ...entry, drawn: entry.slate }])
+  assert.deepEqual(back.nodes.map(one => [one.options.id, one.options.text]), [['a', 'one, offline'], ['n', 'new']])
+  assert.equal(back.options.name, 'Plan B')
+  assert.equal(stillMine(back, [{ ...entry, drawn: entry.slate }]), null, 'once: nothing is left to put back')
+})
+
+test('a note added offline that the room takes away is put back as it was drawn, unless the room says it was deleted', () => {
+  const base = twoNotes()
+  const entry = { slate: slate([note('a', 'one'), note('b', 'two'), note('n', 'new')]), saveBase: saveBaseOf(base) }
+  const drawn = slate([note('a', 'one'), note('b', 'two'), note('n', 'new, and a teammate\'s words')])
+  assert.deepEqual(stillMine(base, [{ ...entry, drawn }]).nodes.map(one => one.options.text), ['one', 'two', 'new, and a teammate\'s words'])
+  assert.equal(stillMine(base, [{ ...entry, drawn }], { deleted: id => id === 'n' }), null)
+})
+
+test('an entry the server took or refused is out of reach of an earlier release, which would send it again', async () => {
+  const fresh = async () => { const backend = memoryBackend(); const now = clock(); const slates = offlineSlates({ backend, now }); await waitingEdit({ slates, now }); return { backend, slates } }
+  const { slates, backend } = await fresh()
+  await slates.flush('k1', 'u1', async () => {})
+  assert.equal(await backend.get('pending', 'k1'), undefined)
+  assert.deepEqual((await backend.all('pending')).map(entry => [entry.of, Boolean(entry.sent)]), [['k1', true]])
+  const other = await fresh()
+  await other.slates.flush('k1', 'u1', async () => { throw failing('save-denied', 'No') })
+  assert.equal(await other.backend.get('pending', 'k1'), undefined)
+  assert.equal((await other.slates.waits('k1', 'u1')).length, 1)
+  assert.deepEqual(await other.slates.waitingFor('u1'), ['k1'], 'Sign out asks about it')
+  await other.slates.refuse('k1', 'u1', 'x', { downloaded: true })
+  assert.deepEqual(await other.slates.waitingFor('u1'), [])
+})
+
+test('what the server took does not stay in this browser for more than a day, opened again or not', async () => {
+  let at = 1000
+  const backend = memoryBackend()
+  const slates = offlineSlates({ backend, now: () => (at += 1) })
+  await waitingEdit({ slates, now: { tick() {} } })
+  await slates.flush('k1', 'u1', async () => {})
+  await slates.keepOnlyFor('u1')
+  assert.equal((await backend.all('pending')).length, 1)
+  at += 25 * 60 * 60 * 1000
+  await slates.keepOnlyFor('u1')
+  assert.deepEqual(await backend.all('pending'), [])
+})
+
+test('any mix of notes: a page that draws what waits sends exactly that, and the server ends where it would have', () => {
+  // a small seeded generator: the same slates every run
+  let seed = 7
+  const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n }
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+  const shake = (from) => {
+    let notes = structuredClone(from)
+    for (let i = 0; i < 4; i += 1) {
+      const id = ids[rnd(ids.length)]
+      const at = notes.findIndex(one => one.options.id === id)
+      const what = rnd(5)
+      if (at < 0) notes.splice(rnd(notes.length + 1), 0, note(id, `t${rnd(9)}`))
+      else if (what === 0) notes.splice(at, 1)
+      else if (what === 1) notes = [...notes.filter((_, j) => j !== at), notes[at]]
+      else if (what === 2) notes[at].options.xPos = rnd(50)
+      else notes[at].options.text = `t${rnd(9)}`
+    }
+    return notes
+  }
+  const asStored = list => list.map(one => [one.options.id, one.options.text, one.options.xPos]).sort()
+  for (let run = 0; run < 3000; run += 1) {
+    const base = slate([note('a', 'one'), note('b', 'two'), note('c', 'three')])
+    const mine = { slate: slate(shake(base.nodes)), saveBase: saveBaseOf(base) }
+    const server = slate(shake(base.nodes))
+    const drawn = withWaiting(server, mine)
+    const patch = savePatch(baseBefore(saveBaseOf(drawn), server, [mine]), drawn)
+    assert.ok(validSavePatch(patch))
+    assert.deepEqual(asStored(applySavePatch(server.nodes, patch)), asStored(drawn.nodes), `run ${run}`)
+    // the room replays the slate from before: all that was this person's is back, and nothing more is found to do
+    const settled = { ...mine, drawn }
+    const after = stillMine(base, [settled]) ?? base
+    for (const { id, paths, note: changed } of savePatch(mine.saveBase, mine.slate).changed)
+      for (const path of paths) if (base.nodes.some(one => one.options.id === id)) assert.equal(after.nodes.find(one => one.options.id === id).options[path.slice(8)], changed.options[path.slice(8)])
+    assert.equal(stillMine(after, [settled]), null, `run ${run}: settled once`)
+  }
+})

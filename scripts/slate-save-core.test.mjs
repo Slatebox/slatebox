@@ -5,6 +5,8 @@ import { test } from "node:test";
 import {
   createSlateSaveCore,
   diffSlate,
+  HISTORY_LIMIT,
+  SAVE_NAMES,
   SlateSaveConflict,
   SlateSaveRefused,
   TOUCH_LIMIT,
@@ -427,8 +429,80 @@ test("a save sent twice under one name is taken once, and never goes over what o
   assert.equal((await slates.findOne({ _id: "s1" })).nodes[0].options.text, "Theirs, later");
   // past the touches the slate remembers, its event log still knows
   for (let i = 0; i <= TOUCH_WINDOW; i += 1) await edit(`Later ${i}`);
-  assert.equal((await slates.findOne({ _id: "s1" })).recentTouches.some((touch) => touch.saveId), false);
-  assert.equal((await core.save(mine)).saved, false);
-  assert.equal(events.docs().filter((row) => row.saveId === "offline-1").length, 1);
+  assert.equal((await slates.findOne({ _id: "s1" })).recentTouches.some((touch) => touch.saves), false);
+  assert.equal((await core.save({ ...mine, kept: true })).saved, false);
+  assert.equal(events.docs().filter((row) => row.saves?.includes("offline-1")).length, 1);
   assert.equal((await core.save({ ...mine, saveId: "offline-2" })).saved, true, "another save is its own");
+});
+
+const theirs = (core, text) => core.save({ slateId: "s1", actor: agent, source: "agent", build: setNodes([note("a", text), note("b", "Beta"), note("c", "Gamma")]) });
+const mineAs = (saveId, text, more = {}) => ({ slateId: "s1", actor: person, source: "autosave", saveId, build: setNodes([note("a", text), note("b", "Beta"), note("c", "Gamma")]), ...more });
+
+test("a save's name counts for the person who gave it alone, and names nobody to others", async () => {
+  const { slates, core } = setup();
+  await seed(core);
+  for (const actor of [{ kind: "person", userId: "someone" }, { kind: "guest", userId: null, visitor: "v1" }]) {
+    await core.save({ ...mineAs("same-name", "Someone else's"), actor });
+    assert.equal((await core.save({ ...mineAs("same-name", "Mine"), kept: true })).saved, true, "a name someone else used keeps nobody's save out");
+    await slates.updateOne({ _id: "s1" }, { $set: { recentTouches: [] } });
+    await theirs(core, "Between");
+    await slates.updateOne({ _id: "s1" }, { $set: { revision: 1 } });
+  }
+  await core.save(mineAs("named", "Again"));
+  const { recentTouches } = await slates.findOne({ _id: "s1" });
+  assert.deepEqual(recentTouches.at(-1).saves, ["named"]);
+  assert.doesNotMatch(JSON.stringify(recentTouches), /owner|someone|v1/, "a touch goes to everyone who opens the slate");
+});
+
+test("a save names those before it whose changes it holds: one that arrives after it is not put over it", async () => {
+  const { slates, core } = setup();
+  await seed(core);
+  assert.equal((await core.save(mineAs("second", "Second", { covers: ["first"] }))).saved, true);
+  await theirs(core, "Theirs");
+  for (const kept of [false, true]) assert.equal((await core.save(mineAs("first", "First", { kept }))).repeated, true);
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes[0].options.text, "Theirs");
+  // what one save records is bounded
+  await core.save(mineAs("many", "Many", { covers: Array.from({ length: 500 }, (_, i) => `n${i}`) }));
+  assert.equal((await slates.findOne({ _id: "s1" })).recentTouches.at(-1).saves.length, SAVE_NAMES);
+});
+
+test("changes that waited and were there already are recorded too, so that sent again later they do not undo a teammate's", async () => {
+  const { slates, core } = setup();
+  await seed(core);
+  await theirs(core, "Same words");
+  assert.equal((await core.save(mineAs("kept-1", "Same words", { kept: true }))).saved, true);
+  await theirs(core, "Newer words");
+  assert.equal((await core.save(mineAs("kept-1", "Same words", { kept: true }))).repeated, true);
+  assert.equal((await slates.findOne({ _id: "s1" })).nodes[0].options.text, "Newer words");
+  // an ordinary save that changes nothing still writes no revision
+  const { revision } = await slates.findOne({ _id: "s1" });
+  assert.equal((await core.save(mineAs("plain", "Newer words"))).saved, false);
+  assert.equal((await slates.findOne({ _id: "s1" })).revision, revision);
+});
+
+test("two app servers that get one save at the same moment take it once", async () => {
+  const { slates, events, clock } = setup();
+  const servers = [0, 1].map(() => createSlateSaveCore({ slates, events, now: () => clock.t++ }));
+  await seed(servers[0]);
+  for (let i = 0; i < 20; i += 1) {
+    const before = (await slates.findOne({ _id: "s1" })).revision;
+    const answers = await Promise.all(servers.flatMap((core) => [0, 1].map(() => core.save(mineAs(`race-${i}`, `Race ${i}`, { kept: i % 2 === 0 })))));
+    assert.equal(answers.filter((answer) => answer.saved).length, 1);
+    assert.equal((await slates.findOne({ _id: "s1" })).revision, before + 1);
+  }
+});
+
+test("an ordinary save never asks the event log about its name, however long the slate's history", async () => {
+  const { slates, events, core } = setup();
+  await seed(core);
+  for (let i = 0; i <= TOUCH_WINDOW; i += 1) await theirs(core, `Later ${i}`);
+  const asked = [];
+  const { findOne } = events;
+  events.findOne = async (query, options) => { asked.push(query); return findOne.call(events, query, options); };
+  await core.save(mineAs("plain", "Plain"));
+  assert.equal(asked.length, 0);
+  await core.save(mineAs("kept", "Kept", { kept: true }));
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].slateId, "s1");
+  assert.ok(asked[0].revision.$gt >= (await slates.findOne({ _id: "s1" })).revision - HISTORY_LIMIT - 1, "the log is read one slate, and only so far back");
 });

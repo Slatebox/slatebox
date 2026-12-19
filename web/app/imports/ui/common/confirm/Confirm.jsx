@@ -320,6 +320,7 @@ class Confirm extends Component {
             <Dialog
               onClose={this.handleClose}
               aria-labelledby="customized-dialog-title"
+              aria-describedby="sb-confirm-message"
               open={isOpen}
               fullWidth
               maxWidth="sm"
@@ -344,6 +345,7 @@ class Confirm extends Component {
                 {/* a message is words (a line break in them is one on the page) or React nodes, never markup: names in it
                     were typed by other people */}
                 <Typography
+                  id="sb-confirm-message"
                   component="div"
                   gutterBottom
                   data-confirm-message=""
@@ -479,7 +481,8 @@ class Confirm extends Component {
                 </DialogContent>
               )}
               {/* a phone too narrow for every button in one row gives them a second row, never a button of two lines */}
-              <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1 }}>
+              {/* (below a dividing line: as much room above the buttons as below them) */}
+              <DialogActions disableSpacing sx={{ flexWrap: 'wrap', gap: 1, pt: 2 }}>
                 {actionItems?.map((a) => (
                   <Button
                     key={a.key}

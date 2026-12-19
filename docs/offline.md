@@ -17,7 +17,8 @@ normal browser tab: nothing to install. It is free on Slatebox Cloud and on ever
   meanwhile. If you closed the page, the next time the slate opens online your edits are saved first.
 - **Only your changes are sent.** A save carries what you changed since the server last held the slate (the save
   patch, `slate-save-patch.mjs`). A teammate's notes, words and moves made while you were offline stay. Where a teammate
-  changed the very same thing of the same note meanwhile, the change saved last wins.
+  changed the very same thing of the same note meanwhile, the change saved last wins; when the slate's live room already
+  shows theirs, theirs stays.
 
 ## When a change cannot be saved yet
 
@@ -27,8 +28,12 @@ A change made offline leaves this device only when the server has it.
   slate opens with it drawn, and the page tries again: after 2 to 4 seconds, then with waits that double up to a minute,
   and never sooner than the server asked. After the second failed try the page says so once, and says when it is saved.
   A save that fails while you are online is kept and tried again in the same way.
-- **A save is taken once.** Each one carries a name of its own (`saveId`), so one whose answer was lost is not applied a
-  second time over what others saved since (`server/slate-save-core.mjs`).
+- **A save is taken once.** Each one carries a name (`saveId`), the same one whether the page sends it, sends it once more
+  as it closes, or keeps it in the browser and sends it at the next opening. So one whose answer was lost is not applied a
+  second time over what others saved since (`server/slate-save-core.mjs`). A later save also names the unanswered ones it
+  holds (`covers`). A name counts for its own person on its own slate only, after their right to edit was checked; a slate
+  remembers the names of its last 64 saves, and its event log those of the last 2,000. A page or a server from before
+  these names works as it did, without this protection.
 - **Only a clear no ends the tries**: you may no longer edit the slate, or it was deleted. The server gives the same error
   when a teammate's work just moved the slate on, so the page reads the slate again before it believes it. You are told, and
   **Download** saves the words of what you added, reworded and deleted as a text file. The changes also stay in this
@@ -36,7 +41,8 @@ A change made offline leaves this device only when the server has it.
   your changes wait; restore it and open it to save them.
 - **Two tabs each keep their own changes**, and both are saved.
 - **The slate's live room can hold older words than your change.** When the slate opens, what the room puts back over a
-  change you just saved is put right, unless someone changed that same thing again.
+  change you just saved is put right, unless someone changed that same thing again or, since you saved, put it back as it
+  was. A note you added stays too, unless someone deleted it.
 - **No room in the browser, or a slate that is not kept for offline use:** copies of other slates make way first. If a
   change still cannot be kept, the browser asks before you close the page, and the page says so if there is no room.
 
@@ -74,7 +80,8 @@ with you from another team, embeds and links opened as a visitor are not kept fo
 - The service worker never keeps a slate or anything you wrote, and never answers a request to the API, MCP,
   sign-in, SSO, the live connection or uploaded pictures.
 - Kept slates belong to the account that opened them. Their names are also in localStorage (`slatebox:own-names`, at
-  most 12, for 30 days), so a page can show the name before the app has loaded. Signing out removes every kept slate,
+  most 12, for 30 days), so a page can show the name before the app has loaded. Sign out saves changes that still wait
+  first; when that does not work within a few seconds it asks, and **Stay signed in** keeps them. Signing out removes every kept slate,
   every name, every waiting edit and the worker's copies, also with no connection. A page closed before that is done
   leaves it to the next one. So does deleting the account.
 - When the server ends a session (it expired, the password was reset, or all other devices were signed
@@ -84,7 +91,7 @@ with you from another team, embeds and links opened as a visitor are not kept fo
   time that person opens it online. Until then it can be read with the browser's own tools, as anything in a browser's
   storage can. On a shared computer, sign out.
 - A slate the server refuses, or one that was deleted, goes from this browser too, unless edits to it wait.
-- A guest who signs in to an account takes the waiting edits along with the slates.
+- A guest who signs in to an account takes the waiting edits along with the slates, however they sign in.
 - The server never puts a private slate's name in a page. A private, a missing, a deleted, a password-protected and an
   ended slate get the same page, and a script in it reads this browser's own list.
 - Inside another site's page (an embed), nothing is installed.

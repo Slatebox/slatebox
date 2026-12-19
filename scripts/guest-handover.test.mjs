@@ -28,7 +28,8 @@ function world() {
 test('a guest\'s slates move to the member who signed in, and only theirs', async () => {
   const w = world()
   const result = await handOverGuest(w.deps, { memberId: 'm1', guestToken: 'guest-token' })
-  assert.deepEqual(result, { moved: 2, counts: { slates: 2, snapshots: 1 } })
+  // `from`: the guest the token proves, whose changes waiting in this browser go along (offline-slates.mjs handOver)
+  assert.deepEqual(result, { moved: 2, counts: { slates: 2, snapshots: 1 }, from: 'g1' })
   assert.deepEqual(w.slates.map(s => s.userId), ['m1', 'm1', 'm1', 'other'])
   assert.deepEqual(w.snapshots.map(s => s.userId), ['m1', 'other'])
   // The guest's session ends, so it is handed over once and never resumed.
