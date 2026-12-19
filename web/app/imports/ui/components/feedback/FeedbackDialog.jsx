@@ -104,7 +104,7 @@ export default function FeedbackDialog() {
     try {
       // not signed in: a guest from here on, made once (a second try sends as the same guest). Only this step's refusal
       // is about new guests: feedback.send has a limit of its own, with the same error code.
-      if (!Meteor.userId()) await createAnonymousUser().catch((e) => { throw Object.assign(new Error(guestRefusal(e) || e?.reason || e?.message), { error: 'guest' }) })
+      if (!Meteor.userId()) await createAnonymousUser({ from: null }).catch((e) => { throw Object.assign(new Error(guestRefusal(e) || e?.reason || e?.message), { error: 'guest' }) })
       await Meteor.callAsync('feedback.send', {
         text,
         ...(kind && { kind }),

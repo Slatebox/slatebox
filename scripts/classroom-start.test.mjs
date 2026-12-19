@@ -108,7 +108,7 @@ test('the page\'s address names the link, and nothing else does', () => {
   assert.deepEqual(guestFrom({ pathname: '/signup', search: '?course=water-cycle&step=a' }), { kind: 'library', id: 'water-cycle' })
   for (const place of [{ pathname: '/new', search: '?empty=1' }, { pathname: '/' }, { pathname: '/signup' }, { pathname: '/canvas' }, { pathname: '/p/a%2Fb' }, { pathname: '/library' }, {}]) assert.equal(guestFrom(place), null, JSON.stringify(place))
   const client = readFileSync(new URL('../web/app/imports/api/client/createAnonymousUser.js', import.meta.url), 'utf8')
-  assert.match(client, /const from = guestFrom\(window\.location\)/)
+  assert.match(client, /from = guestFrom\(window\.location\)/)
 })
 
 test('a class of 35 behind one address opens a slate, a project and a course, each student once, within a minute', async () => {

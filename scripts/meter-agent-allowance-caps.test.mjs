@@ -127,7 +127,7 @@ test('meter.agentAllowance and Profile → Credits read the address, Cloud\'s da
   const today = meter.slice(meter.indexOf('async function agentAllowanceToday('), meter.indexOf('// Today\'s free agent allowance on Cloud'))
   // the same address and key the meter takes a request under (meter-core.mjs)
   assert.match(today, /const address = callerAddress\(\)/)
-  assert.match(today, /agentAddressKey\(agentTier\(person\), address \? addressBucket\(address\) : null, day\)/)
+  assert.match(today, /agentAddressKey\(agentTier\(person\), address \? await placeOf\(addressBucket\(address\), now\) : null, day\)/)
   assert.match(today, /MeterTotals\.findOneAsync\(\{ _id: `global:\$\{day\}` \}/)
   assert.match(today, /noAddress: !placeKey, needMicros: ESTIMATES\.generation/)
 })
