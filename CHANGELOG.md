@@ -20,6 +20,29 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Highlights
+
+- **Setting a new password keeps you signed in.** Now and then the page signed you out again the moment the new password
+  was saved. Your other devices are still signed out.
+- **Removing someone from a team always ends by saying what happened.** If the connection drops or the answer does not
+  come, the dialog checks whether the person is still in the team and tells you. The page never sends
+  the removal again by itself.
+- **Saving your work as a guest goes straight on.** The sign-up form no longer flashes "Verify your email" over your slate
+  or waits on a slow mail server.
+- **Shapes with a shadow are whole in Firefox and Safari.** Firefox cut sticky notes and other shapes short, on the canvas
+  and in exported pictures, and Safari cut off their shadows.
+- **A whole class can open a shared link at once.** Guests who start from a link you shared are counted apart, so a school
+  behind one network address gets in.
+- **Daily limits no longer store a visitor's network address.** New daily counts and course reports keep a hash of it, made
+  with the server's own key.
+- **Self-hosting: maps of GitHub repositories are now off unless you turn them on.** In 2.65.0 they were on, at `/map`, for
+  anyone who could open your server. After you move to this version `/map` says they are turned off and nothing is read
+  from GitHub. To keep them, set `SLATEBOX_REPO_MAP=on` (or `repoMap.on: true` in the settings) and restart. Slates people
+  copied from a map stay as they are; the link back to the map in them, and any badge or embedded map elsewhere, works
+  again only while maps are on.
+- **Self-hosting: old network addresses are cleared.** The address kept with a course report goes after 28 days, unless
+  you set `metering.deleteExpiredAddresses` to `false`.
+
 ## [2.65.0] - 2026-12-19
 
 ### Highlights
