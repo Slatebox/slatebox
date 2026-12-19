@@ -47,13 +47,15 @@ const canvasReady = (page) => page.waitForFunction(() => window.slate?.v2?.nodes
 const who = (page) => page.evaluate(() => ({ id: window.Meteor?.userId?.() ?? localStorage.getItem('Meteor.userId'), anonymous: window.Meteor?.user?.()?.isAnonymous }))
 const shareKey = (page) => new URL(page.url()).pathname.split('/')[2]
 // (with the teams it owns first: users.delete answers false, and deletes nothing, for an account still in a team)
-// (and from a page that runs the app: /draw may not)
 const remove = async (page) => {
-  if (await page.evaluate(() => !window.Meteor && Boolean(localStorage.getItem('Meteor.userId'))).catch(() => false)) {
-    await page.goto(`${ORIGIN}/library`)
-    await page.waitForFunction(() => window.Meteor?.userId?.() && !window.Meteor.loggingIn(), null, { timeout: 30000 }).catch(() => {})
-  }
+  await withApp(page).catch(() => {})
   return deleteAccountOn(page)
+}
+// On a page where someone signed in has the app to call: /draw runs none until it is asked to.
+async function withApp(page) {
+  if (!(await page.evaluate(() => !window.Meteor && Boolean(localStorage.getItem('Meteor.userId'))))) return
+  await page.goto(`${ORIGIN}/library`)
+  await page.waitForFunction(() => window.Meteor?.userId?.() && !window.Meteor.loggingIn(), null, { timeout: 30000 })
 }
 const noteAt = (page, words) => page.evaluate((text) => {
   const note = window.slate.v2.nodes.allNodes.find((n) => `${n.options.text}`.startsWith(text))
@@ -279,6 +281,7 @@ test('6. two presses, two tabs and Back make one slate; a deleted one is made ag
     expect(keys[0]).not.toBe(first)
     for (const tab of tabs) await tab.close()
     // deleted, then opened from the link again: a new slate, and the one in the trash is still there to restore
+    await withApp(page)
     const before = await openSlate(page, first)
     await page.evaluate((id) => window.Meteor.callAsync('slates.remove', { slateIds: [id] }), before._id)
     await page.goto('about:blank')

@@ -156,9 +156,9 @@ export const LIBRARY_INDEX_BUDGET = Object.freeze({ ...BOOT_BUDGET, lcpMs: 600 }
 
 /**
  * A diagram link's page (server/first-load/draw-shell.mjs): its words from the HTML, its diagram laid out in a worker and
- * painted with no app. DRAWN_MS is from the page being asked for to its diagram on the screen, at 4x CPU and the
- * measuring machine's own network. Before (TEST v2.64.0, this script's phone): TBT 222-328 ms, the app's words the largest
- * paint, the diagram after LATER_MS. After, a local production build: see the 2026-12-18 HANDOFF (fix/draw-speed-1218).
+ * painted with no app. drawnMs runs from the page being asked for to its diagram on the screen. With the app drawing the
+ * link, as it did until 2026-12-18: TBT 222-328 ms on TEST, the app's words the largest paint, the diagram at 1740-1835 ms
+ * on a local production build. With the first page, on the same build: TBT 0, the diagram at 177-203 ms.
  */
 export const DRAW_BUDGET = Object.freeze({ tbtMs: 200, cls: 0.005, lcpMs: 600, drawnMs: 1500 })
 
