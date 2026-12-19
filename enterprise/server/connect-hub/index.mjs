@@ -10,7 +10,7 @@
 // settings.public.selfhost.cloudConnect with a paired server and its broker switched on, on an install.
 import { CONNECT_VENDORS, installConnectOn } from '/imports/api/common/connect-protocol.mjs'
 import { connectHost } from '/server/cloud-connect/host.mjs'
-import { clientAddress } from '/server/actions/http.mjs'
+import { requestBucket } from '/server/metering/client-address.mjs'
 import { connectHubRoutes } from './routes.mjs'
 import { connectInstallRoutes } from '../connect/routes.mjs'
 import { createBrokerClient } from '../connect/broker-client.mjs'
@@ -28,8 +28,7 @@ export function registerConnectHub(api, context, { connectors }) {
     authenticateDevice: (req) => mod.authenticateDevice(req),
     teamFor: (userId) => mod.teamFor(userId),
     upgrade: () => mod?.serverUpgrade?.() || null,
-    // behind the proxies, as /api/v1 counts (HTTP_FORWARDED_COUNT)
-    address: (req) => clientAddress(req, Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0),
+    address: requestBucket,
     log: (entry) => console.log('[connect-hub]', JSON.stringify(entry)), // eslint-disable-line no-console
   })) api.addRoute(route)
   // The Connected servers card (team owners and admins); nothing here is an action, a token scope or an MCP tool.

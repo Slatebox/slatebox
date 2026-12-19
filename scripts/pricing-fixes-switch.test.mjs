@@ -10,7 +10,7 @@ import { DEFAULT_METERING, allowanceSummary, meteringEnabled, refundableCents } 
 import { handleWalletEvent, refundBalanceOnce } from '../web/app/server/wallet-stripe.mjs'
 import { transcriptionAllowed, startCall } from '../web/app/server/metering/calls.mjs'
 import { METER_RATE_LIMITS, ddpRule } from '../web/app/server/metering/limits.mjs'
-import { isCloudflareAddress, resolveClientAddress } from '../web/app/server/metering/client-address.mjs'
+import { resolveClientAddress } from '../web/app/server/metering/client-address.mjs'
 import { mayPostRefusal } from '../web/app/server/metering/refusal-notice.mjs'
 import { refundConfirmText } from '../web/app/imports/ui/components/billing/money.js'
 
@@ -219,34 +219,24 @@ test('#5: the per-person rule leaves signed-out callers to the per-address rule'
   assert.match(source('server/metering/meteor.js'), /DDPRateLimiter\.addRule\(ddpRule\(rule\), rule\.count, rule\.intervalMs\)/)
 })
 
-test('#5: the caller is found behind Cloudflare; an edge address is never counted as one caller', () => {
-  assert.equal(isCloudflareAddress('162.158.1.2'), true)
-  assert.equal(isCloudflareAddress('::ffff:104.16.0.9'), true)
-  assert.equal(isCloudflareAddress('2606:4700::1'), true)
-  assert.equal(isCloudflareAddress('203.0.113.9'), false)
-  // the ingress wrote the edge, Cloudflare wrote the visitor before it
-  assert.equal(resolveClientAddress({ forwardedFor: '203.0.113.9, 162.158.1.2', forwardedCount: '1', fallback: null }), '203.0.113.9')
-  // a forged entry further left is never reached
-  assert.equal(resolveClientAddress({ forwardedFor: '1.1.1.1, 198.51.100.7, 162.158.1.2', forwardedCount: '1' }), '198.51.100.7')
-  assert.equal(resolveClientAddress({ forwardedFor: '104.16.0.1, 198.51.100.7, 162.158.1.2', forwardedCount: '1' }), '198.51.100.7')
-  // straight to the ingress: that address, whatever the caller wrote
-  assert.equal(resolveClientAddress({ forwardedFor: '162.158.1.2, 198.51.100.8', forwardedCount: '1' }), '198.51.100.8')
-  // only the edge is known: the rule skips it
-  const onlyEdge = resolveClientAddress({ forwardedFor: '162.158.1.2', forwardedCount: '1' })
+test('#5: the caller is found by position behind the proxies, never by whose network an address is in', () => {
   const address = ddpRule(METER_RATE_LIMITS.find(r => r.per === 'address'))
-  assert.equal(address.clientAddress(onlyEdge), false)
   assert.equal(address.clientAddress('203.0.113.9'), true)
   assert.equal(address.clientAddress(null), false)
+  // Cloudflare's proxy and the ingress in front: two proxies, two entries, and a forged one further left is never reached
+  assert.equal(resolveClientAddress({ forwardedFor: '203.0.113.9, 162.158.1.2', forwardedCount: '2', fallback: null }), '203.0.113.9')
+  assert.equal(resolveClientAddress({ forwardedFor: '1.1.1.1, 198.51.100.7, 162.158.1.2', forwardedCount: '2' }), '198.51.100.7')
+  // straight to the ingress: that address, whatever the caller wrote
+  assert.equal(resolveClientAddress({ forwardedFor: '162.158.1.2, 198.51.100.8', forwardedCount: '1' }), '198.51.100.8')
   // no proxy configured: Meteor's own address
   assert.equal(resolveClientAddress({ forwardedFor: '203.0.113.9', forwardedCount: undefined, fallback: '127.0.0.1' }), '127.0.0.1')
   // On Slatebox Cloud the in-cluster Cloudflare tunnel is the last hop: "<visitor>, <tunnel pod>" finds the visitor,
-  // through a tunnel and an edge too, and a forged entry to the left of the visitor is never reached.
-  assert.equal(resolveClientAddress({ forwardedFor: '203.0.113.9, 10.42.0.17', forwardedCount: '1' }), '203.0.113.9')
-  assert.equal(resolveClientAddress({ forwardedFor: '203.0.113.9, 162.158.1.2, 10.42.0.17', forwardedCount: '1' }), '203.0.113.9')
-  assert.equal(resolveClientAddress({ forwardedFor: '198.51.100.66, 203.0.113.9, 10.42.0.17', forwardedCount: '1' }), '203.0.113.9')
+  // and a forged entry to the left of the visitor is never reached.
+  assert.equal(resolveClientAddress({ forwardedFor: '203.0.113.9, 10.42.0.17', forwardedCount: '1', tunnel: true }), '203.0.113.9')
+  assert.equal(resolveClientAddress({ forwardedFor: '198.51.100.66, 203.0.113.9, 10.42.0.17', forwardedCount: '1', tunnel: true }), '203.0.113.9')
   // Only cluster hops known: the result is a cluster address, which per-address counts skip.
-  assert.equal(resolveClientAddress({ forwardedFor: '10.42.0.17', forwardedCount: '1' }), '10.42.0.17')
-  assert.match(source('server/metering/meteor.js'), /Meteor\.onConnection\(connection => \{\n  const address = resolveClientAddress\(/)
+  assert.equal(resolveClientAddress({ forwardedFor: '10.42.0.17', forwardedCount: '1', tunnel: true }), '10.42.0.17')
+  assert.match(source('server/metering/meteor.js'), /Meteor\.onConnection\(connection => \{\n  const address = connectionAddress\(connection\)\n/)
 })
 
 // ---------- #6 no refusal in a chat the caller may not use ----------

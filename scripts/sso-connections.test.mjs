@@ -519,11 +519,9 @@ test('a session single sign-on did not make is refused for an account that signs
 })
 
 test('a rate limit keys on the address the proxy saw, never one the caller wrote', () => {
-  const req = (xff, peer = '10.0.0.5') => ({ headers: xff === undefined ? {} : { 'x-forwarded-for': xff }, socket: { remoteAddress: peer } })
-  assert.equal(policy.requestAddress(req('1.2.3.4'), 0), '10.0.0.5', 'no proxy: the peer, whatever the header says')
-  assert.equal(policy.requestAddress(req('6.6.6.6, 203.0.113.9'), 1), '203.0.113.9', 'one proxy: the hop it added, not the forged left-most one')
-  assert.equal(policy.requestAddress(req(undefined), 1), '10.0.0.5')
+  // the one reader of addresses (scripts/request-address.test.mjs) is what these limits count with
   const index = read('server/sso/index.js')
+  for (const name of ['discover', 'start', 'logout']) assert.match(index, new RegExp(`= createRequestLimit\\(SSO_LIMITS\\.${name}\\)`))
   assert.doesNotMatch(index, /split\(','\)\[0\]/, 'nothing takes the left-most X-Forwarded-For entry')
   for (const limited of ["'/sso/discover'", "'/sso/start'", "'/sso/oidc'"]) {
     const from = index.indexOf(`handlers.use(${limited}`)

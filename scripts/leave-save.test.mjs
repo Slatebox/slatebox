@@ -469,7 +469,7 @@ test('course answers go through callKept, and the server mounts the door', () =>
   assert.match(glue, /app\.post\(LEAVE_SAVE_PATH/)
   assert.match(glue, /DDP\._CurrentMethodInvocation\.withValue\(invocation/)
   assert.match(glue, /async function alreadyAnswered\(userId, key\) \{[\s\S]*?idempotency\.get\(userId, key\)[\s\S]*?return record\?\.state === 'done'\n\}/)
-  assert.match(glue, /run, allow, address: clientAddress\(req, forwardedCount\),\s+alreadyAnswered \}\)/)
+  assert.match(glue, /run, allow, address: requestBucket\(req\),\s+alreadyAnswered \}\)/)
   const client = read('web/app/imports/api/client/leaveSave.js')
   assert.match(client, /keepalive: true/)
   assert.match(client, /'x-slatebox-login-token'/)

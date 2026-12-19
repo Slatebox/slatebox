@@ -17,7 +17,7 @@ import { SystemSettings } from '../../imports/api/common/models'
 import { selfHostedServer } from '../../imports/api/common/server-admin.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { cloudOn } from '../cloud-lock-meteor'
-import { clientAddress } from '../actions/http.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import app from '../expressApp'
 import { CONFIRM_DAYS, RETENTION_DAYS, createRegistrations, registrationRoutes } from './registrations-core.mjs'
 import { REGISTRATION_ID } from './registration-local.mjs'
@@ -51,12 +51,11 @@ const origin = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUr
 // The confirmation email for a new registration's address (the one email sent before it is confirmed).
 const mail = ({ to, subject, text }) => Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', to, subject, text })
 export const registrations = createRegistrations({ store, key, origin, mail, log: (line) => console.warn(line) })
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
 
 for (const route of registrationRoutes({
   gate: () => cloudOn(),
   service: () => registrations,
-  address: (req) => clientAddress(req, forwardedCount),
+  address: requestBucket,
   log: (line) => console.warn(line),
 })) app[route.method.toLowerCase()](route.path, route.handler)
 

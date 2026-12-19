@@ -487,8 +487,6 @@ function photoAddress(url) {
 }
 
 export function mountActions(app) {
-  // Proxies in front of the app; Meteor reads the same setting for its own client addresses.
-  const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
   mountHttp(app, gatedRegistry(registry, exec.gate), {
     express,
     // Personal tokens; a move's device sign-in (server/oauth/device.mjs), for the move actions only;
@@ -501,14 +499,13 @@ export function mountActions(app) {
       // The phone app's token works only while phones are on: turning them off ends its access at the next request.
       return phonesGate(principal, phonesOn)
     },
-    forwardedCount,
     // a token's calls, counted by action and User-Agent (agent-reach), for Admin › Overview
     onAgentCall: countApiCall,
     // the served OpenAPI document's servers: this server's own address (self-hosted ones too)
     origin: () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),
   })
   // A public slate's Mermaid as plain text: /slates/<id>.mmd and .md.
-  mountMermaidFiles(app, registry, { forwardedCount })
+  mountMermaidFiles(app, registry)
   // An agent's export file: /exports/<ticket>/<file name>, for 15 minutes.
   mountExportFiles(app, exportFiles)
   // The one-time addresses a team export downloads from and an import uploads to.

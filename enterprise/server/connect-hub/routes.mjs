@@ -26,6 +26,7 @@
 // started. Each request but the registration is signed by the server's own key (assertion.mjs); the
 // bodies are read raw here (web/app/server/raw-body-paths.mjs) so the signature covers the exact
 // bytes. Logs keep the route template, the status and the time only: never a body or a header.
+import { requestBucket } from '/server/metering/client-address.mjs'
 import { Buffer } from 'node:buffer'
 import { CONNECT_LIMITS, CONNECT_PATHS, CONNECT_VENDORS, cleanOrigin, connectHubFlags } from '/imports/api/common/connect-protocol.mjs'
 import { CONNECT_WORDS, PLANS_URL } from '/imports/api/common/connect-words.mjs'
@@ -100,7 +101,7 @@ const parse = (raw) => {
  * @param {(req) => string|null} [deps.address]   the caller's address (bad signatures are counted by it)
  * @param {() => object|null} [deps.upgrade]   the server upgrade (server-upgrade.mjs createServerUpgrade), null where not sold
  */
-export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice, teamFor, upgrade = () => null, address = (req) => req.socket?.remoteAddress || null, log = () => {} }) {
+export function connectHubRoutes({ hub, on, settings, origin, authenticateDevice, teamFor, upgrade = () => null, address = requestBucket, log = () => {} }) {
   const absent = (res) => json(res, 404, { error: { code: 'not_found', message: 'Nothing is published at this address.' } })
   const urlOf = (req) => origin() + (req.originalUrl || req.url || '').split('?')[0]
 

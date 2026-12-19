@@ -18,7 +18,8 @@ import { sanitizeSnapshot } from '../enterprise/server/infra/kubernetes/sanitize
 import { createConnections, MANIFEST_PATH, SNAPSHOT_PATH } from '../enterprise/server/infra/kubernetes/connections.mjs'
 import { createIntake, INTAKE_LIMITS } from '../enterprise/server/infra/kubernetes/intake.mjs'
 import { rbacRules, renderManifest, READ_VERBS } from '../enterprise/server/infra/kubernetes/manifest.mjs'
-import { addressOf, kubernetesRoutes } from '../enterprise/server/infra/kubernetes/routes.mjs'
+import { kubernetesRoutes } from '../enterprise/server/infra/kubernetes/routes.mjs'
+import { requestBucket } from '../web/app/server/metering/client-address.mjs'
 import { createKubernetesService } from '../enterprise/server/infra/kubernetes/service.mjs'
 import { kubernetesActions } from '../enterprise/server/infra/kubernetes/actions.mjs'
 import { registerInfraKubernetes } from '../enterprise/server/infra/kubernetes/index.mjs'
@@ -383,6 +384,7 @@ test('the snapshot route reads no body until the token checks out, and counts re
   assert.equal(reads, 1)
   // behind one proxy, the caller is the X-Forwarded-For entry the proxy wrote, not the proxy itself
   const req = (xff) => ({ socket: { remoteAddress: '10.0.0.5' }, headers: { 'x-forwarded-for': xff } })
+  const addressOf = (r, forwardedCount) => requestBucket(r, { forwardedCount })
   assert.equal(addressOf(req('198.51.100.1, 203.0.113.50'), 1), '203.0.113.50')
   assert.equal(addressOf(req('spoofed, 203.0.113.50'), 1), '203.0.113.50', 'entries the caller wrote further left are never trusted')
   assert.equal(addressOf(req('203.0.113.50'), 0), '10.0.0.5')

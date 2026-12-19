@@ -101,7 +101,6 @@ export const roomsRouter = () =>
     store: rooms,
     feeds: roomFeeds,
     on: roomsHere,
-    forwardedCount: Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0,
     userOf,
     onError: (error) => console.error('[rooms] http', error?.message), // eslint-disable-line no-console
   })

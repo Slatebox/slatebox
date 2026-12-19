@@ -2,11 +2,12 @@
 // caller passes an address bucket (ipBucket) and it lives only in these maps until its window passes.
 //
 //   typed join     300 a minute per address bucket, 1,000 a minute per server
-//   wrong code     30 a minute per address bucket
+//   wrong code     30 a minute per address bucket, 200 a minute per server
 //   A lecture hall or conference shares one network (one /24 or /64), so the bucket limits are sized for a
 //   room full of real people joining at once (coordinator 2026-12-03; were 10 and 5). Guessing stays
 //   impractical: a code is one of about 7e8, so 30 wrong tries a minute per bucket is about 1.6e7 years
-//   per bucket to try them all, and the 1,000-a-minute server cap bounds every bucket together.
+//   per bucket to try them all, and the server caps bound every bucket together, wrong
+//   codes well below joins, so tries spread over many networks stay slow.
 //   #k join        none of these (the link secret is 128 bits; guessing it is not a thing)
 //   per seat       20 answer changes a minute, 1 reaction a second, 3 questions per 5 minutes
 // Pure (no I/O); now is passed in for tests.
@@ -15,6 +16,7 @@ export const ROOM_LIMITS = Object.freeze({
   typedJoin: Object.freeze({ limit: 300, windowMs: 60 * 1000 }),
   serverJoin: Object.freeze({ limit: 1000, windowMs: 60 * 1000 }),
   wrongCode: Object.freeze({ limit: 30, windowMs: 60 * 1000 }),
+  serverWrongCode: Object.freeze({ limit: 200, windowMs: 60 * 1000 }),
   answerChange: Object.freeze({ limit: 20, windowMs: 60 * 1000 }),
   reaction: Object.freeze({ limit: 1, windowMs: 1000 }),
   question: Object.freeze({ limit: 3, windowMs: 5 * 60 * 1000 }),
@@ -72,12 +74,16 @@ export function createRoomLimits(limits = ROOM_LIMITS) {
     join({ via, bucket, now = Date.now() }) {
       if (via === 'link') return allow
       if (windows.wrongCode.full(bucket, now)) return { ok: false, retryAfterMs: windows.wrongCode.take(bucket, now).retryAfterMs }
+      if (windows.serverWrongCode.full('server', now)) return { ok: false, retryAfterMs: windows.serverWrongCode.take('server', now).retryAfterMs }
       const own = windows.typedJoin.take(bucket, now)
       if (!own.ok) return own
       return windows.serverJoin.take('server', now)
     },
-    /** A typed code that matched no room: 5 a minute per bucket, then joins by code stop for that bucket. */
-    wrongCode: ({ bucket, now = Date.now() }) => windows.wrongCode.take(bucket, now),
+    /** A typed code that matched no room: past wrongCode, joins by code stop for that bucket; past serverWrongCode, for this server (a scanned QR code still joins). */
+    wrongCode({ bucket, now = Date.now() }) {
+      const own = windows.wrongCode.take(bucket, now)
+      return own.ok ? windows.serverWrongCode.take('server', now) : own
+    },
     answerChange: ({ seat, now = Date.now() }) => windows.answerChange.take(seat, now),
     reaction: ({ seat, now = Date.now() }) => windows.reaction.take(seat, now),
     question: ({ seat, now = Date.now() }) => windows.question.take(seat, now),

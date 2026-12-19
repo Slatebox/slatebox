@@ -108,12 +108,12 @@ function lockedSession({ client }, reason) {
  * rollout's SIGTERM drains each one (every open session is handed on) before the process exits.
  * → the relays, by path
  */
-export function mountSockets({ host = enterpriseHost, server, origins, forwardedCount = 0, createRelay, onTerminate, log = console }) {
+export function mountSockets({ host = enterpriseHost, server, origins, createRelay, onTerminate, log = console }) {
   if (typeof createRelay !== 'function') throw new Error('enterprise: mountSockets needs createRelay')
   const relays = {}
   for (const socket of host.sockets) {
     const relay = createRelay({
-      server, origins, forwardedCount, path: socket.path, createSession: socket.createSession, sessionDeps: socket.sessionDeps, log,
+      server, origins, path: socket.path, createSession: socket.createSession, sessionDeps: socket.sessionDeps, log,
       ...(socket.perPod && { perPod: socket.perPod }), ...(socket.perPerson && { perPerson: socket.perPerson }), ...(socket.openElsewhere && { openElsewhere: socket.openElsewhere }),
     })
     relays[socket.path] = relay

@@ -95,7 +95,8 @@ const send = defineAction({
     const service = serviceOf(deps)
     const context = auditContext()
     try {
-      return await service.submit(principal, input, { address: context?.address || null })
+      // an agent's call often comes from its vendor's servers, shared by all of its customers: counted by person, not address
+      return await service.submit(principal, input, { address: (context?.via === 'app' && context.address) || null })
     } catch (error) {
       throw asProblem(error)
     }

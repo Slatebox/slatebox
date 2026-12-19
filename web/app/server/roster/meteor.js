@@ -43,6 +43,7 @@ import { createCleverClient } from './clever.mjs'
 import { createClassLinkProxy } from './classlink.mjs'
 import { PHOTO_FEATURE, photoDraft, photoProblem, photoRequest } from './photo.mjs'
 import { createJoinLimiter } from './class-codes.mjs'
+import { addressBucket } from '../metering/client-address.mjs'
 import { createSchoolSignIn, SCHOOL_PROVIDERS, schoolProviders } from './school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, rosterVendorApps, setCleverEnabled } from './vendor-apps.mjs'
 import { DAY_MS } from './model.mjs'
@@ -176,7 +177,7 @@ export const rosters = createRosterService({
 // ---------- students joining: a class code (13 and over) or a sign-in card ----------
 
 const joinLimiter = createJoinLimiter()
-const addressOf = (invocation) => invocation?.connection?.clientAddress || 'unknown'
+const addressOf = (invocation) => addressBucket(invocation?.connection?.clientAddress) || 'unknown'
 
 Meteor.methods({
   /** What a class link shows: the class name, and the names still to claim (13 and over) or "use your card". */

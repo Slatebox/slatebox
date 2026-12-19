@@ -29,7 +29,7 @@ import { createCertificateStore, createCertificates, lastIssuedFrom, platformIss
 import { createLearnAssignments } from './assignments.mjs'
 import { classroomMailBlock, courseMailRoutes, createAssignmentMail, serverMailBlock } from './assignment-mail.mjs'
 import { accessIds } from '../projects/core.mjs'
-import { clientAddress } from '../actions/http.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { authorNameOf } from '../common/slate-authors.mjs'
 import app from '../expressApp'
@@ -138,8 +138,7 @@ const assignments = createLearnAssignments({
   },
 })
 // The stop page a course email links to (no account): Stop course emails, or This is not me.
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-courseMailRoutes({ mail: () => courseMail, addressOf: (request) => clientAddress(request, forwardedCount) || 'unknown' })
+courseMailRoutes({ mail: () => courseMail, addressOf: requestBucket })
   .forEach((route) => app[route.method.toLowerCase()](route.path, route.handler))
 const certificateStore = createCertificateStore({ collection: LearnCertificates.rawCollection() })
 const certificates = Object.assign(createCertificates({

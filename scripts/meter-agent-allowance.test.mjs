@@ -186,7 +186,7 @@ test('a guest: 10 a day; saving their work gives 3 more at once (the request the
 test('a guest or an unconfirmed member whose network address is not known gets none (accounts like theirs cost nothing to make); a confirmed member does', async () => {
   // in plain words, never "save your work to ask the agent" (saving would not bring any here either)
   const none = "Free agent requests aren't available on this connection just now."
-  for (const proxy of [null, '10.0.0.5', '104.16.0.1']) {
+  for (const proxy of [null, '10.0.0.5']) {
     await meterWorld({ person: guestPerson, settings: cloud(), address: proxy })
     await assert.rejects(ask(), error => error.error === 'guest' && error.reason === `${none} Save your work and confirm your email to keep using the agent.` && error.reason !== GUEST_AGENT_REASON, String(proxy))
     await meterWorld({ person: unconfirmed, settings: cloud(), address: proxy })
@@ -194,8 +194,11 @@ test('a guest or an unconfirmed member whose network address is not known gets n
   }
   // the pre-check that offers drafting at all sees the same (meteor.js precheck)
   assert.match(read('web/app/server/metering/meteor.js'), /if \(agent && first\.decision\.allowance\.tier !== 'member' && !callerAddress\(\)\) return routeFor\(\{ user, kind: 'ai', feature, estimateMicros, allowanceTaken: 'no-address' \}\)/)
-  // outside a method (API, exec, MCP over HTTP) the request's own address counts (its audit context)
-  assert.match(read('web/app/server/metering/meteor.js'), /connection\?\.clientAddress \|\| auditContext\(\)\?\.address \|\| null/)
+  // a call with a token (API, exec, MCP) often comes from an agent vendor's servers: its address is never a person's
+  assert.match(read('web/app/server/metering/meteor.js'), /const address = connection \|\| \(context\?\.via === 'app' && context\.address\) \|\| null/)
+  // someone whose own address is Cloudflare's (WARP, Private Relay) is counted by it like anyone
+  await meterWorld({ person: guestPerson, settings: cloud(), address: '104.28.0.1' })
+  assert.equal(await ask(), 'allowance')
   const w = await meterWorld({ person: member, settings: cloud(), address: null })
   assert.equal(await ask(), 'allowance')
   assert.equal(dayRow(w)[AGENT_FIELD], 1)

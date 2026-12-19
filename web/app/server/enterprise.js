@@ -47,7 +47,6 @@ if (result.loaded) {
       const origins = [process.env.ROOT_URL, ...(Array.isArray(Meteor.settings.voice?.origins) ? Meteor.settings.voice.origins : [])].filter(Boolean)
       mountSockets({
         host: enterpriseHost, server: WebApp.httpServer, origins, createRelay: createVoiceRelay, onTerminate,
-        forwardedCount: Number.parseInt(process.env.HTTP_FORWARDED_COUNT || '0', 10) || 0,
       })
     })
   }

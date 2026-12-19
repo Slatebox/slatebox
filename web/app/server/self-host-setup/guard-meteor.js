@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { createdByServer } from '../common/accounts'
+import { addressBucket } from '../metering/client-address.mjs'
 import { setupAppliesHere, setupRequired } from './state.js'
 import { ADDRESS_LIMITS, TOO_MANY_FAILED, createFailureCounter, signUpRefusal, signupMode } from './guard.mjs'
 
@@ -22,7 +23,7 @@ if (setupAppliesHere) {
   }
 
   const failures = createFailureCounter()
-  const addressOf = (attempt) => attempt?.connection?.clientAddress || null
+  const addressOf = (attempt) => addressBucket(attempt?.connection?.clientAddress)
   const counted = (attempt) => ['password', 'passkey'].includes(attempt?.type)
   Accounts.validateLoginAttempt((attempt) => {
     if (counted(attempt) && failures.blocked(addressOf(attempt))) throw new Meteor.Error(429, TOO_MANY_FAILED)

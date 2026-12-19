@@ -18,9 +18,11 @@
 
 export const OPTOUT_LIMITS = Object.freeze({
   speakers: 50,
-  // the page: so many requests a minute from one address, and to one session's page
+  // the page: so many requests a minute from one address, to one session's page, and to every page from everyone
+  // in one server process
   perAddress: 20,
   perSession: 60,
+  everyone: 1000,
   windowMs: 60_000,
   // the rate limiter remembers at most so many keys (the oldest are forgotten first)
   keys: 10_000,

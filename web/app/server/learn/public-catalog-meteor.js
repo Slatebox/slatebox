@@ -13,7 +13,7 @@ import { createPublicCatalog } from './public-catalog.mjs'
 import { cachedPublished, createCourseOg, mountCourseRoutes } from './course-og.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { createBudget } from '../attestations/routes.mjs'
-import { clientAddress } from '../actions/http.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import { createInfographicOg } from '../library/infographic-og.mjs'
 import { libraryInfographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { createPresentationOg } from '../library/presentation-og.mjs'
@@ -66,9 +66,7 @@ const libraryOg = { picture: async (slug) => (await courseOg.picture(slug)) || (
 
 /** GET /library/<slug>/og.png, GET /c/<slug> and GET /i/<slug> on the app's express app. */
 export function mountPublicCourseRoutes(app) {
-  // the caller's own address behind the proxies in front of the app (as /api/v1 counts it)
-  const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
   // /c/<slug> redirects only a published library item; anything else (a class code) is the app's ClassJoin
   const published = cachedPublished((slug) => LibraryItems.rawCollection().findOne({ slug, status: 'published' }, { projection: { _id: 1 } }))
-  mountCourseRoutes(app, { og: libraryOg, published, addressOf: (req) => clientAddress(req, forwardedCount), allowed: createBudget(), onShared: countSharePicture })
+  mountCourseRoutes(app, { og: libraryOg, published, addressOf: requestBucket, allowed: createBudget(), onShared: countSharePicture })
 }

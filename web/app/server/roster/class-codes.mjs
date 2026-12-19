@@ -3,7 +3,9 @@
 //
 // - A class code is 6 characters from an alphabet without 0/O/1/I/L, shown as K7Q-4MZ. It is
 //   stored only as an HMAC (never the code itself), lasts until the teacher rotates it, and is
-//   rate-limited: 10 typed tries a minute per address, 5 wrong ones, 1000 a minute per server.
+//   rate-limited: 120 typed tries a minute per address (a class of 35 types its code at once from the
+//   school's one address, and each student's join is two tries), 30 wrong ones (mistypes, as a room's
+//   code), and per server 1000 tries and 240 wrong ones, so guesses spread over many addresses stay slow.
 //   The class QR carries the code and a secret after # (/c/K7Q4MZ#k=...), which skips the typed
 //   limits; a student opens it and picks their name from the teacher's reviewed list.
 // - A sign-in card (one per student, for under-13 classes: no email needed) carries a per-student
@@ -13,7 +15,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 
 export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 export const CODE_LENGTH = 6
-export const JOIN_RATE = Object.freeze({ perAddress: 10, wrongPerAddress: 5, perServer: 1000, windowMs: 60_000 })
+export const JOIN_RATE = Object.freeze({ perAddress: 120, wrongPerAddress: 30, perServer: 1000, wrongPerServer: 240, windowMs: 60_000 })
 
 /** A new class code (6 characters). */
 export function newClassCode(pick = randomInt) {
@@ -55,7 +57,10 @@ export function createJoinLimiter({ rate = JOIN_RATE, now = () => Date.now() } =
     const at = now()
     const bucket = buckets.get(key)
     if (!bucket || at - bucket.start >= rate.windowMs) {
+      // oldest first: clearing them all would reset every limit
+      buckets.delete(key)
       buckets.set(key, { start: at, count: 1 })
+      while (buckets.size > 50000) buckets.delete(buckets.keys().next().value)
       return true
     }
     bucket.count += 1
@@ -68,12 +73,12 @@ export function createJoinLimiter({ rate = JOIN_RATE, now = () => Date.now() } =
   return {
     /** Whether a typed try from this address may run now. */
     allow(address) {
-      if (buckets.size > 50000) buckets.clear()
-      if (over(`wrong:${address}`, rate.wrongPerAddress)) return false
-      return hit('server', rate.perServer) && hit(`try:${address}`, rate.perAddress)
+      if (over(`wrong:${address}`, rate.wrongPerAddress) || over('wrong', rate.wrongPerServer)) return false
+      // the address first: one caller over its own limit never uses up the server's
+      return hit(`try:${address}`, rate.perAddress) && hit('server', rate.perServer)
     },
     wrong(address) {
-      hit(`wrong:${address}`, rate.wrongPerAddress)
+      if (hit(`wrong:${address}`, rate.wrongPerAddress)) hit('wrong', rate.wrongPerServer)
     },
   }
 }

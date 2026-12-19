@@ -18,6 +18,7 @@ import {
   formatUserCode,
   memoryWindowCounter,
   normalizeUserCode,
+  DEVICE_START_LIMITS,
   sanitizeLabel,
   teamClaimsConfigured,
   USER_CODE_ALPHABET,
@@ -177,9 +178,15 @@ test('five wrong codes and entering codes stops, even a right one; the address l
   assert.equal(await errorOf(w.device.describe({ userCode: code(answer), user: { _id: 'ada' } })), 'too_many_attempts')
   assert.equal(await errorOf(w.device.decide({ userCode: code(answer), user: { _id: 'ada' }, allow: true })), 'too_many_attempts')
   const v = world()
-  for (let i = 0; i < 10; i += 1) await v.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.5' })
+  // a class or an office starts its command line at once from one address: 40 a minute
+  assert.deepEqual(DEVICE_START_LIMITS.perAddress, [[40, 60_000], [300, 86_400_000]])
+  for (let i = 0; i < 40; i += 1) await v.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.5' })
   assert.equal(await errorOf(v.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.5' })), 'slow_down')
   await v.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.6' })
+  // everyone together: 300 a minute, however many addresses ask
+  const all = world()
+  for (let i = 0; i < 300; i += 1) await all.device.authorize({ clientId: 'slatebox-cli', ip: `198.51.100.${i % 250}` })
+  assert.equal(await errorOf(all.device.authorize({ clientId: 'slatebox-cli', ip: '203.0.113.7' })), 'slow_down')
 })
 
 test('switched off (no team addresses here): every device address answers 404', async () => {

@@ -24,7 +24,7 @@ import express from 'express'
 import { ROOMS_OFF, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
 import { ipBucket } from '../../imports/api/common/rooms/limits.mjs'
 import { RoomError, ROOM_ID, phoneSettings } from './core.mjs'
-import { clientAddress } from '../actions/http.mjs'
+import { requestAddress } from '../metering/client-address.mjs'
 
 export const ROOMS_HTTP_TIMING = Object.freeze({
   heartbeatMs: 15_000,
@@ -68,9 +68,8 @@ function sendError(res, error, onError) {
 
 /**
  * store: core.mjs's createRooms. feeds: feed.mjs's createRoomFeeds. on(): the switch (roomsHere by default).
- * forwardedCount: the proxies in front of the app (HTTP_FORWARDED_COUNT, as /api/v1 counts them), so the typed-code
- * limits count each phone's own address and not the proxy's. bucketOf(req): the rate-limit bucket of the request's
- * address (never stored). userOf(req): the signed-in person's id from the X-Slatebox-Login-Token header, or null;
+ * bucketOf(req): the typed-code limits' bucket of the phone's own address, not a proxy's
+ * (never stored). userOf(req): the signed-in person's id from the X-Slatebox-Login-Token header, or null;
  * asked only when a room asks people to sign in.
  */
 export function createRoomsRouter({
@@ -80,8 +79,7 @@ export function createRoomsRouter({
   timing = ROOMS_HTTP_TIMING,
   timers = globalThis,
   now = () => Date.now(),
-  forwardedCount = 0,
-  bucketOf = (req) => ipBucket(clientAddress(req, forwardedCount)),
+  bucketOf = (req) => ipBucket(requestAddress(req)),
   userOf = async () => null,
   onError = () => {},
 }) {

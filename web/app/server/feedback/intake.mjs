@@ -8,6 +8,7 @@
 //     400 { ok: false, error: 'invalid', fields }   413 { ok: false, error: 'too_large' }
 //     415 { ok: false, error: 'json_only' }
 //     429 { ok: false, error: 'rate_limited', retryAfter }   404 unknown_route   503 unavailable
+import { requestAddress } from '../metering/client-address.mjs'
 import { INTAKE_PATH, LIMITS } from '../../imports/api/common/feedback.mjs'
 import { RegistrationError, readBody } from '../installs/registrations-core.mjs'
 
@@ -26,7 +27,7 @@ const isJson = (req) => /^application\/json\s*(?:;|$)/i.test(String(req.headers?
  * gate(): whether this is Slatebox Cloud. address(req): the caller's real address; proxy(address):
  * whether that address stands for many people (a Cloudflare edge, the cluster's own).
  */
-export function intakeRoutes({ gate, service, address = (req) => req.socket?.remoteAddress, proxy = () => false, log = () => {} }) {
+export function intakeRoutes({ gate, service, address = requestAddress, proxy = () => false, log = () => {} }) {
   const post = async (req, res) => {
     if (!gate()) return json(res, 404, { ok: false, error: 'unknown_route' })
     if (!isJson(req)) {

@@ -63,6 +63,13 @@ function problemPage(res, error, log) {
 }
 
 /**
+ * Launches a minute from one address, and from everyone in one server process (address-limit.mjs). A launch
+ * comes from the student's own browser, so one address is a school: several classes open the same assignment
+ * as the lesson starts. A launch is signed by the LMS and a registration link is random, so neither is guessed.
+ */
+export const LTI_LIMIT = Object.freeze({ perAddress: 300, everyone: 1200 })
+
+/**
  * routes({ service, secure(), limited(req) → true when over the limit, log }) → { path: handler }.
  * A handler takes (req, res) with req.body already parsed for form posts.
  */

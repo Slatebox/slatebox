@@ -19,7 +19,7 @@ import { Passkeys } from '../passkeys/meteor'
 import { membersChanged } from '../methods/business'
 import { clearedByAdmin } from '../team-guard.mjs'
 import { createRateLimiter } from '../actions/rate-limit.mjs'
-import { clientAddress } from '../actions/http.mjs'
+import { requestAddress } from '../metering/client-address.mjs'
 import { createScimService, userMatches } from './service.mjs'
 import { createScimTokens, SCIM_RATE_PER_MINUTE } from './tokens.mjs'
 import { createTeamScimAdmin } from './admin.mjs'
@@ -29,7 +29,6 @@ import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
 import { projectsCore } from '../projects/meteor'
 
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 // Single sign-on connections (server/sso): read here for the team's verified domains, never written.
 const ssoConnections = () => db().collection('ssoConnections')
@@ -270,7 +269,7 @@ export function mountScimRoutes(app) {
     limiter: { take: (tokenId) => rate.take({ kind: 'agent', tokenId: `scim:${tokenId}`, userId: `scim:${tokenId}` }) },
     origin,
     log: (line, error) => console.error(line, error?.stack || error), // eslint-disable-line no-console
-    around: (caller, req, run) => withAuditContext({ scimTokenId: caller.tokenId, via: 'scim', address: clientAddress(req, forwardedCount) }, run),
+    around: (caller, req, run) => withAuditContext({ scimTokenId: caller.tokenId, via: 'scim', address: requestAddress(req) }, run),
   })
 }
 

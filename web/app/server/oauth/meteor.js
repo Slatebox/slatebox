@@ -10,7 +10,6 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { Organizations, Permissions, SlateApiTokens } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
-import { clientAddress } from '../actions/http.mjs'
 import { deps, registry } from '../actions/mount'
 import { cloudOn } from '../cloud-lock-meteor'
 import { createOAuthCore, REQUEST_ID } from './core.mjs'
@@ -97,27 +96,18 @@ export const device = createDeviceFlow({
 })
 
 export function mountOAuth(app) {
-  const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-  // express-rate-limit is the SDK's own dependency: load it the way the SDK's handlers do.
-  const { ipKeyGenerator } = createRequire(load.resolve('@modelcontextprotocol/sdk/server/auth/handlers/token.js'))('express-rate-limit')
   mount(app, {
     express,
     core: oauth,
     // What the metadata advertises: every scope a tool needs, from the actions.
     scopes: registry.neededScopes(),
     device,
-    address: (req) => clientAddress(req, forwardedCount),
     handlers: {
       authorizationHandler: load('@modelcontextprotocol/sdk/server/auth/handlers/authorize.js').authorizationHandler,
       tokenHandler: load('@modelcontextprotocol/sdk/server/auth/handlers/token.js').tokenHandler,
       clientRegistrationHandler: load('@modelcontextprotocol/sdk/server/auth/handlers/register.js').clientRegistrationHandler,
       revocationHandler: load('@modelcontextprotocol/sdk/server/auth/handlers/revoke.js').revocationHandler,
       metadataHandler: load('@modelcontextprotocol/sdk/server/auth/handlers/metadata.js').metadataHandler,
-    },
-    // The SDK's limits, counted by the caller's own address (behind the proxies, as /api/v1 counts).
-    rateLimit: {
-      keyGenerator: (req) => ipKeyGenerator(clientAddress(req, forwardedCount) || 'unknown'),
-      validate: { trustProxy: false, xForwardedForHeader: false },
     },
   })
 }

@@ -101,7 +101,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         // same moment (or the budget's ceiling): the meter decides again, without the allowance.
         // The caller's network address shares out the allowance too (allowance.mjs PEOPLE_PER_ADDRESS),
         // so throwaway accounts made from one place get no more; an address that stands for many
-        // callers (a Cloudflare edge, the cluster's own) is not counted.
+        // callers (the cluster's own) is not counted.
         const { budget } = settings
         const place = address && !isProxyAddress(address) ? addressBucket(address) : null
         // The guest allowance keeps its own count per address (`address:guest:…`), with its own share (perAddress).

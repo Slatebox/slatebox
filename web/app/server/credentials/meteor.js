@@ -15,7 +15,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
-import { clientAddress } from '../actions/http.mjs'
+import { requestBucket } from '../metering/client-address.mjs'
 import { safeFetch } from '../common/safe-fetch.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
 import { createCredentials, MAX_CREDENTIAL_BYTES } from './core.mjs'
@@ -72,8 +72,7 @@ export const issuerDid = () => issuer().did
 export const ownDidDocument = () => (ring ? credentials.didDocument() : null)
 
 export function mountCredentials(app) {
-  const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-  mountCredentialRoutes(app, { credentials, origin, addressOf: (req) => clientAddress(req, forwardedCount) })
+  mountCredentialRoutes(app, { credentials, origin, addressOf: requestBucket })
 }
 
 Meteor.startup(async () => {

@@ -25,7 +25,7 @@ import { emptyWallet, spendableMicros } from './ledger.mjs'
 import { createMeter } from './meter-core.mjs'
 import { debitWithRelease, guardFilter } from './holds.mjs'
 import { METER_RATE_LIMITS, ddpRule } from './limits.mjs'
-import { addressBucket, isProxyAddress, resolveClientAddress } from './client-address.mjs'
+import { addressBucket, bucketDdpLimits, connectionAddress, isProxyAddress } from './client-address.mjs'
 import { assertPublicHost, checkOwnEndpoint, ownEndpointAgent } from './own-endpoint.mjs'
 import { NOT_AVAILABLE, describeKey, keyDocument, loadMasterKey, open as openKey, PROVIDERS } from './vault.mjs'
 import { minutesLeftFor, roomRequest, tick, transcriptionAllowed } from './calls.mjs'
@@ -549,15 +549,17 @@ export async function checkStaffAlerts(now, { reached = false } = {}) {
 }
 
 // The calling connection's real address (set by onConnection below), for the guest route's
-// count per address. A Cloudflare edge stands for many people, and the cluster's own address (the
-// ingress, when no forwarded address is read) for everyone, so neither is counted (limits.mjs).
-// Outside a method (the API, exec and MCP over HTTP), the request's own address from its audit context
-// (actions/http.mjs, mcp/endpoint.mjs), so the free agent allowance's count per address holds there too.
-// The caller's network address (a method's connection, or an HTTP request's), or null when not known or a proxy's.
+// count per address. The cluster's own address (the ingress, when no forwarded address is read) stands
+// for everyone, so it is not counted (limits.mjs).
+// The caller's network address (a method's connection), or null when not known, a proxy's or an agent's.
 // Exported for the public course caps (server/learn/public-caps-meteor.js): guests are counted per address.
 export function callerAddress() {
   // eslint-disable-next-line no-underscore-dangle
-  const address = DDP._CurrentMethodInvocation.get()?.connection?.clientAddress || auditContext()?.address || null
+  const connection = DDP._CurrentMethodInvocation.get()?.connection?.clientAddress
+  // A call with a token (over /api/v1, exec or MCP) often comes from an agent vendor's servers, the same few for all
+  // of its customers: counted as one place, they would share one household's allowance. It has no address here.
+  const context = auditContext()
+  const address = connection || (context?.via === 'app' && context.address) || null
   return address && !isProxyAddress(address) ? address : null
 }
 
@@ -1177,12 +1179,11 @@ if (METERED) {
   for (const rule of METER_RATE_LIMITS) DDPRateLimiter.addRule(ddpRule(rule), rule.count, rule.intervalMs)
 }
 
-// The caller's real address behind Cloudflare (client-address.mjs), for every rate limit that
-// counts by address. Meteor alone gives the edge's address, or none when Cloudflare's entry is kept.
+// The caller's real address behind the proxies (client-address.mjs), for every rate limit that counts by
+// address and the activity log; Meteor alone gives the ingress's. The limits count an IPv6 address by its /64.
+bucketDdpLimits(DDPRateLimiter)
 Meteor.onConnection(connection => {
-  const address = resolveClientAddress({
-    forwardedFor: connection.httpHeaders?.['x-forwarded-for'], forwardedCount: process.env.HTTP_FORWARDED_COUNT, fallback: connection.clientAddress,
-  })
+  const address = connectionAddress(connection)
   if (address !== connection.clientAddress) connection.clientAddress = address
 })
 

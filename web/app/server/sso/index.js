@@ -38,6 +38,7 @@ import { APILinks, LoginLinks, Organizations, Permissions, SlateApiTokens, Syste
 import CONSTANTS from '../../imports/api/common/constants'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { teamSecurityOn } from '../../imports/api/common/team-security.mjs'
+import { createRequestLimit } from '../address-limit.mjs'
 import { withTrustedFields } from '../common/accounts'
 import { createPublicFetch } from '../common/public-fetch.mjs'
 import { loadMasterKey, open } from '../metering/vault.mjs'
@@ -48,8 +49,8 @@ import {
   newUserDocument, revokeCredentials, revokedModifier, sessionCheckQuery, sessionCheckRecord, ssoIdentity, ssoService, teamIdentity, teamToJoin,
 } from './accounts.mjs'
 import {
-  METHODS_CLOSED_UNDER_SSO_ONLY, REQUIRE_SSO_MESSAGE, SESSION_ENDED, SSO_ONLY_MESSAGE, closedPathUnderSsoOnly, loginRefusal, mayCreateUser,
-  requestAddress, requireSsoCovers, resumeRefusal, ssoSessionExpired, ssoSettings, teamPolicyRefusal,
+  METHODS_CLOSED_UNDER_SSO_ONLY, REQUIRE_SSO_MESSAGE, SESSION_ENDED, SSO_LIMITS, SSO_ONLY_MESSAGE, closedPathUnderSsoOnly, loginRefusal, mayCreateUser,
+  requireSsoCovers, resumeRefusal, ssoSessionExpired, ssoSettings, teamPolicyRefusal,
 } from './policy.mjs'
 import { MANAGED_KEYCLOAK_ID, SsoConfigError, assertedEmail, domainOf, managedConnection, routableDomains } from './connections.mjs'
 import { afterCheck, dueForRecheck, justStoppedRouting, lookupChallenge } from './domains.mjs'
@@ -350,30 +351,12 @@ function refused(res, error, clear) {
   redirect(res, `/login?sso=${encodeURIComponent(code)}`, clear)
 }
 
-// Behind the proxies in front of the app (HTTP_FORWARDED_COUNT): policy.mjs requestAddress.
-const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-
-// The routes anyone may call without a session, per address a minute: asking which connection
-// signs in an address (20), starting a sign-in (30: each start stores a request or fetches the
-// provider's discovery) and a provider's back-channel logout (60: each fetches its keys). A full
-// table drops its stale windows, never the live ones (clearing it all would reset every limit).
-function perAddress(limit) {
-  const seen = new Map()
-  return (req) => {
-    const key = requestAddress(req, forwardedCount)
-    const now = Date.now()
-    const window = (seen.get(key) || []).filter((at) => now - at < 60_000)
-    window.push(now)
-    seen.set(key, window)
-    if (seen.size > 10_000) {
-      for (const [other, times] of seen) if (!times.some((at) => now - at < 60_000)) seen.delete(other)
-    }
-    return window.length > limit
-  }
-}
-const tooMany = perAddress(20)
-const tooManyStarts = perAddress(30)
-const tooManyLogouts = perAddress(60)
+// The routes anyone may call without a session (policy.mjs SSO_LIMITS): asking which connection signs in an
+// address, starting a sign-in (each stores a request or fetches the provider's discovery) and a provider's
+// back-channel logout (each fetches its keys).
+const tooMany = createRequestLimit(SSO_LIMITS.discover)
+const tooManyStarts = createRequestLimit(SSO_LIMITS.start)
+const tooManyLogouts = createRequestLimit(SSO_LIMITS.logout)
 
 function routes() {
   const handlers = WebApp.handlers || WebApp.connectHandlers

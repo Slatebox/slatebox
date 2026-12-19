@@ -316,11 +316,23 @@ test('class codes: 6 characters without look-alikes, stored as an HMAC, rate-lim
   assert.notEqual(hashOf('key', 'class', code), code)
   let at = 0
   const limiter = createJoinLimiter({ now: () => at })
-  for (let i = 0; i < 5; i += 1) limiter.wrong('1.2.3.4')
-  assert.equal(limiter.allow('1.2.3.4'), false, 'five wrong codes stop the address for a minute')
+  for (let i = 0; i < 30; i += 1) limiter.wrong('1.2.3.4')
+  assert.equal(limiter.allow('1.2.3.4'), false, 'thirty wrong codes stop the address for a minute')
   assert.equal(limiter.allow('5.6.7.8'), true)
   at = 61_000
   assert.equal(limiter.allow('1.2.3.4'), true)
+  // a class of 35 behind the school's one address: each looks the code up and joins, in the same minute
+  const lesson = createJoinLimiter({ now: () => 0 })
+  for (let i = 0; i < 70; i += 1) assert.equal(lesson.allow('203.0.113.9'), true, `try ${i + 1}`)
+  // one caller over its own limit never uses up the server's
+  for (let i = 0; i < 2000; i += 1) lesson.allow('203.0.113.9')
+  assert.equal(lesson.allow('198.51.100.7'), true)
+  // wrong codes spread over many addresses stop typed joins on this server for the minute (240)
+  const spread = createJoinLimiter({ now: () => 0 })
+  for (let i = 0; i < 239; i += 1) spread.wrong(`198.18.0.${i}`)
+  assert.equal(spread.allow('203.0.113.9'), true)
+  spread.wrong('198.51.100.200')
+  assert.equal(spread.allow('203.0.113.9'), false)
 })
 
 test('classroom mode: what a student may not do; a student or co-teacher is out of team-wide reads', () => {

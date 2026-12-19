@@ -22,18 +22,31 @@ import { badgeSvg } from '../learn/certificate-render.mjs'
 import { bakePng, bakeSvg } from '../credentials/bake.mjs'
 import { createShareCards, liveBadgeSvg } from '../learn/badge-images.mjs'
 
-/** A small per-address budget for the public pages: the verifier and the files it links to. */
-export function createBudget({ now = () => Date.now() } = {}) {
+/**
+ * A small per-address budget for the public pages: the verifier, the files it links to and the pictures of a
+ * course. everyone: what all addresses together may cost a minute in this server process (a picture rendered
+ * costs 5 to 10), counted only for requests their own address lets in.
+ */
+export const BUDGET_EVERYONE = 1200
+export function createBudget({ now = () => Date.now(), everyone = BUDGET_EVERYONE } = {}) {
   const windows = new Map()
+  let all = { used: 0, until: 0 }
   return function allowed(address, cost, perMinute) {
     const at = now()
     const key = String(address || 'unknown')
     let row = windows.get(key)
-    if (!row || row.until < at) row = { used: 0, until: at + 60_000 }
+    if (!row || row.until < at) {
+      // oldest first: clearing it all would reset every limit
+      windows.delete(key)
+      while (windows.size >= 20000) windows.delete(windows.keys().next().value)
+      row = { used: 0, until: at + 60_000 }
+      windows.set(key, row)
+    }
     row.used += cost
-    windows.set(key, row)
-    if (windows.size > 20000) windows.clear()
-    return row.used <= perMinute
+    if (row.used > perMinute) return false
+    if (all.until < at) all = { used: 0, until: at + 60_000 }
+    all.used += cost
+    return all.used <= everyone
   }
 }
 

@@ -24,7 +24,7 @@ import { ActionError } from '../actions/errors.mjs'
 import { holdsScope } from '../actions/registry.mjs'
 import { DESCRIBE_INCLUDES, describeInput } from '../actions/exec-schemas.mjs'
 import { listingQuery } from '../oauth/core.mjs'
-import { clientAddress } from '../actions/http.mjs'
+import { requestAddress } from '../metering/client-address.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanClient } from '../agent-reach/usage-core.mjs'
 import { VIEW_PATH, appMeta, createViewHandler, listedApps } from './slate-view.mjs'
@@ -456,13 +456,7 @@ export function createMcpHandler({
     try {
       await server.connect(transport)
       // The activity log's door and address for what this request's calls record (server/audit).
-      let address = null
-      try {
-        address = clientAddress(req, Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0) || null
-      } catch {
-        // an address the request does not carry: the entry has none
-      }
-      await withAuditContext({ via: 'mcp', address }, () => transport.handleRequest(req, res, req.body))
+      await withAuditContext({ via: 'mcp', address: requestAddress(req) }, () => transport.handleRequest(req, res, req.body))
     } catch {
       if (!res.headersSent) rpcError(res, 500, -32603, 'The request could not be completed.')
     }

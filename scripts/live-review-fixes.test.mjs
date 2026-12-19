@@ -30,7 +30,7 @@ import { createZoomPanel } from '../enterprise/server/live/zoom/panel.mjs'
 import { createZoomLinks, createZoomStreams } from '../enterprise/server/live/zoom/streams.mjs'
 import { sealAppContext } from '../enterprise/server/live/zoom/app-context.mjs'
 import { finalizeStranded, forgetCall } from '../enterprise/server/live/retention.mjs'
-import { addressOf } from '../enterprise/server/live/optout-route.mjs'
+import { requestAddress } from '../web/app/server/metering/client-address.mjs'
 import { liveGate, AI_CONTROL_PATH, PRO_SHEET_PATH } from '../enterprise/client/live/gate-model.mjs'
 import { zoomBar } from '../enterprise/client/live/zoom-panel-model.mjs'
 import { RECAPPED_REASONS, afterUndoAll, barState, initialLiveState } from '../enterprise/client/live/live-ui-model.mjs'
@@ -414,11 +414,11 @@ test('a call no server carried on gets its recap, once, and a call kept with no 
 
 test('the opt-out page counts the real address: a forged X-Forwarded-For is never trusted', () => {
   const req = (xff) => ({ socket: { remoteAddress: '10.0.0.5' }, headers: { 'x-forwarded-for': xff } })
-  assert.equal(addressOf(req('1.2.3.4')), '10.0.0.5', 'no proxies: the peer')
-  assert.equal(addressOf({ ip: '9.9.9.9', ...req('1.2.3.4') }), '10.0.0.5')
+  assert.equal(requestAddress(req('1.2.3.4'), { forwardedCount: 0 }), '10.0.0.5', 'no proxies: the peer')
+  assert.equal(requestAddress({ ip: '9.9.9.9', ...req('1.2.3.4') }, { forwardedCount: 0 }), '10.0.0.5')
   // one proxy in front: the hop it wrote (the rightmost), never what the caller put before it
-  assert.equal(addressOf(req('6.6.6.6, 203.0.113.9'), 1), '203.0.113.9')
-  assert.equal(addressOf(req(undefined), 1), '10.0.0.5')
+  assert.equal(requestAddress(req('6.6.6.6, 203.0.113.9'), { forwardedCount: 1 }), '203.0.113.9')
+  assert.equal(requestAddress(req(undefined), { forwardedCount: 1 }), '10.0.0.5')
 })
 
 // ---------- the actions match the words ----------
