@@ -6,6 +6,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { ListeningRoomBoard } from 'slateboxjs/workshops'
 import { Box, Button, Typography } from '@mui/material'
 import { creativeSlates } from '../../api/common/creativeSlates.mjs'
+import { guestRefusal } from '../../api/common/guest-refusal.mjs'
 
 import SceneConversation from './SceneConversation'
 import MoonGallerySlate from './MoonGallerySlate'
@@ -46,8 +47,8 @@ export default function CreativeSlate({ shareId, readOnly = false, guestAdmitted
     try {
       // The subscription reruns as this guest and all writes still check the current grant.
       await createAnonymousUser({ creativeEditLink: shareId })
-    } catch {
-      setError('Could not join this slate. Reopen the link to check your access.')
+    } catch (failure) {
+      setError(guestRefusal(failure) || 'Could not join this slate. Reopen the link to check your access.')
     } finally {
       joining.current = false
       setStartingGuest(false)

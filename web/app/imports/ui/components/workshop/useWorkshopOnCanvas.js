@@ -8,6 +8,7 @@ import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { markOwnChange } from '../../common/ownChange.mjs'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
+import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
 import { boardsCounterRecordId } from '../../../api/common/slate-boards.mjs'
 import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide } from '../../../api/common/board-undo.mjs'
@@ -1035,8 +1036,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       try {
         // The subscription reruns as this guest and every write still checks the current grant.
         await createAnonymousUser({ creativeEditLink: shareId })
-      } catch {
-        setError('Could not join this slate. Reopen the link to check your access.')
+      } catch (failure) {
+        setError(guestRefusal(failure) || 'Could not join this slate. Reopen the link to check your access.')
       } finally { setJoining(false) }
     },
   }

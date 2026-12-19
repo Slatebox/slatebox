@@ -108,10 +108,11 @@ Meteor.methods({
 })
 
 // Anyone may start once a click. A script must not fill the database: five a minute per connection, and
-// since a new connection is cheap, thirty a minute per address (an office shares one) and ten per account as well.
+// since a new connection is cheap, a hundred and twenty a minute per address (a class of 35
+// signed in behind one school address starts together, some twice) and ten per account as well.
 for (const create of [CONSTANTS.methods.firstSlate.create, CONSTANTS.methods.firstSlate.open]) {
   DDPRateLimiter.addRule({ type: 'method', name: create, connectionId: () => true }, 5, 60000)
-  DDPRateLimiter.addRule({ type: 'method', name: create, clientAddress: () => true }, 30, 60000)
+  DDPRateLimiter.addRule({ type: 'method', name: create, clientAddress: () => true }, 120, 60000)
   DDPRateLimiter.addRule({ type: 'method', name: create, userId: userId => Boolean(userId) }, 10, 60000)
 }
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.firstSlate.shareSeen, connectionId: () => true }, 10, 60000)

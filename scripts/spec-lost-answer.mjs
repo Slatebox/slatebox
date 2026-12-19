@@ -25,7 +25,7 @@ export async function hold(page, method, losses = 1) {
       for (const message of ddp(frame)) {
         if (message.msg !== 'result') continue
         const name = names.get(message.id)
-        if (name === 'users.createAnonymous' && message.result) seen.guests.add(message.result.email)
+        if (['users.createAnonymous', 'users.createGuestFromLink'].includes(name) && message.result) seen.guests.add(message.result.email)
         if (name === method && nth <= losses) { if (!stuck) seen.lost += 1; stuck = true }
       }
       if (!stuck) socket.send(frame)

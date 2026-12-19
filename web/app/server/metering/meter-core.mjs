@@ -24,9 +24,11 @@ const defaultError = (code, message) => Object.assign(new Error(message), { erro
  *         credentials(keyOwner, feature, userId), onSpend?({ costMicros, route, kind, now }),
  *         makeError?(code, message, { userId, wallet?, allowance?, limit? }) → error, or a promise of one,
  *         onAgentAllowance?({ userId, tier, left, feature }) (a free agent request was taken: the growth funnel),
+ *         placeOf?(address, at) → what a day's count for that network address is kept under, or a promise of it
+ *           (address-store.mjs: a keyed hash; its bucket when left out),
  *         now?(), newId() }
  */
-export function createMeter({ enabled, io, settings: loadSettings, decide, credentials, onSpend = () => {}, onAgentAllowance = () => {}, makeError = defaultError, now = Date.now, newId }) {
+export function createMeter({ enabled, io, settings: loadSettings, decide, credentials, onSpend = () => {}, onAgentAllowance = () => {}, makeError = defaultError, placeOf = addressBucket, now = Date.now, newId }) {
   const meter = {
     enabled,
     async begin(opts) {
@@ -76,7 +78,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         const { budget } = settings
         const agentAllowance = settings.agentAllowance || DEFAULT_AGENT_ALLOWANCE
         const { tier, perDay, perAddress, counts } = decision.allowance
-        const place = address && !isProxyAddress(address) ? addressBucket(address) : null
+        const place = address && !isProxyAddress(address) ? await placeOf(address, at) : null
         if (tier !== 'member' && !place) return meter.begin({ ...opts, allowanceTaken: 'no-address' })
         const hold = await holdAgentAllowance(io, {
           tier, perDay, perAddress, counts,
@@ -103,7 +105,7 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         // so throwaway accounts made from one place get no more; an address that stands for many
         // callers (the cluster's own) is not counted.
         const { budget } = settings
-        const place = address && !isProxyAddress(address) ? addressBucket(address) : null
+        const place = address && !isProxyAddress(address) ? await placeOf(address, at) : null
         // The guest allowance keeps its own count per address (`address:guest:…`), with its own share (perAddress).
         // With no caller's address known it is not given: guest accounts are free to make, so without the
         // address's count one place could take any number of guests' allowances (allowance.mjs GUEST_NO_ADDRESS).
@@ -122,10 +124,11 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
         action.ceilingMicros = Math.min(action.ceilingMicros, hold.holdMicros)
       } else if (decision.route === 'free') {
         // The guest route (policy.mjs) has its own daily count, per person and per address.
+        const place = decision.guest && addressBucket(address) ? await placeOf(address, at) : null
         const hold = await holdFree(io, {
           payerId: decision.payer.id, kind, countsAsDraft: opts.countsAsDraft,
           draftsPerDay: decision.draftsPerDay ?? aiActionsPerDay(settings, decision.level ?? 0),
-          ...(decision.guest && { draftsCode: 'presentations-today', address: addressBucket(address) && { id: addressBucket(address), perDay: decision.perAddressPerDay } }),
+          ...(decision.guest && { draftsCode: 'presentations-today', address: place && { id: place, perDay: decision.perAddressPerDay } }),
           // the guest route's day is its own (policy.mjs free.guestMicrosPerDay), never Pro's
           ...(decision.guest && { dayMicros: settings.free.guestMicrosPerDay }),
           // the month's AI is the person's share of it in the month Pro starts or ends (policy.mjs route)

@@ -61,6 +61,7 @@ import './audit/meteor'
 
 // global methods
 import './methods/users'
+import './methods/link-guest'
 import './methods/guest-handover'
 import './methods/slates'
 import './methods/slate-trail'

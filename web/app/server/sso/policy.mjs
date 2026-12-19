@@ -101,6 +101,7 @@ export const METHODS_CLOSED_UNDER_SSO_ONLY = [
   'users.attemptLoginWithLink',
   'users.resetPassword',
   'users.createAnonymous',
+  'users.createGuestFromLink',
   'creativeSlates.createGuest',
   'users.identify',
   // Passkeys (server/passkeys): signing in, adding one, and saving a guest with one. Listing and

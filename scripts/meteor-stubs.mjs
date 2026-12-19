@@ -269,7 +269,8 @@ class Collection {
 
 const mongoDriver = {
   mongo: {
-    get db() { return { collection: (name) => db[name] } },
+    // command({ hello: 1 }): the database's clock, this process's here
+    get db() { return { collection: (name) => db[name], async command() { return { localTime: new Date() } } } },
     client: {
       async withSession(fn) {
         const session = { async withTransaction(work) { return work(session) }, endSession() {} }

@@ -3,9 +3,10 @@
 //
 // - A class code is 6 characters from an alphabet without 0/O/1/I/L, shown as K7Q-4MZ. It is
 //   stored only as an HMAC (never the code itself), lasts until the teacher rotates it, and is
-//   rate-limited: 120 typed tries a minute per address (a class of 35 types its code at once from the
-//   school's one address, and each student's join is two tries), 30 wrong ones a minute and 150 an hour
-//   (mistypes; IPv6 by its /48), and 1000 tries a minute per server. The hour matters because a code lasts until
+//   rate-limited: 800 typed tries a minute per address (ten classes of 35 type their codes at once from the
+//   school's one address, and each student's join is two tries: 700; a right code is no guess, so it is the wrong ones
+//   below that hold guessing back), 30 wrong ones a minute and 150 an hour
+//   (mistypes; IPv6 by its /48), and 3000 tries a minute per server. The hour matters because a code lasts until
 //   it is rotated: one address on all 36 servers finds one of 1,000 classes in about a week, not in hours.
 //   Past 240 wrong ones a minute on a server, networks that have typed a wrong one wait; the rest still join.
 //   The class QR carries the code and a secret after # (/c/K7Q4MZ#k=...), which skips the typed
@@ -14,12 +15,13 @@
 //   secret, stored only as an HMAC, that the teacher can rotate. /c/card#s=... signs that one
 //   student in.
 import { widerBucket } from '../metering/client-address.mjs'
+import { createGuessTurns } from '../guess-turns.mjs'
 import { noteRefusal } from '../limit-refusals.mjs'
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 
 export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 export const CODE_LENGTH = 6
-export const JOIN_RATE = Object.freeze({ perAddress: 120, wrongPerAddress: 30, wrongPerHour: 150, perServer: 1000, wrongPerServer: 240, windowMs: 60_000 })
+export const JOIN_RATE = Object.freeze({ perAddress: 800, wrongPerAddress: 30, wrongPerHour: 150, perServer: 3000, wrongPerServer: 240, windowMs: 60_000 })
 
 /** A new class code (6 characters). */
 export function newClassCode(pick = randomInt) {
@@ -83,7 +85,13 @@ export function createJoinLimiter({ rate = JOIN_RATE, now = () => Date.now() } =
     // the address first: one caller over its own limit never uses up the server's
     return hit(`try:${address}`, rate.perAddress) && hit('server', rate.perServer)
   }
-  return {
+  const left = (key, limit, windowMs = rate.windowMs) => {
+    const bucket = buckets.get(key)
+    return bucket && now() - bucket.start < windowMs ? limit - bucket.count : limit
+  }
+  const wrongLeft = (address) => Math.min(left(`wrong:${network(address)}`, rate.wrongPerAddress), left(`hour:${network(address)}`, rate.wrongPerHour, HOUR))
+  const turn = createGuessTurns()
+  const limiter = {
     /** Whether a typed try from this address may run now. */
     allow(address) {
       const ok = allowed(address)
@@ -94,7 +102,25 @@ export function createJoinLimiter({ rate = JOIN_RATE, now = () => Date.now() } =
       hit(`hour:${network(address)}`, rate.wrongPerHour, HOUR)
       if (hit(`wrong:${network(address)}`, rate.wrongPerAddress)) hit('wrong', rate.wrongPerServer)
     },
+    /**
+     * Checks a typed code: run() throws when it is wrong, and isWrong(error) says so. → { value } or { refused: true }.
+     * Codes sent all at once take turns (guess-turns.mjs), so no more wrong ones are tried than the limit lets through.
+     */
+    async typed(address, run, isWrong = () => true) {
+      if (!limiter.allow(address)) return { refused: true }
+      const out = await turn(network(address), () => wrongLeft(address), async () => {
+        try {
+          return await run()
+        } catch (error) {
+          if (isWrong(error)) limiter.wrong(address)
+          throw error
+        }
+      })
+      if (out.refused) noteRefusal('class code')
+      return out
+    },
   }
+  return limiter
 }
 
 /** The class link a QR carries: the code in the path, the secret after # (never sent to the server's logs). */

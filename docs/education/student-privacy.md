@@ -29,8 +29,13 @@ then, please do not invite students under 13.
 ## What we keep
 
 The account (name, email address), the slates and notes students make, who each slate is shared with,
-and the technical data every web service needs (IP address, browser, times), kept 30 days. Details for
-every kind of data are in the [privacy policy](https://slatebox.com/privacy/).
+and the technical data every web service needs (IP address, browser, times).
+
+We use an IP address to limit how often one network can do a thing. Those counts are kept under a keyed
+hash of the address, not the address itself. Counts from before December 2026 hold the address itself
+until we delete them. A team's activity log keeps a keyed hash of the address each action came from, for
+a year.
+Details for every kind of data are in the [privacy policy](https://slatebox.com/privacy/).
 
 ## Deletion
 

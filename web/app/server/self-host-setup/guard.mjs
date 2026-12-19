@@ -72,6 +72,10 @@ export function createFailureCounter({ max = FAILED_SIGN_IN.max, windowMs = FAIL
     blocked(address) {
       return Boolean(address) && fresh(address).length >= max
     },
+    /** How many more may fail in the window running now. */
+    left(address) {
+      return address ? Math.max(0, max - fresh(address).length) : max
+    },
     clear(address) {
       seen.delete(address)
     },

@@ -32,7 +32,7 @@ people who can change its sharing).
 What visitors see: someone who opens a protected link meets a page that asks for the password, or says the
 link has ended. Nothing of the slate is on that page: not its name, its owner or its notes. To enter the
 password a visitor needs an account, so a visitor without one becomes a guest first. Tries are limited: five
-a minute per browser, ten an hour per account, thirty an hour per network address, and twenty wrong passwords
+a minute per browser, ten an hour per account, thirty wrong ones an hour per network address, and twenty wrong passwords
 an hour per link from everyone together. After that the link takes no more tries until the hour is over;
 people who already entered the password keep the slate.
 

@@ -11,8 +11,9 @@ import { agentUsage } from '../../web/app/server/metering/agent-allowance.mjs'
 export const NOW = Date.UTC(2026, 10, 19, 12)
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
+// placeOf: what an address's counts are kept under (address-store.mjs); its bucket unless a test says.
 // clock: the moment the meter reads (the personalization allowance's UTC day); NOW unless a test moves it.
-export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, person = {}, address = null, settings = structuredClone(DEFAULT_METERING), clock = () => NOW } = {}) {
+export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, person = {}, address = null, settings = structuredClone(DEFAULT_METERING), clock = () => NOW, placeOf = undefined } = {}) {
   const { createMeter } = await import('../../web/app/server/metering/meter-core.mjs')
   const { guardsPass, debitWithRelease } = await import('../../web/app/server/metering/holds.mjs')
   const stores = { counters: new Map(), wallets: new Map() }
@@ -79,6 +80,7 @@ export async function meterWorld({ keys = {}, wallet = null, globalMonth = 0, pe
     enabled: () => true,
     io,
     settings: async () => settings,
+    placeOf,
     now: () => clock(),
     newId: () => 'a' + ids++,
     async decide(opts) {

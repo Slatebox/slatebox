@@ -15,6 +15,7 @@ import {
   readProtectInput,
 } from '../web/app/server/link-protection/guard.mjs'
 import { createLinkProtection, LINK_TRIES_PER_HOUR, unlockId } from '../web/app/server/link-protection/core.mjs'
+import { WRONG_PASSWORDS } from '../web/app/server/link-protection/wrong-tries.mjs'
 import { nextLinkEnd, RECHECK_MAX_DELAY_MS, watchSlateAccess } from '../web/app/server/link-protection/live-recheck.mjs'
 import { relayAccess } from '../web/app/server/common/relay-access.mjs'
 import { relayParams } from '../web/app/server/common/collaborator-details.mjs'
@@ -280,9 +281,13 @@ test('wrong passwords are capped per link: new accounts and new connections do n
   // a right password gives its try back: a full room entering it never uses up the hour
   for (let i = 0; i < LINK_TRIES_PER_HOUR + 5; i += 1) assert.deepEqual(await w.protection.unlock('KEY12345', { _id: `room${i}` }, 'open sesame'), { unlocked: true })
   assert.equal((await w.secrets.findOne({ _id: 's1' })).tries, 0)
-  // the per-address rule stands beside the per-connection and per-account ones
+  // the per-address rule stands beside the per-connection and per-account ones: thirty wrong ones an hour, as before. A
+  // right one no longer counts (a class of 35 behind one address was refused): scripts/classroom-start.test.mjs enters
+  // passwords through the method itself. Tries of any kind have a limit too.
   const meteor = await readFile(new URL('../web/app/server/link-protection/meteor.js', import.meta.url), 'utf8')
-  assert.match(meteor, /unlockLink, clientAddress: \(\) => true \}, 30, 3600000\)/)
+  assert.deepEqual({ ...WRONG_PASSWORDS }, { max: 30, windowMs: 3600000 })
+  assert.match(meteor, /countingWrong\(this\.connection\?\.clientAddress, \(\) => linkProtection\.unlock\(/)
+  assert.match(meteor, /unlockLink, clientAddress: \(\) => true \}, 600, 3600000\)/)
 })
 
 test('a retry with the same password keeps its stamp: nobody who entered it is asked again', async () => {

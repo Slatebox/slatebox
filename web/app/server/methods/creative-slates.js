@@ -7,6 +7,7 @@ import { getSlatesForUser } from './slates'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { guardedRole } from '../link-protection/guard.mjs'
 import { createGuestAccount, guestLoginToken } from '../common/accounts'
+import { takeLinkGuest } from '../common/link-guests-meteor'
 import { canEditNativeSlate, sharedSaveConditions } from './native-slate-save.mjs'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import AuthManager from '../../imports/api/common/AuthManager'
@@ -111,6 +112,8 @@ Meteor.methods({
       $expr: { $gt: [{ $ifNull: ['$passStartedAt', '$timestamp'] }, Date.now() - 86400000] },
     }, { fields: { _id: 1 } })
     if (!receipt) throw unavailable()
+    // counted with the other guests who start from a link (link-guests.mjs)
+    await takeLinkGuest(this.connection)
     const { userId: guestId, email } = await createGuestAccount()
     const guest = { _id: guestId }
     // Only the guest generated in this verified Join inherits this admission.
