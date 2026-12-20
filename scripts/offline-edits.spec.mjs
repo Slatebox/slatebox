@@ -55,7 +55,7 @@ const toast = (page) => page.locator('#sbGlobalMessage')
  * answer in the server's place, 'lost' (the server does it, the answer is a fault), { result } to change its answer, or
  * nothing. `relay.down` cuts the slate's live room.
  */
-async function wires(context) {
+async function wires(context, worker = false) {
   const server = { on: () => null, down: false }
   const relay = { down: false }
   await context.routeWebSocket((url) => !DDP.test(url.href), (socket) => {
@@ -64,8 +64,9 @@ async function wires(context) {
     socket.onMessage((message) => { if (!relay.down) there.send(message) })
     there.onMessage((message) => { if (!relay.down) socket.send(message) })
   })
-  // (DDP goes on over plain requests when its socket does not open: those would go past `server`)
-  await context.route(/\/sockjs\/(?!info)/, (route) => route.abort())
+  // (DDP goes on over plain requests when its socket does not open: those would go past `server`. Not under a service
+  // worker: a route there keeps the worker from answering with no network.)
+  if (!worker) await context.route(/\/sockjs\/(?!info)/, (route) => route.abort())
   await context.routeWebSocket(DDP, (socket) => {
     if (server.down) { socket.close(); return }
     const there = socket.connectToServer()
@@ -108,14 +109,16 @@ async function wires(context) {
   return { server, relay }
 }
 /** Someone else with the slate's edit link, in a browser of their own. */
-async function teammate(browser, page) {
-  const { accessKey } = await page.evaluate(() => window.Meteor.callAsync('slateAccess.configureLink', { slateId: window.slate.v2.options.id, type: 'unlisted', permission: 'EDIT' }))
+const editLink = (page) => page.evaluate(() => window.Meteor.callAsync('slateAccess.configureLink', { slateId: window.slate.v2.options.id, type: 'unlisted', permission: 'EDIT' })).then(({ accessKey }) => accessKey)
+async function teammate(browser, page, accessKey = null) {
+  accessKey ??= await editLink(page) // eslint-disable-line no-param-reassign
   const context = await browser.newContext({ serviceWorkers: 'block' })
+  const live = await wires(context)
   const other = await context.newPage()
   await open(other, accessKey)
   await joined(other)
   await other.waitForTimeout(1000)
-  return { context, page: other }
+  return { context, page: other, key: accessKey, ...live }
 }
 const remove = async (page, id) => {
   await page.evaluate((name) => { window.slate.v2.selectNodes([window.slate.v2.getNode(name)]) }, id)
@@ -188,7 +191,7 @@ async function offline(page, { server, relay }, edit, says) {
 }
 async function start(browser, options = { serviceWorkers: 'block' }) {
   const context = await browser.newContext(options)
-  const live = await wires(context)
+  const live = await wires(context, !options.serviceWorkers)
   const page = await context.newPage()
   const email = await member(page)
   const key = await board(page)
@@ -453,6 +456,7 @@ test('a teammate edits while the slate opens with changes made offline: both kee
 
 test('a teammate undoes a change made offline before its page saw the room: theirs is newer, and stays', async ({ browser }) => {
   const { context, page, key, server, relay } = await start(browser)
+  const link = await editLink(page)
   await offline(page, { server, relay }, async () => {
     await reword(page, 'note-1', 'Offline words')
     await add(page, 'note-off', 'Written offline', 320)
@@ -463,14 +467,9 @@ test('a teammate undoes a change made offline before its page saw the room: thei
   await expect.poll(() => stored(page, key), { timeout: 30000 }).toEqual({ 'note-1': 'Offline words', 'note-off': 'Written offline' })
   await page.goto('about:blank')
   relay.down = false
-  const owner = await context.newPage()
-  await owner.goto(`${ORIGIN}/canvas/${key}`)
-  await ready(owner)
-  const mate = await teammate(browser, owner)
-  await owner.goto('about:blank')
-  await owner.close()
+  const mate = await teammate(browser, null, link)
   await mate.page.waitForTimeout(1000)
-  const mateKey = new URL(mate.page.url()).pathname.split('/')[2]
+  const mateKey = mate.key
   await reword(mate.page, 'note-1', 'Between')
   await expect.poll(() => stored(mate.page, mateKey).then((all) => all['note-1']), { timeout: 20000 }).toBe('Between')
   await reword(mate.page, 'note-1', 'A note')
@@ -508,18 +507,65 @@ test('a note added offline stays although the room holds a whole slate from befo
   await context.close()
 })
 
+test('a slate made in this same page: changes are kept from its first save on; left and opened again while the server cannot save: its changes are drawn and saved', async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block' })
+  const { server } = await wires(context)
+  const page = await context.newPage()
+  await member(page)
+  await page.goto(`${ORIGIN}/new?empty=1`)
+  await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 120000 })
+  const key = new URL(page.url()).pathname.split('/')[2]
+  await ready(page)
+  await joined(page)
+  await add(page, 'note-1', 'A note', 160)
+  await expect.poll(() => stored(page, key), { timeout: 30000 }).toEqual({ 'note-1': 'A note' })
+  // kept from its first save on, before it was ever opened again
+  server.on = failing(FAULT)
+  await reword(page, 'note-1', 'Reworded')
+  await expect.poll(() => waiting(page).then((all) => all.length), { timeout: 20000 }).toBe(1)
+  server.on = () => null
+  await expect.poll(() => stored(page, key), { timeout: 60000 }).toEqual({ 'note-1': 'Reworded' })
+  await expect.poll(() => waiting(page), { timeout: 60000 }).toEqual([])
+  const all = { 'note-1': 'Reworded', 'note-off': 'Written offline' }
+  const leaveAndBack = async () => {
+    await page.getByRole('link', { name: 'My slates' }).first().click()
+    await page.waitForURL((url) => !url.pathname.startsWith('/canvas'), { timeout: 30000 })
+    await page.evaluate(() => { window.slate = null })
+    await page.goBack()
+    await page.waitForFunction(() => Boolean(window.slate?.v2?.getNode?.('note-1')), null, { timeout: 60000 })
+    await page.waitForTimeout(1500)
+  }
+  await leaveAndBack()
+  server.on = failing(FAULT)
+  await page.evaluate(() => { const { fetch } = window; window.fetch = (url, ...rest) => (String(url).includes('leave-save') ? Promise.reject(new TypeError('Failed to fetch')) : fetch(url, ...rest)) })
+  await add(page, 'note-off', 'Written offline')
+  await expect.poll(() => waiting(page).then((all) => all.length), { timeout: 20000 }).toBe(1)
+  await leaveAndBack()
+  expect(await drawn(page)).toEqual(all)
+  expect((await waiting(page)).length).toBe(1)
+  server.on = () => null
+  await expect.poll(() => stored(page, key), { timeout: 60000 }).toEqual(all)
+  await expect.poll(() => waiting(page), { timeout: 60000 }).toEqual([])
+  await context.close()
+})
+
 test('the save a page sends as it closes got through, and the same change was kept: a teammate\'s later change stays', async ({ browser }) => {
-  const { context, page, key } = await start(browser)
+  const { context, page, key, relay } = await start(browser)
   const mate = await teammate(browser, page)
+  // what the teammate writes is saved, and the live room does not hear of it (as with an agent's edit): nothing else
+  // would put it back
+  mate.relay.down = true
+  relay.down = true
   // the app's connection is down, the network is not
   await page.evaluate(() => window.Meteor.disconnect())
   await reword(page, 'note-1', 'Offline words')
   await expect.poll(() => waiting(page).then((all) => all.length), { timeout: 20000 }).toBe(1)
   await page.goto('about:blank')
-  await expect.poll(() => stored(mate.page, new URL(mate.page.url()).pathname.split('/')[2]), { timeout: 20000 }).toEqual({ 'note-1': 'Offline words' })
+  await expect.poll(() => stored(mate.page, mate.key), { timeout: 20000 }).toEqual({ 'note-1': 'Offline words' })
   await mate.page.waitForTimeout(1500)
   await reword(mate.page, 'note-1', 'Teammate, later')
-  await expect.poll(() => stored(mate.page, new URL(mate.page.url()).pathname.split('/')[2]), { timeout: 20000 }).toEqual({ 'note-1': 'Teammate, later' })
+  await expect.poll(() => stored(mate.page, mate.key), { timeout: 20000 }).toEqual({ 'note-1': 'Teammate, later' })
+  relay.down = false
   await open(page, key)
   await joined(page)
   await page.waitForTimeout(5000)
@@ -533,7 +579,7 @@ test('the save a page sends as it closes got through, and the same change was ke
 test('the connection drops before a save is answered: sent again, it is not put over a teammate\'s later change', async ({ browser }) => {
   const { context, page, key, server, relay } = await start(browser)
   const mate = await teammate(browser, page)
-  const mateKey = new URL(mate.page.url()).pathname.split('/')[2]
+  const mateKey = mate.key
   let sends = 0
   server.on = (method) => { if (method.method !== 'slates.update') return null; sends += 1; server.down = true; relay.down = true; return 'dropped' }
   await reword(page, 'note-1', 'Sent once')
