@@ -9,6 +9,7 @@ import { resolveCreativeSlate } from './creative-slates'
 import { WorkshopRooms } from '../../imports/api/common/workshopRooms'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates } from '../../imports/api/common/models'
+import { deletedSlates } from '../deleted-slates/meteor'
 import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
@@ -347,6 +348,8 @@ Meteor.methods({
     }
     // Retried browser calls map to one private editable copy for this account.
     const id = `workshop-${user._id}-${requestId}`
+    // a retried call after the slate was deleted for good (server/deleted-slates) never makes it again
+    if (await deletedSlates.holds({ id })) throw new Meteor.Error('save-denied', 'This slate was deleted.')
     const snapshot = workshopToSlate(model)
     const shareId = await Meteor.callAsync(CONSTANTS.methods.slates.generateShareId)
     const now = Date.now()

@@ -64,6 +64,7 @@ import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
 import { removalHooks } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
+import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
 import { activeMemberships, withMembers } from '../teams/memberships.mjs'
 import { multiTeam, teamsCore } from '../teams/store'
@@ -608,7 +609,8 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   // every agent's suggestions on these slates, the person's own token's included (a kept photo's
   // action stays for undo otherwise, and its photo's address holds the file in the store)
   await removeSuggestionsOfSlates(owner)
-  await Slates.removeAsync(owner)
+  // each recorded as deleted for good first: a page still open never makes one again
+  await deleteSlatesForGood(owner)
   await SlateSnapshots.removeAsync(owner)
   // every presentation they made (a deck keeps a copy of the slate and its pictures) and its chat
   await SlatePresentations.removeAsync(owner)

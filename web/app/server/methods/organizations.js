@@ -39,6 +39,7 @@ import { removalHooks } from '../removal-hooks.mjs'
 import { projectsCore } from '../projects/meteor'
 import { canReadSlate } from '../common/slate-access'
 import { purgeTrashOf } from '../trash/meteor'
+import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { multiTeam } from '../teams/store'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
@@ -192,7 +193,8 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
       await releaseUploadsOfSlates({ userId: user._id })
       // every agent's suggestions on them, the owner's own included
       await removeSuggestionsOfSlates({ userId: user._id })
-      await Slates.removeAsync({ userId: user._id })
+      // each recorded as deleted for good first: a page still open never makes one again
+      await deleteSlatesForGood({ userId: user._id })
       await SlateSnapshots.removeAsync({ userId: user._id })
       // The owner's projects go by the project rule: what is left of theirs is deleted, everyone
       // else's slates go back to them; their shares in other projects end.
@@ -273,7 +275,7 @@ async function deleteTeamOnly(user) {
   await Messages.removeAsync({ slateId: { $in: ids } })
   await releaseUploadsOfSlates({ _id: { $in: ids } })
   await removeSuggestionsOfSlates({ _id: { $in: ids } })
-  await Slates.removeAsync({ _id: { $in: ids } })
+  await deleteSlatesForGood({ _id: { $in: ids } })
   await GuestViews.removeAsync({ slateOrgId: orgId })
   // the team's drives they own go by the drive rule; their grants on its drives end
   await projectsCore.personLeftTeam(user._id, orgId)

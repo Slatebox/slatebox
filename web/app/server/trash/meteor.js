@@ -22,6 +22,7 @@ import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
 import { SlateLinkSecrets, SlateLinkUnlocks } from '../link-protection/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { createTrash, purgeSelectors } from './core.mjs'
+import { deletedSlates } from '../deleted-slates/meteor'
 import { singleton } from '../singleton'
 
 // One row per deleted slate, with the slate as it was ({ slate }): read by nothing that lists or
@@ -58,6 +59,8 @@ export const trash = createTrash({
   },
   // An agent's or recipe's task on the slate stops: there is no slate to work on.
   onTrashed: (row) => AgentTasks.removeAsync({ slateId: row._id }),
+  // a slate deleted for good keeps its ids from a new slate (server/deleted-slates)
+  recordDeleted: (rows) => deletedSlates.record(rows),
   onRestored: (row) => audit.record({ action: 'slate.restored', target: target(row), slateId: row.shareId || row._id, ...(row.orgId && { orgId: row.orgId }) }),
   // What Delete used to remove at once, now when the 30 days are over (or the person deletes it for good).
   async onPurge(row, principal) {

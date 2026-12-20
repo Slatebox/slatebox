@@ -122,7 +122,10 @@ const saveNames = ({ saveId, covers, kept }) => (isSaveName(saveId)
 // (server/projects/place.mjs checkPlacement); request.projectId names the project (/new?projectId=).
 // isTrashed({ id, shareId }) -> whether a slate in the trash (server/trash) has that id or share id:
 // a first save may take neither, so a deleted slate's address never becomes someone else's slate.
-export async function saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
+// wasDeleted({ id, shareId }) -> whether a slate deleted for good (server/deleted-slates) had that id
+// or share id: a page still open when its slate was deleted (an autosave, an offline save arriving
+// late) is refused, never makes the slate again.
+export async function saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, wasDeleted = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
   const snapshot = request?.slate
   const id = snapshot?.options?.id
   if (typeof id !== 'string' || !id.length || !Array.isArray(snapshot.nodes)) throw denied()
@@ -136,6 +139,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
     if (!user?._id || typeof snapshot.shareId !== 'string' || !snapshot.shareId) throw denied()
     if (await slates.findOne({ shareId: snapshot.shareId, _id: { $ne: id } }, { projection: { _id: 1 } })) throw denied()
     if (isTrashed && await isTrashed({ id, shareId: snapshot.shareId })) throw denied()
+    if (wasDeleted && await wasDeleted({ id, shareId: snapshot.shareId })) throw denied()
     // A first save into a project: the person must be an editor of it, and the slate is its team's.
     let placed = null
     if (request.projectId !== undefined && request.projectId !== null) {
@@ -214,7 +218,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
     const latest = revision !== undefined && await slates.findOne({ _id: id }, { projection })
     const moved = latest?.creative && ((latest.creative.revision ?? null) !== revision || (many && (latest.boardsRevision ?? null) !== (board.boardsRevision ?? null)))
     if (moved && attempt < 4) {
-      return saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf, isLinkUnlocked, isTrashed, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
+      return saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf, isLinkUnlocked, inArchive, isTrashed, wasDeleted, placeSlate, rememberInvitedEdit, recordGuestEdit, denied, now }, user, request, attempt + 1)
     }
     throw denied()
   }

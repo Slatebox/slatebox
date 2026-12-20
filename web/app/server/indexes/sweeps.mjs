@@ -2,6 +2,7 @@
 // moved from their Meteor.startup blocks. The sweeps themselves run on one server at a time (server/singleton.js).
 import { OFFER_TTL_DAYS } from '../mcp/share-offers.mjs'
 import { JOIN_NOTICE_TTL_DAYS } from '../presence/join-notice.mjs'
+import { DELETED_SLATE_TTL_SECONDS } from '../deleted-slates/core.mjs'
 /** The collections that name stored files today (a slate, a snapshot, a deck, a library item, a suggestion, a logo). */
 export const FILE_KEY_COLLECTIONS = Object.freeze(['slates', 'slateSnapshots', 'slateTrash', 'slatePresentations', 'libraryItems', 'libraryVersions', 'learnCoursePacks', 'agentSuggestions', 'organizations', 'organizationSettings', 'users'])
 
@@ -15,6 +16,9 @@ export default [
   ['slateTrash', { purgeAt: 1 }],
   ['slateTrash', { shareId: 1 }],
   ['slateTrash', { 'slate.options.url_name': 1 }, { sparse: true }],
+  // slates deleted for good (server/deleted-slates): ids only, by share id (holds), gone after DELETED_SLATE_DAYS
+  ['deletedSlates', { shareId: 1 }, { sparse: true }],
+  ['deletedSlates', { deletedAt: 1 }, { expireAfterSeconds: DELETED_SLATE_TTL_SECONDS }],
   // uploads waiting to be removed, by when they are due
   ['uploadRemovals', { dueAt: 1 }],
   // the upload-removal check (common/file-keys.mjs): the keys each document names, multikey. These are the collections

@@ -37,6 +37,7 @@ import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { withAuthorNames } from '../common/slate-authors.mjs'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { SlateTrash, trash } from '../trash/meteor'
+import { deletedSlates } from '../deleted-slates/meteor'
 
 // Where published board pictures are served from: the instance itself when self-hosted.
 export const embedViewerOrigin = () =>
@@ -153,6 +154,8 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(request) {
     isLinkUnlocked,
     // a first save never takes the id or the share id of a slate in the trash
     isTrashed: trash.holds,
+    // ... nor those of a slate deleted for good (a page still open when it went)
+    wasDeleted: deletedSlates.holds,
     // /new?projectId=: the first save puts the slate in that project, for an editor of it
     placeSlate: (user, projectId) => checkPlacement({ access: projectAccess }, user, projectId),
     denied: () => new Meteor.Error('save-denied', 'You do not have permission to save this slate.'),
@@ -196,6 +199,8 @@ export async function getSlatesForUser(opts, user) {
       // is told where it is; anyone else is turned away as from any slate they may not open.
       const trashed = await trash.lookup({ userId: user._id, kind: 'user' }, opts.shareId)
       if (trashed) return trashed.mayRestore ? { inTrash: true, shareId: trashed.entry.shareId, name: trashed.entry.name } : null
+      // A slate deleted for good keeps its address from a new slate too: turned away like any slate gone.
+      if (await deletedSlates.holds({ shareId: opts.shareId })) return null
       // Retired 8-character invitations must never become new boards on reload.
       // The native creator opens a freshly generated 10-character share ID.
       const newId = await attempt(true)

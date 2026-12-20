@@ -17,6 +17,7 @@ import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-remova
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
 import { purgeTrashOf } from '../trash/meteor'
+import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
 import { keepsAccountWithout, leaveUpdate } from '../teams/memberships.mjs'
 
@@ -99,7 +100,8 @@ Meteor.methods({
     await Messages.removeAsync({ slateId: { $in: ids } })
     await releaseUploadsOfSlates({ _id: { $in: ids } })
     await removeSuggestionsOfSlates({ _id: { $in: ids } })
-    await Slates.removeAsync({ _id: { $in: ids } })
+    // each recorded as deleted for good first: a page of theirs still open never makes one again
+    await deleteSlatesForGood({ _id: { $in: ids } })
     if (keepsAccount) {
       await SlateSnapshots.removeAsync({ userId: memberId, slateId: { $in: ids } })
       await Permissions.removeAsync({ userId: memberId, orgId })

@@ -13,6 +13,7 @@ import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates, SlateAccess, Permissions, GuestViews } from '../../imports/api/common/models'
+import { deletedSlates } from '../deleted-slates/meteor'
 import { creativeSlates, nativeSlateStarters } from '../../imports/api/common/creativeSlates.mjs'
 import { maxWorkshopFragmentLength } from '../../imports/api/common/portableWorkshopSlate.mjs'
 import { slateSaveCore, fencedSlateSaveCore } from '../slate-save'
@@ -41,8 +42,10 @@ function namedFrom(config, model) {
  * A new private slate for `user` holding `content` (its notes, and a board as `creative`), stored once
  * under `id` through the save core: a retried request names the same id and gets the same slate.
  * `source` is the writer the save log names. Answers the slate's share id.
+ * A request retried after its slate was deleted for good (server/deleted-slates) is refused, never makes it again.
  */
 export async function createWorkshopSlate(user, content, id, source = 'create') {
+  if (await deletedSlates.holds({ id })) throw new Meteor.Error('save-denied', 'This slate was deleted.')
   const shareId = await Meteor.callAsync(CONSTANTS.methods.slates.generateShareId)
   const row = privateSlateDocument({ content, id, user, shareId, now: Date.now() })
   await slateSaveCore.create({ row, actor: { kind: user.isAnonymous ? 'guest' : 'person', userId: user._id }, source })

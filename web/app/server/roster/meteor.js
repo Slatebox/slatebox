@@ -29,6 +29,7 @@ import { generateSlateShareId } from '../methods/slates'
 import { slateSaveCore } from '../slate-save'
 import { copyDocument } from '../actions/slate-copy.mjs'
 import { purgeTrashOf } from '../trash/meteor'
+import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { removePersonalData } from '../profile/meteor'
 import { removeAccountRows } from '../methods/account-rows'
 import { membersChanged } from '../methods/business'
@@ -88,7 +89,7 @@ async function createAccount({ first, last, email, classroom }) {
 
 /** A roster-made student account deleted (the sweep, a district admin's delete): the paths users.delete takes. */
 async function deleteAccount(userId) {
-  await Slates.removeAsync({ userId })
+  await deleteSlatesForGood({ userId })
   await projectsCore.personGone(userId)
   await purgeTrashOf(userId)
   await removePersonalData(userId)

@@ -6,6 +6,8 @@
 //   ownedProjectIds(userId) -> the projects and folders of every drive this person owns
 //   withTransaction(fn(session))
 //   onTrashed(row), onRestored(row), onPurge(row): what goes with each step (server/trash/meteor.js)
+//   recordDeleted([{ _id, shareId }]): records a slate as deleted for good (server/deleted-slates),
+//     before anything of it is removed, so its ids are never free for a new slate
 //
 // A slate in the trash is out of the slates collection, so no door of the app opens it, lists it
 // or finds it by its link; its sharing, comments and messages wait with it and come back on restore.
@@ -71,6 +73,7 @@ export function createTrash({
   onTrashed = async () => {},
   onRestored = async () => {},
   onPurge = async () => {},
+  recordDeleted = async () => {},
   now = Date.now,
   days = TRASH_DAYS,
 }) {
@@ -188,6 +191,8 @@ export function createTrash({
       { $set: { purgingAt: at } }
     )
     if (!claim?.matchedCount) return false
+    // its ids go to the record of slates deleted for good first: the trash holds them until the row goes
+    await recordDeleted([{ _id: row._id, shareId: row.shareId || null }])
     await onPurge(row, principal)
     await trash.deleteOne({ _id: row._id, purgingAt: at })
     return true
