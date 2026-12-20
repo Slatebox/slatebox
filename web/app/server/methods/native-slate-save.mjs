@@ -159,7 +159,15 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
       actor: browserActor(user, request),
       source: 'create',
     })
-    if (made.created) return now
+    if (made.created) {
+      // A delete for good that recorded this slate after the check above and finished before this insert
+      // (deleted-slates removeForGood) would leave it made again: its record wins, and the slate goes.
+      if (wasDeleted && await wasDeleted({ id, shareId: snapshot.shareId })) {
+        await slates.deleteOne({ _id: id, shareId: snapshot.shareId, userId: user._id })
+        throw denied()
+      }
+      return now
+    }
     board = await slates.findOne({ _id: id }, { projection })
     if (!board || board.userId !== user._id || board.shareId !== snapshot.shareId) throw denied()
   }

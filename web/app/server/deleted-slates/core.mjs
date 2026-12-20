@@ -28,13 +28,10 @@ export function createDeletedSlates({ deleted, now = Date.now }) {
     const list = (Array.isArray(rows) ? rows : [rows]).filter((row) => idOf(row?._id))
     if (!list.length) return 0
     const at = new Date(now())
-    for (const row of list) {
-      await deleted.updateOne(
-        { _id: row._id },
-        { $set: { deletedAt: at, ...(idOf(row.shareId) && { shareId: row.shareId }) } },
-        { upsert: true }
-      )
-    }
+    // one write for them all; recorded again (a purge retried), a row only moves its date
+    await deleted.bulkWrite(list.map((row) => ({
+      updateOne: { filter: { _id: row._id }, update: { $set: { deletedAt: at, ...(idOf(row.shareId) && { shareId: row.shareId }) } }, upsert: true },
+    })), { ordered: false })
     return list.length
   }
 

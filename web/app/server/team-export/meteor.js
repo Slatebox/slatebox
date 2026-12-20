@@ -36,6 +36,7 @@ import { enrollmentMailAvailable } from '../instance/meteor'
 import { publicKeyFingerprint } from './archive.mjs'
 import { createTeamExporter } from './export-core.mjs'
 import { createTeamImporter } from './import-core.mjs'
+import { deletedSlates } from '../deleted-slates/meteor'
 import { createPlaceholderInvite, hashJoinToken, JOIN_DAYS } from './invite.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, joinMovedTeam } from '../email/templates.mjs'
@@ -156,6 +157,8 @@ const importer = createTeamImporter({
     },
   }),
   hashToken: hashJoinToken,
+  // a discarded or failed import's slates are deleted for good: their ids stay taken (server/deleted-slates)
+  recordDeleted: (rows) => deletedSlates.record(rows),
 })
 
 const isServerAdmin = async (userId) =>

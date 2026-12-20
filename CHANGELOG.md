@@ -45,8 +45,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Signing in says less, and only when it should.** "This device cannot make a passkey" shows when you press the passkey
   button, not as the page opens. Pressing Sign in twice signs you in once. On a server that signs in only by single sign-on,
   the page you asked for opens after you sign in.
-- **A slate deleted for good stays deleted.** A slate emptied from the trash, or removed along with a teammate, no longer
-  comes back when a page that was still open on it saves.
+- **A slate deleted for good stays deleted.** A slate emptied from the trash, removed along with a teammate, or deleted
+  with a team or an account no longer comes back when a page that was still open on it saves.
 
 ## [2.66.0] - 2026-12-20
 

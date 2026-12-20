@@ -38,27 +38,23 @@ import { withAuthorNames } from '../common/slate-authors.mjs'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { SlateTrash, trash } from '../trash/meteor'
 import { deletedSlates } from '../deleted-slates/meteor'
+import { createShareIdGenerator } from './share-id.mjs'
 
 // Where published board pictures are served from: the instance itself when self-hosted.
 export const embedViewerOrigin = () =>
   Meteor.settings.public.env === 'selfhost' ? Meteor.settings.public.baseUrl : 'https://api.slatebox.com'
 
-async function attempt(asId) {
-  const shareId = Random.hexString(10)
-  const query = asId ? { 'options.id': shareId } : { shareId }
-  let exists = await Slates.findOneAsync(query, { _id: 1 })
-  if (!exists) {
-    exists = await SlateAccess.findOneAsync({ accessKey: shareId })
-  }
-  // a slate in the trash keeps its ids: it may come back
-  if (!exists) {
-    exists = await SlateTrash.findOneAsync(asId ? { _id: shareId } : { shareId }, { fields: { _id: 1 } })
-  }
-  if (exists) {
-    return attempt()
-  }
-  return shareId
-}
+// A share id (or a new slate's id, asId) nothing has: no slate, sharing link, slate in the trash (it
+// may come back) or slate deleted for good (a page still open on it may save) (share-id.mjs).
+const attempt = createShareIdGenerator({
+  random: () => Random.hexString(10),
+  async taken(shareId, asId) {
+    if (await Slates.findOneAsync(asId ? { 'options.id': shareId } : { shareId }, { fields: { _id: 1 } })) return true
+    if (await SlateAccess.findOneAsync({ accessKey: shareId }, { fields: { _id: 1 } })) return true
+    if (await SlateTrash.findOneAsync(asId ? { _id: shareId } : { shareId }, { fields: { _id: 1 } })) return true
+    return deletedSlates.holds(asId ? { id: shareId } : { shareId })
+  },
+})
 
 export const generateSlateShareId = () => attempt()
 

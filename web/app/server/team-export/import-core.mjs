@@ -109,6 +109,8 @@ export function isPublicEndpoint(baseUrl) {
  * db.libraryItems is optional: without it library items are skipped. With db.libraryVersions (and
  * db.libraryEvents), a confirm sends the imported items to this server's review queue.
  * hashToken(token) → the stored form of a join invitation's token (acceptJoin).
+ * recordDeleted([{ _id, shareId }]) → records slates as deleted for good (server/deleted-slates) before a discard
+ *     or a failed import removes them, so a page still open on one never makes it again.
  */
 export function createTeamImporter({
   db,
@@ -127,6 +129,7 @@ export function createTeamImporter({
   libraryPreview = (content) => ({ kind: content?.kind ?? 'component', notes: 0 }),
   limits: defaultLimits = LIMITS,
   hashToken = (token) => createHash('sha256').update(String(token)).digest('hex'),
+  recordDeleted = async () => {},
   now = Date.now,
 }) {
   const TAGGED = ['organizations', 'users', 'permissions', 'slates', 'snapshots', 'comments', 'presentations', 'presentationChats', 'slateAccess', 'orgSettings', 'providerKeys', 'aiChoices', ...(db.libraryItems ? ['libraryItems'] : [])]
@@ -137,6 +140,10 @@ export function createTeamImporter({
     const slates = await db.importMap.find({ importId, section: 'slates' }, { projection: { newId: 1 } }).toArray()
     const slateIds = slates.map((row) => row.newId)
     for (let i = 0; i < slateIds.length; i += 500) await db.events.deleteMany({ slateId: { $in: slateIds.slice(i, i + 500) } })
+    // the imported slates are deleted for good: recorded first (by the tag every one carries, and the map's ids)
+    const tagged = await db.slates.find({ teamImportId: importId }, { projection: { _id: 1, shareId: 1 } }).toArray()
+    const mapped = slateIds.filter((id) => !tagged.some((row) => row._id === id)).map((id) => ({ _id: id }))
+    await recordDeleted([...tagged, ...mapped])
     for (const name of TAGGED) await db[name].deleteMany({ teamImportId: importId })
     await db.importMap.deleteMany({ importId })
   }

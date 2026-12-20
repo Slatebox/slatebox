@@ -13,6 +13,7 @@ import { memoryCollection, runOnce } from './sharing-test-stores.mjs'
 import { createDeletedSlates, DELETED_SLATE_DAYS, DELETED_SLATE_TTL_SECONDS } from '../web/app/server/deleted-slates/core.mjs'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createTrash } from '../web/app/server/trash/core.mjs'
+import { createShareIdGenerator, SHARE_ID_TRIES } from '../web/app/server/methods/share-id.mjs'
 import sweeps from '../web/app/server/indexes/sweeps.mjs'
 
 const T0 = Date.UTC(2026, 11, 20, 12)
@@ -123,6 +124,56 @@ test('a save refused for a deleted slate is the ordinary save-denied error, whoe
   assert.equal(placed, 0)
 })
 
+test('a delete for good recorded between the first save\'s check and its insert wins: the slate does not survive', async () => {
+  const deleted = memoryCollection()
+  const record = createDeletedSlates({ deleted, now: () => T0 })
+  const slates = memoryCollection([{ _id: 'other', shareId: 'other-share', userId: 'ana', options: {} }])
+  const asked = []
+  const { deps, made } = saveDeps(slates, { wasDeleted: async (query) => { asked.push(query); return record.holds(query) } })
+  // the save core's insert resolves only after the delete for good recorded the slate (and finished its rounds)
+  deps.saveCore = {
+    create: async ({ row }) => {
+      assert.equal(await record.holds({ id: row._id }), false, 'the check before the insert passed')
+      await record.record({ _id: row._id, shareId: row.shareId })
+      made.push(row)
+      await slates.insertOne(row)
+      return { created: true }
+    },
+  }
+  await assert.rejects(saveNativeSlate(deps, { _id: 'ana' }, request('racing', 'racing-share')), (error) => error.error === 'save-denied')
+  assert.equal(made.length, 1, 'it was inserted')
+  assert.equal(await slates.findOne({ _id: 'racing' }), null, 'and removed again')
+  assert.ok(await slates.findOne({ _id: 'other' }), 'nothing else goes')
+  assert.equal(asked.length, 2, 'asked before and after the insert')
+  // without a delete in between, one insert and the slate stays
+  const quiet = saveDeps(memoryCollection(), { wasDeleted: record.holds })
+  assert.equal(await saveNativeSlate(quiet.deps, { _id: 'ana' }, request('calm', 'calm-share')), T0)
+  assert.ok(await quiet.deps.slates.findOne({ _id: 'calm' }))
+})
+
+// ---------------------------------------------------------------- a new share id
+
+test('a new share id or slate id is never one a slate deleted for good had, and a retry asks for the same kind', async () => {
+  const deleted = memoryCollection([{ _id: 'gone-id', shareId: 'gone-share', deletedAt: new Date(T0) }])
+  const record = createDeletedSlates({ deleted })
+  const asks = []
+  const generator = (candidates) => {
+    const queue = [...candidates]
+    return createShareIdGenerator({
+      random: () => queue.shift(),
+      taken: async (candidate, asId) => { asks.push([candidate, asId]); return record.holds(asId ? { id: candidate } : { shareId: candidate }) },
+    })
+  }
+  assert.equal(await generator(['gone-share', 'fresh-share'])(), 'fresh-share')
+  assert.deepEqual(asks.splice(0), [['gone-share', false], ['fresh-share', false]])
+  // a slate id: a deleted slate's id is skipped, and the retry is still checked as an id (it used to drop asId)
+  assert.equal(await generator(['gone-id', 'gone-share'])(true), 'gone-share', 'a share id is not an id')
+  assert.deepEqual(asks.splice(0), [['gone-id', true], ['gone-share', true]])
+  // never an endless loop
+  await assert.rejects(createShareIdGenerator({ random: () => 'x', taken: async () => true })(), /No free share id/)
+  assert.ok(SHARE_ID_TRIES >= 10)
+})
+
 // ---------------------------------------------------------------- the trash's delete for good
 
 test('the trash records a slate as deleted for good before anything of it is removed; after that it never comes back', async () => {
@@ -223,6 +274,14 @@ const ALLOWED = {
   // a failed course publish takes back the slates that same call made a moment before: nobody has opened them, and a
   // retried publish makes them again under the same ids (courseSlateId)
   'web/app/server/learn/course-publish.mjs': 1,
+  // the first save's own insert, taken back when a delete for good recorded it meanwhile (recorded already)
+  'web/app/server/methods/native-slate-save.mjs': 1,
+}
+// A removal through a collection named at run time: db[name].deleteMany(...), STORES[key].removeAsync(...).
+const DYNAMIC_REMOVE = /\]\??\.(?:deleteMany|deleteOne|removeAsync|remove)\(/
+const ALLOWED_DYNAMIC = {
+  // removeWritten: records the import's slates (recordDeleted) before the tagged removal; checked below
+  'web/app/server/team-export/import-core.mjs': true,
 }
 
 test('no slate document is removed anywhere else: every delete for good goes through the record', () => {
@@ -234,6 +293,20 @@ test('no slate document is removed anywhere else: every delete for good goes thr
     }
   }
   assert.deepEqual(found, ALLOWED, 'a new place removes slates: record them first (deleteSlatesForGood), or say here why not')
+  // removals through a collection named at run time (db[name].deleteMany over a list that holds 'slates')
+  const dynamic = {}
+  for (const root of ROOTS) {
+    for (const file of serverFiles(join(REPO, root))) {
+      const text = readFileSync(file, 'utf8')
+      if (DYNAMIC_REMOVE.test(text) && /['"](slates|boards)['"]/.test(text)) dynamic[relative(REPO, file).split(sep).join('/')] = true
+    }
+  }
+  assert.deepEqual(Object.keys(dynamic), Object.keys(ALLOWED_DYNAMIC), 'a removal by a collection name that may be slates: record the slates first, or say here why not')
+  // the team import's discard (and a failed import's cleanup) records the imported slates before its tagged removal
+  const imports = readFileSync(join(REPO, 'web/app/server/team-export/import-core.mjs'), 'utf8')
+  assert.ok(imports.indexOf('await recordDeleted([...tagged, ...mapped])') > 0)
+  assert.ok(imports.indexOf('await recordDeleted([...tagged, ...mapped])') < imports.indexOf('for (const name of TAGGED) await db[name].deleteMany({ teamImportId: importId })'))
+  assert.match(readFileSync(join(REPO, 'web/app/server/team-export/meteor.js'), 'utf8'), /recordDeleted: \(rows\) => deletedSlates\.record\(rows\),/)
   // the paths that used to remove slates directly now delete them through the record
   const read = (path) => readFileSync(join(REPO, 'web/app/server', path), 'utf8')
   for (const [path, calls] of [['methods/team-member-slates.js', 1], ['methods/organizations.js', 2], ['methods/users.js', 1], ['roster/meteor.js', 1]]) {
@@ -243,6 +316,8 @@ test('no slate document is removed anywhere else: every delete for good goes thr
   assert.match(read('trash/meteor.js'), /recordDeleted: \(rows\) => deletedSlates\.record\(rows\),/)
   const slates = read('methods/slates.js')
   assert.match(slates, /wasDeleted: deletedSlates\.holds,/)
+  // the share id generator's taken check asks the record too, by id or share id as it was asked
+  assert.match(slates, /const attempt = createShareIdGenerator\(\{[\s\S]*?return deletedSlates\.holds\(asId \? \{ id: shareId \} : \{ shareId \}\)\n {2}\},\n\}\)/)
   assert.match(slates, /if \(await deletedSlates\.holds\(\{ shareId: opts\.shareId \}\)\) return null/)
   assert.ok(slates.indexOf('deletedSlates.holds({ shareId: opts.shareId })') < slates.indexOf('const newId = await attempt(true)'), 'before a new slate is offered at that address')
   // the creators that name a slate's id from the page's request id refuse a deleted one

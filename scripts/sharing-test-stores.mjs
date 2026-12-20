@@ -1,7 +1,7 @@
 // In-memory stand-ins for the MongoDB driver collections link protection and the trash use
 // (server/link-protection, server/trash): findOne, find(selector, { projection, sort, limit }) with
 // .limit(n).toArray(), insertOne, replaceOne (upsert), updateOne (upsert, $set $unset $inc),
-// deleteOne and deleteMany, over selectors with dotted paths, null for a missing field, $in, $ne,
+// deleteOne and deleteMany, bulkWrite (updateOne operations only), over selectors with dotted paths, null for a missing field, $in, $ne,
 // $exists, $type, $lt, $lte, $gt, $or and $and. Options such as { session } are ignored.
 const get = (doc, path) => path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), doc)
 function put(doc, path, value) {
@@ -119,6 +119,19 @@ export function memoryCollection(initial = []) {
       const found = all(selector)[0]
       if (found) rows.delete(found._id)
       return { deletedCount: found ? 1 : 0 }
+    },
+    // bulkWrite: updateOne operations only (upsert), one after another, as an unordered batch of them lands
+    async bulkWrite(ops) {
+      let upsertedCount = 0
+      let matchedCount = 0
+      for (const op of ops) {
+        if (!op.updateOne) throw new Error('fake mongo: bulkWrite supports updateOne only')
+        const { filter, update, upsert = false } = op.updateOne
+        const out = await this.updateOne(filter, update, { upsert })
+        upsertedCount += out.upsertedCount || 0
+        matchedCount += out.matchedCount || 0
+      }
+      return { upsertedCount, matchedCount }
     },
     async deleteMany(selector) {
       const found = all(selector)

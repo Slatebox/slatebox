@@ -3,6 +3,7 @@
 // way two servers sharing one database do: every call is atomic, as each Mongo command is.
 //   find(q, { sort, limit, projection }).limit(n).toArray()  findOne  insertOne (11000 on a taken _id)
 //   updateOne / updateMany / replaceOne (upsert)  findOneAndUpdate (sort, returnDocument)  deleteOne / deleteMany
+//   bulkWrite (updateOne operations only)
 //   countDocuments  createIndex (records the unique ones and enforces them)
 // Queries: equality (null also matches missing), dotted paths, arrays contain, $eq $ne $gt $gte
 // $lt $lte $in $nin $exists $elemMatch $size $all $not $regex (and a RegExp value) $or $and $nor, and $expr with
@@ -281,6 +282,19 @@ export function createMemoryCollection(name = 'c') {
       const doc = found(query)[0]
       if (doc) docs.delete(doc._id)
       return { deletedCount: doc ? 1 : 0 }
+    },
+    // bulkWrite: updateOne operations only (upsert), one after another, as an unordered batch of them lands
+    async bulkWrite(ops) {
+      let upsertedCount = 0
+      let matchedCount = 0
+      for (const op of ops) {
+        if (!op.updateOne) throw new Error('fake mongo: bulkWrite supports updateOne only')
+        const { filter, update, upsert = false } = op.updateOne
+        const out = await this.updateOne(filter, update, { upsert })
+        upsertedCount += out.upsertedCount || 0
+        matchedCount += out.matchedCount || 0
+      }
+      return { upsertedCount, matchedCount }
     },
     async deleteMany(query) {
       const rows = found(query)

@@ -422,7 +422,13 @@ test('confirm makes the team live and gives slates back their visibility; discar
   const world = seed()
   const { bytes } = await exportBytes(world, world.A)
   const sent = []
-  const importer = importerFor(world, { invite: async (user) => (sent.push(user.importPlaceholder.email), user.importPlaceholder.email === 'bob@acme.test' ? 'needs_consent' : 'sent') })
+  // a discard deletes the imported slates for good: each is recorded (server/deleted-slates) while it is still there
+  const recorded = []
+  const recordDeleted = async (rows) => {
+    for (const row of rows) assert.ok(world.db.slates.docs().some((slate) => slate._id === row._id), `${row._id} recorded before it is removed`)
+    recorded.push(...rows.map(({ _id, shareId }) => ({ _id, shareId })))
+  }
+  const importer = importerFor(world, { recordDeleted, invite: async (user) => (sent.push(user.importPlaceholder.email), user.importPlaceholder.email === 'bob@acme.test' ? 'needs_consent' : 'sent') })
   const first = await importer.importArchive(readArchive(from(bytes)), { actorUserId: world.root })
   const second = await importer.importArchive(readArchive(from(bytes)), { actorUserId: world.root })
   assert.notEqual(first.importId, second.importId)
@@ -438,7 +444,10 @@ test('confirm makes the team live and gives slates back their visibility; discar
   await assert.rejects(importer.confirm(first.importId), { code: 'not_pending' })
   await assert.rejects(importer.discard(first.importId), { code: 'not_pending' })
 
+  const discarded = world.db.slates.docs().filter((slate) => slate.teamImportId === second.importId).map(({ _id, shareId }) => ({ _id, shareId }))
+  assert.equal(discarded.length, 2)
   await importer.discard(second.importId)
+  assert.deepEqual(recorded, discarded, 'the discarded slates, ids and share ids, and nothing of the confirmed import')
   for (const [name, collection] of Object.entries(world.db))
     if (name !== 'imports') assert.equal(collection.docs().filter((row) => row.teamImportId === second.importId || row.importId === second.importId).length, 0, name)
   assert.equal(world.files.size, filesBefore - 1, 'the discarded import\'s stored file is deleted')
