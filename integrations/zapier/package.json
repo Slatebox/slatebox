@@ -26,12 +26,13 @@
     "nock": "^15.0.7",
     "zapier-platform-cli": "19.4.0"
   },
-  "//": "overrides: zapier-platform-cli 19.4.0 (the latest) pins tmp to exactly 0.2.6, which has a high-severity advisory fixed in 0.2.7 (same minor); the nested override lifts it (and external-editor's tmp ^0.0.33, checked to still work). glob 10 and minimatch 9/10 under the CLI (archiver-utils, @oclif/core, mem-fs-editor, @yeoman/*) carry moderate advisories fixed only in glob 14.0.6 and minimatch 11.0.8; the range overrides lift just those lines (minimatch 3 and 5, outside the advisories, stay). glob 14 and minimatch 11 keep the exports the callers use (glob.sync, { minimatch }, { Minimatch }). Drop these once the CLI moves past them.",
+  "//": "overrides: zapier-platform-cli 19.4.0 (the latest) pins tmp to exactly 0.2.6, which has a high-severity advisory fixed in 0.2.7 (same minor); the nested override lifts it (and external-editor's tmp ^0.0.33, checked to still work). glob 10 and minimatch 9/10 under the CLI (archiver-utils, @oclif/core, mem-fs-editor, @yeoman/*) carry moderate advisories fixed only in glob 14.0.6 and minimatch 11.0.8; the range overrides lift just those lines (minimatch 3 and 5, outside the advisories, stay). glob 14 and minimatch 11 keep the exports the callers use (glob.sync, { minimatch }, { Minimatch }). Drop these once the CLI moves past them. semver 7.7.2, pinned by zapier-platform-core 19.4.0 (shipped), has a moderate advisory fixed in 7.8.6 (same major); the range override lifts it.",
   "overrides": {
     "zapier-platform-cli": {
       "tmp": "0.2.7"
     },
     "glob@>=10.0.0 <14.0.6": "^14.0.9",
-    "minimatch@>=7.4.0 <11.0.8": "^11.0.12"
+    "minimatch@>=7.4.0 <11.0.8": "^11.0.12",
+    "semver@>=7.0.0 <7.8.6": "^7.8.6"
   }
 }
