@@ -529,7 +529,7 @@ test('a slate made in this same page: changes are kept from its first save on; l
   const all = { 'note-1': 'Reworded', 'note-off': 'Written offline' }
   const leaveAndBack = async () => {
     await page.getByRole('link', { name: 'My slates' }).first().click()
-    await page.waitForURL((url) => !url.pathname.startsWith('/canvas'), { timeout: 30000 })
+    await page.getByRole('heading', { name: 'My slates' }).first().waitFor({ timeout: 30000 })
     await page.evaluate(() => { window.slate = null })
     await page.goBack()
     await page.waitForFunction(() => Boolean(window.slate?.v2?.getNode?.('note-1')), null, { timeout: 60000 })
