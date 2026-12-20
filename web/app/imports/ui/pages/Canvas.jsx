@@ -1501,7 +1501,7 @@ export default function Canvas() {
 
       setPlainCards(cardsPredateLook(slateBase))
       // Kept on this device as the server holds it, so it opens offline next time (offline-slates.mjs says which).
-      if (!isNew) rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed })
+      rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed, isNew })
       // (a slate opened from a link may wait for its reader in a dialog meanwhile: only a new one has the limit)
       if (drawOn && !isNew) {
         const waiting = drawWaiting(id, slateBase, drawOn)

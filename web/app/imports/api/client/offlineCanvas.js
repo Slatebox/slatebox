@@ -75,13 +75,16 @@ export function settleName(key, answer) {
   else forgetOwnName(key)
 }
 
-/** After a slate loads from the server. */
-export function rememberLoaded({ key, slateBase, accessLevel, requiresTracking, asEmbed }) {
+/**
+ * After a slate loads from the server. One that is not there yet (`isNew`) is its maker's: no copy of it is kept, but once its
+ * first save made it, changes that do not get through are (keep below, which needs a save base).
+ */
+export function rememberLoaded({ key, slateBase, accessLevel, requiresTracking, asEmbed, isNew = false }) {
   const userId = deviceUserId()
-  const access = accessFrom(accessLevel)
+  const access = isNew ? 'edit' : accessFrom(accessLevel)
   const loaded = { userId, slateBase, requiresTracking, asEmbed, access }
   if (keepsOffline(loaded)) placeOf(key).access = access
-  if (!keepsOffline(loaded)) return Promise.resolve(false)
+  if (isNew || !keepsOffline(loaded)) return Promise.resolve(false)
   return quietly(deviceSlates.remember({ key, userId, slate: slateBase, access, named: Meteor.user()?.isAnonymous === false }))
 }
 
