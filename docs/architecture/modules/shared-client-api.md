@@ -13,15 +13,18 @@ Manages core application routing, state stores, fundamental client APIs, and mai
 ```mermaid
 flowchart LR
   subgraph ga_hno4uiz7xrz2["Shared client API"]
-    ga_7gpetgeczeqp["Main layouts routing<br>Core layouts routes initialization UI"]
-    ga_lsrrbxg7equa["Shared common helpers<br>Kinds agents agent external integrations"]
-    ga_mg72cft5n2kr("App entry bootstrap<br>Startup prefetch pin enterprise helpers")
-    ga_obmpx2635lvo("Library infographics<br>Related infographic content")
-    ga_pfksoyy5thtm("Library decks<br>Deck listing content")
-    ga_tam6svpexuc5["Client API methods<br>Chat canvas media state collections"]
+    ga_7gpetgeczeqp["Main layouts and routing<br>App shell layouts routes and subscriptions"]
+    ga_a3tlx2nhljuk["Draw page<br>Drawing canvas layout paint and camera"]
+    ga_lsrrbxg7equa["Common shared utilities<br>Shared utilities and external service…"]
+    ga_mg72cft5n2kr("Application bootstrap<br>App startup and initialization entry point")
+    ga_obmpx2635lvo("Library infographics<br>Related library infographics logic")
+    ga_pfksoyy5thtm("Library decks<br>Library decks listing logic")
+    ga_tam6svpexuc5["Client state stores<br>Defines client side state collections"]
   end
   ga_7gpetgeczeqp -->|"uses"| ga_lsrrbxg7equa
   ga_7gpetgeczeqp <-->|"reads and writes / uses"| ga_tam6svpexuc5
+  ga_a3tlx2nhljuk -->|"uses"| ga_7gpetgeczeqp
+  ga_a3tlx2nhljuk -->|"uses"| ga_lsrrbxg7equa
   ga_mg72cft5n2kr -->|"uses"| ga_7gpetgeczeqp
   ga_mg72cft5n2kr -->|"uses"| ga_lsrrbxg7equa
   ga_mg72cft5n2kr -->|"reads and writes"| ga_tam6svpexuc5
@@ -32,4 +35,4 @@ As of Slatebox/slatebox @ 4b8df87.
 
 Shared client API: Manages core application routing, state stores, fundamental client APIs, and main layouts. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger, website by Selot Lo.

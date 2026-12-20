@@ -15,7 +15,7 @@ flowchart LR
   ga_7raef7lcg7iv["Application server<br>[Meteor on Node]<br>11 components"]
   ga_dt4nsc42i5oy["Productivity software"]
   subgraph ga_nimkdlxuwktn["User interface [Meteor client]"]
-    ga_45446wo7p36p[/"Shared client API<br>6 modules"/]
+    ga_45446wo7p36p[/"Shared client API<br>7 modules"/]
     ga_5t25kcoebx54["Recipes and installs"]
     ga_abn4k2e4ful4["Core canvas components<br>4 modules"]
     ga_knjar5ml6aab["Enterprise and integrations"]

@@ -47,7 +47,7 @@ flowchart LR
   ga_wyv5vl6vh2pi -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_wyv5vl6vh2pi -->|"uses"| ga_doptn6jgnwlm
   ga_wyv5vl6vh2pi -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
-  ga_wyv5vl6vh2pi -->|"charges and meters [HTTPS]"| ga_sdgyot4mqbhf
+  ga_wyv5vl6vh2pi -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
   ga_wyv5vl6vh2pi -->|"uses"| ga_ui6322idj6vm
   ga_wyv5vl6vh2pi -->|"uses"| ga_v4crq7cukhpk
 
