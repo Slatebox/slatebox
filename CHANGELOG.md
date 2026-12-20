@@ -20,8 +20,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.66.0] - 2026-12-20
-
 ### Highlights
 
 - **What you change offline is never dropped without a word.** If the server has a fault or is busy when you come back, your
@@ -32,19 +30,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   deleted.
 - **Sign out asks when something is not saved.** Changes that still wait in this browser are saved first. When that does
   not work, Slatebox asks before it deletes them.
-- **Security fixes: update as soon as you can.**
-- **Setting a new password keeps you signed in.** Now and then the page signed you out again the moment the new password
-  was saved. Your other devices are still signed out.
-- **If a reset cannot sign out your other devices, the page says so.** Your new password is saved, the devices may still
-  be signed in, and a link asks for another reset to finish. It used to say "Internal server error".
-- **An email that already has an account is said in plain words.** Saving your work before the form had checked the
-  address could end in "Internal server error"; now it offers to sign in or reset the password.
-- **The sign-in page, the sign-up page and boards open steadier.** The page no longer jumps as it loads, and a board
-  opened by its shared link shows its name at once, on a slow phone too.
 - **Sign in and Create an account are there at once, on a slow phone too.** The form comes with the page, and you can type
   in it, or press a button, while the rest loads. Nothing you typed is lost. If the rest does not load, the form says so and
-  offers to try again. Closing the sign-up form leads to My slates, as
-  before.
+  offers to try again. Closing the sign-up form leads to My slates, as before.
 - **Your own recent slates show their name at once.** Opening one again in the same browser shows its name in about a
   second on a slow phone, where it took about ten, while the board loads. The name comes from the copies this browser
   already keeps for working offline: only for the person signed in, at most 12 slates and 30 days, and signing out
@@ -57,6 +45,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Signing in says less, and only when it should.** "This device cannot make a passkey" shows when you press the passkey
   button, not as the page opens. Pressing Sign in twice signs you in once. On a server that signs in only by single sign-on,
   the page you asked for opens after you sign in.
+
+## [2.66.0] - 2026-12-20
+
+### Highlights
+
+- **Security fixes: update as soon as you can.**
+- **Setting a new password keeps you signed in.** Now and then the page signed you out again the moment the new password
+  was saved. Your other devices are still signed out.
+- **If a reset cannot sign out your other devices, the page says so.** Your new password is saved, the devices may still
+  be signed in, and a link asks for another reset to finish. It used to say "Internal server error".
+- **An email that already has an account is said in plain words.** Saving your work before the form had checked the
+  address could end in "Internal server error"; now it offers to sign in or reset the password.
+- **The sign-in page, the sign-up page and boards open steadier.** The page no longer jumps as it loads, and a board
+  opened by its shared link shows its name at once, on a slow phone too.
 - **A slate's name shows only where the slate opens.** For some older unlisted slates with unusual link settings, the page
   could include the slate's name even though it did not open the slate. Its notes were not in the page. Slates set to
   Private were not affected, a team's included.
