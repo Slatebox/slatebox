@@ -88,7 +88,8 @@ test('Profile › Sign-in: passkeys listed with last used, added, renamed, remov
   assert.match(signIn, /secondary=\{passkeyDates\(passkey\)\}/)
   assert.match(signIn, /disabled=\{!removable\}/)
   assert.match(signIn, /const removable = mayRemove\(\{ passkeys, hasPassword: state\?\.hasPassword, providerLinked: state\?\.providerLinked \}\)/)
-  assert.match(signIn, /escapeHtml\(PASSKEY_WORDS\.removeMessage\(passkey\.name\)\)/, 'a passkey name is text in the confirm dialog')
+  // (the dialog shows its message as words: plain-text-pages.test.mjs)
+  assert.match(signIn, /message: PASSKEY_WORDS\.removeMessage\(passkey\.name\),/, 'a passkey name is text in the confirm dialog')
   assert.match(signIn, /CONSTANTS\.methods\.users\.resetPassword/, 'a passkey-only account sets a password through the emailed link')
   assert.match(signIn, /PASSKEY_WORDS\.recovery/)
   // The notice email links here.
