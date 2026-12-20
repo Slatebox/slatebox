@@ -47,7 +47,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   and in exported pictures, and Safari cut off their shadows.
 - **A whole class can open a shared link at once.** Guests who start from a link you shared are counted apart, so a school
   behind one network address gets in.
-- **Daily limits no longer store a visitor's network address.** New daily counts and course reports keep a hash of it, made
+- **Limits counted per day no longer store a visitor's network address.** New daily counts and course reports keep a hash of it, made
   with the server's own key.
 - **Self-hosting: maps of GitHub repositories are now off unless you turn them on.** In 2.65.0 they were on, at `/map`, for
   anyone who could open your server. After you move to this version `/map` says they are turned off and nothing is read
