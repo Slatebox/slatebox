@@ -17,6 +17,7 @@ import { PlayLoading } from '../SlateLoading'
 import { composeCamera } from '../../common/gpuCamera.mjs'
 import { frameRegion } from './previewFrame.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
+import { followWebLink } from '../../../api/common/web-link.mjs'
 import { browserPause, runInSlices } from '../../../api/client/boot-slices.mjs'
 
 /** Every focusable thing the engine drew, out of the tab order (a focused note would scroll the page under the canvas). */
@@ -63,14 +64,16 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
       if (!alive) return
       await loadSlateFaces(json, { doc })
       if (!alive) return
-      slate = new Slate(canvas, {
+      const how = {
         name: json.options.name || title || 'Slate',
         // the keyboard and every editing tool off; the camera on
         enabled: false, showMultiSelect: false, showUndoRedo: false, showbirdsEye: false, showZoom: Boolean(fill),
         viewPort: { showCoordinates: false, allowDrag: true }, panZoom: { enabled: true },
         // read-only: no note moves, opens, resizes or takes words; a drag anywhere pans (the engine's view-only mouse)
         events: { isReadOnly: () => true },
-      })
+      }
+      how.events.onFollowLink = (link) => followWebLink(link)
+      slate = new Slate(canvas, how)
       // View-only: the engine's own live region says editor words ("Node added: …" for every note as the slate loads),
       // which a reader of a library page should never hear (corpus audit 2026-12-08, #11; the presenter silences it
       // the same way in learn mode, livePresenter.mjs). The region's label says what the slate is.

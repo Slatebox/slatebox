@@ -14,9 +14,10 @@
 // code decided to keep, whatever the input's markup. Input this reader cannot read as XML is refused
 // (SvgSanitizeError), never stored. The engine's export (slateboxjs Export.ts, XMLSerializer) always reads.
 //
-// MIT, runs without Meteor (scripts/hosted-export-inline.test.mjs).
-
-import { Buffer } from 'node:buffer'
+// The presenter puts a deck's drawing into its page through the same reader (slateDrawing.mjs), with the slate's
+// linked pictures kept (pictures: 'linked').
+//
+// MIT, runs without Meteor, on the server and in the browser (scripts/hosted-export-inline.test.mjs).
 
 export const SVG_NS = 'http://www.w3.org/2000/svg'
 export const XLINK_NS = 'http://www.w3.org/1999/xlink'
@@ -48,6 +49,8 @@ const LOCAL_HREF = new Set(['use', 'textPath', 'linearGradient', 'radialGradient
 
 // A picture written into the file. An SVG picture in an <image> is drawn as an image (no script runs).
 const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml)(?:;charset=[\w-]+)?;base64,[A-Za-z0-9+/=\s]*$/
+// With pictures: 'linked', a picture may also be a web address, an address on this site, or any picture data address.
+const LINKED_IMAGE = /^(?:https?:\/\/|\/(?!\/)|data:image\/)/i
 // A font or picture a style may load (a style's @font-face, a fill pattern).
 const DATA_STYLE = /^data:(?:font\/[\w.+-]+|application\/(?:font-woff2?|x-font-[\w-]+|font-sfnt|vnd\.ms-fontobject|octet-stream)|image\/(?:png|jpeg|gif|webp|svg\+xml))(?:;charset=[\w-]+)?;base64,[A-Za-z0-9+/=\s]*$/
 // An id in this file. The engine names patterns and gradients by UUID, which may begin with a digit.
@@ -112,7 +115,7 @@ export function safeStyle(css) {
 }
 
 // The value an attribute is written with, or null when it is left out.
-function keptAttribute(element, name, value, counts) {
+function keptAttribute(element, name, value, counts, pictures) {
   const drop = () => {
     counts.attributes += 1
     return null
@@ -127,7 +130,7 @@ function keptAttribute(element, name, value, counts) {
   if (!ATTRIBUTE_NAME.test(local) || /^on/i.test(local)) return drop()
   if (local === 'href') {
     const target = value.trim()
-    if (element === 'image' && DATA_IMAGE.test(target)) return target
+    if (element === 'image' && (DATA_IMAGE.test(target) || (pictures === 'linked' && LINKED_IMAGE.test(target)))) return target
     if (LOCAL_HREF.has(element) && LOCAL_REF.test(target)) return target
     return drop()
   }
@@ -142,9 +145,11 @@ function keptAttribute(element, name, value, counts) {
  * The SVG written again from the allowlist: { svg, removed: { elements, attributes } }, svg starting
  * with the XML declaration. Throws SvgSanitizeError when the input is not one SVG document this
  * reader can read (a DOCTYPE, unclosed or mismatched tags, a root that is not <svg>).
+ * pictures: 'data' (only pictures written into the file) or 'linked' (also a picture by its address, for a drawing shown
+ * inside the app).
  */
-export function sanitizeExportSvg(input) {
-  const source = Buffer.isBuffer(input) ? input.toString('utf8') : input
+export function sanitizeExportSvg(input, { pictures = 'data' } = {}) {
+  const source = input instanceof Uint8Array ? new TextDecoder().decode(input) : input
   if (typeof source !== 'string' || !source.trim()) throw new SvgSanitizeError('The SVG is empty.')
   const s = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source
   const out = []
@@ -289,7 +294,7 @@ export function sanitizeExportSvg(input) {
       const parts = [`<${name}`]
       if (!stack.length) parts.push(` xmlns="${SVG_NS}" xmlns:xlink="${XLINK_NS}"`)
       for (const [attribute, value] of attributes) {
-        const kept = keptAttribute(name, attribute, value, counts)
+        const kept = keptAttribute(name, attribute, value, counts, pictures)
         if (kept !== null) parts.push(` ${attribute}="${escapeAttribute(kept)}"`)
       }
       open = parts.join('')

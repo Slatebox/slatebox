@@ -26,8 +26,6 @@ import {
   addPasskey, browserHasPasskeys, listPasskeys, removePasskey, renamePasskey, signalAccountDetails,
 } from '../../passkeys/passkeys'
 
-const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-
 export default function SignInSettings({ user, passwordForm, onMessage }) {
   const theme = useTheme()
   const [state, setState] = React.useState(null)
@@ -86,7 +84,7 @@ export default function SignInSettings({ user, passwordForm, onMessage }) {
     const confirmed = await confirmService.show({
       theme,
       title: PASSKEY_WORDS.removeTitle,
-      message: escapeHtml(PASSKEY_WORDS.removeMessage(passkey.name)),
+      message: PASSKEY_WORDS.removeMessage(passkey.name),
       actionItems: [
         { label: 'Remove passkey', return: true },
         { label: 'Cancel', return: false },

@@ -11,7 +11,7 @@ import { accountFileKeyFor, bucketUploadsOf } from './upload-removal.mjs'
 import { cdnDistributionOf } from './cdn-invalidation.mjs'
 import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
 import { EXPORT_KIND, baseType, storedDisposition } from './stored-file-headers.mjs'
-import { sanitizeExportSvg } from './export-svg-sanitize.mjs'
+import { sanitizeExportSvg } from '../../imports/api/common/export-svg-sanitize.mjs'
 
 const inBucket = () => Boolean(Meteor.settings.aws?.imageBucket)
 

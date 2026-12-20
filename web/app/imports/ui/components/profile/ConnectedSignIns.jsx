@@ -27,8 +27,6 @@ import { browserHasPasskeys, confirmWithPasskey } from '../../passkeys/passkeys'
 import { browserErrorText } from '../../passkeys/passkey-copy.mjs'
 import { isGesture } from '../../passkeys/passkey-request.mjs'
 
-const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-
 function ConfirmDialog({ open, state, email, onClose, onConfirmed, say }) {
   const [password, setPassword] = React.useState('')
   const [problem, setProblem] = React.useState('')
@@ -133,7 +131,7 @@ export default function ConnectedSignIns({ user, onMessage, onChanged = () => {}
       const yes = await confirmService.show({
         theme,
         title: CONNECT_WORDS.mergeTitle,
-        message: escapeHtml(CONNECT_WORDS.mergeMessage(service, result.createdAt ? connectDate(result.createdAt) : '')),
+        message: CONNECT_WORDS.mergeMessage(service, result.createdAt ? connectDate(result.createdAt) : ''),
         actionItems: [
           { label: CONNECT_WORDS.mergeButton(service), return: true },
           { label: 'Cancel', return: false },
@@ -182,7 +180,7 @@ export default function ConnectedSignIns({ user, onMessage, onChanged = () => {}
     const yes = await confirmService.show({
       theme,
       title: CONNECT_WORDS.removeTitle(row.service),
-      message: escapeHtml(CONNECT_WORDS.removeMessage(row.service)),
+      message: CONNECT_WORDS.removeMessage(row.service),
       actionItems: [
         { label: CONNECT_WORDS.remove(row.service), return: true },
         { label: 'Cancel', return: false },

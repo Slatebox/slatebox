@@ -42,6 +42,7 @@ import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
 import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
+import { slateDrawing } from './slateDrawing.mjs'
 import { LOGO, PHONE_QUERY, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 
@@ -92,6 +93,7 @@ const BasePresent = forwardRef(
       }
     }, [look, curPresentation.slateJSON])
     const isLive = Boolean(liveDeck)
+    const drawing = useMemo(() => (isLive ? '' : slateDrawing(curPresentation.slateSVG)), [isLive, curPresentation.slateSVG])
     // Each note's box on the live deck's slate: a phone's frame for a step (repeatsStep), as the stage frames it.
     const liveBoxes = useMemo(() => {
       if (!liveDeck) return null
@@ -1024,7 +1026,7 @@ const BasePresent = forwardRef(
           ) : (
           <div
             className="sb-presentation-camera"
-            dangerouslySetInnerHTML={{ __html: curPresentation.slateSVG }}
+            dangerouslySetInnerHTML={{ __html: drawing }}
             style={{
               position: 'absolute',
               width: '100%',

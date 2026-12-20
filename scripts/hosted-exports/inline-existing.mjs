@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // One-off, run by an operator after the hosted-export change ships: the SVG hosted links made before
 // it were stored as downloads (Content-Disposition: attachment) and were never sanitized on the
-// server. Each one is read, written again from the allowlist (web/app/server/common/export-svg-sanitize.mjs)
+// server. Each one is read, written again from the allowlist (web/app/imports/api/common/export-svg-sanitize.mjs)
 // and stored in place as an export: inline, x-amz-meta-slatebox-kind: export, the same cache rule.
 // The metadata alone is never flipped: an old SVG's bytes are whatever a browser sent, so only the
 // sanitized bytes ever become inline. One that cannot be read stays a download, as it is.
@@ -22,7 +22,7 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { Buffer } from 'node:buffer'
-import { sanitizeExportSvg } from '../../web/app/server/common/export-svg-sanitize.mjs'
+import { sanitizeExportSvg } from '../../web/app/imports/api/common/export-svg-sanitize.mjs'
 import { EXPORT_KIND, EXPORT_SVG_KEY, KIND_METADATA, baseType } from '../../web/app/server/common/stored-file-headers.mjs'
 import { UPLOAD_CACHE_CONTROL, cdnPathOf } from '../../web/app/server/common/cdn-invalidation.mjs'
 

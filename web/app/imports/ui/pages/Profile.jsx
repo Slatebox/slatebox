@@ -129,7 +129,7 @@ export default function Profile() {
       const result = await confirmService.show({
         theme,
         title: `Confirm Email Change`,
-        message: `You are changing your email to <strong>${email}</strong>. Your new address will need verification.`,
+        message: <>You are changing your email to <strong>{email}</strong>. Your new address will need verification.</>,
         actionItems: [
           { label: 'Change email', return: true },
           { label: 'Cancel', return: false },

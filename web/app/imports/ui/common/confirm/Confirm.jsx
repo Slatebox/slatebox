@@ -122,7 +122,7 @@ class Confirm extends Component {
             this.handleChange(a, uploadedUrl)
 
             if (file._removeLink) {
-              file._removeLink.innerHTML = 'Remove File'
+              file._removeLink.textContent = 'Remove File'
               file._removeLink.style.color = '#fff'
             }
             return file.previewElement.classList.add('dz-complete')
@@ -328,7 +328,7 @@ class Confirm extends Component {
                   object: in dark mode that was dark green on the dark green paper (DOGFOOD 2026-12-06, the
                   guest's "Welcome to Slatebox!") */}
               <DialogTitle data-confirm-title="" sx={{ color: 'secondary.main' }}>
-                {title}
+                <span style={{ overflowWrap: 'anywhere' }}>{title}</span>
               </DialogTitle>
               {errorMessage && (
                 <DialogContent
@@ -341,10 +341,16 @@ class Confirm extends Component {
                 </DialogContent>
               )}
               <DialogContent dividers>
+                {/* a message is words (a line break in them is one on the page) or React nodes, never markup: names in it
+                    were typed by other people */}
                 <Typography
+                  component="div"
                   gutterBottom
-                  dangerouslySetInnerHTML={{ __html: message }}
-                />
+                  data-confirm-message=""
+                  sx={{ overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}
+                >
+                  {message}
+                </Typography>
                 {[...captureItems, ...additionalCaptureItems].map((a) => (
                   <Box p={1} key={a.key}>
                     {a.type === 'textfield' && (

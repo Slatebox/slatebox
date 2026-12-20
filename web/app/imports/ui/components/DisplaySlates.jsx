@@ -272,9 +272,16 @@ export default function DisplaySlates({
       const result = await confirmService.show({
         theme,
         title: `Delete ${getSlateChecks.length} slate(s)?`,
-        message: `These slates go to the trash. You can restore them there for 30 days. <br/><br/> ${getSlateChecks
-          .map((s) => s.name)
-          .join('<br/>')}`,
+        message: (
+          <>
+            These slates go to the trash. You can restore them there for 30 days.
+            {/* many names scroll in their own box, so the sentence and the buttons stay in view */}
+            <Box component="ul" aria-label="Slates to delete" tabIndex={0} data-confirm-names=""
+              sx={{ listStyle: 'none', p: 0, m: 0, mt: 3, maxHeight: 'min(40vh, 320px)', overflowY: 'auto' }}>
+              {getSlateChecks.map((s) => <li key={s.slateId}>{s.name || 'Untitled slate'}</li>)}
+            </Box>
+          </>
+        ),
       })
       if (result) {
         try {

@@ -9,7 +9,7 @@ import { isRasterImage } from '../common/upload-kinds.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { APILinks, Slates } from '../../imports/api/common/models'
 import { storeExport, storeImage } from '../common/fileStore'
-import { SvgSanitizeError } from '../common/export-svg-sanitize.mjs'
+import { SvgSanitizeError } from '../../imports/api/common/export-svg-sanitize.mjs'
 import { audit } from '../audit/recorder.mjs'
 
 const method = {}

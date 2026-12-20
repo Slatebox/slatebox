@@ -111,6 +111,7 @@ const LearnBar = React.lazy(() => import('../components/learn/LearnBar'))
 const CheckBar = React.lazy(() => import('../components/learn/CheckBar'))
 import useComponentTaking from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
+import { followWebLink } from '../../api/common/web-link.mjs'
 import { askOfLink } from '../../api/common/ask-links.mjs'
 import { releaseAskChip } from '../common/askChipPress.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
@@ -1158,7 +1159,7 @@ export default function Canvas() {
           return askChipRef.current(asked)
         }
         const to = slateLinkOf(link, linkOrigins(window.location.origin))
-        if (!to || !openSlateRef.current || !trailOnRef.current) return false
+        if (!to || !openSlateRef.current || !trailOnRef.current) return followWebLink(link)
         openSlateRef.current(to.shareId, { event, noteId: node?.options?.id ?? null, fromEngine: true })
         return true
       },

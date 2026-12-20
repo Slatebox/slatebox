@@ -8,6 +8,7 @@ import { Box, Typography } from '@mui/material'
 import { Slatebox } from 'slateboxjs'
 import useCanvasTheme from '../common/useCanvasTheme'
 import { CANVAS } from '../common/canvasTheme.mjs'
+import { followWebLink } from '../../api/common/web-link.mjs'
 import { browserPause } from '../../api/client/boot-slices.mjs'
 import { loadSlateInSlices } from '../../api/client/slate-load-slices.mjs'
 
@@ -43,7 +44,7 @@ export default function DrawLinkDrawing({ slate, onPress, label }) {
           allowCollaboration: false,
           autoResizeNodesBasedOnText: false,
           // view-only: a drag anywhere, with a mouse too, pans (the engine's view-only mouse)
-        }, { onInitCollaboration: async () => null, onCanvasClicked: () => {}, isReadOnly: () => true }).init()
+        }, { onInitCollaboration: async () => null, onCanvasClicked: () => {}, isReadOnly: () => true, onFollowLink: (link) => followWebLink(link) }).init()
         if (!live) { made.destroy?.(); return }
         drawn = made
         // a few notes at a time, as the canvas loads a slate: in one task a phone could not answer a tap for 0.4 s

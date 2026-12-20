@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import { Slatebox } from 'slateboxjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
+import { followWebLink } from '../../../api/common/web-link.mjs'
 import { stillPicture } from '../stillPicture.mjs'
 import { previewOperations } from './picker-model.mjs'
 
@@ -47,7 +48,7 @@ export default function VariantPreview({ variant, previewId, label, ratio = 1080
             allowCollaboration: false,
             autoResizeNodesBasedOnText: false,
           },
-          { onInitCollaboration: async () => null, onCanvasClicked: () => {} }
+          { onInitCollaboration: async () => null, onCanvasClicked: () => {}, onFollowLink: (link) => followWebLink(link) }
         ).init()
         if (!live) { slate.destroy?.(); return }
         slateRef.current = slate

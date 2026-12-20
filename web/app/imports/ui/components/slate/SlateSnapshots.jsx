@@ -22,6 +22,7 @@ import SignedOffVersions from './SignedOffVersions'
 import { signOffCount, signOffDialog } from '../../jotai/atoms'
 import { Slatebox } from 'slateboxjs'
 import CONSTANTS from '../../../api/common/constants'
+import { followWebLink } from '../../../api/common/web-link.mjs'
 
 export default function SlateSnapshots({
   open,
@@ -81,6 +82,7 @@ export default function SlateSnapshots({
           onCanvasClicked() {
             if (onSlateClicked) onSlateClicked()
           },
+          onFollowLink: (link) => followWebLink(link),
         }
         const ss = await new Slatebox.slate(
           {

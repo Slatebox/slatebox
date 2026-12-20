@@ -24,6 +24,7 @@ import { LEARN_WORDS, backMove, beatWords, courseSwipe, exploreLimits, matteRect
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 import { composeCamera } from '../../common/gpuCamera.mjs'
+import { followWebLink } from '../../../api/common/web-link.mjs'
 import { browserPause } from '../../../api/client/boot-slices.mjs'
 import { SWIPE_HELD } from './presentationSteps.mjs'
 import { loadPieces } from '../../../api/client/slate-load-slices.mjs'
@@ -355,7 +356,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     name: name || 'Presentation',
     showbirdsEye: false, showMultiSelect: false, showUndoRedo: false, showZoom: false, showLocks: false, showAddNodes: false,
     allowCollaboration: false, autoResizeNodesBasedOnText: false,
-  }, { onInitCollaboration: async () => null, onCanvasClicked: () => {} }).init()
+  }, { onInitCollaboration: async () => null, onCanvasClicked: () => {}, onFollowLink: (link) => followWebLink(link) }).init()
   const slate = facade.v2 || facade
   // The engine behind the stage, for checks that read the notes as drawn (never enumerable).
   Object.defineProperty(root, 'sbpSlate', { value: slate, configurable: true })

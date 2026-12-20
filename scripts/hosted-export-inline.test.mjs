@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { JSDOM } from 'jsdom'
-import { SvgSanitizeError, safeStyle, sanitizeExportSvg } from '../web/app/server/common/export-svg-sanitize.mjs'
+import { SvgSanitizeError, safeStyle, sanitizeExportSvg } from '../web/app/imports/api/common/export-svg-sanitize.mjs'
 import { EXPORT_KIND, EXPORT_SVG_CSP, EXPORT_SVG_KEY, STORED_FILE_CSP, storedDisposition, storedFileHeaders } from '../web/app/server/common/stored-file-headers.mjs'
 import { planFor, run } from './hosted-exports/inline-existing.mjs'
 

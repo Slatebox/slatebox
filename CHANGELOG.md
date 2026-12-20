@@ -22,6 +22,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Highlights
 
+- **Dialogs show names as plain text.** A long name wraps, and a long list of names scrolls inside the dialog.
 - **Setting a new password keeps you signed in.** Now and then the page signed you out again the moment the new password
   was saved. Your other devices are still signed out.
 - **If a reset cannot sign out your other devices, the page says so.** Your new password is saved, the devices may still
