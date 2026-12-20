@@ -521,7 +521,7 @@ test("every path that removes a saved account removes its uploads after the acco
     assert.match(text, /import \{ releaseUploadsOfSlates, removeUploadsOfAccount \} from '\.\.\/upload-removal'/, file);
     assert.ok(text.indexOf(uploads) > text.indexOf(removal) && text.indexOf(removal) > 0, `${file}: uploads go after the account`);
     assert.ok(text.includes(snapshots), `${file}: snapshots`);
-    assert.ok(text.indexOf("await releaseUploadsOfSlates(") < text.indexOf("await Slates.removeAsync("), `${file}: slates read before they go`);
+    assert.ok(text.indexOf("await releaseUploadsOfSlates(") < text.indexOf("await deleteSlatesForGood("), `${file}: slates read before they go`);
   }
   // queuing never throws and never waits on the store
   const glue = app("server/upload-removal.js");
@@ -558,7 +558,8 @@ test("every account removal removes the account's tokens, presentations, AI keys
   // deleting a team removes every slate of the owner's, inside the team and out (Team settings lists both)
   const org = app("server/methods/organizations.js");
   assert.ok(org.includes("await releaseUploadsOfSlates({ userId: user._id })"));
-  assert.ok(org.includes("await Slates.removeAsync({ userId: user._id })"));
+  // (each recorded as deleted for good first: server/deleted-slates)
+  assert.ok(org.includes("await deleteSlatesForGood({ userId: user._id })"));
   // users.delete keeps its own list: every presentation, not only a workshop's
   const users = app("server/methods/users.js");
   assert.ok(users.includes("await SlatePresentations.removeAsync(owner)"));
@@ -786,9 +787,9 @@ test("deleting slates removes every agent's suggestions on them, kept or waiting
 
 test("every path that deletes slates removes their suggestions first", () => {
   const paths = {
-    "server/methods/users.js": ["await removeSuggestionsOfSlates(owner)", "await Slates.removeAsync(owner)"],
-    "server/methods/organizations.js": ["await removeSuggestionsOfSlates({ userId: user._id })", "await Slates.removeAsync({ userId: user._id })"],
-    "server/methods/team-member-slates.js": ["await removeSuggestionsOfSlates({ _id: { $in: ids } })", "await Slates.removeAsync({ _id: { $in: ids } })"],
+    "server/methods/users.js": ["await removeSuggestionsOfSlates(owner)", "await deleteSlatesForGood(owner)"],
+    "server/methods/organizations.js": ["await removeSuggestionsOfSlates({ userId: user._id })", "await deleteSlatesForGood({ userId: user._id })"],
+    "server/methods/team-member-slates.js": ["await removeSuggestionsOfSlates({ _id: { $in: ids } })", "await deleteSlatesForGood({ _id: { $in: ids } })"],
   };
   for (const [file, [suggestions, slates]] of Object.entries(paths)) {
     const text = app(file);

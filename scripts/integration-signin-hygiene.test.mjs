@@ -443,7 +443,7 @@ test('every path that removes a saved account removes its integrations first, be
     const removal = text.indexOf(`await removeIntegrationsOfAccount(${id})`)
     assert.ok(removal > 0, `${file} removes the integrations`)
     assert.ok(removal < text.indexOf('Meteor.users.removeAsync('), `${file}: before the account`)
-    assert.ok(removal < text.indexOf('Slates.removeAsync('), `${file}: before the slates (suggestions are withdrawn from them)`)
+    assert.ok(removal < text.indexOf('await deleteSlatesForGood('), `${file}: before the slates (suggestions are withdrawn from them)`)
   }
   for (const file of ['web/app/server/integrations/account-removal.mjs', 'web/app/server/integrations/meteor.js'])
     assert.doesNotMatch(read(file), /from ['"][^'"]*enterprise|require\(['"][^'"]*enterprise/, file)
