@@ -48,6 +48,12 @@ export function readmeLinks(text) {
   return links
 }
 
+/** The section a link names, or ''. A diagram link (/draw#d=1.<the diagram>) carries its drawing there, not a section. */
+export function sectionOf(link) {
+  const url = new URL(link)
+  return url.pathname === '/draw' && /^#d=\d+\./.test(url.hash) ? '' : url.hash.slice(1)
+}
+
 /** Whether a fetched page has the section a #fragment names (GitHub prefixes "user-content-"). */
 export function hasSection(html, fragment) {
   const id = decodeURIComponent(fragment).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -60,7 +66,7 @@ const npmPage = /^https:\/\/www\.npmjs\.com\/package\/((?:@[^/]+\/)?[^/?#]+)\/?$
 async function status(link) {
   const pkg = link.match(npmPage)
   if (pkg) link = `https://registry.npmjs.org/${pkg[1]}`
-  const fragment = new URL(link).hash.slice(1)
+  const fragment = sectionOf(link)
   if (fragment) {
     try {
       const res = await fetch(link, { redirect: 'follow', headers: { 'user-agent': 'slatebox-readme-link-check' } })

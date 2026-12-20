@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { sectionOf } from './check-readme-links.mjs'
 import { DIRECTORY_TOOLS } from '../web/app/server/mcp/directory.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -89,4 +90,13 @@ test('What agents can do names only tools the MCP server serves, and the directo
   assert.ok(named.includes('exec'), 'exec is the way to everything else')
   assert.ok(!directory.has('exec'), 'the directory connector lists all but exec, as the section says')
   assert.match(section('## What agents can do'), /Claude's directory connector lists all of these but `exec`/)
+})
+
+test('the link check reads a diagram link as a diagram, and any other # as a section that must be there', () => {
+  const drawn = [...readme.matchAll(/href="(https:\/\/app\.slatebox\.com\/draw[^"]+)"/g)].map((m) => m[1])
+  assert.ok(drawn.length >= 3, 'the README shows diagrams to open')
+  for (const link of drawn) assert.equal(sectionOf(link), '')
+  assert.equal(sectionOf('https://docs.slatebox.com/page/#options'), 'options')
+  assert.equal(sectionOf('https://app.slatebox.com/draw#help'), 'help')
+  assert.equal(sectionOf('https://app.slatebox.com/library#d=1.abc'), 'd=1.abc')
 })
