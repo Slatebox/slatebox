@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.66.0] - 2026-12-20
+
 ### Highlights
 
 - **Security fixes: update as soon as you can.**
@@ -54,6 +56,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
   again only while maps are on.
 - **Self-hosting: old network addresses are cleared.** The address kept with a course report goes after 28 days, unless
   you set `metering.deleteExpiredAddresses` to `false`.
+
+### Fixed
+
+- **sign-in:** a password reset waits until the old sessions have ended ([93eb6d54](https://github.com/Slatebox/slatebox/commit/93eb6d54765f247aee05c649e963a6e9e0dcb4f6))
+- **maps:** maps of GitHub repositories are off until turned on, on every server ([effc5bc8](https://github.com/Slatebox/slatebox/commit/effc5bc85e1cab50c527f9a3c801a8d88edba4d7))
+- **team:** the Remove dialog always ends by saying what happened ([411e9c01](https://github.com/Slatebox/slatebox/commit/411e9c0172e5a6149cad8fae49b4a63e497f11f5))
+- **canvas:** Firefox's zoom handle fits its pill; Safari's "Browse" stays off the pictures ([05179a9a](https://github.com/Slatebox/slatebox/commit/05179a9ae0e5c90a5d2a1a59cffe24dbf0524d46))
+- **signup:** saving your work never flashes "Verify your email" over the slate ([1a8a8dbd](https://github.com/Slatebox/slatebox/commit/1a8a8dbdbed639bd2025c6863a54513c90aef54c))
+- **signup:** a saved guest never waits on the email, or on a lost answer ([462ceca1](https://github.com/Slatebox/slatebox/commit/462ceca183f8895b4ed1cdc2710c8aaef06da217))
+- **limits:** network addresses are kept as keyed hashes, and a class behind one address gets in ([901934ce](https://github.com/Slatebox/slatebox/commit/901934ce8e976de21316e7d7a3fdf72782a014a1))
+- **draw:** a diagram link's shadows are the size the canvas draws them ([34553cee](https://github.com/Slatebox/slatebox/commit/34553cee698f041d58551415dbe1cd357cdc54a4))
+- **team:** the Remove dialog says what to do when a removal never reached the server ([f90f80fc](https://github.com/Slatebox/slatebox/commit/f90f80fc570debf79bc37ffb8df382aaf863a884))
+- steadier sign-in, shared boards and team page; plain words for a taken email and an unfinished reset ([5b91ad06](https://github.com/Slatebox/slatebox/commit/5b91ad0685d14427772c156cee16edaa007cf1b8))
+- a page names a slate only where the canvas opens it; /signup keeps its side menu's room ([a80c5672](https://github.com/Slatebox/slatebox/commit/a80c56725d44fe1444c574743accf4bbf7eb2389))
+- the presence pill waits for Undo and Redo on a phone too; sign-up buttons as wide as the fields ([087e9614](https://github.com/Slatebox/slatebox/commit/087e9614ee379f5bdb3bc61de7ae69876d4c180c))
+- a phone's zoom control shows once Ask Slatebox's bar has its place ([39ab3f7e](https://github.com/Slatebox/slatebox/commit/39ab3f7eec1cf1976b4a524174fccbfaadc719df))
+- **canvas:** a board on a computer opens without moving its dock or its message box ([575abc90](https://github.com/Slatebox/slatebox/commit/575abc90f1b2259b6c31d38680ede729cde16ca4))
+- dialogs show names as plain text ([2f4a5a99](https://github.com/Slatebox/slatebox/commit/2f4a5a99d6d7c8b8b83ec1135a9250919a4f0975))
 
 ## [2.65.0] - 2026-12-19
 
@@ -4804,7 +4824,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.65.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.66.0...HEAD
+[2.66.0]: https://github.com/Slatebox/slatebox/compare/v2.65.0...v2.66.0
 [2.65.0]: https://github.com/Slatebox/slatebox/compare/v2.64.0...v2.65.0
 [2.64.0]: https://github.com/Slatebox/slatebox/compare/v2.63.1...v2.64.0
 [2.63.1]: https://github.com/Slatebox/slatebox/compare/v2.63.0...v2.63.1
