@@ -377,7 +377,8 @@ test("--shared: the committed file names no home folder, has no status line, and
     const cmd = settings.hooks.SessionStart[0].hooks[0].command;
     const out = execFileSync("/bin/sh", ["-c", cmd], { input: JSON.stringify({ cwd: proj }), env, encoding: "utf8" });
     assert.match(out, /Slatebox is connected/);
-    const teammate = execFileSync("/bin/sh", ["-c", cmd], { input: "{}", env: { ...env, XDG_CONFIG_HOME: path.join(tmp, "nobody") }, encoding: "utf8" });
+    // it exits at once, its input unread: nothing is piped in, or writing to it could fail first (EPIPE)
+    const teammate = execFileSync("/bin/sh", ["-c", cmd], { stdio: ["ignore", "pipe", "inherit"], env: { ...env, XDG_CONFIG_HOME: path.join(tmp, "nobody") }, encoding: "utf8" });
     assert.equal(teammate, "");
   } finally {
     fs.rmSync(path.join(home, ".claude"), { recursive: true, force: true });
