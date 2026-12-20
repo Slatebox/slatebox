@@ -84,7 +84,8 @@ export function rememberLoaded({ key, slateBase, accessLevel, requiresTracking, 
   const access = isNew ? 'edit' : accessFrom(accessLevel)
   const loaded = { userId, slateBase, requiresTracking, asEmbed, access }
   if (keepsOffline(loaded)) placeOf(key).access = access
-  if (isNew || !keepsOffline(loaded)) return Promise.resolve(false)
+  if (isNew) return Promise.resolve(false)
+  if (!keepsOffline(loaded)) return Promise.resolve(false)
   return quietly(deviceSlates.remember({ key, userId, slate: slateBase, access, named: Meteor.user()?.isAnonymous === false }))
 }
 

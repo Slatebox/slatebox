@@ -56,8 +56,10 @@ async function mayLeave() {
 export async function signOut() {
   if (leaving || asking) return undefined
   asking = true
-  const go = await mayLeave().finally(() => { asking = false })
-  if (!go || leaving) return undefined
+  return mayLeave().finally(() => { asking = false }).then(go => (go && !leaving ? signOutNow() : undefined))
+}
+
+async function signOutNow() {
   leaving = true
   stopKeeping()
   // (first, and with no server: the names are gone even when this page is closed before the rest)

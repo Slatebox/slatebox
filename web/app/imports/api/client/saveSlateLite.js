@@ -85,6 +85,8 @@ function saveRequest({
   const request = {
     slate: exportedSlate,
     ...(patch && { patch }),
+    // (one that changes nothing, with no other on its way, has nothing to take twice)
+    ...((!patch || patchChanges(patch) || openSaves(slate).size > 0) && nameSave(slate, json)),
     nativeConversationRevision: slate.nativeConversationRevision ?? 0,
     // The workshop revision this screen draws every note and card trade through (see native-slate-save).
     ...(typeof engine.tradesThrough === 'function' && { tradesThrough: engine.tradesThrough() }),
@@ -98,7 +100,7 @@ function saveRequest({
     // server places it only when it makes the slate, server/methods/native-slate-save.mjs)
     ...(projectId && { projectId }),
   }
-  return { exportedSlate, request, json }
+  return { exportedSlate, request }
 }
 
 // The key a slate's saves wait under in leave-save.mjs (one per slate the page holds).
@@ -118,11 +120,11 @@ export function leaveSaveOf(options) {
   const { slate } = options
   const engine = slate?.v2 ?? slate
   if (!slate?.saveBase || engine?.hasHeldChanges?.()) return null
-  const { exportedSlate, request, json } = saveRequest({ ...options, keepProof: null })
+  const { exportedSlate, request } = saveRequest({ ...options, keepProof: null })
   if (!patchChanges(request.patch)) return null
   return {
     method: CONSTANTS.methods.slates.update,
-    input: { ...request, ...nameSave(slate, json), slate: { options: { id: exportedSlate.options.id }, shareId: exportedSlate.shareId, nodes: [] } },
+    input: { ...request, slate: { options: { id: exportedSlate.options.id }, shareId: exportedSlate.shareId, nodes: [] } },
   }
 }
 
@@ -134,8 +136,7 @@ const saveSlateLiteOnce = async (options) => {
   const engine = slate.v2 ?? slate
   await engine.whenHeldSettled?.()
   const madeAt = Date.now()
-  const { exportedSlate, request, json } = saveRequest(options)
-  Object.assign(request, nameSave(slate, json))
+  const { exportedSlate, request } = saveRequest(options)
   const result = await Meteor.callAsync(CONSTANTS.methods.slates.update, request)
   rememberSaveBase(slate, exportedSlate)
   answered(slate, request)

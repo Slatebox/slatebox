@@ -133,7 +133,7 @@ test('the account menu signs out to the sign-in page, not to My slates', () => {
   assert.match(client, /Accounts\.onLogout\(/)
   assert.match(client, /Accounts\.onLogin\(\(\) => clearSignedOut/)
   // what waits is saved or asked about before anything is forgotten (offline-edits.spec.mjs walks it)
-  const asks = client.indexOf('await mayLeave()')
+  const asks = client.indexOf('return mayLeave()')
   assert.ok(asks > 0 && asks < client.indexOf('forgetNames()', asks) && asks < client.indexOf('await forgetDevice()'))
   assert.match(app('client/main.jsx'), /import '..\/imports\/api\/client\/signOut'/, 'watching for a session ending starts with the app')
 })
