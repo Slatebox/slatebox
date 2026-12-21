@@ -21,6 +21,7 @@ import '../imports/api/common/library.mjs'
 import { engineIdentity } from './engine-identity.mjs'
 import { WebApp } from 'meteor/webapp'
 import { exitOnTerminate, ROLLOUT } from './shutdown.mjs'
+import { outlastTheProxy } from './keep-alive.mjs'
 
 // A rollout's SIGTERM stops this server promptly (node runs as PID 1 in the image, which ignores signals it does not handle),
 // after it is out of the proxy's list, closing its browsers' connections a few at a time (shutdown.mjs).
@@ -30,6 +31,9 @@ exitOnTerminate({
   ...(Meteor.isProduction ? ROLLOUT : { holdMs: 0, spreadMs: 0, drainMs: 0 }),
   connections: () => [...(Meteor.server?.sessions?.values?.() ?? [])].map(session => () => session.socket?.close?.()),
 })
+
+// An idle connection is kept longer than the proxy in front keeps it, so no request meets a closing one (keep-alive.mjs).
+outlastTheProxy(WebApp.httpServer)
 
 // Which engine build this server runs: the commit its dist was built from (dist/BUILD.json; Meteor resolves by path).
 console.log(engineIdentity(() => require('slateboxjs/dist/BUILD.json')))
