@@ -27,8 +27,8 @@
 import { AGE_BANDS, RosterError, RETENTION_DAYS, DAY_MS, ROSTER_LIMITS, SOURCES, SOURCE_LABELS, cleanName, classProjectName, initialOf, studentName, titleOf } from './model.mjs'
 import { mapRoster } from './mapper.mjs'
 import { reconcile } from './reconcile.mjs'
-import { stopOf, tooMany } from './stop.mjs'
-import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent } from './retention.mjs'
+import { heldPlan, stopOf, tooMany, withHeld } from './stop.mjs'
+import { deletesAt, keepsDays, pastDue, rolloverDue, sweepDue, termCurrent, unsaid } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
 import { classBand, schoolKey, schoolsBand, treatedAsUnder13 } from './age-band.mjs'
@@ -47,6 +47,7 @@ export const NOT_SET_UP = Object.freeze({
   classlink: 'ClassLink is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.',
 })
 const LEFT_KEY = 'roster:left-the-class'
+const ROSTER_CHANGED = 'The roster has changed since. Read the numbers again.'
 export const CARDS_ONLY = 'This class signs in with cards: a student is under 13, or has no clear grade. Print sign-in cards instead.'
 export { CONFIRM_ADDRESS }
 /** A class with no code: what is taken off its row. */
@@ -147,10 +148,18 @@ export function createRosterService({ stores, io }) {
     if (!(await schoolAdmin(user))) refuse(403, 'school_admin_only', SCHOOL_ADMIN_REFUSAL)
   }
 
-  async function connectionFor(principal, connectionId) {
+  /** Whether nobody with an account oversees this roster: then this server's administrator answers what waits (toAnswer). */
+  async function unattended(connection) {
+    const ids = [connection.ownerUserId, ...(connection.adminUserIds || [])].filter(Boolean)
+    return connection.source !== 'manual' && !(ids.length && (await users.findOne({ _id: { $in: ids } }, { projection: { _id: 1 } })))
+  }
+
+  /** The connection, for someone who oversees it. toAnswer: also for this server's administrator, when nobody does. */
+  async function connectionFor(principal, connectionId, { toAnswer = false } = {}) {
     if (!isId(connectionId)) refuse(400, 'invalid_request', 'Name a school connection.')
     const row = await connections.findOne({ _id: connectionId })
-    if (!row || !oversees(row, principal.userId)) refuse(404, 'not_found', 'There is no such school connection.')
+    const answers = async () => toAnswer && Boolean(await io.isServerAdmin?.(principal.userId)) && unattended(row)
+    if (!row || !(oversees(row, principal.userId) || (await answers()))) refuse(404, 'not_found', 'There is no such school connection.')
     return row
   }
 
@@ -356,7 +365,7 @@ export function createRosterService({ stores, io }) {
     return [...there.values()]
   }
 
-  async function applyPeople(connection, plan, mapped, runAt, { whole = true } = {}) {
+  async function applyPeople(connection, plan, mapped, runAt, { whole = true, gone = null } = {}) {
     const byExternal = new Map(mapped.people.map((p) => [p.externalId, p]))
     await inGroups(plan.people.create, async (person) => {
       await identities.insertOne({
@@ -373,19 +382,16 @@ export function createRosterService({ stores, io }) {
         await updateStudentAccount(row, { $set: { 'profile.firstName': row.first, 'profile.lastName': row.last, 'classroom.ageBand': row.ageBand } })
       }
     }
-    for (const externalId of plan.people.restore) {
-      await identities.updateOne({ connectionId: connection._id, externalId }, { $unset: { archivedAt: '', keep: '' } })
-      const row = await identities.findOne({ connectionId: connection._id, externalId })
-      await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
-    }
-    for (const externalId of plan.people.archive) {
-      await identities.updateOne({ connectionId: connection._id, externalId }, { $set: { archivedAt: runAt } })
-      const row = await identities.findOne({ connectionId: connection._id, externalId })
-      if (row?.userId && row.role === 'student') {
-        // leavers lose access at once; their work is kept 30 days
-        if (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': runAt } })) await io.endSessions?.(row.userId)
+    // the row says whether someone is here; their sign-in follows it (settleAccounts)
+    await inGroups(plan.people.restore, (externalId) => identities.updateOne({ connectionId: connection._id, externalId }, { $set: { moving: true }, $unset: { archivedAt: '', gone: '', wasIn: '' } }))
+    const wasIn = new Map()
+    if (plan.people.archive.length) {
+      for (const row of await classes.find({ connectionId: connection._id, archivedAt: null }).toArray()) {
+        for (const [as, ids] of [['student', row.studentIds], ['coteacher', row.coTeacherIds]]) for (const id of ids || []) wasIn.set(id, [...(wasIn.get(id) || []), { externalId: row.externalId, as }])
       }
     }
+    await inGroups(plan.people.archive, (externalId) => identities.updateOne({ connectionId: connection._id, externalId }, { $set: { archivedAt: runAt, moving: true, wasIn: wasIn.get(externalId) || [], ...(gone && { gone }) }, ...(!gone && { $unset: { gone: '' } }) }))
+    await settleAccounts(connection)
     // admins oversee the connection once they have an account here
     const adminIds = []
     for (const row of await identityRows(connection._id)) {
@@ -394,6 +400,17 @@ export function createRosterService({ stores, io }) {
     await connections.updateOne({ _id: connection._id }, { $set: { adminUserIds: [...new Set(adminIds)], schools: named(connection.schools, mapped.schools, whole), terms: named(connection.terms, mapped.terms, whole) } })
     const seen = [...byExternal.keys()]
     for (let i = 0; i < seen.length; i += 1000) await identities.updateMany({ connectionId: connection._id, externalId: { $in: seen.slice(i, i + 1000) } }, { $set: { lastSeenSyncAt: runAt } })
+  }
+
+  /** Each student's sign-in, as their row says: off at once for a leaver, on again for one who is back. The row's mark (moving) goes last. */
+  async function settleAccounts(connection) {
+    if (connection.status === 'disconnected') return
+    await inGroups(await identities.find({ connectionId: connection._id, moving: true }).toArray(), async (row) => {
+      if (!row.archivedAt) await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
+      // leavers lose access at once; their work is kept 30 days
+      else if (row.role === 'student' && (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': row.archivedAt } }))) await io.endSessions?.(row.userId)
+      await identities.updateOne({ _id: row._id }, { $unset: { moving: '' } })
+    })
   }
 
   async function userIdsOf(connection, externalIds = []) {
@@ -446,6 +463,9 @@ export function createRosterService({ stores, io }) {
     const there = new Set((await projectAccess.find({ projectId: made.projectId, kind: 'user' }, { projection: { userId: 1 } }).toArray()).map((one) => one.userId))
     const missing = (ids = []) => ids.filter((id) => !there.has(people.get(id)?.userId))
     await seatPeople(connection, made, { students: { add: missing(made.studentIds), remove: [] }, coteachers: { add: missing(made.coTeacherIds), remove: [] } })
+    // someone already back has the role they had: nothing is left to remember
+    const back = [...(made.studentIds || []), ...(made.coTeacherIds || [])].filter((id) => there.has(people.get(id)?.userId))
+    if (back.length && made.formerRoles?.length) await classes.updateOne({ _id: row._id }, { $pull: { formerRoles: { externalId: { $in: back } } } })
     await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
     return true
   }
@@ -482,14 +502,14 @@ export function createRosterService({ stores, io }) {
         // their own account: what the roster gave goes, their slates and any share made by hand stay as they are
         await projectAccess.deleteOne({ _id: accessId(identity.userId, row.projectId), grantedBy: 'roster' })
       } else {
-        await rememberRole(row, externalId, identity.userId)
+        await rememberRole(row, externalId, identity.userId, students.remove.includes(externalId) ? 'student' : 'coteacher')
         await ungrant(row.projectId, identity.userId)
         if (students.remove.includes(externalId)) await moveCopiesAside(row, identity.userId)
       }
       // out of the team once they are in none of its classes
       if (!(await hasClassIn(row.orgId, externalId, row))) await leaveTeam(identity.userId, row.orgId, { rosterOnly: own })
     }
-    const former = new Map(((students.add.length || coteachers.add.length) && (await classes.findOne({ _id: row._id }))?.formerRoles || []).map((one) => [one.externalId, one.role]))
+    const former = new Map(((students.add.length || coteachers.add.length) && (await classes.findOne({ _id: row._id }))?.formerRoles || []).map((one) => [`${one.as} ${one.externalId}`, one.role]))
     const aside = students.add.length && slates ? await projects.findOne({ rootId: row.projectId, 'managedBy.key': LEFT_KEY }) : null
     // each student is their own account, so a class seats several at once
     await inGroups(students.add, async (externalId) => {
@@ -504,8 +524,9 @@ export function createRosterService({ stores, io }) {
         return
       }
       if (!(await joinTeam(userId, row.orgId, 'student'))) return
-      await seat(row, externalId, userId, former.get(externalId) || 'viewer', { learner: true })
+      // the place goes last: whoever has it is done (openClass)
       if (aside) await bringCopiesBack(row, aside, userId)
+      await seat(row, externalId, userId, former.get(`student ${externalId}`) || 'viewer', { learner: true })
     })
     for (const externalId of coteachers.add) {
       const identity = people.get(externalId)
@@ -516,17 +537,17 @@ export function createRosterService({ stores, io }) {
         if (await teamsAreFull(userId)) await markTeamsFull(connection, externalId)
         continue
       }
-      await seat(row, externalId, userId, former.get(externalId) || 'editor')
+      await seat(row, externalId, userId, former.get(`coteacher ${externalId}`) || 'editor')
     }
   }
 
   /** The role someone has as the roster takes them out of a class: theirs again when they come back (seat). */
-  async function rememberRole(row, externalId, userId) {
+  async function rememberRole(row, externalId, userId, as) {
     const access = await projectAccess.findOne({ _id: accessId(userId, row.projectId) })
     const role = access?.roleBefore || access?.role
     if (!role) return
     await classes.updateOne({ _id: row._id }, { $pull: { formerRoles: { externalId } } })
-    await classes.updateOne({ _id: row._id }, { $push: { formerRoles: { externalId, role } } })
+    await classes.updateOne({ _id: row._id }, { $push: { formerRoles: { externalId, role, as } } })
   }
   /** Someone deleted: no class keeps the role they had. */
   const forgetRoles = (connection, externalId) => classes.updateMany({ connectionId: connection._id, 'formerRoles.externalId': externalId }, { $pull: { formerRoles: { externalId } } })
@@ -798,10 +819,19 @@ export function createRosterService({ stores, io }) {
       }
       await projects.updateOne({ _id: row.projectId }, { $unset: { lastTerm: '' } })
     }
-    await classes.updateOne({ _id: row._id }, { $unset: { readOnly: '', readOnlyAt: '', deleteDueAt: '', keep: '' } })
+    await classes.updateOne({ _id: row._id }, { $unset: { readOnly: '', readOnlyAt: '', deleteDueAt: '', gone: '' } })
   }
 
-  async function applyClasses(connection, plan, runAt) {
+  /** A class that is gone: everyone but its teacher is out of it at once, and then it says so. Its project stays until it is deleted. */
+  async function closeClass(connection, row, when, gone = null) {
+    if (row.projectId) {
+      await classes.updateOne({ _id: row._id }, { $set: { seating: true } })
+      await seatPeople(connection, row, { students: { add: [], remove: row.studentIds || [] }, coteachers: { add: [], remove: [...(row.coTeacherIds || []), row.primaryTeacherId] } })
+    }
+    await classes.updateOne({ _id: row._id }, { $set: { archivedAt: when, ...(gone && { gone }) }, $unset: { seating: '', ...(!gone && { gone: '' }) } })
+  }
+
+  async function applyClasses(connection, plan, runAt, { gone = null } = {}) {
     const restoring = new Set(plan.classes.restore)
     for (const cls of plan.classes.create) {
       const row = {
@@ -831,6 +861,16 @@ export function createRosterService({ stores, io }) {
       if (closed) change = { ...change, students: { ...change.students, add: row.archivedAt && !restoring.has(row.externalId) ? [] : change.students.add.filter((id) => before.has(id)) } }
       const studentIds = [...(row.studentIds || []).filter((id) => !change.students.remove.includes(id)), ...change.students.add.filter((id) => !(row.studentIds || []).includes(id))]
       const coTeacherIds = [...(row.coTeacherIds || []).filter((id) => !change.coteachers.remove.includes(id)), ...change.coteachers.add.filter((id) => !(row.coTeacherIds || []).includes(id))]
+      // a co-teacher the roster makes the teacher keeps their place until the class is theirs (handOverClasses); it goes
+      // when the roster names someone else before that
+      const primary = change.set.primaryTeacherId || named
+      const waiting = named !== primary && !coTeacherIds.includes(named) ? [named] : []
+      const leaving = [...new Set([...change.coteachers.remove, ...waiting])].filter((id) => id !== primary)
+      const moves = Boolean(row.projectId) && [leaving, change.students.remove, change.students.add, change.coteachers.add].some((ids) => ids.length)
+      // access goes first and the list last: one that stops half way is still in the plan of the next sync, and when that
+      // one lists them again, the mark (seating) gives them their places back (unopened)
+      if (moves) await classes.updateOne({ _id: row._id }, { $set: { seating: true } })
+      await seatPeople(connection, row, { students: { add: [], remove: change.students.remove }, coteachers: { add: [], remove: leaving } })
       await classes.updateOne({ _id: row._id }, { $set: { ...change.set, studentIds, coTeacherIds } })
       if (change.set.name && row.projectId) await projects.updateOne({ _id: row.projectId }, { $set: { name: change.set.name } })
       row = await classes.findOne({ _id: row._id })
@@ -840,23 +880,18 @@ export function createRosterService({ stores, io }) {
         await openClass(connection, row)
         continue
       }
-      // a co-teacher the roster makes the teacher keeps their place until the class is theirs (handOverClasses); it goes
-      // when the roster names someone else before that
-      const waiting = named !== row.primaryTeacherId && !coTeacherIds.includes(named) ? [named] : []
-      const leaving = [...new Set([...change.coteachers.remove, ...waiting])].filter((id) => id !== row.primaryTeacherId)
-      await seatPeople(connection, row, { ...change, coteachers: { ...change.coteachers, remove: leaving } })
+      if (!moves) continue
+      await seatPeople(connection, row, { students: { add: change.students.add, remove: [] }, coteachers: { add: change.coteachers.add, remove: [] } })
+      if (!restoring.has(row.externalId)) await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
     }
     for (const externalId of plan.classes.restore) {
       // marked as a class being opened is: its people get their places again, now or at the next sync (unopened)
-      await classes.updateOne({ connectionId: connection._id, externalId }, { $set: { archivedAt: null }, $unset: { keep: '' } })
-      await classes.updateOne({ connectionId: connection._id, externalId, projectId: { $ne: null } }, { $set: { seating: true } })
+      const row = await classes.findOne({ connectionId: connection._id, externalId })
+      if (row) await classes.updateOne({ _id: row._id }, { $set: { archivedAt: null, ...(row.projectId && { seating: true }) }, $unset: { gone: '' } })
     }
     for (const externalId of plan.classes.archive) {
       const row = await classes.findOne({ connectionId: connection._id, externalId })
-      if (!row) continue
-      await classes.updateOne({ _id: row._id }, { $set: { archivedAt: runAt } })
-      // everyone but the teacher loses access at once; the project stays 30 days
-      if (row.projectId) await seatPeople(connection, row, { students: { add: [], remove: row.studentIds || [] }, coteachers: { add: [], remove: [...(row.coTeacherIds || []), row.primaryTeacherId] } })
+      if (row) await closeClass(connection, row, runAt, gone)
     }
   }
 
@@ -871,78 +906,182 @@ export function createRosterService({ stores, io }) {
   async function holdBack(connection, stop, { runAt, full }) {
     const same = connection.stopped?.key === stop.key
     if (!same) {
-      await letGo(connection)
+      await clearHeld(connection)
       await inGroups(stop.removals.people, (externalId) => identities.updateOne({ connectionId: connection._id, externalId }, { $set: { leaving: stop.key } }))
       await inGroups(stop.removals.classes, ({ externalId, ...rest }) => classes.updateOne({ connectionId: connection._id, externalId }, { $set: { leaving: { key: stop.key, ...rest } } }))
     }
-    await connections.updateOne({ _id: connection._id }, { $set: { stopped: { key: stop.key, at: same ? connection.stopped.at : runAt, readAt: runAt, full, people: stop.people, of: stop.of, classCount: stop.classes.length, classes: stop.classes.slice(0, STOPPED_SHOWN).map(({ name, people }) => ({ name, people })) } } })
+    const stopped = { key: stop.key, at: same ? connection.stopped.at : runAt, readAt: runAt, full, people: stop.people, of: stop.of, classCount: stop.classes.length, classes: stop.classes.slice(0, STOPPED_SHOWN).map(({ name, people }) => ({ name, people })) }
+    await connections.updateOne({ _id: connection._id }, { $set: { stopped } })
+    return { ...connection, stopped }
   }
+  const clearMark = (connection, mark) => Promise.all([identities, classes].map((rows) => rows.updateMany({ connectionId: connection._id, [mark]: { $exists: true } }, { $unset: { [mark]: '' } })))
+  const clearHeld = (connection) => clearMark(connection, 'leaving')
   /** Nothing waits any more: confirmed, or the roster lists its people again. */
   async function letGo(connection) {
+    await clearHeld(connection)
+    await clearMark(connection, 'putBack')
     await connections.updateOne({ _id: connection._id }, { $unset: { stopped: '' } })
-    await identities.updateMany({ connectionId: connection._id, leaving: { $exists: true } }, { $unset: { leaving: '' } })
-    await classes.updateMany({ connectionId: connection._id, leaving: { $exists: true } }, { $unset: { leaving: '' } })
   }
-
-  /** What an uploaded roster is about to lose, for the Classes page: { deleting: { students, names, classes, from } }, or nothing. */
-  async function leavingOf(connection) {
-    const soon = (rows) => rows.map((row) => ({ row, on: row.keep || row.source === 'manual' ? null : deletesAt(row) })).filter(({ on }) => on && on <= now() + RETENTION_DAYS * DAY_MS)
-    const students = soon((await identities.find({ connectionId: connection._id, role: 'student', archivedAt: { $exists: true } }).toArray()).filter((row) => row.archivedAt && row.createdByRoster && !row.tombstone))
-    const gone = soon((await classes.find({ connectionId: connection._id }).toArray()).filter((row) => row.projectId))
-    if (!students.length && !gone.length) return null
-    const day = (on) => new Date(on).toISOString()
-    return { deleting: {
-      from: day(Math.min(...[...students, ...gone].map(({ on }) => on))),
-      studentCount: students.length, students: students.slice(0, STOPPED_SHOWN).map(({ row, on }) => ({ name: [row.first, row.last].filter(Boolean).join(' '), on: day(on) })),
-      classCount: gone.length, classes: gone.slice(0, STOPPED_SHOWN).map(({ row, on }) => ({ name: row.name, on: day(on) })),
-    } }
-  }
-  /** Whoever oversees an uploaded roster keeps what it is about to lose: nothing of it is deleted, and nobody gets back in, until a file lists them again. */
-  async function keepLeaving(principal, connectionId) {
-    await person(principal)
-    const found = await connectionFor(principal, connectionId)
-    if (found.source !== 'csv') refuse(409, 'not_a_file', 'Only an uploaded roster is kept by hand. This one follows its school\'s roster.')
-    return oneAtATime(found, async (connection) => {
-      await identities.updateMany({ connectionId: connection._id, archivedAt: { $exists: true } }, { $set: { keep: true } })
-      for (const row of await classes.find({ connectionId: connection._id }).toArray()) if (row.archivedAt || row.readOnly) await classes.updateOne({ _id: row._id }, { $set: { keep: true } })
-      return connectionView((await connections.findOne({ _id: connection._id })), null)
-    })
+  /** What waits, worked out again from the rows as they are now; null once nothing does. */
+  async function heldNow(connection) {
+    const rows = { identities: await identityRows(connection._id), classes: await classes.find({ connectionId: connection._id }).toArray() }
+    return stopOf({ plan: heldPlan(rows, connection.stopped.key), ...rows, now: now(), held: connection.stopped.key })
   }
 
   /** Whoever oversees the roster says the change that waits is right (a real end of term): that one change is done, no other. */
   async function confirmRemoval(principal, connectionId, key) {
     await person(principal)
-    const found = await connectionFor(principal, connectionId)
+    const found = await connectionFor(principal, connectionId, { toAnswer: true })
     return oneAtATime(found, async (connection) => {
       if (connection.status === 'disconnected') refuse(409, 'disconnected', 'This school connection is disconnected.')
       const { stopped } = connection
       if (!stopped) refuse(409, 'nothing_waits', 'Nothing waits for you here any more.')
-      if (stopped.key !== key) refuse(409, 'roster_changed', 'The roster has changed since. Read the numbers again.')
-      const runAt = at()
-      const people = (await identities.find({ connectionId: connection._id, leaving: key, tombstone: { $ne: true } }).toArray()).filter((row) => !row.archivedAt).map((row) => row.externalId)
-      const rows = (await classes.find({ connectionId: connection._id, 'leaving.key': key }).toArray()).filter((row) => !row.archivedAt)
-      const plan = {
-        people: { create: [], update: [], restore: [], archive: people, blocked: [] },
-        classes: {
-          create: [], restore: [], archive: rows.filter((row) => row.leaving.archive).map((row) => row.externalId),
-          update: rows.filter((row) => !row.leaving.archive).map(({ externalId, leaving: { set, students, coteachers } }) => ({ externalId, set, students: { add: [], remove: students }, coteachers: { add: [], remove: set.primaryTeacherId ? [...coteachers, set.primaryTeacherId] : coteachers } })),
-        },
+      if (stopped.key !== key) refuse(409, 'roster_changed', ROSTER_CHANGED)
+      if (!stopped.confirmed) {
+        const stop = await heldNow(connection)
+        if (stop?.key !== key) {
+          if (stop) await holdBack(connection, stop, { runAt: stopped.readAt, full: stopped.full })
+          else await letGo(connection)
+          refuse(409, 'roster_changed', ROSTER_CHANGED)
+        }
+        // written first: one that stops half way is finished by the next try, sync or sweep
+        stopped.confirmed = { at: at(), userId: principal.userId }
+        await connections.updateOne({ _id: connection._id }, { $set: { stopped } })
       }
-      try {
-        await applyPeople(connection, plan, { people: [], schools: [], terms: [] }, runAt, { whole: false })
-        await applyClasses(connection, plan, runAt)
-        await handOverClasses(connection)
-      } finally {
-        await applyUnder13(connection)
-        await setClassBands(connection)
-      }
-      const last = (await runs.find({ connectionId: connection._id }).toArray()).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0]
-      await runs.insertOne({ _id: io.newId(), connectionId: connection._id, trigger: 'confirm', startedAt: runAt, finishedAt: at(), ok: true, counts: { ...last?.counts, archived: people.length + plan.classes.archive.length } })
-      await connections.updateOne({ _id: connection._id }, { $set: { lastOkAt: stopped.readAt, lastError: null, ...(stopped.full && { lastFullSyncAt: stopped.readAt }) } })
-      await letGo(connection)
-      await record({ action: 'roster.synced', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: 'confirmed', count: stopped.people, outcome: 'ok' } })
-      return connectionView((await connections.findOne({ _id: connection._id })), null)
+      return connectionView(await finishRemoval(connection), null)
     })
+  }
+  /** Does what a person confirmed. Each step can run again, and the mark goes last. → the connection after it */
+  async function finishRemoval(connection) {
+    const { stopped } = connection
+    const { at: runAt, userId } = stopped.confirmed
+    const gone = { at: runAt, by: 'person' }
+    const plan = heldPlan({ identities: await identityRows(connection._id), classes: await classes.find({ connectionId: connection._id }).toArray() }, stopped.key)
+    // the teacher the roster names has the class, no place beside it
+    for (const { set, coteachers } of plan.classes.update) if (set.primaryTeacherId) coteachers.remove.push(set.primaryTeacherId)
+    try {
+      await applyPeople(connection, plan, { people: [], schools: [], terms: [] }, runAt, { whole: false, gone })
+      await applyClasses(connection, plan, runAt, { gone })
+      await handOverClasses(connection)
+    } finally {
+      await applyUnder13(connection)
+      await setClassBands(connection)
+    }
+    const last = (await runs.find({ connectionId: connection._id }).toArray()).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0]
+    await runs.insertOne({ _id: io.newId(), connectionId: connection._id, trigger: 'confirm', startedAt: runAt, finishedAt: at(), ok: true, counts: { ...last?.counts, archived: plan.people.archive.length + plan.classes.archive.length } })
+    await connections.updateOne({ _id: connection._id }, { $set: { lastOkAt: stopped.readAt, lastError: null, ...(stopped.full && { lastFullSyncAt: stopped.readAt }) } })
+    await letGo(connection)
+    await record({ action: 'roster.synced', actor: { kind: 'person', userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: 'confirmed', count: stopped.people, outcome: 'ok' } })
+    return connections.findOne({ _id: connection._id })
+  }
+
+  /**
+   * Who has lost their place here and is still kept. waits: nobody has said they may go (an uploaded file left them out, or
+   * they were archived with no word of who said so), so nothing deletes them. deleting: a person said so, and their 30 days run.
+   */
+  async function goneRows(connection) {
+    const all = { people: (await identityRows(connection._id)).filter((row) => row.source !== 'manual' && !row.tombstone), classes: await classes.find({ connectionId: connection._id }).toArray() }
+    const none = { people: [], classes: [] }
+    if (connection.source === 'manual' || connection.status === 'deleted') return { waits: none, deleting: none }
+    if (unsaid(connection)) return { waits: all, deleting: none }
+    if (connection.status === 'disconnected') return { waits: none, deleting: none }
+    const past = (row) => connection.source === 'csv' && row.readOnly && row.deleteDueAt && !row.putBack
+    const gone = { people: all.people.filter((row) => row.archivedAt), classes: all.classes.filter((row) => row.archivedAt || past(row)) }
+    const of = (test) => ({ people: gone.people.filter(test), classes: gone.classes.filter(test) })
+    return { waits: of((row) => !row.gone), deleting: of((row) => row.gone?.by === 'person') }
+  }
+  const goneKey = ({ people, classes: list }) => hashOf(io.codeKey, 'gone', [...people, ...list].map((row) => row._id).sort().join(' '))
+  /** What the Classes page says of them: { waiting?, deleting? }, each { key, on, peopleCount, people: [name], classCount, classes: [name] }. */
+  async function goneView(connection) {
+    const { waits, deleting } = await goneRows(connection)
+    const view = (group, on) => (group.people.length + group.classes.length ? {
+      key: goneKey(group), on: new Date(on([...group.people, ...group.classes])).toISOString(),
+      peopleCount: group.people.length, people: group.people.slice(0, STOPPED_SHOWN).map((row) => [row.first, row.last].filter(Boolean).join(' ')),
+      classCount: group.classes.length, classes: group.classes.slice(0, STOPPED_SHOWN).map((row) => row.name),
+    } : null)
+    const first = (days) => Math.min(...days.filter(Boolean).map((day) => new Date(day).valueOf()))
+    const waiting = view(waits, (rows) => (connection.status === 'disconnected' ? connection.disconnectedAt : first(rows.map((row) => row.archivedAt || row.deleteDueAt))))
+    const going = view(deleting, (rows) => first(rows.map((row) => deletesAt(row, connection))))
+    return { ...(waiting && { waiting }), ...(going && { deleting: going }) }
+  }
+  /** One of those groups, exactly as it was shown, for someone who may answer. */
+  async function answerGone(principal, connectionId, key, fn) {
+    await person(principal)
+    const found = await connectionFor(principal, connectionId, { toAnswer: true })
+    return oneAtATime(found, async (connection) => {
+      const { waits, deleting } = await goneRows(connection)
+      const group = [waits, deleting].find((one) => one.people.length + one.classes.length && goneKey(one) === key)
+      if (!group) refuse(409, 'roster_changed', ROSTER_CHANGED)
+      const more = await fn(connection, group)
+      await record({ action: 'roster.synced', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: 'confirmed', count: group.people.length + group.classes.length, outcome: 'ok' } })
+      return { ...connectionView((await connections.findOne({ _id: connection._id })), null), ...more }
+    })
+  }
+  /** They may go: their 30 days start now. */
+  const confirmGone = (principal, connectionId, key) => answerGone(principal, connectionId, key, async (connection, { people, classes: list }) => {
+    if (unsaid(connection)) {
+      await connections.updateOne({ _id: connection._id }, { $set: { disconnectedBy: 'person', disconnectedAt: at() } })
+      return
+    }
+    const gone = { at: at(), by: 'person' }
+    await inGroups(people, (row) => identities.updateOne({ _id: row._id }, { $set: { gone } }))
+    await inGroups(list, (row) => classes.updateOne({ _id: row._id }, { $set: { gone } }))
+  })
+  /**
+   * They went by mistake: their sign-in, places, roles and work again, now. A roster that still leaves them out takes nobody
+   * of them out again by itself (putBack, stop.mjs). → { unplaced: [name] }: the students no class is known for, who wait for the roster to say.
+   */
+  const putBack = (principal, connectionId, key) => answerGone(principal, connectionId, key, async (was, { people, classes: list }) => {
+    let connection = was
+    if (unsaid(connection)) connection = await reconnect(connection, { kind: 'person', userId: principal.userId })
+    await inGroups(people, (row) => identities.updateOne({ _id: row._id }, { $set: { putBack: true } }))
+    await inGroups(list, (row) => classes.updateOne({ _id: row._id }, { $set: { putBack: true }, ...(!row.archivedAt && { $unset: { gone: '' } }) }))
+    // the lists first, each marked, so whatever stops half way is finished by the next sync or sweep (unopened)
+    const places = new Map()
+    const unplaced = []
+    const lists = new Set(list.flatMap((row) => row.studentIds || []))
+    for (const row of people) {
+      const mine = await placesOf(connection, row)
+      if (!mine.length && row.role === 'student' && !lists.has(row.externalId)) unplaced.push([row.first, row.last].filter(Boolean).join(' '))
+      for (const { externalId, as } of mine) places.set(externalId, [...(places.get(externalId) || []), { id: row.externalId, as }])
+    }
+    for (const [externalId, back] of places) {
+      const row = await classes.findOne({ connectionId: connection._id, externalId })
+      if (!row) continue
+      const ids = (as, there = []) => [...there, ...back.filter((one) => one.as === as && !there.includes(one.id)).map((one) => one.id)]
+      await classes.updateOne({ _id: row._id }, { $set: { studentIds: ids('student', row.studentIds), coTeacherIds: ids('coteacher', row.coTeacherIds), putBack: true, ...(row.projectId && { seating: true }) } })
+    }
+    const none = { create: [], update: [], archive: [], blocked: [] }
+    await applyClasses(connection, { classes: { ...none, restore: list.filter((row) => row.archivedAt).map((row) => row.externalId) } }, at())
+    await applyPeople(connection, { people: { ...none, restore: people.filter((row) => row.archivedAt).map((row) => row.externalId) } }, { people: [], schools: [], terms: [] }, at(), { whole: false })
+    try {
+      for (const row of await unopened(connection)) await openClass(connection, row)
+      await handOverClasses(connection)
+    } finally {
+      await applyUnder13(connection)
+      await setClassBands(connection)
+    }
+    return { unplaced }
+  })
+  /** The open classes that list someone, and the ones they were in as they left: written on their row, or, on a row without them, the ones that hold work of theirs put aside. */
+  async function placesOf(connection, row) {
+    const listed = (await classes.find({ connectionId: connection._id, archivedAt: null, $or: [{ studentIds: row.externalId }, { coTeacherIds: row.externalId }] }).toArray())
+      .map((cls) => ({ externalId: cls.externalId, as: (cls.studentIds || []).includes(row.externalId) ? 'student' : 'coteacher' }))
+    const before = row.wasIn || (await classesOfWork(connection, row))
+    return [...listed, ...before.filter((one) => !listed.some((other) => other.externalId === one.externalId))]
+  }
+  async function classesOfWork(connection, row) {
+    if (!row.archivedAt || !row.userId || row.role !== 'student') return []
+    const holding = slates ? [...new Set((await slates.find({ userId: row.userId, projectId: { $ne: null } }, { projection: { projectId: 1 } }).toArray()).map((slate) => slate.projectId))] : []
+    const aside = holding.length ? await projects.find({ _id: { $in: holding }, 'managedBy.key': LEFT_KEY }).toArray() : []
+    const there = aside.length ? await classes.find({ connectionId: connection._id, projectId: { $in: aside.map((folder) => folder.rootId) } }).toArray() : []
+    // a team the roster took them out of, with one class of this roster: that one. With more, nothing says which
+    const user = await users.findOne({ _id: row.userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+    for (const { orgId } of user ? membershipsOf(user).filter((m) => m.disabled && m.via === 'roster') : []) {
+      const its = await classes.find({ connectionId: connection._id, orgId }).toArray()
+      if (its.length === 1 && !there.some((cls) => cls._id === its[0]._id)) there.push(its[0])
+    }
+    return there.map(({ externalId }) => ({ externalId, as: 'student' }))
   }
 
   async function run(connection, { roster = null, trigger = 'schedule', actor = { kind: 'system' } } = {}) {
@@ -978,7 +1117,8 @@ export function createRosterService({ stores, io }) {
   }
 
   /** What a run does with the roster it read, while no other run of this connection does. */
-  async function apply(connection, read, { runId, runAt, actor }) {
+  async function apply(current, read, { runId, runAt, actor }) {
+    let connection = current
     // the schools' age bands as they are now: one may have been set while the source was read
     const schoolBands = (await connections.findOne({ _id: connection._id }))?.schoolBands || {}
     const mapped = mapRoster(read, { districtId: connection.districtId, schoolBands, fullNames: connection.fullNames === true })
@@ -986,16 +1126,24 @@ export function createRosterService({ stores, io }) {
     // a read that did not get a whole list of the source (its end never came, or the vendor answered 404) is partial: it adds
     // and changes, but removes nobody and is not a full sync. The next sync reads from the last one that was whole.
     const partial = Number(read.skipped) > 0
+    const whole = !partial && mapped.mode !== 'delta'
+    // a list with no students in any class is no word that anyone is gone (retention.mjs confirmedGone)
+    const full = whole && mapped.classes.some((cls) => cls.studentIds.length > 0)
+    // a confirmed change that stopped half way is finished before anything else
+    if (connection.stopped?.confirmed) connection = await finishRemoval(connection)
     const held = { identities: await identityRows(connection._id), classes: await classes.find({ connectionId: connection._id }).toArray() }
+    const waits = connection.stopped?.key || null
     let plan = reconcile({ mapped, ...held, ok: !partial })
+    if (waits && !whole) plan = withHeld(plan, heldPlan(held, waits), mapped, held.classes, now())
     // too many people out at once: this sync takes nobody out, and what it left out waits for a person (confirmRemoval)
-    const stop = stopOf({ plan, ...held, now: now() })
+    const stop = stopOf({ plan, ...held, now: now(), held: waits })
     if (stop) plan = reconcile({ mapped, ...held, ok: !partial, hold: stop.removals })
-    if (stop) await holdBack(connection, stop, { runAt, full: !partial && mapped.mode !== 'delta' })
-    else if (connection.stopped && !partial) await letGo(connection)
+    if (stop) connection = await holdBack(connection, stop, { runAt, full: whole ? full : connection.stopped?.full === true })
+    else if (whole || waits) await letGo(connection)
+    const gone = connection.source === 'csv' ? null : { at: runAt, by: 'sync' }
     try {
-      await applyPeople(connection, plan, mapped, runAt, { whole: !partial && !stop && mapped.mode !== 'delta' })
-      await applyClasses(connection, plan, runAt)
+      await applyPeople(connection, plan, mapped, runAt, { whole: whole && !stop, gone })
+      await applyClasses(connection, plan, runAt, { gone })
       for (const row of await classes.find({ connectionId: connection._id, readOnly: true, archivedAt: null }).toArray()) if (termCurrent(row.term, now())) await reopenTerm(row)
       for (const row of await unopened(connection)) await openClass(connection, row)
       await handOverClasses(connection)
@@ -1011,15 +1159,18 @@ export function createRosterService({ stores, io }) {
       restored: plan.people.restore.length + plan.classes.restore.length, blocked: plan.people.blocked.length, noTeacher: mapped.skipped.noTeacher, dropped: mapped.skipped.guardians,
     }
     if (stop) {
+      // the numbers, with the people who came in meanwhile
+      const seen = await heldNow(connection)
+      if (seen && seen.key !== stop.key) await holdBack(connection, seen, { runAt, full: connection.stopped.full })
       // not a sync that went well: the next one reads from the last that did
       await runs.updateOne({ _id: runId }, { $set: { ok: false, finishedAt: at(), counts, error: STOPPED } })
-      await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, lastError: STOPPED, status: 'active' } })
+      await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, lastError: STOPPED, status: 'active' }, ...(!partial && { $unset: { partialSince: '' } }) })
       await record({ action: 'roster.synced', actor, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: mapped.mode, count: plan.changes, outcome: STOPPED } })
       io.log?.(`roster ${connection._id}: a sync would take ${stop.people} of ${stop.of} people out of ${stop.classes.length} classes; it waits for whoever oversees the roster`)
       return { runId, ok: false, error: STOPPED, changes: plan.changes, counts }
     }
     await runs.updateOne({ _id: runId }, { $set: { ok: true, finishedAt: at(), counts, mode: partial ? 'partial' : mapped.mode } })
-    await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, ...(!partial && { lastOkAt: runAt }), lastError: partial ? 'roster_partial' : null, ...(mapped.mode !== 'delta' && !partial && { lastFullSyncAt: runAt }), status: 'active' } })
+    await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, ...(!partial && { lastOkAt: runAt }), lastError: partial ? 'roster_partial' : null, ...(full && { lastFullSyncAt: runAt }), ...(partial && { partialSince: connection.partialSince || runAt }), status: 'active' }, ...(!partial && { $unset: { partialSince: '' } }) })
     await record({ action: 'roster.synced', actor, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: mapped.mode, count: plan.changes, outcome: 'ok' } })
     return { runId, ok: true, changes: plan.changes, counts }
   }
@@ -1133,8 +1284,9 @@ export function createRosterService({ stores, io }) {
       policy: { agents: row.policy?.agents || [], groupWork: row.policy?.groupWork === true, locked: row.policy?.locked !== false, studentSignIn: row.policy?.studentSignIn === true },
       retentionDays: row.retentionDays || RETENTION_DAYS,
       ...(row.stopped && row.status !== 'disconnected' && { stopped: { key: row.stopped.key, at: new Date(row.stopped.at).toISOString(), people: row.stopped.people, of: row.stopped.of, classCount: row.stopped.classCount, classes: row.stopped.classes } }),
+      ...(row.partialSince && row.status !== 'disconnected' && { partialSince: new Date(row.partialSince).toISOString() }),
       disconnectedAt: row.disconnectedAt ? new Date(row.disconnectedAt).toISOString() : null,
-      deleteAfter: row.disconnectedAt ? new Date(new Date(row.disconnectedAt).valueOf() + RETENTION_DAYS * DAY_MS).toISOString() : null,
+      deleteAfter: row.disconnectedAt && !unsaid(row) ? new Date(new Date(row.disconnectedAt).valueOf() + RETENTION_DAYS * DAY_MS).toISOString() : null,
     }
   }
 
@@ -1148,9 +1300,21 @@ export function createRosterService({ stores, io }) {
     for (const row of rows) {
       const last = (await runs.find({ connectionId: row._id }).toArray()).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0]
       const full = await identities.find({ connectionId: row._id, teamsFull: true }).toArray()
-      out.push({ ...connectionView(row, last), ...(full.length && { teachersFull: full.map((p) => [p.first, p.last].filter(Boolean).join(' ')) }), ...(row.source === 'csv' && row.status === 'active' && { ...(await leavingOf(row)) }) })
+      out.push({ ...connectionView(row, last), ...(full.length && { teachersFull: full.map((p) => [p.first, p.last].filter(Boolean).join(' ')) }), ...(await goneView(row)) })
     }
     return { connections: out }
+  }
+
+  /** For this server's administrator, on the Classes page: the rosters nobody oversees where something waits for an answer. Anyone else has none. */
+  async function unattendedRosters(principal) {
+    if (!principal?.userId || !(await io.isServerAdmin?.(principal.userId))) return []
+    const out = []
+    for (const row of await connections.find({ source: { $ne: 'manual' }, status: { $ne: 'deleted' } }).toArray()) {
+      if (oversees(row, principal.userId) || !(await unattended(row))) continue
+      const view = { ...connectionView(row, null), ...(await goneView(row)) }
+      if (view.stopped || view.waiting) out.push(view)
+    }
+    return out
   }
 
   /**
@@ -1167,16 +1331,15 @@ export function createRosterService({ stores, io }) {
   async function endConnection(connection, actor, by = actor.kind === 'person' ? 'person' : 'vendor') {
     if (connection.status === 'disconnected') return connectionView(connection, null)
     const when = at()
-    await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when, disconnectedBy: by }, $unset: { secret: '', stopped: '' } })
     for (const row of await identityRows(connection._id)) {
       if (row.role === 'student' && row.userId) {
         if (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': when } })) await io.endSessions?.(row.userId)
       }
     }
-    for (const row of await classes.find({ connectionId: connection._id, archivedAt: null }).toArray()) {
-      await classes.updateOne({ _id: row._id }, { $set: { archivedAt: when } })
-      if (row.projectId) await seatPeople(connection, row, { students: { add: [], remove: row.studentIds || [] }, coteachers: { add: [], remove: [...(row.coTeacherIds || []), row.primaryTeacherId] } })
-    }
+    for (const row of await classes.find({ connectionId: connection._id, archivedAt: null }).toArray()) await closeClass(connection, row, when)
+    // the connection says so last: one that stops half way is done again
+    await letGo(connection)
+    await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when, disconnectedBy: by }, $unset: { secret: '' } })
     await record({ action: 'roster.disconnected', actor, target: { type: 'connection', id: connection._id, name: connection.name }, details: { source: connection.source, retentionDays: RETENTION_DAYS } })
     return connectionView({ ...connection, status: 'disconnected', disconnectedAt: when }, null)
   }
@@ -1791,13 +1954,19 @@ export function createRosterService({ stores, io }) {
     return _id
   }
 
+  /** A disconnected district is connected again: its students sign in, and a whole sync is due. → the connection */
+  async function reconnect(connection, actor) {
+    for (const row of await identityRows(connection._id)) if (!row.archivedAt && !row.tombstone) await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
+    await connections.updateOne({ _id: connection._id }, { $set: { status: 'active' }, $unset: { disconnectedAt: '', disconnectedBy: '', deletedAt: '', missingSince: '', lastRunAt: '', lastOkAt: '', lastFullSyncAt: '' } })
+    await record({ action: 'roster.connected', actor, target: { type: 'connection', id: connection._id, name: connection.name }, details: { source: connection.source } })
+    return connections.findOne({ _id: connection._id })
+  }
+
   /** A district its vendor stopped listing, and lists again: connected, its people as they were, and a whole sync due. One its own admin disconnected stays so. */
   async function listedAgain(found) {
     await oneAtATime(found, async (connection) => {
       if (connection.disconnectedBy !== 'vendor' || !['disconnected', 'deleted'].includes(connection.status)) return
-      for (const row of await identityRows(connection._id)) if (!row.archivedAt && !row.tombstone) await updateStudentAccount(row, { $unset: { 'classroom.archivedAt': '' } })
-      await connections.updateOne({ _id: connection._id }, { $set: { status: 'active' }, $unset: { disconnectedAt: '', disconnectedBy: '', deletedAt: '', lastRunAt: '', lastOkAt: '', lastFullSyncAt: '' } })
-      await record({ action: 'roster.connected', actor: { kind: 'system' }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { source: connection.source } })
+      await reconnect(connection, { kind: 'system' })
     })
   }
 
@@ -1904,7 +2073,14 @@ export function createRosterService({ stores, io }) {
   async function sweepConnection(connection, out) {
     return oneAtATime(connection, () => sweepRows(connection, out))
   }
-  async function sweepRows(connection, out) {
+  async function sweepRows(current, out) {
+    let connection = current
+    // whatever stopped half way is finished here too: a sync may be a day away, and an uploaded file has none
+    if (connection.status !== 'disconnected') {
+      if (connection.stopped?.confirmed) connection = await finishRemoval(connection)
+      await settleAccounts(connection)
+      for (const row of await unopened(connection)) if (row.seating) await openClass(connection, row)
+    }
     await setClassBands(connection)
     for (const row of await classes.find({ connectionId: connection._id, readOnly: true, archivedAt: null }).toArray()) if (termCurrent(row.term, now())) await reopenTerm(row)
     // a class that turned read-only before the date was kept: its 30 days start now
@@ -1929,7 +2105,7 @@ export function createRosterService({ stores, io }) {
       const isDue = pastDue(row, connection.terms || [], keepsDays(connection), now())
       if (isDue === Boolean(row.deleteDueAt)) continue
       row.deleteDueAt = isDue ? at() : null
-      await classes.updateOne({ _id: row._id }, isDue ? { $set: { deleteDueAt: row.deleteDueAt } } : { $unset: { deleteDueAt: '' } })
+      await classes.updateOne({ _id: row._id }, isDue ? { $set: { deleteDueAt: row.deleteDueAt } } : { $unset: { deleteDueAt: '', ...(!row.archivedAt && { gone: '' }) } })
     }
     const people = await identityRows(connection._id)
     const due = sweepDue({ identities: people, classes: rows, connection, terms: connection.terms || [], now: now() })
@@ -1985,7 +2161,7 @@ export function createRosterService({ stores, io }) {
 
   return Object.freeze({
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, closeMoved, confirmRemoval, keepLeaving, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, readPhoto, listClasses, closeMoved, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

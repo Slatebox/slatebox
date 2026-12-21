@@ -147,13 +147,20 @@ test('rollover and the sweep: last term read-only; leavers and a disconnected di
   const spring = { externalId: 'spring', start: '2027-01-20', end: '2027-06-10' }
   assert.equal(classDeleteAfter({ term }, [spring]), Date.parse('2027-06-11T00:00:00Z') + 30 * DAY)
   const identities = [
-    { externalId: 'u2', userId: 'acct2', role: 'student', createdByRoster: true, archivedAt: new Date(now - 31 * DAY) },
-    { externalId: 'u3', userId: 'acct3', role: 'student', createdByRoster: true, archivedAt: new Date(now - 5 * DAY) },
-    { externalId: 't9', userId: 'teacher9', role: 'teacher', createdByRoster: false, archivedAt: new Date(now - 40 * DAY) },
+    { externalId: 'u2', userId: 'acct2', role: 'student', createdByRoster: true, archivedAt: new Date(now - 31 * DAY), gone: { at: new Date(now - 31 * DAY), by: 'sync' } },
+    { externalId: 'u3', userId: 'acct3', role: 'student', createdByRoster: true, archivedAt: new Date(now - 5 * DAY), gone: { at: new Date(now - 5 * DAY), by: 'sync' } },
+    { externalId: 't9', userId: 'teacher9', role: 'teacher', createdByRoster: false, archivedAt: new Date(now - 40 * DAY), gone: { at: new Date(now - 40 * DAY), by: 'sync' } },
   ]
   const due = sweepDue({ identities, classes: [], connection: { _id: 'c1', status: 'active', lastFullSyncAt: new Date(now - DAY) }, now })
   assert.deepEqual(due.deleteAccounts, ['acct2'])
   assert.deepEqual(due.unlink, [{ userId: 'teacher9', externalId: 't9' }])
+  // with no word of who said so, or in an uploaded file, they wait for a person, whose word starts the 30 days
+  const active = { _id: 'c1', status: 'active', source: 'oneroster', lastFullSyncAt: new Date(now - DAY) }
+  const going = (gone, connection = {}) => sweepDue({ identities: [{ ...identities[0], gone }], connection: { ...active, ...connection }, now })
+  assert.deepEqual([going(undefined).deleteAccounts, going(undefined).waiting], [[], 1])
+  assert.deepEqual(going({ at: new Date(now - 31 * DAY), by: 'sync' }, { source: 'csv' }).deleteAccounts, [])
+  assert.deepEqual(going({ at: new Date(now - 29 * DAY), by: 'person' }).deleteAccounts, [])
+  assert.deepEqual(going({ at: new Date(now - 30 * DAY), by: 'person' }, { source: 'csv', lastFullSyncAt: null }).deleteAccounts, ['acct2'])
   const gone = sweepDue({ identities, classes: [{ projectId: 'p1' }], connection: { _id: 'c1', status: 'disconnected', disconnectedAt: new Date(now - 30 * DAY) }, now })
   assert.deepEqual(gone.deleteAccounts.sort(), ['acct2', 'acct3'])
   assert.deepEqual(gone.deleteClasses, ['p1'])

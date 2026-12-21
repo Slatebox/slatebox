@@ -121,6 +121,7 @@ for (const [name, leave] of [
     const without = nowStudent('guardian')
     await w.service.importCsv(admin, { bytes: without, connectionId: w.connectionId })
     assert.ok((await w.row('t1')).archivedAt, 'archived')
+    await w.service.confirmGone(admin, w.connectionId, (await w.service.status(admin)).connections[0].waiting.key)
   }],
   ['the district disconnects', (w) => w.service.disconnect(admin, w.connectionId)],
 ])
@@ -200,7 +201,7 @@ test('a Delete that stops after the account went is finished and recorded by the
 const leaversOf = async (w) => {
   const rows = (await w.stores.identities.find({ role: 'student' }).toArray()).filter((row) => row.userId && row.createdByRoster)
   assert.ok(rows.length >= 4)
-  for (const row of rows) await w.stores.identities.updateOne({ _id: row._id }, { $set: { archivedAt: new Date(w.at() - 31 * DAY) } })
+  for (const row of rows) await w.stores.identities.updateOne({ _id: row._id }, { $set: { archivedAt: new Date(w.at() - 31 * DAY), gone: { at: new Date(w.at() - 31 * DAY), by: 'person' } } })
   return rows
 }
 

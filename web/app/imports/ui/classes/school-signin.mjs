@@ -151,13 +151,36 @@ export const missingNote = ({ sourceLabel, count, of, names = [] }) => ({
   more: Math.max(0, count - names.length),
 })
 
-/** What the card of an uploaded roster says about whom it is about to delete: { title, lines, more }. */
-export function deletingNote({ from, studentCount = 0, students = [], classCount = 0, classes = [] }, dayOf = (on) => new Date(on).toLocaleDateString()) {
-  const what = [studentCount && howMany(studentCount, 'student', 'students'), classCount && howMany(classCount, 'class', 'classes')].filter(Boolean).join(' and ')
+const whoAnd = ({ peopleCount = 0, classCount = 0 }) => [peopleCount && howMany(peopleCount, 'person', 'people'), classCount && howMany(classCount, 'class', 'classes')].filter(Boolean).join(' and ')
+const namesOf = ({ peopleCount = 0, people = [], classCount = 0, classes = [] }) => ({ lines: [...classes, ...people], more: peopleCount + classCount - people.length - classes.length })
+const dayText = (on) => new Date(on).toLocaleDateString()
+
+/** What the card says of people and classes that are out and kept until someone answers: { title, text, after, lines, more }. */
+export function waitingNote(waiting, { disconnected = false } = {}, dayOf = dayText) {
   return {
-    title: `To be deleted from ${dayOf(from)}: ${what}`,
-    text: 'They are no longer in your file, or their term is over. Their work goes with them. Keep them and nothing is deleted; students who left stay out of their classes.',
-    lines: [...classes, ...students].map((one) => `${one.name}: ${dayOf(one.on)}`),
-    more: studentCount + classCount - students.length - classes.length,
+    title: disconnected ? `This roster is disconnected: ${whoAnd(waiting)}` : `No longer in your roster: ${whoAnd(waiting)}`,
+    text: `They have had no access since ${dayOf(waiting.on)}. Their accounts and work are kept, and nothing is deleted until you confirm.`,
+    after: 'When you confirm, they are deleted with their work 30 days later. Anyone who had an account of their own keeps it. If they went by mistake, put them back: they have their places and work again at once.',
+    ...namesOf(waiting),
   }
 }
+/** ... and once someone has confirmed it. */
+export function deletingNote(deleting, dayOf = dayText) {
+  return {
+    title: `To be deleted from ${dayOf(deleting.on)}: ${whoAnd(deleting)}`,
+    text: 'You confirmed that they left. Until that day you can put them back, with their places and work.',
+    ...namesOf(deleting),
+  }
+}
+/** After Put them back: the students whose class nothing here says. '' when everyone has their place. */
+export const unplacedNote = (names = []) => (names.length ? `${howMany(names.length, 'student', 'students')} can sign in again, but Slatebox does not know which class they were in: ${names.slice(0, 20).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}. They have their places again as soon as your roster lists them.` : '')
+export const CONFIRM_GONE_QUESTION = 'Delete them and their work in 30 days?'
+
+/** What the card says of a roster whose lists do not come whole. */
+export const partialNote = ({ since, file = false }, dayOf = dayText) => ({
+  title: 'Your roster does not come whole',
+  text: `Since ${dayOf(since)}, at least one of its lists ends early or is missing. New people and classes come in, but nobody who left is removed.`,
+  after: file
+    ? 'Export the whole roster from your school system again.'
+    : 'Ask your roster system\'s support to check that Slatebox can read every list to its last page: schools, terms, courses, classes, users and enrollments.',
+})

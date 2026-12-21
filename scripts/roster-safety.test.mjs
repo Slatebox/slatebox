@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ADMIN, DAY, HOUR, away, big, feedWorld, has, rosterOf } from './fixtures/roster/school.mjs'
 import { ENROLLMENTS, csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
+import { memoryCollection } from './fixtures/roster/memory-store.mjs'
 
 const all = ['t1', 'a1', 'u1', 'u2', 't2', 'u3', 'u4']
 
@@ -131,7 +132,7 @@ test('someone listed again in last term\'s class may open it and change nothing,
 test('a student who is deleted leaves no trace of the role they had', async () => {
   const w = await feedWorld()
   await w.sync(rosterOf({ enrollments: (e) => e.userId !== 'u1', users: (u) => u.externalId !== 'u1' }))
-  assert.deepEqual((await bioOf(w)).formerRoles, [{ externalId: 'u1', role: 'viewer' }])
+  assert.deepEqual((await bioOf(w)).formerRoles, [{ externalId: 'u1', role: 'viewer', as: 'student' }])
   await w.service.deleteStudent(ADMIN, w.connectionId, 'u1')
   assert.deepEqual((await bioOf(w)).formerRoles, [])
 })
@@ -276,8 +277,8 @@ test('few people out at once is an ordinary sync: one of a class of three, three
   assert.equal((await one.sync(without('u3'))).ok, true)
   assert.deepEqual(await away(one, all), ['u3'])
   const three = await feedWorld()
-  assert.equal((await three.sync(without('u1', 'u2', 'u3'))).ok, true)
-  assert.deepEqual(await away(three, all), ['u1', 'u2', 'u3'])
+  assert.equal((await three.sync(without('a1', 'u1', 'u3'))).ok, true)
+  assert.deepEqual((await away(three, all)).sort(), ['a1', 'u1', 'u3'])
   const cut = (roster, ids) => ({ ...roster, users: roster.users.filter((u) => !ids.has(u.externalId)), enrollments: roster.enrollments.filter((e) => !ids.has(e.userId)) })
   // 60 students in three classes of 20 (21 with the teacher): five of one class leave, then six more of the next
   const some = (from, n) => new Set(Array.from({ length: n }, (_, i) => `b${from + i}`))
@@ -397,31 +398,34 @@ test('a past-term class is deleted only after a later whole sync says its term i
   }
 })
 
-test('an uploaded roster shows whom it is about to delete and when; its admin can keep them, and a later file brings them back', async () => {
+const card = async (w, who = ADMIN) => (await w.service.status(who)).connections[0]
+test('an uploaded file deletes nobody until its admin confirms; then 30 days later, unless they are put back or listed again', async () => {
   const cut = (ids) => sampleZip({ overrides: { 'enrollments.csv': ENROLLMENTS.split('\r\n').filter((line) => !ids.some((id) => line.includes(`,${id},`))).join('\r\n') } })
   const upload = (w, bytes) => w.service.importCsv(ADMIN, { bytes, connectionId: w.connectionId })
-  const shown = async (w) => (await w.service.status(ADMIN)).connections[0].deleting
   const w = await feedWorld({ source: 'csv' })
-  assert.equal(await shown(w), undefined)
+  assert.deepEqual([(await card(w)).waiting, (await card(w)).deleting], [undefined, undefined])
   assert.equal((await upload(w, cut(['u1']))).ok, true)
-  const on = new Date(w.at() + 30 * DAY).toISOString()
-  assert.deepEqual(await shown(w), { from: on, studentCount: 1, students: [{ name: 'Maya R', on }], classCount: 0, classes: [] })
-  await assert.rejects(w.service.keepLeaving({ kind: 'person', userId: await accountOf(w, 't1') }, w.connectionId), (e) => e.status === 404)
-  await w.service.keepLeaving(ADMIN, w.connectionId)
-  assert.equal(await shown(w), undefined)
+  const { waiting } = await card(w)
+  assert.deepEqual([waiting.on, waiting.peopleCount, waiting.people, waiting.classCount], [new Date(w.at()).toISOString(), 1, ['Maya R'], 0])
   await w.sweeps(60, DAY)
   assert.deepEqual([w.deleted.accounts, await away(w, all)], [[], ['u1']])
-  await upload(w, sampleZip())
-  assert.deepEqual(await away(w, all), [])
-  // dropped again, and nobody keeps them: deleted on the day shown
-  await upload(w, cut(['u1']))
-  assert.equal((await shown(w)).studentCount, 1)
+  await assert.rejects(w.service.confirmGone({ kind: 'person', userId: await accountOf(w, 't1') }, w.connectionId, waiting.key), (e) => e.status === 404)
+  await assert.rejects(w.service.confirmGone(ADMIN, w.connectionId, 'other'), (e) => e.code === 'roster_changed')
+  await w.service.confirmGone(ADMIN, w.connectionId, waiting.key)
+  const { deleting } = await card(w)
+  assert.deepEqual([(await card(w)).waiting, deleting.on, deleting.people], [undefined, new Date(w.at() + 30 * DAY).toISOString(), ['Maya R']])
   await w.sweeps(29, DAY)
   assert.equal(w.deleted.accounts.length, 0)
-  await w.sweeps(1, DAY)
+  await w.service.putBack(ADMIN, w.connectionId, deleting.key)
+  assert.deepEqual([await away(w, all), (await card(w)).deleting], [[], undefined])
+  await w.sweeps(5, DAY)
+  // left out again: a person put them back, so it waits; listed again, it is over; then an ordinary change
+  assert.equal((await upload(w, cut(['u1']))).error, 'roster_stopped')
+  assert.equal((await upload(w, sampleZip())).ok, true)
+  assert.equal((await upload(w, cut(['u1']))).ok, true)
+  await w.service.confirmGone(ADMIN, w.connectionId, (await card(w)).waiting.key)
+  await w.sweeps(30, DAY)
   assert.equal(w.deleted.accounts.length, 1)
-  const feed = await feedWorld()
-  await assert.rejects(feed.service.keepLeaving(ADMIN, feed.connectionId), (e) => e.code === 'not_a_file')
 })
 
 test('a student the school deletes, and a disconnected roster, go as they always do, whatever the last sync said', async () => {
@@ -510,7 +514,7 @@ test('a student a teacher takes out of a class they typed is deleted 30 days lat
 })
 
 test('a class whose roster names no school is no school of its own: closing it is an ordinary change, emptying the roster is not', async () => {
-  const noSchool = (keep) => { const roster = rosterOf(keep); return { ...roster, classes: roster.classes.map((c) => ({ ...c, schoolId: null })) } }
+  const noSchool = (keep) => { const roster = rosterOf({ enrollments: (e) => !['u3', 'u4'].includes(e.userId), ...keep }); return { ...roster, classes: roster.classes.map((c) => ({ ...c, schoolId: null })) } }
   const w = await feedWorld({ first: noSchool() })
   assert.equal((await w.sync(noSchool({ classes: (c) => c.externalId !== 'k-sci7-1' }))).ok, true)
   assert.equal((await w.sync(noSchool({ classes: () => false }))).error, 'roster_stopped')
@@ -534,7 +538,11 @@ test('a class closed long ago keeps 30 days from the day its dates first make it
   }
   await dates('2024-01-15')
   await w.sweeps(1, DAY)
-  assert.equal((await w.service.status(ADMIN)).connections[0].deleting.classCount, 2, 'its admin sees it coming')
+  await w.sweeps(60, DAY)
+  assert.equal(w.deleted.projects.length, 0)
+  const { waiting } = await card(w)
+  assert.equal(waiting.classCount, 2, 'an uploaded file waits for its admin')
+  await w.service.confirmGone(ADMIN, w.connectionId, waiting.key)
   await w.sweeps(30, DAY)
   assert.equal(w.deleted.projects.length, 2)
 })
@@ -571,5 +579,216 @@ test('what waits goes on waiting when only some of it comes back, however little
     await w.service.confirmRemoval(ADMIN, w.connectionId, stopped.key)
     assert.equal((await away(w, all)).length, 1, name)
     assert.equal((await w.sync(rosterOf(then))).ok, true, name)
+  }
+})
+
+// ---------- gone before anyone was asked ----------
+
+const EMPTY = rosterOf({ enrollments: () => false, classes: () => false, users: () => false })
+/** What an earlier version left: everyone archived by one empty list, their access gone with the role they had, nothing said of who decided. */
+async function emptiedBefore(w) {
+  const when = new Date(w.at())
+  for (const row of await w.stores.classes.find({}).toArray()) {
+    const { orgId } = row
+    for (const user of await w.stores.users.find({}).toArray()) if (user._id !== row.teacherUserId && user.teams?.some((t) => t.orgId === orgId)) await w.stores.users.updateOne({ _id: user._id }, { $set: { teams: user.teams.map((t) => (t.orgId === orgId ? { ...t, disabled: true } : t)) } })
+    for (const access of await w.stores.projectAccess.find({ projectId: row.projectId }).toArray()) await w.stores.projectAccess.deleteOne({ _id: access._id })
+  }
+  await w.stores.classes.updateMany({}, { $set: { archivedAt: when } })
+  await w.stores.identities.updateMany({}, { $set: { archivedAt: when } })
+  await w.stores.users.updateMany({ 'classroom.student': true }, { $set: { 'classroom.archivedAt': when } })
+  await w.stores.connections.updateMany({}, { $set: { lastFullSyncAt: when, lastOkAt: when, lastRunAt: when, adminUserIds: [] } })
+}
+
+test('people and classes archived with no word of who said so are never deleted by a sync, and can be put back or confirmed', async () => {
+  for (const source of [null, 'csv']) {
+    const w = await feedWorld({ source })
+    await emptiedBefore(w)
+    for (let day = 0; day < 60; day += 1) {
+      if (source) w.tick(DAY)
+      else assert.equal((await w.sync(EMPTY, { after: DAY })).ok, true)
+      await w.service.sweep()
+    }
+    assert.deepEqual([w.deleted.accounts, w.deleted.projects], [[], []], 'an empty list proves nothing')
+    const { waiting } = await card(w)
+    assert.deepEqual([waiting.classCount, (await away(w, all)).length], [2, all.length - 2])
+    await w.service.putBack(ADMIN, w.connectionId, waiting.key)
+    assert.deepEqual([await away(w, all), (await card(w)).waiting], [[], undefined])
+    assert.equal(await has(w, 'k-bio-3', 'a1'), 'editor')
+    if (source) continue
+    // the same empty list takes nobody out again
+    assert.equal((await w.sync(EMPTY)).error, 'roster_stopped')
+    assert.deepEqual(await away(w, all), [])
+    assert.equal((await w.sync(rosterOf())).ok, true)
+    assert.equal((await card(w)).stopped, undefined)
+  }
+  const sure = await feedWorld()
+  await emptiedBefore(sure)
+  await sure.service.confirmGone(ADMIN, sure.connectionId, (await card(sure)).waiting.key)
+  await sure.sweeps(29, DAY)
+  assert.deepEqual([sure.deleted.accounts, sure.deleted.projects], [[], []])
+  await sure.sweeps(1, DAY)
+  assert.deepEqual([sure.deleted.accounts.length, sure.deleted.projects.length], [4, 2])
+})
+
+test('a list with no student in any class never confirms that someone left', async () => {
+  const w = await feedWorld()
+  await w.sync(without('u1'))
+  for (let day = 0; day < 40; day += 1) {
+    await w.sync(rosterOf({ enrollments: (e) => e.role !== 'student', users: (u) => u.role !== 'student' }), { after: DAY })
+    if (day < 1) await w.service.confirmRemoval(ADMIN, w.connectionId, (await w.connection()).stopped.key)
+    await w.service.sweep()
+  }
+  const { userId } = await w.stores.identities.findOne({ externalId: 'u1' })
+  assert.ok(await w.stores.users.findOne({ _id: userId }))
+})
+
+test('a class that had students and would have none waits, whatever the numbers; one whose term is over does not', async () => {
+  for (const keep of [{ enrollments: (e) => !['u3', 'u4'].includes(e.userId), users: (u) => !['u3', 'u4'].includes(u.externalId) }, { classes: (c) => c.externalId !== 'k-sci7-1' }, { enrollments: (e) => !(e.classId === 'k-sci7-1' && e.role === 'student') }]) {
+    const w = await feedWorld()
+    assert.equal((await w.sync(rosterOf(keep))).error, 'roster_stopped')
+    assert.deepEqual(await away(w, all), [])
+    await w.sweeps(40, DAY)
+    assert.equal(w.deleted.accounts.length, 0)
+  }
+  const over = await feedWorld()
+  over.tick(Date.parse('2027-01-20T12:00:00Z') - over.at())
+  await over.service.sweep()
+  assert.equal((await over.sync(without('u3', 'u4'))).ok, true)
+})
+
+test('a confirmation takes out exactly the people shown: with anyone else in the class since, it shows them and asks again', async () => {
+  const noBio = { classes: (c) => c.externalId !== 'k-bio-3' }
+  const plus = (roster, extra = {}) => ({ ...roster, users: [...roster.users, { externalId: 'u5', role: 'student', first: 'Ana', last: 'Diaz', email: null, grades: ['09'], orgIds: ['s2'], status: 'active' }], enrollments: [...roster.enrollments, { externalId: 'e-u5', classId: 'k-bio-3', userId: 'u5', role: 'student', primary: false, status: 'active' }], ...extra })
+  const w = await feedWorld()
+  await w.sync(rosterOf(noBio))
+  const { key } = (await w.connection()).stopped
+  // an incomplete list has the class again, with someone new: the class waits no longer
+  await w.sync(plus(rosterOf(), { skipped: 1 }))
+  await assert.rejects(w.service.confirmRemoval(ADMIN, w.connectionId, key), (e) => e.status === 409)
+  assert.deepEqual([await away(w, all), await has(w, 'k-bio-3', 'u5')], [[], 'viewer'])
+  // someone comes into the class while its closing waits, by hand of another path
+  const other = await feedWorld()
+  await other.sync(rosterOf(noBio))
+  const shown = (await other.connection()).stopped
+  await other.stores.classes.updateOne({ externalId: 'k-bio-3' }, { $set: { studentIds: ['u1', 'u2', 'u4'] } })
+  await assert.rejects(other.service.confirmRemoval(ADMIN, other.connectionId, shown.key), (e) => e.code === 'roster_changed')
+  const next = (await other.connection()).stopped
+  assert.deepEqual([shown.people + 1, next.key === shown.key, await away(other, all)], [next.people, false, []])
+  await other.service.confirmRemoval(ADMIN, other.connectionId, next.key)
+  assert.ok((await bioOf(other)).archivedAt)
+})
+
+/** A feed school whose writes can be cut off: w.cut(n, fn) runs fn and lets every write from the nth on fail, as when the server stops. */
+async function cuttable(options = {}) {
+  const c = { n: 0, stop: Infinity }
+  const WRITES = ['insertOne', 'updateOne', 'updateMany', 'deleteOne', 'deleteMany']
+  const w = await feedWorld({ ...options, collection: () => {
+    const rows = memoryCollection()
+    return new Proxy(rows, { get: (target, name) => (WRITES.includes(name) ? async (...args) => { c.n += 1; if (c.n >= c.stop) throw new Error('server stopped'); return target[name](...args) } : target[name]) })
+  } })
+  w.cut = async (n, fn) => {
+    Object.assign(c, { n: 0, stop: n })
+    await Promise.resolve().then(fn).catch(() => {})
+    const writes = c.n
+    c.stop = Infinity
+    w.feed.length = 0
+    await w.stores.connections.updateMany({}, { $unset: { syncing: '' } })
+    return writes
+  }
+  w.places = async () => {
+    const out = { away: await away(w, all) }
+    for (const row of await w.stores.classes.find({}).toArray()) out[row.externalId] = [Boolean(row.archivedAt), (await w.stores.projectAccess.find({ projectId: row.projectId }).toArray()).map((one) => `${one.userId} ${one.role}`).sort()]
+    out.people = (await w.stores.users.find({}).toArray()).map((user) => `${user._id} ${Boolean(user.classroom?.archivedAt)} ${(user.teams || []).filter((team) => !team.disabled).length}`)
+    out.work = (await w.stores.projects.findOne({ _id: (await w.stores.slates.findOne({ _id: 'work' })).projectId })).name
+    out.marks = [await w.stores.classes.countDocuments({ seating: { $exists: true } }), await w.stores.identities.countDocuments({ moving: { $exists: true } }), Boolean((await w.connection()).stopped)]
+    return out
+  }
+  await setRole(w, 'a1', 'manager')
+  await w.stores.slates.insertOne({ _id: 'work', userId: await accountOf(w, 'u1'), projectId: (await bioOf(w)).projectId, options: {} })
+  return w
+}
+
+test('whatever is cut off half way, at any write, is finished: a confirmation, a small change, a return, a put-back', async () => {
+  const noBio = () => rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' })
+  const confirm = async (w) => { const { stopped } = await w.connection(); return stopped && w.service.confirmRemoval(ADMIN, w.connectionId, stopped.key) }
+  const back = async (w) => { const { deleting } = await card(w); return deleting && w.service.putBack(ADMIN, w.connectionId, deleting.key) }
+  const cases = {
+    'a confirmation, pressed again': [(w) => w.sync(noBio()), confirm, confirm],
+    'a confirmation, and the daily sweep': [(w) => w.sync(noBio()), confirm, async (w) => { await w.service.sweep(); await confirm(w) }],
+    'a small change, synced again': [() => {}, (w) => w.sync(without('u1', 'a1')), (w) => w.sync(without('u1', 'a1'))],
+    'a return, synced again': [async (w) => { await w.sync(noBio()); await confirm(w) }, (w) => w.sync(rosterOf()), (w) => w.sync(rosterOf())],
+    'a put-back of people archived with no word, and the daily sweep between': [async (w) => { await emptiedBefore(w) }, async (w) => { const { waiting } = await card(w); return waiting && w.service.putBack(ADMIN, w.connectionId, waiting.key) }, async (w) => { await w.service.sweep(); const { waiting } = await card(w); if (waiting) await w.service.putBack(ADMIN, w.connectionId, waiting.key); await w.service.sweep() }],
+    'a put-back, pressed again': [async (w) => { await w.sync(noBio()); await confirm(w) }, back, async (w) => { await back(w); await w.service.sweep() }],
+  }
+  for (const [name, [before, step, again]] of Object.entries(cases)) {
+    const whole = await cuttable()
+    await before(whole)
+    const writes = await whole.cut(Infinity, () => step(whole))
+    const want = await whole.places()
+    assert.ok(writes > 5, name)
+    for (let n = 1; n <= writes; n += 1) {
+      const w = await cuttable()
+      await before(w)
+      await w.cut(n, () => step(w))
+      await again(w)
+      assert.deepEqual(await w.places(), want, `${name}: cut at write ${n} of ${writes}`)
+    }
+  }
+})
+
+test('a roster nobody oversees is answered by this server\'s administrator, and by nobody else', async () => {
+  const w = await feedWorld()
+  await w.stores.connections.updateMany({}, { $set: { ownerUserId: null, adminUserIds: [] } })
+  assert.deepEqual(await w.service.unattendedRosters(ADMIN), [])
+  await w.sync(rosterOf({ enrollments: () => false }))
+  const [row] = await w.service.unattendedRosters(ADMIN)
+  const teacher = { kind: 'person', userId: await accountOf(w, 't1') }
+  assert.deepEqual(await w.service.unattendedRosters(teacher), [])
+  await assert.rejects(w.service.confirmRemoval(teacher, w.connectionId, row.stopped.key), (e) => e.status === 404)
+  // someone oversees it now: it is theirs
+  await w.stores.connections.updateMany({}, { $set: { adminUserIds: [teacher.userId] } })
+  assert.deepEqual(await w.service.unattendedRosters(ADMIN), [])
+  await assert.rejects(w.service.confirmRemoval(ADMIN, w.connectionId, row.stopped.key), (e) => e.status === 404)
+  await w.stores.connections.updateMany({}, { $set: { adminUserIds: [] } })
+  await w.service.confirmRemoval(ADMIN, w.connectionId, row.stopped.key)
+  assert.ok((await away(w, all)).length > 0)
+  await assert.rejects(w.service.disconnect(ADMIN, w.connectionId), (e) => e.status === 404, 'answers only')
+})
+
+test('a vendor district disconnected with no word of who did it is kept until someone says', async () => {
+  for (const answer of ['putBack', 'confirmGone']) {
+    const w = await listed()
+    await w.service.disconnect(ADMIN, w.connectionId)
+    await w.stores.connections.updateOne({ _id: w.connectionId }, { $unset: { disconnectedBy: '' } })
+    await w.sweeps(60, DAY)
+    assert.deepEqual([w.deleted.accounts, w.deleted.projects], [[], []])
+    await w.service[answer](ADMIN, w.connectionId, (await card(w)).waiting.key)
+    if (answer === 'putBack') assert.deepEqual([(await w.connection()).status, await away(w, all)], ['active', []])
+    await w.sweeps(30, DAY)
+    assert.equal(w.deleted.accounts.length, answer === 'putBack' ? 0 : 4)
+  }
+})
+
+test('a roster that never comes whole says since when, until it does', async () => {
+  const w = await feedWorld()
+  await w.sync(rosterOf({}, { skipped: 1 }))
+  const since = new Date(w.at()).toISOString()
+  await w.sync(rosterOf({}, { skipped: 1 }), { after: DAY })
+  assert.equal((await card(w)).partialSince, since)
+  await w.sync(rosterOf())
+  assert.equal((await card(w)).partialSince, undefined)
+})
+
+test('put back from a class list that was emptied first: a teacher\'s only class is theirs again; with two, nobody guesses', async () => {
+  for (const two of [false, true]) {
+    const w = await feedWorld()
+    await emptiedBefore(w)
+    await w.stores.classes.updateMany({}, { $set: { studentIds: [] } })
+    const { orgId, connectionId, primaryTeacherId } = await bioOf(w)
+    if (two) await w.stores.classes.insertOne({ _id: 'second', connectionId, externalId: 'k-bio-4', name: 'Biology 2', orgId, primaryTeacherId, studentIds: [], coTeacherIds: [], projectId: null, archivedAt: new Date(w.at()) })
+    const { unplaced } = await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting.key)
+    assert.deepEqual([await away(w, all), unplaced.length], two ? [['u1', 'u2'], 2] : [[], 0])
+    assert.equal((await w.sync(rosterOf())).ok, !two, 'a class the roster does not list waits, put back')
+    assert.deepEqual(await away(w, all), [])
   }
 })

@@ -9,10 +9,10 @@
 // - Leavers (archived identities) lose access at once; after 30 days their roster-made account,
 //   slates and attempts are deleted. A teacher or admin is unlinked, never deleted (an account
 //   that existed before the roster linked it, or one the roster made, keeps the person's own work).
-// - Whatever a sync archived goes only once a later whole sync has said so too, and never while the last sync failed or a
-//   removal waits for a person (stop.mjs): until then it waits. An uploaded file may never be followed by another, so
-//   its admin sees what is deleted and when (deletesAt) and can keep it (keep). What a person took out by hand, and a
-//   disconnected roster, are not a sync's and follow their own 30 days.
+// - Whatever a feed's sync archived goes only once a later whole sync has said so too (one with no students in any class
+//   says nothing), and never while the last sync failed or a removal waits for a person (stop.mjs): until then it waits.
+//   What an uploaded file left out, and any row archived with no word of who said so (gone), goes only once a person has
+//   confirmed it, 30 days after that. What a person took out by hand, and a disconnected roster, follow their own 30 days.
 // - A disconnected district: every roster-made student loses access at once and is deleted 30 days
 //   later, with an audit entry and a deletion confirmation the district admin can download.
 import { DAY_MS, RETENTION_DAYS, dayMs } from './model.mjs'
@@ -39,18 +39,35 @@ export function classDeleteAfter(row, terms = [], retentionDays = RETENTION_DAYS
   return until + retentionDays * DAY_MS
 }
 
-/** Whether a sync's word that a row is gone may delete it now; since: when the sync first said so. */
-export function confirmedGone(row, connection, since) {
-  if (connection?.status === 'disconnected' || connection?.source === 'manual' || row.source === 'manual') return true
-  if (connection?.stopped || connection?.lastError || row.keep) return false
-  return connection?.source === 'csv' || Boolean(connection?.lastFullSyncAt && new Date(connection.lastFullSyncAt) > new Date(since))
+/** A district Clever or ClassLink sign-in ended with nothing kept of who ended it: maybe only a short list of districts. A person says whether it did leave. */
+export const unsaid = (connection) => connection?.status === 'disconnected' && ['clever', 'classlink'].includes(connection.source) && !connection.disconnectedBy
+
+/**
+ * The day a gone row's 30 days start, or null while nobody has said it may go. A feed's own sync says so (gone.by sync), a
+ * person who confirms does (gone.by person), and for an uploaded file only a person. A row archived with no such word waits.
+ * What a person took out by hand, and a disconnected roster, need none; a past-term class of a feed goes by its dates.
+ */
+export function goneSince(row, connection) {
+  if (unsaid(connection)) return null
+  if (connection?.status === 'disconnected' || connection?.source === 'manual' || row.source === 'manual') return row.archivedAt || row.deleteDueAt || null
+  if (row.gone?.by === 'person') return row.gone.at
+  if (connection?.source === 'csv') return null
+  return row.archivedAt ? row.gone?.at || null : row.deleteDueAt || null
 }
 
-/** When a person or class would be deleted, in ms, or null: 30 days after it was archived, or its dates first made a past-term class due. */
-export function deletesAt(row) {
-  const grace = (at) => new Date(at).valueOf() + RETENTION_DAYS * DAY_MS
-  if (row.archivedAt) return grace(row.archivedAt)
-  return row.readOnly && row.deleteDueAt ? grace(row.deleteDueAt) : null
+/** Whether a row that is gone may be deleted now, once its 30 days are over: never while the last sync failed or a removal waits, and what a sync said only once a later whole one said it too. */
+export function confirmedGone(row, connection) {
+  const since = goneSince(row, connection)
+  if (!since) return false
+  if (connection?.status === 'disconnected' || connection?.source === 'manual' || row.source === 'manual') return true
+  if (connection?.stopped || connection?.lastError) return false
+  return row.gone?.by === 'person' || Boolean(connection?.lastFullSyncAt && new Date(connection.lastFullSyncAt) > new Date(since))
+}
+
+/** When a person or class would be deleted, in ms, or null. */
+export function deletesAt(row, connection) {
+  const since = row.archivedAt || row.readOnly ? goneSince(row, connection) : null
+  return since ? new Date(since).valueOf() + RETENTION_DAYS * DAY_MS : null
 }
 
 /** Whether a past-term class's dates say it may go now. The sweep writes the day they first did (deleteDueAt), and takes it off when they no longer do. */
@@ -63,17 +80,17 @@ export const keepsDays = (connection) => (Number.isInteger(connection?.retention
 
 /**
  * What the daily sweep deletes now.
- *   identities   rosterIdentities rows ({ externalId, userId, archivedAt, createdByRoster, connectionId })
- *   classes      rosterClasses rows ({ externalId, projectId, readOnly, deleteDueAt, archivedAt, term })
+ *   identities   rosterIdentities rows ({ externalId, userId, archivedAt, gone: { at, by }, createdByRoster, connectionId })
+ *   classes      rosterClasses rows ({ externalId, projectId, readOnly, deleteDueAt, archivedAt, gone, term })
  *   connection   the rosterConnections row ({ _id, source, status, disconnectedAt, retentionDays, lastFullSyncAt, lastError, stopped })
  *   terms        the connection's terms (for "the following term")
  * → { deleteAccounts: [userId], unlink: [{ userId, externalId }], deleteIdentities: [externalId], deleteClasses: [projectId], waiting, finished: [connectionId] }
- * waiting: how many people and classes are past their day and wait for a sync to say it again (confirmedGone)
+ * waiting: how many people and classes are past their day and wait for a sync or a person to say so (confirmedGone)
  */
 export function sweepDue({ identities = [], classes = [], connection = null, terms = [], now = Date.now() }) {
   const days = keepsDays(connection)
   const graceOver = (at) => Boolean(at) && new Date(at).valueOf() + RETENTION_DAYS * DAY_MS <= now
-  const disconnectedOver = connection?.status === 'disconnected' && graceOver(connection.disconnectedAt)
+  const disconnectedOver = connection?.status === 'disconnected' && !unsaid(connection) && graceOver(connection.disconnectedAt)
   let waiting = 0
   const deleteAccounts = []
   const unlink = []
@@ -81,10 +98,12 @@ export function sweepDue({ identities = [], classes = [], connection = null, ter
   for (const row of identities) {
     if (row.tombstone && !disconnectedOver) continue
     if (!(disconnectedOver || graceOver(row.archivedAt))) continue
-    if (!confirmedGone(row, connection, row.archivedAt)) {
+    if (!disconnectedOver && !confirmedGone(row, connection)) {
       waiting += 1
       continue
     }
+    // a person's word starts the 30 days again
+    if (!disconnectedOver && deletesAt(row, connection) > now) continue
     if (row.userId) {
       // a roster-made student account goes; a teacher or admin keeps theirs (their own work is theirs), and so does
       // anyone listed as a student whose account is not a student's (service.mjs sweep reads the account)
@@ -97,10 +116,9 @@ export function sweepDue({ identities = [], classes = [], connection = null, ter
   const deleteClasses = []
   for (const row of classes) {
     if (!row.projectId) continue
-    const due = disconnectedOver ? now : deletesAt(row)
-    if (!due || due > now || !(disconnectedOver || row.archivedAt || pastDue(row, terms, days, now))) continue
-    if (disconnectedOver || confirmedGone(row, connection, row.archivedAt || row.deleteDueAt)) deleteClasses.push(row.projectId)
-    else waiting += 1
+    if (!disconnectedOver && !graceOver(row.archivedAt || (pastDue(row, terms, days, now) && row.deleteDueAt))) continue
+    if (!disconnectedOver && !confirmedGone(row, connection)) waiting += 1
+    else if (disconnectedOver || deletesAt(row, connection) <= now) deleteClasses.push(row.projectId)
   }
   return { deleteAccounts, unlink, deleteIdentities, deleteClasses, waiting, finished: disconnectedOver ? [connection._id] : [] }
 }

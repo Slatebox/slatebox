@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { REMOVE_STOPPED_QUESTION, deletingNote, missingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -516,7 +516,7 @@ function RosterNotice({ note, lines, more, mark, severity = 'info', children }) 
       {shown.length > 0 && <Box component="ul" sx={{ my: 1, pl: 2.5 }}>{shown.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</Box>}
       {all && more > 0 && <Typography variant="body2" sx={{ mb: 1 }}>{`And ${more} more.`}</Typography>}
       {note.after && <Typography variant="body2">{note.after}</Typography>}
-      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: children || lines.length > 5 ? 1 : 0 }}>
         {children}
         {lines.length > 5 && <Button size="small" color="inherit" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Show all'}</Button>}
       </Box>
@@ -532,14 +532,55 @@ function RosterStopped({ stopped, busy, onRemove }) {
     </RosterNotice>
   )
 }
-/** Whom an uploaded roster is about to delete, and the way to keep them. */
-function RosterDeleting({ deleting, busy, onKeep }) {
-  const note = deletingNote(deleting)
+/** Everything on a roster's card that waits for an answer, or says why nobody is removed. */
+function RosterAnswers({ row, busy, act }) {
+  const { waiting, deleting } = row
+  const [unplaced, setUnplaced] = useState([])
+  const send = (name, method, key) => act(name, async () => { setUnplaced((await Meteor.callAsync(method, row.connectionId, key))?.unplaced || []) })
+  const back = (key, variant) => <Button size="small" variant={variant} disabled={Boolean(busy)} onClick={() => send('back', 'rosters.putBack', key)}>{busy === 'back' ? 'Putting them back…' : 'Put them back'}</Button>
+  const gone = waiting && waitingNote(waiting, { disconnected: row.status === 'disconnected' })
+  const going = deleting && deletingNote(deleting)
   return (
-    <RosterNotice note={note} lines={note.lines} more={note.more} mark="deleting" severity="warning">
-      <Button size="small" variant="contained" disabled={busy} onClick={onKeep}>{busy ? 'Keeping…' : 'Keep them'}</Button>
-    </RosterNotice>
+    <>
+      {unplaced.length > 0 && <Alert severity="info" sx={{ mt: 1 }} data-roster-notice="unplaced">{unplacedNote(unplaced)}</Alert>}
+      {row.stopped && <RosterStopped stopped={row.stopped} busy={busy === 'remove'} onRemove={() => send('remove', 'rosters.confirmRemoval', row.stopped.key)} />}
+      {gone && (
+        <RosterNotice note={gone} lines={gone.lines} more={gone.more} mark="waiting" severity="warning">
+          <Button size="small" variant="contained" disabled={Boolean(busy)} onClick={() => { if (window.confirm(CONFIRM_GONE_QUESTION)) send('gone', 'rosters.confirmGone', waiting.key) }}>{busy === 'gone' ? 'Confirming…' : 'Confirm they left'}</Button>
+          {back(waiting.key, 'outlined')}
+        </RosterNotice>
+      )}
+      {going && <RosterNotice note={going} lines={going.lines} more={going.more} mark="deleting">{back(deleting.key, 'contained')}</RosterNotice>}
+      {row.partialSince && !row.stopped && <RosterNotice note={partialNote({ since: row.partialSince, file: row.source === 'csv' })} lines={[]} more={0} mark="partial" severity="warning" />}
+    </>
   )
+}
+/** For this server's administrator: rosters that nobody oversees, where something waits. */
+function UnattendedRosters() {
+  const [rows, setRows] = useState([])
+  const [busy, setBusy] = useState('')
+  const [problem, setProblem] = useState('')
+  const load = () => Meteor.callAsync('rosters.unattended').then(setRows, () => {})
+  useEffect(() => { load() }, [])
+  const act = async (name, fn) => {
+    setBusy(name)
+    setProblem('')
+    try {
+      await fn()
+    } catch (error) {
+      setProblem(reasonOf(error, 'That did not work.'))
+    }
+    await load()
+    setBusy('')
+  }
+  return rows.map((row) => (
+    <Box key={row.connectionId} sx={{ ...card, mb: 2 }} data-unattended={row.connectionId}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{row.name}</Typography>
+      <Typography variant="body2" color="text.secondary">Nobody from this school has signed in to Slatebox, so its answers are yours.</Typography>
+      <RosterAnswers row={row} busy={busy} act={act} />
+      {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+    </Box>
+  ))
 }
 /** For this server's administrator: the districts a school sign-in vendor stopped listing, many at once. */
 function MissingDistricts() {
@@ -612,8 +653,7 @@ function RosterCard({ row, onChanged }) {
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
       {row.status !== 'disconnected' && row.teachersFull?.length > 0 && <Alert severity="warning" sx={{ mt: 1 }} data-teachers-full="">{teachersFullNote(row.teachersFull)}</Alert>}
-      {row.stopped && <RosterStopped stopped={row.stopped} busy={busy === 'remove'} onRemove={() => act('remove', () => Meteor.callAsync('rosters.confirmRemoval', row.connectionId, row.stopped.key))} />}
-      {row.deleting && <RosterDeleting deleting={row.deleting} busy={busy === 'keep'} onKeep={() => act('keep', () => Meteor.callAsync('rosters.keepLeaving', row.connectionId))} />}
+      <RosterAnswers row={row} busy={busy} act={act} />
       {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
         <Box sx={{ display: 'flex', columnGap: 2, rowGap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
           {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}
@@ -734,6 +774,7 @@ export default function Classes() {
       {learning.map((cls) => <ClassCard key={cls.classId} cls={cls} onChanged={load} />)}
       {data && student && learning.length === 0 && <Typography color="text.secondary">You are not in a class yet. Ask your teacher.</Typography>}
       <MissingDistricts />
+      <UnattendedRosters />
       {rosters.filter((r) => r.source !== 'manual').length > 0 && (
         <Box sx={{ mt: 4 }}>
           <Typography variant="h6" sx={{ mb: 1 }}>School rosters</Typography>

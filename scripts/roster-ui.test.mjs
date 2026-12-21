@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { deletingNote, missingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { deletingNote, missingNote, partialNote, unplacedNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
 
@@ -196,7 +196,7 @@ test('a stopped sync: the card says how many people and which classes, that it i
   assert.deepEqual([removeStoppedLabel(1), removeStoppedLabel(4)], ['Confirm for 1 person', 'Confirm for 4 people'])
   const page = read('web/app/imports/ui/pages/Classes.jsx')
   assert.match(page, /window\.confirm\(REMOVE_STOPPED_QUESTION\)\) onRemove\(\)/)
-  assert.match(page, /'rosters\.confirmRemoval', row\.connectionId, row\.stopped\.key/)
+  assert.match(page, /'rosters\.confirmRemoval', row\.stopped\.key/)
 })
 
 test('districts a vendor stopped listing: the server\'s administrator reads which, and what confirming does', () => {
@@ -206,8 +206,29 @@ test('districts a vendor stopped listing: the server\'s administrator reads whic
   assert.match(read('web/app/imports/ui/pages/Classes.jsx'), /'rosters\.confirmDistricts', one\.source, one\.key/)
 })
 
-test('an uploaded roster says whom it is about to delete and when, with a way to keep them', () => {
-  const note = deletingNote({ from: '2027-01-03T00:00:00Z', studentCount: 2, students: [{ name: 'Maya R', on: '2027-01-04T00:00:00Z' }], classCount: 1, classes: [{ name: 'Biology', on: '2027-01-03T00:00:00Z' }] }, (on) => on.slice(0, 10))
-  assert.deepEqual([note.title, note.lines, note.more], ['To be deleted from 2027-01-03: 2 students and 1 class', ['Biology: 2027-01-03', 'Maya R: 2027-01-04'], 1])
-  assert.match(read('web/app/imports/ui/pages/Classes.jsx'), /'rosters\.keepLeaving', row\.connectionId/)
+test('people who are out: the card says they are kept until someone confirms, what confirming does, and offers to put them back', () => {
+  const day = (on) => on.slice(0, 10)
+  const waiting = { on: '2026-12-04T10:00:00Z', peopleCount: 3, people: ['Maya R', 'Leo S'], classCount: 1, classes: ['Biology'] }
+  const note = waitingNote(waiting, {}, day)
+  assert.deepEqual([note.title, note.lines, note.more], ['No longer in your roster: 3 people and 1 class', ['Biology', 'Maya R', 'Leo S'], 1])
+  assert.match(note.text, /since 2026-12-04\..*nothing is deleted until you confirm/)
+  assert.match(note.after, /30 days later.*put them back/)
+  assert.match(waitingNote(waiting, { disconnected: true }, day).title, /^This roster is disconnected/)
+  assert.equal(deletingNote({ ...waiting, classCount: 0, classes: [] }, day).title, 'To be deleted from 2026-12-04: 3 people')
+  const page = read('web/app/imports/ui/pages/Classes.jsx')
+  assert.match(page, /window\.confirm\(CONFIRM_GONE_QUESTION\)\) send\('gone', 'rosters\.confirmGone', waiting\.key\)/)
+  assert.match(page, /'rosters\.putBack', key/)
+})
+
+test('students put back whose class is not known are named, with what gives them their places', () => {
+  assert.equal(unplacedNote([]), '')
+  assert.match(unplacedNote(['Maya R']), /^1 student can sign in again, .*: Maya R\. They have their places again as soon as your roster lists them/)
+  assert.match(unplacedNote(Array.from({ length: 23 }, (_, i) => `Kid ${i}`)), / and 3 more\./)
+})
+
+test('a roster that never comes whole: the card says since when, and what the school can do', () => {
+  const note = partialNote({ since: '2026-12-01T10:00:00Z' }, (on) => on.slice(0, 10))
+  assert.match(note.text, /^Since 2026-12-01, .*nobody who left is removed/)
+  assert.match(note.after, /support.*every list/)
+  assert.match(partialNote({ since: '2026-12-01T10:00:00Z', file: true }).after, /^Export/)
 })

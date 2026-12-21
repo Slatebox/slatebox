@@ -53,7 +53,13 @@ A full sync when a roster connects, then daily, plus Sync now. The same roster t
 
 **When many people would leave at once:** a sync removes nobody by itself when more than 3 people, and more than a quarter, of a teacher's classes, a school or the whole roster would be out of every class there, when a school that had people would have none, or when the roster's last school admin would go. This is normal at the end of a term. New people and classes still come in. The roster card on the Classes page says how many people and which classes, and whoever oversees the roster confirms: exactly that change is made. Left alone, nothing is removed, and it clears when the roster lists the people again. The sync answers `ok: false` with `roster_stopped`, and only a person can confirm, in the app.
 
-**Before anything is deleted:** what a sync removed is deleted 30 days later, once a later complete sync has said the same. While the last sync failed, or a change waits for its confirmation, nothing is deleted. For an uploaded file, the roster card says who and which classes are deleted and when, and whoever oversees it can keep them. A past-term class is deleted no sooner than 30 days after its dates first made it due. A class whose term is current again opens again.
+A class that had students and would have none waits too, whatever the numbers, unless its term is over. A confirmation makes exactly the change that was shown: when the roster has changed since, the card shows the new numbers and asks again. One that is cut off is finished by the next try, sync or daily check.
+
+**Before anything is deleted:** what a sync of a connected system removed is deleted 30 days later, once a later complete sync has said the same. A sync that lists no student in any class says nothing about who left. While the last sync failed, or a change waits for its confirmation, nothing is deleted. For an uploaded file, and for anyone taken out with no record of who said so, nothing is deleted until someone confirms on the roster card; the 30 days start then. The card also puts them back: their sign-in, places, roles and work, at once. When nothing says which class a student was in, the card names them, and they have their place again when the roster lists them. A past-term class is deleted no sooner than 30 days after its dates first made it due. A class whose term is current again opens again.
+
+**Who answers:** whoever oversees the roster. When nobody with an account does, this server's administrator sees the same card on their Classes page.
+
+**A roster that never comes whole:** when a list ends early or is missing at every sync, nobody is removed, and the roster card says so and since when.
 
 **Coming back:** someone the roster lists again has their place, their role and their work in the class as before.
 

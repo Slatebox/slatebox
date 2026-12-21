@@ -315,10 +315,19 @@ Meteor.methods({
     if (typeof source !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name the list.')
     return rosters.confirmDistricts(await signedIn(this.userId), source, key).catch(notDone)
   },
-  /** Whoever oversees an uploaded roster keeps the people and classes its next days would delete. */
-  async 'rosters.keepLeaving'(connectionId) {
-    if (typeof connectionId !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
-    return rosters.keepLeaving(await signedIn(this.userId), connectionId).catch(notDone)
+  /** Whoever may answer for a roster says the people and classes shown may be deleted, 30 days from now. */
+  async 'rosters.confirmGone'(connectionId, key) {
+    if (typeof connectionId !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
+    return rosters.confirmGone(await signedIn(this.userId), connectionId, key).catch(notDone)
+  },
+  /** ... or that they went by mistake: they have their places, work and roles again. */
+  async 'rosters.putBack'(connectionId, key) {
+    if (typeof connectionId !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
+    return rosters.putBack(await signedIn(this.userId), connectionId, key).catch(notDone)
+  },
+  /** For this server's administrator: rosters nobody oversees, where something waits for an answer. */
+  async 'rosters.unattended'() {
+    return rosters.unattendedRosters(await signedIn(this.userId)).catch(notDone)
   },
   /** The person closes the line on the Classes page about a class that went to another teacher. */
   async 'classes.closeMoved'(classId) {
