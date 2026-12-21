@@ -361,5 +361,7 @@ test('a strict content security policy: the page\'s own parts run, with nothing 
   await page.locator(`${SHELL} [name=email]`).press('Enter')
   await expect(page.locator(`${SHELL} [data-auth=submit]`)).toHaveAttribute('aria-busy', 'true')
   refused.push(...await page.evaluate(() => window.__refused))
-  expect(refused.filter((line) => !/chatwoot|posthog|googletagmanager/i.test(line))).toEqual([])
+  // (on TEST, Cloudflare's edge adds its beacon to the page it passes on: no part of ours, so the refusal of that one host is not the page's)
+  const edge = /^\S+ https:\/\/static\.cloudflareinsights\.com(?:\/|$)/
+  expect(refused.filter((line) => !edge.test(line) && !/chatwoot|posthog|googletagmanager/i.test(line))).toEqual([])
 })
