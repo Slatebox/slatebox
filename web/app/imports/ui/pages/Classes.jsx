@@ -438,6 +438,10 @@ function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
   )
 }
 
+// A small switch and a small text button draw inside their own padding (4 and 5 px): moved left by it, they line up with the
+// card's text and outlined buttons, with the row's gap alone between them.
+const rosterSwitch = { ml: '-4px', mr: 0 }
+
 function RosterCard({ row, onChanged }) {
   const [listing, setListing] = useState(false)
   const [problem, setProblem] = useState('')
@@ -477,14 +481,14 @@ function RosterCard({ row, onChanged }) {
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
       {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
+        <Box sx={{ display: 'flex', columnGap: 2, rowGap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
           {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}
           {studentsButton}
           <Button size="small" variant="outlined" onClick={exportAll}>Export everything</Button>
-          <FormControlLabel control={<Switch size="small" checked={row.policy.groupWork} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, groupWork: e.target.checked }))} />} label="Allow group work" />
-          <FormControlLabel control={<Switch size="small" checked={row.policy.locked} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, locked: e.target.checked }))} />} label="Teachers cannot loosen this" />
-          {row.scope === 'district' && <FormControlLabel control={<Switch size="small" checked={row.policy.studentSignIn === true} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, studentSignIn: e.target.checked }))} />} label="Students 13 and over may link Google or Microsoft sign-in" />}
-          <Button size="small" color="error" onClick={() => { if (window.confirm('Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days. Teacher accounts stay.')) act('disconnect', () => Meteor.callAsync('rosters.disconnect', { connectionId: row.connectionId })) }}>Disconnect</Button>
+          <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.groupWork} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, groupWork: e.target.checked }))} />} label="Allow group work" />
+          <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.locked} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, locked: e.target.checked }))} />} label="Teachers cannot loosen this" />
+          {row.scope === 'district' && <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.studentSignIn === true} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, studentSignIn: e.target.checked }))} />} label="Students 13 and over may link Google or Microsoft sign-in" />}
+          <Button size="small" color="error" sx={{ ml: '-5px' }} onClick={() => { if (window.confirm('Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days. Teacher accounts stay.')) act('disconnect', () => Meteor.callAsync('rosters.disconnect', { connectionId: row.connectionId })) }}>Disconnect</Button>
         </Box>
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}

@@ -164,7 +164,7 @@ test('a connecting agent is offered reading, editing and inviting, each a box th
   const share = tokenPermissions.find((p) => p.scope === 'slates:share')
   assert.equal(share.label, 'Invite people to slates I own, and send my work to the library')
   assert.match(share.explain, /invite links/)
-  assert.match(share.explain, /Slatebox holds each new link for you to agree to first\./)
+  assert.match(share.explain, /Opening something to more people is held until it is confirmed\.$/)
   assert.doesNotMatch(`${share.label} ${share.explain}`, /\bAI\b|invitation links, which/)
   // true: issueInvite needs slates:share and is held for the person's yes (the gate's widens_access rule)
   assert.match(read('web/app/server/actions/slate-invite-issue.mjs'), /scope: 'slates:share',/)

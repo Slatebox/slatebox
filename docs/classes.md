@@ -52,7 +52,7 @@ Disconnecting a roster ends its students' access at once. 30 days later the swee
 
 ## Actions (UI, API, CLI and MCP)
 
-`classes.list`, `classes.get`, `classes.create`, `classes.readPhoto`, `classes.addStudents`, `classes.removeStudent`, `classes.rotateCode`, `classes.cards`, `classes.setGroupWork`, `classes.copyForward`, `rosters.status`, `rosters.sync`, `rosters.disconnect`, `rosters.importCsv`, `rosters.setPolicy`, `rosters.setSchoolBand`, `rosters.deleteStudent`, `rosters.export`. Token scopes: `classes:read`, `classes:write`.
+`classes.list`, `classes.get`, `classes.create`, `classes.readPhoto`, `classes.addStudents`, `classes.removeStudent`, `classes.rotateCode`, `classes.cards`, `classes.setGroupWork`, `classes.copyForward`, `rosters.status`, `rosters.sync`, `rosters.disconnect`, `rosters.importCsv`, `rosters.setPolicy`, `rosters.setSchoolBand`, `rosters.deleteStudent`, `rosters.export`. Token scopes: `classes:read`, `classes:write`. No token or connected app has either unless it is asked for: a person ticks it when they make the token, or the app asks for it and the person allows it.
 
 A person does these, on the Classes page: sign-in cards (`classes.cards`), a class code (`classes.rotateCode`) and deleting a student for good (`rosters.deleteStudent`). They are listed for agents, and every token gets 403 `person_required`. An agent may add a class (`classes.create`); its answer has no class code, and the teacher makes one on the page. `rosters.connectOneRoster` (a person pastes the feed's secret) and `rosters.students` (the page's list) are in the app only.
 

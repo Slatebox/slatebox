@@ -4,6 +4,7 @@
 // make them, and a class an agent adds waits for its teacher to make its code.
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import express from 'express'
 import test from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -20,6 +21,11 @@ import { principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
 import { DIRECTORY_TOOLS } from '../web/app/server/mcp/directory.mjs'
 import { mountMcp } from '../web/app/server/mcp/endpoint.mjs'
+import { DEFAULT_SCOPES, DIRECTORY_SCOPES, UPDATE_SCOPES } from '../web/app/server/oauth/core.mjs'
+import { AUTOMATION_SCOPES } from '../web/app/server/oauth/integrations.mjs'
+import { VIEWER_SCOPES } from '../web/app/server/oauth/viewer.mjs'
+import { RECIPE_SCOPES } from '../enterprise/server/recipes/principal.mjs'
+import { tokenPermissions } from '../web/app/imports/api/common/token-permissions.mjs'
 import { createRosterService } from '../web/app/server/roster/service.mjs'
 import { readClassLink, rosterStudentLine } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
@@ -204,4 +210,24 @@ test('what is served stays the same: the three are in the client and the tools w
     assert.equal(world.exec.manifest.methods.find((method) => method.id === action).tool.name, tool)
   }
   assert.doesNotMatch(JSON.stringify(world.exec.manifest), /rosters\.students|personOnly/)
+})
+
+test('the class permission says what a token can do and what the person does, and is given only when it is asked for', async () => {
+  const { explain } = tokenPermissions.find(({ scope }) => scope === 'classes:write')
+  const [can, person, ...rest] = explain.split(/(?<=\.) /)
+  assert.deepEqual(rest, [])
+  assert.doesNotMatch(can, /card|code|delete/i)
+  assert.match(person, /^Only you make sign-in cards or class codes, or delete a student for good\.$/)
+  // the other explanations: a call is held until it is confirmed, a deleted slate goes to the trash
+  const says = Object.fromEntries(tokenPermissions.map((p) => [p.scope, p.explain]))
+  for (const scope of ['slates:share', 'projects:share']) assert.match(says[scope], /held until it is confirmed\.$/, scope)
+  assert.match(says['slates:delete'], /^Move slates you own to the trash or restore them/)
+  for (const [scope, words] of Object.entries(says)) assert.doesNotMatch(words, /for you to agree|asks you first|nothing else can delete/i, scope)
+  // what a new connection, the app directories, an access update, an integration, the phone viewer and a recipe hold
+  for (const [name, scopes] of Object.entries({ DEFAULT_SCOPES, DIRECTORY_SCOPES, UPDATE_SCOPES, AUTOMATION_SCOPES, VIEWER_SCOPES, RECIPE_SCOPES })) {
+    assert.ok(scopes.length, name)
+    assert.deepEqual(scopes.filter((scope) => scope.startsWith('classes:')), [], name)
+  }
+  const form = readFileSync(new URL('../web/app/imports/ui/components/profile/DeveloperAccess.jsx', import.meta.url), 'utf8')
+  assert.match(form, /const \[scopes, setScopes\] = React\.useState\(\['slates:read', 'slates:write'\]\)/)
 })
