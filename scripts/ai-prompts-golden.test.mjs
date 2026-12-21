@@ -218,6 +218,9 @@
 // is a new site, learn.public:polish (learn.public.revise.system with the new learn.public.polish.user), born in the
 // registry and recorded new. learn.public:draft and :improve were recorded again; every other site kept its bytes.
 import test from 'node:test'
+// Figures nobody gave (TEST walk 2026-12-21): the canvas conversation, the lane chat and the lane and component drafts say
+// never to make up a figure, and the start talk's two plan tools say to promise only what a board holds. The sites that send
+// them were captured again with `node scripts/ai-request-golden.mjs --prompts`; every other site kept its bytes.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
