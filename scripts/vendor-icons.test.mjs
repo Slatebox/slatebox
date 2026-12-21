@@ -243,9 +243,9 @@ test("services: the ones people name most are known, one row each, and an everyd
     ["Azure Key Vault", "azure-icons/key-vaults"], ["Logic Apps", "azure-icons/logic-apps"], ["Azure OpenAI", "azure-icons/azure-openai"], ["Azure Container Registry", "azure-icons/container-registries"],
     ["Azure Functions", "azure-icons/function-apps"], ["Azure Load Balancer", "azure-icons/load-balancers"], ["Amazon API Gateway", "aws-icons/api-gateway"],
   ]) assert.equal(icon(said), wanted, said);
-  for (const said of ["Glue the parts", "Athena", "Neptune", "Amplify the message", "Bedrock of the plan", "Il range ses notes", "Dataflow", "Container registry", "Workflows", "WAF", "Looker"]) assert.equal(icon(said), null, said);
+  for (const said of ["Glue the parts", "Athena", "Neptune", "Amplify the message", "Bedrock of the plan", "Il range ses notes", "Dataflow", "Container registry", "Workflows", "WAF", "Looker", "Databricks"]) assert.equal(icon(said), null, said);
   // in a drawing of its own vendor the short name is enough
-  for (const [said, provider, wanted] of [["Glue", "aws", "aws-icons/glue"], ["Athena", "aws", "aws-icons/athena"], ["WAF", "aws", "aws-icons/waf"], ["SES", "aws", "aws-icons/simple-email-service"], ["Dataflow", "gcp", "gcp-icons/dataflow"], ["Container registry", "azure", "azure-icons/container-registries"], ["Container registry", "gcp", "gcp-icons/artifact-registry"], ["Glue", "gcp", null]]) {
+  for (const [said, provider, wanted] of [["Glue", "aws", "aws-icons/glue"], ["Athena", "aws", "aws-icons/athena"], ["WAF", "aws", "aws-icons/waf"], ["SES", "aws", "aws-icons/simple-email-service"], ["Dataflow", "gcp", "gcp-icons/dataflow"], ["Container registry", "azure", "azure-icons/container-registries"], ["Container registry", "gcp", "gcp-icons/artifact-registry"], ["Glue", "gcp", null], ["Databricks", "azure", "azure-icons/azure-databricks"], ["Databricks", "aws", null], ["Azure Databricks", null, "azure-icons/azure-databricks"]]) {
     assert.equal(cloudServiceOf(said, provider)?.service.icon ?? null, wanted, `${said} on ${provider}`);
   }
   assert.equal(new Set(VENDOR_SERVICES.map((s) => s.name)).size, VENDOR_SERVICES.length, "a service has one row");
