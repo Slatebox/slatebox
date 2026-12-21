@@ -840,3 +840,15 @@ test('the roster shows each school\'s ages as they are set, for whoever oversees
   assert.match(page, /row\.scope === 'district' && row\.schools\.length > 0 && <Button/)
   assert.match(page, /callAsync\('rosters\.setSchoolBand'/)
 })
+
+test('each sync marks everyone its file names as seen, and nobody else', async () => {
+  const w = await district()
+  const seen = async (id) => (await w.row(id)).lastSeenSyncAt
+  const old = new Date(0)
+  await w.stores.identities.updateMany({}, { $set: { lastSeenSyncAt: old } })
+  await w.stores.identities.insertOne({ _id: 'elsewhere', connectionId: 'another', externalId: 't1', lastSeenSyncAt: old })
+  await w.import()
+  assert.ok(new Date(await seen('t1')) > old)
+  assert.ok(new Date(await seen('u1')) > old)
+  assert.deepEqual((await w.stores.identities.findOne({ _id: 'elsewhere' })).lastSeenSyncAt, old)
+})
