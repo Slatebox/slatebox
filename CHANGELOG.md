@@ -41,8 +41,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Fast typing in the Integrations search keeps every letter.** Quick typing could drop letters, and a space at the end of a word.
 - **More cloud services get their own icons.** Diagrams now know BigQuery, Step Functions, EventBridge, Redshift, Route 53,
-  Key Vault, Firestore, Vertex AI and 38 more by name.
-- **Slatebox Pro works from the moment you pay, and says so.** Credits no longer tells someone with a paid plan that nothing is
+  Key Vault, Firestore and 39 more by name.
+- **Slatebox Pro works from the moment you pay, and says so.** Credits no longer tells someone who has paid that nothing is
   available until they confirm their email address. Slatebox Live does need a confirmed address, so the welcome and Listen to a
   call say that plainly and can send the email again. In the month you join, Credits says that its amounts are for the days left in it.
 - **A shared Slatebox Business link shows the price.** Someone not signed in used to land on the start page without a word.

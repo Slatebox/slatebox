@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { curatedUnreleased } from './release.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const changelog = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
@@ -92,6 +93,13 @@ test('Highlights from 2.5.0 on keep the site copy rules, "agent" not "AI", and U
     .filter(({ version, highlights }) => highlights && atLeast(version, '2.5.0'))
     .flatMap(({ version, highlights }) => copyProblems(highlights).map(p => `${version}: ${p}`))
   assert.deepEqual(problems, [])
+})
+
+test('what waits under Unreleased keeps the same rules, so a release never finds out afterwards', () => {
+  assert.deepEqual(copyProblems(curatedUnreleased(changelog) || ''), [])
+  // the release that found out afterwards: 2.70.0 said "Vertex AI" and "a paid plan", which only CI on main read
+  const waiting = '# Changelog\n\n## [Unreleased]\n\n- Diagrams know Vertex AI.\n- Credits no longer tells someone with a paid plan to wait.\n\n## [9.0.0] - 2026-12-18\n\n- x\n'
+  assert.equal(copyProblems(curatedUnreleased(waiting)).length, 2)
 })
 
 test('the checks catch what they are for', () => {
