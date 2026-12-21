@@ -453,10 +453,6 @@ Meteor.startup(async () => {
   try {
     await stores.identities.createIndex({ connectionId: 1, externalId: 1 }, { unique: true })
     await stores.identities.createIndex({ userId: 1 })
-    // what a roster ended and may give back (projects/left-shares.mjs, sharing/named-access.mjs)
-    await stores.projects.createIndex({ 'leftShares.userId': 1 }, { sparse: true })
-    await stores.projects.createIndex({ 'leftShares.until': 1 }, { sparse: true })
-    await SlateAccess.rawCollection().createIndex({ endedUntil: 1 }, { sparse: true })
     await stores.classes.createIndex({ connectionId: 1, externalId: 1 }, { unique: true })
     await stores.classes.createIndex({ codeHash: 1 }, { sparse: true })
     await stores.classes.createIndex({ teacherUserId: 1 })

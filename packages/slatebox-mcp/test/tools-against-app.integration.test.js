@@ -304,6 +304,7 @@ async function instance(t) {
   await rosterStore.users.insertOne({ _id: "owner", profile: { firstName: "Olive", lastName: "Owner" }, emails: [{ address: "owner@example.test", verified: true }] });
   const rosters = createRosterService({ stores: rosterStore, io: {
     newId: () => `r${(rosterIds += 1)}`, now: () => Date.parse("2026-12-03T12:00:00Z"), adminClaim: "admin", codeKey: "test-key", origin: () => "http://127.0.0.1",
+    membershipStarting: async () => {}, endNamedAccess: async () => {},
     async createAccount({ first, last, classroom }) { const _id = `acct${(rosterIds += 1)}`; await rosterStore.users.insertOne({ _id, profile: { firstName: first, lastName: last }, ...(classroom && { classroom }) }); return _id; },
     readers: { csv: (bytes) => readOneRosterZip(bytes) },
     readPhoto: async () => ({ className: "Room 4", period: "", people: [{ first: "Maya", last: "R" }] }),
