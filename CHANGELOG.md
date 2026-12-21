@@ -25,7 +25,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Maps of public GitHub repositories show the parts their maintainers would name.** Folders the repository's own guide
   describes come first; benchmarks, release scripts and test suites no longer take their place. An agent's `tools` and a
   bundler's `src/build` are read as code, Django's SQLite and Meteor's MongoDB are found, and a service that one file of
-  a large repository calls is no longer drawn as if the whole used it. The share picture has shorter, darker lines and
+  a large repository calls is no longer drawn as if the whole used it. A small library's map shows
+  the packages it is built on, and a workspace that is itself the program is opened instead of drawn as one box. The share picture has shorter, darker lines and
   the whole name, and each map has a Copy link button. (Maps stay off until you turn them on.)
 
 ### Fixed

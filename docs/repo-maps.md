@@ -39,6 +39,10 @@ Rules read the source. No model is called, so a map costs no agent use and the s
 - **The main path**, numbered and in amber, is shown only where the source proves all of it: a program's own first line (or a web framework's controllers), steps that are among the strongest uses of the part before them, and one database the last part has a client for. Anything short of that, or two answers that fit about as well, and there is no path. Most repositories (libraries, frameworks, editors, tools) have none. The limits are `STRONG` in `imports/api/common/repo-map/story.mjs`, the same for every repository.
 - **Nothing that looks like a key, a password or a connection string** is said, whichever file it is in (`secrets.mjs`): words that hold one are left out whole.
 - **The evidence** of a part is what starts it and the file the rest of the repository uses most, each with its reason.
+- **A small library's foundations** (up to three outside packages) are drawn when enough of its files import them, with
+  the import as evidence. A larger repository shows only databases and services.
+- **A workspace that is the program**, with most of the files in its packages, is opened; a folder of a thousand add-ons
+  stays one box.
 - **Lines** follow imports (and, in languages where a package needs no import, the types used), addresses in compose and Kubernetes files, and database or service clients. Only the strongest are drawn.
 - **Databases and services** come from what the code imports and what compose and Kubernetes files run. In a repository of more than 200 code files, a service that only one file calls is not drawn.
 - Each box and line keeps the file and line that show it, and links there on GitHub at the mapped commit.
