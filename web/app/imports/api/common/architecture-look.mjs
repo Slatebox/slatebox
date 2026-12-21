@@ -22,9 +22,10 @@ import { creditLegend, creditOperations } from './vendor-icons/legend.mjs'
 const DEFAULT_FONT = 20
 const fold = (text) => `${text ?? ''}`.toLowerCase().replace(/[^a-z0-9/]+/g, ' ').trim()
 
-// Names that say a kind of thing more than one vendor's product: they pick a vendor icon only in a
+// Names that say a kind of thing more than one vendor's product, or an everyday word (glue): they pick a vendor icon only in a
 // drawing already known to be that vendor's, and never make a drawing an architecture on their own.
-const GENERIC = new Set(['vm', 'virtual machine', 'web app', 'load balancer', 'postgresql', 'sql database', 'sql server', 'storage account', 'kubernetes service', 'container instances', 'function app', 'container apps'])
+const GENERIC = new Set(['vm', 'virtual machine', 'web app', 'load balancer', 'postgresql', 'sql database', 'sql server', 'storage account', 'kubernetes service', 'container instances', 'function app', 'container apps',
+  'glue', 'athena', 'neptune', 'amplify', 'waf', 'kms', 'ses', 'bedrock', 'dataflow', 'container registry', 'secret manager'])
 
 // A provider a request names: "an AWS architecture", "on Azure", "in Google Cloud".
 const PROVIDER_WORDS = [

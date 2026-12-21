@@ -12,7 +12,8 @@ const k8s = (key) => `kubernetes-icons/${key}`
 
 /**
  * provider: aws | azure | gcp | kubernetes. tf: the Terraform resource types (one pattern). words:
- * names people use for it. role: a roles.mjs role. icon: "<pack>/<key>" or null.
+ * names people use for it, found anywhere in a note's words: one that is also an everyday word
+ * (glue, amplify, SES in French) is in architecture-look.mjs GENERIC. role: a roles.mjs role. icon: "<pack>/<key>" or null.
  */
 export const VENDOR_SERVICES = Object.freeze([
   // AWS (AWS Icons for PlantUML, CC BY-ND 2.0)
@@ -33,6 +34,27 @@ export const VENDOR_SERVICES = Object.freeze([
   { provider: 'aws', name: 'Amazon Cognito', words: ['cognito'], tf: /^aws_cognito_\w+$/, role: 'auth', icon: aws('cognito') },
   { provider: 'aws', name: 'Amazon CloudWatch', words: ['cloudwatch'], tf: /^aws_cloudwatch_(log_group|metric_alarm|dashboard)$/, role: 'observability', icon: aws('cloud-watch') },
   { provider: 'aws', name: 'Amazon OpenSearch Service', words: ['opensearch'], tf: /^aws_(opensearch|elasticsearch)_domain$/, role: 'search', icon: aws('open-search-service') },
+  { provider: 'aws', name: 'AWS Step Functions', words: ['step functions'], tf: /^aws_sfn_state_machine$/, role: 'worker', icon: aws('step-functions') },
+  { provider: 'aws', name: 'Amazon EventBridge', words: ['eventbridge'], tf: /^aws_cloudwatch_event_(bus|rule)$/, role: 'stream', icon: aws('event-bridge') },
+  { provider: 'aws', name: 'Amazon Route 53', words: ['route 53', 'route53'], tf: /^aws_route53_(zone|record)$/, role: 'gateway', icon: aws('route53') },
+  { provider: 'aws', name: 'Amazon MSK', words: ['msk', 'managed streaming for apache kafka'], tf: /^aws_msk_cluster$/, role: 'stream', icon: aws('managed-streamingfor-apache-kafka') },
+  { provider: 'aws', name: 'Amazon Data Firehose', words: ['data firehose'], tf: /^aws_kinesis_firehose_delivery_stream$/, role: 'stream', icon: aws('data-firehose') },
+  { provider: 'aws', name: 'Amazon Redshift', words: ['redshift'], tf: /^aws_redshift(serverless)?_(cluster|workgroup)$/, role: 'database', icon: aws('redshift') },
+  { provider: 'aws', name: 'Amazon DocumentDB', words: ['amazon documentdb'], tf: /^aws_docdb_cluster$/, role: 'database', icon: aws('document-db') },
+  { provider: 'aws', name: 'Amazon Neptune', words: ['aws neptune', 'neptune'], tf: /^aws_neptune_cluster$/, role: 'database', icon: aws('neptune') },
+  { provider: 'aws', name: 'Amazon Athena', words: ['aws athena', 'athena'], tf: /^aws_athena_workgroup$/, role: 'search', icon: aws('athena') },
+  { provider: 'aws', name: 'AWS Glue', words: ['amazon glue', 'glue'], tf: /^aws_glue_job$/, role: 'job', icon: aws('glue') },
+  { provider: 'aws', name: 'Amazon EFS', words: ['efs', 'elastic file system'], tf: /^aws_efs_file_system$/, role: 'objectstore', icon: aws('efs') },
+  { provider: 'aws', name: 'Amazon ECR', words: ['ecr', 'elastic container registry'], tf: /^aws_ecr_repository$/, role: 'objectstore', icon: aws('elastic-container-registry') },
+  { provider: 'aws', name: 'AWS App Runner', words: ['app runner'], tf: /^aws_apprunner_service$/, role: 'service', icon: aws('app-runner') },
+  { provider: 'aws', name: 'AWS Elastic Beanstalk', words: ['elastic beanstalk'], tf: /^aws_elastic_beanstalk_environment$/, role: 'service', icon: aws('elastic-beanstalk') },
+  { provider: 'aws', name: 'AWS Amplify', words: ['amazon amplify', 'amplify'], tf: /^aws_amplify_app$/, role: 'frontend', icon: aws('amplify') },
+  { provider: 'aws', name: 'AWS AppSync', words: ['appsync'], tf: /^aws_appsync_graphql_api$/, role: 'gateway', icon: aws('app-sync') },
+  { provider: 'aws', name: 'AWS WAF', words: ['amazon waf', 'waf'], tf: /^aws_wafv2_web_acl$/, role: 'gateway', icon: aws('waf') },
+  { provider: 'aws', name: 'AWS Secrets Manager', words: ['secrets manager'], tf: /^aws_secretsmanager_secret$/, role: 'auth', icon: aws('secrets-manager') },
+  { provider: 'aws', name: 'AWS KMS', words: ['aws key management service', 'kms'], tf: /^aws_kms_key$/, role: 'auth', icon: aws('key-management-service') },
+  { provider: 'aws', name: 'Amazon SES', words: ['aws ses', 'simple email service', 'ses'], tf: /^aws_ses(v2)?_(domain|email)_identity$/, role: 'external', icon: aws('simple-email-service') },
+  { provider: 'aws', name: 'Amazon Bedrock', words: ['aws bedrock', 'bedrock'], tf: /^aws_bedrock(agent)?_[a-z_]+$/, role: 'external', icon: aws('bedrock') },
   // Azure
   { provider: 'azure', name: 'Storage accounts', words: ['blob storage', 'storage account'], tf: /^azurerm_storage_account$/, role: 'objectstore', icon: az('storage-accounts') },
   { provider: 'azure', name: 'Function Apps', words: ['azure functions', 'function app'], tf: /^azurerm_(linux_|windows_)?function_app$/, role: 'function', icon: az('function-apps') },
@@ -58,6 +80,15 @@ export const VENDOR_SERVICES = Object.freeze([
   { provider: 'azure', name: 'Azure AI Search', words: ['azure ai search', 'cognitive search'], tf: /^azurerm_search_service$/, role: 'search', icon: az('cognitive-search') },
   { provider: 'azure', name: 'Azure Monitor', words: ['azure monitor', 'log analytics', 'application insights'], tf: /^azurerm_(log_analytics_workspace|application_insights|monitor_\w+)$/, role: 'observability', icon: az('monitor') },
   { provider: 'azure', name: 'Microsoft Entra ID', words: ['entra id', 'azure ad', 'managed identity'], tf: /^azurerm_user_assigned_identity$/, role: 'auth', icon: az('entra-managed-identities') },
+  { provider: 'azure', name: 'Azure Key Vault', words: ['key vault'], tf: /^azurerm_key_vault$/, role: 'auth', icon: az('key-vaults') },
+  { provider: 'azure', name: 'Azure Logic Apps', words: ['logic apps', 'logic app'], tf: /^azurerm_logic_app_(workflow|standard)$/, role: 'worker', icon: az('logic-apps') },
+  { provider: 'azure', name: 'Azure Data Factory', words: ['data factory'], tf: /^azurerm_data_factory$/, role: 'job', icon: az('data-factories') },
+  { provider: 'azure', name: 'Azure Databricks', words: ['databricks'], tf: /^azurerm_databricks_workspace$/, role: 'worker', icon: az('azure-databricks') },
+  { provider: 'azure', name: 'Azure Synapse Analytics', words: ['synapse analytics', 'azure synapse'], tf: /^azurerm_synapse_workspace$/, role: 'database', icon: az('azure-synapse-analytics') },
+  { provider: 'azure', name: 'Azure Container Registry', words: ['acr', 'container registry'], tf: /^azurerm_container_registry$/, role: 'objectstore', icon: az('container-registries') },
+  { provider: 'azure', name: 'Azure OpenAI', words: ['azure openai service'], tf: /^azurerm_cognitive_deployment$/, role: 'external', icon: az('azure-openai') },
+  { provider: 'azure', name: 'Azure SignalR', words: ['azure signalr service'], tf: /^azurerm_signalr_service$/, role: 'stream', icon: az('signalr') },
+  { provider: 'azure', name: 'Azure Notification Hubs', words: ['notification hubs'], tf: /^azurerm_notification_hub$/, role: 'stream', icon: az('notification-hubs') },
   // Google Cloud (Google's product icons, Apache-2.0 in its own repository)
   { provider: 'gcp', name: 'Cloud Storage', words: ['gcs', 'cloud storage'], tf: /^google_storage_bucket$/, role: 'objectstore', icon: gcp('cloud-storage') },
   { provider: 'gcp', name: 'Cloud Functions', words: ['cloud functions'], tf: /^google_cloudfunctions2?_function$/, role: 'function', icon: gcp('cloud-functions') },
@@ -69,6 +100,22 @@ export const VENDOR_SERVICES = Object.freeze([
   { provider: 'gcp', name: 'Memorystore', words: ['memorystore'], tf: /^google_redis_instance$/, role: 'cache', icon: gcp('memorystore') },
   { provider: 'gcp', name: 'Pub/Sub', words: ['pub/sub', 'pubsub'], tf: /^google_pubsub_(topic|subscription)$/, role: 'stream', icon: gcp('pub-sub') },
   { provider: 'gcp', name: 'Cloud Scheduler', words: ['cloud scheduler'], tf: /^google_cloud_scheduler_job$/, role: 'scheduler', icon: gcp('cloud-scheduler') },
+  { provider: 'gcp', name: 'BigQuery', words: ['big query'], tf: /^google_bigquery_(dataset|table)$/, role: 'database', icon: gcp('bigquery') },
+  { provider: 'gcp', name: 'Firestore', words: ['cloud firestore'], tf: /^google_firestore_database$/, role: 'database', icon: gcp('firestore') },
+  { provider: 'gcp', name: 'Bigtable', words: ['cloud bigtable'], tf: /^google_bigtable_instance$/, role: 'database', icon: gcp('bigtable') },
+  { provider: 'gcp', name: 'Cloud Dataflow', words: ['google dataflow', 'dataflow'], tf: /^google_dataflow_(flex_template_)?job$/, role: 'job', icon: gcp('dataflow') },
+  { provider: 'gcp', name: 'Dataproc', words: ['cloud dataproc'], tf: /^google_dataproc_cluster$/, role: 'worker', icon: gcp('dataproc') },
+  { provider: 'gcp', name: 'Cloud Composer', words: ['google composer'], tf: /^google_composer_environment$/, role: 'scheduler', icon: gcp('cloud-composer') },
+  { provider: 'gcp', name: 'Cloud Tasks', words: ['google cloud tasks'], tf: /^google_cloud_tasks_queue$/, role: 'queue', icon: gcp('cloud-tasks') },
+  { provider: 'gcp', name: 'Eventarc', words: ['google eventarc'], tf: /^google_eventarc_trigger$/, role: 'stream', icon: gcp('eventarc') },
+  { provider: 'gcp', name: 'Vertex AI', words: ['vertexai'], tf: /^google_vertex_ai_[a-z_]+$/, role: 'external', icon: gcp('vertex-ai') },
+  { provider: 'gcp', name: 'Cloud CDN', words: ['google cdn'], tf: /^google_compute_backend_bucket$/, role: 'cdn', icon: gcp('cloud-cdn') },
+  { provider: 'gcp', name: 'Cloud Load Balancing', words: ['google load balancer', 'google cloud load balancer'], tf: /^google_compute_(global_)?forwarding_rule$/, role: 'gateway', icon: gcp('cloud-load-balancing') },
+  { provider: 'gcp', name: 'Cloud Armor', words: ['google cloud armor'], tf: /^google_compute_security_policy$/, role: 'gateway', icon: gcp('cloud-armor') },
+  { provider: 'gcp', name: 'Apigee', words: ['google apigee'], tf: /^google_apigee_organization$/, role: 'gateway', icon: gcp('apigee-api-platform') },
+  { provider: 'gcp', name: 'Artifact Registry', words: ['google artifact registry', 'container registry'], tf: /^google_artifact_registry_repository$/, role: 'objectstore', icon: gcp('artifact-registry') },
+  { provider: 'gcp', name: 'Google Secret Manager', words: ['gcp secret manager', 'secret manager'], tf: /^google_secret_manager_secret$/, role: 'auth', icon: gcp('secret-manager') },
+  { provider: 'gcp', name: 'Cloud Build', words: ['google cloud build'], tf: /^google_cloudbuild_trigger$/, role: 'job', icon: gcp('cloud-build') },
 ].map((s) => Object.freeze({ ...s, words: Object.freeze(s.words) })))
 
 // A Kubernetes workload kind (the scan's service.workload) and the project's icon for it.

@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { VENDOR_ICON_ROWS } from "../web/app/imports/api/common/vendor-icons/manifest.mjs";
 import { VENDOR_PACK_IDS, VENDOR_PACK_INFO, VENDOR_SETS_NOT_CARRIED } from "../web/app/imports/api/common/vendor-icons/info.mjs";
 import { VENDOR_PACKS, searchVendorIcons, vendorIcon, vendorIconAt, vendorPhoto } from "../web/app/imports/api/common/vendor-icons/index.mjs";
+import { cloudServiceOf } from "../web/app/imports/api/common/architecture-look.mjs";
 import { VENDOR_SERVICES, roleOfService, serviceForType, vendorIconFor } from "../web/app/imports/api/common/vendor-icons/services.mjs";
 import { ROLE_LOOKS, roleOf } from "../web/app/imports/api/common/architecture/roles.mjs";
 import { ALL_PACK_IDS, createShapeService, packMatches, shapePlan, vendorIconBox } from "../web/app/server/shapes/shape-service.mjs";
@@ -230,6 +231,26 @@ test("services: S3 is object storage, Lambda a function, EKS, AKS and GKE a Kube
   assert.equal(vendorIconFor({ source: "k8s", name: "api", workload: "Deployment" }, "service"), "kubernetes-icons/deployment");
   assert.equal(vendorIconFor({ source: "k8s", name: "db", workload: "StatefulSet" }, "database"), null, "a database keeps its role's icon");
   assert.equal(vendorIconFor({ source: "compose", name: "api" }, "service"), null);
+});
+
+test("services: the ones people name most are known, one row each, and an everyday word is never one", () => {
+  // read as a drawing reads its notes (architecture-look.mjs): a generic word counts only beside its own vendor's services
+  const icon = (name) => cloudServiceOf(name)?.service.icon ?? null;
+  for (const [said, wanted] of [
+    ["Google BigQuery", "gcp-icons/bigquery"], ["Firestore", "gcp-icons/firestore"], ["Vertex AI", "gcp-icons/vertex-ai"], ["Cloud Load Balancing", "gcp-icons/cloud-load-balancing"],
+    ["AWS Step Functions", "aws-icons/step-functions"], ["EventBridge", "aws-icons/event-bridge"], ["Redshift warehouse", "aws-icons/redshift"], ["Route 53", "aws-icons/route53"],
+    ["AWS Glue", "aws-icons/glue"], ["Amazon Bedrock", "aws-icons/bedrock"], ["Amazon MSK", "aws-icons/managed-streamingfor-apache-kafka"], ["Secrets Manager", "aws-icons/secrets-manager"],
+    ["Azure Key Vault", "azure-icons/key-vaults"], ["Logic Apps", "azure-icons/logic-apps"], ["Azure OpenAI", "azure-icons/azure-openai"], ["Azure Container Registry", "azure-icons/container-registries"],
+    ["Azure Functions", "azure-icons/function-apps"], ["Azure Load Balancer", "azure-icons/load-balancers"], ["Amazon API Gateway", "aws-icons/api-gateway"],
+  ]) assert.equal(icon(said), wanted, said);
+  for (const said of ["Glue the parts", "Athena", "Neptune", "Amplify the message", "Bedrock of the plan", "Il range ses notes", "Dataflow", "Container registry", "Workflows", "WAF", "Looker"]) assert.equal(icon(said), null, said);
+  // in a drawing of its own vendor the short name is enough
+  for (const [said, provider, wanted] of [["Glue", "aws", "aws-icons/glue"], ["Athena", "aws", "aws-icons/athena"], ["WAF", "aws", "aws-icons/waf"], ["SES", "aws", "aws-icons/simple-email-service"], ["Dataflow", "gcp", "gcp-icons/dataflow"], ["Container registry", "azure", "azure-icons/container-registries"], ["Container registry", "gcp", "gcp-icons/artifact-registry"], ["Glue", "gcp", null]]) {
+    assert.equal(cloudServiceOf(said, provider)?.service.icon ?? null, wanted, `${said} on ${provider}`);
+  }
+  assert.equal(new Set(VENDOR_SERVICES.map((s) => s.name)).size, VENDOR_SERVICES.length, "a service has one row");
+  assert.equal(new Set(VENDOR_SERVICES.map((s) => s.icon)).size, VENDOR_SERVICES.length, "and an icon of its own");
+  for (const s of VENDOR_SERVICES) assert.equal(cloudServiceOf(s.name, s.provider)?.service.icon, s.icon, `${s.name} finds its own row`);
 });
 
 // ---- the page, the route, the weight ------------------------------------------------------------
