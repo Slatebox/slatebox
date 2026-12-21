@@ -99,7 +99,7 @@ for (const [name, [args, stranger, signedOut]] of Object.entries(OWNER_SCOPED)) 
 }
 
 test('the methods this sweep names are all captured here (a renamed method fails this list)', () => {
-  for (const name of [...Object.keys(OWNER_SCOPED), 'workshops.recent', 'classes.lookupCode', 'classes.signInOptions', 'classes.linkSchool', 'projects.openLink', 'chatActions.run', 'slates.canKeepNativeEdit', 'voice.status'])
+  for (const name of [...Object.keys(OWNER_SCOPED), 'workshops.recent', 'classes.lookupCode', 'classes.signInOptions', 'projects.openLink', 'chatActions.run', 'slates.canKeepNativeEdit', 'voice.status'])
     assert.ok(meteor.methods.has(name), name)
 })
 
@@ -227,11 +227,9 @@ test('chatActions.run: a card button runs only the card actions; a card action o
   assert.notEqual(ownerError?.reason, 'Slate not found or unavailable.', ownerError?.message)
 })
 
-test('classes.lookupCode, classes.linkSchool, classes.signInOptions, projects.openLink and slates.canKeepNativeEdit: nothing to anyone who holds nothing', async () => {
+test('classes.lookupCode, classes.signInOptions, projects.openLink and slates.canKeepNativeEdit: nothing to anyone who holds nothing', async () => {
   const before = meteor.snapshot()
   for (const code of ['NOPE12', 'x'.repeat(21), 42]) await assert.rejects(call('classes.lookupCode', null, code), (error) => ['not_found', 'not-found'].includes(error.error) || assert.fail(`${code}: ${error.error}`))
-  await assert.rejects(call('classes.linkSchool', null, 'sealed'), { error: 'unauthorized' })
-  await assert.rejects(call('classes.linkSchool', STRANGER, 'sealed'), { error: 'expired' })
   assert.deepEqual(await call('classes.signInOptions', null), { providers: [] })
   for (const key of ['no-such-link', 42, null]) assert.equal(await call('projects.openLink', null, key) ?? null, null)
   assert.equal(await call('slates.canKeepNativeEdit', STRANGER, 'key', 'proof'), false)

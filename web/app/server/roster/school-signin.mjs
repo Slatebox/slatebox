@@ -12,9 +12,11 @@
 // - A code is used once. The same code again (a replay from the history of a shared classroom
 //   device, a leaked redirect) is refused, never a second ticket: a remembered answer would hand
 //   the account to whoever replays the code, and the vendors treat codes as single use anyway.
-// - A teacher whose school address already has a Slatebox account gets a sealed, short-lived link
-//   hand-off instead of a refusal: they sign in to that account and Classes links the school
-//   (rosters.linkAccount, which also checks that the account holds the roster's address).
+// - A teacher whose account is not linked to their school yet gets a sealed, short-lived link hand-off: they sign
+//   in with their school address and Classes links the school (rosters.linkAccount, which also checks that the
+//   account holds the roster's address, confirmed). The hand-off is only for a sign-in this browser started here:
+//   it stays in an HttpOnly cookie (meteor.js LINK_COOKIE), never in an address, and a launch the vendor started is
+//   sent round once more through start, so the state cookie ties it to the browser.
 // - Who signed in is matched to a roster identity by (source, district, roster id), never by an
 //   email (Clever's email_verified is false by default). A new launch replaces whatever session
 //   the browser had (shared classroom devices): the page signs out first, then in.
@@ -107,7 +109,8 @@ export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin
 
   /**
    * The vendor's redirect: → { ticket, verifier?, next, role, roles } for the finishing page,
-   * { link, next } when the school address already has an account (to link once signed in), or a refusal.
+   * { link, next } when the account is not linked yet (to link once signed in), { restart: true } when that came from a
+   * launch the vendor started (send the browser through start), or a refusal.
    *   query   { code, state? }
    *   cookie  the sealed state cookie, when a button started it
    */
@@ -138,8 +141,8 @@ export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin
     try {
       signedIn = await rosters.signInRostered(who)
     } catch (error) {
-      // the school address already has an account: a sealed hand-off for that account to link once signed in
-      if (error?.code === 'link_account') return { link: sealState({ kind: 'link', who, at: now() }), next: '/classes' }
+      // not linked yet: a sealed hand-off for this browser, which must have started the sign-in here
+      if (error?.code === 'link_account') return query.state === undefined ? { restart: true } : { link: sealState({ kind: 'link', who, at: now() }), next: '/classes' }
       throw error
     }
     // a vendor-started launch has no tab to bind: the ticket carries its own verifier in the fragment

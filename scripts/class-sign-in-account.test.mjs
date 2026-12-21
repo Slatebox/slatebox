@@ -11,7 +11,7 @@ import { createJoinLimiter } from '../web/app/server/roster/class-codes.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { classroomRefusal } from '../web/app/imports/api/common/classroom.mjs'
-import { LINK_QUESTION, ownAccountNote } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { linkQuestion, ownAccountNote } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, USERS_11, ENROLLMENTS } from './fixtures/roster/oneroster-sample.mjs'
 
@@ -61,7 +61,9 @@ const partsOf = (link) => ({ cardId: link.split('/c/card/')[1].split('#')[0], se
 
 const ROLE = /(a1,active,[^,]*,true,[^,]*,)[a-z]+/
 // k-bio-3 is taught by t1; the next file lists its aide a1 as a student of the class
-const nowStudent = () => sampleZip({ overrides: { 'users.csv': USERS_11.replace(ROLE, '$1student'), 'enrollments.csv': ENROLLMENTS.replaceAll('a1,aide,false', 'a1,student,false') } })
+// (in ninth grade, like the rest of the class, so the class is 13 and over)
+const NINTH = USERS_11.replace(ROLE, '$1student').split('\r\n').map((line) => { const cells = line.split(','); if (cells[0] === 'a1') cells[USERS_11.split('\r\n')[0].split(',').indexOf('grades')] = '09'; return cells.join(',') }).join('\r\n')
+const nowStudent = () => sampleZip({ overrides: { 'users.csv': NINTH, 'enrollments.csv': ENROLLMENTS.replaceAll('a1,aide,false', 'a1,student,false') } })
 const gone = () => sampleZip({ overrides: { 'users.csv': USERS_11.replace(ROLE, '$1student'), 'enrollments.csv': ENROLLMENTS.split('\n').filter((line) => !line.includes(',a1,')).join('\n') } })
 
 async function district({ own = false } = {}) {
@@ -127,7 +129,7 @@ for (const own of [false, true]) {
 
   test(`a class code: a person ${who} is not among the names, and their name opens nothing`, async () => {
     const w = await listedAsStudent({ own })
-    await w.stores.classes.updateOne({ _id: w.bio._id }, { $set: { ageBand: '13-17' } })
+    assert.equal(w.bio.ageBand, '13-17', 'worked out from the grades in the file')
     const { code } = await w.service.rotateCode(as(w.teacher), w.bio._id)
     const names = (await w.service.lookupCode(code)).names.map((n) => n.studentId)
     assert.ok(!names.includes('a1'))
@@ -237,10 +239,10 @@ test('a school\'s file that lists staff by an address someone already has: neith
 
 test('the page: a school is linked only after the person says so, and says who got no card', () => {
   const page = app('imports/ui/pages/Classes.jsx')
-  const effect = page.slice(page.indexOf('const link = window.sessionStorage.getItem(LINK_KEY)'), page.indexOf('const linkSchool = () =>'))
-  assert.ok(effect.length > 20 && !effect.includes('classes.linkSchool'))
+  const effect = page.slice(page.indexOf('if (window.localStorage.getItem(LINK_KEY))'), page.indexOf('const linkSchool = () =>'))
+  assert.ok(effect.length > 20 && effect.includes("schoolLink('GET'") && !effect.includes("'POST'"))
   assert.match(page, /onClick=\{linkSchool\}>Link my school</)
-  assert.match(LINK_QUESTION, /signs in to this account/)
+  assert.match(linkQuestion('Example District'), /^Link Example District to this account\? .*signs in to this account/)
   assert.match(page, /\{!s\.ownAccount && <Button size="small" onClick=\{\(\) => run\(async \(\) => printCards/)
   assert.equal(ownAccountNote(), '')
   assert.equal(ownAccountNote([{ name: 'Robin O.' }]), 'No card for Robin O.: they have their own Slatebox account and sign in to it themselves.')

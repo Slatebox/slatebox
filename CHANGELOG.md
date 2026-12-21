@@ -35,6 +35,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
   edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
   name and a color, as before. Guests have nothing to do.
+- **A school's classes know their students' ages from the roster.** A synced or uploaded class is 13 and over when every
+  student's grade says so, and only then has a class code. Otherwise the Classes page says to use sign-in cards. It is
+  worked out again at each sync.
+- **A class goes to its new teacher when the roster changes them**, with its project and students.
+- **Teachers link their school portal once.** The first time, they sign in with their school address and say yes to the
+  school by name. After that, ClassLink opens their account by itself.
 - **Confirming your address on another device asks whether the account is yours.** Open the link in the browser you signed
   up in and nothing changes. On your phone, enter the password you chose, or use your passkey, Google, GitHub or
   Microsoft. If you didn't create the account, or forgot the password, everything that could sign in before stops

@@ -8,6 +8,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRosterService, ATTESTATION_TEXT, PAST_TERM_REFUSAL, PAST_TERM_JOIN_REFUSAL, SCHOOL_ADMIN_REFUSAL } from '../web/app/server/roster/service.mjs'
+import { hashOf } from '../web/app/server/roster/class-codes.mjs'
 import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '../web/app/server/actions/rosters.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
@@ -215,13 +216,15 @@ test('a teacher\'s class from typed names: the under-13 attestation, sign-in car
   const made = await w.service.createClass(me, { name: 'Room 4', period: '2', namesText: 'Maya Rivera\nNoah Khan\n<script>', ages: 'under13', attest: true })
   assert.equal(made.name, 'Room 4 · P2')
   assert.deepEqual(made.students.map((s) => s.name), ['Maya R.', 'Noah K.'])
-  assert.match(made.code, /^[2-9A-Z]{3}-[2-9A-Z]{3}$/)
   const row = await w.stores.classes.findOne({ _id: made.classId })
   assert.equal(row.attestation.by, 'teacher')
-  assert.ok(!JSON.stringify(row).includes(made.code.replace('-', '')), 'the code is kept only as an HMAC')
-  // under 13: the code asks for a card, never a name list
-  const looked = await w.service.lookupCode(made.code)
-  assert.deepEqual(looked, { className: 'Room 4 · P2', card: true, names: [] })
+  // under 13: no class code, and none can be made
+  assert.equal(made.code, undefined)
+  assert.equal(made.hasCode, false)
+  await assert.rejects(w.service.rotateCode(me, made.classId), { status: 409, code: 'cards_only' })
+  // a code made for it before still asks for a card, never a name list
+  await w.stores.classes.updateOne({ _id: made.classId }, { $set: { codeHash: hashOf('test-code-key', 'class', 'K7Q4MZ') } })
+  assert.deepEqual(await w.service.lookupCode('K7Q-4MZ'), { className: 'Room 4 · P2', card: true, names: [] })
   const { cards } = await w.service.cards(me, made.classId)
   assert.equal(cards.length, 2)
   const [cardId, secret] = [cards[0].link.split('/c/card/')[1].split('#')[0], cards[0].link.split('#s=')[1]]
@@ -245,6 +248,8 @@ test('a 13-and-over class: a student picks their name once with the class code; 
   const looked = await w.service.lookupCode(made.code)
   assert.equal(looked.card, false)
   assert.deepEqual(looked.names.map((n) => n.name), ['Ava N.', 'Sam O.'])
+  assert.match(made.code, /^[2-9A-Z]{3}-[2-9A-Z]{3}$/)
+  assert.ok(!JSON.stringify(await w.stores.classes.findOne({ _id: made.classId })).includes(made.code.replace('-', '')), 'the code is kept only as an HMAC')
   const secret = made.link.split('#k=')[1]
   await assert.rejects(w.service.claimSeat({ code: made.code, secret: 'x'.repeat(32), studentId: looked.names[0].studentId }), /link does not work/)
   // a link is not counted as a typed code, so a wrong one never says whether its code is a class's

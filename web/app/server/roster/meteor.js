@@ -15,6 +15,7 @@ import { WebApp } from 'meteor/webapp'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Messages, Organizations, Permissions, ProjectAccess, Projects, SlateSnapshots, Slates } from '../../imports/api/common/models'
 import { createTrustedUser } from '../common/accounts'
+import { verificationMailAvailable } from '../instance/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { loadMasterKey, open as openSecret, seal as sealSecret } from '../metering/vault.mjs'
 import { createPublicFetch } from '../common/public-fetch.mjs'
@@ -186,6 +187,8 @@ export const rosters = createRosterService({
     deleteAccount,
     log,
     deleteProject,
+    handOverProject: (projectId, to) => projectsCore.handOver(projectId, to),
+    sendsMail: verificationMailAvailable,
     copySlate,
     origin,
   },
@@ -237,10 +240,15 @@ export const schoolSignIn = createSchoolSignIn({
 })
 
 const COOKIE = 'slatebox_school'
-const cookieOf = (req) => (String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${COOKIE}=`)) || '').slice(COOKIE.length + 1) || null
-function redirect(res, location, cookie) {
+// the school link waiting for this browser's person to answer: only the server reads it, only at LINK_PATH
+const LINK_COOKIE = 'slatebox_school_link'
+const LINK_PATH = '/oauth/school-link'
+const cookieOf = (req, name = COOKIE) => (String(req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${name}=`)) || '').slice(name.length + 1) || null
+const linkCookie = (value) => `${LINK_COOKIE}=${value || ''}; Path=${LINK_PATH}; Max-Age=${value ? 600 : 0}; HttpOnly; Secure; SameSite=Lax`
+function redirect(res, location, cookie, link) {
   const headers = { Location: location, 'Cache-Control': 'no-store' }
   if (cookie !== undefined) headers['Set-Cookie'] = cookie === null ? `${COOKIE}=; Path=/oauth; Max-Age=0; HttpOnly; Secure; SameSite=Lax` : `${COOKIE}=${cookie}; Path=/oauth; Max-Age=600; HttpOnly; Secure; SameSite=Lax`
+  if (link) headers['Set-Cookie'] = [headers['Set-Cookie'], linkCookie(link)].filter(Boolean)
   res.writeHead(302, headers)
   res.end()
 }
@@ -272,8 +280,10 @@ for (const provider of SCHOOL_PROVIDERS) {
     const query = Object.fromEntries(new URL(req.url, 'http://x').searchParams)
     try {
       const done = await schoolSignIn.callback(provider, { query, cookie: cookieOf(req) })
-      // the school address already has an account: the page asks the person to sign in to it, then Classes links it
-      if (done.link) return redirect(res, `/classes/signed-in#${new URLSearchParams({ link: done.link })}`, null)
+      // not linked yet, and started at the vendor: once more from here, so the link belongs to this browser
+      if (done.restart) return redirect(res, `/oauth/${provider}/start`)
+      // the page asks the person to sign in with their school address, then Classes links it; the link itself stays in the cookie
+      if (done.link) return redirect(res, '/classes/signed-in#link=1', null, done.link)
       const fragment = new URLSearchParams({ ticket: done.ticket, next: done.next, ...(done.verifier && { verifier: done.verifier }) })
       return redirect(res, `/classes/signed-in#${fragment}`, null)
     } catch (error) {
@@ -288,26 +298,45 @@ Meteor.methods({
   async 'classes.signInOptions'() {
     return { providers: await schoolSignIn.available() }
   },
-  /**
-   * Links the school a Clever or ClassLink launch proved (the sealed hand-off, ten minutes) to the
-   * signed-in account, when that account holds the roster's school address (rosters.linkAccount).
-   */
-  async 'classes.linkSchool'(link) {
-    if (!this.userId) throw new Meteor.Error('unauthorized', 'Sign in first.')
-    const who = stateKey ? schoolSignIn.openLink(link) : null
-    if (!who) throw new Meteor.Error('expired', 'The school sign-in expired. Open Slatebox from your school portal again.')
-    try {
-      const out = await rosters.linkAccount({ userId: this.userId }, who)
-      try {
-        await audit.record({ action: 'roster.linked', actor: { kind: 'person', userId: this.userId }, target: { type: 'connection', id: out.connectionId, name: 'School roster' }, details: { source: who.source } })
-      } catch {
-        // the log never stops a link
-      }
-      return { linked: true, role: out.role }
-    } catch (error) {
-      throw new Meteor.Error(error.code || 'link-failed', error.message || 'The school could not be linked.')
-    }
-  },
+})
+
+/** The signed-in person a page's request is from: the login token it sends in a header, never a cookie. */
+async function personOf(req) {
+  const token = req.headers['x-slatebox-login-token']
+  if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null
+  const user = await Meteor.users.findOneAsync({ 'services.resume.loginTokens.hashedToken': Accounts._hashLoginToken(token) }, { fields: { _id: 1 } })
+  return user?._id ?? null
+}
+
+/**
+ * The school link waiting for this browser (LINK_COOKIE, ten minutes), for the person signed in to it:
+ *   GET     { school } its name, for the question, or { school: null }
+ *   POST    links it to their account, when that account holds the roster's school address (rosters.linkAccount)
+ *   DELETE  forgets it (Not now)
+ */
+handlers.use(LINK_PATH, async (req, res, next) => {
+  if (new URL(req.url, 'http://x').pathname !== '/') return next()
+  const answer = (status, body, { done = false } = {}) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(done && { 'Set-Cookie': linkCookie(null) }) })
+    res.end(JSON.stringify(body))
+  }
+  try {
+    if (!['GET', 'POST', 'DELETE'].includes(req.method)) return answer(405, { error: 'Not allowed.' })
+    const userId = await personOf(req)
+    if (!userId) return answer(401, { error: 'Sign in first.' })
+    if (req.method === 'DELETE') return answer(200, { school: null }, { done: true })
+    const who = stateKey ? schoolSignIn.openLink(cookieOf(req, LINK_COOKIE)) : null
+    if (req.method === 'GET') return answer(200, { school: (who && (await rosters.schoolOf(who))?.name) || null })
+    if (!who) return answer(410, { error: 'The school sign-in expired. Open Slatebox from your school portal again.' }, { done: true })
+    const out = await rosters.linkAccount({ userId }, who)
+    await audit.record({ action: 'roster.linked', actor: { kind: 'person', userId }, target: { type: 'connection', id: out.connectionId, name: 'School roster' }, details: { source: who.source } })
+      .catch(() => {}) // the log never stops a link
+    return answer(200, { linked: true, role: out.role }, { done: true })
+  } catch (error) {
+    const known = Number.isInteger(error?.status) && error.status < 500
+    if (!known) log(`school link failed: ${error?.message || error}`)
+    return answer(known ? error.status : 500, { error: known ? error.message : 'Your school could not be linked. Open Slatebox from your school portal again.' })
+  }
 })
 
 // ---------- the daily jobs ----------

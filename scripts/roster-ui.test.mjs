@@ -17,8 +17,9 @@ test('class links, cards and the sign-in fragment are read from the address; a n
   assert.deepEqual(readClassLink('/c/K7Q4MZ', '#k=abc'), { kind: 'code', code: 'K7Q4MZ', secret: 'abc' })
   assert.deepEqual(readClassLink('/c/card/id123', '#s=xyz'), { kind: 'card', cardId: 'id123', secret: 'xyz' })
   assert.deepEqual(readClassLink('/c', ''), { kind: 'typed' })
-  assert.deepEqual(readFragment('#ticket=t&next=//evil.example'), { ticket: 't', verifier: '', link: '', next: '/classes' })
-  assert.equal(readFragment('#link=sealed.mac').link, 'sealed.mac')
+  assert.deepEqual(readFragment('#ticket=t&next=//evil.example'), { ticket: 't', verifier: '', link: false, next: '/classes' })
+  assert.equal(readFragment('#link=1').link, true)
+  assert.equal(readFragment('#link=sealed.mac').link, false, 'the address only says that a link is waiting')
   assert.equal(readFragment('#ticket=t&verifier=v&next=/classes?choose=1').next, '/classes?choose=1')
   assert.match(newVerifier(), /^[0-9a-f]{64}$/)
   assert.equal(startUrl('clever', 'v'), '/oauth/clever/start?verifier=v&next=%2Fclasses')
@@ -131,10 +132,13 @@ test('Clever sign-in (its switch on): a button checks its state; a portal launch
   // the same code again (a replay from a shared device's history) is refused, never a second ticket
   await assert.rejects(flow.callback('clever', { query: { code: 'c2' } }), (e) => e.code === 'code_used')
   assert.equal(tokenCalls, 2, 'a replayed code is never exchanged')
-  // the school address already has an account: a sealed hand-off, no ticket
+  // not linked yet: a launch the portal started goes round through start; one started here gets a sealed hand-off, no ticket
   linkNext = true
-  const handoff = await flow.callback('clever', { query: { code: 'c3' } })
+  assert.deepEqual(await flow.callback('clever', { query: { code: 'c3' } }), { restart: true })
+  const again = await flow.start('clever')
+  const handoff = await flow.callback('clever', { query: { code: 'c4', state: new URL(again.url).searchParams.get('state') }, cookie: again.cookie })
   assert.equal(handoff.ticket, undefined)
+  assert.equal(handoff.restart, undefined)
   assert.deepEqual(flow.openLink(handoff.link), seen.at(-1))
   assert.equal(flow.openLink(started.cookie), null, 'a button state is not a link hand-off')
 })

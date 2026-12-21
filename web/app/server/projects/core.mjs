@@ -1118,6 +1118,28 @@ export function createProjectsCore({
     return { drives: owned.length, handedOver }
   }
 
+  // A drive goes to another person and their team (server/roster: a class whose teacher changed). Its folders and its
+  // slates' team go with it, but for the slates the owner before made: those stay theirs, in their team. The team
+  // before loses its team-wide role here; people shared with by name keep theirs. The hooks hear that the owner before
+  // lost their role (recipes stop). Running it again changes nothing.
+  async function handOver(projectId, { to, orgId }) {
+    const drive = await projects.findOne({ _id: projectId, parentId: null })
+    if (!drive || typeof to !== 'string' || !to || typeof orgId !== 'string' || !orgId) return false
+    if (drive.ownerId === to && drive.orgId === orgId) return false
+    const before = drive.ownerId
+    await withTransaction(async (session) => {
+      const ids = (await projects.find({ rootId: drive._id }, { session }).toArray()).map((row) => row._id)
+      await slates.updateMany({ projectId: { $in: ids }, orgId: drive.orgId, userId: { $ne: before } }, { $set: { orgId }, $inc: { sharingRevision: 1 } }, { session })
+      await projectAccess.deleteMany({ projectId: drive._id, kind: 'user', userId: to }, { session })
+      if (drive.orgId) await projectAccess.deleteMany({ projectId: drive._id, kind: 'team', orgId: drive.orgId }, { session })
+      await projects.updateMany({ rootId: drive._id }, { $set: { ownerId: to, formerOwnerId: before, orgId }, $inc: { sharingRevision: 1 } }, { session })
+    })
+    await record({ action: 'project.access_changed', target: target(drive), orgId, actor: { kind: 'system' }, details: { mode: 'its teacher changed', role: 'now the new teacher\'s' } })
+    await fire(hooks.accessLost, { projectId: drive._id, userId: before, orgId: null })
+    if (drive.orgId) await fire(hooks.accessLost, { projectId: drive._id, userId: null, orgId: drive.orgId })
+    return true
+  }
+
   // A team is made for someone (organizations.create): their drives move into it with their slates.
   async function ownerJoinedTeam(userId, orgId) {
     await projects.updateMany({ ownerId: userId, orgId: null }, { $set: { orgId } })
@@ -1151,6 +1173,7 @@ export function createProjectsCore({
     claimInvites,
     personGone,
     personLeftTeam,
+    handOver,
     ownerJoinedTeam,
     folderIds,
     untouchedStarter,

@@ -6,6 +6,7 @@
 // The page calls classes.* and rosters.*, the actions an agent calls too.
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { Link as RouterLink } from '../router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -25,11 +26,12 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { LINK_KEY, LINK_QUESTION, classLine, copyTargets, itNote, ownAccountNote, rosterStudentLine } from '../classes/school-signin.mjs'
+import { LINK_KEY, NO_CODE_NOTE, classLine, copyTargets, itNote, linkQuestion, mayUseCode, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
+const loginToken = () => Accounts._storedLoginToken() || ''
 // A roster picture the agent did not read that trying again can help with: the server says so with retryAfter, or the
 // call never reached it (a dropped connection, a timeout).
 export const photoRetryable = (error) => Number.isFinite(error?.details?.retryAfter) || Number.isFinite(error?.retryAfter) ||
@@ -311,18 +313,19 @@ function ClassCard({ cls, classes = [], onChanged }) {
       {copying && <CopyForwardDialog cls={cls} targets={targets} onClose={() => setCopying(false)} onDone={(out, target) => { setCopying(false); setCopied({ copied: out.copied, name: target?.name || 'the class' }); onChanged() }} />}
       {open && detail && (
         <Box sx={{ mt: 1.5 }}>
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1 }}>
             <Button size="small" variant="outlined" onClick={() => run(print)}>Print sign-in cards</Button>
-            <Button size="small" variant="outlined" onClick={() => run(async () => setShown(await Meteor.callAsync('classes.rotateCode', { classId: cls.classId })))}>{detail.hasCode ? 'New class code' : 'Make a class code'}</Button>
-            <FormControlLabel control={<Switch size="small" checked={detail.groupWork} onChange={(e) => run(() => Meteor.callAsync('classes.setGroupWork', { classId: cls.classId, on: e.target.checked }))} />} label="Group work (classmates see each other's first name)" />
+            {mayUseCode(detail.ageBand) && <Button size="small" variant="outlined" onClick={() => run(async () => setShown(await Meteor.callAsync('classes.rotateCode', { classId: cls.classId })))}>{detail.hasCode ? 'New class code' : 'Make a class code'}</Button>}
+            <FormControlLabel sx={{ mx: 0 }} control={<Switch size="small" checked={detail.groupWork} onChange={(e) => run(() => Meteor.callAsync('classes.setGroupWork', { classId: cls.classId, on: e.target.checked }))} />} label="Group work (classmates see each other's first name)" />
           </Box>
-          {shown && (
+          {!mayUseCode(detail.ageBand) && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }} data-class-no-code="">{NO_CODE_NOTE}</Typography>}
+          {shown && mayUseCode(detail.ageBand) && (
             <Alert severity="info" icon={false} sx={{ mb: 1 }}>
               <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                 <Qr text={shown.link} />
                 <Box>
                   <Typography variant="h5" sx={{ fontFamily: 'monospace' }}>{shown.code}</Typography>
-                  <Typography variant="body2">Students 13 and over open the link or scan the code, then pick their name. Younger students use their cards. Copy it now: it is not shown again.</Typography>
+                  <Typography variant="body2">Students open the link or scan the code, then pick their name. Copy it now: it is not shown again.</Typography>
                   <Typography variant="caption" sx={{ wordBreak: 'break-all' }}>{shown.link}</Typography>
                 </Box>
               </Box>
@@ -513,7 +516,7 @@ export default function Classes() {
   const [made, setMade] = useState(null)
   const [copied, setCopied] = useState(false)
   const [linked, setLinked] = useState(null) // { ok } or { problem }: linking a school after a school sign-in
-  const [toLink, setToLink] = useState('') // the hand-off waiting for the person's yes
+  const [toLink, setToLink] = useState('') // the school whose link waits for the person's yes
   const load = useCallback(async () => {
     try {
       setData(await Meteor.callAsync('classes.list', {}))
@@ -528,18 +531,22 @@ export default function Classes() {
     }
   }, [])
   useEffect(() => {
-    // a Clever or ClassLink sign-in whose school address already had this account: asked first, then linked
-    const link = window.sessionStorage.getItem(LINK_KEY)
-    window.sessionStorage.removeItem(LINK_KEY)
-    if (link) setToLink(link)
+    // a Clever or ClassLink sign-in not linked yet: asked first, by the school's name, then linked
+    if (window.localStorage.getItem(LINK_KEY)) {
+      schoolLink('GET', loginToken()).then(({ school }) => (school ? setToLink(school) : window.localStorage.removeItem(LINK_KEY)), () => {})
+    }
     load()
   }, [load])
   const linkSchool = () => {
-    const link = toLink
     setToLink('')
-    Meteor.callAsync('classes.linkSchool', link)
-      .then(() => setLinked({ ok: true }), (error) => setLinked({ problem: reasonOf(error, 'Your school could not be linked. Open Slatebox from your school portal again.') }))
+    schoolLink('POST', loginToken())
+      .then(() => { window.localStorage.removeItem(LINK_KEY); setLinked({ ok: true }) }, (error) => setLinked({ problem: error.message }))
       .finally(load)
+  }
+  const notNow = () => {
+    setToLink('')
+    window.localStorage.removeItem(LINK_KEY)
+    schoolLink('DELETE', loginToken()).catch(() => {})
   }
 
   const student = data?.student === true
@@ -556,10 +563,10 @@ export default function Classes() {
       {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
       {toLink && (
         <Alert severity="info" sx={{ mb: 2 }} data-link-school="">
-          {LINK_QUESTION}
+          {linkQuestion(toLink)}
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1.5 }}>
             <Button size="small" variant="contained" onClick={linkSchool}>Link my school</Button>
-            <Button size="small" variant="outlined" onClick={() => setToLink('')}>Not now</Button>
+            <Button size="small" variant="outlined" onClick={notNow}>Not now</Button>
           </Box>
         </Alert>
       )}
@@ -568,7 +575,7 @@ export default function Classes() {
       {!data && !failed && <CircularProgress size={24} />}
       {made && (
         <Alert severity="success" sx={{ mb: 2 }} onClose={() => setMade(null)}>
-          {made.name} is ready. Class code <b>{made.code}</b> (shown once). Print sign-in cards from Students.
+          {made.name} is ready.{made.code && <> Class code <b>{made.code}</b> (shown once).</>} Print sign-in cards from Students.
         </Alert>
       )}
       {data && !student && teaching.length === 0 && (

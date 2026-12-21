@@ -3,7 +3,7 @@
 //   /c/<code>#k=<secret>        a class link or QR (13 and over): pick your name
 //   /c                          type a class code
 //   /c/card/<id>#s=<secret>     a printed sign-in card: signs that student in
-//   /classes/signed-in#ticket=  the end of a Clever or ClassLink sign-in (#link=: link an existing account)
+//   /classes/signed-in#ticket=  the end of a Clever or ClassLink sign-in (#link=1: link the school to an account)
 //   /schools/sign-in?problem=   a school sign-in that could not finish, in plain words
 // Shared classroom devices: a card, a name or a school sign-in replaces whoever was signed in.
 import React, { useEffect, useState } from 'react'
@@ -98,8 +98,8 @@ export function ClassesSignedIn() {
     window.history.replaceState(null, '', '/classes/signed-in')
     const verifier = launched || window.sessionStorage.getItem(VERIFIER_KEY) || ''
     window.sessionStorage.removeItem(VERIFIER_KEY)
-    // the school address already has an account: Classes links the school once the person is signed in to it
-    if (link) { window.sessionStorage.setItem(LINK_KEY, link); setLinking(true); return }
+    // not linked yet: Classes links the school once the person is signed in with their school address
+    if (link) { window.localStorage.setItem(LINK_KEY, '1'); setLinking(true); return }
     if (!ticket || !verifier) { setFailed('The sign-in did not finish. Open Slatebox from your school portal again.'); return }
     signInAs({ kind: 'ticket', ticket, verifier }, (error) => (error ? setFailed(reasonOf(error, 'The sign-in did not finish.')) : navigate(next, { replace: true })))
   }, [navigate])
@@ -107,7 +107,7 @@ export function ClassesSignedIn() {
     <Box component="main" sx={frame}>
       {linking && (
         <>
-          <Alert severity="info">You already have a Slatebox account with your school address. Sign in to it, then open Classes: your school links there.</Alert>
+          <Alert severity="info">Sign in with your school address once, with the link we email you. Then open Classes and link your school. After that, your school portal opens Slatebox by itself.</Alert>
           <Button variant="contained" href="/classes" sx={{ mt: 2 }}>Continue</Button>
         </>
       )}
