@@ -23,7 +23,7 @@ flowchart LR
     ga_pm2aeqk72b2q["Learning and courses<br>3 modules"]
     ga_q7hgdx5jv3lm["Library and presentation media<br>3 modules"]
     ga_tvurdsofoaw2["Administration and audit"]
-    ga_v5sk65ifohtw["Billing and team management"]
+    ga_v5sk65ifohtw["Billing and team management<br>4 modules"]
   end
   ga_qkdv433onqxk["Video calling systems"]
   ga_sdgyot4mqbhf["Other third party services"]
