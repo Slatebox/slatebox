@@ -647,10 +647,16 @@ test('the first address of an account a school opens is asked about in every bro
   assert.equal((await get()).emails[0].verified, false)
   await named().confirm(laptop, { ...verify(), proof: { mine: true } })
   assert.deepEqual([(await get()).emails[0].verified, calls.at(-1)], [true, ['mail', 'pat@example.test']])
+  // signed out, nobody answers for it
+  await users.deleteMany({})
+  await schoolMade()
+  await assert.rejects(named().confirm(phone, { ...verify(), proof: { decline: true } }), refused('gone'))
+  assert.equal((await get()).emails.length, 1)
   // a session an emailed link made proves with what the account has
   await users.deleteMany({})
   await schoolMade({ password: { bcrypt: 'h:theirs' }, resume: { loginTokens: [{ hashedToken: 'mail', emailedTo: 'pat@example.test' }] } })
   await assert.rejects(named().confirm({ userId: 'pat', tokenHash: 'mail' }, { ...verify(), proof: { mine: true } }), refused('prove'))
+  assert.equal((await named().look({ userId: 'pat', tokenHash: 'mail' }, verify())).prove, true, 'and the page asks for it')
   // the school's portal counts the same
   await users.deleteMany({})
   await made(NOTHING)

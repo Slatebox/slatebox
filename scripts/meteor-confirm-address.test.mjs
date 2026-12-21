@@ -326,11 +326,11 @@ test('an account a school opens: its first address asks at the server\'s own met
   await confirmIn('laptop', opened, { decline: true })
   assert.deepEqual((await get()).emails, [])
   // a school portal's staff account: asked, unless the roster has this address for it
-  for (const [email, state] of [[null, 'question'], ['other@example.test', 'question'], [address, 'yours']]) {
+  for (const [email, state, role] of [[null, 'question', 'teacher'], ['other@example.test', 'question', 'teacher'], [address, 'yours', 'teacher'], [null, 'yours', 'student']]) {
     meteor.resetDb()
     await made()
     await db.rosterConnections.insertOne({ _id: 'r', name: 'Example District' })
-    await db.rosterIdentities.insertOne({ _id: 'i', userId: 'pat', role: 'teacher', email, connectionId: 'r' })
+    await db.rosterIdentities.insertOne({ _id: 'i', userId: 'pat', role, email, connectionId: 'r' })
     assert.equal((await call('confirmAddress.look', 'pat', 'laptop', opened)).state, state)
   }
 })
