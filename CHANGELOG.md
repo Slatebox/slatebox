@@ -32,6 +32,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **Buying is open to everyone who can buy.** Credits offers Slatebox Pro to new members before they confirm
+  their email, as checkout already did. Slatebox Business says what it costs before it asks you to sign in or name a team.
+- **After you pay, start right away.** The welcome lists Slatebox Live with the rest of what you got, and offers a call to
+  listen to, a presentation and a course to begin.
+- **The agent asks for figures instead of making them up.** When a drawing or a card needs a percentage or an amount you did not
+  give, it is told to leave it out and ask you for it.
+- **Clearer about free requests and a paused plan.** Credits says that a big request, like an infographic, can use several of
+  the day's free requests. While your Slatebox Pro is paused, every screen says why, the agent's messages send you there, and
+  nothing offers you Slatebox Pro a second time.
+- **Tidier words and cards.** Long names stay inside their card on Integrations, Keep changes no longer covers the message
+  box's label, and Credits and team settings talk about the agent and its models in the same words as the rest of the app.
 - **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
   edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
   name and a color, as before. Guests have nothing to do.
@@ -100,17 +111,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
-- **Buying is open to everyone who can buy.** Credits offers Slatebox Pro to new members before they confirm
-  their email, as checkout already did. Slatebox Business says what it costs before it asks you to sign in or name a team.
-- **After you pay, start right away.** The welcome lists Slatebox Live with the rest of what you got, and offers a call to
-  listen to, a presentation and a course to begin.
-- **The agent asks for figures instead of making them up.** When a drawing or a card needs a percentage or an amount you did not
-  give, it is told to leave it out and ask you for it.
-- **Clearer about free requests and a paused plan.** Credits says that a big request, like an infographic, can use several of
-  the day's free requests. While your Slatebox Pro is paused, every screen says why, the agent's messages send you there, and
-  nothing offers you Slatebox Pro a second time.
-- **Tidier words and cards.** Long names stay inside their card on Integrations, Keep changes no longer covers the message
-  box's label, and Credits and team settings talk about the agent and its models in the same words as the rest of the app.
 - **A slate follows your access while it is open.** When a role, a project, a link or an account changes, the page says within
   seconds what you may do now: view only, view and comment, or no access. Words you had not saved can go to a new slate in
   My slates or be downloaded, and editing comes back with no reload when your access does. Self-hosted: update the image,
