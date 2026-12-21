@@ -115,16 +115,29 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await noPlanWords(page)
       await shot(page, `${at}-02-tab-${tab}`)
     }
-    // "/" from another tab: Browse all, its search box focused; "linear" finds Linear
+    // "/" on Connected: its own search box (over "More to connect") is focused, and the tab stays
     await page.locator('[data-integrations-tab="connected"]').click()
+    await expect(page.locator('[data-integrations-panel="connected"]')).toBeVisible()
+    await page.locator('[data-integrations-overview-line]').click()
+    await page.keyboard.press('/')
+    await expect(page.locator('[data-integrations-search]')).toBeFocused()
+    await expect(page.locator('[data-integrations-panel="connected"]')).toBeVisible()
+    // "/" from another tab: Browse all, its search box focused; "linear" finds Linear
+    await page.locator('[data-integrations-tab="agents"]').click()
     await page.locator('[data-integrations-overview-line]').click()
     await page.keyboard.press('/')
     await expect(page.locator('[data-integrations-panel="browse"]')).toBeVisible()
     await expect(page.locator('[data-integrations-search]')).toBeFocused()
     await page.keyboard.type('linear')
     await expect(page.locator('[data-integration-tile="linear"]')).toBeVisible()
-    expect(new URLSearchParams(search(page)).get('q')).toBe('linear')
+    await expect.poll(() => new URLSearchParams(search(page)).get('q')).toBe('linear')
     await shot(page, `${at}-03-search-linear`)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-integrations-search]')).toHaveValue('')
+    // typed fast, with a space: every letter stays, in the box and in the address
+    await page.keyboard.type('google docs')
+    await expect(page.locator('[data-integrations-search]')).toHaveValue('google docs')
+    await expect.poll(() => new URLSearchParams(search(page)).get('q')).toBe('google docs')
     await page.keyboard.press('Escape')
     await expect(page.locator('[data-integrations-search]')).toHaveValue('')
     // on a phone a tile is a full-width row

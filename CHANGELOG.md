@@ -26,6 +26,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **Fast typing in the Integrations search keeps every letter.** Quick typing could drop letters, and a space at the end of a word.
 - **Buying is open to everyone who can buy.** Credits offers Slatebox Pro to new members before they confirm
   their email, as checkout already did. Slatebox Business says what it costs before it asks you to sign in or name a team.
 - **After you pay, start right away.** The welcome lists Slatebox Live with the rest of what you got, and offers a call to

@@ -491,7 +491,16 @@ export default function IntegrationsPage() {
     } else navigate(hrefFor({ tab, q: asked.q }), { replace: true })
   }
   // Browse all's search, and the same search over Connected's "More to connect"
-  const setSearch = (q) => navigate(hrefFor({ tab: tab === 'connected' ? 'connected' : 'browse', q }), { replace: true })
+  // The box keeps the words as typed; the address follows a moment later (and without a space at the end), so it is
+  // never read back into the box while someone types. Anything else that changes the address (a tab, Back, a link) is.
+  const [words, setWords] = useState(asked.q)
+  useEffect(() => {
+    if (!location.state?.typed) setWords(asked.q)
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const setSearch = (q) => {
+    setWords(q)
+    navigate(hrefFor({ tab: tab === 'connected' ? 'connected' : 'browse', q }), { replace: true, state: { typed: true } })
+  }
   // "/" anywhere on the page (not while typing): the search box (Browse all's, or Connected's "More to
   // connect"), focused.
   useEffect(() => {
@@ -589,8 +598,8 @@ export default function IntegrationsPage() {
   const more = moreTiles(model.tiles, tab, { q: tab === 'connected' ? asked.q : '' })
   const connectedCount = model.counts.connected
   const searchBox = (
-    <TextField size="small" type="search" placeholder="Search integrations" value={asked.q} onChange={(e) => setSearch(e.target.value)}
-      onKeyDown={(e) => { if (e.key === 'Escape' && asked.q) { e.preventDefault(); e.stopPropagation(); setSearch('') } }}
+    <TextField size="small" type="search" placeholder="Search integrations" value={words} onChange={(e) => setSearch(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Escape' && words) { e.preventDefault(); e.stopPropagation(); setSearch('') } }}
       inputRef={search} sx={{ maxWidth: { sm: 420 } }}
       inputProps={{ 'aria-label': 'Search integrations', 'data-integrations-search': '', maxLength: 80, 'aria-keyshortcuts': '/' }}
       InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }} />
