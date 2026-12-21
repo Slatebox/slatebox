@@ -82,6 +82,16 @@ export function overrideBand(band, override, role = 'student') {
   return override.band
 }
 
+/** A school's key in a connection's schoolBands: its id, with the characters a database key cannot have replaced. */
+export const schoolKey = (schoolId) => String(schoolId).replace(/[.$]/g, '_')
+
+/** A person's band after the overrides of all their schools: under 13 at one of them is under 13. */
+export function schoolsBand(band, schoolIds = [], schoolBands = {}, role = 'student') {
+  const set = schoolIds.map((id) => schoolBands[schoolKey(id)]).filter(Boolean).map((override) => overrideBand(null, override, role)).filter(Boolean)
+  if (!set.length) return band
+  return set.includes('under13') ? 'under13' : set[0]
+}
+
 /** The strictest band in a class (what its defaults follow). */
 export function classBand(bands = []) {
   if (!bands.length) return 'unknown'

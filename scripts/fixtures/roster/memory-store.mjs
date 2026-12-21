@@ -2,7 +2,7 @@
 // find().toArray(), insertOne (a repeated _id answers code 11000), updateOne and updateMany ($set,
 // $unset, $push with $each, $pull, $inc; upsert), deleteOne, deleteMany, countDocuments. Selectors:
 // equality on dotted paths (through arrays), null matching a missing field, $in, $nin, $ne, $exists,
-// $gt, $lt, $elemMatch, and top-level $or and $and.
+// $gt, $lt, $elemMatch, and top-level $or and $and. A $set path may use the positional $ ('emails.$.verified').
 
 const values = (doc, path) => {
   let level = [doc]
@@ -85,6 +85,18 @@ function apply(doc, update) {
   }
 }
 
+/** The update with each 'list.$.field' path of its $set naming the item the selector's 'list.…' path matched. */
+function positional(doc, selector, update) {
+  if (!Object.keys(update.$set || {}).some((path) => path.includes('.$.'))) return update
+  const set = Object.fromEntries(Object.entries(update.$set).map(([path, value]) => {
+    if (!path.includes('.$.')) return [path, value]
+    const [list, field] = path.split('.$.')
+    const [asked, want] = Object.entries(selector).find(([key]) => key.startsWith(`${list}.`))
+    return [`${list}.${get(doc, list).findIndex((item) => matches(item, { [asked.slice(list.length + 1)]: want }))}.${field}`, value]
+  }))
+  return { ...update, $set: set }
+}
+
 export function memoryCollection(seed = []) {
   const rows = new Map(seed.map((doc) => [doc._id, structuredClone(doc)]))
   const select = (selector) => [...rows.values()].filter((doc) => matches(doc, selector))
@@ -113,7 +125,7 @@ export function memoryCollection(seed = []) {
         rows.set(fresh._id, fresh)
         return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 }
       }
-      apply(doc, update)
+      apply(doc, positional(doc, selector, update))
       return { matchedCount: 1, modifiedCount: 1 }
     },
     async updateMany(selector, update) {

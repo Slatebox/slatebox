@@ -329,8 +329,6 @@ handlers.use(LINK_PATH, async (req, res, next) => {
     if (req.method === 'GET') return answer(200, { school: (who && (await rosters.schoolOf(who))?.name) || null })
     if (!who) return answer(410, { error: 'The school sign-in expired. Open Slatebox from your school portal again.' }, { done: true })
     const out = await rosters.linkAccount({ userId }, who)
-    await audit.record({ action: 'roster.linked', actor: { kind: 'person', userId }, target: { type: 'connection', id: out.connectionId, name: 'School roster' }, details: { source: who.source } })
-      .catch(() => {}) // the log never stops a link
     return answer(200, { linked: true, role: out.role }, { done: true })
   } catch (error) {
     const known = Number.isInteger(error?.status) && error.status < 500

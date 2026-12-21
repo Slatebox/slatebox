@@ -21,6 +21,9 @@ export async function schoolLink(method, token, fetcher = (...args) => fetch(...
 export const mayUseCode = (ageBand) => ageBand === '13-17' || ageBand === 'adult'
 /** Said in place of the class code button. */
 export const NO_CODE_NOTE = 'No class code: a student is under 13 or has no clear grade. Use sign-in cards.'
+/** Said there while the class has no students. */
+export const NO_STUDENTS_NOTE = 'No students yet. Class codes are for classes where every student is 13 or over.'
+export const noCodeNote = ({ studentCount } = {}) => (studentCount === 0 ? NO_STUDENTS_NOTE : NO_CODE_NOTE)
 export const PROVIDER_NAMES = Object.freeze({ clever: 'Clever', classlink: 'ClassLink' })
 
 /** A random verifier for the tab that starts a school sign-in (its hash goes into the sign-in's state). */

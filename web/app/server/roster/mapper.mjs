@@ -12,7 +12,7 @@
 //   administrator            oversight of the connection: district-wide, or its schools only
 //   parent, guardian, contact  never here (each reader drops them)
 // A class with no teacher is not made (counted in skipped.noTeacher).
-import { ageBandOf, gradeCode, overrideBand } from './age-band.mjs'
+import { ageBandOf, gradeCode, schoolsBand } from './age-band.mjs'
 import { classProjectName, initialOf } from './model.mjs'
 
 const byId = (rows) => new Map(rows.map((row) => [row.externalId, row]))
@@ -108,8 +108,7 @@ export function mapRoster(roster, { districtId = null, schoolBands = {}, fullNam
     const inClass = referenced.has(user.externalId)
     if (!inClass && user.role !== 'admin') continue
     const schoolList = [...new Set([...(user.orgIds || []).filter((id) => schoolIds.has(id) || !schools.length), ...(referenced.get(user.externalId) || [])])].filter((id) => id !== district.externalId).sort()
-    let band = ageBandOf({ role: user.role, grades: user.grades })
-    for (const id of schoolList) band = overrideBand(band, schoolBands[id], user.role)
+    const band = schoolsBand(ageBandOf({ role: user.role, grades: user.grades }), schoolList, schoolBands, user.role)
     const student = user.role === 'student'
     const person = {
       externalId: user.externalId,

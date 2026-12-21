@@ -37,10 +37,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
   name and a color, as before. Guests have nothing to do.
 - **A school's classes know their students' ages from the roster.** A synced or uploaded class is 13 and over when every
   student's grade says so, and only then has a class code. Otherwise the Classes page says to use sign-in cards. It is
-  worked out again at each sync.
-- **A class goes to its new teacher when the roster changes them**, with its project and students.
+  worked out again at each sync. Setting a school to under 13 applies at once, and its class codes stop.
+- **A class goes to its new teacher when the roster changes them**, with its project and students, once the new teacher
+  has linked their school. Until then the teacher before keeps it. If a wrong teacher is put right within 30 days, the
+  class's team-wide sharing comes back.
 - **Teachers link their school portal once.** The first time, they sign in with their school address and say yes to the
-  school by name. After that, ClassLink opens their account by itself.
+  school by name. After that, ClassLink opens their account by itself. If the roster had their address wrong, the account
+  with the right address gets their classes, and the other account is kept with its slates.
+- **An emailed sign-in link works for every address on your account**, not only the first, and confirms the one it went to.
 - **Confirming your address on another device asks whether the account is yours.** Open the link in the browser you signed
   up in and nothing changes. On your phone, enter the password you chose, or use your passkey, Google, GitHub or
   Microsoft. If you didn't create the account, or forgot the password, everything that could sign in before stops

@@ -26,7 +26,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { LINK_KEY, NO_CODE_NOTE, classLine, copyTargets, itNote, linkQuestion, mayUseCode, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -318,7 +318,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
             {mayUseCode(detail.ageBand) && <Button size="small" variant="outlined" onClick={() => run(async () => setShown(await Meteor.callAsync('classes.rotateCode', { classId: cls.classId })))}>{detail.hasCode ? 'New class code' : 'Make a class code'}</Button>}
             <FormControlLabel sx={{ mx: 0 }} control={<Switch size="small" checked={detail.groupWork} onChange={(e) => run(() => Meteor.callAsync('classes.setGroupWork', { classId: cls.classId, on: e.target.checked }))} />} label="Group work (classmates see each other's first name)" />
           </Box>
-          {!mayUseCode(detail.ageBand) && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }} data-class-no-code="">{NO_CODE_NOTE}</Typography>}
+          {!mayUseCode(detail.ageBand) && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }} data-class-no-code="">{noCodeNote(detail)}</Typography>}
           {shown && mayUseCode(detail.ageBand) && (
             <Alert severity="info" icon={false} sx={{ mb: 1 }}>
               <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>

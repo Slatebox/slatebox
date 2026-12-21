@@ -6,6 +6,8 @@ import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
 export const OWN_ACCOUNT_CARD = 'This person has their own Slatebox account and signs in to it themselves, so there is no card for them.'
 export const OWN_ACCOUNT_SIGN_IN = 'This name belongs to someone with their own Slatebox account. Sign in to that account instead.'
+/** Said when a school portal sign-in is not linked to an account yet. */
+export const CONFIRM_ADDRESS = 'Sign in with your school address once, with the link we email you. Then open Classes and link your school.'
 
 /** The account fields classAccount reads. */
 export const CLASS_ACCOUNT_FIELDS = Object.freeze({ classroom: 1, createdByRoster: 1 })

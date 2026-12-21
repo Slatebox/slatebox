@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRosterService } from '../web/app/server/roster/service.mjs'
-import { OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from '../web/app/server/roster/class-account.mjs'
+import { CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from '../web/app/server/roster/class-account.mjs'
 import { createClassLogin } from '../web/app/server/roster/class-login.mjs'
 import { createJoinLimiter } from '../web/app/server/roster/class-codes.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
@@ -180,13 +180,14 @@ test('a person with their own account who leaves the class keeps their slates in
   assert.equal((await v.stores.projectAccess.findOne({ _id })).role, 'editor')
 })
 
-test('the sign-in step reads the account itself, whatever found it; a school portal ticket is the person\'s own', async () => {
+test('the sign-in step reads the account itself, whatever found it; a school portal ticket opens a student account, or one its person linked', async () => {
   const accounts = {
     student: { classroom: { student: true }, createdByRoster: true }, 'a-teacher': { createdByRoster: true },
     own: { emails: [] }, marked: { classroom: { student: true } }, partial: { classroom: { archivedAt: new Date() }, createdByRoster: true },
   }
+  const linked = ['a-teacher']
   const found = (userId) => createClassLogin({
-    rosters: { signInWithCard: async () => ({ userId }), claimSeat: async () => ({ userId }) },
+    rosters: { signInWithCard: async () => ({ userId }), claimSeat: async () => ({ userId }), opensFromPortal: async (id) => linked.includes(id) },
     joinLimiter: createJoinLimiter(), tickets: { take: async (t) => (t === 'good' ? { userId } : null) },
     findAccount: async (id) => accounts[id] || null,
   })
@@ -195,6 +196,8 @@ test('the sign-in step reads the account itself, whatever found it; a school por
     for (const id of ['a-teacher', 'own', 'marked', 'partial', 'missing', undefined]) assert.deepEqual(await found(id)({ kind }, 'here'), { refused: { code: 403, message: OWN_ACCOUNT_SIGN_IN } }, `${kind} ${id}`)
   }
   assert.deepEqual(await found('a-teacher')({ kind: 'ticket', ticket: 'good' }, 'here'), { userId: 'a-teacher' })
+  assert.deepEqual(await found('student')({ kind: 'ticket', ticket: 'good' }, 'here'), { userId: 'student' })
+  for (const id of ['own', 'marked', 'partial', 'missing']) assert.deepEqual(await found(id)({ kind: 'ticket', ticket: 'good' }, 'here'), { refused: { code: 403, message: CONFIRM_ADDRESS } }, id)
   assert.equal((await found('a-teacher')({ kind: 'ticket', ticket: 'old' }, 'here')).refused.code, 403)
   assert.equal(await found('student')({ kind: 'other' }, 'here'), undefined)
   assert.equal(classAccount(null), false)

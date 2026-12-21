@@ -46,6 +46,8 @@ import { checkPlacement, PROJECT_ID } from './place.mjs'
 import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../imports/api/common/project-items.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
+/** How long a drive that changed teachers remembers the team-wide role it had (handOver). */
+export const TEAM_GRANT_DAYS = 30
 /** How long an untouched starter drive waits before the sweep deletes it (settings.projects.unusedStarterHours). */
 export const STARTER_SWEEP_HOURS = 24
 /** The sweep's hours from the server settings: a positive number, else STARTER_SWEEP_HOURS. */
@@ -1120,7 +1122,8 @@ export function createProjectsCore({
 
   // A drive goes to another person and their team (server/roster: a class whose teacher changed). Its folders and its
   // slates' team go with it, but for the slates the owner before made: those stay theirs, in their team. The team
-  // before loses its team-wide role here; people shared with by name keep theirs. The hooks hear that the owner before
+  // before loses its team-wide role here, kept on the drive (teamGrantsBefore) and given back if the drive returns to that
+  // person and team within TEAM_GRANT_DAYS; people shared with by name keep theirs. The hooks hear that the owner before
   // lost their role (recipes stop). Running it again changes nothing.
   async function handOver(projectId, { to, orgId }) {
     const drive = await projects.findOne({ _id: projectId, parentId: null })
@@ -1131,7 +1134,17 @@ export function createProjectsCore({
       const ids = (await projects.find({ rootId: drive._id }, { session }).toArray()).map((row) => row._id)
       await slates.updateMany({ projectId: { $in: ids }, orgId: drive.orgId, userId: { $ne: before } }, { $set: { orgId }, $inc: { sharingRevision: 1 } }, { session })
       await projectAccess.deleteMany({ projectId: drive._id, kind: 'user', userId: to }, { session })
-      if (drive.orgId) await projectAccess.deleteMany({ projectId: drive._id, kind: 'team', orgId: drive.orgId }, { session })
+      const kept = (drive.teamGrantsBefore || []).filter((row) => new Date(row.until).valueOf() > now().getTime())
+      const mine = drive.orgId ? await projectAccess.find({ projectId: drive._id, kind: 'team', orgId: drive.orgId }, { session }).toArray() : []
+      const back = kept.filter((row) => row.ownerId === to && row.grant.orgId === orgId)
+      const until = new Date(now().getTime() + TEAM_GRANT_DAYS * 86_400_000)
+      const teamGrantsBefore = [...kept.filter((row) => !back.includes(row) && row.grant.orgId !== drive.orgId), ...mine.map((grant) => ({ ownerId: before, until, grant }))]
+      if (mine.length) await projectAccess.deleteMany({ projectId: drive._id, kind: 'team', orgId: drive.orgId }, { session })
+      for (const { grant } of back) {
+        const { _id, ...row } = grant
+        await projectAccess.updateOne({ _id }, { $set: row }, { upsert: true, session })
+      }
+      if (teamGrantsBefore.length || drive.teamGrantsBefore) await projects.updateOne({ _id: drive._id }, { $set: { teamGrantsBefore } }, { session })
       await projects.updateMany({ rootId: drive._id }, { $set: { ownerId: to, formerOwnerId: before, orgId }, $inc: { sharingRevision: 1 } }, { session })
     })
     await record({ action: 'project.access_changed', target: target(drive), orgId, actor: { kind: 'system' }, details: { mode: 'its teacher changed', role: 'now the new teacher\'s' } })

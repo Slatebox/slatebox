@@ -182,7 +182,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   'roster.ageBandSet': { group: 'classes', text: 'set a school\'s age band in {target} to {to}' },
   'roster.studentDeleted': { group: 'classes', text: 'deleted a student from {target}' },
   'roster.exported': { group: 'classes', text: 'exported the school roster {target}' },
-  'roster.linked': { group: 'classes', text: 'linked their account to {target}' },
+  // replaced: their account took over from the one the roster made for them
+  'roster.linked': { group: 'classes', text: 'linked their account to {target}', modes: { replaced: 'linked their account to {target}, and {count} classes came to it from the account the roster made for them. That account keeps its slates' } },
   'roster.deleted': { group: 'classes', text: 'deleted {count} accounts and classes of {target} after its retention' },
   'project.created': { group: 'projects', text: 'made the project {target}' },
   'project.renamed': { group: 'projects', text: 'renamed the project {from} to {to}' },
@@ -465,7 +466,7 @@ export function describeEntry(entry) {
   if (!spec) return entry?.action || ''
   const details = entry.details || {}
   const target = entry.target?.name || (entry.target?.type ? `a ${entry.target.type}` : 'something')
-  return spec.text.replace(/\{([a-zA-Z]+)\}/g, (_, key) => {
+  return (spec.modes?.[details.mode] || spec.text).replace(/\{([a-zA-Z]+)\}/g, (_, key) => {
     if (key === 'target') return target
     const value = details[key]
     return value === undefined || value === null || value === '' ? '?' : String(value)
