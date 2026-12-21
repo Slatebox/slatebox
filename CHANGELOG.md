@@ -20,17 +20,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.68.1] - 2026-12-21
-
-### Highlights
-
-#### Fixed
-
-- **A page no longer stays blank after one lost request.** When a part of the app does not arrive, because the connection
-  dropped or a server was busy or restarting, the page asks for it again by itself. The server also keeps idle connections
-  open longer than common proxies do, a likely source of these errors.
-
-#### Changed
+### Changed
 
 - **Buying is open to everyone who can buy.** Credits offers Slatebox Pro to new members before they confirm
   their email, as checkout already did. Slatebox Business says what it costs before it asks you to sign in or name a team.
@@ -46,9 +36,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Billing messages say "Contact us about it" instead of showing a long web address.
 - **A free request that fails comes back.** When the agent could not make your board, infographic, picture or presentation
   points, and had nothing to tell you, the attempt no longer uses up one of the day's free requests.
-- **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
-  edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
-  name and a color, as before. Guests have nothing to do.
 - **A school's classes know their students' ages from the roster.** A synced or uploaded class is 13 and over when every
   student's grade says so, and only then has a class code. Otherwise the Classes page says to use sign-in cards. It is
   worked out again at each sync. Setting a school to under 13 applies at once, and its class codes stop.
@@ -98,6 +85,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
   confirmed their own address, change it themselves.
 - **A server administrator can take an unconfirmed address off an account** in Admin tools, by searching for it. This is
   for servers where people sign in only through their company.
+
+## [2.68.1] - 2026-12-21
+
+### Highlights
+
+#### Fixed
+
+- **A page no longer stays blank after one lost request.** When a part of the app does not arrive, because the connection
+  dropped or a server was busy or restarting, the page asks for it again by itself. The server also keeps idle connections
+  open longer than common proxies do, a likely source of these errors.
+
+#### Changed
+
+- **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
+  edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
+  name and a color, as before. Guests have nothing to do.
 
 ### Fixed
 

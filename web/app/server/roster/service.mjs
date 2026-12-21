@@ -387,7 +387,7 @@ export function createRosterService({ stores, io }) {
 
   /** Makes (or finds) the class project in the primary teacher's team. Waits when the teacher has no account yet. */
   async function materializeClass(connection, row) {
-    if (await hasProject(row)) return row.projectId
+    if (await projectStands(row)) return row.projectId
     const teacher = (await userIdsOf(connection, [row.primaryTeacherId])).get(row.primaryTeacherId)
     let teacherId = teacher?.userId || null
     // an account that was deleted: the class waits for its person to link another
@@ -412,7 +412,7 @@ export function createRosterService({ stores, io }) {
     await record({ action: 'class.created', orgId, actor: { kind: 'system' }, target: { type: 'project', id: projectId, name: row.name }, details: { source: connection.source } })
     return projectId
   }
-  const hasProject = async (row) => Boolean(row.projectId && await projects.findOne({ _id: row.projectId }, { projection: { _id: 1 } }))
+  const projectStands = async (row) => Boolean(row.projectId && await projects.findOne({ _id: row.projectId }, { projection: { _id: 1 } }))
 
   /** Makes a class and seats its people; it waits when its teacher has no account yet, or is in too many teams. → whether it is open */
   async function openClass(connection, row) {
@@ -1312,7 +1312,7 @@ export function createRosterService({ stores, io }) {
         // is finished by the next sync (unopened). Of two prints at once, only the one that clears the row seats.
         const seats = []
         for (const one of await classes.find({ connectionId: connection._id, studentIds: id, archivedAt: null, projectId: { $ne: null } }).toArray()) {
-          if (!(await hasProject(one))) continue
+          if (!(await projectStands(one))) continue
           const marked = await classes.updateOne({ _id: one._id, seating: { $ne: true } }, { $set: { seating: true } })
           seats.push({ one, marked: marked.modifiedCount === 1 })
         }
