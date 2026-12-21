@@ -61,14 +61,14 @@ test('OneRoster: a list whose end is never reached does not count as whole', asy
     'a server that ignores offset': { total: true, page: () => answer({ enrollments: Array.from({ length: 100 }, (_, i) => ({ sourcedId: `e${i}` })) }, 200, { 'x-total-count': '250' }) },
     'no such list': { page: () => answer({}, 404) },
     'no such page': { total: false, page: (n) => n === 3 && answer({}, 404) },
-    'a next page on another server': { total: false, page: (n) => n === 1 && answer({ enrollments: [{ sourcedId: 'e0' }] }, 200, { link: '<https://elsewhere.example/enrollments?offset=1>; rel="next"' }) },
+    'a next page on another server': { total: false, page: (n) => n === 1 && answer({ enrollments: [{ sourcedId: 'e0' }] }, 200, { link: '<https://elsewhere.example/ims/oneroster/rostering/v1p2/enrollments?offset=1>; rel="next"' }) },
   }
   for (const [name, options] of Object.entries(cases)) assert.equal((await read(options)).skipped, 1, name)
   // the token never goes to that other server
   const seen = []
   const client = createOneRosterClient({ baseUrl: BASE, clientId: 'id', clientSecret: 's', fetch: async (url) => {
     seen.push(new URL(url).host)
-    return url.includes('/token') ? answer({ access_token: 't' }) : answer({ enrollments: [{ sourcedId: 'e0' }] }, 200, { link: '<https://elsewhere.example/enrollments?offset=1>; rel="next"' })
+    return url.includes('/token') ? answer({ access_token: 't' }) : answer({ enrollments: [{ sourcedId: 'e0' }] }, 200, { link: '<https://elsewhere.example/ims/oneroster/rostering/v1p2/enrollments?offset=1>; rel="next"' })
   } })
   await client.all('enrollments')
   assert.deepEqual([...new Set(seen)], ['sis.example.org'])

@@ -456,3 +456,27 @@ test('the weeks between two terms, every class empty: nobody is out, nothing is 
   assert.equal((await w.sync(big(40, 4))).ok, true)
   assert.equal((await w.connection()).stopped, undefined)
 })
+
+test('a class keeps its teacher while a removal waits, and the one the roster names teaches beside them', async () => {
+  const w = await feedWorld()
+  const roster = rosterOf({ enrollments: (e) => e.role !== 'student' && e.classId === 'k-sci7-1' && e.userId !== 't2' })
+  roster.enrollments.push({ externalId: 'e70', classId: 'k-bio-3', userId: 't2', role: 'teacher', primary: true, status: 'active' })
+  assert.equal((await w.sync(roster)).error, 'roster_stopped')
+  const bio = await bioOf(w)
+  assert.deepEqual([bio.primaryTeacherId, bio.coTeacherIds, await has(w, 'k-bio-3', 't1')], ['t1', ['a1', 't2'], 'owner'])
+  await w.service.confirmRemoval(ADMIN, w.connectionId, (await w.connection()).stopped.key)
+  assert.deepEqual([(await bioOf(w)).primaryTeacherId, (await bioOf(w)).coTeacherIds], ['t2', []])
+})
+
+test('a student a teacher takes out of a class they typed is deleted 30 days later, with no sync to wait for', async () => {
+  const w = await feedWorld()
+  const teacher = { kind: 'person', userId: 'typing-teacher' }
+  await w.stores.users.insertOne({ _id: teacher.userId, profile: { firstName: 'Sam' }, emails: [{ address: 'sam@example.test', verified: true }] })
+  const made = await w.service.createClass(teacher, { name: 'Chem', namesText: 'Lee Park\nKim Doe', ages: '13+' })
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  await w.service.removeStudent(teacher, made.classId, row.studentIds[0])
+  await w.sweeps(29, DAY)
+  const kept = w.deleted.accounts.length
+  await w.sweeps(2, DAY)
+  assert.deepEqual([kept, w.deleted.accounts.length], [0, 1])
+})
