@@ -1,7 +1,7 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
   'page': '/draw-link/page.2deda9f8a3.js',
-  'layout': '/draw-link/layout.d26d45384b.js',
+  'layout': '/draw-link/layout.75b79363ea.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
@@ -14,7 +14,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/client/draw-page/paint.mjs': '8e57cd2d5aad',
   'imports/api/client/draw-page/picture.mjs': '290087cd2264',
   'imports/api/client/draw-page/wrap-words.mjs': 'ff6afee70627',
-  'imports/api/common/architecture-look.mjs': '9a529c4cd5e7',
+  'imports/api/common/architecture-look.mjs': '964d4a8f9397',
   'imports/api/common/architecture/geometry.mjs': 'e9a0a09c17d6',
   'imports/api/common/architecture/layout-c4.mjs': 'b3358ecb8aec',
   'imports/api/common/architecture/ortho-elbows.mjs': '280f3995e1e7',
@@ -50,7 +50,7 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/vendor-icons/index.mjs': '4c7925a806e4',
   'imports/api/common/vendor-icons/info.mjs': '18292ec6e05d',
   'imports/api/common/vendor-icons/legend.mjs': 'e45b7257cc2f',
-  'imports/api/common/vendor-icons/manifest.mjs': 'f3f8424abf8c',
-  'imports/api/common/vendor-icons/services.mjs': '447a6d2bab45',
+  'imports/api/common/vendor-icons/manifest.mjs': 'eb6786f82735',
+  'imports/api/common/vendor-icons/services.mjs': 'edce884627fd',
   'imports/ui/common/canvasTheme.mjs': 'd5f1d46bdc6f',
 })
