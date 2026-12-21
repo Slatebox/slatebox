@@ -7,6 +7,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../../api/common/constants'
 import { PayAlert, SheetBody, SheetFooter } from './SheetParts'
+import BusinessPrice from './BusinessPrice'
 import { TEAM_STEP } from './pay-copy.mjs'
 import { wallAccount } from '../../teams/business-wall.mjs'
 import { teamAllows } from '../../teams/team-verify.mjs'
@@ -39,6 +40,7 @@ export default function TeamStep({ onMade, onClose }) {
   return (
     <Box component="form" onSubmit={make} data-business-team-step="" sx={{ display: 'contents' }}>
       <SheetBody>
+        <BusinessPrice />
         <Typography component="h3" sx={{ fontWeight: 700, fontSize: 16, mb: 0.75 }}>{TEAM_STEP.title}</Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>{TEAM_STEP.lead}</Typography>
         {allowed ? (

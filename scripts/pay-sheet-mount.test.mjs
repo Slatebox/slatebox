@@ -748,3 +748,20 @@ test('Credits shows Get Pro to everyone the server\'s checkout accepts, an uncon
   assert.match(server, /const refused = proBuyRefusal\(/)
   assert.match(server, /if \(refused\) throw new Meteor\.Error\(refused,/)
 })
+
+test('Business says what it costs before it asks for a sign-in or a team name', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.guest = true
+  let app = await mountApp({ path: '/team' })
+  openSheet({ action: 'business', choice: { interval: 'month' } })
+  await until(() => stage() === 'account' && document.querySelector('[data-pay-account]'), 'the account step')
+  await until(() => BUSINESS_PRICE.test(document.querySelector('[data-business-price]')?.textContent || ''), 'the price beside the sign-in')
+  app.unmount()
+  world.reset(); world.summaryMs = 0
+  world.refuse = { error: 'business-no-team', reason: 'Name your team first.' }
+  app = await mountApp({ path: '/profile' })
+  openSheet({ action: 'business', choice: { interval: 'month' } })
+  await until(() => stage() === 'blocked' && document.querySelector('[data-pay-stage] input'), 'the team step')
+  await until(() => BUSINESS_PRICE.test(document.querySelector('[data-business-price]')?.textContent || ''), 'the price beside the team name')
+  app.unmount()
+})

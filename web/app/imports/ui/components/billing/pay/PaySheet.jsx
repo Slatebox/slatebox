@@ -15,6 +15,7 @@ import { makeSession, newAttempt, payUi } from './pay-env'
 import { CheckList, SheetBody, SheetFooter, SheetHeader, visuallyHidden } from './SheetParts'
 import ProPane from './ProPane'
 import BusinessPane from './BusinessPane'
+import BusinessPrice from './BusinessPrice'
 import TopUpPane from './TopUpPane'
 import CardPane from './CardPane'
 import ManagePane from './ManagePane'
@@ -207,8 +208,8 @@ export default function PaySheet({ state, dispatch }) {
     const head = <SheetHeader eyebrow={header.eyebrow} title={header.title} titleId={TITLE_ID} onClose={close} closable={closable} />
     let body = null
     // a person without a team asked for Business: they name one here (the checkout said business-no-team)
-    // a guest's Business: what it brings and the account step (the team and the amounts come once they are signed in)
-    if (s.stage === 'account' && s.request?.action === 'business') body = <><SheetBody><CheckList rows={businessBrings({ live: liveOn })} /></SheetBody><SheetFooter>{pay.account}</SheetFooter></>
+    // a guest's Business: what it brings and costs, then the account step (the team comes once they are signed in)
+    if (s.stage === 'account' && s.request?.action === 'business') body = <><SheetBody><BusinessPrice /><CheckList rows={businessBrings({ live: liveOn })} /></SheetBody><SheetFooter>{pay.account}</SheetFooter></>
     else if (s.stage === 'blocked' && s.request?.action === 'business' && s.blocked?.code === 'business-no-team') body = <TeamStep onMade={teamMade} onClose={close} />
     // refused only for an unconfirmed email: Resend and I've verified, then on to the payment (never the blocked pane's dead end)
     else if (awaitsVerification(s) && !guest) body = <VerifyStep action={s.request.action} onVerified={verified} onClose={close} />
