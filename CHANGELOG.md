@@ -20,17 +20,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.68.1] - 2026-12-21
+
+### Highlights
+
+#### Fixed
 
 - **A page no longer stays blank after one lost request.** When a part of the app does not arrive, because the connection
   dropped or a server was busy or restarting, the page asks for it again by itself. The server also keeps idle connections
   open longer than common proxies do, a likely source of these errors.
 
-### Changed
+#### Changed
 
 - **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
   edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
   name and a color, as before. Guests have nothing to do.
+
+### Fixed
+
+- **server:** an idle connection outlasts the proxy in front, so a page's code is never answered 502 ([cdad3af9](https://github.com/Slatebox/slatebox/commit/cdad3af92b2ef2bc3c5418306f346551c94e112a))
+- **app:** a part of the app lost to a 502, 503, 504 or a dropped request is asked for again, on every page ([3d9462d6](https://github.com/Slatebox/slatebox/commit/3d9462d63d3b0bbe4d996bbd00e91f2727557cd5))
 
 ## [2.68.0] - 2026-12-21
 
@@ -4989,7 +4998,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.68.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.68.1...HEAD
+[2.68.1]: https://github.com/Slatebox/slatebox/compare/v2.68.0...v2.68.1
 [2.68.0]: https://github.com/Slatebox/slatebox/compare/v2.67.2...v2.68.0
 [2.67.2]: https://github.com/Slatebox/slatebox/compare/v2.67.1...v2.67.2
 [2.67.1]: https://github.com/Slatebox/slatebox/compare/v2.67.0...v2.67.1
