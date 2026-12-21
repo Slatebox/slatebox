@@ -26,6 +26,7 @@ import { actionEstimateMicros } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { problem } from '../actions/errors.mjs'
 import { projectsCore } from '../projects/meteor'
+import { expireLeft, extendLeft } from '../projects/left-shares.mjs'
 import { ownerSelector } from '../teams/memberships.mjs'
 import { generateSlateShareId } from '../methods/slates'
 import { slateSaveCore } from '../slate-save'
@@ -177,13 +178,26 @@ export const rosters = createRosterService({
     now: () => Date.now(),
     audit: (entry) => audit.record(entry),
     membersChanged: (orgId) => { membersChanged(orgId) },
-    endNamedAccess: (userId, orgId) => namedAccess.membershipEnded(userId, orgId, ENDED.roster),
-    membershipStarting: (userId, orgId) => namedAccess.membershipStarting(userId, orgId),
+    endNamedAccess: (userId, orgId, { until = null } = {}) => namedAccess.membershipEnded(userId, orgId, ENDED.roster, { until }),
+    membershipStarting: (userId, orgId, { byRoster = false } = {}) => namedAccess.membershipStarting(userId, orgId, { byRoster }),
+    forgetLeft: (userId, orgId) => namedAccess.forgetLeft(userId, orgId),
+    async returned(userId, orgId) {
+      await projectsCore.returnedToTeam(userId, orgId)
+      await namedAccess.returned(userId, orgId)
+    },
+    async extendLeft(userId, orgIds, until) {
+      await extendLeft(stores.projects, userId, orgIds, until, new Date())
+      await namedAccess.extendLeft(userId, orgIds, until)
+    },
+    async expireLeft() {
+      await expireLeft(stores.projects, new Date())
+      await namedAccess.expireLeft()
+    },
     keepPublished: keepPublishedDecks,
     // as leaving does (teams/store.js): the team's drives they own go to its owner, their grants on its drives end
-    async leftTeam(userId, orgId) {
+    async leftTeam(userId, orgId, { until = null } = {}) {
       const owner = await Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection: { _id: 1 } })
-      const { kept } = await projectsCore.personLeftTeam(userId, orgId, { handOverTo: owner && owner._id !== userId ? owner._id : null, keepDrives: true })
+      const { kept } = await projectsCore.personLeftTeam(userId, orgId, { handOverTo: owner && owner._id !== userId ? owner._id : null, keepDrives: true, keepUntil: until })
       if (kept) console.info(`[roster] a team with no owner: ${kept} projects of someone who left it stay as they are`) // eslint-disable-line no-console
     },
     endSessions: (userId) => Meteor.users.updateAsync({ _id: userId }, { $set: { 'services.resume.loginTokens': [] } }),
@@ -439,6 +453,10 @@ Meteor.startup(async () => {
   try {
     await stores.identities.createIndex({ connectionId: 1, externalId: 1 }, { unique: true })
     await stores.identities.createIndex({ userId: 1 })
+    // what a roster ended and may give back (projects/left-shares.mjs, sharing/named-access.mjs)
+    await stores.projects.createIndex({ 'leftShares.userId': 1 }, { sparse: true })
+    await stores.projects.createIndex({ 'leftShares.until': 1 }, { sparse: true })
+    await SlateAccess.rawCollection().createIndex({ endedUntil: 1 }, { sparse: true })
     await stores.classes.createIndex({ connectionId: 1, externalId: 1 }, { unique: true })
     await stores.classes.createIndex({ codeHash: 1 }, { sparse: true })
     await stores.classes.createIndex({ teacherUserId: 1 })

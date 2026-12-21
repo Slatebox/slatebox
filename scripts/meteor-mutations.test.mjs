@@ -164,10 +164,10 @@ const MUTATIONS = [
   ['named-access', 'server/join-requests/meteor.js', 'await namedAccess.membershipStarting(person._id, orgId)', ''],
   ['named-access', 'server/scim/service.mjs', '(existing.scimRemovedAt && existing.isDisabled)', 'existing.scimRemovedAt'],
   ['named-access', "server/scim/meteor.js", "await namedAccess.membershipPaused(userId, orgId)", ""],
-  ['named-access', "server/roster/service.mjs", "await io.endNamedAccess(userId, orgId)", ""],
+  ['named-access', "server/roster/service.mjs", "await io.endNamedAccess(userId, orgId, { until })", ""],
   ['named-access', "server/methods/users.js", "standingGrants(slate, await SlateAccess", "((_s, rows) => rows)(slate, await SlateAccess"],
   ['named-access', "server/publications.js", "...(former.length && { _id: { $nin: former } })", ""],
-  ['named-access', "server/methods/slateAccess.js", "$unset: { endedAt: '', endedWhy: '', endedRole: '' },", ""],
+  ['named-access', "server/methods/slateAccess.js", "$unset: { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' },", ""],
 ]
 
 // run each test file as a plain script (it exits non-zero when a test fails)

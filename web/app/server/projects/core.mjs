@@ -45,6 +45,7 @@ import { privateSlateDocument } from '../private-slate-document.mjs'
 import { checkPlacement, PROJECT_ID } from './place.mjs'
 import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../imports/api/common/project-items.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { forgetLeft } from './left-shares.mjs'
 
 /** How long a drive that changed teachers remembers the team-wide role it had (handOver). */
 export const TEAM_GRANT_DAYS = 30
@@ -942,7 +943,9 @@ export function createProjectsCore({
         const { _id, ...fields } = row
         await projectAccess.updateOne({ _id }, { $set: fields }, { upsert: true, session })
       }
-      await projects.updateOne({ _id: drive._id }, { $inc: { sharingRevision: 1 }, $set: { lastSaved: at } }, { session })
+      // what someone decides about a person here now is what counts, not what a roster ended (left-shares.mjs)
+      const about = row?.kind === 'user' ? row.userId : lost?.userId
+      await projects.updateOne({ _id: drive._id }, { $inc: { sharingRevision: 1 }, $set: { lastSaved: at }, ...(about && drive.leftShares && { $pull: { leftShares: { userId: about } } }) }, { session })
     })
     await record({ action, target: target(drive), ...orgOf(drive), details: { ...details, projectId: drive._id } })
     if (lost) await fire(hooks.accessLost, lost)
@@ -1083,6 +1086,7 @@ export function createProjectsCore({
     }
     const grants = await projectAccess.find({ kind: 'user', userId }).toArray()
     await projectAccess.deleteMany({ kind: 'user', userId })
+    await forgetLeft(projects, userId)
     for (const grant of grants) await fire(hooks.accessLost, { projectId: grant.projectId, userId, orgId: null })
     return { drives: owned.length }
   }
@@ -1094,15 +1098,30 @@ export function createProjectsCore({
   // rule (their slates deleted, everyone else's given back). Their own grants on the team's drives
   // go too, and the hooks hear it (recipes stop). Their other teams' drives stay as they are.
   // keepDrives: with nobody to take them over, the drives stay as they are and nothing in them is deleted (kept: how many).
-  async function personLeftTeam(userId, orgId, { handOverTo = null, keepDrives = false } = {}) {
+  // keepUntil: a roster ended it. What goes is written on each drive first (left-shares.mjs), for returnedToTeam until then;
+  // otherwise nothing is kept, of before either.
+  async function personLeftTeam(userId, orgId, { handOverTo = null, keepDrives = false, keepUntil = null } = {}) {
     if (typeof userId !== 'string' || !userId || typeof orgId !== 'string' || !orgId) return { drives: 0, handedOver: 0 }
+    if (!keepUntil) await forgetLeft(projects, userId, orgId)
+    // (whoever still has it now has nothing older waiting there)
+    const keep = async (projectId, entry) => {
+      if (!keepUntil) return
+      await projects.updateOne({ _id: projectId, 'leftShares.userId': userId }, { $pull: { leftShares: { userId } } })
+      await projects.updateOne({ _id: projectId }, { $push: { leftShares: { userId, orgId, until: keepUntil, ...entry } } })
+    }
     const owned = await projects.find({ ownerId: userId, parentId: null, orgId }).toArray()
     let handedOver = 0
     for (const drive of owned) {
       if (typeof handOverTo === 'string' && handOverTo && handOverTo !== userId) {
-        await projects.updateMany({ rootId: drive._id }, { $set: { ownerId: handOverTo, formerOwnerId: userId } })
+        // (one that stopped before has taken their grant away already, and written it)
+        const before = (drive.leftShares || []).find((one) => one.userId === userId && one.handedTo === handOverTo)
+        const theirGrant = await projectAccess.findOne({ projectId: drive._id, kind: 'user', userId: handOverTo }) || before?.theirGrant || null
+        await keep(drive._id, { handedTo: handOverTo, theirGrant })
+        await projects.updateMany({ rootId: drive._id, parentId: { $ne: null } }, { $set: { ownerId: handOverTo, formerOwnerId: userId } })
         // the new owner owns it: a grant of theirs on it says nothing more
         await projectAccess.deleteMany({ projectId: drive._id, kind: 'user', userId: handOverTo })
+        // the drive itself last: one that stops before that is found, and done again
+        await projects.updateOne({ _id: drive._id }, { $set: { ownerId: handOverTo, formerOwnerId: userId } })
         await record({ action: 'project.access_changed', target: target(drive), orgId, actor: { kind: 'system' }, details: { mode: 'its owner left the team', role: 'now the team owner\'s' } })
         await fire(hooks.accessLost, { projectId: drive._id, userId, orgId })
         handedOver += 1
@@ -1115,10 +1134,43 @@ export function createProjectsCore({
     for (const grant of grants) {
       const drive = await projects.findOne({ _id: grant.projectId }, { projection: { _id: 1, orgId: 1 } })
       if (drive?.orgId !== orgId) continue
+      await keep(grant.projectId, { grant })
       await projectAccess.deleteMany({ _id: grant._id })
       await fire(hooks.accessLost, { projectId: grant.projectId, userId, orgId })
     }
     return { drives: owned.length, handedOver, ...(keepDrives && { kept: owned.length - handedOver }) }
+  }
+
+  // A roster lists someone in a team again: what it ended there comes back, while its time runs. A project they owned is theirs
+  // again if it is still with the person it went to; otherwise they edit it. Someone who has a role in it now keeps that one,
+  // and a project in another team stays as it is. An entry goes last, so one that stops half way is done again.
+  async function returnedToTeam(userId, orgId) {
+    if (typeof userId !== 'string' || !userId || typeof orgId !== 'string' || !orgId) return 0
+    let back = 0
+    for (const drive of await projects.find({ 'leftShares.userId': userId }).toArray()) {
+      const entry = drive.leftShares.find((one) => one.userId === userId && one.orgId === orgId)
+      if (!entry) continue
+      if (drive.orgId === orgId && new Date(entry.until).valueOf() > now().getTime()) {
+        const { handedTo, theirGrant, grant } = entry
+        if (handedTo && [handedTo, userId].includes(drive.ownerId)) {
+          await projects.updateMany({ rootId: drive._id, parentId: { $ne: null } }, { $set: { ownerId: userId, formerOwnerId: handedTo } })
+          await projects.updateOne({ _id: drive._id }, { $set: { ownerId: userId, formerOwnerId: handedTo } })
+          await projectAccess.deleteMany({ projectId: drive._id, kind: 'user', userId })
+          if (theirGrant) await giveGrant(drive, theirGrant)
+        } else if (drive.ownerId !== userId) {
+          const { grantedBy = null, granted = now() } = grant || {}
+          await giveGrant(drive, grant || { _id: accessIds.user(userId, drive._id), projectId: drive._id, kind: 'user', userId, orgId: null, role: 'editor', accessKey: null, grantedBy, granted })
+        }
+        back += 1
+      }
+      await projects.updateOne({ _id: drive._id }, { $pull: { leftShares: { userId, orgId } }, $inc: { sharingRevision: 1 } })
+    }
+    return back
+  }
+  /** A person's grant as it was, where they have none now; in last term's class, which nobody changes, their role waits. */
+  async function giveGrant(drive, { _id, ...fields }) {
+    const lowered = drive.lastTerm === true && atLeast(fields.role, 'editor')
+    await projectAccess.updateOne({ _id }, { $setOnInsert: { ...fields, ...(lowered && { role: 'commenter', roleBefore: fields.role }) } }, { upsert: true })
   }
 
   // A drive goes to another person and their team (server/roster: a class whose teacher changed). Its folders and its
@@ -1187,6 +1239,7 @@ export function createProjectsCore({
     claimInvites,
     personGone,
     personLeftTeam,
+    returnedToTeam,
     handOver,
     ownerJoinedTeam,
     folderIds,

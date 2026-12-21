@@ -149,6 +149,7 @@ const store = {
   },
   keepPublished: keepPublishedDecks,
   endNamedAccess: (orgId, userId) => namedAccess.membershipEnded(userId, orgId, ENDED.directory),
+  forgetLeft: (orgId, userId) => namedAccess.forgetLeft(userId, orgId),
   membershipStarting: (orgId, userId) => namedAccess.membershipStarting(userId, orgId),
   deprovision: {
     async signOut(userId) {

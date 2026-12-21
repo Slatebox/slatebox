@@ -155,12 +155,14 @@ const whoAnd = ({ peopleCount = 0, classCount = 0 }) => [peopleCount && howMany(
 const namesOf = ({ peopleCount = 0, people = [], classCount = 0, classes = [] }) => ({ lines: [...classes, ...people], more: peopleCount + classCount - people.length - classes.length })
 const dayText = (on) => new Date(on).toLocaleDateString()
 
+/** While it is so (roster/service.mjs sharesBack). */
+const sharesNote = ({ sharesBack }) => (sharesBack ? ' Shares, names on slates and projects come back too if they return within 30 days.' : '')
 /** What the card says of people and classes that are out and kept until someone answers: { title, text, after, lines, more }. */
 export function waitingNote(waiting, { disconnected = false } = {}, dayOf = dayText) {
   return {
     title: disconnected ? `This roster is disconnected: ${whoAnd(waiting)}` : `No longer in your roster: ${whoAnd(waiting)}`,
     text: `They have had no access since ${dayOf(waiting.on)}. Their accounts and work are kept, and nothing is deleted until you confirm.`,
-    after: 'When you confirm, they are deleted with their work 30 days later. Anyone who had an account of their own keeps it. If they went by mistake, put them back: they have their places and work again at once.',
+    after: `When you confirm, they are deleted with their work 30 days later. Anyone who had an account of their own keeps it. If they went by mistake, put them back: they have their places and work again at once.${sharesNote(waiting)}`,
     ...namesOf(waiting),
   }
 }
@@ -168,7 +170,7 @@ export function waitingNote(waiting, { disconnected = false } = {}, dayOf = dayT
 export function deletingNote(deleting, dayOf = dayText) {
   return {
     title: `To be deleted from ${dayOf(deleting.on)}: ${whoAnd(deleting)}`,
-    text: 'You confirmed that they left. Until that day you can put them back, with their places and work.',
+    text: `You confirmed that they left. Until that day you can put them back, with their places and work.${sharesNote(deleting)}`,
     ...namesOf(deleting),
   }
 }

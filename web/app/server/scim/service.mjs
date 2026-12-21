@@ -214,6 +214,8 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     const chosen = team.scim?.recipientId ? await store.userById(team._id, team.scim.recipientId) : null
     const recipient = chosen && !chosen.isDisabled && chosen._id !== user._id ? chosen : owner
     const plan = deprovisionPlan(user, { orgId: team._id, recipientId: recipient?._id })
+    // a roster may have ended their membership before: what waits for the roster comes back no more (sharing/named-access.mjs)
+    await store.forgetLeft?.(team._id, user._id)
     await store.keepPublished?.(user._id)
     const result = await runDeprovision(plan, store.deprovision)
     if (user.scimRole) await store.updateUser(user._id, { $unset: { scimRole: '' } })
@@ -225,6 +227,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     if (user.isDisabled !== true) return
     // only this team's membership was off (the person is in other teams too): it comes back on
     if (user.membershipDisabled) {
+      await store.forgetLeft?.(team._id, user._id)
       await store.deprovision.enableMembership(user._id, team._id)
       await store.membersChanged(team._id)
       await applyRoles(team._id, [user._id])

@@ -150,7 +150,7 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
     await grants.updateOne(identity, {
       // orgId: the team they are named through now; the name counts while they are in it (sharing/named-access.mjs)
       $set: { slateAccessPermissionId: permission, orgId },
-      $unset: { endedAt: '', endedWhy: '', endedRole: '' },
+      $unset: { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' },
       $setOnInsert: { _id: 'private_' + memberId + '_' + slateId, owningUserId: ownerId, accessKey: Random.id(8) },
     }, { upsert: true, session })
   })

@@ -6,6 +6,10 @@
 //
 // An ended row stays, with when and why, so that one person can put a wrong one back on purpose: { slateAccessPermissionId:
 // 'NONE', endedAt, endedWhy, endedRole (the role it had) }. NONE, so that a reader that knows nothing of endedAt gives nothing.
+//
+// A row a school's roster ended has endedUntil too: until then it counts again when the roster lists the person in the team
+// again (returned), and after it the row is deleted (expireLeft). Any other way out of the team, or into it, takes that away
+// from it (forgetLeft), and with it what the roster ended in the team's projects (forgetProjects, projects/left-shares.mjs).
 // Runs without Meteor; sharing/named-access-meteor.js has the real collections.
 import { isMemberOf } from '../teams/memberships.mjs'
 
@@ -50,10 +54,10 @@ export function standingGrants(slate, rows, user, { now = Date.now() } = {}) {
   })
 }
 
-export function createNamedAccess({ slateAccess, slates, slateTrash, now = Date.now }) {
+export function createNamedAccess({ slateAccess, slates, slateTrash, forgetProjects = async () => {}, now = Date.now }) {
   /** The person's rows on the team's slates (one in the trash comes back with its names), and through it on slates in no team. */
-  async function rowsIn(userId, orgId) {
-    const rows = await slateAccess.find({ userId, endedAt: null }, { projection: { _id: 1, slateId: 1, orgId: 1, slateAccessPermissionId: 1 } }).toArray()
+  async function rowsIn(userId, orgId, which = { endedAt: null }) {
+    const rows = await slateAccess.find({ userId, ...which }, { projection: { _id: 1, slateId: 1, orgId: 1, slateAccessPermissionId: 1, endedRole: 1 } }).toArray()
     if (!rows.length) return rows
     const query = { _id: { $in: [...new Set(rows.map((row) => row.slateId))] } }
     const [here, trashed] = await Promise.all([slates, slateTrash].map((from) => from.find(query, { projection: { _id: 1, orgId: 1 } }).toArray()))
@@ -63,15 +67,24 @@ export function createNamedAccess({ slateAccess, slates, slateTrash, now = Date.
   // What is open asks its access again when the slate's sharingRevision moves (link-protection/live-recheck.mjs).
   const askAgain = (rows) => slates.updateMany({ _id: { $in: [...new Set(rows.map((row) => row.slateId))] } }, { $inc: { sharingRevision: 1 } })
 
-  async function end(userId, orgId, why) {
+  /** What a roster ended in team orgId for this person comes back no more. */
+  async function forgetLeft(userId, orgId) {
+    if (!id(userId) || !id(orgId)) return
+    await forgetProjects(userId, orgId)
+    const rows = await rowsIn(userId, orgId, { endedUntil: { $exists: true } })
+    if (rows.length) await slateAccess.updateMany({ _id: { $in: rows.map((row) => row._id) } }, { $unset: { endedUntil: '' } })
+  }
+
+  async function end(userId, orgId, why, { until = null, keepLeft = false } = {}) {
     if (!id(userId) || !id(orgId)) return 0
+    if (!until && !keepLeft) await forgetLeft(userId, orgId)
     const rows = await rowsIn(userId, orgId)
     if (!rows.length) return 0
     const endedAt = new Date(now())
     await slateAccess.bulkWrite(rows.map((row) => ({
       updateOne: {
         filter: { _id: row._id, userId, endedAt: null },
-        update: { $set: { slateAccessPermissionId: 'NONE', endedAt, endedWhy: why, endedRole: row.slateAccessPermissionId ?? 'NONE' } },
+        update: { $set: { slateAccessPermissionId: 'NONE', endedAt, endedWhy: why, endedRole: row.slateAccessPermissionId ?? 'NONE', ...(until && { endedUntil: until }) } },
       },
     })), { ordered: false })
     await askAgain(rows)
@@ -79,13 +92,36 @@ export function createNamedAccess({ slateAccess, slates, slateTrash, now = Date.
   }
 
   return Object.freeze({
-    /** The person is out of team orgId (their membership has ended already): their names there end, and open pages ask again. */
-    membershipEnded: (userId, orgId, why) => end(userId, orgId, why),
+    /** The person is out of team orgId: their names there end, and open pages ask again. until: a roster ended it (returned). */
+    membershipEnded: (userId, orgId, why, { until = null } = {}) => end(userId, orgId, why, { until }),
     /**
      * The person is about to join team orgId, and is not in it: what they were named on in an earlier membership ends first
-     * (people who left before names ended with it). Before the join, so the old names never count for a moment.
+     * (people who left before names ended with it). Before the join, so the old names never count for a moment. byRoster: the
+     * roster lists them again, so what it ended waits for returned.
      */
-    membershipStarting: (userId, orgId) => end(userId, orgId, ENDED.rejoined),
+    membershipStarting: (userId, orgId, { byRoster = false } = {}) => end(userId, orgId, ENDED.rejoined, { keepLeft: byRoster }),
+    forgetLeft,
+    /** The roster lists the person in team orgId again: the names it ended count again, with the roles they had. */
+    async returned(userId, orgId) {
+      if (!id(userId) || !id(orgId)) return 0
+      const rows = await rowsIn(userId, orgId, { endedUntil: { $gt: new Date(now()) } })
+      for (const row of rows) {
+        await slateAccess.updateOne({ _id: row._id, endedUntil: { $exists: true } }, {
+          $set: { slateAccessPermissionId: row.endedRole ?? 'NONE' }, $unset: { endedAt: '', endedWhy: '', endedRole: '', endedUntil: '' },
+        })
+      }
+      if (rows.length) await askAgain(rows)
+      return rows.length
+    },
+    /** Someone confirmed that they left: what still waits does so until then. */
+    async extendLeft(userId, orgIds, until) {
+      for (const orgId of orgIds) {
+        const rows = await rowsIn(userId, orgId, { endedUntil: { $gt: new Date(now()), $lt: until } })
+        if (rows.length) await slateAccess.updateMany({ _id: { $in: rows.map((row) => row._id) } }, { $set: { endedUntil: until } })
+      }
+    },
+    /** The rows whose time is over go. */
+    expireLeft: () => slateAccess.deleteMany({ endedUntil: { $lte: new Date(now()) } }),
     /** The team turned the person's membership off and may turn it on again: the names wait with it, and open pages ask again. */
     async membershipPaused(userId, orgId) {
       if (!id(userId) || !id(orgId)) return 0

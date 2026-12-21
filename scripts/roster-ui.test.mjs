@@ -215,6 +215,11 @@ test('people who are out: the card says they are kept until someone confirms, wh
   assert.match(note.after, /30 days later.*put them back/)
   assert.match(waitingNote(waiting, { disconnected: true }, day).title, /^This roster is disconnected/)
   assert.equal(deletingNote({ ...waiting, classCount: 0, classes: [] }, day).title, 'To be deleted from 2026-12-04: 3 people')
+  // what they had beside their class is promised only while it can come back
+  for (const say of [(group) => waitingNote(group, {}, day).after, (group) => deletingNote(group, day).text]) {
+    assert.match(say({ ...waiting, sharesBack: true }), /Shares, names on slates and projects come back too if they return within 30 days\.$/)
+    assert.doesNotMatch(say({ ...waiting, sharesBack: false }), /Shares/)
+  }
   const page = read('web/app/imports/ui/pages/Classes.jsx')
   assert.match(page, /window\.confirm\(CONFIRM_GONE_QUESTION\)\) send\(`gone \$\{group\.key\}`, 'rosters\.confirmGone', group\.key\)/)
   assert.match(page, /'rosters\.putBack', key/)
