@@ -957,7 +957,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     } finally {
       setCurPresentation((prev) => ({ ...prev, isAnalyzing: false }))
       setDrawerOpen(false)
-      refMethods.current.handleRestart()
+      refMethods.current?.handleRestart()
     }
   }
 
@@ -983,7 +983,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       setManualViewpointChanges(viewpointsManuallyChanged)
     }
     if (curPresentation.currentView >= 0) {
-      refMethods.current.handleNavigate(null)
+      refMethods.current?.handleNavigate(null)
     }
   }
 

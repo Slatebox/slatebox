@@ -2599,7 +2599,7 @@ export default function Canvas() {
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
         </div>
-        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}><Beside again={id} onBreak={() => { for (const part of [workshopTalk, nativeTalk, StartTalkPanel]) part.again() }}
+        {canShowConversation && (nativeChatOpen || askKept || conversationMounted) && <div style={{ display: nativeChatOpen && !minimised ? 'contents' : 'none' }}><Beside again={`${id} ${nativeChatOpen}`} onBreak={() => { for (const part of [workshopTalk, nativeTalk, StartTalkPanel]) part.again() }}
           instead={(tryAgain) => <AskStopped onTryAgain={tryAgain} onClose={() => setNativeChatOpen(false)} />}>{startTalking
           ? <React.Suspense fallback={null}><StartTalkPanel key={'talk-' + id} shareId={id} startTalk={nativeBoard.options.startTalk}
               onClose={() => setNativeChatOpen(false)}
