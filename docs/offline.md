@@ -65,7 +65,7 @@ change to a role, a project, a team, a class, a link, an invitation, an account 
 - **Signed out everywhere**: what you were writing waits in this browser and is saved when you sign in and open the slate.
 - **A slow server is not a lost right**: made view only while the server does not answer the page, you are told that you can
   view, and stay on the slate. The page goes on asking.
-- **A slate's picture on a list page** (a card) follows the slate until its token runs out, 15 minutes at most.
+- **A slate's picture on a list page** (a card) stops following the slate within seconds too.
 - **A dropped connection is not a lost right**: the page asks the server, and with no answer it goes on as above.
 - **A new slate the server does not make** says why, with **Try again** and **Download**. One its project does not take
   is made in My slates, and the page says so.

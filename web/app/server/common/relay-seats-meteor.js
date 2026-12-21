@@ -1,9 +1,10 @@
 // The Meteor side of relay-seats.mjs: the seats this server gave in slates' live rooms, on the real
-// collections. Every room token but a picture's goes through seatIssued; the canvas's page follows its own seat with
+// collections. Every room token goes through seatIssued; the canvas's page follows its own seat with
 // the subscription collaborators.seat (methods/collaborators.js).
 import { Meteor } from 'meteor/meteor'
 import { GuestViews, Permissions, ProjectAccess, Projects, SlateAccess, SlateApiTokens, Slates } from '../../imports/api/common/models'
 import { slateOpenStores } from '../methods/slates'
+import { slateProjectRoleOf } from '../projects/access-meteor.js'
 import { relayAccess, RELAY_CODES } from './relay-access.mjs'
 import { createRelayControl } from './relay-control.mjs'
 import { createSeatPrints } from './relay-seat-prints.mjs'
@@ -32,7 +33,18 @@ async function check({ userId = null, login = null, tokenId = null, ...ask }) {
     if (!user) return NO_ACCESS
   }
   if (tokenId && !(await SlateApiTokens.rawCollection().findOne({ _id: tokenId, revokedAt: null }, { projection: { _id: 1 } }))) return NO_ACCESS
-  return relayAccess(relayStores, { ...ask, user })
+  // A slate its recipe opens to anyone with the link (a public repository's architecture): that rests on the recipe's own
+  // record and on the hour, which the seat's fields do not show, so such a seat says that it is to be asked every minute.
+  let recheck = false
+  const projectRoleOf = async (board, person, options) => {
+    const role = await slateProjectRoleOf(board, person, { ...options, publicView: false })
+    if (role) return role
+    const open = await slateProjectRoleOf(board, person, options)
+    if (open) recheck = true
+    return open
+  }
+  const access = await relayAccess({ ...relayStores, projectRoleOf }, { ...ask, user })
+  return recheck ? { ...access, recheck } : access
 }
 
 let said = null

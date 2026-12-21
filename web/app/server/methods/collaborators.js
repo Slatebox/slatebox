@@ -34,10 +34,8 @@ const askOf = (connection, { id, shareId, routeKey, readOnly, projectKey } = {})
 const accessFor = (user, { shareId, routeKey, visitor, readOnly, projectKey }) =>
   relayAccess(relayStores, { user: user || null, shareId, routeKey, visitor, readOnly, projectKey })
 // The canvas renews its token every minute (relay-token.mjs). A slate's picture, of which a page shows many and none
-// writes, keeps its token to the end, and nothing watches it (relay-seats.mjs): its access ends when the token does, in
-// a quarter of an hour at most. Watched, the pictures of list pages were most of what the seats cost the database.
+// writes, keeps its token to the end; its seat is watched as any other (relay-seats.mjs).
 const shortFor = (ask) => (ask.readOnly ? null : RELAY_TOKEN_SHORT_SECONDS)
-const watched = (ask, access, token) => { if (!ask.readOnly) seatIssued(ask, access, token) }
 
 // A person on the slate's canvas (not its picture: readOnly) who got into the room: the growth funnel's together
 // signal (growth/together-core.mjs) learns who is live there. Only the person's slate-scoped key goes in.
@@ -71,7 +69,7 @@ method[CONSTANTS.methods.collaborators.init] = async function init({ id, shareId
     access,
     short: shortFor(ask),
   })
-  if (details.wsParams) watched(ask, access, details.wsParams.token)
+  if (details.wsParams) seatIssued(ask, access, details.wsParams.token)
   arrived(user, access, details.personKey, readOnly)
   return details
 }
@@ -85,8 +83,8 @@ method[CONSTANTS.methods.collaborators.refresh] = async function refresh({ id, s
   const access = await accessFor(user, ask)
   const wsParams = relayParams({ settings: Meteor.settings, access, legacy: false, short: shortFor(ask) })
   if (wsParams) {
-    watched(ask, access, wsParams.token)
-    if (!ask.readOnly) seatRenewed(pass, wsParams.token)
+    seatIssued(ask, access, wsParams.token)
+    seatRenewed(pass, wsParams.token)
   }
   // still on the slate: the same key collaborators.init gave this person (collaborator-details.mjs)
   arrived(user, access, personKeyFor({

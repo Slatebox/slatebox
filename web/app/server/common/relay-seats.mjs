@@ -8,7 +8,9 @@
 // the slates, sharing rows, projects, accounts and API tokens its seats depend on, in one query a
 // collection, and asks the slate rule again (check, below) for each seat whose fields changed. Any
 // way of changing someone's access is seen, with nothing for its author to call. Each seat is also
-// asked again every FULL_MS whatever those fields say.
+// asked again every FULL_MS whatever those fields say, but for a read-only one (a slate's picture on a list page, of
+// which there are the most): it is asked when those fields change, and when a link it came through ends
+// (one whose answer says `recheck` rests on more than those fields, and is asked every FULL_MS too).
 //
 // When a seat's role goes down:
 //   - the relay is told which tokens end, or are read-only from now on (relay-control.mjs), again
@@ -23,7 +25,6 @@
 // nothing at all, not even what ended before: any message tells the relay the app is there to renew connections, and it is
 // not. The relay then lets connections be until their tokens' own end.
 // An answer counts for the tokens that were there when it was asked for: one given out meanwhile stands, and is asked about next.
-// A slate's picture on a list page has no seat (methods/collaborators.js): its access ends with its token.
 //
 // Meteor-free: the collections and the check are passed in.
 export const LOOK_MS = 1500
@@ -36,10 +37,10 @@ export const KEEP_SECONDS = 180
 // One message carries at most this many tokens, and this much text (the relay takes 256 KB, signed and encoded).
 export const PART_ENTRIES = 500
 const PART_BYTES = 150000
-// Tokens one seat holds at a time. A page that renews holds about five; past this the oldest ends. A seat that many people
-// share (a public slate, or one API token, over REST: read only) takes more, and past that a token just runs out.
+// Tokens one person's seat holds at a time. A page that renews holds about five; past this the oldest ends, at the relay
+// too. A seat asked for over REST (relay-live.mjs, no `login`) may be many people on one public slate or one API token:
+// none of them is ended for the others, and all of them are watched.
 export const SEAT_TOKENS = 200
-export const SHARED_SEAT_TOKENS = 2000
 const CHECKS_AT_ONCE = 50
 // A new slate's first save comes soon: until then it is asked for at every look.
 export const NEW_MS = 120000
@@ -76,7 +77,7 @@ const eachOf = async (list, atOnce, run) => {
  * record: the passes on the database (relay-seat-record.mjs).
  * post(message) -> 'ok' | 'unknown' | 'failed' (relay-control.mjs).
  */
-export function createRelaySeats({ check, prints, post, now = Date.now, setTimer = setInterval, clearTimer = clearInterval, record = null, onError = () => {} }) {
+export function createRelaySeats({ check, prints, post, now = () => Date.now(), setTimer = setInterval, clearTimer = clearInterval, record = null, onError = () => {} }) {
   const seats = new Map()
   // tokens that ended, until they run out: nonce -> { room, role, until, sentAt }
   const over = new Map()
@@ -100,6 +101,7 @@ export function createRelaySeats({ check, prints, post, now = Date.now, setTimer
     const role = access?.code === 'slate-not-found' && !seat.slateId ? 'new' : roleOf(access)
     if (access?.slateId) seat.slateId = access.slateId // eslint-disable-line no-param-reassign
     seat.until = access?.until ?? null // eslint-disable-line no-param-reassign
+    seat.recheck = access?.recheck === true // eslint-disable-line no-param-reassign
     seat.checkedAt = now() // eslint-disable-line no-param-reassign
     for (const [n, token] of seat.tokens) {
       const moved = access?.code === 'ok' && access.room !== token.room
@@ -178,7 +180,7 @@ export function createRelaySeats({ check, prints, post, now = Date.now, setTimer
       if (idle(seat)) seats.delete(seat.key)
     }
     const watched = all.filter((seat) => !idle(seat))
-    const asks = new Set(watched.filter((seat) => at - seat.checkedAt >= FULL_MS || (seat.role === 'new' && at - seat.madeAt < NEW_MS) || (seat.until !== null && seat.until <= at)))
+    const asks = new Set(watched.filter((seat) => ((!seat.ask.readOnly || seat.recheck) && at - seat.checkedAt >= FULL_MS) || (seat.role === 'new' && at - seat.madeAt < NEW_MS) || (seat.until !== null && seat.until <= at)))
     const hereDue = at - hereAt >= HERE_MS
     // whether the database answered at this look: with nothing read, nothing is sent
     let read = false
@@ -217,9 +219,7 @@ export function createRelaySeats({ check, prints, post, now = Date.now, setTimer
      */
     issued(asked, access, { n, exp, soft = null }) {
       const seat = seatFor(asked)
-      const shared = asked.readOnly === true
-      if (shared && seat.tokens.size >= SHARED_SEAT_TOKENS) return
-      while (!shared && seat.tokens.size >= SEAT_TOKENS) {
+      while (Object.hasOwn(asked, 'login') && seat.tokens.size >= SEAT_TOKENS) {
         const [first, token] = seat.tokens.entries().next().value
         seat.tokens.delete(first)
         over.set(first, { room: token.room, role: 'none', until: token.exp, sentAt: 0 })

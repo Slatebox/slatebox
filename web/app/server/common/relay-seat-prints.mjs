@@ -1,7 +1,7 @@
 // The access fields a set of seats depends on (relay-seats.mjs), as text to compare: one query a
 // collection for all of them, by id. What the slate rule reads is here (slate-open-role.mjs,
 // native-slate-save.mjs, projects/project-access.mjs); what is left out (a password entered, a
-// visitor's admission) only ever gives access, or is asked again within a minute.
+// visitor's admission) only ever gives access, or is asked again within a minute (a recipe's public link: relay-seats-meteor.js).
 //
 // collections: raw MongoDB collections { slates, slateAccess, projects, projectAccess, users, permissions, apiTokens }.
 const SLATE = {

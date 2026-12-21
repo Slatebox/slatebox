@@ -282,6 +282,25 @@ test('access given back while the server is in trouble: the page asks again unti
   await both.close()
 })
 
+test('made view only while the server does not answer the page: told view only, never no access, and the page stays', async ({ browser }) => {
+  const both = await pair(browser)
+  const { ana, ben, set } = both
+  await ben.page.evaluate(() => {
+    const real = window.Meteor.callAsync
+    window.Meteor.callAsync = function callAsync(name, ...args) { return name === 'slates.open' ? new Promise(() => {}) : real.call(this, name, ...args) }
+  })
+  await set('viewer')
+  // editing stops at once; the words wait for the page to give up on an answer (five questions of five seconds each)
+  await expect.poll(() => mayEdit(ben.page), { timeout: SOON }).toBe(false)
+  await expect(toast(ben.page)).toContainText('You can now only view this slate.', { timeout: 60000 })
+  await ben.page.waitForTimeout(3000)
+  await expect(ben.page).toHaveURL(/\/canvas\//)
+  await expect(toast(ben.page).getByText('no longer')).toHaveCount(0)
+  await add(ana.page, 'later', 'Ana, later', 460)
+  await expect.poll(async () => (await drawn(ben.page)).later, { timeout: 10000 }).toBe('Ana, later')
+  await both.close()
+})
+
 test('a dropped connection is not lost access: nothing is said, and the edits are saved when it is back', async ({ browser }) => {
   const both = await pair(browser)
   const { ana, ben, key } = both

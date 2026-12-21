@@ -558,17 +558,24 @@ test('5,000 cut-offs in one room: parts the relay takes, and one that fails hold
 })
 
 test('one seat holds so many tokens: past that the oldest ends, and the newest stands', async () => {
-  const { SEAT_TOKENS, SHARED_SEAT_TOKENS } = await import('../web/app/server/common/relay-seats.mjs')
+  const { SEAT_TOKENS } = await import('../web/app/server/common/relay-seats.mjs')
   const { world, seats, said, exp } = ledger()
-  const ask = { userId: 'u', shareId: 'x' }
+  const ask = { userId: 'u', login: null, shareId: 'x' }
+  seats.issued(ask, OK, { n: 'first', exp, soft: world.at / 1000 + 180 })
   for (let i = 0; i < SEAT_TOKENS + 9; i += 1) seats.issued(ask, OK, { n: `t${i}`, exp, soft: world.at / 1000 + 180 })
   await seats.look()
-  assert.deepEqual(said().map((end) => end.n), ['n1', ...Array.from({ length: 9 }, (_, i) => `t${i}`)])
-  // a read-only seat many people share: nobody on it is ended
+  assert.deepEqual(said().map((end) => end.n), ['n1', 'first', ...Array.from({ length: 9 }, (_, i) => `t${i}`)])
+  // and once more, until they run out, as any other end
+  world.at += REPEAT_MS; await seats.look()
+  assert.equal(said().length, 22)
+  // a seat many people share (REST): nobody on it is ended for the others, and an end reaches every one
   const shared = ledger()
-  for (let i = 0; i < SHARED_SEAT_TOKENS + 9; i += 1) shared.seats.issued({ shareId: 'x', readOnly: true }, { ...OK, role: 'read' }, { n: `t${i}`, exp: shared.exp })
+  for (let i = 0; i < 2500; i += 1) shared.seats.issued({ shareId: 'x', readOnly: true }, { ...OK, role: 'read' }, { n: `t${i}`, exp: shared.exp })
   await shared.seats.look()
   assert.deepEqual(shared.said(), [])
+  Object.assign(shared.world, { role: 'none', print: 'b' }); shared.world.at += LOOK_MS
+  await shared.seats.look()
+  assert.equal(new Set(shared.said().map((end) => end.n)).size, 2501)
 })
 
 test('an older question answered after access was given back does not end the new token, and the seat is asked again', async () => {
@@ -605,15 +612,53 @@ test('an older question answered after access was given back does not end the ne
   assert.deepEqual(ends().sort(), ['new', 'old'])
 })
 
-test('a slate\'s picture is watched by nobody: no seat, no record, no question', async () => {
-  const { size } = relaySeats
-  const before = size().seats
+test('a slate\'s picture: its connection ends when access changes and when its link ends, and is not asked about every minute', async () => {
+  // on the real methods and rule
   const { wsParams } = await joins({ shareId: 'share1', readOnly: true })
-  await meteor.call('collaborators.refresh', { userId: 'person', connection }, { id: 'visitor-1', shareId: 'share1', readOnly: true })
-  assert.ok(readRoomToken(wsParams.token).exp - Date.now() / 1000 <= 900, 'its access ends with its token')
   await look()
-  assert.equal(size().seats, before)
-  assert.equal(await db.relaySeats.findOne({ _id: readRoomToken(wsParams.token).n }) ?? null, null)
+  const { n } = readRoomToken(wsParams.token)
+  const mine = () => ends().filter((end) => end.n === n).map((end) => end.role)
+  assert.deepEqual(mine(), [])
+  await db.projectAccess.deleteOne({ _id: 'g1' })
+  await look()
+  assert.deepEqual(mine(), ['none'])
+  // on a clock: ten minutes in which nothing changes, then the end of the link it came through
+  const world = { at: 1_000_000_000_000, checks: 0, sent: [] }
+  const until = world.at + 600000
+  const seats = createRelaySeats({
+    now: () => world.at,
+    check: async () => { world.checks += 1; return world.at >= until ? { code: 'no-access' } : { code: 'ok', role: 'read', room: 'r', slateId: 's', until } },
+    prints: async (list) => new Map(list.map((seat) => [seat, 'a'])),
+    post: async (message) => { world.sent.push(message); return 'ok' },
+  })
+  seats.issued({ userId: 'u', login: 'l', shareId: 'x', readOnly: true }, { code: 'ok', role: 'read', room: 'r', slateId: 's', until }, { n: 'p1', exp: world.at / 1000 + 900 })
+  while (world.at < until - LOOK_MS) { world.at += LOOK_MS; await seats.look() }
+  assert.equal(world.checks, 1, 'once, as every new token')
+  world.at += LOOK_MS; await seats.look()
+  assert.deepEqual(world.sent.flatMap((message) => message.ends ?? []).map((end) => [end.n, end.role]), [['p1', 'none']])
+})
+
+test('a picture of a slate a recipe opens to anyone with the link: it ends within a minute of the recipe closing it', async () => {
+  const { setRecipeHooks } = await import('../web/app/server/recipes-hooks.mjs')
+  const real = Date.now
+  let open = true
+  setRecipeHooks({ publicView: async () => (open ? { repo: 'a/b' } : null) })
+  try {
+    const { wsParams } = await joins({ shareId: 'share1', readOnly: true }, { userId: null, connection })
+    assert.ok(wsParams?.token, 'anyone may open it')
+    const { n } = readRoomToken(wsParams.token)
+    const mine = () => ends().filter((end) => end.n === n).map((end) => end.role)
+    await look()
+    open = false
+    await look()
+    assert.deepEqual(mine(), [], 'nothing the seat follows has changed')
+    Date.now = () => real() + 61000
+    await look()
+    assert.deepEqual(mine(), ['none'])
+  } finally {
+    Date.now = real
+    setRecipeHooks({ publicView: async () => null })
+  }
 })
 
 test('a self-hosted install with a compose.yaml from before the setting: the relay is found in the Compose network, once', async () => {
