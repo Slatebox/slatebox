@@ -297,8 +297,8 @@ export function keepWhileOffline(key, getSlate) {
   const onHide = () => { keep() } // (also with a connection while something is not on the server yet: place.owes)
   const watch = Tracker.autorun(() => {
     const { connected } = Meteor.status()
-    clearInterval(timer)
-    timer = connected ? null : setInterval(keep, KEEP_EVERY_MS)
+    // (each try to connect again comes here too, at first more often than the page keeps: the timer goes on)
+    if (connected) { clearInterval(timer); timer = null } else timer ??= setInterval(keep, KEEP_EVERY_MS)
     // (the seconds since the last time too, while the page still knows whose they are: the session may have ended meanwhile)
     if (connected) { keep(true); place.connected?.() }
   })
