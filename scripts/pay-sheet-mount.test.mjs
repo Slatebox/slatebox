@@ -2,7 +2,7 @@ import './pay-sheet-render-hooks.mjs'
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
 // The pay sheet makes one payment session and one Payment Element per open (owner report 2026-11-24:
@@ -37,6 +37,8 @@ const world = {
   counts: null, sessions: 0, summaryMs: 0, accountReady: true, watchers: new Set(), failNext: 0, verified: true, refuse: null, guest: false,
   reset() {
     this.guest = false
+    this.nobody = false
+    this.guestsMade = 0
     this.signin = { providers: [], passkeys: false, started: [], passkeyClicks: 0, emailAsked: [] }
     this.sessions = 0
     this.failNext = 0
@@ -65,10 +67,12 @@ globalThis.__paySheetTest = {
   // Slatebox Cloud's public settings as its server writes them at start: payments.cloud is true only
   // with the signed Cloud key (server/cloud-lock.mjs; the last case here turns it off)
   settings: { public: { stripe: { inApp: true, publishableKey: 'pk_test_sheet' }, payments: { cloud: true }, baseUrl: 'http://localhost' } },
-  userId: () => 'u1',
+  // world.nobody: a visitor with no account at all, until the page makes a guest
+  userId: () => (world.nobody ? null : 'u1'),
+  makeGuest: async () => { world.guestsMade += 1; await wait(20); world.nobody = false; world.guest = true; rerunTrackers() },
   // a member whose email is confirmed: Business is paid only by one (teams/team-verify.mjs, arrival-team-verify.test.mjs)
   // world.guest: an anonymous account (account first: the sheet signs them in before any payment session)
-  user: () => (world.guest ? { _id: 'u1', isAnonymous: true, emails: [] } : { _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: world.verified }] }),
+  user: () => (world.nobody ? null : world.guest ? { _id: 'u1', isAnonymous: true, emails: [] } : { _id: 'u1', isAnonymous: false, emails: [{ address: 'u1@example.com', verified: world.verified }] }),
   // the account step's sign-in (account-signin.js), as the test drives it
   get signin() {
     const s = world.signin
@@ -131,7 +135,7 @@ const React = (await import('app:react')).default
 const { createRoot } = await import('app:react-dom/client')
 const { flushSync } = await import('app:react-dom')
 const { Provider } = await import('app:jotai')
-const { MemoryRouter } = await import('app:react-router')
+const { MemoryRouter, useLocation } = await import('app:react-router')
 const { ThemeProvider, createTheme } = await import('app:@mui/material/styles')
 const Host = await import('../web/app/imports/ui/components/billing/pay/PaySheetHost.jsx')
 const { default: PayNotice } = await import('../web/app/imports/ui/components/PayNotice.jsx')
@@ -806,4 +810,33 @@ test('Welcome offers "Listen to a call" only to someone who may start it, asked 
   const sheet = readFileSync(new URL('../web/app/imports/ui/components/billing/pay/PaySheet.jsx', import.meta.url), 'utf8')
   assert.match(sheet, /useLiveAnswer\(state\.stage === 'welcome' && state\.confirmed === true\)/)
   assert.match(sheet, /tryNow\(\{[^\n]*live: liveReady, phone \}\)/)
+})
+
+test('a visitor who opens /team?pay=business sees the price, then the sign-in, and nothing is asked of the processor', async () => {
+  const { opensForVisitors } = await import('../web/app/imports/ui/components/billing/pay/pay-url.mjs')
+  for (const search of ['?pay=business', '?pay=business&plan=yearly', '?pay=pro', '?tab=credits&pay=topup']) assert.equal(opensForVisitors(search), true, search)
+  for (const search of ['', '?pay=manage', '?pay=card', '?pay=nothing', '?business=cs_test_1', '?ref=hn']) assert.equal(opensForVisitors(search), false, search)
+  const { ACCOUNT_FIRST_ACTIONS } = await import('../web/app/imports/ui/components/billing/pay/account-first.mjs')
+  for (const action of ['pro', 'topup', 'card', 'manage', 'business']) assert.equal(opensForVisitors(`?pay=${action}`), ACCOUNT_FIRST_ACTIONS.includes(action), `${action}: the panes that ask for an account first`)
+  // every private page asks it before it sends a visitor away, and only where this server sells
+  const routes = readFileSync(new URL('../web/app/imports/ui/SBRoutes.jsx', import.meta.url), 'utf8')
+  const guard = routes.slice(routes.indexOf('function PrivateRoute('), routes.indexOf('function AdminRoute('))
+  assert.match(guard, /if \(Meteor\.settings\.public\.payments\?\.cloud === true && opensForVisitors\(search\)\) return memberSignedOut\(\) \? <Navigate to=\{`\/login\$\{search\}`\} replace \/> : <GetPro to=\{pathname \+ search\} \/>/)
+  assert.ok(guard.indexOf('opensForVisitors') < guard.indexOf('signedOutTarget(search)'))
+  // what the visitor sees once the guest is made: the sheet over the team page, on the account step
+  world.reset(); world.summaryMs = 0; phone = false; world.nobody = true
+  // (the guest itself is createAnonymousUser.js's, tested with the server: guest-start.test.mjs)
+  registerHooks({ resolve: (specifier, context, next) => (specifier.endsWith('/createAnonymousUser') ? { url: 'data:text/javascript,export default () => globalThis.__paySheetTest.makeGuest()', shortCircuit: true } : next(specifier, context)) })
+  const { default: GetPro } = await import('../web/app/imports/ui/pages/GetPro.jsx')
+  const app = await mountApp({ path: '/team?pay=business&plan=yearly', chat: () => h(function Private() { useLocation(); return world.nobody ? h(GetPro, { to: '/team?pay=business&plan=yearly' }) : null }) })
+  await until(() => stage() === 'account' && /per member/.test(document.querySelector('.pay-sheet')?.textContent || ''), 'the price and the sign-in')
+  const text = document.querySelector('.pay-sheet').textContent
+  assert.ok(text.indexOf('$') > -1 && text.indexOf('$') < text.indexOf('First, sign in'), `the price before the sign-in: ${text}`)
+  assert.equal(world.guestsMade, 1)
+  assert.equal(world.counts.checkoutCalls.length, 0)
+  // signed in: on to the payment with the plan the link named (a person with no team names it there: the team step)
+  becomeMember()
+  await until(() => world.counts.checkoutCalls.length === 1, 'the session once they have an account')
+  assert.equal(world.counts.checkoutCalls[0].interval, 'year')
+  app.unmount()
 })

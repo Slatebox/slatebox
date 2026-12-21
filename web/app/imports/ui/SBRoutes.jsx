@@ -8,7 +8,7 @@ import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from
 import { infographicsPath } from './components/library/gallery/infographics-path.mjs'
 import { infographicsHiddenHere } from '../api/common/infographics/flag.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
-import { businessLoginPath, businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
+import { businessLoginPath, businessSheetPath, oldProLink, opensForVisitors } from './components/billing/pay/pay-url.mjs'
 import NotFound from './pages/NotFound'
 import { adminRouteState, installStatsOn, selfHostedServer } from '../api/common/server-admin.mjs'
 import { growthOn } from '../api/common/growth-on.mjs'
@@ -17,7 +17,7 @@ import CONSTANTS from '../api/common/constants'
 import { enterpriseState } from '../api/common/edition.mjs'
 import { installConnectOn } from '../api/common/connect-on.mjs'
 import { upgradeOn } from '../api/common/selfhost-upgrade.mjs'
-import { signedOutTarget } from '../api/client/signOut'
+import { signedOut as memberSignedOut, signedOutTarget } from '../api/client/signOut'
 import EnterpriseSlot from './common/EnterpriseSlot'
 import { brandingRedirectPath } from './components/teams/branding-path.mjs'
 import { slicedImport } from '../api/client/sliced-import-meteor'
@@ -137,12 +137,14 @@ function BrandingRedirect() {
 }
 
 function PrivateRoute({ children }) {
-  const { search } = useLocation()
+  const { pathname, search } = useLocation()
   const isAuthorized =
     Meteor.loggingIn && (Meteor.loggingIn() || Meteor.userId())
   // Someone who signed out goes to the sign-in page; a first visit starts as a guest, keeping its ?ref= (a launch
   // welcome reads it: slatebox.com's "Open app" lands here with ?ref=producthunt).
   if (!isAuthorized) {
+    // a shared pay link (/team?pay=business): the price first, as a guest; a member who signed out here signs in first
+    if (Meteor.settings.public.payments?.cloud === true && opensForVisitors(search)) return memberSignedOut() ? <Navigate to={`/login${search}`} replace /> : <GetPro to={pathname + search} />
     return <Navigate to={signedOutTarget(search)} replace />
   }
 

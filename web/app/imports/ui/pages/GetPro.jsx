@@ -12,10 +12,12 @@ import { warmPayments } from '../components/billing/pay/PaySheetHost'
 // /pro?plan=monthly|yearly: the site's "Get Slatebox Pro". Anyone lands in the pay sheet at once,
 // with the plan they picked: a member as they are, a new visitor as a guest made here (no sign-up
 // first; the email is asked in the sheet and names the account after the payment, server/pro-claim.mjs).
+// `to`: the same for a pay link into the app that a visitor opened (SBRoutes.jsx PrivateRoute, /team?pay=business):
+// back to that address as a guest, where the sheet shows the price first, then asks them to sign in.
 let making = null
 const ensureGuest = () => { making ||= createAnonymousUser().finally(() => { making = null }); return making }
 
-export default function GetPro() {
+export default function GetPro({ to = null }) {
   const [params] = useSearchParams()
   const loggingIn = useTracker(() => Meteor.loggingIn(), [])
   const userId = useTracker(() => Meteor.userId(), [])
@@ -30,7 +32,7 @@ export default function GetPro() {
     ensureGuest().catch(() => setError('Slatebox could not open just now. Try again.'))
   }, [loggingIn, userId, retry])
 
-  if (userId && !loggingIn) return <Navigate replace to={proSheetPath(params)} />
+  if (userId && !loggingIn) return <Navigate replace to={to || proSheetPath(params)} />
   if (!error) return <AppPage><SlateLoading /></AppPage>
   return (
     <AppPage sx={{ minHeight: 'calc(100svh - 64px - 48px)', color: 'text.primary', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textAlign: 'center' }}>

@@ -27,6 +27,13 @@ export function payRequestFromQuery(params) {
 }
 
 /**
+ * A link that opens a pane anyone may see before they have an account (Pro, Business, a top-up): a visitor who opens it
+ * keeps the page and the sheet, the price first, where any other private page sends them to the start page. The panes are
+ * account-first.mjs ACCOUNT_FIRST_ACTIONS, written out: this file is in every page's first load and imports nothing.
+ */
+export const opensForVisitors = search => ['pro', 'business', 'topup'].includes(payRequestFromQuery(new URLSearchParams(search))?.open?.action)
+
+/**
  * The site's "Get Slatebox Pro" (/pro?plan=monthly|yearly): where the app opens the sheet, preselected.
  * The sheet opens over My Slates; anyone may pay, a guest included (PaySheetHost.jsx).
  */

@@ -6,7 +6,7 @@
 //      time Stripe previews → pay → Business on (team page Active), Pro ended, the credit on the team's account, SSO
 //      settings unlocked; then Stop renewing → Ending → Keep Business.
 //   B  The same with "End my Pro" unticked: Pro keeps running, the team pays one seat, the team page says why.
-//   C  A declined card leaves Pro and the team as they were; a guest's /team?pay=business opens no sheet.
+//   C  A declined card leaves Pro and the team as they were; a visitor's /team?pay=business shows the price and asks them to sign in; nothing to pay.
 // Needs test.slatebox.com to sell Business: settings.payments.business.monthly / .yearly naming test-mode prices
 // (scripts/stripe-business-test-prices.mjs makes them); without that every test is skipped and says so.
 // The traffic is marked: ?probe=1 on the first page and the browser's own user agent plus " slatebox-probe/1".
@@ -205,7 +205,7 @@ test('B: "End my Pro" unticked: Pro keeps running, the team pays its one-seat mi
   }
 })
 
-test('C: a declined card leaves Pro and the team as they were; a guest\'s link opens no sheet', async () => {
+test('C: a declined card leaves Pro and the team as they were; a visitor\'s link shows the price, and nothing to pay', async () => {
   test.skip(onSale !== true, `test.slatebox.com does not sell Business (capabilities.businessCheckout ${onSale}).`)
   const browser = await chromium.launch(launch)
   let member = null
@@ -224,14 +224,16 @@ test('C: a declined card leaves Pro and the team as they were; a guest\'s link o
     await page.keyboard.press('Escape')
     await page.waitForTimeout(3000)
     expect((await call(page, 'meter.summary'))?.proState?.active).toBe(true)
-    // a guest: the link waits for a saved account, no sheet, nothing to pay
+    // a visitor: the price first, then sign in; no payment session, nothing to pay
     const context = await browser.newContext({ userAgent })
     guest = await context.newPage()
     await guest.goto(`${ORIGIN}/new?probe=1`)
     // (a visitor has no guest account until they do something, so there may be nobody signed in at all)
     await guest.goto(`${ORIGIN}/team?pay=business`)
-    await guest.waitForTimeout(6000)
-    await expect(sheet(guest)).toHaveCount(0)
+    await expect(guest.locator('.pay-sheet')).toContainText(/\$[\d.]+ .*per member/i, { timeout: 60000 })
+    await expect(guest.locator('.pay-sheet')).toContainText('First, sign in')
+    await expect(payButton(guest)).toHaveCount(0)
+    expect(new URL(guest.url()).pathname).toBe('/team')
     const refused = await call(guest, 'business.checkout', { interval: 'month', ui: 'elements', endPro: true })
     expect(refused.thrown).toBe(true)
     expect(refused.error).toBe('sign-in')

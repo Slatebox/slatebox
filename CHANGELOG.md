@@ -37,6 +37,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Slatebox Pro works from the moment you pay, and says so.** Credits no longer tells someone with a paid plan that nothing is
   available until they confirm their email address. Slatebox Live does need a confirmed address, so the welcome and Listen to a
   call say that plainly and can send the email again.
+- **A shared Slatebox Business link shows the price.** Someone not signed in used to land on the start page without a word.
 - **After you pay, start right away.** The welcome lists Slatebox Live with the rest of what you got, and offers a call to
   listen to, a presentation and a course to begin.
 - **The agent asks for figures instead of making them up.** When a drawing or a card needs a percentage or an amount you did not
