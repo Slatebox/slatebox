@@ -55,6 +55,12 @@ A full sync when a roster connects, then daily, plus Sync now. The same roster t
 
 **One at a time:** a sync, a link, Disconnect, and a sign-in that makes or moves a class each take the connection's claim (`syncing`) and read the connection again once they have it. A student's sign-in, and one of a teacher with nothing waiting, takes none. A step that stops half way is finished by the next sync: a class is marked `seating` until its people are in, and a teacher is put back as owner of their classes team unless someone else owns or administers it.
 
+**A large roster:** a sync writes people in groups of 16, class by class. `scripts/measure-roster-sync.mjs` times 20,000 students and 2,000 classes on a MongoDB of its own, with people signing in meanwhile.
+
+**Told when a class moves:** the teacher before sees a line on the Classes page, with links to their own slates from it, until they close it (`movedFrom` on the class). A person who only changed account is not told.
+
+**Ages at a school:** whoever oversees a district's roster sets each school to By grade, Under 13 or 13 and over on the roster card (`rosters.setSchoolBand`). Under 13 applies at once; the others apply at the next sync.
+
 **Which team:** a school's class goes only to a classes team nobody but its teacher owns or administers; another is made when theirs has other admins. Classes a teacher types or uploads stay in the team they have. A teacher in 25 teams is marked `teamsFull` on their roster row: the Classes page tells them, and the roster tells the school's admin.
 
 **Copy forward:** on Classes, a past term's class shows Copy forward when the teacher has a current class to copy into. It copies the teacher's and co-teachers' slates, with their folders, into the class they pick (`classes.copyForward`, tool `copy_class_forward`). Students' work and the hidden "Left the class" folder are never copied, and last term's class stays as it was. Only the class's teacher copies it, and a class is copied into the same class once.

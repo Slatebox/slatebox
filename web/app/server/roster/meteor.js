@@ -294,6 +294,13 @@ for (const provider of SCHOOL_PROVIDERS) {
 }
 
 Meteor.methods({
+  /** The person closes the line on the Classes page about a class that went to another teacher. */
+  async 'classes.closeMoved'(classId) {
+    if (typeof classId !== 'string') throw new Meteor.Error('invalid-request', 'Name a class.')
+    const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1 } })
+    if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in first.')
+    return rosters.closeMoved({ kind: 'person', userId: user._id }, classId).catch((error) => { throw new Meteor.Error(error.code || 'not-done', error.message) })
+  },
   /** The school sign-in buttons this server offers (only the vendors set up in Admin › Integration apps). */
   async 'classes.signInOptions'() {
     return { providers: await schoolSignIn.available() }

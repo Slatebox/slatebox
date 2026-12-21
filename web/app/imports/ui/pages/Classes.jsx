@@ -23,10 +23,12 @@ import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -452,8 +454,60 @@ function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
 // card's text and outlined buttons, with the row's gap alone between them.
 const rosterSwitch = { ml: '-4px', mr: 0 }
 
+/** The ages at each school of a roster: by grade, or set for the whole school with a reason for the activity log. */
+function SchoolAges({ row, onChanged }) {
+  const [asked, setAsked] = useState(null) // { school, band }
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const close = () => { setAsked(null); setReason(''); setProblem('') }
+  const save = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await Meteor.callAsync('rosters.setSchoolBand', { connectionId: row.connectionId, schoolId: asked.school.schoolId, band: asked.band, ...(asked.band && { reason: reason.trim() }) })
+      close()
+      onChanged()
+    } catch (error) {
+      setProblem(reasonOf(error, 'That was not saved. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Box sx={{ mt: 2 }} data-school-ages="">
+      {row.schools.map((school) => (
+        <Box key={school.schoolId} data-school={school.schoolId} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between', gap: 1, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+          <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{school.name}</Typography>
+          <ToggleButtonGroup exclusive size="small" value={school.band || 'grade'} aria-label={`Ages at ${school.name}`} sx={{ flexShrink: 0, '& > button': { flex: { xs: 1, sm: 'none' }, px: 1.5, textTransform: 'none', whiteSpace: 'nowrap' } }}
+            onChange={(event, value) => { if (value) setAsked({ school, band: value === 'grade' ? null : value }) }}>
+            {SCHOOL_AGES.map(({ band, label }) => <ToggleButton key={label} value={band || 'grade'}>{label}</ToggleButton>)}
+          </ToggleButtonGroup>
+        </Box>
+      ))}
+      <Dialog open={Boolean(asked)} onClose={close} maxWidth="xs" fullWidth data-school-ages-ask="">
+        {asked && (
+          <form onSubmit={save}>
+            <DialogTitle>{asked.school.name}: {SCHOOL_AGES.find((a) => a.band === asked.band).label}</DialogTitle>
+            <DialogContent>
+              <Typography variant="body2">{schoolAgesNote(asked.band)}</Typography>
+              {asked.band && <TextField autoFocus fullWidth required size="small" sx={{ mt: 2 }} label="Why? Kept in the activity log" value={reason} onChange={(event) => setReason(event.target.value)} slotProps={{ htmlInput: { minLength: 3, maxLength: 120 } }} />}
+              {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
+            </DialogContent>
+            <DialogActions>
+              <Button color="inherit" onClick={close}>Cancel</Button>
+              <Button type="submit" variant="contained" disabled={busy || (Boolean(asked.band) && reason.trim().length < 3)}>Save</Button>
+            </DialogActions>
+          </form>
+        )}
+      </Dialog>
+    </Box>
+  )
+}
+
 function RosterCard({ row, onChanged }) {
   const [listing, setListing] = useState(false)
+  const [ages, setAges] = useState(false)
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState('')
   const act = async (name, fn) => {
@@ -495,6 +549,7 @@ function RosterCard({ row, onChanged }) {
         <Box sx={{ display: 'flex', columnGap: 2, rowGap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
           {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}
           {studentsButton}
+          {row.scope === 'district' && row.schools.length > 0 && <Button size="small" variant="outlined" aria-expanded={ages} onClick={() => setAges(!ages)}>{ages ? 'Hide ages' : 'Ages by school'}</Button>}
           <Button size="small" variant="outlined" onClick={exportAll}>Export everything</Button>
           <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.groupWork} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, groupWork: e.target.checked }))} />} label="Allow group work" />
           <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.locked} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, locked: e.target.checked }))} />} label="Teachers cannot loosen this" />
@@ -503,6 +558,7 @@ function RosterCard({ row, onChanged }) {
         </Box>
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+      {ages && row.status !== 'disconnected' && <SchoolAges row={row} onChanged={onChanged} />}
       {listing && <RosterStudents connectionId={row.connectionId} />}
     </Box>
   )
@@ -531,6 +587,14 @@ export default function Classes() {
       setRosters([])
     }
   }, [])
+  const closeMoved = async (classId) => {
+    try {
+      await Meteor.callAsync('classes.closeMoved', classId)
+      setData((now) => ({ ...now, moved: (now.moved || []).filter((cls) => cls.classId !== classId) }))
+    } catch (error) {
+      setFailed(reasonOf(error, 'That was not saved. Try again.'))
+    }
+  }
   useEffect(() => {
     // a Clever or ClassLink sign-in not linked yet: asked first, by the school's name, then linked
     if (window.localStorage.getItem(LINK_KEY)) {
@@ -573,6 +637,12 @@ export default function Classes() {
       )}
       {linked?.ok && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setLinked(null)}>Your school is linked. Next time, sign in from your school portal.</Alert>}
       {linked?.problem && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setLinked(null)}>{linked.problem}</Alert>}
+      {(data?.moved || []).map((cls) => (
+        <Alert key={cls.classId} severity="info" sx={{ mb: 2 }} data-class-moved={cls.classId} onClose={() => closeMoved(cls.classId)}>
+          {movedNote(cls.name)}
+          {cls.slates.length > 0 && <> Your own slates from it are still yours: {cls.slates.map((slate, i) => <React.Fragment key={slate.shareId}>{i > 0 && ', '}<RouterLink to={`/canvas/${slate.shareId}`}>{slate.name}</RouterLink></React.Fragment>)}.</>}
+        </Alert>
+      ))}
       {data?.teamsFull && <Alert severity="warning" sx={{ mb: 2 }} data-teams-full="">{data.teamsFull}</Alert>}
       {!data && !failed && <CircularProgress size={24} />}
       {made && (

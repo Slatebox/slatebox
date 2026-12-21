@@ -10,7 +10,7 @@ import { openState, sealState } from '../web/app/server/sso/oidc.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createProjectsCore } from '../web/app/server/projects/core.mjs'
-import { mayUseCode, NO_CODE_NOTE, noCodeNote, schoolLink, teachersFullNote } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { mayUseCode, NO_CODE_NOTE, noCodeNote, schoolLink, movedNote, SCHOOL_AGES, schoolAgesNote, teachersFullNote } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { schoolsBand } from '../web/app/server/roster/age-band.mjs'
 import { describeEntry } from '../web/app/server/audit/events.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
@@ -785,4 +785,58 @@ test('the notes about too many teams, on the Classes page and the roster', () =>
   assert.match(teachersFullNote(['Robin Lee']), /^Robin Lee is in too many teams to get their class\./)
   assert.match(teachersFullNote(['A', 'B', 'C']), /^A, B and C are in/)
   assert.match(teachersFullNote(['1', '2', '3', '4', '5', '6', '7']), /^1, 2, 3, 4, 5 and 2 more are in/)
+})
+
+test('a teacher whose class went to someone else is told until they close it, with their own slates from it', async () => {
+  const w = await district()
+  await w.link('t1')
+  const before = as((await w.row('t1')).userId)
+  const { projectId, name, _id: classId } = await w.bio()
+  await w.stores.slates.insertOne({ _id: 's1', shareId: 'cells', userId: before.userId, projectId, options: { name: 'Cells' } })
+  await w.stores.slates.insertOne({ _id: 's2', shareId: 'other', userId: 'someone', projectId, options: { name: 'Not theirs' } })
+  assert.deepEqual((await w.service.listClasses(before)).moved, [])
+  await w.import({ teacher: 't2' })
+  assert.deepEqual((await w.service.listClasses(before)).moved, [], 'not before it moved')
+  await w.link('t2')
+  const told = [{ classId, name, slates: [{ shareId: 'cells', name: 'Cells' }] }]
+  assert.deepEqual((await w.service.listClasses(before)).moved, told)
+  await w.import({ teacher: 't2' })
+  assert.deepEqual((await w.service.listClasses(before)).moved, told, 'it stays')
+  assert.deepEqual((await w.service.listClasses(as((await w.row('t2')).userId))).moved, [])
+  assert.equal((await w.service.listClasses({ ...before, kind: 'agent' })).moved, undefined)
+  await w.service.closeMoved(before, classId)
+  assert.deepEqual((await w.service.listClasses(before)).moved, [])
+  assert.equal(movedNote('Biology 1'), "Biology 1 now belongs to another teacher in your school's roster.")
+})
+
+test('the class back with its teacher, or in another account of the same person: nobody is told it moved', async () => {
+  const w = await district()
+  await w.link('t1')
+  await w.import({ teacher: 't2' })
+  await w.link('t2')
+  await w.import({ teacher: 't1' })
+  assert.deepEqual((await w.service.listClasses(as((await w.row('t1')).userId))).moved, [])
+  const again = await district()
+  const made = (await again.row('t1')).userId
+  await again.stores.users.updateOne({ _id: made }, { $set: { emails: [{ address: 'wrong@mvsd.example', verified: true }] } })
+  await again.stores.users.insertOne({ _id: 'own', profile: {}, emails: [{ address: 't1@mvsd.example', verified: true }] })
+  await again.service.linkAccount(as('own'), await again.who('t1'))
+  assert.equal((await again.bio()).teacherUserId, 'own')
+  assert.deepEqual((await again.service.listClasses(as(made))).moved, [])
+})
+
+test('the roster shows each school\'s ages as they are set, for whoever oversees it', async () => {
+  const w = await district()
+  const school = async () => (await w.service.status(admin)).connections[0].schools.find((s) => s.schoolId === 's2')
+  assert.equal((await school()).band, null)
+  for (const { band } of [...SCHOOL_AGES].reverse()) {
+    await w.service.setSchoolBand(admin, w.connectionId, { schoolId: 's2', band, reason: 'A middle school' })
+    assert.equal((await school()).band, band)
+  }
+  assert.deepEqual(SCHOOL_AGES.map((a) => a.label), ['By grade', 'Under 13', '13 and over'])
+  assert.match(schoolAgesNote('under13'), /class codes stop/)
+  await assert.rejects(w.service.setSchoolBand(as((await w.row('t1')).userId), w.connectionId, { schoolId: 's2', band: 'under13', reason: 'x y z' }), { code: 'not_found' })
+  const page = app('imports/ui/pages/Classes.jsx')
+  assert.match(page, /row\.scope === 'district' && row\.schools\.length > 0 && <Button/)
+  assert.match(page, /callAsync\('rosters\.setSchoolBand'/)
 })

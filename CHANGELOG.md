@@ -51,6 +51,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   once the teacher leaves a team.
 - **A school's class is always in a team only its teacher runs.** A teacher whose classes team has other admins gets
   another team for the school's classes.
+- **A teacher whose class goes to someone else is told so** on the Classes page, with links to their own slates from it.
+- **A school's admin can set the ages at each school** on the roster: by grade, under 13, or 13 and over.
 - **Disconnecting a roster is final.** A sync that was running or waiting brings nothing back.
 - **An emailed sign-in link works for every address on your account**, not only the first, and confirms the one it went to.
 - **Confirming your address on another device asks whether the account is yours.** Open the link in the browser you signed

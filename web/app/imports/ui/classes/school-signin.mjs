@@ -106,6 +106,20 @@ export function classLine(cls) {
   return parts.join(' · ')
 }
 
+/** To a teacher whose class the roster gave to someone else. */
+export const movedNote = (name) => `${name} now belongs to another teacher in your school's roster.`
+
+/** What a school admin may set for the students of one school; null follows each student's grade. */
+export const SCHOOL_AGES = Object.freeze([
+  { band: null, label: 'By grade' },
+  { band: 'under13', label: 'Under 13' },
+  { band: '13-17', label: '13 and over' },
+])
+/** What happens when a school's ages are set, for the question before it is saved. */
+export const schoolAgesNote = (band) => (band === 'under13'
+  ? 'Its students are treated as under 13 now, and its class codes stop. They sign in with cards.'
+  : band ? 'Its students are treated as 13 and over from the next sync, and its teachers can make class codes.' : 'From the next sync, each student\'s grade decides.')
+
 /** On the roster page, for the school's admin: the teachers whose classes wait because they are in the most teams one person can be in. */
 export function teachersFullNote(names) {
   const listed = names.length > 5 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
