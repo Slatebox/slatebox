@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.67.0] - 2026-12-21
+
 ### Highlights
 
 - **What you change offline is never dropped without a word.** If the server has a fault or is busy when you come back, your
@@ -47,6 +49,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the page you asked for opens after you sign in.
 - **A slate deleted for good stays deleted.** A slate emptied from the trash, removed along with a teammate, or deleted
   with a team or an account no longer comes back when a page that was still open on it saves.
+
+### Changed
+
+- **sign-in:** /login and /signup arrive with their form, and the app takes it over ([7b3e44be](https://github.com/Slatebox/slatebox/commit/7b3e44be6b62d27aab8683589ee05bebafd25c79))
+- **offline:** name a save where its request is made, and ask before Sign out starts ([2d6201c0](https://github.com/Slatebox/slatebox/commit/2d6201c0086f8b3a427f50c235737737d8679a20))
+
+### Fixed
+
+- **slatebox:** install the signed 2.66.0 image ([a61d82c6](https://github.com/Slatebox/slatebox/commit/a61d82c6a6a18538735a1e9eec1cff894bd3808f))
+- **ci:** the README link check reads a diagram link as a diagram, not a missing section ([349b797e](https://github.com/Slatebox/slatebox/commit/349b797e8ba5d12e610b22b462858aaaf2ca5c0e))
+- **sign-in:** what review found on the sign-in and sign-up pages the server paints ([ccad6cb2](https://github.com/Slatebox/slatebox/commit/ccad6cb2aa87f944fb8e456a9bd46f7f681c90fc))
+- **sign-in:** by invitation only is a self-hosted server's setting, never read on Slatebox Cloud ([73a5d35b](https://github.com/Slatebox/slatebox/commit/73a5d35b1d1d9fa3728e3c269f7cdec838aebc22))
+- **sign-in:** the guest's session is read right before the password goes, as it was ([f518149a](https://github.com/Slatebox/slatebox/commit/f518149a334e2de36699cc3339e944b41b3d5b7e))
+- **offline:** a browser keeps no slate for the wrong person, and none where offline use is off ([18ffb1ad](https://github.com/Slatebox/slatebox/commit/18ffb1ad065c9c2d47079bc2db36546002839ee7))
+- **offline:** keep unsaved changes through faults, ended sessions, two tabs and the room's replay ([8a7aea4a](https://github.com/Slatebox/slatebox/commit/8a7aea4aa731970207a366a5ab9bc57418706a57))
+- **offline:** say so when the slate that changes waited for was deleted for good ([823b7f94](https://github.com/Slatebox/slatebox/commit/823b7f949e3b6561a839aa55734525dcca95c753))
+- **offline:** a late copy of a save, or an old room, never undoes a teammate's later work ([ba2b5e39](https://github.com/Slatebox/slatebox/commit/ba2b5e39d0a7bf16ee6b8850841139f77997cc36))
+- **offline:** keep changes to a slate made in this page load too, from its first save on ([d8505c53](https://github.com/Slatebox/slatebox/commit/d8505c53d31d97bd2fbeaa5d9bc5278aadf7ad79))
+- **slates:** a slate deleted for good stays deleted ([9206475e](https://github.com/Slatebox/slatebox/commit/9206475ebcc6b74c151c6a5585de8d99b1932628))
+- **slates:** close the last ways a deleted slate's ids come back ([84cf3dbd](https://github.com/Slatebox/slatebox/commit/84cf3dbd7920d978b33df142e353e5306606aa85))
 
 ## [2.66.0] - 2026-12-20
 
@@ -4852,7 +4874,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.66.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.67.0...HEAD
+[2.67.0]: https://github.com/Slatebox/slatebox/compare/v2.66.0...v2.67.0
 [2.66.0]: https://github.com/Slatebox/slatebox/compare/v2.65.0...v2.66.0
 [2.65.0]: https://github.com/Slatebox/slatebox/compare/v2.64.0...v2.65.0
 [2.64.0]: https://github.com/Slatebox/slatebox/compare/v2.63.1...v2.64.0
