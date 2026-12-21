@@ -1,6 +1,7 @@
 // Who pays for an AI request or a call, and what each person has left.
 // Pure: every input is passed in, nothing is read or written here.
 import { proPriceWords } from '../../imports/api/pro/prices.mjs'
+import { amountUsable } from '../../imports/api/billing/included.mjs'
 import { CALL_PRICES, ESTIMATES } from './prices.mjs'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
@@ -348,6 +349,8 @@ function callMicros(kind, minutes) {
   return Math.ceil(minutes * (kind === 'video' ? CALL_PRICES.videoMicros : CALL_PRICES.voiceMicros))
 }
 
+const PAID_GUEST = 'Your Slatebox Pro is paid for. To use it, open the link we emailed you, or save your work.'
+
 function refuse(code, message) { return { ok: false, code, message } }
 const isCall = kind => kind === 'voice' || kind === 'video'
 
@@ -355,7 +358,7 @@ const isCall = kind => kind === 'voice' || kind === 'video'
 function freeCheck({ kind, person, usage, level, settings, estimateMicros, minutes, running, countsAsDraft }) {
   const { free, budget } = settings
   // a paid Slatebox Pro is proof enough: a guest who just paid has Pro at once, before confirming (pro-claim.mjs)
-  if (!person.emailVerified && person.pro !== true) return 'unverified'
+  if (!amountUsable(person)) return 'unverified'
   if (person.freeStopped) return 'free-stopped'
   if (isCall(kind)) {
     if (level >= budget.pauseCallsAt) return 'calls-paused'
@@ -564,6 +567,8 @@ const PRO_NEEDED = new Set(['pro', 'pro-calls', 'pro-images', 'pro-voice', 'pro-
  */
 export function route(input) {
   const decision = decide(input)
+  // a guest who has paid already (pro-claim.mjs: the address has an account, which their Pro moves to): told where it is, never to buy it
+  if (!decision.ok && input.person?.anonymous && input.person.pro === true && (decision.code === 'guest' || decision.code === 'presentations-today' || decision.allowance === 'used-up')) return { ...decision, message: PAID_GUEST }
   // someone whose Pro is paused is never told to get it: the words send them to Your Pro
   if (decision.ok || !input.person?.proPaused || !PRO_NEEDED.has(decision.code)) return decision
   const usedUp = decision.allowance === 'used-up' ? "You've used today's free agent requests. " : ''
@@ -665,7 +670,7 @@ function meterRoute(input) {
     return refuse(code, code === 'pro' && !person.emailVerified ? copy.getProUnverified : messages[code])
   }
   // An unconfirmed email has no free amount, except the presentation plan; its balance still pays.
-  if (!person.emailVerified && guestUse(input)) {
+  if (!amountUsable(person) && guestUse(input)) {
     const plan = guestRoute(input, person)
     if (plan.ok) return plan
     const paid = balanceRoute(args)
@@ -733,8 +738,8 @@ export function allowanceSummary({ person, usage = {}, wallets = {}, global = {}
     if (level >= settings.budget.pauseAiAt) stageNote = copyFor(settings).stagePaused
     else if (level >= settings.budget.pauseCallsAt) stageNote = copyFor(settings).callsPaused
   }
-  // an unconfirmed or stopped account, or one without the included amount, has none to use, so none is shown as left
-  const noFree = !included || !person?.emailVerified || person?.freeStopped === true
+  // an unconfirmed (and unpaid) or stopped account, or one without the included amount, has none to use, so none is shown as left
+  const noFree = !included || !amountUsable(person) || person?.freeStopped === true
   const cents = micros => Math.floor((micros || 0) / 10_000)
   return {
     aiLeftToday: noFree || monthUsedUp || todayUsedUp || level >= settings.budget.pauseAiAt ? 0 : Math.max(0, perDay - (usage.aiActionsToday || 0)),

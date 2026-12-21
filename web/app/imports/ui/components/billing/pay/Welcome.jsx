@@ -5,6 +5,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 import { useTheme } from '@mui/material/styles'
 import { visuallyHidden } from './SheetParts'
 import { proBrings } from './pay-copy.mjs'
+import SendConfirmation from '../SendConfirmation'
 
 // The celebration (design §8, mock-welcome.html): the pay pane gives way to this inside the same
 // sheet. Timings count from the moment confirm() succeeds: glow and seal at 120 ms, the check drawn
@@ -41,6 +42,7 @@ const CSS = `
 .pw-incl .h,.pw-try .h{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--pw-ink2)}
 .pw-incl li{display:flex;gap:10px;font-size:14px;animation:pw-fade .2s both}
 .pw-incl li:nth-child(1){animation-delay:.42s}.pw-incl li:nth-child(2){animation-delay:.46s}.pw-incl li:nth-child(3){animation-delay:.5s}.pw-incl li:nth-child(4){animation-delay:.54s}.pw-incl li:nth-child(5){animation-delay:.58s}
+.pw-wait{color:var(--pw-ink2);margin:2px 0 8px}
 .pw-ico{flex:none;width:22px;height:22px;border-radius:6px;background:var(--pw-selected);display:grid;place-items:center;color:var(--pw-primary)}
 .pw-ico svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .pw-go{animation:pw-rise .28s .7s var(--ease-out) both}
@@ -94,7 +96,7 @@ function useCountUp(cents, run) {
   return shown
 }
 
-export default function Welcome({ copy, credits = null, ready, titleId, leadId, onPrimary, onSeePro = null, live = false, tries = [], onTry = null, handle = null, after = null }) {
+export default function Welcome({ copy, credits = null, ready, titleId, leadId, onPrimary, onSeePro = null, live = false, liveWaits = null, tries = [], onTry = null, handle = null, after = null }) {
   const theme = useTheme()
   const h2 = useRef(null)
   const go = useRef(null)
@@ -137,7 +139,13 @@ export default function Welcome({ copy, credits = null, ready, titleId, leadId, 
         <ul className="pw-incl">
           <li className="h">Now included each month</li>
           {rows.map(r => (
-            <li key={r.icon}><span className="pw-ico" aria-hidden="true"><svg viewBox="0 0 14 14">{ICONS[r.icon]}</svg></span><span>{r.text}</span></li>
+            <li key={r.icon}><span className="pw-ico" aria-hidden="true"><svg viewBox="0 0 14 14">{ICONS[r.icon]}</svg></span>{r.icon === 'live' && liveWaits ? (
+              <div>
+                {r.text}
+                <div className="pw-wait" data-live-waits="">{liveWaits.text}</div>
+                {liveWaits.send && <SendConfirmation size="small" />}
+              </div>
+            ) : <span>{r.text}</span>}</li>
           ))}
         </ul>
       )}

@@ -11,7 +11,7 @@ import CONSTANTS from '../../../../api/common/constants'
 import { useNavigate } from '../../../router'
 import { allowance } from '../../../jotai/atoms'
 import { awaitsVerification, canClose } from './sheet-machine.mjs'
-import { businessBrings, liveIncluded, sheetHeader, tryNow, welcomeCopy } from './pay-copy.mjs'
+import { businessBrings, liveIncluded, liveWaits, sheetHeader, tryNow, welcomeCopy } from './pay-copy.mjs'
 import { makeSession, newAttempt, payUi } from './pay-env'
 import { CheckList, SheetBody, SheetFooter, SheetHeader, visuallyHidden } from './SheetParts'
 import ProPane from './ProPane'
@@ -26,7 +26,7 @@ import VerifyStep from './VerifyStep'
 import Welcome from './Welcome'
 import ClaimStep from './ClaimStep'
 import AccountStep from './AccountStep'
-import useLiveStatus, { useLiveReady } from './useLiveStatus'
+import useLiveStatus, { useLiveAnswer } from './useLiveStatus'
 import { dropPendingPay, rememberPendingPay } from './account-first.mjs'
 
 // The pay sheet (design §5, §6): a centred dialog on a wide screen, a bottom drawer on a phone, one
@@ -52,8 +52,10 @@ export default function PaySheet({ state, dispatch }) {
   const { publishableKey } = payUi()
   // a guest signs in from the sheet before paying (the account step); the teacher's line and Your Pro are a member's
   const guest = useTracker(() => Meteor.user()?.isAnonymous === true, [])
-  const liveOn = liveIncluded(useLiveStatus())
-  const liveReady = useLiveReady(state.stage === 'welcome' && state.confirmed === true)
+  const liveBefore = useLiveStatus()
+  const liveOn = liveIncluded(liveBefore)
+  const liveAfter = useLiveAnswer(state.stage === 'welcome' && state.confirmed === true)
+  const liveReady = liveAfter?.available === true
   const navigate = useNavigate()
   const paperRef = useRef(null)
   const [announcement, setAnnouncement] = useState('')
@@ -256,6 +258,7 @@ export default function PaySheet({ state, dispatch }) {
           leadId={LEAD_ID}
           onPrimary={() => dispatch({ type: 'close' })}
           live={liveOn}
+          liveWaits={liveOn ? liveWaits({ before: liveBefore, after: liveAfter }) : null}
           tries={state.detail?.claim ? [] : tryNow({ kind: state.paid?.kind || state.request?.action, from: state.request?.from, variant: state.variant, live: liveReady, phone })}
           onTry={to => { dispatch({ type: 'close' }); navigate(to) }}
           onSeePro={guest ? null : seePro}

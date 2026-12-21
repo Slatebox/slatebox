@@ -72,6 +72,9 @@ const CLOUD = Object.freeze({
   allowanceUsed: 'This month\'s listening minutes are used up. They come back on the 1st.',
   // a free account's one try (growth tick 31): what it is, what is left of it, and the honest notice once it is used
   tryOffer: (minutes) => `Sign up to try it: your first ${minutes} listening ${minutes === 1 ? 'minute is' : 'minutes are'} free, with no card. After that, listening comes with Slatebox Pro and Business.`,
+  // a paid plan whose person has not confirmed the address yet, or is still a guest (listening asks for it whatever they hold)
+  paidConfirm: (plan) => `Confirm your email address to start listening. It is ${plan === 'business' ? "part of your team's Slatebox Business" : 'part of your Slatebox Pro'}, so there is nothing more to pay.`,
+  paidAccount: 'Slatebox Live is part of your Slatebox Pro. Listening starts once you are signed in to an account with a confirmed email address.',
   tryConfirm: (minutes) => `Confirm your email address to try it: your first ${minutes} listening ${minutes === 1 ? 'minute is' : 'minutes are'} free, with no card.`,
   tryLeft: (minutes) => `Free try: ${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left.`,
   // the try's last minute (the bar's notice a minute before it ends): never "this month", since a try never comes back
@@ -118,16 +121,17 @@ export const MESSAGE_CODES = Object.freeze([
 /**
  * The sentence for why listening cannot start, in this edition's words. plan: 'business' says the
  * team's pooled minutes, 'try' a free account's used try; lapsed: the team's Business has ended; tryMinutes (Cloud):
- * the free try that signing up or confirming the address opens. → string | null (an unknown code)
+ * the free try that signing up or confirming the address opens. With needs-account or needs-confirmed-email, plan is the
+ * paid plan that already has listening, once the address is confirmed. → string | null (an unknown code)
  */
 export function liveMessage(code, { cloud = false, plan = null, lapsed = false, educationLapsed = false, tryMinutes = null } = {}) {
   const words = cloud ? CLOUD : SELF_HOST
   // Slatebox Cloud's free try (growth tick 31): what signing up, or confirming the address, opens
   const offer = cloud && Number.isInteger(tryMinutes) && tryMinutes > 0
   switch (code) {
-    case 'needs-account': return offer ? CLOUD.tryOffer(tryMinutes) : words.needsAccount
+    case 'needs-account': return cloud && plan ? CLOUD.paidAccount : offer ? CLOUD.tryOffer(tryMinutes) : words.needsAccount
     case 'student': return words.student
-    case 'needs-confirmed-email': return offer ? CLOUD.tryConfirm(tryMinutes) : words.needsConfirmedEmail
+    case 'needs-confirmed-email': return cloud && plan ? CLOUD.paidConfirm(plan) : offer ? CLOUD.tryConfirm(tryMinutes) : words.needsConfirmedEmail
     case 'no-edit': return words.noEdit
     case 'no-provider': return words.noProvider
     case 'held': return words.held

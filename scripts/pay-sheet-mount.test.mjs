@@ -804,6 +804,6 @@ test('Welcome offers "Listen to a call" only to someone who may start it, asked 
   world.live = undefined
   assert.equal(liveIncluded({ available: false, code: 'team-off', plan: 'pro' }), true, 'the plan still says it includes Slatebox Live')
   const sheet = readFileSync(new URL('../web/app/imports/ui/components/billing/pay/PaySheet.jsx', import.meta.url), 'utf8')
-  assert.match(sheet, /useLiveReady\(state\.stage === 'welcome' && state\.confirmed === true\)/)
+  assert.match(sheet, /useLiveAnswer\(state\.stage === 'welcome' && state\.confirmed === true\)/)
   assert.match(sheet, /tryNow\(\{[^\n]*live: liveReady, phone \}\)/)
 })

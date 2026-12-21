@@ -4,15 +4,16 @@ import { Meteor } from 'meteor/meteor'
 import { useAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
-import Button from '@mui/material/Button'
 import CONSTANTS from '../../../api/common/constants'
 import { isStudentAccount } from '../../../api/common/classroom.mjs'
 import { allowance } from '../../jotai/atoms'
 import Balance from './Balance'
 import OwnKeys from './OwnKeys'
+import SendConfirmation from './SendConfirmation'
 import ProPanel from './ProPanel'
 import { callsLeftText } from './money'
-import { AccountActions, AccountNote, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
+import { amountUsable } from '../../../api/billing/included.mjs'
+import { AccountNote, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 
 // Profile → Credits: Slatebox Pro, plain sentences about what is left this month, the balance
 // and own keys where they are on (summary.ownKeysAvailable, own-keys.mjs): optional, free to use,
@@ -26,7 +27,6 @@ export default function Credits() {
 
 function CreditsPanel() {
   const [summary, setSummary] = useState(null)
-  const [resend, setResend] = useState(null)
   const [shared, setAllowance] = useAtom(allowance)
 
   const load = async () => {
@@ -41,22 +41,9 @@ function CreditsPanel() {
   // page follows it.
   useEffect(() => { if (shared && shared !== summary && shared.metered !== undefined) setSummary(shared) }, [shared])
 
-  const sendConfirmation = async () => {
-    setResend({ busy: true })
-    try {
-      const result = await Meteor.callAsync(CONSTANTS.methods.users.sendVerification)
-      if (result?.alreadyConfirmed) { setResend(null); load(); return }
-      setResend({ text: result?.sent ? `We sent a confirmation link to ${result.address}. Open it, then come back here.` : 'This server cannot send email. Ask its administrator to confirm your address.' })
-    } catch (err) {
-      setResend({ text: err.reason || 'We could not send the email. Try again in a minute.' })
-    }
-  }
-
   if (!summary) return null
   if (!summary.metered) return <Typography>This server has no limits on the agent or calls.</Typography>
 
-  // Pro credits, or where Pro is not needed the same amount free for everyone signed in
-  const amount = summary.pro ? 'Pro credits' : 'free amount'
   let heading = 'Free this month'
   if (summary.pro) heading = 'Pro credits this month'
   else if (summary.needsPro) heading = 'Included agent use and calls'
@@ -87,11 +74,12 @@ function CreditsPanel() {
         </>) : (<>
           {!summary.emailVerified && (
             <AccountNote>
-              <Typography>Confirm your email address to use the {amount} each month. Until then, none of it is available.</Typography>
-              <AccountActions sx={{ pt: SPACE.tight }}>
-                <Button variant="outlined" disabled={Boolean(resend?.busy)} onClick={sendConfirmation}>Send the confirmation email again</Button>
-              </AccountActions>
-              {resend?.text && <FinePrint sx={{ mt: SPACE.tight }}>{resend.text}</FinePrint>}
+              <Typography data-credits-confirm="">
+                {amountUsable(summary)
+                  ? 'Your plan is on. Confirm your email address when you can, so receipts and sign-in links reach you.'
+                  : 'Confirm your email address to use the free amount each month. Until then, none of it is available.'}
+              </Typography>
+              <Box sx={{ pt: SPACE.tight }}><SendConfirmation onConfirmed={load} /></Box>
             </AccountNote>
           )}
           <Box>

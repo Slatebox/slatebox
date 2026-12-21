@@ -51,6 +51,18 @@ export function liveIncluded(status) {
   return Boolean(status.available || status.plan || status.code !== 'turned-off')
 }
 
+/**
+ * What listening still waits for, beside Slatebox Live in the Welcome: it asks for a confirmed address whatever the plan.
+ * before: live.status as the page knew it; after: as it is once the payment is on the account (null until it answers), so
+ * the line is there from the start and nothing moves. → { text, send: whether to offer the email again } | null
+ */
+export function liveWaits({ before = null, after = null } = {}) {
+  const code = (after ?? before)?.code
+  if (code !== 'needs-confirmed-email' && code !== 'needs-account') return null
+  // (a guest's link went to the address they paid with: the Welcome's own next step says so)
+  return { text: 'Listening starts once your email address is confirmed.', send: before?.code === 'needs-confirmed-email' }
+}
+
 // What the person was doing when the sheet opened (usePaySheet().open({ from })).
 const GOALS = {
   draft: { title: 'Keep going with Slatebox Pro', back: 'Back to your draft', again: 'your draft is ready to go again' },

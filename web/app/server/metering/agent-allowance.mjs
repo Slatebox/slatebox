@@ -37,6 +37,7 @@
 //
 // Pure apart from the injected io (holds.mjs's: get, incIf, add); tested with an in-memory store
 // (scripts/meter-agent-allowance.test.mjs).
+import { amountUsable } from '../../imports/api/billing/included.mjs'
 import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 
 // The meter features it pays for (ai-control/catalogue.mjs meterFeatures): the conversation on a
@@ -136,7 +137,7 @@ export function resolveAgentAllowance({ deploy, stored } = {}) {
 
 // Who it is for: a guest, a person without the included amount (no Pro where Pro is needed), and a person
 // whose email is not confirmed (no included amount until they confirm), unless they hold Pro.
-const withoutIncluded = person => person.anonymous === true || person.included === false || (!person.emailVerified && person.pro !== true)
+const withoutIncluded = person => person.anonymous === true || person.included === false || !amountUsable(person)
 
 /** Which allowance a person has: 'guest', 'unconfirmed' (saved, email not confirmed) or 'member'. */
 export const agentTier = person => (person?.anonymous ? 'guest' : person?.emailVerified ? 'member' : 'unconfirmed')

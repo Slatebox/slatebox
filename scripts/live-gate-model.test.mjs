@@ -49,7 +49,7 @@ test('Cloud: used-up minutes, the pool, the budget and the hold say so, with no 
   assert.match(liveGate({ status: { available: false, code: 'budget', plan: 'pro' }, cloud: true }).text, /paused for today across Slatebox Cloud/)
   assert.match(liveGate({ status: { available: false, code: 'held', plan: 'pro' }, cloud: true }).text, /paused across Slatebox Cloud/)
   assert.deepEqual(liveGate({ status: { available: false, code: 'needs-account' }, cloud: true }).action, { kind: 'link', to: SIGN_UP_PATH, label: 'Sign up' })
-  assert.equal(liveGate({ status: { available: false, code: 'needs-confirmed-email' }, cloud: true }).action, null)
+  assert.deepEqual(liveGate({ status: { available: false, code: 'needs-confirmed-email' }, cloud: true }).action, { kind: 'confirm-email', label: 'Send the confirmation email' })
   assert.equal(liveGate({ status: { available: false, code: 'no-provider', plan: 'pro' }, cloud: true }).text, 'Listening to calls is not available right now. Try again later.')
 })
 

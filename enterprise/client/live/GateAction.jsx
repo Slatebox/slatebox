@@ -10,6 +10,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { reportPrompt, usePromptShown } from '/imports/ui/components/billing/report-prompt.js'
+import SendConfirmation from '/imports/ui/components/billing/SendConfirmation'
 import { SIGN_UP_PATH, liveOffer, livePromptShown } from './gate-model.mjs'
 
 // The paid funnel (growth-funnel business-live): a click on Get Slatebox Business or Get Slatebox Pro.
@@ -18,6 +19,7 @@ const chose = (action) => { const offer = liveOffer(action); if (offer) reportPr
 // onSignUp: a guest's Sign up opens the registration dialog in place (their slate stays theirs), not the page
 export function GateAction({ action, openUrl = null, variant = 'contained', onSignUp = null }) {
   if (!action) return null
+  if (action.kind === 'confirm-email') return <SendConfirmation size="small" variant={variant} label={action.label} />
   if (onSignUp && action.kind === 'link' && action.to === SIGN_UP_PATH) return <Button size="small" variant={variant} onClick={onSignUp}>{action.label}</Button>
   if (openUrl && (action.kind === 'link' || action.kind === 'href')) {
     const url = action.kind === 'link' ? `${window.location.origin}${action.to}` : action.href

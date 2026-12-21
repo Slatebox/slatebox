@@ -272,8 +272,10 @@ test('#9: an unconfirmed account is shown no free amount left, and can ask for t
   const confirmed = allowanceSummary({ ...base, person: { id: 'u1', anonymous: false, emailVerified: true } })
   assert.equal(confirmed.aiLeftToday, 30)
   const free = source('imports/ui/components/billing/Credits.jsx')
-  assert.match(free, /CONSTANTS\.methods\.users\.sendVerification/)
-  assert.match(free, /Send the confirmation email again/)
+  assert.match(free, /<SendConfirmation onConfirmed=\{load\} \/>/)
+  const send = source('imports/ui/components/billing/SendConfirmation.jsx')
+  assert.match(send, /CONSTANTS\.methods\.users\.sendVerification/)
+  assert.match(send, /Send the confirmation email/)
   const users = source('server/methods/users.js')
   assert.match(users, /method\[CONSTANTS\.methods\.users\.sendVerification\] = async function resendVerification\(\)/)
   // opening an emailed login link confirms that address: its page asks whose account it is, and every answer that keeps

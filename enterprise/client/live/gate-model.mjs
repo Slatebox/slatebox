@@ -68,7 +68,8 @@ export function proPriceLine(minutes = null) {
  *   proOnSale    Slatebox Pro is sold on this server (pro-billing.mjs proOnSale, as the app knows it)
  *   billingHere  Team settings shows Plan & billing with Business for sale (paymentsHere())
  *   serverAdmin  a self-hosted server's administrator (AI control is theirs)
- *   → { code, text, action: { kind: 'link', to, label } | { kind: 'href', href, label } | { kind: 'ask', label } | null,
+ *   → { code, text, action: { kind: 'link', to, label } | { kind: 'href', href, label } | { kind: 'ask', label } |
+ *       { kind: 'confirm-email', label } (sends the confirmation email again) | null,
  *       more?: a second action (a team member's own Pro), upgrade?: true where it is the paid plans' notice (needs-plan,
  *       or a free try used up) }
  */
@@ -80,7 +81,8 @@ export function liveGate({ status, cloud, manager = false, onTeam = false, proOn
   let more = null
   // a student account (Slatebox Classes): the plain sentence only, never an offer (the Listen button is hidden for it)
   if (code === 'student') return { code, text, action: null }
-  if (code === 'needs-account') action = { kind: 'link', to: SIGN_UP_PATH, label: 'Sign up' }
+  if (cloud && code === 'needs-confirmed-email') action = { kind: 'confirm-email', label: 'Send the confirmation email' }
+  else if (code === 'needs-account') action = { kind: 'link', to: SIGN_UP_PATH, label: 'Sign up' }
   else if (cloud && (code === 'needs-plan' || triedOut(status))) {
     action = upgradeAction({ manager: Boolean(manager), onTeam: Boolean(onTeam), proOnSale: Boolean(proOnSale), billingHere: Boolean(billingHere) })
     if (onTeam && !manager && proOnSale) more = { kind: 'link', to: PRO_SHEET_PATH, label: liveWords({ cloud: true }).proAction }

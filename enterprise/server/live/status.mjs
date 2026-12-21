@@ -26,8 +26,15 @@ import { monthKey } from '/server/metering/policy.mjs'
 export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, switches = async () => null, findSlate = async () => null, ownInstallUrl = async () => null, now = () => Date.now() }) {
   async function accessOf(principal, at, cfg = config()) {
     const { user = null, org = null, members = 1 } = (principal?.userId && (await person(principal.userId))) || {}
-    const access = liveAccess({ settings, user, org, members, now: at, cloud, tryMinutes: cloud ? cfg.allowances?.tryMinutes ?? 0 : 0 })
-    return { access, user, org }
+    const ask = (who) => liveAccess({ settings, user: who, org, members, now: at, cloud, tryMinutes: cloud ? cfg.allowances?.tryMinutes ?? 0 : 0 })
+    const access = ask(user)
+    // the paid plan that would have listening once the address is confirmed, by the same rule: never told to try it free
+    let waiting = null
+    if (cloud && user && user.isDisabled !== true && ['needs-account', 'needs-confirmed-email'].includes(access.code)) {
+      const then = ask({ ...user, isAnonymous: false, emails: [{ ...user.emails?.[0], verified: true }] })
+      if (then.on && then.plan !== 'try') waiting = then.plan
+    }
+    return { access, user, org, waiting }
   }
 
   return {
@@ -41,7 +48,8 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
      * minutesLeft and minutesPerMonth are null where minutes are not counted (a self-hosted server).
      * tryMinutes (Cloud, growth tick 31): how long a free account's one try of listening is. With plan 'try', minutesLeft
      * is what is left of it (minutesPerMonth null: it never comes back); with needs-account or needs-confirmed-email, it
-     * is the try that signing up or confirming the email address opens (absent when the try is off).
+     * is the try that signing up or confirming the email address opens (absent when the try is off). With those two codes,
+     * plan is the paid plan they already have, whose listening waits only for a confirmed address (then no tryMinutes).
      */
     async status(principal, { shareId = null } = {}, ctx = {}) {
       const at = now()
@@ -59,7 +67,7 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
         zoom = { rtms: false, panel: false, import: false, invite: 'off', installUrl: null }
         return say('turned-off')
       }
-      const { access, user, org } = await accessOf(principal, at, cfg)
+      const { access, user, org, waiting } = await accessOf(principal, at, cfg)
       zoom = zoomOf(user)
       const tryMinutes = cloud && cfg.allowances?.tryMinutes > 0 ? cfg.allowances.tryMinutes : null
       // the upgrade notice's one action (Cloud only: a self-hosted server never names a plan)
@@ -70,6 +78,7 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
         return gate ? { gate: { manager: Boolean(gate.manager), onTeam: Boolean(gate.onTeam), proOnSale: Boolean(gate.proOnSale), ...proMinutes } } : {}
       }
       if (!access.on) {
+        if (waiting) return say(access.code, { plan: waiting })
         // a guest or an unconfirmed address is told the try that signing up (or confirming) opens
         if (tryMinutes && (access.code === 'needs-account' || access.code === 'needs-confirmed-email')) return say(access.code, { tryMinutes })
         const gate = cloud && access.code === 'needs-plan' ? await gateFor() : {}
