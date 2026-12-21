@@ -904,3 +904,55 @@ test('a person\'s word is enough on a feed that never comes whole, unless it lis
     assert.equal(w.deleted.accounts.length, again ? 0 : 4)
   }
 })
+
+test('a run that stops at any write, then a list that changes the same class: everyone listed has their place', async () => {
+  const newKid = () => {
+    const roster = rosterOf()
+    roster.users.push({ externalId: 'n1', role: 'student', first: 'Nia', last: 'Cole', email: null, grades: ['09'], orgIds: ['s2'], status: 'active' })
+    roster.enrollments.push({ externalId: 'ne1', classId: 'k-bio-3', userId: 'n1', role: 'student', primary: false, status: 'active' })
+    return roster
+  }
+  const closed = async () => {
+    const w = await cuttable()
+    await w.sync(rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' }))
+    await w.service.confirmRemoval(ADMIN, w.connectionId, (await w.connection()).stopped.key)
+    return w
+  }
+  const gone = async () => { const w = await cuttable(); await w.sync(without('u2')); await w.sync(without('u2', 'a1')); return w }
+  const cases = {
+    'the class comes back': [closed, (w) => w.sync(rosterOf())],
+    'people leave': [cuttable, (w) => w.sync(without('u2', 'a1'))],
+    'they come back': [gone, (w) => w.sync(rosterOf())],
+    'a confirmation': [async () => { const w = await cuttable(); await w.sync(EMPTY); return w }, async (w) => w.service.confirmRemoval(ADMIN, w.connectionId, (await w.connection()).stopped.key)],
+    'they are put back': [async () => { const w = await gone(); await w.stores.identities.updateMany({}, { $unset: { gone: '' } }); return w }, async (w) => w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting[0].key)],
+  }
+  for (const [name, [start, change]] of Object.entries(cases)) {
+    const whole = await start()
+    const total = await whole.cut(Infinity, () => change(whole))
+    assert.ok(total > 8, `${name}: ${total} writes`)
+    for (let n = 1; n <= total; n += 1) {
+      const w = await start()
+      await w.cut(n, () => change(w))
+      await w.sync(newKid())
+      await w.sync(newKid())
+      const { marks } = await w.places()
+      const bio = await bioOf(w)
+      const nia = await w.stores.identities.findOne({ externalId: 'n1' })
+      const has = async (userId) => w.stores.projectAccess.countDocuments({ projectId: bio.projectId, userId })
+      assert.deepEqual([await away(w, all), bio.studentIds.sort(), bio.coTeacherIds, await has(await accountOf(w, 'a1')), await has(nia.userId), marks[0]], [[], ['n1', 'u1', 'u2'], ['a1'], 1, 1, 0], `${name}, write ${n} of ${total}`)
+    }
+  }
+})
+
+test('put back into the class their work was in: named when their teacher has another class they may have been in', async () => {
+  for (const two of [false, true]) {
+    const w = await feedWorld()
+    const { orgId, connectionId, primaryTeacherId, projectId } = await bioOf(w)
+    await w.stores.slates.insertOne({ _id: 'work', userId: await accountOf(w, 'u1'), projectId, orgId })
+    await w.sync(without('u1'))
+    await w.stores.identities.updateMany({}, { $unset: { gone: '', wasIn: '' } })
+    if (two) await w.stores.classes.insertOne({ _id: 'second', connectionId, externalId: 'k-bio-4', name: 'Biology 2', orgId, primaryTeacherId, studentIds: ['u2'], coTeacherIds: [], projectId: null, archivedAt: null })
+    const { unplaced, unsure } = await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting[0].key)
+    assert.deepEqual([{ unplaced, unsure }, await away(w, all)], [{ unplaced: [], unsure: two ? ['Maya R'] : [] }, []])
+  }
+})

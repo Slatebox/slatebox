@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -533,11 +533,16 @@ function RosterStopped({ stopped, busy, onRemove }) {
   )
 }
 /** After Put them back: the students whose class nothing here says. */
-const Unplaced = ({ names }) => (names.length > 0 ? <Alert severity="info" sx={{ my: 1 }} data-roster-notice="unplaced">{unplacedNote(names)}</Alert> : null)
+const Unplaced = ({ back }) => (
+  <>
+    {back.unplaced?.length > 0 && <Alert severity="info" sx={{ my: 1 }} data-roster-notice="unplaced">{unplacedNote(back.unplaced)}</Alert>}
+    {back.unsure?.length > 0 && <Alert severity="info" sx={{ my: 1 }} data-roster-notice="unsure">{unsureNote(back.unsure)}</Alert>}
+  </>
+)
 /** Everything on a roster's card that waits for an answer, or says why nobody is removed. */
 function RosterAnswers({ row, busy, act, onUnplaced }) {
   const { waiting = [], deleting = [] } = row
-  const send = (name, method, key) => act(name, async () => { onUnplaced((await Meteor.callAsync(method, row.connectionId, key))?.unplaced || []) })
+  const send = (name, method, key) => act(name, async () => { onUnplaced((await Meteor.callAsync(method, row.connectionId, key)) || {}) })
   const back = (key, variant) => <Button size="small" variant={variant} disabled={Boolean(busy)} onClick={() => send(`back ${key}`, 'rosters.putBack', key)}>{busy === `back ${key}` ? 'Putting them back…' : 'Put them back'}</Button>
   return (
     <>
@@ -563,7 +568,7 @@ function RosterAnswers({ row, busy, act, onUnplaced }) {
 function UnattendedRosters() {
   const [rows, setRows] = useState([])
   // the card goes once it is answered; this stays
-  const [unplaced, setUnplaced] = useState([])
+  const [unplaced, setUnplaced] = useState({})
   const [busy, setBusy] = useState('')
   const [problem, setProblem] = useState('')
   const load = () => Meteor.callAsync('rosters.unattended').then(setRows, () => {})
@@ -581,7 +586,7 @@ function UnattendedRosters() {
   }
   return (
     <>
-      <Unplaced names={unplaced} />
+      <Unplaced back={unplaced} />
       {rows.map((row) => (
         <Box key={row.connectionId} sx={{ ...card, mb: 2 }} data-unattended={row.connectionId}>
           <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{row.name}</Typography>
@@ -625,7 +630,7 @@ function MissingDistricts() {
   })
 }
 function RosterCard({ row, onChanged }) {
-  const [unplaced, setUnplaced] = useState([])
+  const [unplaced, setUnplaced] = useState({})
   const [listing, setListing] = useState(false)
   const [ages, setAges] = useState(false)
   const [problem, setProblem] = useState('')
@@ -665,7 +670,7 @@ function RosterCard({ row, onChanged }) {
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
       {row.status !== 'disconnected' && row.teachersFull?.length > 0 && <Alert severity="warning" sx={{ mt: 1 }} data-teachers-full="">{teachersFullNote(row.teachersFull)}</Alert>}
-      <Unplaced names={unplaced} />
+      <Unplaced back={unplaced} />
       <RosterAnswers row={row} busy={busy} act={act} onUnplaced={setUnplaced} />
       {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
         <Box sx={{ display: 'flex', columnGap: 2, rowGap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>

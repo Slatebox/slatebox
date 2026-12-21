@@ -967,7 +967,7 @@ export function createRosterService({ stores, io }) {
       if (!moves) continue
       await seatPeople(connection, row, { students: { add: change.students.add, remove: [] }, coteachers: { add: change.coteachers.add, remove: [] } })
       // what an earlier run left unfinished is for openClass, after this
-      if (!unfinished) await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
+      if (!unfinished && !restoring.has(row.externalId)) await classes.updateOne({ _id: row._id }, { $unset: { seating: '' } })
     }
     for (const externalId of plan.classes.restore) {
       // marked as a class being opened is: its people get their places again, now or at the next sync (unopened)
@@ -1148,10 +1148,13 @@ export function createRosterService({ stores, io }) {
     // the lists first, each marked, so whatever stops half way is finished by the next sync or sweep (unopened)
     const places = new Map()
     const unplaced = []
+    const unsure = []
     const lists = new Set(list.flatMap((row) => row.studentIds || []))
+    const nameOf = (row) => [row.first, row.last].filter(Boolean).join(' ')
     for (const row of people) {
       const mine = await placesOf(connection, row)
-      if (!mine.length && row.role === 'student' && !lists.has(row.externalId)) unplaced.push([row.first, row.last].filter(Boolean).join(' '))
+      if (!mine.length && row.role === 'student' && !lists.has(row.externalId)) unplaced.push(nameOf(row))
+      else if (await mayHaveMore(connection, row, [...mine, ...list.filter((cls) => (cls.studentIds || []).includes(row.externalId))])) unsure.push(nameOf(row))
       for (const { externalId, as, noPlace } of mine) places.set(externalId, [...(places.get(externalId) || []), { id: row.externalId, as, noPlace }])
     }
     for (const [externalId, back] of places) {
@@ -1176,7 +1179,7 @@ export function createRosterService({ stores, io }) {
       await applyUnder13(connection)
       await setClassBands(connection)
     }
-    return { unplaced }
+    return { unplaced, unsure }
   })
   /** The open classes that list someone, and the ones they were in as they left: written on their row, or, on a row without them, the ones that hold work of theirs put aside. */
   async function placesOf(connection, row) {
@@ -1184,6 +1187,13 @@ export function createRosterService({ stores, io }) {
       .map((cls) => ({ externalId: cls.externalId, as: (cls.studentIds || []).includes(row.externalId) ? 'student' : 'coteacher' }))
     const before = row.wasIn || (await classesOfWork(connection, row))
     return [...listed, ...before.filter((one) => !listed.some((other) => other.externalId === one.externalId))]
+  }
+  /** Whether a student nobody wrote the classes of (wasIn) may have been in another one: their teams have more of this roster's classes than were found. */
+  async function mayHaveMore(connection, row, found) {
+    if (row.wasIn || !row.archivedAt || !row.userId || row.role !== 'student') return false
+    const user = await users.findOne({ _id: row.userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+    const orgIds = user ? membershipsOf(user).filter((m) => m.via === 'roster').map((m) => m.orgId) : []
+    return (await classes.find({ connectionId: connection._id, orgId: { $in: orgIds } }).toArray()).some((cls) => !found.some((one) => one.externalId === cls.externalId))
   }
   async function classesOfWork(connection, row) {
     if (!row.archivedAt || !row.userId || row.role !== 'student') return []

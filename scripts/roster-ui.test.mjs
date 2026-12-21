@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { deletingNote, missingNote, partialNote, unplacedNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
 
@@ -227,6 +227,8 @@ test('people who are out: the card says they are kept until someone confirms, wh
 
 test('students put back whose class is not known are named, with what gives them their places', () => {
   assert.equal(unplacedNote([]), '')
+  assert.equal(unsureNote([]), '')
+  assert.match(unsureNote(['Maya R']), /^1 student is back in the class their work was in: Maya R\. If they were in other classes too, .*your roster lists them\.$/)
   assert.match(unplacedNote(['Maya R']), /^1 student can sign in again, .*: Maya R\. They have their places again as soon as your roster lists them/)
   assert.match(unplacedNote(Array.from({ length: 23 }, (_, i) => `Kid ${i}`)), / and 3 more\./)
 })

@@ -176,6 +176,8 @@ export function deletingNote(deleting, dayOf = dayText) {
 }
 /** After Put them back: the students whose class nothing here says. '' when everyone has their place. */
 export const unplacedNote = (names = []) => (names.length ? `${howMany(names.length, 'student', 'students')} can sign in again, but Slatebox does not know which class they were in: ${names.slice(0, 20).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}. They have their places again as soon as your roster lists them.` : '')
+/** ... and those whose class is known from their work alone, who may have been in others. */
+export const unsureNote = (names = []) => (names.length ? `${howMany(names.length, 'student is', 'students are')} back in the class their work was in: ${names.slice(0, 20).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}. If they were in other classes too, they have those places again as soon as your roster lists them.` : '')
 export const CONFIRM_GONE_QUESTION = 'Delete them and their work in 30 days?'
 
 /** What the card says of a roster whose lists do not come whole. */
