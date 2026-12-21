@@ -30,7 +30,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   the whole name, and each map has a Copy link button. A service starts where its Dockerfile says, a part "keeps its data
   in" a database only when more than one stray client shows it, and a line counts only its own part's places. A Meteor
   app's browser code is no longer said to use MongoDB, packages the guide describes are shown by name, and so is a
-  service that a compose file runs beside the code. (Maps stay off until you turn them on.)
+  service that a compose file runs beside the code. A C# property named like a class is not a use of the class, and a very
+  large or hostile list in a repository costs a reading seconds at most. (Maps stay off until you turn them on.)
 
 ### Fixed
 

@@ -14,6 +14,8 @@ import { slateContent } from '../web/app/imports/api/common/repo-map/slate.mjs'
 import { GIT_LIMITS, listFiles, openRepo, readPack } from '../web/app/server/repo-map/git-source.mjs'
 import { embedPage, mapPage } from '../web/app/server/repo-map/page.mjs'
 import { readMap } from '../web/app/server/repo-map/worker.mjs'
+import { GRAPH_LIMITS, mentions } from '../web/app/imports/api/common/repo-map/graph.mjs'
+import { FILE_IMPORTS, readCode } from '../web/app/imports/api/common/repo-map/read-code.mjs'
 import { fakeGitHub, oid, pack, repository, treeOf } from './lib/fake-git.mjs'
 import { LARGE } from './lib/repo-map-large.mjs'
 
@@ -206,4 +208,24 @@ test('at a limit a map claims less, and says that some of it is missing', () => 
   const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`src/d${i % 4}/m${i}.js`, Array.from({ length: 4100 }, (_, k) => `import 'p${i}_${k}'\n`).join('')]))
   assert.equal(mapOf({ ...many, 'package.json': '{"name":"x"}' }).truncated, true)
   assert.equal(mapOf(files(0)).truncated, false)
+})
+
+test('one file, one long chain of projects and one crowd of names each end at their own limit', () => {
+  const lines = (n, make) => Array.from({ length: n }, (_, i) => make(i)).join('\n')
+  assert.equal(readCode('a.js', lines(FILE_IMPORTS + 500, (i) => `import 'p${i}'`)).imports.length, FILE_IMPORTS)
+
+  // the first of a chain of projects names a type of the last: said while every project between them is known
+  const named = (n) => {
+    const manifests = Array.from({ length: n }, (_, i) => ({ kind: 'dotnet', dir: `p${i}`, refs: i + 1 < n ? [{ dir: `p${i + 1}` }] : [] }))
+    const texts = new Map([['p0/A.cs', 'class First {}\nLast one;\n'], [`p${n - 1}/Last.cs`, 'class Last {}\n']])
+    return mentions([...texts.keys()], texts, new Map(), manifests).length
+  }
+  assert.equal(named(GRAPH_LIMITS.projects), 1)
+  assert.equal(named(GRAPH_LIMITS.projects + 50), 0)
+
+  const use = lines(4000, () => 'Order order;')
+  const crowd = (n) => new Map([['Order.cs', 'class Order {}\nclass Sale {}\n'], ...Array.from({ length: n }, (_, i) => [`U${i}.cs`, use])])
+  const full = (texts) => Boolean(mentions([...texts.keys()], texts, new Map()).full)
+  assert.equal(full(crowd(10)), false)
+  assert.equal(full(crowd(Math.ceil(GRAPH_LIMITS.mentions / 4 / 4000) + 5)), true)
 })

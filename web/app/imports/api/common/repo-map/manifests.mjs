@@ -10,7 +10,7 @@ const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') :
 const keysOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v) : [])
 const quoted = (s) => `"${s}"`
 // (kept of one manifest: more than any that a person wrote)
-export const MANIFEST_LIMITS = Object.freeze({ deps: 400, refs: 200, folders: 500 })
+export const MANIFEST_LIMITS = Object.freeze({ deps: 400, refs: 200 })
 
 /** A TOML or INI file's lines by section: [{ section, key, value, line, raw }] (one line at a time; enough for names). */
 function sections(text) {
@@ -168,7 +168,7 @@ export function readManifest(path, text) {
     out.name = str(pkg.name)
     if (str(pkg.description)) about(pkg.description, '"description"')
     for (const name of keysOf(pkg.require).slice(0, MANIFEST_LIMITS.deps)) if (name.includes('/')) dep(name, lineOf(text, quoted(name)))
-    out.psr4 = Object.entries(pkg.autoload?.['psr-4'] || {}).slice(0, MANIFEST_LIMITS.folders).flatMap(([ns, at]) => list(at).slice(0, 20).map((a) => ({ ns: ns.replace(/\\$/, ''), dir: joinPath(dir, a).replace(/\/$/, '') })))
+    out.psr4 = Object.entries(pkg.autoload?.['psr-4'] || {}).flatMap(([ns, at]) => list(at).map((a) => ({ ns: ns.replace(/\\$/, ''), dir: joinPath(dir, a).replace(/\/$/, '') })))
     return out
   }
   if (base === 'pom.xml') {
