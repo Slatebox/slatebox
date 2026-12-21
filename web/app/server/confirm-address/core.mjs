@@ -15,7 +15,7 @@
 // (addressClearing). While that is set no proof is accepted and nobody signs in; the address is confirmed
 // only by the last write, so a clearing that stops halfway is finished by opening the link again.
 import { createHash } from 'node:crypto'
-import { CONFIRM_REFUSALS, KINDS, PASSWORD_TRIES } from '../../imports/api/common/confirm-address.mjs'
+import { CHANGE_DAYS, CONFIRM_REFUSALS, KINDS, PASSWORD_TRIES, waitingChange } from '../../imports/api/common/confirm-address.mjs'
 
 export class ConfirmError extends Error {
   constructor(code, message) {
@@ -79,6 +79,7 @@ export function clearedServices({ verification = null, password = null } = {}) {
  *   issueSession(userId, extra) → token
  *   confirmed(userId)                    after an address is confirmed (invitations to it, passkeys kept)
  *   tellKept(user, address)              the email after everything was kept
+ *   tellDeclined(user, address)          the email to the confirmed address after another mailbox said the account is not theirs
  *   audit({ user, how })  log(line)  now()
  * }
  */
@@ -86,7 +87,7 @@ export function createConfirmAddress(deps) {
   const {
     users, loginLinks, verificationMs, purchaseLive, movePurchase, checkPassword, checkPasskey, checkProvider, passkeyCount,
     takeTry = async () => null, endOtherWaysIn, findReview = async () => false, issueSession,
-    confirmed = async () => {}, tellKept = async () => {}, audit = async () => {}, log = () => {}, now = Date.now,
+    confirmed = async () => {}, tellKept = async () => {}, tellDeclined = async () => {}, audit = async () => {}, log = () => {}, now = Date.now,
   } = deps
 
   /** The link, read only: { kind, token, link, user, address, index, pending, confirmed, record | row } or null. */
@@ -117,7 +118,7 @@ export function createConfirmAddress(deps) {
       const confirmedHere = emails[index].verified === true
       return { ...found, address, index, pending: false, confirmed: confirmedHere, extra: !confirmedHere && otherConfirmed(found.user, index) }
     }
-    if (pendingToo && lower(found.user.pendingEmail?.address) === address) return { ...found, address, index: 0, pending: true, confirmed: false, extra: false }
+    if (pendingToo && lower(waitingChange(found.user, now())?.address) === address) return { ...found, address, index: 0, pending: true, confirmed: false, extra: false }
     return null
   }
 
@@ -153,7 +154,8 @@ export function createConfirmAddress(deps) {
       purchase,
       change: found.pending || found.extra,
       clear: mayClear(found),
-      createdAt: user.createdAt || null,
+      // whoever reads a mailbox that was only named by an account learns nothing about that account
+      createdAt: mayClear(found) ? user.createdAt || null : null,
       changedAt: (found.pending ? user.pendingEmail.requestedAt : user.addressChangedAt) || null,
       offers: { password: hasPassword(user), passkey: (await passkeyCount(user._id)) > 0, providers: providersOf(user) },
     }
@@ -256,6 +258,15 @@ export function createConfirmAddress(deps) {
     return { state: 'confirmed', kept: false, review, token: await issueSession(user._id, { emailedTo: address, chooses: 'password' }), ...purchase }
   }
 
+  // The mailbox said the account is not theirs: its person is told on their profile and at their confirmed address.
+  async function declined(found, modifier) {
+    const { user } = found
+    const address = found.pending ? user.pendingEmail.address : user.emails[found.index].address
+    if (!(await write(asOpened(found), { ...modifier, $set: { addressNotice: { address, kind: found.pending ? 'change' : 'removed', at: new Date(now()) } } }))) fail('gone')
+    const known = (user.emails || []).find((entry) => entry?.verified === true)
+    if (known) await tellDeclined(user, { to: known.address, address }).catch((error) => log(`the notice to ${user._id} was not sent: ${error?.message}`))
+  }
+
   /**
    * proof: { session: true } | { password } | { passkey } | { provider: { token, secret } }
    *        | { clear: true } | { decline: true } (a change of address, or a second one, nobody here asked for)
@@ -269,12 +280,12 @@ export function createConfirmAddress(deps) {
     if (user.addressClearing) fail('clearing')
     if (proof.decline === true) {
       if (found.extra) {
-        await write(asOpened(found), { $pull: { emails: { address: user.emails[found.index].address } }, $unset: { 'services.email.verificationTokens': '' } })
+        await declined(found, { $pull: { emails: { address: user.emails[found.index].address } }, $unset: { 'services.email.verificationTokens': '' } })
         await dropLinks(found)
         return { state: 'declined' }
       }
       if (!found.pending) fail('gone')
-      await write(asOpened(found), { $unset: { pendingEmail: '', 'services.email.verificationTokens': '' } })
+      await declined(found, { $unset: { pendingEmail: '', 'services.email.verificationTokens': '' } })
       return { state: 'declined' }
     }
     if (proof.session === true) {
@@ -401,6 +412,8 @@ export function createAddressChange(deps) {
     await loginLinks.deleteMany({ userId, ...(!purchases && { mergeFrom: { $exists: false } }) })
   }
 
+  const endsAt = () => new Date(now() + CHANGE_DAYS * 86_400_000)
+
   async function sendPending(user, address) {
     const token = newToken()
     await users.updateOne({ _id: user._id, 'pendingEmail.address': address }, { $set: { 'services.email.verificationTokens': [{ token, address, when: new Date(now()) }] } })
@@ -436,7 +449,7 @@ export function createAddressChange(deps) {
       return { state: 'sent', address }
     }
     await cancelLinks(user._id, { purchases: true })
-    await users.updateOne({ _id: user._id }, { $set: { pendingEmail: { address, requestedAt: new Date(now()) } } })
+    await users.updateOne({ _id: user._id }, { $set: { pendingEmail: { address, requestedAt: new Date(now()), endsAt: endsAt() } }, $unset: { addressNotice: '' } })
     await sendPending(user, address)
     if (addressConfirmed(user)) await notifyOld(user, address).catch((error) => log(`the notice to ${user._id} was not sent: ${error?.message}`))
     return { state: 'sent', address, current }
@@ -451,6 +464,11 @@ export function createAddressChange(deps) {
   /** The confirmation email of a waiting change again; its earlier links stop working. */
   async function resend(user) {
     if (!user.pendingEmail) return null
+    if (!waitingChange(user, now())) {
+      await cancel(user)
+      fail('change-ended')
+    }
+    await users.updateOne({ _id: user._id, 'pendingEmail.address': user.pendingEmail.address }, { $set: { 'pendingEmail.endsAt': endsAt() } })
     await sendPending(user, user.pendingEmail.address)
     return { sent: true, address: user.pendingEmail.address }
   }

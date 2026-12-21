@@ -1,0 +1,16 @@
+Subject: Your Slatebox address stays as it was
+Preheader: The other mailbox said the account is not theirs.
+
+Hi Ada,
+
+Your address stays as it was
+
+We asked at ada@new.example whether your Slatebox account is theirs, and the answer was no. You keep signing in with the address you have, and nothing else changed.
+
+If that was you, ask for the change again on your profile.
+
+Open your sign-in settings: https://app.slatebox.com/profile?tab=sign-in
+
+-- 
+You got this email because this is the address of a Slatebox account.
+Slatebox LLC · Privacy: https://slatebox.com/privacy/

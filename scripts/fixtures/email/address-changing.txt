@@ -5,7 +5,7 @@ Hi Ada,
 
 Your address is about to change
 
-Your account asked to use ada@new.example from now on. This address keeps working until the new one is confirmed.
+Your account asked to use ada@new.example from now on. This address keeps working until the new one is confirmed. If that does not happen within 3 days, the change ends by itself.
 
 Open your sign-in settings: https://app.slatebox.com/profile?tab=sign-in
 

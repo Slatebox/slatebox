@@ -43,7 +43,9 @@ accepted until it is finished, and opening the link again finishes it.
 
 The current address stays in use until the new one is confirmed (`pendingEmail`). The person confirms it's them first, and
 a confirmed current address gets a notice. When the current address was confirmed, the new mailbox alone gives no access:
-the page takes proof, or cancels the change. A server that sends no mail changes the address at once and leaves it
+the page takes proof, or cancels the change, and says nothing about the account. After a refusal the person is told on their
+profile (`addressNotice`) and at their confirmed address, and can ask again. A waiting change ends by itself after three
+days; sending the email again starts them again. A server that sends no mail changes the address at once and leaves it
 unconfirmed.
 
 A team's admin may change only the address of someone who has not confirmed theirs, and never the owner's. Directory sync

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { openReplicaSet, replicaSetUnavailable } from './mongo-replset.mjs'
 import { adminAddressRefusal, createAddressChange, createConfirmAddress, linkHash, secondAddress } from '../web/app/server/confirm-address/core.mjs'
+import { waitingChange } from '../web/app/imports/api/common/confirm-address.mjs'
 
 const NOW = Date.UTC(2026, 11, 21, 12)
 const DAY = 86_400_000
@@ -52,6 +53,7 @@ const core = (over = {}) => createConfirmAddress({
   },
   confirmed: async (id, how) => { calls.push(['confirmed', id, how.kept]) },
   tellKept: async (user, address) => { calls.push(['mail', address]) },
+  tellDeclined: async (user, { to, address }) => { calls.push(['declined', to, address]) },
   now: () => now,
   ...over,
 })
@@ -397,6 +399,46 @@ test('a change from a confirmed address takes proof or is declined; the mailbox 
   assert.deepEqual(await core().confirm(phone, { ...verify('n0'), proof: { decline: true } }), { state: 'declined' })
   const user = await get()
   assert.deepEqual([user.emails, user.pendingEmail, user.services.password.bcrypt], [confirmedPat.emails, undefined, 'h:theirs'])
+})
+
+test('a mailbox that says no learns nothing about the account; its person is told, and can ask again', { skip }, async () => {
+  await change().request({}, await made({}, { ...confirmedPat, profile: { firstName: 'Pat', lastName: 'Morgan' } }), 'new@example.test')
+  const page = await core().look(phone, verify('n0'))
+  assert.equal(page.createdAt, null)
+  const answer = await core().confirm(phone, { ...verify('n0'), proof: { decline: true } })
+  assert.doesNotMatch(JSON.stringify([page, answer]), /pat@example|Pat|Morgan/)
+  assert.deepEqual(calls.at(-1), ['declined', 'pat@example.test', 'new@example.test'])
+  assert.deepEqual((({ address, kind }) => ({ address, kind }))((await get()).addressNotice), { address: 'new@example.test', kind: 'change' })
+  await change().request({}, await get(), 'new@example.test')
+  const user = await get()
+  assert.deepEqual([user.addressNotice, user.pendingEmail.address], [undefined, 'new@example.test'])
+})
+
+test('a waiting change ends by itself; sending it again starts its time again', { skip }, async () => {
+  await change().request({}, await made({}, confirmedPat), 'new@example.test')
+  assert.deepEqual((await get()).pendingEmail.endsAt, new Date(NOW + 3 * DAY))
+  now = NOW + 2 * DAY
+  await change().resend(await get())
+  const again = calls.at(-1)[2]
+  now = NOW + 4 * DAY
+  assert.equal((await core().look(phone, verify(again))).state, 'ask')
+  now = NOW + 5 * DAY + 1000
+  assert.equal(waitingChange(await get(), now), null)
+  assert.equal((await core({ verificationMs: () => 30 * DAY }).look(phone, verify(again))).state, 'gone')
+  await assert.rejects(change().resend(await get()), refused('change-ended'))
+  const user = await get()
+  assert.deepEqual([user.pendingEmail, user.emails], [undefined, confirmedPat.emails])
+})
+
+test('still signed in without the old mailbox: the change finishes there, or anywhere with a password, passkey or provider', { skip }, async () => {
+  for (const [who, proof] of [[{ userId: 'pat', tokenHash: 'laptop' }, { session: true }], [phone, { password: 'theirs' }], [phone, { passkey: { userId: 'pat' } }], [phone, { provider: { id: 'g1' } }]]) {
+    await users.deleteMany({})
+    calls = []
+    await change().request({}, await made({ google: { id: 'g1' } }, confirmedPat), 'new@example.test')
+    await core().confirm(who, { ...verify('n0'), proof })
+    const user = await get()
+    assert.deepEqual([user.emails, Boolean(user.services.password), user.services.google.id], [[{ address: 'new@example.test', verified: true }], true, 'g1'])
+  }
 })
 
 test('a change from an address nobody confirmed may be cleared', { skip }, async () => {

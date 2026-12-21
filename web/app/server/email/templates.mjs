@@ -1,3 +1,4 @@
+import { CHANGE_DAYS } from '../../imports/api/common/confirm-address.mjs'
 // Every email Slatebox sends, in one look: the branded layout and each email's words. Pure (no
 // Meteor), so the tests and the preview script (scripts/email-preview.mjs) render exactly what is
 // sent. The senders stay where they were (server/email/setup.js for the account emails, and the
@@ -327,9 +328,23 @@ export function addressChanging({ firstName, address, url, logoUrl }) {
     preheader: 'This address keeps working until the new one is confirmed.',
     headline: 'Your address is about to change',
     firstName,
-    paragraphs: [`Your account asked to use ${address} from now on. This address keeps working until the new one is confirmed.`],
+    paragraphs: [`Your account asked to use ${address} from now on. This address keeps working until the new one is confirmed. If that does not happen within ${CHANGE_DAYS} days, the change ends by itself.`],
     cta: { label: 'Open my sign-in settings', url, textLabel: 'Open your sign-in settings' },
     after: ["If you didn't ask for this, open your sign-in settings, cancel the change and set a new password."],
+    reason: 'You got this email because this is the address of a Slatebox account.',
+    logoUrl,
+  })
+}
+
+/** To the confirmed address: the mailbox an account named said the account is not theirs. */
+export function addressDeclined({ firstName, address, url, logoUrl }) {
+  return renderEmail({
+    subject: 'Your Slatebox address stays as it was',
+    preheader: 'The other mailbox said the account is not theirs.',
+    headline: 'Your address stays as it was',
+    firstName,
+    paragraphs: [`We asked at ${address} whether your Slatebox account is theirs, and the answer was no. You keep signing in with the address you have, and nothing else changed.`, 'If that was you, ask for the change again on your profile.'],
+    cta: { label: 'Open my sign-in settings', url, textLabel: 'Open your sign-in settings' },
     reason: 'You got this email because this is the address of a Slatebox account.',
     logoUrl,
   })

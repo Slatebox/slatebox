@@ -11,6 +11,7 @@ export const CONFIRM_METHODS = Object.freeze({
   setPassword: 'confirmAddress.setPassword',
   resendChange: 'confirmAddress.resendChange',
   cancelChange: 'confirmAddress.cancelChange',
+  closeNotice: 'confirmAddress.closeNotice',
 })
 export const REVIEW_METHODS = Object.freeze({
   list: 'accountReview.list',
@@ -25,6 +26,11 @@ export const PASSWORD_TRIES = Object.freeze({
 })
 export const PASSWORD_MIN = 8
 
+// A change of address that nobody confirms ends by itself after this many days; sending its email again starts them again.
+export const CHANGE_DAYS = 3
+/** The change of address that is waiting, or null when there is none or its time is over. */
+export const waitingChange = (user, now = Date.now()) => (user?.pendingEmail?.address && new Date(user.pendingEmail.endsAt).getTime() > now ? user.pendingEmail : null)
+
 export const CONFIRM_REFUSALS = Object.freeze({
   gone: 'This link does not work any more. Ask for a new one.',
   done: 'This address is already confirmed. Sign in to open your account.',
@@ -35,6 +41,7 @@ export const CONFIRM_REFUSALS = Object.freeze({
   'not-proven': 'That sign-in does not open this account. Try another way.',
   'too-many': 'Too many tries. Wait a few minutes, then try again.',
   taken: 'Another account uses that address. Choose a different one.',
+  'change-ended': 'That change was not confirmed in time, so your address stays as it was. Ask for it again.',
   'email-invalid': 'Enter a valid email address.',
   'merge-failed': 'We could not move Slatebox Pro just now. Open the link again in a minute.',
   'weak-password': `Choose a password of at least ${PASSWORD_MIN} characters.`,

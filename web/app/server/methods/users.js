@@ -64,6 +64,7 @@ import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs
 import { removalHooks } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
+import { waitingChange } from '../../imports/api/common/confirm-address.mjs'
 import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
 import { activeMemberships, ownsTeam, withMembers } from '../teams/memberships.mjs'
 import { multiTeam, teamsCore } from '../teams/store'
@@ -90,7 +91,7 @@ method[CONSTANTS.methods.users.verificationMailAvailable] = verificationMailAvai
 method[CONSTANTS.methods.users.sendVerification] = async function resendVerification() {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to confirm your email address.')
-  if (user.pendingEmail) return confirmAddress.resendChange(user)
+  if (waitingChange(user)) return confirmAddress.resendChange(user)
   if (user.emails?.[0]?.verified) return { alreadyConfirmed: true }
   const sent = await sendVerification(user._id)
   return sent === true ? { sent: true, address: user.emails?.[0]?.address ?? null } : { sent: false }

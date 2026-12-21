@@ -15,6 +15,7 @@ import Tooltip from '@mui/material/Tooltip'
 import Tab from '@mui/material/Tab'
 import { useTranslator } from '../common/i18n'
 import confirmService from '../common/confirm'
+import { waitingChange } from '../../api/common/confirm-address.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { forgetDeviceNext } from '../../api/client/offlineDevice'
 import TabPanel from '../common/TabPanel'
@@ -68,7 +69,9 @@ export default function Profile() {
     Meteor.user()?.emails?.[0]?.address ?? ''
   )
   const [confirmState, setConfirmState] = React.useState(null)
-  const pending = useTracker(() => Meteor.user()?.pendingEmail?.address || '', [])
+  const waiting = useTracker(() => waitingChange(Meteor.user()), [])
+  const pending = waiting?.address || ''
+  const notice = useTracker(() => Meteor.user()?.addressNotice || null, [])
   const videoElement = useRef(undefined)
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -145,6 +148,9 @@ export default function Profile() {
       setMessage({ visible: true, text: error?.reason || 'That did not work. Try again.', severity: 'error', autoHide: 10000 })
     }
   }
+
+  const closeNotice = () => Meteor.callAsync(CONSTANTS.methods.confirmAddress.closeNotice)
+    .catch((error) => setMessage({ visible: true, text: error?.reason || 'That did not work. Try again.', severity: 'error', autoHide: 10000 }))
 
   const handleNewEmail = async () => {
     if (email.indexOf('@') > -1) {
@@ -354,9 +360,16 @@ export default function Profile() {
                     },
                   }}
                 />
+                {notice && !pending && (
+                  <Alert severity="warning" variant="outlined" sx={{ mt: SPACE.tight }} data-email-change-declined="" onClose={closeNotice}>
+                    {notice.kind === 'removed'
+                      ? <>The mailbox <strong>{notice.address}</strong> said this account is not theirs, so we took that address off it.</>
+                      : <>Your address did not change. The mailbox <strong>{notice.address}</strong> said this account is not theirs. If it is yours, ask for the change again.</>}
+                  </Alert>
+                )}
                 {pending ? (
                   <Alert severity="info" variant="outlined" sx={{ mt: SPACE.tight }} data-email-change-pending="">
-                    Waiting for you to open the link we sent to <strong>{pending}</strong>. You sign in with {user?.emails?.[0]?.address} until then.
+                    Waiting for you to open the link we sent to <strong>{pending}</strong>. You sign in with {user?.emails?.[0]?.address} until then. If the link is not opened by {new Date(waiting.endsAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}, the change ends by itself.
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
                       <Button size="small" color="inherit" variant="outlined" onClick={() => answerChange(CONSTANTS.methods.confirmAddress.resendChange, `Email sent to ${pending}.`)}>Send it again</Button>
                       <Button size="small" color="inherit" onClick={() => answerChange(CONSTANTS.methods.confirmAddress.cancelChange, 'Your address stays as it was.')}>Cancel the change</Button>

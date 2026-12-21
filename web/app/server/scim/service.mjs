@@ -323,6 +323,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
       set['emails.0.address'] = input.email
       set['emails.0.verified'] = true
       unset.pendingEmail = ''
+      unset.addressNotice = ''
     }
     if (!user.scim) {
       set['scim.orgId'] = orgId

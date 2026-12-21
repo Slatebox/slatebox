@@ -13,7 +13,7 @@ import { CONFIRM_METHODS, CONFIRM_REFUSALS, KINDS, PASSWORD_MIN, PASSWORD_TRIES 
 import { SOCIAL_SERVICES } from '../../imports/api/common/social-signin.mjs'
 import { createWindowQuota } from '../actions/rate-limit.mjs'
 import { accountReview } from '../account-review/meteor'
-import { addressChanging, addressConfirmed as confirmedMail, firstNameOf } from '../email/templates.mjs'
+import { addressChanging, addressDeclined, addressConfirmed as confirmedMail, firstNameOf } from '../email/templates.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { verificationMailAvailable } from '../instance/meteor'
 import { mergePurchase } from '../methods/pro'
@@ -97,6 +97,10 @@ const core = createConfirmAddress({
     if (!verificationMailAvailable()) return
     const fresh = await users.findOne({ _id: user._id })
     await send(address, confirmedMail({ firstName: firstNameOf(fresh), ways: await waysOf(fresh), url: `${base()}/profile?tab=sign-in`, logoUrl: emailLogoUrl() }))
+  },
+  async tellDeclined(user, { to, address }) {
+    if (!verificationMailAvailable()) return
+    await send(to, addressDeclined({ firstName: firstNameOf(user), address, url: `${base()}/profile?tab=sign-in`, logoUrl: emailLogoUrl() }))
   },
   audit: ({ user, how }) => Audit.insertAsync({ type: 'address-confirmed', userId: user._id, how, created: Date.now() }).catch((error) => log(`audit: ${error?.message}`)),
   log,
@@ -193,8 +197,11 @@ Meteor.methods({
   async [CONFIRM_METHODS.cancelChange]() {
     return run(async () => change.cancel(await own(this)))
   },
+  async [CONFIRM_METHODS.closeNotice]() {
+    return run(async () => { await users.updateOne({ _id: (await own(this))._id }, { $unset: { addressNotice: '' } }); return true })
+  },
 })
-for (const [name, count] of [[CONFIRM_METHODS.look, 30], [CONFIRM_METHODS.confirm, 15], [CONFIRM_METHODS.passkeyOptions, 15], [CONFIRM_METHODS.startProvider, 15], [CONFIRM_METHODS.setPassword, 10], [CONFIRM_METHODS.resendChange, 5], [CONFIRM_METHODS.cancelChange, 10]])
+for (const [name, count] of [[CONFIRM_METHODS.look, 30], [CONFIRM_METHODS.confirm, 15], [CONFIRM_METHODS.passkeyOptions, 15], [CONFIRM_METHODS.startProvider, 15], [CONFIRM_METHODS.setPassword, 10], [CONFIRM_METHODS.resendChange, 5], [CONFIRM_METHODS.cancelChange, 10], [CONFIRM_METHODS.closeNotice, 10]])
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, count, 60_000)
 
 // Meteor's own two methods that confirm an address, called by the page or by anything else.

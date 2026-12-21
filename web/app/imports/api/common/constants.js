@@ -499,6 +499,7 @@ const CONSTANTS = {
       setPassword: 'confirmAddress.setPassword',
       resendChange: 'confirmAddress.resendChange',
       cancelChange: 'confirmAddress.cancelChange',
+      closeNotice: 'confirmAddress.closeNotice',
     },
     accountReview: {
       list: 'accountReview.list',
