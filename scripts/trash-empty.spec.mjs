@@ -39,7 +39,13 @@ test('a guest deletes three slates, then Delete all empties the trash after one 
         guest = await page.evaluate(() => window.Meteor.userId())
         console.log('guest:', guest)
       }
-      keys.push(shareKey(page))
+      const key = shareKey(page)
+      // the first save lands a moment after the address changes; leaving before it does would leave no slate to delete
+      await expect.poll(() => page.evaluate(async (shareId) => {
+        const got = await window.Meteor.callAsync('slates.open', { shareId }).catch(() => null)
+        return Boolean(got?.slateBase?._id ?? got?.slateBase?.options?.id)
+      }, key), { message: `slate ${key} is stored`, timeout: 30000 }).toBe(true)
+      keys.push(key)
     }
     expect(new Set(keys).size).toBe(SLATES)
 
