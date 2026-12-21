@@ -56,12 +56,16 @@ change to a role, a project, a team, a class, a link, an invitation, an account 
 - **No access any more**: the live connection ends, the page leaves the slate and says so. A slate that went to the trash
   says that, to those who may restore it.
 - **Words not saved yet are yours to keep**: the notice offers **Save a copy to My slates** (a new private slate) when you
-  are signed in, and **Download**. Both hold what you wrote, and nothing others wrote. The notice stays until you answer
+  are signed in, and **Download**. Both hold what you wrote, and nothing others wrote: where someone
+  reworded your note after you, or you only moved a note, it has your last words or the saved ones. The notice stays until you answer
   it. Where this browser keeps slates, the words also stay in it until you sign out.
 - **What others see**: changes that had reached the live room before your access changed stay there, as the others' screens
   already show them. Changes after it reach nobody.
 - **Access given back**: editing returns with no reload, and the words that waited are saved once.
 - **Signed out everywhere**: what you were writing waits in this browser and is saved when you sign in and open the slate.
+- **A slow server is not a lost right**: made view only while the server does not answer the page, you are told that you can
+  view, and stay on the slate. The page goes on asking.
+- **A slate's picture on a list page** (a card) follows the slate until its token runs out, 15 minutes at most.
 - **A dropped connection is not a lost right**: the page asks the server, and with no answer it goes on as above.
 - **A new slate the server does not make** says why, with **Try again** and **Download**. One its project does not take
   is made in My slates, and the page says so.
@@ -72,8 +76,14 @@ connection for 3 minutes and is renewed every minute; a lost message is sent aga
 `relay-seat-record.mjs` keeps every server's seats in the database, so when a server stops another watches its seats within
 about 15 seconds. The server carries a connection on when its page cannot reach it, and the page does so when the server cannot
 reach the relay (`settings.relay.controlUrl` or `SLATEBOX_RELAY_CONTROL_URL`, for an address inside your network; without one the
-browsers' own address is used). Tokens and messages name the environment (`settings.public.env`), and the relay keeps each one's
-rooms apart; `prod` and `selfhost` are the main one.
+browsers' own address is used, and on a self-hosted install then `http://collab:3000`, the relay's name in `compose.yaml`).
+While the database does not answer, a server tells the relay nothing, so nobody is cut off, and what ended before is said again
+after. Messages carry at most 500 tokens each.
+
+Tokens and messages name the environment, and the relay keeps each one's rooms apart. The name is `settings.public.env` with a mark
+made from `ROOT_URL`, so two servers share rooms only at the same address. `selfhost`, and `prod` at Slatebox Cloud's own address,
+are the main one. A server with no `settings.public.env`, or with `prod` at another address, says so in its log at start and
+keeps its rooms to itself.
 
 ## The connection notice
 

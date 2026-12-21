@@ -1,5 +1,5 @@
 // The Meteor side of relay-seats.mjs: the seats this server gave in slates' live rooms, on the real
-// collections. Every room token goes through seatIssued; the canvas's page follows its own seat with
+// collections. Every room token but a picture's goes through seatIssued; the canvas's page follows its own seat with
 // the subscription collaborators.seat (methods/collaborators.js).
 import { Meteor } from 'meteor/meteor'
 import { GuestViews, Permissions, ProjectAccess, Projects, SlateAccess, SlateApiTokens, Slates } from '../../imports/api/common/models'
@@ -9,7 +9,7 @@ import { createRelayControl } from './relay-control.mjs'
 import { createSeatPrints } from './relay-seat-prints.mjs'
 import { createRelaySeats } from './relay-seats.mjs'
 import { createSeatRecord } from './relay-seat-record.mjs'
-import { readRoomToken, verifyRoomToken } from './relay-token.mjs'
+import { environmentNotice, readRoomToken, verifyRoomToken } from './relay-token.mjs'
 
 // Who may join a slate's room, and as what (relay-access.mjs): the slate's open rule for read,
 // the canvas save's rule for write. The room is the slate's own id from its record.
@@ -42,7 +42,7 @@ async function post(message) {
   const answer = await control(message)
   if (answer !== said && Meteor.settings?.slateboxAPI?.publicKey) {
     if (answer === 'ok') { if (said) console.info('The collaboration relay takes access messages.') } // eslint-disable-line no-console
-    else console.warn(answer === 'failed' ? 'The collaboration relay did not answer an access message; it is sent again.' // eslint-disable-line no-console
+    else console.warn(answer === 'failed' ? 'The collaboration relay did not answer an access message; it is sent again. If this stays, set SLATEBOX_RELAY_CONTROL_URL (or settings.relay.controlUrl) to an address of the relay that this server reaches.' // eslint-disable-line no-console
       : 'The collaboration relay does not take access messages: update it, or check its address (settings.relay.controlUrl). Until then a connection ends with its token.')
     said = answer
   }
@@ -95,4 +95,8 @@ export function seatRenewed(pass, token) {
     .catch(() => {})
 }
 
-Meteor.startup(() => relaySeats.start())
+Meteor.startup(() => {
+  const notice = environmentNotice(Meteor.settings)
+  if (notice) console.error(`[relay] ${notice}`) // eslint-disable-line no-console
+  relaySeats.start()
+})

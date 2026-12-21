@@ -47,16 +47,42 @@ export function controlUrl(settings, env = process.env) {
   }
 }
 
+// compose.yaml's name for the relay, in the network it shares with the app
+const COMPOSE_RELAY = 'http://collab:3000'
+
+/**
+ * The addresses to try, in order. The one that is set stands alone. A self-hosted install where none is set (its
+ * compose.yaml is from before the setting) has the browsers' address, which often means nothing inside the app's
+ * container, and then the relay's own name in the Compose network.
+ */
+export function controlUrls(settings, env = process.env) {
+  const first = controlUrl(settings, env)
+  const given = env.SLATEBOX_RELAY_CONTROL_URL || settings?.relay?.controlUrl
+  return [...new Set([first, !given && settings?.public?.env === 'selfhost' ? COMPOSE_RELAY : null].filter(Boolean))]
+}
+
 /**
  * post({ room, ends, renews }) -> 'ok', 'old' (a relay that does not take these messages), 'unknown' (not a relay) or 'failed'.
  * settings(): the server's settings. A room's messages go to the room's own path, as its sockets do.
  */
-export function createRelayControl({ settings, fetchFn = fetch, now = Date.now, timeoutMs = TIMEOUT_MS }) {
-  return async function post({ room = null, ends = [], renews = [] } = {}) {
+export function createRelayControl({ settings, fetchFn = fetch, now = Date.now, timeoutMs = TIMEOUT_MS, env = process.env }) {
+  // the address that took a message last: tried first
+  let good = null
+  return async function post(message = {}) {
     const current = settings() || {}
     const { publicKey, secretKey } = current.slateboxAPI ?? {}
-    const base = controlUrl(current)
-    if (!publicKey || !secretKey || !base) return 'unknown'
+    if (!publicKey || !secretKey) return 'unknown'
+    const urls = controlUrls(current, env)
+    const answers = []
+    for (const base of urls.includes(good) ? [good, ...urls.filter((url) => url !== good)] : urls) {
+      const answer = await postTo(base, current, message) // eslint-disable-line no-await-in-loop
+      if (answer === 'ok') { good = base; return answer }
+      answers.push(answer)
+    }
+    return ['old', 'failed'].find((answer) => answers.includes(answer)) ?? 'unknown'
+  }
+  async function postTo(base, current, { room = null, ends = [], renews = [] }) {
+    const { publicKey, secretKey } = current.slateboxAPI
     try {
       const answer = await fetchFn(`${base}/${room ? encodeURIComponent(room) : ''}`, {
         method: 'POST',

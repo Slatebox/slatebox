@@ -19,8 +19,11 @@
 // While a seat may stay, its connection may too: the page renews its token every minute, and when it has not (it cannot
 // reach an app server, say), this server carries the connection on itself (KEEP_BEFORE_MS), up to the token's own end.
 // A slate that has no record yet (a new one, before its first save) is 'new': nobody lost anything.
-// A check that fails decides nothing: the seat is asked again. A server that can read nothing (the database is away) does
-// not say it is there either, and the relay lets connections be until their tokens' own end.
+// A check that fails decides nothing: the seat is asked again. A server that can read nothing (the database is away) sends
+// nothing at all, not even what ended before: any message tells the relay the app is there to renew connections, and it is
+// not. The relay then lets connections be until their tokens' own end.
+// An answer counts for the tokens that were there when it was asked for: one given out meanwhile stands, and is asked about next.
+// A slate's picture on a list page has no seat (methods/collaborators.js): its access ends with its token.
 //
 // Meteor-free: the collections and the check are passed in.
 export const LOOK_MS = 1500
@@ -30,6 +33,14 @@ export const HERE_MS = 10000
 // A connection with less than this left of its short limit is carried on, by this much from now.
 export const KEEP_BEFORE_MS = 90000
 export const KEEP_SECONDS = 180
+// One message carries at most this many tokens, and this much text (the relay takes 256 KB, signed and encoded).
+export const PART_ENTRIES = 500
+const PART_BYTES = 150000
+// Tokens one seat holds at a time. A page that renews holds about five; past this the oldest ends. A seat that many people
+// share (a public slate, or one API token, over REST: read only) takes more, and past that a token just runs out.
+export const SEAT_TOKENS = 200
+export const SHARED_SEAT_TOKENS = 2000
+const CHECKS_AT_ONCE = 50
 // A new slate's first save comes soon: until then it is asked for at every look.
 export const NEW_MS = 120000
 
@@ -39,9 +50,29 @@ export const roleOf = (access) => (access?.code === 'ok' ? (access.role === 'wri
 
 const keyOf = (ask) => JSON.stringify(Object.keys(ask).sort().filter((name) => ask[name] !== undefined && ask[name] !== null).map((name) => [name, ask[name]]))
 
+/** list in parts a message can carry. entry(item) -> what the message says of it. */
+function partsOf(list, entry) {
+  const parts = []
+  let bytes = Infinity
+  for (const item of list) {
+    const size = Buffer.byteLength(JSON.stringify(entry(item))) + 1
+    if (bytes + size > PART_BYTES || parts.at(-1).length >= PART_ENTRIES) { parts.push([]); bytes = 0 }
+    parts.at(-1).push(item)
+    bytes += size
+  }
+  return parts
+}
+const eachOf = async (list, atOnce, run) => {
+  const waiting = [...list]
+  await Promise.all(Array.from({ length: Math.min(atOnce, waiting.length) }, async () => {
+    while (waiting.length) await run(waiting.pop()) // eslint-disable-line no-await-in-loop
+  }))
+}
+
 /**
  * check(ask) -> relayAccess's answer now, for the account and session of the ask.
- * prints(asks) -> Map(ask -> text): the access fields each ask depends on, as text (relay-seat-prints.mjs).
+ * prints(asks) -> Map(ask -> text): the access fields each ask depends on, as text (relay-seat-prints.mjs). It rejects when
+ *   the database cannot be read, for no asks too.
  * record: the passes on the database (relay-seat-record.mjs).
  * post(message) -> 'ok' | 'unknown' | 'failed' (relay-control.mjs).
  */
@@ -83,13 +114,22 @@ export function createRelaySeats({ check, prints, post, now = Date.now, setTimer
     for (const page of seat.pages) page(role)
   }
 
-  async function ask(seat) {
+  // print: the access fields as they were read just before, kept with the answer.
+  async function ask(seat, print) {
     const asked = (seat.asked ?? 0) + 1
     seat.asked = asked // eslint-disable-line no-param-reassign
     const access = await check(seat.ask)
-    // (a newer question is on its way, or has answered)
-    if (seat.asked === asked) settle(seat, access)
+    // (a newer question is on its way or has answered, or a token was given out meanwhile)
+    if (seat.asked !== asked) return
+    settle(seat, access)
+    if (print !== undefined) seat.print = print // eslint-disable-line no-param-reassign
   }
+
+  // One room's list in parts, each on its own: one that is not taken is sent again later, and holds up no other.
+  const send = (room, name, list, entry, taken) => Promise.all(partsOf(list, entry).map(async (part) => {
+    const answer = await Promise.resolve(post({ room, [name]: part.map(entry) })).catch((error) => { onError(error); return 'failed' })
+    if (answer !== 'failed') part.forEach(taken)
+  }))
 
   async function tell() {
     const at = now()
@@ -100,11 +140,9 @@ export function createRelaySeats({ check, prints, post, now = Date.now, setTimer
       if (!rooms.has(token.room)) rooms.set(token.room, [])
       rooms.get(token.room).push([n, token])
     }
-    await Promise.all([...rooms].map(async ([room, list]) => {
-      const answer = await post({ room, ends: list.map(([n, token]) => ({ n, room, role: token.role, until: token.until })) })
-      if (answer === 'failed') return
-      for (const [n, token] of list) if (over.get(n) === token) token.sentAt = at // eslint-disable-line no-param-reassign
-    }))
+    await Promise.all([...rooms].map(([room, list]) => send(room, 'ends', list,
+      ([n, token]) => ({ n, room, role: token.role, until: token.until }),
+      ([n, token]) => { if (over.get(n) === token) token.sentAt = at }))) // eslint-disable-line no-param-reassign
   }
 
   // The connections whose page has not renewed them: carried on while the slate rule still gives their role.
@@ -120,10 +158,8 @@ export function createRelaySeats({ check, prints, post, now = Date.now, setTimer
         rooms.get(token.room).push([token, s, { n, room: token.room, to: n, role: token.role, s, exp: token.hard }])
       }
     }
-    await Promise.all([...rooms].map(async ([room, list]) => {
-      if (await post({ room, renews: list.map(([, , renew]) => renew) }) === 'failed') return
-      for (const [token, s] of list) token.soft = s // eslint-disable-line no-param-reassign
-    }))
+    await Promise.all([...rooms].map(([room, list]) => send(room, 'renews', list,
+      ([, , renew]) => renew, ([token, s]) => { token.soft = s }))) // eslint-disable-line no-param-reassign
   }
 
   // A pass another server issued: asked about at this look, as if this server had just issued it.
@@ -143,26 +179,29 @@ export function createRelaySeats({ check, prints, post, now = Date.now, setTimer
     }
     const watched = all.filter((seat) => !idle(seat))
     const asks = new Set(watched.filter((seat) => at - seat.checkedAt >= FULL_MS || (seat.role === 'new' && at - seat.madeAt < NEW_MS) || (seat.until !== null && seat.until <= at)))
-    let read = true
+    const hereDue = at - hereAt >= HERE_MS
+    // whether the database answered at this look: with nothing read, nothing is sent
+    let read = false
     const fine = new Set(watched)
-    try {
+    if (watched.length || over.size || hereDue) try {
       const found = await prints(watched)
+      read = true
       for (const seat of watched) {
         const print = found.get(seat)
         // the first look has nothing to compare with: what changed since the token was issued counts too
         if (print !== seat.print) asks.add(seat)
         seat.next = print
       }
-    } catch (error) { read = false; onError(error) }
-    await Promise.all([...asks].map(async (seat) => {
-      const { next } = seat
-      try { await ask(seat); if (next !== undefined) seat.print = next } catch (error) { fine.delete(seat); onError(error) }
-    }))
-    const here = read && at - hereAt >= HERE_MS
-    if (here) hereAt = at
+    } catch (error) { onError(error) }
+    // (with nothing read, each question would only wait for the database too)
+    if (!read) return
+    await eachOf(asks, CHECKS_AT_ONCE, async (seat) => {
+      try { await ask(seat, seat.next) } catch (error) { fine.delete(seat); onError(error) }
+    })
+    if (hereDue) hereAt = at
     // what ended goes first: nothing of it is carried on
-    await Promise.all([tell(), here ? post({}) : null])
-    if (read) await keep(fine)
+    await Promise.all([tell(), hereDue ? post({}) : null])
+    await keep(fine)
   }
 
   /** One look at a time; one asked for meanwhile waits for it. */
@@ -178,6 +217,15 @@ export function createRelaySeats({ check, prints, post, now = Date.now, setTimer
      */
     issued(asked, access, { n, exp, soft = null }) {
       const seat = seatFor(asked)
+      const shared = asked.readOnly === true
+      if (shared && seat.tokens.size >= SHARED_SEAT_TOKENS) return
+      while (!shared && seat.tokens.size >= SEAT_TOKENS) {
+        const [first, token] = seat.tokens.entries().next().value
+        seat.tokens.delete(first)
+        over.set(first, { room: token.room, role: 'none', until: token.exp, sentAt: 0 })
+      }
+      // (a question asked before this token was given out says nothing about it)
+      seat.asked = (seat.asked ?? 0) + 1
       // The relay may keep a connection to `exp` while no app server speaks to it; this server is speaking to it.
       seat.tokens.set(n, { room: access.room, role: roleOf(access), exp: exp + 60, hard: exp, soft, next: false, watchUntil: exp + 60 })
       record?.issued({ n, ask: asked, room: access.room, role: roleOf(access), soft, exp, until: exp + 60 })

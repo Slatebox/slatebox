@@ -66,3 +66,49 @@ test('nothing of theirs: nothing to keep', () => {
 test('the notes a change names', () => {
   assert.deepEqual([...notesNamed({ nodeOptions: [{ id: 'a' }], nodeIds: ['b'], nodes: [{ options: { id: 'c' } }], nodeId: 'd', x: 1 })].sort(), ['a', 'b', 'c', 'd'])
 })
+
+test('a note this person only moved, which others reworded: the save base\'s words, before and after', () => {
+  for (const order of [['mine', 'theirs'], ['theirs', 'mine']]) {
+    const edits = followEdits()
+    const did = { mine: { type: 'onNodesMove', data: { nodes: [{ id: 'a' }] } }, theirs: { type: 'onNodeTextChanged', data: { id: 'a', text: 'A, secret since' } } }
+    for (const who of order) edits[who](did[who])
+    const own = ownOnly(page([note('a', 'A, secret since', { xPos: 9 }), note('b', 'B'), note('c', 'C')]), edits.state)
+    assert.equal(words(own).a, 'A', order.join())
+    assert.equal(own.slate.nodes[0].options.xPos, 9, 'the move is theirs')
+    assert.deepEqual(notesWritten(own), [])
+  }
+})
+
+test('after someone replaced the whole slate, every note of this person\'s counts as reworded', () => {
+  const edits = followEdits()
+  edits.mine({ type: 'onNodeTextChanged', data: { id: 'a', text: 'A by me' } })
+  edits.mine({ type: 'onNodesMove', data: { nodes: [{ id: 'b' }] } })
+  edits.mine({ type: 'onNodeAdded', data: { nodeOptions: { id: 'mine', text: 'My note' } } })
+  edits.theirs({ type: 'onSlateReplaced', data: { snapshot: '{}' } })
+  const now = page([note('a', 'secret a'), note('b', 'secret b'), note('c', 'C'), note('mine', 'secret mine')])
+  assert.deepEqual(words(ownOnly(now, edits.state)), { a: 'A by me', b: 'B', c: 'C', mine: 'My note' })
+  // what they type from here on is theirs
+  edits.mine({ type: 'onNodeTextChanged', data: { id: 'b', text: 'B by me' } })
+  assert.equal(words(ownOnly(page([note('b', 'B by me')]), edits.state)).b, 'B by me')
+})
+
+test('others\' words on a line, a link or a category of this person\'s note are left out too', () => {
+  const edits = followEdits()
+  edits.mine({ type: 'onNodeAdded', data: { nodeOptions: [{ id: 'm1', text: 'One' }, { id: 'm2', text: 'Two' }] } })
+  edits.mine({ type: 'onLinePropertiesChanged', data: [{ id: 'm1', prop: 'label', val: 'my label', associationId: 'x' }] })
+  edits.theirs({ type: 'onLinePropertiesChanged', data: [{ id: 'm2', prop: 'label', val: 'secret label', associationId: 'y' }] })
+  edits.theirs({ type: 'onNodeLinkAdded', data: { id: 'm1', link: { data: 'secret link' } } })
+  const m1 = { ...note('m1', 'One', { link: { data: 'secret link' }, backgroundColor: '#fff' }), relationships: { associations: [{ parentId: 'm1', childId: 'm2', id: 'x', label: 'my label' }, { parentId: 'm2', childId: 'm1', id: 'y', label: 'secret label' }] } }
+  const copy = copyOfWords([ownOnly(page([...base.nodes, m1, note('m2', 'Two')]), edits.state)], { id: 'n', shareId: 's' })
+  assert.doesNotMatch(JSON.stringify(copy), /secret/)
+  assert.match(JSON.stringify(copy), /my label/)
+  assert.equal(copy.nodes[0].options.backgroundColor, '#fff')
+})
+
+test('a slate whose notes cannot be named one by one: words others wrote are left out of it too', () => {
+  const edits = followEdits()
+  edits.mine({ type: 'onNodesMove', data: { nodes: [{ id: 'a' }] } })
+  edits.theirs({ type: 'onNodeTextChanged', data: { id: 'a', text: 'secret' } })
+  const own = ownOnly(page([note('a', 'secret'), note('b', 'B'), note('b', 'secret twice')]), edits.state)
+  assert.deepEqual(own.slate.nodes.map((one) => one.options.text), ['A'])
+})

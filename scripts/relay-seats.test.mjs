@@ -433,17 +433,18 @@ test('on the real methods: a pass is on the record, sealed', async () => {
 
 test('the environment: in the pass and in the message, none for the main ones', async (t) => {
   const { environmentOf, mintRoomToken } = await import('../web/app/server/common/relay-token.mjs')
-  assert.deepEqual(['prod', 'selfhost', undefined, 'test', 'dev box'].map((env) => environmentOf({ public: { env } })), [null, null, null, 'test', 'dev-box'])
+  assert.deepEqual(['prod', 'selfhost', 'test', 'dev box'].map((env) => environmentOf({ public: { env } }, null)), [null, null, 'test', 'dev-box'])
   const token = (env) => readRoomToken(mintRoomToken({ ...KEYS, room: 'r', role: 'write', env }).token).e
   assert.deepEqual([token('test'), token(null)], ['test', undefined])
   const was = meteor.Meteor.settings.public.env
   t.after(() => { meteor.Meteor.settings.public.env = was })
   meteor.Meteor.settings.public.env = 'test'
   const { wsParams } = await meteor.call('collaborators.refresh', { userId: 'person', connection: { id: 'conn-person' } }, { id: 'v', shareId: 'share1', routeKey: 'share1' })
-  assert.equal(readRoomToken(wsParams.token).e, 'test')
+  assert.equal(readRoomToken(wsParams.token).e, environmentOf({ public: { env: 'test' } }))
+  assert.match(readRoomToken(wsParams.token).e, /^test/)
   let sent
   await createRelayControl({ settings: () => meteor.Meteor.settings, fetchFn: async (to, options) => { sent = open(options.body); return { status: 200, text: async () => '' } } })({})
-  assert.equal(sent.e, 'test')
+  assert.equal(sent.e, readRoomToken(wsParams.token).e)
 })
 
 test('the relay out of this server\'s reach: the page is asked to carry its connection on itself', async () => {
@@ -452,4 +453,201 @@ test('the relay out of this server\'s reach: the page is asked to carry its conn
   assert.equal(await answers(() => { throw new Error('no route') }), 'room1')
   assert.equal(await answers(() => ({ status: 200, text: async () => '{"ok":true,"control":1}' })), undefined)
   assert.equal(await answers(() => ({ status: 200, text: async () => 'SB Websocket Server Is Rocking' })), undefined)
+})
+
+// ---------------------------------------------------------------- trouble
+const relayRepo = process.env.RELAY_REPO
+const OK = { code: 'ok', role: 'write', room: 'r', slateId: 's' }
+
+test('the database is away for longer than ten minutes, with someone\'s access ended before it: nothing is sent, and it is said again after', async () => {
+  // with and without anyone else on this server: with nobody, there is no seat to read about
+  for (const alone of [false, true]) {
+    const { world, seats, said, exp } = ledger()
+    if (!alone) seats.issued({ userId: 'v', shareId: 'x' }, OK, { n: 'n2', exp, soft: world.at / 1000 + 180 })
+    world.role = 'none'
+    world.fails = 'v'
+    world.print = 'b'
+    await seats.look()
+    assert.ok(said().some((end) => end.n === 'n1'), 'ended before')
+    const { length } = world.sent
+    Object.assign(world, { print: 'broken', role: 'broken' })
+    const until = world.at + 11 * 60000
+    while (world.at < until) { world.at += LOOK_MS; await seats.look() }
+    assert.equal(world.sent.length, length, 'not a word: any would say the app is there')
+    Object.assign(world, { print: 'c', role: 'none' })
+    world.at += LOOK_MS; await seats.look()
+    assert.ok(world.sent.length > length && said().at(-1).n === 'n1')
+  }
+})
+
+test('with no seats the database is still asked whether it answers', async () => {
+  const { createSeatPrints } = await import('../web/app/server/common/relay-seat-prints.mjs')
+  await assert.rejects(createSeatPrints({ slates: { findOne: async () => { throw new Error('away') } } })([]), /away/)
+})
+
+test('that outage against the real relay: nobody who should stay is closed, and the one who ended stays out', { skip: !relayRepo && 'RELAY_REPO is not set' }, async () => {
+  const { createRequire } = await import('node:module')
+  const { createAccessControl } = createRequire(import.meta.url)(`${relayRepo}/src/auth/accessControl.js`)
+  const { mock } = await import('node:test')
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000_000_000 })
+  try {
+    const relayed = createAccessControl()
+    const closed = []
+    let away = false
+    let role = 'write'
+    const seats = createRelaySeats({
+      check: async (ask) => { if (away) throw new Error('away'); return ask.userId === 'u' && role === 'none' ? { code: 'no-access' } : OK },
+      prints: async (list) => { if (away) throw new Error('away'); return new Map(list.map((seat) => [seat, role])) },
+      post: async (message) => { relayed.take({ pk: 'pk', ends: message.ends, renews: message.renews }); return 'ok' },
+    })
+    const start = Date.now() / 1000
+    for (const [userId, n] of [['u', 'n1'], ['v', 'n2']]) {
+      seats.issued({ userId, shareId: 'x' }, OK, { n, exp: start + 900, soft: start + 180 })
+      const held = relayed.hold({ claims: { room: 'r', role: 'write', publicKey: 'pk', nonce: n, soft: start + 180, exp: start + 900 }, close: () => { closed.push(n); relayed.release(held) }, setRole() {} })
+    }
+    const run = async (ms) => { for (let at = 0; at < ms; at += LOOK_MS) { mock.timers.tick(LOOK_MS); await seats.look() } }
+    await run(6000)
+    role = 'none'
+    await run(3000)
+    assert.deepEqual(closed, ['n1'])
+    away = true
+    await run(11 * 60000)
+    away = false
+    await run(60000)
+    assert.deepEqual(closed, ['n1'])
+    assert.equal(relayed.roleOf('n1', 'write'), 'none')
+    relayed.close()
+  } finally { mock.timers.reset() }
+})
+
+test('5,000 cut-offs in one room: parts the relay takes, and one that fails holds up no other', async () => {
+  const world = { at: 1_000_000_000_000, role: 'write', print: 'a', sent: [], refuse: null }
+  const room = 'r'.repeat(128)
+  const seats = createRelaySeats({
+    now: () => world.at,
+    check: async () => (world.role === 'none' ? { code: 'no-access' } : { ...OK, room }),
+    prints: async (list) => new Map(list.map((seat) => [seat, world.print])),
+    post: async (message) => {
+      const size = Buffer.byteLength(signControlMessage({ ...KEYS, now: world.at, ...message, env: 'test-12345678' }))
+      assert.ok(size <= 256 * 1024, `the relay takes it: ${size}`)
+      const names = (message.ends ?? message.renews ?? []).map((one) => one.n)
+      assert.ok(names.length <= 500)
+      world.sent.push(message)
+      if (names.includes(world.refuse)) throw new Error('lost')
+      return 'ok'
+    },
+  })
+  const n = (i) => `nonce-${String(i).padStart(10, '0')}`
+  for (let i = 0; i < 5000; i += 1) seats.issued({ userId: `u${i}`, shareId: 'x' }, { ...OK, room }, { n: n(i), exp: world.at / 1000 + 900, soft: world.at / 1000 + 180 })
+  world.at += 100000
+  world.refuse = n(7)
+  await seats.look()
+  const renewed = () => world.sent.flatMap((message) => message.renews ?? []).map((one) => one.n)
+  assert.equal(new Set(renewed()).size, 5000, 'renewals too')
+  const again = renewed().length
+  world.at += LOOK_MS; await seats.look()
+  assert.ok(renewed().length > again && renewed().length <= again + 500, 'only the part that was lost goes again')
+  Object.assign(world, { role: 'none', print: 'b', sent: [] })
+  world.at += LOOK_MS; await seats.look()
+  const ended = () => world.sent.flatMap((message) => message.ends ?? []).map((one) => one.n)
+  assert.equal(new Set(ended()).size, 5000)
+  world.refuse = null
+  const before = ended().length
+  world.at += LOOK_MS; await seats.look()
+  assert.ok(ended().length > before && ended().length <= before + 500)
+})
+
+test('one seat holds so many tokens: past that the oldest ends, and the newest stands', async () => {
+  const { SEAT_TOKENS, SHARED_SEAT_TOKENS } = await import('../web/app/server/common/relay-seats.mjs')
+  const { world, seats, said, exp } = ledger()
+  const ask = { userId: 'u', shareId: 'x' }
+  for (let i = 0; i < SEAT_TOKENS + 9; i += 1) seats.issued(ask, OK, { n: `t${i}`, exp, soft: world.at / 1000 + 180 })
+  await seats.look()
+  assert.deepEqual(said().map((end) => end.n), ['n1', ...Array.from({ length: 9 }, (_, i) => `t${i}`)])
+  // a read-only seat many people share: nobody on it is ended
+  const shared = ledger()
+  for (let i = 0; i < SHARED_SEAT_TOKENS + 9; i += 1) shared.seats.issued({ shareId: 'x', readOnly: true }, { ...OK, role: 'read' }, { n: `t${i}`, exp: shared.exp })
+  await shared.seats.look()
+  assert.deepEqual(shared.said(), [])
+})
+
+test('an older question answered after access was given back does not end the new token, and the seat is asked again', async () => {
+  let answer
+  let print = 'a'
+  let checks = 0
+  const sent = []
+  const told = []
+  let at = 1_000_000_000_000
+  const answers = [null]
+  const seats = createRelaySeats({
+    now: () => at,
+    check: () => { checks += 1; return checks === 3 ? new Promise((resolve) => { answer = resolve }) : Promise.resolve(answers.at(-1) ?? OK) },
+    prints: async (list) => new Map(list.map((seat) => [seat, print])),
+    post: async (message) => { sent.push(message); return 'ok' },
+  })
+  const ends = () => sent.flatMap((message) => message.ends ?? []).map((end) => end.n)
+  const ask = { userId: 'u', shareId: 'x' }
+  seats.issued(ask, OK, { n: 'old', exp: at / 1000 + 900 })
+  await seats.page(ask, (role) => told.push(role))
+  await seats.look()
+  print = 'b'
+  at += LOOK_MS
+  const looking = seats.look()
+  while (!answer) await new Promise((resolve) => setImmediate(resolve))
+  seats.issued(ask, OK, { n: 'new', exp: at / 1000 + 900 })
+  answer({ code: 'no-access' })
+  await looking
+  assert.deepEqual([ends(), told], [[], ['write']])
+  // what it is now is asked at the next look, whatever the older one was asked about
+  answers.push({ code: 'no-access' })
+  at += LOOK_MS
+  await seats.look()
+  assert.deepEqual(ends().sort(), ['new', 'old'])
+})
+
+test('a slate\'s picture is watched by nobody: no seat, no record, no question', async () => {
+  const { size } = relaySeats
+  const before = size().seats
+  const { wsParams } = await joins({ shareId: 'share1', readOnly: true })
+  await meteor.call('collaborators.refresh', { userId: 'person', connection }, { id: 'visitor-1', shareId: 'share1', readOnly: true })
+  assert.ok(readRoomToken(wsParams.token).exp - Date.now() / 1000 <= 900, 'its access ends with its token')
+  await look()
+  assert.equal(size().seats, before)
+  assert.equal(await db.relaySeats.findOne({ _id: readRoomToken(wsParams.token).n }) ?? null, null)
+})
+
+test('a self-hosted install with a compose.yaml from before the setting: the relay is found in the Compose network, once', async () => {
+  const settings = () => ({ slateboxAPI: KEYS, public: { env: 'selfhost', wsUrl: 'ws://localhost:7071' } })
+  const to = []
+  let down = false
+  const fetchFn = async (url) => { to.push(new URL(url).origin); if (!url.startsWith('http://collab:3000') || down) throw new Error('refused'); return { status: 200, text: async () => '{"ok":true,"control":1}' } }
+  const post = createRelayControl({ settings, fetchFn, env: {} })
+  assert.deepEqual([await post({ room: 'r' }), await post({}), to], ['ok', 'ok', ['http://localhost:7071', 'http://collab:3000', 'http://collab:3000']])
+  down = true
+  assert.equal(await post({}), 'failed')
+  down = false
+  assert.equal(await post({}), 'ok')
+  // an address that is set stands alone, and no other install looks for one
+  to.length = 0
+  await createRelayControl({ settings, fetchFn, env: { SLATEBOX_RELAY_CONTROL_URL: 'http://relay:1' } })({})
+  await createRelayControl({ settings: () => ({ ...settings(), public: { env: 'prod', wsUrl: 'wss://live.example.com' } }), fetchFn, env: {} })({})
+  assert.deepEqual(to, ['http://relay:1', 'https://live.example.com'])
+})
+
+test('two servers share live rooms only at the same address, and a server with no name for itself, or production\'s, says so', async () => {
+  const { environmentNotice, environmentOf } = await import('../web/app/server/common/relay-token.mjs')
+  const settings = (env) => ({ slateboxAPI: KEYS, public: { ...(env !== undefined && { env }) } })
+  const PROD = 'https://app.slatebox.com/'
+  const TEST = 'https://test.slatebox.com/'
+  assert.equal(environmentOf(settings('prod'), PROD), null)
+  assert.equal(environmentOf(settings('selfhost'), 'https://slates.example.com'), null)
+  // whatever name TEST is given, or not given, its rooms are its own, and stay so over a restart
+  for (const env of [undefined, '', 'prod', 'test', 'Prod', 'a-very-long-environment-name-indeed']) {
+    const name = environmentOf(settings(env), TEST)
+    assert.match(name, /^[a-z0-9-]{1,32}$/i)
+    assert.equal(name, environmentOf(settings(env), 'https://test.slatebox.com'))
+    for (const other of [undefined, 'prod', env]) assert.notEqual(name, environmentOf(settings(other), PROD))
+  }
+  for (const [env, at] of [[undefined, TEST], [undefined, PROD], ['prod', TEST]]) assert.match(environmentNotice(settings(env), at), /^settings\.public\.env is .* live rooms are its own/)
+  for (const [env, at] of [['test', TEST], ['prod', PROD], ['selfhost', TEST]]) assert.equal(environmentNotice(settings(env), at), null)
 })

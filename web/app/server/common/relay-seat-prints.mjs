@@ -28,7 +28,8 @@ const unique = (list) => [...new Set(list.filter(Boolean))]
 export function createSeatPrints(collections) {
   const find = (name, field, ids, projection) => (ids.length ? collections[name].find({ [field]: { $in: ids } }, { projection }).toArray() : Promise.resolve([]))
   return async function prints(seats) {
-    if (!seats.length) return new Map()
+    // no seats: one small read all the same, so that the caller learns whether the database answers
+    if (!seats.length) { await collections.slates.findOne({}, { projection: { _id: 1 } }); return new Map() }
     const slateIds = unique(seats.map((seat) => seat.slateId))
     const userIds = unique(seats.map((seat) => seat.ask.userId))
     const [slates, grants, users, claims, tokens] = await Promise.all([

@@ -11,7 +11,7 @@
 //   issued, e the environment: the relay gives each its own rooms, so one relay can serve several.
 //
 // A token is a credential: never log one (scripts/relay-token.test.mjs checks the methods do not).
-import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto'
 
 export const RELAY_TOKEN_VERSION = 2
 export const RELAY_TOKEN_TTL_SECONDS = 15 * 60
@@ -33,11 +33,34 @@ export function relayKey(secretKey) {
   return Buffer.from(hkdfSync('sha256', Buffer.from(secretKey, 'utf8'), Buffer.from(SALT, 'utf8'), Buffer.from(INFO, 'utf8'), 32))
 }
 
-/** The environment the relay keeps this server's rooms under; null for the main ones, whose rooms go by the slate's id alone. */
-export function environmentOf(settings) {
+const PRODUCTION = 'https://app.slatebox.com'
+const originOf = (url) => { try { return new URL(url).origin } catch { return null } }
+
+/**
+ * The environment the relay keeps this server's rooms under, and what is wrong with how it is set.
+ *   { name: null }   the main one, whose rooms go by the slate's id alone: a self-hosted install, and 'prod' at its own address
+ *   { name }         any other, with the server's own address in it: two servers share rooms only at the same address
+ *   problem          'missing' (settings.public.env is not set) or 'prod-elsewhere' ('prod' at another address)
+ * The address is ROOT_URL, which each deployment sets for itself; settings can be a copy of another's.
+ */
+export function relayEnvironment(settings, rootUrl = process.env.ROOT_URL) {
   const env = settings?.public?.env
-  if (!isKey(env) || env === 'prod' || env === 'selfhost') return null
-  return env.replace(/[^a-z0-9-]/gi, '-').slice(0, 32)
+  if (env === 'selfhost') return { name: null, problem: null }
+  const origin = originOf(rootUrl)
+  if (env === 'prod' && (!origin || origin === PRODUCTION)) return { name: null, problem: null }
+  const problem = !isKey(env) ? 'missing' : env === 'prod' ? 'prod-elsewhere' : null
+  const own = origin ? createHash('sha256').update(origin).digest('hex').slice(0, 8) : null
+  const word = (isKey(env) ? env : 'unnamed').replace(/[^a-z0-9-]/gi, '-').slice(0, 23)
+  return { name: own ? `${word}-${own}` : `${word}${problem === null ? '' : '-here'}`.slice(0, 32), problem }
+}
+export const environmentOf = (settings, rootUrl) => relayEnvironment(settings, rootUrl).name
+
+/** What the server says at start about it, or null when all is well. */
+export function environmentNotice(settings, rootUrl) {
+  const { name, problem } = relayEnvironment(settings, rootUrl)
+  if (!problem || !settings?.slateboxAPI?.publicKey) return null
+  return `${problem === 'missing' ? 'settings.public.env is not set.' : `settings.public.env is "prod", and this server is not at ${PRODUCTION}.`} ` +
+    `Its live rooms are its own, under the name "${name}". Set settings.public.env to this server's own environment.`
 }
 
 const signPayload = (key, payload) => b64url(createHmac('sha256', key).update(payload).digest())

@@ -1,0 +1,113 @@
+// What the page of a person whose access changed tells them when the server is slow or does not answer
+// (web/app/imports/api/client/offlineCanvas.js accessEnded): no answer is never taken for no access.
+import assert from 'node:assert/strict'
+import { mock, test } from 'node:test'
+import { meteor } from './meteor-stubs.mjs'
+
+const kept = []
+const quiet = { async keepPending(entry) { kept.push(entry); return true }, async refuse() { return [] }, async waits() { return [] } }
+meteor.mock('imports/api/client/offlineDevice', { deviceSlates: quiet, deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => null, setOpenPage() {}, hasIndexedDB: () => true, signingOut: () => false })
+meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => false, trackSave: (save) => save, setWaitingCheck() {} })
+Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, status: () => ({ connected: true }) })
+
+const listeners = { addEventListener() {}, removeEventListener() {} }
+Object.assign(globalThis, { window: globalThis, document: { ...listeners, documentElement: { classList: { contains: () => false } } } }, listeners)
+const { editsOf, saveUnsaved, seatSays } = await import('../web/app/imports/api/client/offlineCanvas.js')
+const { saveBaseOf } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+
+const note = (id, text) => ({ options: { id, text, xPos: 1 }, relationships: { associations: [] } })
+/** Ben's page on a slate he may edit. look: what the server answers when the page asks (a promise). */
+function page(look) {
+  const held = { options: { id: 's', name: 'Plan' }, nodes: [note('a', 'A')] }
+  const slate = { exportJSON: () => JSON.stringify(held), saveBase: saveBaseOf(held), options: held.options }
+  const seen = { told: [], lost: [], back: 0, writes: true, asked: 0 }
+  const key = `k${Math.random()}`
+  const stop = saveUnsaved(key, {
+    getSlate: () => slate, save: async () => {}, mayWrite: () => seen.writes, look: () => { seen.asked += 1; return look(seen.asked) },
+    tell: (what, entries, more) => seen.told.push([what, more.access ?? null]),
+    onLost: (now) => { seen.writes = false; seen.lost.push(now) }, onBack: () => { seen.writes = true; seen.back += 1 },
+  })
+  return { key, seen, stop }
+}
+const never = () => new Promise(() => {})
+async function pass(ms) {
+  for (let left = ms; left > 0; left -= 250) { mock.timers.tick(250); for (let i = 0; i < 12; i += 1) await Promise.resolve() }
+}
+const clock = (t) => { mock.timers.enable({ apis: ['setTimeout', 'Date'] }); t.after(() => mock.timers.reset()) }
+
+for (const [what, look] of [['does not answer', never], ['answers with faults', () => Promise.reject(new Error('500'))]]) {
+  test(`made view only while the server ${what}: told view only, never no access, and the page stays`, async (t) => {
+    clock(t)
+    const { key, seen, stop } = page(look)
+    t.after(stop)
+    seatSays(key, 'read')
+    assert.equal(seen.writes, false, 'editing stops at once')
+    await pass(60000)
+    assert.deepEqual(seen.told, [['ended', 'read']])
+    assert.ok(seen.lost.every((now) => now === undefined), 'nothing takes them off the slate')
+  })
+}
+
+test('the answer comes late: a commenter is given their comments, and one with no access any more is told then', async (t) => {
+  clock(t)
+  const answers = { comment: { slateBase: { options: {} }, accessLevel: 'COMMENT' }, none: null }
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  answers.comment.accessLevel = CONSTANTS.slateAccessPermissions.comment.id
+  for (const [answer, told] of [[answers.comment, [['ended', 'read']]], [answers.none, [['ended', 'read'], ['ended', null]]]]) {
+    const { key, seen, stop } = page((asked) => (asked <= 5 ? never() : Promise.resolve(answer)))
+    seatSays(key, 'read')
+    await pass(80000)
+    assert.deepEqual(seen.told, told)
+    assert.deepEqual(seen.lost.at(-1), answer)
+    stop()
+  }
+})
+
+test('no access, by the server\'s own word: told so with no answer to the page either', async (t) => {
+  clock(t)
+  const gone = page(never)
+  t.after(gone.stop)
+  seatSays(gone.key, 'none')
+  await pass(60000)
+  assert.deepEqual([gone.seen.told, gone.seen.lost.at(-1)], [[['ended', null]], null])
+})
+
+test('made view only and given back while the server does not answer: editing comes back when it does', async (t) => {
+  clock(t)
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  const may = { slateBase: { options: {} }, accessLevel: CONSTANTS.slateAccessPermissions.edit.id }
+  let up = false
+  const { key, seen, stop } = page(() => (up ? Promise.resolve(may) : never()))
+  t.after(stop)
+  seatSays(key, 'read')
+  await pass(50000)
+  seatSays(key, 'write')
+  await pass(50000)
+  assert.equal(seen.writes, false)
+  up = true
+  await pass(40000)
+  assert.equal(seen.writes, true)
+  assert.deepEqual(seen.told.at(-1), ['back', null])
+})
+
+test('words kept while others wrote too: what is kept says whose they are', async (t) => {
+  clock(t)
+  const { keepWhileOffline } = await import('../web/app/imports/api/client/offlineCanvas.js')
+  const { offlineSlates, memoryBackend } = await import('../web/app/imports/api/common/offline-slates.mjs')
+  const { screened } = await import('../web/app/imports/api/common/own-words.mjs')
+  const key = 'both'
+  const nodes = [note('a', 'A'), note('b', 'B')]
+  const slate = { saveBase: saveBaseOf({ options: { id: 's' }, nodes }), exportJSON: () => JSON.stringify({ options: { id: 's' }, nodes: [note('a', 'A by Ben'), note('b', 'B by Ana, later')] }) }
+  editsOf(key).mine({ type: 'onNodeTextChanged', data: { id: 'a', text: 'A by Ben' } })
+  editsOf(key).theirs({ type: 'onNodeTextChanged', data: { id: 'b', text: 'B by Ana, later' } })
+  meteor.Meteor.status = () => ({ connected: false })
+  t.after(() => { meteor.Meteor.status = () => ({ connected: true }) })
+  const stop = keepWhileOffline(key, () => slate)
+  kept.length = 0
+  stop()
+  for (let i = 0; i < 12; i += 1) await Promise.resolve()
+  const store = offlineSlates({ backend: memoryBackend() })
+  await store.keepPending({ ...kept.at(-1), access: 'edit' })
+  const [entry] = await store.waits(key, 'ben')
+  assert.deepEqual(screened(entry).slate.nodes.map((one) => one.options.text), ['A by Ben', 'B'])
+})
