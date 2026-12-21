@@ -127,3 +127,16 @@ export function teachersFullNote(names) {
     ? `${listed} is in too many teams to get their class. It comes once they leave one and this roster syncs.`
     : `${listed} are in too many teams to get their classes. The classes come once they each leave one and this roster syncs.`
 }
+
+const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`
+/** What the card says while a sync waits because it would take many people out: { title, text, classes: [line], more }. */
+export function stoppedNote({ people = 0, of = 0, classCount = 0, classes = [] }) {
+  return {
+    title: `The last sync would take ${people} of ${of} people out${classCount ? ` of ${howMany(classCount, 'class', 'classes')}` : ' of this roster'}`,
+    text: 'Nobody was removed. New people and new classes still came in. If this is right, such as the end of a term, remove them here. If not, check the roster at your school: the next sync that lists them clears this.',
+    classes: classes.map((cls) => `${cls.name}: ${howMany(cls.people, 'person', 'people')}`),
+    more: Math.max(0, classCount - classes.length),
+  }
+}
+export const removeStoppedLabel = (people) => `Remove ${howMany(people, 'person', 'people')}`
+export const REMOVE_STOPPED_QUESTION = 'Remove them now? Students who are in no class any more lose access at once. Their accounts and work, and any class that is gone, are deleted in 30 days unless the roster lists them again. Teacher accounts stay.'

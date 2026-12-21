@@ -89,6 +89,12 @@ export async function feedWorld({ first = rosterOf(), start = Date.parse('2026-0
       if (roster) feed.push(roster)
       return service.run(await w.connection(), { trigger: 'schedule' })
     },
+    /** A sync that takes people out, confirmed when it stops to ask. */
+    async leave(roster) {
+      const out = await w.sync(roster)
+      const { stopped } = await w.connection()
+      return stopped ? service.confirmRemoval(ADMIN, made.connectionId, stopped.key) : out
+    },
     /** The app's hourly job, sweep only, for so many hours. */
     async sweeps(hours, step = HOUR) {
       for (let i = 0; i < hours; i += 1) {

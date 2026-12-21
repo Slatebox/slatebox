@@ -27,6 +27,7 @@
 import { AGE_BANDS, RosterError, RETENTION_DAYS, DAY_MS, ROSTER_LIMITS, SOURCES, SOURCE_LABELS, cleanName, classProjectName, initialOf, studentName, titleOf } from './model.mjs'
 import { mapRoster } from './mapper.mjs'
 import { reconcile } from './reconcile.mjs'
+import { stopOf } from './stop.mjs'
 import { rolloverDue, sweepDue, termCurrent } from './retention.mjs'
 import { CLASS_ACCOUNT_FIELDS, CONFIRM_ADDRESS, OWN_ACCOUNT_CARD, OWN_ACCOUNT_SIGN_IN, classAccount } from './class-account.mjs'
 import { classLink, cardLink, hashOf, newClassCode, newSecret, normalizeCode, sameHash, showCode, validSecret } from './class-codes.mjs'
@@ -70,6 +71,9 @@ const COPY_FORWARD_MAX = 500
 const SYNC_CLAIM_MS = 60_000
 const SYNC_WAIT_MS = 90_000
 const SIGN_IN_WAIT_MS = 10_000
+// what a stopped sync's run and connection say, and how many of its classes the Classes page names
+const STOPPED = 'roster_stopped'
+const STOPPED_SHOWN = 50
 // the project roles that may change what is in a class: lowered while its term is over
 const CHANGES = Object.freeze(['editor', 'manager'])
 // how long a district is missing from its vendor's list, each hour's, before it counts as gone
@@ -863,6 +867,59 @@ export function createRosterService({ stores, io }) {
    *   roster   an already-read canonical roster (a CSV upload), or null to read the source
    * → { runId, ok, changes, counts }
    */
+  /** What a stopped sync left out, written on the rows it is about, so confirming it does exactly that and reads nothing again. */
+  async function holdBack(connection, stop, { runAt, full }) {
+    const same = connection.stopped?.key === stop.key
+    if (!same) {
+      await letGo(connection)
+      await inGroups(stop.removals.people, (externalId) => identities.updateOne({ connectionId: connection._id, externalId }, { $set: { leaving: stop.key } }))
+      await inGroups(stop.removals.classes, ({ externalId, ...rest }) => classes.updateOne({ connectionId: connection._id, externalId }, { $set: { leaving: { key: stop.key, ...rest } } }))
+    }
+    await connections.updateOne({ _id: connection._id }, { $set: { stopped: { key: stop.key, at: same ? connection.stopped.at : runAt, readAt: runAt, full, people: stop.people, of: stop.of, classCount: stop.classes.length, classes: stop.classes.slice(0, STOPPED_SHOWN).map(({ name, people }) => ({ name, people })) } } })
+  }
+  /** Nothing waits any more: confirmed, or the roster lists its people again. */
+  async function letGo(connection) {
+    await connections.updateOne({ _id: connection._id }, { $unset: { stopped: '' } })
+    await identities.updateMany({ connectionId: connection._id, leaving: { $exists: true } }, { $unset: { leaving: '' } })
+    await classes.updateMany({ connectionId: connection._id, leaving: { $exists: true } }, { $unset: { leaving: '' } })
+  }
+
+  /** Whoever oversees the roster says the change that waits is right (a real end of term): that one change is done, no other. */
+  async function confirmRemoval(principal, connectionId, key) {
+    await person(principal)
+    const found = await connectionFor(principal, connectionId)
+    return oneAtATime(found, async (connection) => {
+      if (connection.status === 'disconnected') refuse(409, 'disconnected', 'This school connection is disconnected.')
+      const { stopped } = connection
+      if (!stopped) refuse(409, 'nothing_waits', 'Nothing waits for you here any more.')
+      if (stopped.key !== key) refuse(409, 'roster_changed', 'The roster has changed since. Read the numbers again.')
+      const runAt = at()
+      const people = (await identities.find({ connectionId: connection._id, leaving: key, tombstone: { $ne: true } }).toArray()).filter((row) => !row.archivedAt).map((row) => row.externalId)
+      const rows = (await classes.find({ connectionId: connection._id, 'leaving.key': key }).toArray()).filter((row) => !row.archivedAt)
+      const plan = {
+        people: { create: [], update: [], restore: [], archive: people, blocked: [] },
+        classes: {
+          create: [], restore: [], archive: rows.filter((row) => row.leaving.archive).map((row) => row.externalId),
+          update: rows.filter((row) => !row.leaving.archive).map(({ externalId, leaving: { set, students, coteachers } }) => ({ externalId, set, students: { add: [], remove: students }, coteachers: { add: [], remove: set.primaryTeacherId ? [...coteachers, set.primaryTeacherId] : coteachers } })),
+        },
+      }
+      try {
+        await applyPeople(connection, plan, { people: [], schools: [], terms: [] }, runAt, { whole: false })
+        await applyClasses(connection, plan, runAt)
+        await handOverClasses(connection)
+      } finally {
+        await applyUnder13(connection)
+        await setClassBands(connection)
+      }
+      const last = (await runs.find({ connectionId: connection._id }).toArray()).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0]
+      await runs.insertOne({ _id: io.newId(), connectionId: connection._id, trigger: 'confirm', startedAt: runAt, finishedAt: at(), ok: true, counts: { ...last?.counts, archived: people.length + plan.classes.archive.length } })
+      await connections.updateOne({ _id: connection._id }, { $set: { lastOkAt: stopped.readAt, lastError: null, ...(stopped.full && { lastFullSyncAt: stopped.readAt }) } })
+      await letGo(connection)
+      await record({ action: 'roster.synced', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: 'confirmed', count: stopped.people, outcome: 'ok' } })
+      return connectionView((await connections.findOne({ _id: connection._id })), null)
+    })
+  }
+
   async function run(connection, { roster = null, trigger = 'schedule', actor = { kind: 'system' } } = {}) {
     if (connection.status === 'disconnected') refuse(409, 'disconnected', 'This school connection is disconnected.')
     const runId = io.newId()
@@ -904,9 +961,15 @@ export function createRosterService({ stores, io }) {
     // a read that did not get a whole list of the source (its end never came, or the vendor answered 404) is partial: it adds
     // and changes, but removes nobody and is not a full sync. The next sync reads from the last one that was whole.
     const partial = Number(read.skipped) > 0
-    const plan = reconcile({ mapped, identities: await identityRows(connection._id), classes: await classes.find({ connectionId: connection._id }).toArray(), ok: !partial })
+    const held = { identities: await identityRows(connection._id), classes: await classes.find({ connectionId: connection._id }).toArray() }
+    let plan = reconcile({ mapped, ...held, ok: !partial })
+    // too many people out at once: this sync takes nobody out, and what it left out waits for a person (confirmRemoval)
+    const stop = stopOf({ plan, ...held, now: now() })
+    if (stop) plan = reconcile({ mapped, ...held, ok: !partial, hold: stop.removals })
+    if (stop) await holdBack(connection, stop, { runAt, full: !partial && mapped.mode !== 'delta' })
+    else if (connection.stopped && !partial) await letGo(connection)
     try {
-      await applyPeople(connection, plan, mapped, runAt, { whole: !partial && mapped.mode !== 'delta' })
+      await applyPeople(connection, plan, mapped, runAt, { whole: !partial && !stop && mapped.mode !== 'delta' })
       await applyClasses(connection, plan, runAt)
       for (const row of await classes.find({ connectionId: connection._id, readOnly: true, archivedAt: null }).toArray()) if (termCurrent(row.term, now())) await reopenTerm(row)
       for (const row of await unopened(connection)) await openClass(connection, row)
@@ -921,6 +984,14 @@ export function createRosterService({ stores, io }) {
       classes: mapped.classes.length, people: mapped.people.length, made: plan.people.create.length + plan.classes.create.length,
       changed: plan.people.update.length + plan.classes.update.length, archived: plan.people.archive.length + plan.classes.archive.length,
       restored: plan.people.restore.length + plan.classes.restore.length, blocked: plan.people.blocked.length, noTeacher: mapped.skipped.noTeacher, dropped: mapped.skipped.guardians,
+    }
+    if (stop) {
+      // not a sync that went well: the next one reads from the last that did
+      await runs.updateOne({ _id: runId }, { $set: { ok: false, finishedAt: at(), counts, error: STOPPED } })
+      await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, lastError: STOPPED, status: 'active' } })
+      await record({ action: 'roster.synced', actor, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: mapped.mode, count: plan.changes, outcome: STOPPED } })
+      io.log?.(`roster ${connection._id}: a sync would take ${stop.people} of ${stop.of} people out of ${stop.classes.length} classes; it waits for whoever oversees the roster`)
+      return { runId, ok: false, error: STOPPED, changes: plan.changes, counts }
     }
     await runs.updateOne({ _id: runId }, { $set: { ok: true, finishedAt: at(), counts, mode: partial ? 'partial' : mapped.mode } })
     await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, ...(!partial && { lastOkAt: runAt }), lastError: partial ? 'roster_partial' : null, ...(mapped.mode !== 'delta' && !partial && { lastFullSyncAt: runAt }), status: 'active' } })
@@ -1036,6 +1107,7 @@ export function createRosterService({ stores, io }) {
       lastRun: lastRun ? { ok: lastRun.ok === true, counts: lastRun.counts || null, error: lastRun.error || null, finishedAt: lastRun.finishedAt ? new Date(lastRun.finishedAt).toISOString() : null } : null,
       policy: { agents: row.policy?.agents || [], groupWork: row.policy?.groupWork === true, locked: row.policy?.locked !== false, studentSignIn: row.policy?.studentSignIn === true },
       retentionDays: row.retentionDays || RETENTION_DAYS,
+      ...(row.stopped && row.status !== 'disconnected' && { stopped: { key: row.stopped.key, at: new Date(row.stopped.at).toISOString(), people: row.stopped.people, of: row.stopped.of, classCount: row.stopped.classCount, classes: row.stopped.classes } }),
       disconnectedAt: row.disconnectedAt ? new Date(row.disconnectedAt).toISOString() : null,
       deleteAfter: row.disconnectedAt ? new Date(new Date(row.disconnectedAt).valueOf() + RETENTION_DAYS * DAY_MS).toISOString() : null,
     }
@@ -1070,7 +1142,7 @@ export function createRosterService({ stores, io }) {
   async function endConnection(connection, actor) {
     if (connection.status === 'disconnected') return connectionView(connection, null)
     const when = at()
-    await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when, disconnectedBy: actor.kind === 'person' ? 'person' : 'vendor' }, $unset: { secret: '' } })
+    await connections.updateOne({ _id: connection._id }, { $set: { status: 'disconnected', disconnectedAt: when, disconnectedBy: actor.kind === 'person' ? 'person' : 'vendor' }, $unset: { secret: '', stopped: '' } })
     for (const row of await identityRows(connection._id)) {
       if (row.role === 'student' && row.userId) {
         if (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': when } })) await io.endSessions?.(row.userId)
@@ -1847,7 +1919,7 @@ export function createRosterService({ stores, io }) {
 
   return Object.freeze({
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, closeMoved, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, readPhoto, listClasses, closeMoved, confirmRemoval, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

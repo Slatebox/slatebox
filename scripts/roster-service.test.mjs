@@ -560,7 +560,8 @@ test('past term, every other way in: a teacher\'s own roster file, a OneRoster d
   const full = readOneRosterZip(sampleZip({ overrides: { 'enrollments.csv': without } })).roster
   v.feed.push({ ...full, classes: full.classes.filter((c) => c.externalId !== 'k-bio-3'), enrollments: full.enrollments.filter((e) => e.classId !== 'k-bio-3') })
   v.tick(8 * DAY)
-  await v.service.syncNow(admin, feedOut.connectionId)
+  assert.equal((await v.service.syncNow(admin, feedOut.connectionId)).error, 'roster_stopped', 'a whole class gone waits for the district')
+  await v.service.confirmRemoval(admin, feedOut.connectionId, (await v.stores.connections.findOne({ _id: feedOut.connectionId })).stopped.key)
   const archived = await classRow(v, 'k-bio-3')
   assert.ok(archived.archivedAt, 'Biology is archived')
   v.feed.push({ ...full, mode: 'delta', orgs: [], terms: [], courses: [], classes: [], users: [], enrollments: [{ externalId: 'e4', classId: 'k-bio-3', userId: 'u2', role: 'student', primary: false, status: 'active' }] })

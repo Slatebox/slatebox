@@ -28,7 +28,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { REMOVE_STOPPED_QUESTION, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -505,6 +505,24 @@ function SchoolAges({ row, onChanged }) {
   )
 }
 
+/** A sync that would take many people out waits here for whoever oversees the roster. */
+function RosterStopped({ stopped, busy, onRemove }) {
+  const [all, setAll] = useState(false)
+  const note = stoppedNote(stopped)
+  const shown = all ? note.classes : note.classes.slice(0, 5)
+  return (
+    <Alert severity="warning" sx={{ mt: 1, '& .MuiAlert-message': { flex: 1, minWidth: 0 } }} data-roster-stopped="">
+      <Typography variant="subtitle2" component="p" sx={{ m: 0 }}>{note.title}</Typography>
+      <Typography variant="body2">{note.text}</Typography>
+      {shown.length > 0 && <Box component="ul" sx={{ my: 1, pl: 2.5 }}>{shown.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</Box>}
+      {all && note.more > 0 && <Typography variant="body2" sx={{ mb: 1 }}>{`And ${note.more} more.`}</Typography>}
+      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1 }}>
+        <Button size="small" variant="outlined" color="error" disabled={busy} onClick={() => { if (window.confirm(REMOVE_STOPPED_QUESTION)) onRemove() }}>{busy ? 'Removing…' : removeStoppedLabel(stopped.people)}</Button>
+        {note.classes.length > 5 && <Button size="small" color="inherit" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer classes' : 'Show every class'}</Button>}
+      </Box>
+    </Alert>
+  )
+}
 function RosterCard({ row, onChanged }) {
   const [listing, setListing] = useState(false)
   const [ages, setAges] = useState(false)
@@ -541,10 +559,11 @@ function RosterCard({ row, onChanged }) {
         <Chip size="small" variant="outlined" color={row.status === 'active' ? 'success' : 'default'} label={row.status === 'active' ? 'Connected' : row.status === 'disconnected' ? 'Disconnected' : row.status} />
       </Box>
       <Typography variant="body2" color="text.secondary">
-        {row.lastRun ? (row.lastRun.ok ? `Last sync ${new Date(row.lastRun.finishedAt).toLocaleString()}: ${counts?.classes ?? 0} ${(counts?.classes ?? 0) === 1 ? 'class' : 'classes'}, ${counts?.people ?? 0} ${(counts?.people ?? 0) === 1 ? 'person' : 'people'}, ${counts?.archived ?? 0} archived.` : `The last sync could not finish (${row.lastRun.error}). Nothing was archived.`) : 'Not synced yet.'}
+        {row.lastRun ? (row.lastRun.ok ? `Last sync ${new Date(row.lastRun.finishedAt).toLocaleString()}: ${counts?.classes ?? 0} ${(counts?.classes ?? 0) === 1 ? 'class' : 'classes'}, ${counts?.people ?? 0} ${(counts?.people ?? 0) === 1 ? 'person' : 'people'}, ${counts?.archived ?? 0} archived.` : row.stopped ? `Last sync ${new Date(row.lastRun.finishedAt).toLocaleString()}: it stopped before removing anyone.` : `The last sync could not finish (${row.lastRun.error}). Nothing was archived.`) : 'Not synced yet.'}
         {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
       </Typography>
       {row.status !== 'disconnected' && row.teachersFull?.length > 0 && <Alert severity="warning" sx={{ mt: 1 }} data-teachers-full="">{teachersFullNote(row.teachersFull)}</Alert>}
+      {row.stopped && <RosterStopped stopped={row.stopped} busy={busy === 'remove'} onRemove={() => act('remove', () => Meteor.callAsync('rosters.confirmRemoval', row.connectionId, row.stopped.key))} />}
       {row.status === 'disconnected' ? <Box sx={{ mt: 1 }}>{studentsButton}</Box> : (
         <Box sx={{ display: 'flex', columnGap: 2, rowGap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
           {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}

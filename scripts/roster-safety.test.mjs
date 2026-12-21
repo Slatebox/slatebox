@@ -2,8 +2,8 @@
 // Biology (Jordan t1, Min a1 beside them, Maya u1 and Noah u2) and Science 7 (Ada t2, Zoe u3, Liam u4).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ADMIN, DAY, HOUR, away, feedWorld, has, rosterOf } from './fixtures/roster/school.mjs'
-import { csv } from './fixtures/roster/oneroster-sample.mjs'
+import { ADMIN, DAY, HOUR, away, big, feedWorld, has, rosterOf } from './fixtures/roster/school.mjs'
+import { csv, sampleZip } from './fixtures/roster/oneroster-sample.mjs'
 
 const all = ['t1', 'a1', 'u1', 'u2', 't2', 'u3', 'u4']
 
@@ -53,7 +53,7 @@ test('a class that closes and opens again: everyone on its list has their place 
   const w = await feedWorld()
   await setRole(w, 'a1', 'manager')
   await setRole(w, 'u2', 'commenter')
-  await w.sync(noBio())
+  await w.leave(noBio())
   assert.deepEqual([await has(w, 'k-bio-3', 'a1'), await has(w, 'k-bio-3', 'u1')], [null, null])
   await w.sync(rosterOf())
   assert.deepEqual([await has(w, 'k-bio-3', 't1'), await has(w, 'k-bio-3', 'a1'), await has(w, 'k-bio-3', 'u1'), await has(w, 'k-bio-3', 'u2')], ['owner', 'manager', 'viewer', 'commenter'])
@@ -121,7 +121,7 @@ test('someone listed again in last term\'s class may open it and change nothing,
   const w = await feedWorld({ first: rosterOf({}, {}, { overrides: LAST_YEAR }) })
   await w.sweeps(1)
   const past = (keep) => rosterOf(keep, {}, { overrides: LAST_YEAR })
-  await w.sync(past({ classes: (c) => c.externalId !== 'k-bio-3' }))
+  await w.leave(past({ classes: (c) => c.externalId !== 'k-bio-3' }))
   await w.sync(past())
   assert.deepEqual([(await bioOf(w)).readOnly, await has(w, 'k-bio-3', 'a1'), await has(w, 'k-bio-3', 'u1')], [true, 'commenter', 'viewer'])
   await w.sync(rosterOf())
@@ -184,4 +184,154 @@ test('a district its vendor lists again is connected again, with everyone in it;
   await w.service.disconnect(ADMIN, w.connectionId)
   await w.lists(['tenant-1', 'tenant-2'], 3)
   assert.equal((await w.connection()).status, 'disconnected')
+})
+
+// ---------- a list that calls itself whole and is not ----------
+
+/** The people of the sample school, without these. */
+const without = (...ids) => rosterOf({ enrollments: (e) => !ids.includes(e.userId), users: (u) => !ids.includes(u.externalId) })
+const gone = (w) => w.stores.identities.find({ archivedAt: { $exists: true } }).toArray().then((rows) => rows.filter((row) => row.archivedAt).map((row) => row.externalId).sort())
+
+test('a sync that would end too many places ends none, says so, and does not finish it the next time', async () => {
+  const short = {
+    'no enrollments': rosterOf({ enrollments: () => false }),
+    'no classes and no enrollments': rosterOf({ classes: () => false, enrollments: () => false }),
+    'nothing at all': rosterOf({ classes: () => false, enrollments: () => false, users: () => false, orgs: () => false, terms: () => false }),
+    'two enrollments of nine': rosterOf({ enrollments: (e, i) => i < 2 }),
+    'two people of nine': rosterOf({ users: (u, i) => i < 2 }),
+    'no people': rosterOf({ users: () => false }),
+    'a school with none left': rosterOf({ classes: (c) => c.externalId !== 'k-sci7-1' }),
+    'every term over': rosterOf({}, {}, { overrides: LAST_YEAR }),
+    'marked deleted, all of it': { ...rosterOf(), mode: 'delta', enrollments: rosterOf().enrollments.map((e) => ({ ...e, status: 'tobedeleted' })) },
+  }
+  for (const [name, roster] of Object.entries(short)) {
+    const w = await feedWorld()
+    for (let day = 0; day < 3; day += 1) {
+      const out = await w.sync(structuredClone(roster), { after: DAY })
+      assert.deepEqual([out.ok, out.error], [false, 'roster_stopped'], `${name}, day ${day}`)
+      await w.service.sweep()
+      assert.deepEqual([await away(w, all), await gone(w)], [[], []], `${name}, day ${day}`)
+    }
+    const connection = await w.connection()
+    assert.deepEqual([connection.lastOkAt, connection.lastFullSyncAt, connection.lastError], [w.first, w.first, 'roster_stopped'], name)
+    assert.deepEqual([connection.stopped.at, connection.stopped.readAt], [new Date(w.first.valueOf() + DAY), new Date(w.at())], `${name}: since when, and the last read that said so`)
+    const [row] = (await w.service.status(ADMIN)).connections
+    assert.ok(row.stopped.people > 0 && row.stopped.people <= row.stopped.of, name)
+    assert.ok(w.logged.some((line) => /waits for whoever oversees/.test(line)), name)
+    await w.sweeps(33, DAY)
+    assert.deepEqual(w.deleted, { accounts: [], projects: [] }, name)
+    // the roster is right again: nothing waits, nobody was out
+    assert.equal((await w.sync(rosterOf())).ok, true, name)
+    assert.deepEqual([(await w.connection()).stopped, await away(w, all)], [undefined, []], name)
+    assert.equal(await w.stores.classes.countDocuments({ leaving: { $exists: true } }) + await w.stores.identities.countDocuments({ leaving: { $exists: true } }), 0, name)
+  }
+})
+
+test('the card on the Classes page says how many people and which classes', async () => {
+  const w = await feedWorld()
+  await w.sync(rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' }))
+  const [{ stopped }] = (await w.service.status(ADMIN)).connections
+  assert.deepEqual([stopped.people, stopped.of, stopped.classCount, stopped.classes], [4, 8, 1, [{ name: 'Biology 1 · P3 · Fall 2026', people: 4 }]])
+})
+
+test('new people and new classes still come in while a removal waits', async () => {
+  const w = await feedWorld()
+  const roster = rosterOf({ enrollments: (e) => e.classId !== 'k-sci7-1' })
+  roster.users.push({ externalId: 'u5', role: 'student', first: 'Ivy', last: 'Stone', email: null, grades: ['09'], orgIds: ['s2'], status: 'active' })
+  roster.classes.push({ externalId: 'k-new', title: 'Chemistry', courseId: null, schoolId: 's2', termIds: ['fall'], period: '5', status: 'active' })
+  for (const [i, [classId, userId, role]] of [['k-bio-3', 'u5', 'student'], ['k-new', 't1', 'teacher'], ['k-new', 'u5', 'student']].entries()) roster.enrollments.push({ externalId: `n${i}`, classId, userId, role, primary: role === 'teacher', status: 'active' })
+  assert.equal((await w.sync(roster)).error, 'roster_stopped')
+  assert.deepEqual([await away(w, all), await has(w, 'k-bio-3', 'u5'), await has(w, 'k-new', 'u5'), await has(w, 'k-new', 't1')], [[], 'viewer', 'viewer', 'owner'])
+})
+
+test('few people out at once is an ordinary sync: one of a class of three, three of a school, and a quarter of a big one', async () => {
+  const one = await feedWorld()
+  assert.equal((await one.sync(without('u3'))).ok, true)
+  assert.deepEqual(await away(one, all), ['u3'])
+  const three = await feedWorld()
+  assert.equal((await three.sync(without('u1', 'u2', 'u3'))).ok, true)
+  assert.deepEqual(await away(three, all), ['u1', 'u2', 'u3'])
+  const cut = (roster, ids) => ({ ...roster, users: roster.users.filter((u) => !ids.has(u.externalId)), enrollments: roster.enrollments.filter((e) => !ids.has(e.userId)) })
+  // 60 students in three classes of 20 (21 with the teacher): five of one class leave, then six more of the next
+  const some = (from, n) => new Set(Array.from({ length: n }, (_, i) => `b${from + i}`))
+  const w = await feedWorld({ first: big(60, 20) })
+  assert.equal((await w.sync(cut(big(60, 20), some(0, 5)))).ok, true)
+  assert.equal((await w.sync(cut(big(60, 20), new Set([...some(0, 5), ...some(20, 6)])))).error, 'roster_stopped')
+  assert.equal(await w.stores.identities.countDocuments({ leaving: { $exists: true } }), 6)
+})
+
+test('a student who changes class inside the school does not count as leaving it', async () => {
+  const w = await feedWorld({ first: big(40, 4) })
+  const next = big(40, 4)
+  // one of each class of four moves on to the next class
+  for (const e of next.enrollments) if (e.role === 'student' && /^be\d*0$/.test(e.externalId)) e.classId = `bk${(Number(e.classId.slice(2)) + 1) % 10}`
+  assert.equal((await w.sync(next)).ok, true)
+})
+
+test('a confirmed end of term is done at once, exactly as it was shown, and its people are deleted 30 days later', async () => {
+  const w = await feedWorld()
+  await w.sync(rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' }))
+  const { key } = (await w.connection()).stopped
+  await assert.rejects(w.service.confirmRemoval({ kind: 'person', userId: await accountOf(w, 't1') }, w.connectionId, key), (e) => e.status === 404)
+  await assert.rejects(w.service.confirmRemoval(ADMIN, w.connectionId, 'another'), (e) => e.code === 'roster_changed')
+  assert.deepEqual(await away(w, all), [])
+  const view = await w.service.confirmRemoval(ADMIN, w.connectionId, key)
+  assert.equal(view.stopped, undefined)
+  assert.deepEqual([await away(w, all), await gone(w)], [['a1', 'u1', 'u2'], ['a1', 't1', 'u1', 'u2']])
+  await assert.rejects(w.service.confirmRemoval(ADMIN, w.connectionId, key), (e) => e.code === 'nothing_waits')
+  const connection = await w.connection()
+  assert.deepEqual([connection.lastError, connection.lastOkAt], [null, new Date(w.first.valueOf() + HOUR)])
+  // the roster goes on saying so: nothing more to do, and nothing to ask
+  const same = () => rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' })
+  assert.deepEqual([(await w.sync(same())).ok, (await w.sync(same())).changes], [true, 0])
+  await w.sweeps(28, DAY)
+  assert.deepEqual(w.deleted, { accounts: [], projects: [] })
+  await w.sweeps(3, DAY)
+  assert.deepEqual([w.deleted.accounts.length, w.deleted.projects.length], [2, 1])
+})
+
+test('a confirmation is for the change that was shown, never for a bigger one', async () => {
+  const w = await feedWorld()
+  await w.sync(rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' }))
+  const { key } = (await w.connection()).stopped
+  await w.sync(rosterOf({ enrollments: () => false }))
+  await assert.rejects(w.service.confirmRemoval(ADMIN, w.connectionId, key), (e) => e.code === 'roster_changed')
+  assert.deepEqual(await away(w, all), [])
+  // confirmed on Monday, and on Tuesday the rest is missing too: that stops again
+  const v = await feedWorld()
+  await v.sync(rosterOf({ classes: (c) => c.externalId !== 'k-bio-3' }))
+  await v.service.confirmRemoval(ADMIN, v.connectionId, (await v.connection()).stopped.key)
+  assert.equal((await v.sync(rosterOf({ enrollments: () => false }))).error, 'roster_stopped')
+  assert.deepEqual(await away(v, ['t2', 'u3', 'u4']), [])
+})
+
+test('a held change of teacher or of term is done when it is confirmed', async () => {
+  const w = await feedWorld()
+  const past = rosterOf({}, {}, { overrides: LAST_YEAR })
+  await w.sync(past)
+  assert.equal((await bioOf(w)).term.end, '2027-01-15')
+  await w.service.confirmRemoval(ADMIN, w.connectionId, (await w.connection()).stopped.key)
+  assert.equal((await bioOf(w)).term.end, '2026-01-15')
+  await w.service.sweep()
+  assert.equal((await bioOf(w)).readOnly, true)
+})
+
+test('an uploaded file that would end too many places waits too, and is confirmed without uploading it again', async () => {
+  const w = await feedWorld({ source: 'csv' })
+  const empty = sampleZip({ overrides: { 'enrollments.csv': csv([['sourcedId', 'status', 'dateLastModified', 'classSourcedId', 'schoolSourcedId', 'userSourcedId', 'role', 'primary', 'beginDate', 'endDate']]) } })
+  const out = await w.service.importCsv(ADMIN, { bytes: empty, connectionId: w.connectionId })
+  assert.deepEqual([out.error, await away(w, all)], ['roster_stopped', []])
+  await w.service.confirmRemoval(ADMIN, w.connectionId, (await w.connection()).stopped.key)
+  // a teacher goes on owning the class they made; everyone else is out
+  assert.deepEqual(await away(w, all), ['a1', 'u1', 'u2', 'u3', 'u4'])
+})
+
+test('disconnecting while a removal waits still ends every place, and nothing waits any more', async () => {
+  const w = await feedWorld()
+  await w.sync(rosterOf({ enrollments: () => false }))
+  await w.service.disconnect(ADMIN, w.connectionId)
+  assert.equal((await w.connection()).stopped, undefined)
+  assert.deepEqual(await away(w, ['a1', 'u1', 'u2', 'u3', 'u4']), ['a1', 'u1', 'u2', 'u3', 'u4'])
+  await w.sweeps(31, DAY)
+  assert.equal(w.deleted.accounts.length, 4)
 })

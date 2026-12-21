@@ -293,13 +293,24 @@ for (const provider of SCHOOL_PROVIDERS) {
   })
 }
 
+/** The signed-in person a Classes page call is for; a guest is asked to sign in. */
+async function signedIn(userId) {
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } })
+  if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in first.')
+  return { kind: 'person', userId: user._id }
+}
+const notDone = (error) => { throw new Meteor.Error(error.code || 'not-done', error.message) }
+
 Meteor.methods({
+  /** Whoever oversees a roster confirms the people a stopped sync would take out. The app's page only: a person decides, never an agent. */
+  async 'rosters.confirmRemoval'(connectionId, key) {
+    if (typeof connectionId !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name a school connection.')
+    return rosters.confirmRemoval(await signedIn(this.userId), connectionId, key).catch(notDone)
+  },
   /** The person closes the line on the Classes page about a class that went to another teacher. */
   async 'classes.closeMoved'(classId) {
     if (typeof classId !== 'string') throw new Meteor.Error('invalid-request', 'Name a class.')
-    const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1 } })
-    if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in first.')
-    return rosters.closeMoved({ kind: 'person', userId: user._id }, classId).catch((error) => { throw new Meteor.Error(error.code || 'not-done', error.message) })
+    return rosters.closeMoved(await signedIn(this.userId), classId).catch(notDone)
   },
   /** The school sign-in buttons this server offers (only the vendors set up in Admin › Integration apps). */
   async 'classes.signInOptions'() {

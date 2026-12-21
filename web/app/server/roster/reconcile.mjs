@@ -32,10 +32,14 @@ const minus = (a = [], b = []) => {
  * identities  the connection's rosterIdentities rows ({ externalId, archivedAt, tombstone, ...fields })
  * classes     the connection's rosterClasses rows ({ externalId, archivedAt, studentIds, coTeacherIds, ...fields })
  * ok          whether the read finished (a failed or partial read archives nothing)
+ * hold        what waits for a person (stop.mjs removalsOf): with it, the plan only adds; whatever takes someone out is left out
  * → { people: { create, update, restore, archive, blocked }, classes: { create, update, restore, archive }, changes }
  */
-export function reconcile({ mapped, identities = [], classes = [], ok = true }) {
+export function reconcile({ mapped, identities = [], classes = [], ok: whole = true, hold = null }) {
+  const ok = whole && !hold
   const full = ok && mapped.mode !== 'delta'
+  const removed = hold ? {} : { people: mapped.removed?.people, classes: mapped.removed?.classes, enrollments: mapped.enrollments?.removed }
+  const heldTerms = new Set((hold?.classes || []).filter((one) => one.set.term).map((one) => one.externalId))
   const known = new Map(identities.map((row) => [row.externalId, row]))
   const blocked = new Set(identities.filter((row) => row.tombstone).map((row) => row.externalId))
   const people = { create: [], update: [], restore: [], archive: [], blocked: [] }
@@ -60,7 +64,7 @@ export function reconcile({ mapped, identities = [], classes = [], ok = true }) 
     }
     if (Object.keys(set).length) people.update.push({ externalId: person.externalId, set })
   }
-  const removedPeople = new Set(mapped.removed?.people || [])
+  const removedPeople = new Set(removed.people || [])
   for (const row of identities) {
     if (row.archivedAt || row.tombstone) continue
     if (removedPeople.has(row.externalId) || (full && !seen.has(row.externalId) && row.source !== 'manual')) people.archive.push(row.externalId)
@@ -79,11 +83,12 @@ export function reconcile({ mapped, identities = [], classes = [], ok = true }) 
       continue
     }
     if (row.archivedAt) out.restore.push(cls.externalId)
-    const holds = !full && next.primaryTeacherId !== row.primaryTeacherId && !next.primarySure
+    const holds = !full && next.primaryTeacherId !== row.primaryTeacherId && (Boolean(hold) || !next.primarySure)
     if (!full) {
       // what the read does not say stays as it is; someone it lists where the teacher is missing teaches beside them
       if (holds) next.coTeacherIds = [...next.coTeacherIds, next.primaryTeacherId].sort()
       for (const field of ['period', 'term', 'course', 'schoolId']) next[field] = next[field] ?? row[field] ?? null
+      if (heldTerms.has(row.externalId)) next.term = row.term ?? null
       if (holds) next.primaryTeacherId = row.primaryTeacherId
       next.coTeacherIds = next.coTeacherIds.filter((id) => id !== next.primaryTeacherId)
       next.name = classProjectName({ title: next.title, period: next.period, term: next.term?.title })
@@ -113,7 +118,7 @@ export function reconcile({ mapped, identities = [], classes = [], ok = true }) 
       if (e.role === 'student' && !(row.studentIds || []).includes(e.userId)) changeOf(e.classId).students.add.push(e.userId)
       if (e.role !== 'student' && e.userId !== row.primaryTeacherId && !(row.coTeacherIds || []).includes(e.userId)) changeOf(e.classId).coteachers.add.push(e.userId)
     }
-    for (const e of mapped.enrollments?.removed || []) {
+    for (const e of removed.enrollments || []) {
       const row = knownClasses.get(e.classId)
       if (!row) continue
       if ((row.studentIds || []).includes(e.userId)) changeOf(e.classId).students.remove.push(e.userId)
@@ -124,6 +129,7 @@ export function reconcile({ mapped, identities = [], classes = [], ok = true }) 
       if (existing) {
         existing.students.add.push(...change.students.add)
         existing.students.remove.push(...change.students.remove)
+        existing.coteachers.remove.push(...change.coteachers.remove.filter((id) => !existing.coteachers.remove.includes(id)))
       } else out.update.push(change)
     }
   }
@@ -139,7 +145,7 @@ export function reconcile({ mapped, identities = [], classes = [], ok = true }) 
       else out.update.push({ externalId: row.externalId, set: {}, students: { add: [], remove: gone }, coteachers: { add: [], remove: [] } })
     }
   }
-  const removedClasses = new Set(mapped.removed?.classes || [])
+  const removedClasses = new Set(removed.classes || [])
   for (const row of classes) {
     if (row.archivedAt) continue
     if (removedClasses.has(row.externalId) || (full && !seenClasses.has(row.externalId) && row.source !== 'manual')) out.archive.push(row.externalId)

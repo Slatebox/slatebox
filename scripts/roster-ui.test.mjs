@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { REMOVE_STOPPED_QUESTION, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
 
@@ -184,4 +184,17 @@ test('the delete question says what goes and what stays: certificates are kept',
   // the steps of the removal name no certificate store
   assert.doesNotMatch(read('web/app/server/roster/student-removal.mjs').replace(/^\/\/.*$/gm, ''), /certificate/i)
   assert.doesNotMatch(read('web/app/server/methods/account-rows.js'), /certificate/i)
+})
+
+test('a stopped sync: the card says how many people and which classes, that nobody was removed, and asks before removing', () => {
+  const note = stoppedNote({ people: 4, of: 8, classCount: 3, classes: [{ name: 'Biology', people: 3 }, { name: 'Art', people: 1 }] })
+  assert.equal(note.title, 'The last sync would take 4 of 8 people out of 3 classes')
+  assert.deepEqual([note.classes, note.more], [['Biology: 3 people', 'Art: 1 person'], 1])
+  assert.match(note.text, /^Nobody was removed\./)
+  assert.equal(stoppedNote({ people: 1, of: 1 }).title, 'The last sync would take 1 of 1 people out of this roster')
+  assert.deepEqual([removeStoppedLabel(1), removeStoppedLabel(4)], ['Remove 1 person', 'Remove 4 people'])
+  assert.match(REMOVE_STOPPED_QUESTION, /deleted in 30 days/)
+  const page = read('web/app/imports/ui/pages/Classes.jsx')
+  assert.match(page, /window\.confirm\(REMOVE_STOPPED_QUESTION\)\) onRemove\(\)/)
+  assert.match(page, /'rosters\.confirmRemoval', row\.connectionId, row\.stopped\.key/)
 })
