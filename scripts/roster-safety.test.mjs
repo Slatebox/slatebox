@@ -808,3 +808,15 @@ test('put back from a class list that was emptied first: a teacher\'s only class
     assert.deepEqual(await away(w, all), [])
   }
 })
+
+test('someone put back is not taken out again by one list, whatever happened to their class since', async () => {
+  const w = await feedWorld()
+  await w.sync(without('u1'))
+  await w.stores.identities.updateMany({ externalId: 'u1' }, { $unset: { gone: '' } })
+  await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting.key)
+  await w.stores.classes.updateMany({}, { $unset: { putBack: '' } })
+  assert.equal((await w.sync(without('u1'))).error, 'roster_stopped')
+  assert.deepEqual(await away(w, all), [])
+  assert.equal((await w.sync(rosterOf())).ok, true)
+  assert.equal((await w.sync(without('u1'))).ok, true, 'listed since: an ordinary change')
+})
