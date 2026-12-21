@@ -17,6 +17,10 @@ const PICKED = /\b(?:from|into (?:a|this|the) slate|designs?|boards?|meetings?|r
 const STARTS = { test: (words) => STRONG.test(words) || (WEAK.test(words) && PICKED.test(words)) }
 // A file: import / bring in / pull in, or a weaker verb straight onto the file ("open this drawio").
 const FILE_VERB = new RegExp(`${LEAD}(?:(?:import|bring(?: in| over)?|pull(?: in)?)\\b|(?:add|open|load|turn|convert|put)\\s+(?:this|that|these|the attached|my)\\b)`, 'i')
+// "turn this into a PowerPoint", "convert it to a Visio": the file named is what comes out, not what came in. Only the
+// words before into, to or as can name the file such a message brings ("turn this PowerPoint into a slate").
+const REMAKE = new RegExp(`${LEAD}(?:turn|convert|put)\\b`, 'i')
+const broughtIn = (words) => (REMAKE.test(words) ? words.split(/\s(?:into|to|as)\s/i)[0] : words)
 const LISTS = new RegExp(`${LEAD}(?:show|list|find|see|browse)(?: me)?\\b.*\\b(?:my|our)\\b`, 'i')
 const ESCAPE = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const text = (value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 120) : '')
@@ -86,7 +90,7 @@ export const IMPORT_ROWS = Object.freeze([
     intent: 'import.file',
     match(words, ctx) {
       if (ctx.attachment && (!words || /\b(?:import|bring|add|open|load|turn|convert|draw this)\b/i.test(words))) return { attachment: ctx.attachment }
-      if (FILE_VERB.test(words) && THIS_FILE.test(words) && FILE_WORDS.test(words) && !GOOGLE.test(words) && !namedSource(words, ctx.importSources)) return { attachment: null }
+      if (FILE_VERB.test(words) && THIS_FILE.test(broughtIn(words)) && FILE_WORDS.test(words) && !GOOGLE.test(words) && !namedSource(words, ctx.importSources)) return { attachment: null }
       return null
     },
     actionId: 'slates.importDiagram',

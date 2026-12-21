@@ -48,6 +48,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Tidier words and cards.** Long names stay inside their card on Integrations, Keep changes no longer covers the message
   box's label, and Credits and team settings talk about the agent and its models in the same words as the rest of the app.
   Billing messages say "Contact us about it" instead of showing a long web address.
+- **"Turn this into a PowerPoint I can download" downloads one.** Ask Slatebox gives you a PowerPoint, PDF, PNG, SVG, Excalidraw
+  or draw.io file when you ask for one to take away. It used to open the import window for some of these.
 - **A free request that fails comes back.** When the agent could not make your board, infographic, picture or presentation
   points, and had nothing to tell you, the attempt no longer uses up one of the day's free requests.
 - **A school's classes know their students' ages from the roster.** A synced or uploaded class is 13 and over when every

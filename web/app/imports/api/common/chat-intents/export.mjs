@@ -104,8 +104,24 @@ const EMBED = [
   /^(?:how\s+(?:do|can)\s+i\s+embed|embed\s+code)\b.{0,40}$/i,
 ]
 
-// "download as PDF", "export as PNG", "save it as PowerPoint", "download", "export to SVG", "give me a PDF"
-const DOWNLOAD_VERB = re(String.raw`(?:download|export|save|get|give\s+me|send\s+me|make)\s+(?:me\s+)?${what}\s*(?:(?:as|to|in|into)\s+)?(?:an?\s+)?(.*?)(?:\s+(?:file|version|copy))?`)
+// A file to take away, and only that: the words ask to have it (download, export, save, give me, send me, get, "as a PDF",
+// "a PDF of this", "… I can print") and name nothing but its kind ("PowerPoint", "a PDF file"). A format named for any other
+// reason ("the PDF column", "a PowerPoint about cats", "turn this into a PowerPoint") is the drawing's to answer.
+const board = String.raw`(?:(?:this|that|the|my|our)\s+(?:slate|board|diagram|drawing|canvas|whiteboard|slides?|deck|presentation)|this|that|it|everything)`
+const TAKE = [
+  // "download as PDF", "export this to SVG", "save it as PowerPoint", "give me a PDF", "send me this as a PNG", "how do I export this to PDF"
+  re(String.raw`(?:how\s+(?:do|can)\s+i\s+)?(?:download|export|save|get|give\s+me|send\s+me)\s+(?:me\s+)?(?:${board}\s+)?(?:(?:as|to|in|into)\s+)?(.+?)(?:\s+(?:of|from)\s+${board})?`),
+  // "I need this as a PDF", "turn this into … as a PDF", "can I have this as a PowerPoint"
+  re(String.raw`(?:(?:can|could|may)\s+i\s+(?:get|have|download|save|export)|i\s+(?:want|need)|i(?:'|’)?d\s+like|i\s+would\s+like|get|have|turn|convert|make|put)\s+${board}\s+as\s+(.+?)`),
+  // "make a PDF of this", "I need a PowerPoint of this board", "can I get a PDF of this"
+  re(String.raw`(?:make|create|generate|i\s+(?:want|need)|i(?:'|’)?d\s+like|(?:can|could|may)\s+i\s+(?:get|have))\s+(?:me\s+)?(.+?)\s+(?:of|from|out\s+of)\s+${board}`),
+]
+// "turn this into a PDF I can print", "convert it to a draw.io file": taken away when the words say so
+const REMAKE = re(String.raw`(?:turn|convert|change|make|put|i\s+(?:want|need))\s+${board}\s+(?:(?:into|to|in)\s+)?(.+?)`)
+const AWAY = /\s+(?:(?:that|which|so)\s+)?(?:(?:i|we)\s+can\s+(?:download|share|send|email|edit|open|print|keep|save)\b.*|to\s+(?:download|share|send|email|print|keep)\b.*|for\s+(?:download(?:ing)?|print(?:ing)?)\b.*)$/i
+const FILE = /\s(?:file|version|copy)$/i
+const KIND = String.raw`pdfs?|png|jpe?g|image|picture|screenshot|svg|power\s*point|pptx?|keynote|excalidraw|draw\s*\.?\s*io|diagrams\.net|mermaid`
+const ONLY_KIND = new RegExp(String.raw`^(?:(?:an?|the|some)\s+)?(?:${KIND})(?:\s+(?:file|version|copy|document|deck|slides|presentation))?$`, 'i')
 // "download", "export", "export this slate": the Download card, a format still to pick
 const DOWNLOAD_ONLY = re(String.raw`(?:download|export)\s*${what}`)
 // "download the slides", "export the deck as a file": the slate's presentation (PowerPoint)
@@ -166,17 +182,18 @@ export const EXPORT_ROWS = Object.freeze([
     mcpTool: 'export_slate',
     reply: (args) => EXPORT_WORDS.download(args?.format || null),
     match(message, ctx = {}) {
-      const text = clean(message)
+      const said = clean(message)
+      const text = said.replace(AWAY, '')
       if (!short(text)) return null
-      if (DOWNLOAD_ONLY.test(text)) return { args: { format: null } }
-      const m = DOWNLOAD_VERB.exec(text)
-      if (!m) return null
-      const rest = destinationOf(m[1] || '')
+      if (DOWNLOAD_ONLY.test(said)) return { args: { format: null } }
+      const taken = TAKE.map((p) => destinationOf(p.exec(text)?.[1])).filter(Boolean)
+      const remade = destinationOf(REMAKE.exec(text)?.[1])
+      if (remade && (text !== said || FILE.test(remade))) taken.push(remade)
       // a tool named with the format ("save it to my Drive as a PDF") is a Save to, not a download
-      if (namesTool(rest, toolsOf(ctx))) return null
-      const format = PRESENTATION.test(rest) ? 'pptx' : formatOf(rest)
-      // only a format, said plainly ("as a PDF", "PowerPoint file"): never "a launch plan as a PDF"
-      if (!format || nameWords(rest).length > 3) return null
+      if (taken.some((words) => namesTool(words, toolsOf(ctx)))) return null
+      const slides = taken.some((words) => PRESENTATION.test(words))
+      const format = slides ? 'pptx' : formatOf(taken.find((words) => ONLY_KIND.test(words)))
+      if (!format) return null
       // PowerPoint is the slate's presentation: its own action and tool (exports.presentation, export_presentation).
       const call = downloadCall(format, null)
       return { args: { format }, actionId: call.action, mcpTool: call.tool }
