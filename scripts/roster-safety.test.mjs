@@ -480,3 +480,10 @@ test('a student a teacher takes out of a class they typed is deleted 30 days lat
   await w.sweeps(2, DAY)
   assert.deepEqual([kept, w.deleted.accounts.length], [0, 1])
 })
+
+test('a class whose roster names no school is no school of its own: closing it is an ordinary change, emptying the roster is not', async () => {
+  const noSchool = (keep) => { const roster = rosterOf(keep); return { ...roster, classes: roster.classes.map((c) => ({ ...c, schoolId: null })) } }
+  const w = await feedWorld({ first: noSchool() })
+  assert.equal((await w.sync(noSchool({ classes: (c) => c.externalId !== 'k-sci7-1' }))).ok, true)
+  assert.equal((await w.sync(noSchool({ classes: () => false }))).error, 'roster_stopped')
+})

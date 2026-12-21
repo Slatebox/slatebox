@@ -45,7 +45,7 @@ export function stopOf({ plan, identities = [], classes = [], now = Date.now() }
   const changes = new Map(plan.classes.update.map((one) => [one.externalId, one]))
   const groups = new Map()
   const add = (when, cls, ids) => {
-    for (const [name, school] of [[`team ${cls.primaryTeacherId}`, false], [`school ${cls.schoolId || ''}`, true]]) {
+    for (const [name, school] of [[`team ${cls.primaryTeacherId}`, false], ...(cls.schoolId ? [[`school ${cls.schoolId}`, true]] : [])]) {
       if (!groups.has(name)) groups.set(name, { school, before: new Set(), after: new Set() })
       for (const id of ids) if (id && !blocked.has(id)) groups.get(name)[when].add(id)
     }
