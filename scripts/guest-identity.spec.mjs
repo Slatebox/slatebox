@@ -142,11 +142,13 @@ test('what the guest\'s browser keeps never goes to the room, over their edits, 
   expect(await cookieOf(guest.context)).toBe(kept)
   expect(await me(guest.page)).toEqual(known)
   expect(await me(second)).toEqual(known)
+  // the edits from before the reload are still theirs to keep; then the offer is the tab's that saved last, as each tab has its own
+  expect(await call(guest.page, 'slates.canKeepNativeEdit', owner.key, await proofOf(guest.page))).toBe(true)
   await add(guest.page, 'two', 'Two', 460)
   await add(second, 'three', 'Three', 600)
   await expect.poll(async () => { const { two, three } = await stored(owner.page, owner.shareId); return [two, three] }, { timeout: 20000 }).toEqual(['Two', 'Three'])
-  // the edits from before the reload are still theirs to keep
-  expect(await call(guest.page, 'slates.canKeepNativeEdit', owner.key, await proofOf(guest.page))).toBe(true)
+  const offered = async () => Promise.all([guest.page, second].map(async (page) => call(page, 'slates.canKeepNativeEdit', owner.key, await proofOf(page))))
+  await expect.poll(async () => (await offered()).filter(Boolean).length, { timeout: 10000 }).toBe(1)
   for (const page of [guest.page, second]) expect(page.heard.join('').includes(kept), 'never in the room').toBe(false)
   await Promise.all([owner, guest].map((one) => one.context.close()))
 })

@@ -106,15 +106,10 @@ function saveRequest({
 
 // A guest's save goes by their admission. Refused, the page asks to be let in again (letInAgain.js) and sends the save
 // once more; no longer let in, the refusal stands.
-async function sendSave(request) {
-  const send = () => Meteor.callAsync(CONSTANTS.methods.slates.update, request)
-  try {
-    return await send()
-  } catch (error) {
-    const { guestCollaboratorId, slate } = request
-    if (error?.error !== 'save-denied' || !await letInAgain({ slateId: slate.options.id, guestCollaboratorId })) throw error
-    return send()
-  }
+async function onceLetIn(error, request) {
+  const { guestCollaboratorId, slate } = request
+  if (error?.error !== 'save-denied' || !await letInAgain({ slateId: slate.options.id, guestCollaboratorId })) throw error
+  return Meteor.callAsync(CONSTANTS.methods.slates.update, request)
 }
 
 // The key a slate's saves wait under in leave-save.mjs (one per slate the page holds).
@@ -151,7 +146,8 @@ const saveSlateLiteOnce = async (options) => {
   await engine.whenHeldSettled?.()
   const madeAt = Date.now()
   const { exportedSlate, request } = saveRequest(options)
-  const result = await sendSave(request)
+  const result = await Meteor.callAsync(CONSTANTS.methods.slates.update, request)
+    .catch((error) => onceLetIn(error, request))
   rememberSaveBase(slate, exportedSlate)
   answered(slate, request)
   // The slate as this save stored it: the copy kept on this device follows it (offlineCanvas.js).

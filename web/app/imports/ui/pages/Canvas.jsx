@@ -1071,7 +1071,7 @@ export default function Canvas() {
           refresh: (pass) => Meteor.callAsync(CONSTANTS.methods.collaborators.refresh, withProjectKey({
             id: idx, shareId: slateBase.shareId, routeKey: id, ...(pass && { pass }),
           })),
-          carry: async (fresh, pass) => { if (fresh?.carry && pass) await carryOn({ wsUrl: collaboratorDetails.wsUrl, room: fresh.carry, from: pass, to: fresh.wsParams.token }) },
+          carry: (fresh, pass) => (fresh?.carry && pass ? carryOn({ wsUrl: collaboratorDetails.wsUrl, room: fresh.carry, from: pass, to: fresh.wsParams.token }) : null),
           again: async () => isGuest && letInAgain({ slateId: slateBase.options.id, guestCollaboratorId: idx }),
         })
         // The server says at once when what this person may do here changes (liveSeat.js): the live room asks for a new
