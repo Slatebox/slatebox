@@ -941,7 +941,7 @@ test('a run that stops at any write, then the sweep or not, then a list that cha
       const bio = await bioOf(w)
       const nia = next === newKid ? await w.stores.identities.findOne({ externalId: 'n1' }) : null
       const has = async (userId) => w.stores.projectAccess.countDocuments({ projectId: bio.projectId, userId })
-      assert.deepEqual([await away(w, all), bio.studentIds.sort(), bio.coTeacherIds, await has(await accountOf(w, 'a1')), nia ? await has(nia.userId) : 1, marks[0]], [[], [...(nia ? ['n1'] : []), 'u1', 'u2'], ['a1'], 1, 1, 0], `${name}, write ${n} of ${total}${swept ? ', then the sweep' : ''}${nia ? ', then a new student' : ''}`)
+      assert.deepEqual([await away(w, all), bio.studentIds.sort(), bio.coTeacherIds, (await Promise.all(['a1', 'u1', 'u2'].map(async (id) => has(await accountOf(w, id))))).join(), nia ? await has(nia.userId) : 1, marks[0]], [[], [...(nia ? ['n1'] : []), 'u1', 'u2'], ['a1'], '1,1,1', 1, 0], `${name}, write ${n} of ${total}${swept ? ', then the sweep' : ''}${nia ? ', then a new student' : ''}`)
     }
   }
 })

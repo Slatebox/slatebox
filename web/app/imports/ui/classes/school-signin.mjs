@@ -162,7 +162,7 @@ export function waitingNote(waiting, { disconnected = false } = {}, dayOf = dayT
   return {
     title: disconnected ? `This roster is disconnected: ${whoAnd(waiting)}` : `No longer in your roster: ${whoAnd(waiting)}`,
     text: `They have had no access since ${dayOf(waiting.on)}. Their accounts and work are kept, and nothing is deleted until you confirm.`,
-    after: `When you confirm, they are deleted with their work 30 days later. Anyone who had an account of their own keeps it. If they went by mistake, put them back: they have their places and work again at once.${sharesNote(waiting)}`,
+    after: `When you confirm, they are deleted with their work 30 days later. Teachers keep their accounts. Anyone who had an account of their own keeps it. If they went by mistake, put them back: they have their places and work again at once.${sharesNote(waiting)}`,
     ...namesOf(waiting),
   }
 }
@@ -170,7 +170,7 @@ export function waitingNote(waiting, { disconnected = false } = {}, dayOf = dayT
 export function deletingNote(deleting, dayOf = dayText) {
   return {
     title: `To be deleted from ${dayOf(deleting.on)}: ${whoAnd(deleting)}`,
-    text: `You confirmed that they left. Until that day you can put them back, with their places and work.${sharesNote(deleting)}`,
+    text: `You confirmed that they left. Teachers keep their accounts. Until that day you can put them back, with their places and work.${sharesNote(deleting)}`,
     ...namesOf(deleting),
   }
 }
