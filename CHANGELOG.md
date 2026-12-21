@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A page no longer stays blank after one lost request.** When a part of the app does not arrive, because the connection
+  dropped or a server was busy or restarting, the page asks for it again by itself. The server also keeps idle connections
+  open longer than common proxies do, a likely source of these errors.
+
+### Changed
+
+- **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
+  edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
+  name and a color, as before. Guests have nothing to do.
+
 ## [2.68.0] - 2026-12-21
 
 ### Highlights
@@ -38,9 +50,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A slate that could not be saved always says so**, with its reason, a way to try again and a download. A new slate its
   project does not take is made in My slates, and the page tells you where it is. A project page offers what your role
   allows as soon as it changes.
-- **A guest on a shared slate is known only by their own browser.** Joining a board, saving, and keeping the slate they
-  edited work for the browser that opened it, and the slate's history names that guest. The others in the slate see a
-  name and a color, as before. Guests have nothing to do.
 - **Only a person can delete a slate for good or empty the trash, on the Trash page.** An agent can move a slate to the
   trash, where you can restore it for 30 days. Every API token is refused (403 `person_required`), whatever its
   permissions.

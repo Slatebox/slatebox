@@ -525,7 +525,7 @@ test('pages a link brings people to and the enterprise chunk import in slices; M
   assert.match(read('client/enterprise.js'), /load: \(\) => slicedImport\(module, '\/enterprise\/client', \(\) => import\('\/enterprise\/client'\)\)/)
   const glue = read('imports/api/client/sliced-import-meteor.js')
   assert.match(glue, /Package\?\.modules\?\.meteorInstall/)
-  assert.match(glue, /return original\.apply\(this, args\)/, 'every fetch passes through unchanged')
+  assert.match(glue, /return askAgain\(\(\) => original\.apply\(this, args\)\)/, 'every fetch passes through unchanged, and a lost one is asked again (chunk-retry.mjs)')
   // the installed Meteor (where this machine has it): prefetch hands fetch each module's deps and its module object,
   // answers the entry's absolute id, and dynamic-import sets the fetch hook on meteorInstall
   const root = join(homedir(), '.meteor/packages')
